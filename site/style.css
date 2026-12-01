@@ -1,0 +1,127 @@
+/* Tokens: the only place for the font, the type sizes and the colours. */
+:root {
+  color-scheme: light dark;
+  --font: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --size-title: 2.25rem;
+  --size-text: 1.125rem;
+  --size-note: 0.875rem;
+  --color-ink: #1c1c1e;
+  --color-paper: #f7f7f5;
+  --color-muted: #66666b;
+  --color-rule: #1c1c1e1f;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-ink: #ededeb;
+    --color-paper: #121212;
+    --color-muted: #a1a1a6;
+    --color-rule: #ededeb24;
+  }
+}
+
+/* Browser defaults add no font, size or colour: every element inherits them. */
+*, *::before, *::after {
+  box-sizing: border-box;
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 64ch;
+  padding: 4rem 1.5rem 5rem;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font);
+  font-size: var(--size-text);
+  line-height: 1.55;
+}
+
+h1, h2, h3, p, ol, ul {
+  margin: 0;
+}
+
+a {
+  text-decoration-color: var(--color-muted);
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  text-decoration-color: currentColor;
+}
+
+.wordmark {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+h1 {
+  margin-top: 2.5rem;
+  font-size: var(--size-title);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.lead,
+.status {
+  margin-top: 1.25rem;
+}
+
+.status {
+  color: var(--color-muted);
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.5rem;
+  margin-top: 2rem;
+  font-size: var(--size-note);
+}
+
+section {
+  margin-top: 4.5rem;
+}
+
+h2 {
+  font-size: var(--size-note);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+h3 {
+  margin-top: 2rem;
+  font-weight: 600;
+}
+
+h2 + *,
+h3 + * {
+  margin-top: 0.75rem;
+}
+
+p + p {
+  margin-top: 1rem;
+}
+
+ol,
+ul {
+  padding-left: 1.25rem;
+}
+
+li + li {
+  margin-top: 0.75rem;
+}
+
+footer {
+  margin-top: 5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--color-rule);
+  font-size: var(--size-note);
+  color: var(--color-muted);
+}
