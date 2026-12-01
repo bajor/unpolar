@@ -14,6 +14,12 @@ paths, because GitHub Pages serves the site under `/unpolar/`. The house
 style (one font, at most three font sizes, at most four colours) and its
 sources are in [STYLE.md](STYLE.md).
 
+## Brand assets
+
+`brand/` holds the logo kit as the owner delivered it: the logo and the iOS
+app icon set. `site/images/` holds copies of the files the page uses, because
+only `site/` is published.
+
 ## Check
 
 `make check` creates `.venv` with the pinned CSS parser of

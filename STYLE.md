@@ -49,6 +49,12 @@ until a self-hosted face is chosen.
 | 5 | **One stylesheet.** All CSS is in `site/style.css`; no `<style>` block or `style` attribute | `scripts/check_style.py`, `scripts/check_site.py` |
 | 6 | **Nothing from another host.** No script, form or embed; nothing fetched from another host; relative links and anchors resolve; no root-absolute path, because GitHub Pages serves the site under `/unpolar/` | `scripts/check_site.py` |
 
+The colours come from the logo in `brand/logo/`: ink is its navy `#242e4a`,
+paper the bear's white `#fcfbf7`, the one saturated colour its blue
+`#4863b4`, and muted a navy grey. The saturated colour marks the one primary
+action, the App Store button. In dark mode the logo stands on a light panel,
+because its letters are navy.
+
 Reviewed by eye, not checked (P12): hierarchy through weight and contrast;
 grouping through spacing; borders only where spacing is not enough; a reading
 width of 60 to 72 characters; the squint test on a blurred screenshot, where

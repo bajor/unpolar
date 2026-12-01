@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Unpolar app icon (light)</title>
+  <defs>
+    <linearGradient id="light_bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7E9CEB"/><stop offset="1" stop-color="#4E69BF"/>
+    </linearGradient>
+    <linearGradient id="light_ledge" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2B3656"/><stop offset="1" stop-color="#1E2640"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#light_bg)"/>
+  <rect x="0" y="800" width="1024" height="224" fill="url(#light_ledge)"/>
+
+</svg>
