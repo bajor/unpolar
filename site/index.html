@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>unpolar: your own filter for Safari</title>
+<meta name="description" content="unpolar is a free, open-source Safari extension and Apple app that dims the posts your own filter marks, with a model that runs on your device.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <p class="wordmark">unpolar</p>
+  <h1>Your own filter, for yourself.</h1>
+  <p class="lead">unpolar is a free, open-source Safari extension and app for
+  Mac, iPhone and iPad. You ask a question in your own words, a small model on
+  your device asks it of every post, and unpolar dims the posts you chose to
+  see less of. The authors do not decide what you see.</p>
+  <p class="status"><strong>Status, 1 December 2026:</strong> unpolar is being
+  designed. The architecture is under review and there is no app to download
+  yet. This page describes the planned first release.</p>
+  <nav aria-label="Sections">
+    <a href="#how-it-works">How it works</a>
+    <a href="#data">Your data</a>
+    <a href="#code">Code</a>
+    <a href="#licenses">Licenses</a>
+  </nav>
+</header>
+
+<main>
+<section id="how-it-works">
+  <h2>How it works</h2>
+  <ol>
+    <li><strong>Choose sites.</strong> The first release supports X. You can
+    add another site by pasting a site document. Safari asks your permission
+    for each site, and you can switch any site off.</li>
+    <li><strong>Write a filter.</strong> A filter is a question in your words,
+    two to five answers, the answers that dim a post, and how sure the model
+    must be. For example: “Is this Russian propaganda?”, with the answers yes,
+    no and maybe, dims a post when yes is more likely than 0.8. unpolar starts
+    with no filter; the examples it offers are templates you edit.</li>
+    <li><strong>Read as usual.</strong> On your device, the model answers your
+    question for each post and unpolar dims the posts that match. You can
+    reveal a dimmed post, change or delete the filter, or turn filtering off.
+    The answers are a model's predictions, not fact checks.</li>
+  </ol>
+
+  <h3>Models run on your device</h3>
+  <p>A Mac runs <a href="https://huggingface.co/Remek/basal-omni-pico">basal-omni-pico</a>.
+  An iPhone or iPad runs pico-t, a smaller model derived from it. You can also
+  import a basal model you trained or obtained yourself.</p>
+
+  <h3>Collecting is your choice</h3>
+  <p>When you set up unpolar, it asks whether to collect. If you collect, a
+  minus button marks posts you want less of, and undo removes the mark. A
+  later release will let you train a personal model from what you collected,
+  on hardware you choose; a trained model is released only when it is measured
+  to be no worse than the model it started from. If you do not collect, there
+  is no minus button and the model works as it is.</p>
+
+  <h3>Devices</h3>
+  <p>Apple silicon Macs, iPhone 15 Pro and later, and iPads with M1 or later,
+  on version 26 of macOS, iOS and iPadOS or later.</p>
+</section>
+
+<section id="data">
+  <h2>Your data</h2>
+  <p>unpolar is designed so that its developer receives none of your data: no
+  account, analytics, telemetry, advertising identifier or captured text.
+  What unpolar reads and stores stays on your devices, in your own iCloud
+  account, or in an export destination you choose. iCloud sync is on after
+  you accept the agreement, and you can switch it off.</p>
+  <p>The Privacy Policy, the Terms and the AI notice will be published here
+  with the first release.</p>
+  <p><strong>This website</strong> is plain HTML and CSS. It runs no script,
+  sets no cookie and loads nothing from another host. GitHub Pages hosts it,
+  and GitHub
+  <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/about-github-pages#data-collection">logs
+  each visitor's IP address for security purposes</a>.</p>
+</section>
+
+<section id="code">
+  <h2>Code</h2>
+  <p>unpolar is developed in the open on Entire. Entire asks for an account to
+  clone a repository.</p>
+  <ul>
+    <li><a href="https://entire.com/et/unpolar/unpolar-architecture">unpolar-architecture</a>:
+    the architecture under review, readable now.</li>
+    <li>Planned, created as the work starts: <code>unpolar</code> (the app and
+    the Safari extension), <code>unpolar-sites</code> (site plugins and site
+    documents), <code>unpolar-inference</code> (the decision engine) and
+    <code>unpolar-training</code> (the training framework).</li>
+    <li><a href="https://github.com/bajor/unpolar">bajor/unpolar</a> on
+    GitHub: this website.</li>
+  </ul>
+</section>
+
+<section id="licenses">
+  <h2>Licenses</h2>
+  <p>All unpolar code and documentation is licensed under
+  <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache-2.0</a>, except
+  a planned paid Premium training service, which will be closed. The app is
+  free and complete without it.</p>
+  <p>basal-omni-pico is Apache-2.0 and is a fine-tune of
+  <a href="https://huggingface.co/Qwen/Qwen3.5-0.8B-Base">Qwen3.5-0.8B-Base</a>
+  (Apache-2.0). pico-t inherits Apache-2.0 and will be published on Hugging
+  Face.</p>
+</section>
+</main>
+
+<footer>
+  <p>unpolar · Apache-2.0 ·
+  <a href="https://github.com/bajor/unpolar">Source of this page</a></p>
+</footer>
+</body>
+</html>
