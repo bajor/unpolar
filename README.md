@@ -10,14 +10,19 @@ unpolar's architecture is on Entire:
 The pages in `site/` are plain HTML and CSS. They run no script, hold no form
 or embed, and load nothing from another host: no analytics, and no fonts or
 images from elsewhere. Put images in `site/` and refer to them with relative
-paths, because GitHub Pages serves the site under `/unpolar/`.
+paths, because GitHub Pages serves the site under `/unpolar/`. The house
+style (one font, at most three font sizes, at most four colours) and its
+sources are in [STYLE.md](STYLE.md).
 
 ## Check
 
 `make check` creates `.venv` with the pinned CSS parser of
-`requirements.txt`, runs the check's tests, and checks `site/` with
-`scripts/check_site.py`. CI runs the same command on every pull request and
-before every deploy.
+`requirements.txt`, runs the checks' tests, and checks `site/` with
+`scripts/check_site.py` and `scripts/check_style.py`. CI runs the same
+command on every pull request and before every deploy.
+
+Run `make hooks` once per clone: the pre-commit hook then runs `make check`
+on the staged files and stops a commit that breaks a rule.
 
 ## Deploy
 

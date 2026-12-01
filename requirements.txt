@@ -1,4 +1,5 @@
-# The CSS parser of scripts/check_site.py: a URL that text search misses is a false pass.
+# The CSS parser of scripts/check_site.py and scripts/check_style.py.
+# Counting sizes or colours with text search misses some, which is a false pass.
 tinycss2==1.5.1 \
     --hash=sha256:3415ba0f5839c062696996998176c4a3751d18b7edaaeeb658c9ce21ec150661
 webencodings==0.6.1 \

@@ -1,4 +1,4 @@
-/* Tokens: the only place for the font, the type sizes and the colours. */
+/* Tokens: the only place for the font, the type sizes and the colours (STYLE.md). */
 :root {
   color-scheme: light dark;
   --font: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
