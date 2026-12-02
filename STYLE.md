@@ -103,7 +103,12 @@ from the tokens (`site/tokens.js`), so it follows them and dark mode.
 
 **The progress bar** (`site/progress.js`, on p5.js) runs along the top of the
 window, 0.75rem from its top and sides, as superlogical's field stands 0.75rem
-from the window's edges, and 0.75rem tall. It fills from the left as the page
+from the window's edges, and 0.75rem tall. It lies on the axis of a 2.25rem
+band of the page's colour: text scrolling up is cut 0.75rem below the bar, as
+far below its middle as its middle is below the window's top, so no letter
+reaches it; the beta card, the one thing with a background of its own, passes
+over the band and the bar; and a section a link jumps to stops below the
+band. It fills from the left as the page
 scrolls down and empties as it scrolls back up; its outline is always there,
 and its empty part is the page's colour. It takes the place of the browser's
 scrollbar while it runs (without JavaScript the browser's stays), and a press

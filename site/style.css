@@ -125,18 +125,26 @@ h1 {
   text-wrap: balance;
 }
 
-/* progress.js draws the page's progress here, a bar along the top that takes
-   the place of the browser's scrollbar: 0.75rem from the window's top and
-   sides, as superlogical's field stands 0.75rem from the window's edges. */
+/* A band of the page's colour along the top of the window, with the progress
+   bar on its axis: progress.js draws the bar 0.75rem from the window's top and
+   sides, as superlogical's field stands 0.75rem from the window's edges, and
+   text scrolling up is cut 0.75rem below it, so no letter reaches the bar. The
+   beta card passes over the band (.beta). */
 .progress {
   position: fixed;
-  top: 0.75rem;
-  right: 0.75rem;
-  left: 0.75rem;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  padding: 0.75rem;
+  background: var(--color-paper);
+}
+
+.progress-bar {
   height: 0.75rem;
 }
 
-.progress canvas {
+.progress-bar canvas {
   display: block;
   border-radius: 0.375rem;
   touch-action: none;
@@ -174,7 +182,11 @@ h1 {
   color: var(--color-muted);
 }
 
+/* The one thing with a background of its own, so it scrolls over the band
+   and the progress bar (.progress) instead of being cut under them. */
 .beta {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   gap: 1rem;
@@ -182,6 +194,11 @@ h1 {
   border: 1px solid var(--color-muted);
   border-radius: 1.75rem;
   background: var(--color-paper);
+}
+
+/* A section a link jumps to stops below the band, not under it. */
+section {
+  scroll-margin-top: 2.25rem;
 }
 
 .beta-text {
