@@ -8,8 +8,8 @@ unpolar's architecture is on Entire:
 ## Rules
 
 The pages in `site/` are HTML and CSS. The site's own scripts run on p5.js:
-the sketch `site/sandbox.js` at the top of the page, the scrollbar
-`site/scrollbar.js`, and `site/tokens.js`, which reads the colours and sizes
+the sketch `site/sandbox.js` at the top of the page, the progress bar
+`site/progress.js`, and `site/tokens.js`, which reads the colours and sizes
 both draw with. Pages hold no
 form or embed and load nothing from another host: no analytics, and no fonts,
 scripts or images from elsewhere; the Content Security Policy every page

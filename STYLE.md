@@ -101,24 +101,22 @@ header is at least half opaque, and scrolls the page after that.
 It reads its colours, the font and the sizes `--size-text` and `--size-note`
 from the tokens (`site/tokens.js`), so it follows them and dark mode.
 
-**The scrollbar** (`site/scrollbar.js`, on p5.js) takes the place of the
-browser's while it runs; without JavaScript the browser's stays. It stands
-where superlogical's field does, 0.75rem from the window's top, right and
-bottom edges, with 0.875rem corners: a 0.875rem strip on a narrow window, and
-beside the column a panel as wide as the margin leaves, 2.25rem clear of the
-column and at most 16rem. The panel is a field of Perlin noise in three
-dimensions, after Daniel Shiffman's noise sketches for p5.js: across and down
-the panel, and as the third, how far the page is scrolled, so scrolling down
-moves the field one way and scrolling up moves it back. The noise has two
-octaves, and is the mean of two copies of p5's noise turned different ways,
-because p5's noise is value noise on a square grid whose squares show in so
-soft a field. Its colours run from the page's colour with 16% of the accent
-into white, the lighter of paper and ink; the seed is new on every visit. The thumb is a 6px pill in the page's
-colour, 7px in from the panel's right edge, as tall as the window's share of
-the page and at least 36px, as iOS's scroll indicator is. Pressing or
-dragging on the panel puts the middle of the thumb under the pointer.
-Example: on a 1280px window the panel is 226px wide, and a press halfway down
-it scrolls the page halfway.
+**The progress bar** (`site/progress.js`, on p5.js) runs along the top of the
+window, 0.75rem from its top and sides, as superlogical's field stands 0.75rem
+from the window's edges, and 0.75rem tall. It fills from the left as the page
+scrolls down and empties as it scrolls back up; its outline is always there,
+and its empty part is the page's colour. It takes the place of the browser's
+scrollbar while it runs (without JavaScript the browser's stays), and a press
+or a drag along it scrolls the page to the same share. The fill is Perlin noise
+that mixes the page's three colours, white, blue and navy (`--color-paper`,
+`--color-accent` and `--color-ink`, which are these three in both colour
+schemes, in another order), after Daniel Shiffman's noise sketches for p5.js:
+each colour's weight is a field of noise in three dimensions, along the bar,
+across it and, as the third, how far the page is scrolled, raised to the power
+3 so that one colour leads at each place, so the colours shift as the page
+scrolls and come back as it scrolls back. The seed is new on every visit.
+Example: on a 1280px window the bar is 1256px wide, and scrolled halfway down
+the page it is filled to 628px.
 
 Reviewed by eye, not checked (P12): hierarchy through weight and contrast;
 grouping through spacing; borders only where spacing is not enough; a reading
@@ -133,7 +131,7 @@ token; `h2 { font-size: var(--size-note); }` passes, and
 colour value, so the checks cannot see them; review them by eye:
 `transform: scale()`, `filter`, `opacity` outside a frame, `mix-blend-mode`
 and gradients; what a script draws on a canvas, such as the sketch's
-translucent cards and the scrollbar's noise field; a `transition` between colour tokens, which passes
+translucent cards and the progress bar's noise; a `transition` between colour tokens, which passes
 through colours between them;
 colours the browser draws itself, such as focus rings and `::selection`;
 colour tokens with alpha, which mix into new shades where they overlap; a
