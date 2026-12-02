@@ -71,11 +71,13 @@ scroll timelines the header fades into the page in step with the scroll,
 and the sheet has no background: only the beta card keeps one, so the text
 reads on the page's own paper. The header is at `opacity: 0.3` after 10rem,
 where the first text after the beta card reaches the header's last line, so
-it still shows faintly under the text, and at 0 after 32rem, about the
-header's height. Without scroll timelines the header only stays, and the
-sheet keeps its background and covers it. Example: a window scrolled by 5rem
-(80px) shows the header at `opacity: 0.65`, by 21rem (336px) at 0.15; after
-32rem the header is gone and the sketch stops drawing.
+it still shows faintly under the text, and at 0 after 40rem, a little past
+the header's height. Text over the header at 0.3 keeps at least 8.6:1
+contrast in light mode and 7.0:1 in dark mode, even over the header's own
+text. Without scroll timelines the header only stays, and the sheet keeps its
+background and covers it. Example: a window scrolled by 5rem (80px) shows the
+header at `opacity: 0.65`, by 21rem (336px) at 0.19; after 40rem the header
+is gone and the sketch stops drawing.
 
 **The sketch** (`site/sandbox.js`, on p5.js) is an impression of unpolar, not
 the app: made-up posts, a filter you add, and the posts it dims frosting over.

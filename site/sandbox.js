@@ -27,6 +27,7 @@
   const STEP = 5; // by this many note sizes, about a post's text and a half
   const HOLD_MS = 5000; // after the reader's own input it waits this long
   const DRAG_SLOP = 6; // a press that moves less than this, in px, is a tap
+  const TRANSPARENT = "rgba(0, 0, 0, 0)"; // the colour browsers give background: none
   const ANSWERS = ["yes", "no"];
   const KEYS = { y: "yes", n: "no" };
   const QUESTIONS = [
@@ -489,11 +490,13 @@
   }
 
   // Drawing stops while the sketch cannot be seen: the header has faded out
-  // (style.css), the sheet covers it or it is scrolled away.
+  // (style.css), the sheet covers it with its background or it is scrolled away.
+  // Where the header fades, the sheet has no background and covers nothing.
   function pauseWhenHidden(p) {
     const box = container.getBoundingClientRect();
-    const hidden = box.bottom <= 0 || sheet.getBoundingClientRect().top <= box.top
-      || Number(getComputedStyle(header).opacity) === 0;
+    const covered = sheet.getBoundingClientRect().top <= box.top
+      && getComputedStyle(sheet).backgroundColor !== TRANSPARENT;
+    const hidden = box.bottom <= 0 || covered || Number(getComputedStyle(header).opacity) === 0;
     if (hidden && p.isLooping()) {
       p.noLoop();
     } else if (!hidden && !p.isLooping()) {

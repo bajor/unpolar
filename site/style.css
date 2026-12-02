@@ -91,14 +91,14 @@ header {
    text covers it.
    ponytail: the steps are rem of scroll: 10rem, where the first text after the
    beta card reaches the header's last line on a wide window (158px, 190px on a
-   phone), and 32rem, about the header's height (515px wide, 578px on a phone);
-   a timeline of the sticky header itself stays still in Chromium 156, so move
-   them if the header or the beta card changes height. */
+   phone), and 40rem, a little past the header's height (515px wide, 578px on a
+   phone); a timeline of the sticky header itself stays still in Chromium 156,
+   so move them if the header or the beta card changes height. */
 @supports (animation-timeline: scroll()) {
   header {
     animation: fade linear both;
     animation-timeline: scroll(root);
-    animation-range: 0 32rem;
+    animation-range: 0 40rem;
   }
 
   .sheet {
@@ -106,9 +106,9 @@ header {
   }
 }
 
-/* 31.25% of 32rem is 10rem. */
+/* 25% of 40rem is 10rem. */
 @keyframes fade {
-  31.25% {
+  25% {
     opacity: 0.3;
   }
 
