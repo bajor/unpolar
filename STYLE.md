@@ -77,7 +77,8 @@ contrast in light mode and 7.0:1 in dark mode, even over the header's own
 text. Without scroll timelines the header only stays, and the sheet keeps its
 background and covers it. Example: a window scrolled by 5rem (80px) shows the
 header at `opacity: 0.65`, by 21rem (336px) at 0.19; after 40rem the header
-is gone and the sketch stops drawing.
+is gone and the sketch stops drawing. Below `opacity: 0.5`, after about 7rem,
+the sketch still draws but takes no input, so a finger on it scrolls the page.
 
 **The sketch** (`site/sandbox.js`, on p5.js) is an impression of unpolar, not
 the app: made-up posts, a filter you add, and the posts it dims frosting over.

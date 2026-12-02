@@ -36,6 +36,9 @@
   const HOLD_MS = 5000; // after the reader's own input it waits this long
   const DRAG_SLOP = 6; // a press that moves less than this, in px, is a tap
   const TRANSPARENT = "rgba(0, 0, 0, 0)"; // the colour browsers give background: none
+  // The sketch takes input only while the header is at least this opaque; a
+  // fainter sketch still draws, but a finger on it scrolls the page.
+  const ACTIVE_OPACITY = 0.5;
   const ANSWERS = ["yes", "no"];
   const KEYS = { y: "yes", n: "no" };
   const QUESTIONS = [
@@ -105,6 +108,7 @@
     scroll: 0, // how far the feed has moved, in px; it repeats, so it has no end
     target: 0, // where the feed is moving to
     nextStep: STEP_MS,
+    active: true, // whether the sketch takes input (pauseWhenHidden)
     drag: null,
     dragged: false,
     layout: [],
@@ -490,9 +494,9 @@
     return state.hits.findLast((hit) => x >= hit.x && x <= hit.x + hit.width && y >= hit.y && y <= hit.y + hit.height);
   }
 
-  // A hidden sketch is paused (pauseWhenHidden) and takes no input.
+  // A hidden or faint sketch takes no input (pauseWhenHidden).
   function onKey(p, event) {
-    if (event.ctrlKey || event.metaKey || event.altKey || !p.isLooping()) {
+    if (event.ctrlKey || event.metaKey || event.altKey || !state.active) {
       return;
     }
     const answer = KEYS[event.key.toLowerCase()];
@@ -518,25 +522,27 @@
     const box = container.getBoundingClientRect();
     const covered = sheet.getBoundingClientRect().top <= box.top
       && getComputedStyle(sheet).backgroundColor !== TRANSPARENT;
-    const hidden = box.bottom <= 0 || covered || Number(getComputedStyle(header).opacity) === 0;
+    const opacity = Number(getComputedStyle(header).opacity);
+    const hidden = box.bottom <= 0 || covered || opacity === 0;
     if (hidden && p.isLooping()) {
       p.noLoop();
     } else if (!hidden && !p.isLooping()) {
       p.loop();
     }
-    // A finger on the shown sketch drags the feed; on a hidden one, the page.
-    p.canvas.style.touchAction = hidden ? "auto" : "pinch-zoom";
+    state.active = !hidden && opacity >= ACTIVE_OPACITY;
+    // A finger on the active sketch drags the feed; on a faint or hidden one, the page.
+    p.canvas.style.touchAction = state.active ? "pinch-zoom" : "auto";
   }
 
   // A press that moves drags the feed, and one that does not is a tap.
   function listenPointer(p, canvas) {
     canvas.addEventListener("pointerdown", (event) => {
-      state.drag = p.isLooping() ? { y: event.clientY, scroll: state.scroll, moved: false } : null;
+      state.drag = state.active ? { y: event.clientY, scroll: state.scroll, moved: false } : null;
       state.dragged = false;
       canvas.setPointerCapture(event.pointerId);
     });
     canvas.addEventListener("pointermove", (event) => {
-      canvas.style.cursor = p.isLooping() && hitAt(event, canvas) ? "pointer" : "default";
+      canvas.style.cursor = state.active && hitAt(event, canvas) ? "pointer" : "default";
       if (state.drag && (state.drag.moved || Math.abs(event.clientY - state.drag.y) > DRAG_SLOP)) {
         state.drag.moved = true;
         state.scroll = state.target = state.drag.scroll + state.drag.y - event.clientY;
@@ -550,7 +556,7 @@
     canvas.addEventListener("pointerup", release);
     canvas.addEventListener("pointercancel", release);
     canvas.addEventListener("click", (event) => {
-      if (p.isLooping() && !state.dragged) {
+      if (state.active && !state.dragged) {
         hitAt(event, canvas)?.action();
         hold(p);
       }
@@ -561,7 +567,7 @@
   // still scrolls under a pointer that merely rests on the sketch.
   function listenWheel(p, canvas) {
     canvas.addEventListener("wheel", (event) => {
-      if (p.isLooping() && document.activeElement === canvas) {
+      if (state.active && document.activeElement === canvas) {
         event.preventDefault();
         scrollFeed(p, event.deltaY * [1, theme.note * LINE, p.height][event.deltaMode]);
       }
@@ -578,7 +584,7 @@
     // The sticky header never leaves the window, so the browser does not scroll
     // to a faded or covered sketch that takes focus; the sketch does.
     canvas.addEventListener("focus", () => {
-      if (!p.isLooping() && canvas.matches(":focus-visible")) {
+      if (!state.active && canvas.matches(":focus-visible")) {
         scrollTo({ top: 0 });
       }
     });
