@@ -3,8 +3,9 @@
 // An impression of unpolar, not the app. You add a filter, a question in your
 // words, pick the answers that dim a post, and the made-up posts the pretend
 // model answers that way frost over; tap one to show it again. The feed moves on
-// by itself, a step at a time as a thumb scrolls a phone, and starts again from
-// the first post after the last; drag it to scroll it yourself. The colours, the
+// by itself a post at a time, as a thumb scrolls a phone, each post stopping in
+// the middle of the sketch, and starts again from the first post after the
+// last; drag it to scroll it yourself. The colours, the
 // font and the sizes are the tokens of style.css, so the sketch keeps the house
 // style (STYLE.md).
 (() => {
@@ -22,8 +23,8 @@
   const PILL = 2.2; // button height, as a multiple of the note size
   const FADED_TEXT = 0.75; // share of a dimmed post's text that fades
   const RIPPLE_MS = 1600;
-  const STEP_MS = 2600; // the feed moves on by itself this often
-  const STEP = 5; // by this many note sizes, about a post's text and a half
+  const STEP_MS = 3200; // the feed moves on one post by itself this often
+  const SNAP_MS = 200; // once the wheel has stopped this long, the nearest post moves to the middle
   const HOLD_MS = 5000; // after the reader's own input it waits this long
   const DRAG_SLOP = 6; // a press that moves less than this, in px, is a tap
   const TRANSPARENT = "rgba(0, 0, 0, 0)"; // the colour browsers give background: none
@@ -99,6 +100,8 @@
     scroll: 0, // how far the feed has moved, in px; it repeats, so it has no end
     target: 0, // where the feed is moving to
     nextStep: STEP_MS,
+    snapAt: null, // when the nearest post moves to the middle after the wheel
+    lap: 0, // the feed's length, in px, from one post to the same post a round later
     active: true, // whether the sketch takes input (pauseWhenHidden)
     drag: null,
     dragged: false,
@@ -174,15 +177,51 @@
 
   function scrollFeed(p, by) {
     state.target += by;
+    state.snapAt = p.millis() + SNAP_MS;
     hold(p);
   }
 
-  // The feed takes a step by itself, unless motion is reduced, and eases to it.
+  // The scroll that puts a post's middle in the middle of the canvas, whether
+  // the filter bar is open or closed. `lap` counts the rounds of the feed, so the
+  // scroll keeps growing as the feed goes round.
+  function centred(p, index, lap) {
+    const entry = feedLayout(p)[index];
+    return lap * state.lap + entry.top + entry.height / 2 - p.height / 2;
+  }
+
+  // The post whose middle is nearest the middle of the canvas at a scroll.
+  function nearest(p, scroll) {
+    const posts = feedLayout(p).map((entry, index) => index);
+    const lap = Math.floor((scroll + p.height / 2) / state.lap);
+    const candidates = [lap - 1, lap, lap + 1].flatMap((round) => posts.map((index) => ({ index, lap: round })));
+    const distance = ({ index, lap: round }) => Math.abs(centred(p, index, round) - scroll);
+    return candidates.reduce((best, candidate) => (distance(candidate) < distance(best) ? candidate : best));
+  }
+
+  function snap(p, scroll) {
+    const { index, lap } = nearest(p, scroll);
+    return centred(p, index, lap);
+  }
+
+  // The scroll one post on (by 1) or back (by -1) from the post nearest the
+  // middle; after the last post comes the first of the next round.
+  function stepFrom(p, scroll, by) {
+    const count = feedLayout(p).length;
+    const { index, lap } = nearest(p, scroll);
+    const next = index + by;
+    return centred(p, ((next % count) + count) % count, lap + Math.floor(next / count));
+  }
+
+  // The feed moves on a post by itself, unless motion is reduced, and eases to it.
   function moveFeed(p) {
     const now = p.millis();
     if (!reduceMotion.matches && now >= state.nextStep) {
-      state.target += STEP * theme.note;
+      state.target = stepFrom(p, state.target, 1);
       state.nextStep = now + STEP_MS;
+    }
+    if (state.snapAt !== null && now >= state.snapAt) {
+      state.target = snap(p, state.target);
+      state.snapAt = null;
     }
     state.scroll += (state.target - state.scroll) * ease();
     for (const post of state.posts) {
@@ -339,18 +378,22 @@
     p.textAlign(p.LEFT, p.TOP);
   }
 
-  // Each post's lines and height at the canvas's width, measured again when the
-  // width or the text size changes.
+  // Each post's lines, height and top in the feed at the canvas's width,
+  // measured again when the width or the text size changes.
   function feedLayout(p) {
     const key = `${p.width} ${theme.note}`;
     if (state.layoutKey !== key) {
       p.textSize(theme.note);
       p.textStyle(p.NORMAL);
       const width = p.width - 2 * PAD - 2 * INSET;
+      let top = 0;
       state.layout = state.posts.map((post) => {
         const lines = wrap(p, post.text, width);
-        return { post, lines, height: 2 * INSET + theme.note * LINE * (lines.length + 1) };
+        const entry = { post, lines, top, height: 2 * INSET + theme.note * LINE * (lines.length + 1) };
+        top += entry.height + GAP;
+        return entry;
       });
+      state.lap = top;
       state.layoutKey = key;
     }
     return state.layout;
@@ -382,10 +425,11 @@
   }
 
   // The posts repeat without a seam: after the last one the first comes again.
+  // They are placed from the top of the canvas, not from the bar, so opening or
+  // closing the filter does not move them.
   function drawFeed(p, edge) {
     const layout = feedLayout(p);
-    const length = layout.reduce((sum, entry) => sum + entry.height + GAP, 0);
-    let y = edge + PAD / 2 - (((state.scroll % length) + length) % length);
+    let y = -(((state.scroll % state.lap) + state.lap) % state.lap);
     for (let index = 0; y < p.height; index = (index + 1) % layout.length) {
       if (y + layout[index].height > edge) {
         drawPost(p, layout[index], y, edge);
@@ -443,7 +487,7 @@
     } else if (event.key === "Escape") {
       removeFilter();
     } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      scrollFeed(p, (event.key === "ArrowDown" ? 1 : -1) * STEP * theme.note);
+      state.target = stepFrom(p, state.target, event.key === "ArrowDown" ? 1 : -1);
     } else if (answer) {
       toggle(p, answer);
     } else {
@@ -487,9 +531,13 @@
         hold(p);
       }
     });
+    // A drag ends with the nearest post moving to the middle.
     const release = () => {
       state.dragged = Boolean(state.drag?.moved);
       state.drag = null;
+      if (state.dragged) {
+        state.target = snap(p, state.scroll);
+      }
     };
     canvas.addEventListener("pointerup", release);
     canvas.addEventListener("pointercancel", release);
@@ -543,6 +591,7 @@
       p.textFont(canvasFont(theme.font));
       p.textAlign(p.LEFT, p.TOP);
       state.bar = pillHeight();
+      state.scroll = state.target = centred(p, 0, 0);
       listen(p);
     };
     p.draw = () => draw(p);
@@ -552,7 +601,9 @@
       if (container.clientWidth === p.width && container.clientHeight === p.height) {
         return;
       }
+      const { index } = nearest(p, state.target);
       p.resizeCanvas(container.clientWidth, container.clientHeight);
+      state.scroll = state.target = centred(p, index, 0); // the same post, in the middle again
     };
   }, container);
 })();
