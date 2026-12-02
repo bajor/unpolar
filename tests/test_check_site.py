@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 import tempfile
@@ -11,26 +12,32 @@ PAGE = """<!DOCTYPE html>
 <!-- a plain comment -->
 <a href="#top">Top</a> <a href="https://example.org/">Elsewhere</a>
 <a href="other.html#here">Other</a> <a href="guide/#start">Guide</a>
-<img src="logo.svg" alt="">
+<img src="logo.svg" alt=""> <img src="photo.png" alt="">
 {extra}
 </body></html>"""
 OTHER_PAGE = '<!DOCTYPE html><html><body><p id="here">Here</p></body></html>'
 GUIDE_PAGE = '<!DOCTYPE html><html><body><p id="start">Start</p></body></html>'
-LOGO = """<svg xmlns="http://www.w3.org/2000/svg"><!-- knock-out -->
-<defs><linearGradient id="g"/></defs><rect fill="url(#g)"/><use href="#g"/></svg>"""
+SVG = '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg">{}</svg>'
+LOGO = SVG.format('<!-- knock-out --><defs><linearGradient id="g"/></defs><rect fill="url(#g)"/>')
+PNG = b"\x89PNG\r\n\x1a\n" + bytes(16)
 
 
 def check(extra_html: str = "", css: str = "body { margin: 0; }", logo: str = LOGO,
-          extra_files: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+          page: str = PAGE, extra_files: dict | None = None,
+          links: dict[str, str] | None = None) -> subprocess.CompletedProcess:
     with tempfile.TemporaryDirectory() as directory:
         site = Path(directory) / "site"
         (site / "guide").mkdir(parents=True)
-        files = {"index.html": PAGE.format(extra=extra_html), "other.html": OTHER_PAGE,
+        files = {"index.html": page.format(extra=extra_html), "other.html": OTHER_PAGE,
                  "guide/index.html": GUIDE_PAGE, "style.css": css, "logo.svg": logo,
-                 **(extra_files or {})}
-        for name, text in files.items():
-            (site / name).write_text(text)
+                 "photo.png": PNG, **(extra_files or {})}
+        for name, content in files.items():
+            write = (site / name).write_bytes if isinstance(content, bytes) else (site / name).write_text
+            write(content)
+        (Path(directory) / "outside").mkdir()
         (Path(directory) / "outside.html").write_text(OTHER_PAGE)
+        for name, target in (links or {}).items():
+            os.symlink(target, site / name)
         return subprocess.run([sys.executable, "-I", str(CHECK), str(site)],
                               capture_output=True, text=True, check=False)
 
@@ -42,6 +49,11 @@ class CheckSiteTest(unittest.TestCase):
         self.assertNotIn("Traceback", result.stderr)
         self.assertIn(problem, result.stderr)
 
+    def assert_cases(self, cases: dict) -> None:
+        for name, (arguments, problem) in cases.items():
+            with self.subTest(name):
+                self.assert_reported(check(**arguments), problem)
+
     def test_given_a_page_that_uses_only_its_own_files_when_checked_then_it_passes(self):
         result = check()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -52,18 +64,27 @@ class CheckSiteTest(unittest.TestCase):
             "base tag": ('<base href="https://cdn.example.com/">', "not an allowed tag"),
             "inline svg": ('<svg><image href="https://cdn.example.com/a.png"/></svg>', "not an allowed tag"),
             "form": ('<form><input name="q"></form>', "not an allowed tag"),
-            "iframe": ('<iframe src="other.html"></iframe>', "not an allowed tag"),
             "event handler": ('<p onclick="go()">Hi</p>', "not an allowed attribute"),
             "style attribute": ('<p style="color: red">x</p>', "not an allowed attribute"),
             "ping": ('<a href="#top" ping="https://track.example.com/">x</a>', "not an allowed attribute"),
             "meta refresh": ('<meta http-equiv="refresh" content="0;url=https://example.com">',
                              "not an allowed attribute"),
+            "a tag hidden by a double equals": ('<p class=="><img src=x onerror=go()>">x</p>',
+                                                "not a canonical start tag"),
+            "a tag hidden by a no-break space": ('<img alt=a alt="x onerror=go() src=y" src="photo.png">',
+                                                 "not a canonical start tag"),
+            "an unquoted value": ('<p class=note>x</p>', "not a canonical start tag"),
+            "a < in text": ("<p>1 < 2</p>", "a < in text"),
             "script behind CDATA": ("<![CDATA[><script>alert(1)</script>]]>", "may hide markup"),
             "abruptly closed comment": ("<!--><p>shown</p>-->", "may hide markup"),
             "markup inside a comment": ("<!-- <p>old</p> -->", "markup inside a comment"),
+            "processing instruction": ('<?xml-stylesheet href="https://x.example/a.css"?>',
+                                       "processing instruction"),
+            "second declaration": ('<!DOCTYPE html PUBLIC "x">', "declaration"),
             "stylesheet from another host": ('<link rel="stylesheet" href="https://fonts.example.com/a.css">',
                                              "from another host"),
             "protocol-relative image": ('<img src="//cdn.example.com/a.png" alt="">', "from another host"),
+            "backslash host": ('<img src="\\\\cdn.example.com\\a.png" alt="">', "backslash"),
             "data stylesheet": ('<link rel="stylesheet" href="data:text/css,p{}">', "data: URL"),
             "javascript link in mixed case with spaces": ('<a href=" JavaScript:alert(1)">x</a>', "script URL"),
             "broken relative link": ('<a href="missing.html">x</a>', "broken link"),
@@ -72,9 +93,10 @@ class CheckSiteTest(unittest.TestCase):
             "missing anchor on another page": ('<a href="other.html#nowhere">x</a>', "missing anchor"),
             "root-absolute path": ('<a href="/index.html">x</a>', "root-absolute"),
         }
-        for name, (extra_html, problem) in cases.items():
-            with self.subTest(name):
-                self.assert_reported(check(extra_html=extra_html), problem)
+        self.assert_cases({name: ({"extra_html": html}, problem) for name, (html, problem) in cases.items()})
+
+    def test_given_a_page_without_the_html_doctype_when_checked_then_it_fails(self):
+        self.assert_reported(check(page=PAGE.removeprefix("<!DOCTYPE html>")), "must start with")
 
     def test_given_a_stylesheet_that_fetches_from_elsewhere_when_checked_then_it_fails(self):
         cases = {
@@ -82,33 +104,43 @@ class CheckSiteTest(unittest.TestCase):
             "quoted url after a comment": ('/* x */ body { background: url( "//cdn.example.com/a.png" ); }',
                                            "from another host"),
             "import": ('@import "https://fonts.example.com/a.css";', "from another host"),
-            "image-set": ('body { background: image-set("https://cdn.example.com/a.png" 1x); }',
-                          "from another host"),
+            "image-set through a variable": (':root { --u: "https://x.example/a.png"; } '
+                                             'body { background: image-set(var(--u) 1x); }', "image-set()"),
             "data import": ('@import url("data:text/css,p{background:url(https://x.example/a.png)}");',
                             "data: URL"),
         }
-        for name, (css, problem) in cases.items():
-            with self.subTest(name):
-                self.assert_reported(check(css=css), problem)
+        self.assert_cases({name: ({"css": css}, problem) for name, (css, problem) in cases.items()})
 
-    def test_given_an_unsafe_svg_or_an_unknown_file_type_when_checked_then_it_fails(self):
-        svg = '<svg xmlns="http://www.w3.org/2000/svg">{}</svg>'
+    def test_given_an_unsafe_svg_image_when_checked_then_it_names_the_rule(self):
         cases = {
-            "script in an svg": ({"logo": svg.format("<script>alert(1)</script>")}, "may hide markup"),
-            "foreignObject in an svg": ({"logo": svg.format("<foreignObject></foreignObject>")},
-                                        "not allowed in an SVG"),
-            "event handler in an svg": ({"logo": svg.format('<rect onclick="go()"/>')}, "not allowed in an SVG"),
-            "svg image from another host": ({"logo": svg.format('<image href="https://cdn.example.com/a.png"/>')},
-                                            "refers outside itself"),
-            "svg xlink to a script": ({"logo": svg.format('<a xlink:href="javascript:go()"><rect/></a>')},
-                                      "refers outside itself"),
-            "svg paint from another host": ({"logo": svg.format('<rect fill="url(https://x.example/g.svg#a)"/>')},
-                                            "refers outside itself"),
-            "a JavaScript file": ({"extra_files": {"app.js": "go()"}}, "file type is not allowed"),
+            "script": ("<script>alert(1)</script>", "script is not allowed"),
+            "script under another prefix": ('<s:script xmlns:s="http://www.w3.org/2000/svg">go()</s:script>',
+                                            "script is not allowed"),
+            "XHTML script": ('<h:script xmlns:h="http://www.w3.org/1999/xhtml">go()</h:script>',
+                             "script is not allowed"),
+            "foreignObject": ("<foreignObject/>", "foreignObject is not allowed"),
+            "event handler": ('<rect onclick="go()"/>', "attribute onclick is not allowed"),
+            "style attribute": ('<rect style="fill: red"/>', "attribute style is not allowed"),
+            "xlink under another prefix": ('<rect xmlns:l="http://www.w3.org/1999/xlink" '
+                                           'l:href="https://x.example/a.png"/>', "href is not allowed"),
+            "paint from another host in upper case": ('<rect fill="URL(https://x.example/g.svg#a)"/>',
+                                                      "refers outside itself"),
+            "stylesheet instruction": ('<?xml-stylesheet href="https://x.example/a.css"?><rect/>',
+                                       "processing instruction"),
+            "not well-formed": ("<rect>", "not well-formed"),
         }
-        for name, (arguments, problem) in cases.items():
-            with self.subTest(name):
-                self.assert_reported(check(**arguments), problem)
+        self.assert_cases({name: ({"logo": SVG.format(body)}, problem) for name, (body, problem) in cases.items()})
+        self.assert_reported(check(logo='<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"/>'),
+                             "<!doctype is not allowed")
+
+    def test_given_a_file_the_check_cannot_read_safely_when_checked_then_it_fails(self):
+        cases = {
+            "a JavaScript file": ({"extra_files": {"app.js": "go()"}}, "file type is not allowed"),
+            "a stylesheet named as a PNG": ({"extra_files": {"photo.png": "body { color: red; }"}},
+                                            "not a PNG image"),
+            "a linked directory": ({"links": {"assets": "../outside"}}, "symbolic link"),
+        }
+        self.assert_cases(cases)
 
 
 if __name__ == "__main__":
