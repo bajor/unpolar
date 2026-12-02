@@ -8,10 +8,11 @@ check: $(VENV)/installed
 	$(PYTHON) $(ROOT)/scripts/check_site.py $(ROOT)/site
 	$(PYTHON) $(ROOT)/scripts/check_style.py $(ROOT)/site
 
+# The stamp is a copy of the installed requirements, so the hook's fresh staged copy
+# reinstalls only when its content differs.
 $(VENV)/installed: $(ROOT)/requirements.txt
-	python3 -m venv $(VENV)
-	$(PYTHON) -m pip install --quiet --require-hashes --requirement $(ROOT)/requirements.txt
-	touch $@
+	cmp -s $< $@ || { python3 -m venv $(VENV) \
+	  && $(PYTHON) -m pip install --quiet --require-hashes --requirement $< && cp $< $@; }
 
 hooks:
 	git config core.hooksPath .githooks
