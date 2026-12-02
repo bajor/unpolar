@@ -83,15 +83,18 @@ the sketch still draws but takes no input, so a finger on it scrolls the page.
 
 **The sketch** (`site/sandbox.js`, on p5.js) is an impression of unpolar, not
 the app: made-up posts, a filter you add, and the posts it dims frosting over.
-The 18 posts form a feed that moves on one post every 3.2 s, as a thumb
-scrolls a phone, and each stops with its middle in the middle of the sketch,
-whether the filter bar is open or closed, because the posts are placed from
-the top of the sketch and not from the bar. It fades out under the bar and at
-the bottom, and after the last post shows the first again with no seam: about
-a minute a round. Dragging moves the feed, and so does the wheel once the
-sketch has focus (the page keeps the wheel until then); when the drag ends or
-the wheel has stopped for 0.2 s, the nearest post moves to the middle. The up
-and down arrows move one post on or back. The
+The 18 posts form a flat picker, as the time picker on iOS without the drum:
+rows of one height, as tall as the longest post, move a tick at a time and
+always stop with one post in a frame in the middle of the feed's window, the
+others fainter by half for each row away. The bar keeps the room of its
+tallest question whether the filter is open or closed, so the window and its
+middle stay put. The picker ticks on by itself every 3.2 s, and after the last
+post comes the first again, about a minute a round. A drag moves the rows
+with the finger and, let go, flings on as far as its speed takes it in 0.25 s,
+at most four rows, and stops on the nearest; the wheel, once the sketch has
+focus (the page keeps it until then), does the same once it has stopped for
+0.2 s; the up and down arrows tick one row on or back; a tap on another row
+moves it to the middle. The
 steps wait 5 s after the reader's own input and do not run with
 `prefers-reduced-motion`. A finger on the sketch drags the feed while the
 header is at least half opaque, and scrolls the page after that.
