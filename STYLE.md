@@ -35,6 +35,7 @@ the check that enforces each one.
    | Space groups content, not boxes | Sections are separated by margins (`my-10`, `my-14`) on a 0.25rem spacing unit |
    | Tracking follows size | -0.02em for the title, -0.01em for body text, +0.04em for captions |
    | The top stays, the rest scrolls over it (measured 2026-12-02 UTC) | The hero is `sticky top-14 -z-10`, the content after it `relative z-10`; a script lowers the hero's `opacity` as the page scrolls, on a 390px-wide window to 0.33 after 200px and to 0 after 400px. Only the beta card has a background (`bg-paper`); the text after it has none and reads on the page over the faded hero |
+| A field at the window's right edge holds the scrollbar (measured 2026-12-02 UTC) | `.field-panel` is `fixed`, 12px from the window's top, right and bottom, with 14px corners: 10px wide on a 390px window, 80px at 900px and 366px at 1280px. Its scrollbar is a pill 10px wide (6px on a phone) whose height is the window's share of the page, and the browser's own scrollbar is hidden (`scrollbar-width: none`) |
 
 **Where the sources differ, the architecture wins.** superlogical sizes its
 text with viewport units (`vw`), which do not follow the reader's chosen text
@@ -90,6 +91,23 @@ by recursion (`site/snow.js`): each arm carries side arms that are arms
 themselves, one level more while the longest side arm stays at least 1.5px,
 so a 4px flake is a plain star, an 8px one has side arms and a 20px one side
 arms on those.
+
+**The scrollbar** (`site/scrollbar.js`, on p5.js) takes the place of the
+browser's while it runs; without JavaScript the browser's stays. It stands
+where superlogical's field does, 0.75rem from the window's top, right and
+bottom edges, with 0.875rem corners: a 0.875rem strip on a narrow window, and
+beside the column a panel as wide as the margin leaves, 2.25rem clear of the
+column and at most 16rem. In it a snowflake falls as the page scrolls, from
+the top at the start of the page to the bottom at its end, drifting sideways
+on Perlin noise, and leaves a frame of itself every 2.4 radii. The frames fade
+from the accent colour right behind the flake to muted at 40 of 255 alpha at
+the top, so its whole way so far shows where on the page the reader is. The
+noise seed and the flake's turn are new on every visit. The flake's radius is
+0.22 of the panel's width, from 4 to 16px, and the falling flake is 1.25 times
+its frames, so on a wide window it has one level of side arms more. Pressing
+or dragging on the panel scrolls the page to the same share of its length.
+Example: on a 1280px window the panel is 226px wide, and a press halfway down
+it scrolls the page halfway.
 The 18 posts form a feed that takes a step of five note sizes every 2.6 s, as
 a thumb scrolls a phone, fades out under the filter bar and at the bottom, and
 after the last post shows the first again with no seam: about a minute a

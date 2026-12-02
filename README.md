@@ -8,8 +8,9 @@ unpolar's architecture is on Entire:
 ## Rules
 
 The pages in `site/` are HTML and CSS. The site's own scripts run on p5.js:
-the sketch `site/sandbox.js` at the top of the page, with `site/snow.js`, the
-snowflake and the colours it draws with. Pages hold no
+the sketch `site/sandbox.js` at the top of the page, the scrollbar
+`site/scrollbar.js`, and `site/snow.js`, the snowflake and the colours both
+draw with. Pages hold no
 form or embed and load nothing from another host: no analytics, and no fonts,
 scripts or images from elsewhere; the Content Security Policy every page
 carries makes the browser refuse anything else. Put images in `site/` and refer to them with relative

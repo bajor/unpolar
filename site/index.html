@@ -94,11 +94,11 @@
   before it is built.</p>
   <p>The Privacy Policy, the Terms and the AI notice will be published here
   with the first release.</p>
-  <p><strong>This website</strong> is HTML and CSS, with a sketch at the top
-  that runs in your browser on p5.js. Its scripts and p5.js are files of this
-  site. The page's Content Security Policy lets the browser load nothing
-  from another host, the sketch sends nothing anywhere, and the page sets no
-  cookie.
+  <p><strong>This website</strong> is HTML and CSS, with two sketches that run
+  in your browser on p5.js: the filter at the top and the snowflake scrollbar
+  on the right. Their scripts and p5.js are files of this site. The page's
+  Content Security Policy lets the browser load nothing from another host,
+  the sketches send nothing anywhere, and the page sets no cookie.
   GitHub Pages hosts it, and GitHub
   <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/about-github-pages#data-collection">logs
   each visitor's IP address for security purposes</a>.</p>
@@ -130,7 +130,7 @@
   <a href="https://huggingface.co/Qwen/Qwen3.5-0.8B-Base">Qwen3.5-0.8B-Base</a>
   (Apache-2.0). pico-t inherits Apache-2.0 and will be published on Hugging
   Face.</p>
-  <p>The sketch at the top uses <a href="https://p5js.org/">p5.js</a> 1.11.13,
+  <p>The sketches use <a href="https://p5js.org/">p5.js</a> 1.11.13,
   under the
   <a href="https://github.com/processing/p5.js/blob/v1.11.13/license.txt">LGPL-2.1</a>.</p>
 </section>
@@ -143,8 +143,10 @@
   <a href="https://www.superlogical.com">superlogical.com</a>.</p>
 </footer>
 </div>
+<div id="scrollbar" class="scrollbar"></div>
 <script src="vendor/p5.min.js"></script>
 <script src="snow.js"></script>
 <script src="sandbox.js"></script>
+<script src="scrollbar.js"></script>
 </body>
 </html>

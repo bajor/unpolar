@@ -52,10 +52,12 @@ a:hover {
 }
 
 /* A 64ch column, in boxes as wide as the window, so the sheet covers the
-   header edge to edge. */
+   header edge to edge. On the right it keeps 1.125rem clear of the scrollbar
+   when that is a strip at the window's edge. */
 header,
 .sheet {
   padding-inline: max(1.5rem, calc((100% - 64ch) / 2));
+  padding-right: max(2.75rem, calc((100% - 64ch) / 2));
   background: var(--color-paper);
 }
 
@@ -123,6 +125,25 @@ h1 {
   line-height: 1.15;
   letter-spacing: -0.02em;
   text-wrap: balance;
+}
+
+/* scrollbar.js draws the page's scrollbar here, and hides the browser's. Its
+   place and proportions follow superlogical's field: 0.75rem from the window's
+   edges, a 0.875rem strip on a narrow window, and beside the column a panel
+   as wide as the margin leaves, 2.25rem clear of the column, at most 16rem. */
+.scrollbar {
+  position: fixed;
+  top: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  width: clamp(0.875rem, calc((100% - 64ch) / 2 - 3rem), 16rem);
+}
+
+.scrollbar canvas {
+  display: block;
+  border-radius: 0.875rem;
+  touch-action: none;
+  cursor: pointer;
 }
 
 /* sandbox.js draws here; the height is kept before and without it. */
