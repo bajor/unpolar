@@ -252,10 +252,11 @@
     }
   }
 
+  // The question wraps clear of the ↻ and × buttons drawQuestion puts beside it.
   function questionLines(p) {
+    const buttons = pillWidth(p, "↻") + pillWidth(p, "×") + 2 * GAP;
     p.textSize(theme.text);
     p.textStyle(p.BOLD);
-    const buttons = 2 * pillHeight() + 2 * GAP;
     const lines = wrap(p, QUESTIONS[state.question], p.width - 2 * PAD - buttons);
     p.textStyle(p.NORMAL);
     return lines;
