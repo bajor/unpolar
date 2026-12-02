@@ -12,15 +12,6 @@
   const TYPING_MS = 38; // per typed character of the question
   const EASE = 0.14; // share of the remaining way an animation moves each frame
   const FRAME_RATE = 30;
-  const FLAKES = 7; // snowflakes on a dimmed post
-  const FLAKE_RADII = [3.5, 12]; // their radius, in px; from 5px a flake grows side arms
-  const FLAKE_ALPHA = 150;
-  const FALL = 0.25; // px a flake falls each frame
-  const SWAY = 0.5; // px a flake may drift sideways each frame, by Perlin noise
-  const DRIFT = 0.01; // how fast that noise changes, per frame
-  const FLAKE_SPIN = 0.01; // radians a flake may turn each frame
-  const EDGE = 12; // px from a post's edge over which its flakes fade out
-  const MELT = 3; // a post's flakes fade this many times faster than they came
   const PAD = 12;
   const INSET = 12;
   const FADE = 48; // the feed's lower edge fades out over this height
@@ -102,7 +93,7 @@
     question: 0,
     typingStart: 0,
     selected: new Set(),
-    posts: POSTS.map((post) => ({ ...post, dim: 0, frost: 0, dimmed: false, revealed: false, flakes: [] })),
+    posts: POSTS.map((post) => ({ ...post, dim: 0, revealed: false })),
     hits: [],
     bar: 0,
     scroll: 0, // how far the feed has moved, in px; it repeats, so it has no end
@@ -114,7 +105,7 @@
     layout: [],
     layoutKey: "",
   };
-  const { readTheme, tint, snowflake } = snow;
+  const { readTheme, tint } = tokens;
   let theme;
 
   // p5 1.x quotes a font value that holds a space, which turns a list into one
@@ -194,56 +185,8 @@
       state.nextStep = now + STEP_MS;
     }
     state.scroll += (state.target - state.scroll) * ease();
-    for (const { post, height } of feedLayout(p)) {
-      frostPost(p, post, p.width - 2 * PAD, height);
-    }
-  }
-
-  // A post that starts to dim gets new flakes, anywhere on it and of any size;
-  // one that stops sheds them faster than they came.
-  function frostPost(p, post, width, height) {
-    const dimmed = matches(post) && !post.revealed;
-    if (dimmed && !post.dimmed) {
-      post.flakes = Array.from({ length: FLAKES }, () => newFlake(p, width, height));
-    }
-    post.dimmed = dimmed;
-    post.dim += ((dimmed ? 1 : 0) - post.dim) * ease();
-    post.frost += ((dimmed ? 1 : 0) - post.frost) * Math.min(1, ease() * (dimmed ? 1 : MELT));
-    if (post.frost > 0.01) {
-      post.flakes.forEach((flake) => driftFlake(p, flake, width, height));
-    }
-  }
-
-  // A new flake comes where it shows at least half: half the fading edge in.
-  function newFlake(p, width, height) {
-    const radius = p.random(...FLAKE_RADII);
-    const at = (size) => {
-      const margin = Math.min(0.5, (radius + EDGE / 2) / size);
-      return p.random(margin, 1 - margin);
-    };
-    return {
-      u: at(width), v: at(height), radius, life: 0,
-      turn: p.random(Math.PI), spin: p.random(-FLAKE_SPIN, FLAKE_SPIN), seed: p.random(1000),
-    };
-  }
-
-  // How far a flake is from fading at a post's edge: 0 at the edge, 1 inside.
-  function edgeShare(flake, width, height) {
-    const distance = Math.min(flake.u * width, (1 - flake.u) * width, flake.v * height, (1 - flake.v) * height);
-    return Math.max(0, Math.min(1, (distance - flake.radius) / EDGE));
-  }
-
-  // A flake falls and drifts on Perlin noise, fades near an edge, and once at
-  // one comes back somewhere else.
-  function driftFlake(p, flake, width, height) {
-    if (!reduceMotion.matches) {
-      flake.v += FALL / height;
-      flake.u += (p.noise(flake.seed, p.frameCount * DRIFT) - 0.5) * 2 * SWAY / width;
-      flake.turn += flake.spin;
-    }
-    flake.life += (1 - flake.life) * ease();
-    if (edgeShare(flake, width, height) === 0) {
-      Object.assign(flake, newFlake(p, width, height));
+    for (const post of state.posts) {
+      post.dim += ((matches(post) && !post.revealed ? 1 : 0) - post.dim) * ease();
     }
   }
 
@@ -366,18 +309,12 @@
   }
 
   function frost(p, post, box) {
-    if (post.dim < 0.01 && post.frost < 0.01) {
+    if (post.dim < 0.01) {
       return;
     }
     p.noStroke();
     p.fill(tint(p, theme.paper, 170 * post.dim));
     p.rect(box.x, box.y, box.width, box.height, RADIUS);
-    p.strokeWeight(1.2);
-    for (const flake of post.flakes) {
-      const alpha = FLAKE_ALPHA * post.frost * flake.life * edgeShare(flake, box.width, box.height);
-      p.stroke(tint(p, theme.accent, alpha));
-      snowflake(p, box.x + flake.u * box.width, box.y + flake.v * box.height, flake.radius, flake.turn);
-    }
   }
 
   function verdict(p, post, box) {

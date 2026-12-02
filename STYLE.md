@@ -83,41 +83,35 @@ the sketch still draws but takes no input, so a finger on it scrolls the page.
 
 **The sketch** (`site/sandbox.js`, on p5.js) is an impression of unpolar, not
 the app: made-up posts, a filter you add, and the posts it dims frosting over.
-A post that starts to dim gets seven snowflakes at new places and sizes; they
-fall slowly and drift sideways on Perlin noise, fade within 12px of any edge
-of the post and then come back somewhere else, and when the post stops
-dimming they fade three times faster than they came. Every snowflake is drawn
-by recursion (`site/snow.js`): each arm carries side arms that are arms
-themselves, one level more while the longest side arm stays at least 1.5px,
-so a 4px flake is a plain star, an 8px one has side arms and a 20px one side
-arms on those.
-
-**The scrollbar** (`site/scrollbar.js`, on p5.js) takes the place of the
-browser's while it runs; without JavaScript the browser's stays. It stands
-where superlogical's field does, 0.75rem from the window's top, right and
-bottom edges, with 0.875rem corners: a 0.875rem strip on a narrow window, and
-beside the column a panel as wide as the margin leaves, 2.25rem clear of the
-column and at most 16rem. In it a snowflake falls as the page scrolls, from
-the top at the start of the page to the bottom at its end, drifting sideways
-on Perlin noise, and leaves a frame of itself every 2.4 radii. The frames fade
-from the accent colour right behind the flake to muted at 40 of 255 alpha at
-the top, so its whole way so far shows where on the page the reader is. The
-noise seed and the flake's turn are new on every visit. The flake's radius is
-0.22 of the panel's width, from 4 to 16px, and the falling flake is 1.25 times
-its frames, so on a wide window it has one level of side arms more. Pressing
-or dragging on the panel scrolls the page to the same share of its length.
-Example: on a 1280px window the panel is 226px wide, and a press halfway down
-it scrolls the page halfway.
 The 18 posts form a feed that takes a step of five note sizes every 2.6 s, as
 a thumb scrolls a phone, fades out under the filter bar and at the bottom, and
 after the last post shows the first again with no seam: about a minute a
 round. Dragging moves the feed, and so do the wheel and the up and down
 arrows once the sketch has focus; the page keeps the wheel until then. The
 steps wait 5 s after the reader's own input and do not run with
-`prefers-reduced-motion`. A finger on the sketch drags the feed while it is
-shown and scrolls the page once the header has faded.
+`prefers-reduced-motion`. A finger on the sketch drags the feed while the
+header is at least half opaque, and scrolls the page after that.
 It reads its colours, the font and the sizes `--size-text` and `--size-note`
-from the tokens, so it follows them and dark mode.
+from the tokens (`site/tokens.js`), so it follows them and dark mode.
+
+**The scrollbar** (`site/scrollbar.js`, on p5.js) takes the place of the
+browser's while it runs; without JavaScript the browser's stays. It stands
+where superlogical's field does, 0.75rem from the window's top, right and
+bottom edges, with 0.875rem corners: a 0.875rem strip on a narrow window, and
+beside the column a panel as wide as the margin leaves, 2.25rem clear of the
+column and at most 16rem. The panel is a field of Perlin noise in three
+dimensions, after Daniel Shiffman's noise sketches for p5.js: across and down
+the panel, and as the third, how far the page is scrolled, so scrolling down
+moves the field one way and scrolling up moves it back. The noise has two
+octaves, and is the mean of two copies of p5's noise turned different ways,
+because p5's noise is value noise on a square grid whose squares show in so
+soft a field. Its colours run from the page's colour with 16% of the accent
+into white, the lighter of paper and ink; the seed is new on every visit. The thumb is a 6px pill in the page's
+colour, 7px in from the panel's right edge, as tall as the window's share of
+the page and at least 36px, as iOS's scroll indicator is. Pressing or
+dragging on the panel puts the middle of the thumb under the pointer.
+Example: on a 1280px window the panel is 226px wide, and a press halfway down
+it scrolls the page halfway.
 
 Reviewed by eye, not checked (P12): hierarchy through weight and contrast;
 grouping through spacing; borders only where spacing is not enough; a reading
@@ -132,7 +126,7 @@ token; `h2 { font-size: var(--size-note); }` passes, and
 colour value, so the checks cannot see them; review them by eye:
 `transform: scale()`, `filter`, `opacity` outside a frame, `mix-blend-mode`
 and gradients; what a script draws on a canvas, such as the sketch's
-snowflakes and its translucent cards; a `transition` between colour tokens, which passes
+translucent cards and the scrollbar's noise field; a `transition` between colour tokens, which passes
 through colours between them;
 colours the browser draws itself, such as focus rings and `::selection`;
 colour tokens with alpha, which mix into new shades where they overlap; a
