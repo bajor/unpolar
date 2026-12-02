@@ -28,10 +28,11 @@ PAGE_TAGS = {
     "title": set(), "link": {"rel", "href", "type"}, "body": set(),
     "header": set(), "nav": set(), "main": set(), "section": set(), "footer": set(),
     "h1": set(), "h2": set(), "h3": set(), "p": set(), "ol": set(), "ul": set(),
-    "li": set(), "a": {"href"}, "strong": set(), "code": set(),
-    "img": {"src", "alt", "width", "height"},
+    "li": set(), "a": {"href"}, "strong": set(), "code": set(), "div": set(), "span": set(),
+    "img": {"src", "alt", "width", "height"}, "picture": set(), "source": {"srcset", "media"},
 }
-FETCHED = frozenset({("link", "href"), ("img", "src")})
+# srcset is read as one URL: a candidate list such as "a.svg 2x" reads as a broken link.
+FETCHED = frozenset({("link", "href"), ("img", "src"), ("source", "srcset")})
 # Other rel values fetch on their own terms: a manifest loads icons from any host.
 LINK_RELS = frozenset({"stylesheet", "icon"})
 STYLESHEET_SUFFIX = ".css"
