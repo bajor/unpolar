@@ -45,6 +45,7 @@
     + "to remove the filter. Click a dimmed post to show it.";
 
   const container = document.getElementById("sandbox");
+  const header = document.querySelector("header");
   const sheet = document.querySelector(".sheet");
   const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const darkMode = matchMedia("(prefers-color-scheme: dark)");
@@ -369,8 +370,9 @@
     return state.hits.find((hit) => x >= hit.x && x <= hit.x + hit.width && y >= hit.y && y <= hit.y + hit.height);
   }
 
+  // A hidden sketch is paused (pauseWhenHidden) and takes no input.
   function onKey(p, event) {
-    if (event.ctrlKey || event.metaKey || event.altKey) {
+    if (event.ctrlKey || event.metaKey || event.altKey || !p.isLooping()) {
       return;
     }
     const answer = KEYS[event.key.toLowerCase()];
@@ -386,13 +388,15 @@
     event.preventDefault();
   }
 
-  // Drawing stops while the sheet covers the sketch or it is scrolled away.
-  function pauseWhenCovered(p) {
+  // Drawing stops while the sketch cannot be seen: the header has faded out
+  // (style.css), the sheet covers it or it is scrolled away.
+  function pauseWhenHidden(p) {
     const box = container.getBoundingClientRect();
-    const covered = box.bottom <= 0 || sheet.getBoundingClientRect().top <= box.top;
-    if (covered && p.isLooping()) {
+    const hidden = box.bottom <= 0 || sheet.getBoundingClientRect().top <= box.top
+      || Number(getComputedStyle(header).opacity) === 0;
+    if (hidden && p.isLooping()) {
       p.noLoop();
-    } else if (!covered && !p.isLooping()) {
+    } else if (!hidden && !p.isLooping()) {
       p.loop();
     }
   }
@@ -402,13 +406,26 @@
     canvas.tabIndex = 0;
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", LABEL);
-    canvas.addEventListener("click", (event) => hitAt(event, canvas)?.action());
+    canvas.addEventListener("click", (event) => {
+      if (p.isLooping()) {
+        hitAt(event, canvas)?.action();
+      }
+    });
     canvas.addEventListener("mousemove", (event) => {
-      canvas.style.cursor = hitAt(event, canvas) ? "pointer" : "default";
+      canvas.style.cursor = p.isLooping() && hitAt(event, canvas) ? "pointer" : "default";
+    });
+    // The sticky header never leaves the window, so the browser does not scroll
+    // to a faded or covered sketch that takes focus; the sketch does.
+    canvas.addEventListener("focus", () => {
+      if (!p.isLooping() && canvas.matches(":focus-visible")) {
+        scrollTo({ top: 0 });
+      }
     });
     canvas.addEventListener("keydown", (event) => onKey(p, event));
     darkMode.addEventListener("change", () => { theme = readTheme(); });
-    addEventListener("scroll", () => pauseWhenCovered(p), { passive: true });
+    // The fade follows the scroll only once the browser updates its animations,
+    // after the scroll event and before the next animation frame.
+    addEventListener("scroll", () => requestAnimationFrame(() => pauseWhenHidden(p)), { passive: true });
   }
 
   new p5((p) => {
@@ -425,7 +442,7 @@
     p.draw = () => draw(p);
     // Showing or hiding a phone's address bar resizes the window, not the sketch.
     p.windowResized = () => {
-      pauseWhenCovered(p);
+      pauseWhenHidden(p);
       if (container.clientWidth === p.width && container.clientHeight === p.height) {
         return;
       }

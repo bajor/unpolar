@@ -36,13 +36,12 @@ SIZE_UNIT = "rem"
 DARK_MODE = "@media(prefers-color-scheme:dark)"
 # Rules under these hold to every rule here; only the tokens care about the condition.
 CONDITIONAL_AT_RULES = frozenset({"media", "supports"})
-# A frame may only darken: interpolating a colour, a size or a font would show
-# values between the tokens, and other filters shift the hues.
+# A frame may only fade an element into what lies behind it: interpolating a
+# colour, a size or a font would show values between the tokens, and filters
+# shift the hues.
 KEYFRAMES = "keyframes"
-KEYFRAME_PROPERTIES = frozenset({"filter"})
-KEYFRAME_FUNCTIONS = frozenset({"brightness"})
-# brightness() above 1, or 100%, lightens past the tokens.
-FULL_BRIGHTNESS = {"number": 1, "percentage": 100}
+KEYFRAME_PROPERTIES = frozenset({"opacity"})
+FULL_OPACITY = {"number": 1, "percentage": 100}
 TOP_LEVEL = ""
 CUSTOM_PREFIX = "--"
 INHERIT = "inherit"
@@ -343,20 +342,15 @@ def usage_problem(declaration: Declaration) -> str | None:
     return None
 
 
-def darkens(part) -> bool:
-    if part.type != "function" or part.lower_name not in KEYFRAME_FUNCTIONS:
-        return False
-    arguments = tokens_of(part.arguments)
-    if len(arguments) != 1 or arguments[0].type not in FULL_BRIGHTNESS:
-        return False
-    return 0 <= arguments[0].value <= FULL_BRIGHTNESS[arguments[0].type]
+def fades(value: list) -> bool:
+    return (len(value) == 1 and value[0].type in FULL_OPACITY
+            and 0 <= value[0].value <= FULL_OPACITY[value[0].type])
 
 
 def frame_problem(declaration: Declaration) -> str | None:
-    value = tokens_of(declaration.value)
-    if declaration.name not in KEYFRAME_PROPERTIES or not value or not all(map(darkens, value)):
+    if declaration.name not in KEYFRAME_PROPERTIES or not fades(tokens_of(declaration.value)):
         return (f"{declaration.selector} sets {declaration.name}: {declaration.text}; "
-                f"a frame only darkens, with filter: brightness() of at most 1")
+                f"a frame only fades, with opacity from 0 to 1")
     return None
 
 

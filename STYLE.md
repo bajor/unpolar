@@ -34,14 +34,14 @@ the check that enforces each one.
    | Reading width in characters | `max-w-[60ch]`, `[62ch]` and `[72ch]` |
    | Space groups content, not boxes | Sections are separated by margins (`my-10`, `my-14`) on a 0.25rem spacing unit |
    | Tracking follows size | -0.02em for the title, -0.01em for body text, +0.04em for captions |
-   | The top stays, the rest scrolls over it (measured 2026-12-02 UTC) | The hero is `sticky top-14 -z-10`, the content after it `relative z-10`; a script lowers the hero's `opacity` as the page scrolls |
+   | The top stays, the rest scrolls over it (measured 2026-12-02 UTC) | The hero is `sticky top-14 -z-10`, the content after it `relative z-10`; a script lowers the hero's `opacity` as the page scrolls, on a 390px-wide window to 0.33 after 200px and to 0 after 400px. Only the beta card has a background (`bg-paper`); the text after it has none and reads on the page over the faded hero |
 
 **Where the sources differ, the architecture wins.** superlogical sizes its
 text with viewport units (`vw`), which do not follow the reader's chosen text
 size, so this site uses `rem` only (P11). It loads no web font, because a face
 from another host breaks WEB-01; the font token names the system font stack
-until a self-hosted face is chosen. superlogical darkens its hero with a
-script; this site does it with a CSS scroll timeline, so it needs no script.
+until a self-hosted face is chosen. superlogical fades its hero with a
+script; this site does it with a CSS scroll timeline, so the fade needs no script.
 
 ## Rules and checks
 
@@ -53,7 +53,7 @@ script; this site does it with a CSS scroll timeline, so it needs no script.
 | 4 | **The tokens start the inheritance, and browser defaults add nothing.** A top-level `body` rule sets `font-family`, `font-size` and `color` from tokens, and a top-level `*` rule sets all three to `inherit`, so `h2`, `small`, `code` or a link cannot bring in another size, font or colour. `inherit` for these three appears only in a rule whose selectors are all `*`, `*::before` or `*::after`, and none of them is `!important`, so no rule can undo the start. Text outside `body` is not shown: no rule styles `head` or `title`, and `*` sets no `display` or `list-style` | `scripts/check_style.py` |
 | 5 | **One stylesheet.** All CSS is in `site/style.css`; no `<style>` block, `style` attribute or `data:` stylesheet | `scripts/check_style.py`, `scripts/check_site.py` |
 | 6 | **Nothing from another host.** Pages use only the tags and attributes `check_site.py` lists; nothing is fetched from another host; relative links and anchors resolve; no root-absolute path, because GitHub Pages serves the site under `/unpolar/`. A script is a file of this site, written exactly `<script src="FILE.js"></script>` with no query or fragment, and every page opens with `<!DOCTYPE html><html><head>`, an optional `<meta charset="utf-8">` and the one Content Security Policy (`default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'`), whitespace aside: text, a reference or an end tag before it would make browsers start `<body>` and ignore the policy. So the browser refuses whatever a script would fetch or send elsewhere. A vendored script matches the SHA-256 of its release: `site/vendor/p5.min.js` is p5.js 1.11.13 from npm | `scripts/check_site.py` |
-| 7 | **Animation only darkens.** `@keyframes` stand at the top level, and a frame sets only `filter`, made of `brightness()` of at most 1 or 100%, so an animation shows no colour, size or font between the tokens. `@media` and `@supports` hold rules that keep every rule above; a token changes only under `@media (prefers-color-scheme: dark)` | `scripts/check_style.py` |
+| 7 | **Animation only fades.** `@keyframes` stand at the top level, and a frame sets only `opacity`, one number from 0 to 1 or one percentage from 0 to 100%, so an animation only fades an element into what lies behind it and sets no colour, size or font of its own. `@media` and `@supports` hold rules that keep every rule above; a token changes only under `@media (prefers-color-scheme: dark)` | `scripts/check_style.py` |
 
 The colours are polar: ink is a polar-night navy `#08192b`, paper an ice
 white `#f4f9fc`, muted a steel blue-grey `#3c5468`, and the one saturated
@@ -67,10 +67,13 @@ answers and the "Add filter" button. The app icon keeps the logo's colours.
 **The top stays while the page scrolls over it.** Where the window is at least
 40rem tall, the header (the title and the sketch) is `position: sticky` and
 the `.sheet` after it, from the beta card down, scrolls over it. With CSS
-scroll timelines the header darkens in step with the scroll, to
-`brightness(0.35)` after 34rem, about the header's height; without them it
-only stays. Example: a window 760px tall scrolled by half the header's 578px
-shows the header at `brightness(0.65)`.
+scroll timelines the header fades into the page in step with the scroll, to
+`opacity: 0` after 10rem, where the first text after the beta card reaches
+the header's last line, and the sheet has no background: only the beta card
+keeps one, so the text reads on the page's own paper. Without them the header
+only stays, and the sheet keeps its background and covers it. Example: a
+window scrolled by 5rem (80px) shows the header at `opacity: 0.5`; after 10rem
+the header is gone and the sketch stops drawing.
 
 **The sketch** (`site/sandbox.js`, on p5.js) is an impression of unpolar, not
 the app: made-up posts, a filter you add, and the posts it dims frosting over.
@@ -88,7 +91,7 @@ token; `h2 { font-size: var(--size-note); }` passes, and
 
 **Not checked.** These change what the reader sees without a font, size or
 colour value, so the checks cannot see them; review them by eye:
-`transform: scale()`, `filter` outside a frame, `opacity`, `mix-blend-mode`
+`transform: scale()`, `filter`, `opacity` outside a frame, `mix-blend-mode`
 and gradients; what a script draws on a canvas, such as the sketch's frost and
 its translucent cards; a `transition` between colour tokens, which passes
 through colours between them;

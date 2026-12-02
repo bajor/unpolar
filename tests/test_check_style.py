@@ -29,9 +29,9 @@ a { color: var(--color-accent); border-bottom: 1px solid var(--color-muted);
 @media (min-width: 40rem) { body { padding: 2rem; } }
 @font-face { font-family: "Logo Face"; src: url(logo.woff2); }
 @supports (animation-timeline: scroll()) {
-  header { animation: shade linear both; animation-timeline: scroll(root); animation-range: 0 30rem; }
+  header { animation: fade linear both; animation-timeline: scroll(root); animation-range: 0 10rem; }
 }
-@keyframes shade { from { filter: brightness(1); } to { filter: brightness(0.4); } }
+@keyframes fade { from { opacity: 1; } to { opacity: 0%; } }
 """
 
 
@@ -149,27 +149,25 @@ class CheckStyleTest(unittest.TestCase):
             "an unsupported at-rule": ("@layer base { p { margin: 0; } }", "not supported"),
             "a literal font size under @supports": ("@supports (display: grid) { p { font-size: 13px; } }",
                                                     "exactly var(--size-...)"),
-            "keyframes inside a media query": ("@media (min-width: 1px) { @keyframes x { to { filter: brightness(0); } } }",
+            "keyframes inside a media query": ("@media (min-width: 1px) { @keyframes x { to { opacity: 0; } } }",
                                                "not supported"),
             "a frame that changes the colour": ("@keyframes x { to { color: var(--color-accent); } }",
-                                                "a frame only darkens"),
+                                                "a frame only fades"),
             "a frame that changes the size": ("@keyframes x { to { font-size: var(--size-title); } }",
-                                              "a frame only darkens"),
+                                              "a frame only fades"),
             "a frame that changes a background": ("@keyframes x { to { background: var(--color-ink); } }",
-                                                  "a frame only darkens"),
-            "a frame that shifts the hue": ("@keyframes x { to { filter: brightness(0.5) hue-rotate(90deg); } }",
-                                            "a frame only darkens"),
-            "a frame that changes a token": ("@keyframes x { to { --color-ink: #000; } }", "a frame only darkens"),
-            "a frame with an empty filter": ("@keyframes x { to { filter: ; } }", "a frame only darkens"),
-            "a frame with a revert": ("@keyframes x { to { filter: revert; } }", "a frame only darkens"),
-            "a frame that lightens": ("@keyframes x { to { filter: brightness(5); } }", "a frame only darkens"),
-            "a frame that lightens by percent": ("@keyframes x { to { filter: brightness(1000%); } }",
-                                                 "a frame only darkens"),
-            "a frame that lightens through calc": ("@keyframes x { to { filter: brightness(calc(9)); } }",
-                                                   "a frame only darkens"),
-            "a frame that darkens another property": ("@keyframes x { to { backdrop-filter: brightness(0.5); } }",
-                                                      "a frame only darkens"),
-            "an at-rule among frames": ("@keyframes x { @media print { to { filter: brightness(0); } } }",
+                                                  "a frame only fades"),
+            "a frame that filters": ("@keyframes x { to { filter: brightness(0.5); } }", "a frame only fades"),
+            "a frame that thins the text": ("@keyframes x { to { font-weight: 1; } }", "a frame only fades"),
+            "a frame that changes a token": ("@keyframes x { to { --color-ink: #000; } }", "a frame only fades"),
+            "a frame with an empty opacity": ("@keyframes x { to { opacity: ; } }", "a frame only fades"),
+            "a frame with a revert": ("@keyframes x { to { opacity: revert; } }", "a frame only fades"),
+            "a frame with an opacity above 1": ("@keyframes x { to { opacity: 5; } }", "a frame only fades"),
+            "a frame with an opacity above 100%": ("@keyframes x { to { opacity: 1000%; } }", "a frame only fades"),
+            "a frame with an opacity through calc": ("@keyframes x { to { opacity: calc(0.5); } }",
+                                                     "a frame only fades"),
+            "a frame with two values": ("@keyframes x { to { opacity: 0 0; } }", "a frame only fades"),
+            "an at-rule among frames": ("@keyframes x { @media print { to { opacity: 0; } } }",
                                         "other than frames"),
             "a nested rule": ("p { span { margin: 0; } }", "nested rules"),
             "a declaration that does not parse": ("p { margin 0; }", "nested rules and parse errors"),
