@@ -5,7 +5,7 @@
 // model answers that way frost over; tap one to show it again. The feed is a
 // flat picker, as the time picker on iOS without the drum: rows of one height
 // that move a tick at a time, by themselves or by a drag, the wheel or the
-// arrows, and always stop with one post in a frame in the middle; after the last
+// arrows, and always stop with one post in the middle; after the last
 // post comes the first again. The colours, the
 // font and the sizes are the tokens of style.css, so the sketch keeps the house
 // style (STYLE.md).
@@ -30,8 +30,6 @@
   const MAX_FLING = 4; // rows, at most
   const ROW_FADE = 0.5; // how much fainter a row is for each row it is from the middle
   const FAINTEST = 0.2;
-  const FRAME_OUT = 3; // px the middle's frame stands out from the post in it
-  const FRAME_ALPHA = 200;
   const HOLD_MS = 5000; // after the reader's own input it waits this long
   const DRAG_SLOP = 6; // a press that moves less than this, in px, is a tap
   const TRANSPARENT = "rgba(0, 0, 0, 0)"; // the colour browsers give background: none
@@ -436,16 +434,6 @@
     }
   }
 
-  // The frame of the middle, which the rows move through, as a picker's band.
-  function drawFrame(p) {
-    const { row, middle } = feedLayout(p);
-    p.noFill();
-    p.stroke(tint(p, theme.accent, FRAME_ALPHA));
-    p.strokeWeight(1.5);
-    const width = p.width - 2 * PAD + 2 * FRAME_OUT;
-    p.rect(PAD - FRAME_OUT, middle - row / 2 - FRAME_OUT, width, row + 2 * FRAME_OUT, RADIUS + FRAME_OUT);
-  }
-
   // The bar stands on the paper; the feed comes out from under it and goes on
   // below the canvas, fading at both ends as a feed scrolled on a phone does.
   function fadeEdges(p, edge) {
@@ -466,7 +454,6 @@
     moveFeed(p);
     drawFeed(p);
     fadeEdges(p, feedLayout(p).edge);
-    drawFrame(p);
     if (state.open) {
       drawQuestion(p);
     } else {

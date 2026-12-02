@@ -85,8 +85,8 @@ the sketch still draws but takes no input, so a finger on it scrolls the page.
 the app: made-up posts, a filter you add, and the posts it dims frosting over.
 The 18 posts form a flat picker, as the time picker on iOS without the drum:
 rows of one height, as tall as the longest post, move a tick at a time and
-always stop with one post in a frame in the middle of the feed's window, the
-others fainter by half for each row away. The bar keeps the room of its
+always stop with one post in the middle of the feed's window, the others
+fainter by half for each row away. The bar keeps the room of its
 tallest question whether the filter is open or closed, so the window and its
 middle stay put. The picker ticks on by itself every 3.2 s, and after the last
 post comes the first again, about a minute a round. A drag moves the rows
