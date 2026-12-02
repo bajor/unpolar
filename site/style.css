@@ -87,15 +87,18 @@ header {
    its background, so the text scrolls over the faded header as over the page;
    only the beta card keeps one. Without scroll timelines the animation would
    show its last frame at once, so there the header stays and the sheet covers it.
-   ponytail: the fade ends after 10rem of scroll, where the first text after the
+   The header is still faintly there under the first text and is gone once the
+   text covers it.
+   ponytail: the steps are rem of scroll: 10rem, where the first text after the
    beta card reaches the header's last line on a wide window (158px, 190px on a
-   phone); a timeline of the sticky header itself stays still in Chromium 156, so
-   raise the range if the beta card grows. */
+   phone), and 32rem, about the header's height (515px wide, 578px on a phone);
+   a timeline of the sticky header itself stays still in Chromium 156, so move
+   them if the header or the beta card changes height. */
 @supports (animation-timeline: scroll()) {
   header {
     animation: fade linear both;
     animation-timeline: scroll(root);
-    animation-range: 0 10rem;
+    animation-range: 0 32rem;
   }
 
   .sheet {
@@ -103,7 +106,12 @@ header {
   }
 }
 
+/* 31.25% of 32rem is 10rem. */
 @keyframes fade {
+  31.25% {
+    opacity: 0.3;
+  }
+
   to {
     opacity: 0;
   }

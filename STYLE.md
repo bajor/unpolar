@@ -67,13 +67,15 @@ answers and the "Add filter" button. The app icon keeps the logo's colours.
 **The top stays while the page scrolls over it.** Where the window is at least
 40rem tall, the header (the title and the sketch) is `position: sticky` and
 the `.sheet` after it, from the beta card down, scrolls over it. With CSS
-scroll timelines the header fades into the page in step with the scroll, to
-`opacity: 0` after 10rem, where the first text after the beta card reaches
-the header's last line, and the sheet has no background: only the beta card
-keeps one, so the text reads on the page's own paper. Without them the header
-only stays, and the sheet keeps its background and covers it. Example: a
-window scrolled by 5rem (80px) shows the header at `opacity: 0.5`; after 10rem
-the header is gone and the sketch stops drawing.
+scroll timelines the header fades into the page in step with the scroll,
+and the sheet has no background: only the beta card keeps one, so the text
+reads on the page's own paper. The header is at `opacity: 0.3` after 10rem,
+where the first text after the beta card reaches the header's last line, so
+it still shows faintly under the text, and at 0 after 32rem, about the
+header's height. Without scroll timelines the header only stays, and the
+sheet keeps its background and covers it. Example: a window scrolled by 5rem
+(80px) shows the header at `opacity: 0.65`, by 21rem (336px) at 0.15; after
+32rem the header is gone and the sketch stops drawing.
 
 **The sketch** (`site/sandbox.js`, on p5.js) is an impression of unpolar, not
 the app: made-up posts, a filter you add, and the posts it dims frosting over.
