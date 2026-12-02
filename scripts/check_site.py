@@ -10,6 +10,7 @@ is refused, so the check never passes what the browser would run.
 Usage: python3 scripts/check_site.py SITE_DIR
 """
 
+import html.entities
 import re
 import sys
 import xml.etree.ElementTree as ElementTree
@@ -31,8 +32,13 @@ PAGE_TAGS = {
     "li": set(), "a": {"href"}, "strong": set(), "code": set(), "div": set(), "span": set(),
     "img": {"src", "alt", "width", "height"}, "picture": set(), "source": {"srcset", "media"},
 }
-# srcset is read as one URL: a candidate list such as "a.svg 2x" reads as a broken link.
 FETCHED = frozenset({("link", "href"), ("img", "src"), ("source", "srcset")})
+# A srcset here holds exactly one URL; a candidate list could hide a second URL
+# in what this check reads as the first one's query or fragment.
+SRCSET_SEPARATORS = re.compile(r"[ \t\n\r\f,]")
+# Python decodes the longest known prefix of an unknown name, such as "&not" in
+# "&notes;", while browsers keep the text; so every name must be a known one.
+CHARACTER_REFERENCE = re.compile(r"&([A-Za-z][A-Za-z0-9]*);")
 # Other rel values fetch on their own terms: a manifest loads icons from any host.
 LINK_RELS = frozenset({"stylesheet", "icon"})
 STYLESHEET_SUFFIX = ".css"
@@ -105,8 +111,7 @@ class Page(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         text = self.get_starttag_text() or ""
-        if not CANONICAL_START_TAG.fullmatch(text):
-            self.problems.append(f"{text[:SHOWN_LENGTH]} is not a canonical start tag")
+        self.problems += start_tag_problems(text=text, names=[name for name, _ in attrs])
         allowed = PAGE_TAGS.get(tag)
         if allowed is None:
             self.problems.append(f"<{tag}> is not an allowed tag")
@@ -138,9 +143,21 @@ class Page(HTMLParser):
         if name == "id":
             self.ids.add(value)
         elif (tag, name) in FETCHED:
+            if name == "srcset" and SRCSET_SEPARATORS.search(value):
+                self.problems.append(f'srcset="{value[:SHOWN_LENGTH]}" must be exactly one URL')
             self.fetched.append(value)
         elif (tag, name) in FOLLOWED:
             self.followed.append(value)
+
+
+def start_tag_problems(text: str, names: list[str]) -> list[str]:
+    problems = [] if CANONICAL_START_TAG.fullmatch(text) else [
+        f"{text[:SHOWN_LENGTH]} is not a canonical start tag"]
+    problems += [f"&{name}; is not a known character reference"
+                 for name in CHARACTER_REFERENCE.findall(text) if f"{name};" not in html.entities.html5]
+    if len(set(names)) != len(names):
+        problems.append(f"{text[:SHOWN_LENGTH]} repeats an attribute; browsers keep the first, Python the last")
+    return problems
 
 
 def link_problems(attributes: dict) -> list[str]:
