@@ -9,6 +9,7 @@ the reader's text size, and at most four colours, at most one saturated.
 Usage: python3 scripts/check_style.py SITE_DIR
 """
 
+import re
 import string
 import sys
 from dataclasses import dataclass
@@ -39,18 +40,30 @@ INHERIT = "inherit"
 # Without the reset, browser defaults give h2, small or code another size or font;
 # without the body rule, the reset inherits the browser's font, size and colour.
 RESET_SELECTOR = "*"
+RESET_SELECTORS = frozenset({"*", "*::before", "*::after"})
 BODY_SELECTOR = "body"
 TYPE_PROPERTIES = ("font-family", "font-size", "color")
 BODY_TOKENS = {"font-family": FONT_TOKEN, "font-size": SIZE_PREFIX, "color": COLOR_PREFIX}
-# A font-size on a selector naming these rescales every rem token.
-ROOT_NAMES = (":root", "html")
+# On the root only the colour scheme and tokens are set: a font-size there rescales
+# every rem token, and text shown there, such as a list marker, escapes the body rule.
+ROOT_SELECTOR = re.compile(r"(?<![\w.#-])html(?![\w-])|:root")
+ROOT_PROPERTIES = frozenset({"color-scheme"})
+# head and title are outside body, so text they show escapes the body rule.
+OUTSIDE_BODY_SELECTOR = re.compile(r"(?<![\w.#-])(?:head|title)(?![\w-])")
+# On *, these could show head or title, or add list markers to the root.
+SHOWING_PROPERTIES = frozenset({"display", "list-style", "list-style-type", "list-style-image",
+                                "list-style-position"})
+GENERIC_FAMILIES = frozenset({"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui",
+                              "ui-serif", "ui-sans-serif", "ui-monospace", "ui-rounded", "math",
+                              "emoji", "fangsong"})
 # They bring back browser or initial values; inherit is the one allowed keyword.
 REFUSED_KEYWORDS = frozenset({"initial", "unset", "revert", "revert-layer"})
 # Each sets or scales text size or colour without naming a token; content adds
 # text where the inheritance from body may not reach, such as html::before.
-REFUSED_PROPERTIES = frozenset({"font", "all", "zoom", "font-size-adjust", "content"})
+REFUSED_PROPERTIES = frozenset({"font", "all", "zoom", "font-size-adjust", "content",
+                                "text-size-adjust", "-webkit-text-size-adjust"})
 # Vendor keywords such as -webkit-link name browser colours.
-VENDOR_PREFIXES = ("-webkit-", "-moz-", "-ms-", "-o-", "-internal-")
+VENDOR_PREFIXES = ("-webkit-", "-moz-", "-ms-", "-o-", "-internal-", "-apple-", "-khtml-")
 ALLOWED_COLOR_KEYWORDS = frozenset({"transparent", "currentcolor"})
 SYSTEM_COLORS = frozenset({
     "accentcolor", "accentcolortext", "activetext", "buttonborder", "buttonface",
@@ -241,11 +254,25 @@ def count_problems(tokens: list[Declaration]) -> list[str]:
 
 
 def is_font_list(value: list) -> bool:
-    parts = tokens_of(value)
-    return bool(parts) and all(
-        part.type == "string" or (part.type == "literal" and part.value == ",")
-        or (part.type == "ident" and part.lower_value not in REFUSED_KEYWORDS | {INHERIT})
-        for part in parts)
+    families: list[list] = [[]]
+    for part in tokens_of(value):
+        if part.type == "literal" and part.value == ",":
+            families.append([])
+        else:
+            families[-1].append(part)
+    return all(is_font_family(parts) for parts in families)
+
+
+def is_font_family(parts: list) -> bool:
+    """One family: a string, or names that are neither keywords nor a generic family among others."""
+    if len(parts) == 1 and parts[0].type == "string":
+        return True
+    if not parts or any(part.type != "ident" for part in parts):
+        return False
+    names = {part.lower_value for part in parts}
+    if names & (REFUSED_KEYWORDS | {INHERIT, "default"}):
+        return False
+    return len(parts) == 1 or not names & GENERIC_FAMILIES
 
 
 def keyword_problem(declaration: Declaration) -> str | None:
@@ -259,22 +286,39 @@ def keyword_problem(declaration: Declaration) -> str | None:
     if declaration.name in TYPE_PROPERTIES and declaration.important:
         return f"{declaration.name} is !important; it would override the inheritance from body"
     if (declaration.name in TYPE_PROPERTIES and declaration.text == INHERIT
-            and not (declaration.condition == TOP_LEVEL and RESET_SELECTOR in declaration.selectors)):
+            and not (declaration.condition == TOP_LEVEL and is_reset(declaration))):
         return f"{declaration.name}: inherit belongs only in the top-level `{RESET_SELECTOR}` rule"
+    return None
+
+
+def is_reset(declaration: Declaration) -> bool:
+    return set(declaration.selectors) <= RESET_SELECTORS
+
+
+def placement_of_rule_problem(declaration: Declaration) -> str | None:
+    selector = declaration.selector.lower()
+    if OUTSIDE_BODY_SELECTOR.search(selector):
+        return f"{declaration.selector} styles head or title, whose text escapes the body rule"
+    if ROOT_SELECTOR.search(selector) and declaration.name not in ROOT_PROPERTIES:
+        return (f"{declaration.name} on the root: only {sorted(ROOT_PROPERTIES)} and tokens go there; "
+                "a font-size rescales every rem token, and text there escapes the body rule")
+    if RESET_SELECTOR in declaration.selectors and declaration.name in SHOWING_PROPERTIES:
+        return f"{declaration.name} on {RESET_SELECTOR} could show head, title or markers on the root"
     return None
 
 
 def usage_problem(declaration: Declaration) -> str | None:
     token = only_token(declaration)
-    if problem := keyword_problem(declaration):
+    if problem := keyword_problem(declaration) or placement_of_rule_problem(declaration):
         return problem
     if declaration.name == "font-family" and declaration.text != INHERIT and token != FONT_TOKEN:
         return f"font-family is {declaration.text}; use var({FONT_TOKEN})"
     if (declaration.name == "font-size" and declaration.text != INHERIT
             and not (token and token.startswith(SIZE_PREFIX))):
         return f"font-size is {declaration.text}; use exactly var({SIZE_PREFIX}...)"
-    if declaration.name == "font-size" and any(name in declaration.selector.lower() for name in ROOT_NAMES):
-        return "font-size on the root rescales every rem token; set it on body"
+    if (declaration.name == "color" and declaration.text != INHERIT
+            and not (token and token.startswith(COLOR_PREFIX))):
+        return f"color is {declaration.text}; use exactly var({COLOR_PREFIX}...)"
     if any(is_color_literal(part) for part in walk(declaration.value)):
         return f"{declaration.name} is {declaration.text}; use a var({COLOR_PREFIX}...) token"
     return None
@@ -296,7 +340,7 @@ def var_problems(declaration: Declaration, defined: set[str]) -> list[str]:
 
 def chain_problems(declarations: list[Declaration]) -> list[str]:
     top = [declaration for declaration in declarations if declaration.condition == TOP_LEVEL]
-    reset = {d.name for d in top if RESET_SELECTOR in d.selectors and d.text == INHERIT}
+    reset = {d.name for d in top if is_reset(d) and d.text == INHERIT}
     body = {d.name: only_token(d) or "" for d in top if d.selectors == [BODY_SELECTOR]}
     problems = [] if set(TYPE_PROPERTIES) <= reset else [
         f"no top-level `{RESET_SELECTOR}` rule sets {', '.join(TYPE_PROPERTIES)} to inherit"]

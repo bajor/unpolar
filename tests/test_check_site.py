@@ -99,6 +99,10 @@ class CheckSiteTest(unittest.TestCase):
             "a manifest link": ('<link rel="manifest" href="style.css">', '<link rel="manifest"> is not allowed'),
             "a stylesheet link to a non-CSS file": ('<link rel="stylesheet" href="logo.svg">', "must point to a .css"),
             "an entity without a semicolon": ('<a href="#q&notes">x</a>', "not a canonical start tag"),
+            "an unknown entity": ('<a href="#q&notes;">x</a>', "not a known character reference"),
+            "a repeated attribute": ('<link rel="manifest" rel="icon" href="logo.svg">', "repeats an attribute"),
+            "a second URL hidden in srcset": ('<picture><source srcset="logo.svg?v 2x, https://x.example/a.png">'
+                                              '<img src="photo.png" alt=""></picture>', "exactly one URL"),
         }
         self.assert_cases({name: ({"extra_html": html}, problem) for name, (html, problem) in cases.items()})
 
