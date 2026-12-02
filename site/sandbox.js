@@ -10,7 +10,6 @@
   const TYPING_MS = 38; // per typed character of the question
   const EASE = 0.14; // share of the remaining way an animation moves each frame
   const FRAME_RATE = 30;
-  const FLAKE_COUNT = 42;
   const CRYSTAL_COUNT = 7;
   const PAD = 12;
   const INSET = 12;
@@ -22,8 +21,8 @@
   const PILL = 2.2; // button height, as a multiple of the note size
   const FADED_TEXT = 0.75; // share of a dimmed post's text that fades
   const RIPPLE_MS = 1600;
-  const ANSWERS = ["yes", "no", "don't know"];
-  const KEYS = { y: "yes", n: "no", d: "don't know" };
+  const ANSWERS = ["yes", "no"];
+  const KEYS = { y: "yes", n: "no" };
   const QUESTIONS = [
     "Is this post trying to make me angry?",
     "Does this post call people names?",
@@ -37,12 +36,12 @@
     { author: "@fjord_morning", text: "Sunrise over the ice today. Quiet, cold and very blue.",
       answers: [["no", 0.97], ["no", 0.99], ["no", 0.95]] },
     { author: "@loud_takes", text: "You are either with us or you are the problem. NO middle ground!!!",
-      answers: [["yes", 0.98], ["don't know", 0.84], ["no", 0.99]] },
+      answers: [["yes", 0.98], ["no", 0.84], ["no", 0.99]] },
     { author: "@tab_supremacy", text: "Spaces people are ruining software for everyone. There is no debate.",
-      answers: [["yes", 0.86], ["don't know", 0.61], ["no", 0.99]] },
+      answers: [["yes", 0.86], ["no", 0.61], ["no", 0.99]] },
   ];
   const LABEL = "A sketch of unpolar with made-up posts. Press Enter to add a filter or to change "
-    + "its question; Y, N or D to dim the posts the model answers yes, no or don't know; Escape "
+    + "its question; Y or N to dim the posts the model answers yes or no; Escape "
     + "to remove the filter. Click a dimmed post to show it.";
 
   const container = document.getElementById("sandbox");
@@ -55,7 +54,6 @@
     typingStart: 0,
     selected: new Set(),
     posts: POSTS.map((post) => ({ ...post, dim: 0, revealed: false, crystals: crystals() })),
-    flakes: [],
     hits: [],
     bar: 0,
   };
@@ -181,24 +179,6 @@
     p.textStyle(p.NORMAL);
     state.hits.push({ x, y, width, height, action });
     return width;
-  }
-
-  function drawFlakes(p) {
-    const motion = reduceMotion.matches ? 0 : 1;
-    p.noStroke();
-    p.fill(tint(p, theme.muted, 60));
-    for (const flake of state.flakes) {
-      flake.y = (flake.y + flake.fall * motion) % p.height;
-      const sway = Math.sin(flake.sway + p.millis() / 1500) * 6 * motion;
-      p.circle(flake.x + sway, flake.y, flake.size * 2);
-    }
-  }
-
-  function makeFlakes(p) {
-    state.flakes = Array.from({ length: FLAKE_COUNT }, () => ({
-      x: Math.random() * p.width, y: Math.random() * p.height, size: 1 + Math.random() * 2.5,
-      fall: 0.2 + Math.random() * 0.5, sway: Math.random() * Math.PI * 2,
-    }));
   }
 
   function drawAddButton(p) {
@@ -357,7 +337,6 @@
   function draw(p) {
     p.clear();
     state.hits = [];
-    drawFlakes(p);
     state.bar += (barHeight(p) - state.bar) * ease();
     if (state.open) {
       drawQuestion(p);
@@ -441,7 +420,6 @@
       p.textFont(canvasFont(theme.font));
       p.textAlign(p.LEFT, p.TOP);
       state.bar = pillHeight();
-      makeFlakes(p);
       listen(p);
     };
     p.draw = () => draw(p);
@@ -452,7 +430,6 @@
         return;
       }
       p.resizeCanvas(container.clientWidth, container.clientHeight);
-      makeFlakes(p);
     };
   }, container);
 })();
