@@ -13,7 +13,10 @@
   const FRAME_STEP = 2.4; // it leaves a frame every this many radii
   const SPIN = 0.012; // radians the flake turns per px it falls
   const NOISE_SCALE = 0.004; // how fast the drift changes, per px of fall
-  const NOISE_SPAN = [0.25, 0.75]; // the part of noise's range that spans the panel
+  // The part of noise's range that spans the panel: p5's noise is 0.15 to 0.78
+  // from the 1st to the 99th percentile, median 0.44 (200 seeds, 2026-12-02), so
+  // the flake seldom keeps to an edge.
+  const NOISE_SPAN = [0.15, 0.78];
   const NEAR = 170; // a frame's alpha right behind the flake
   const FAR = 40; // and at the top of its way
   const CORNER = 14; // the panel's corner radius, as in style.css
