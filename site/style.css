@@ -1,23 +1,23 @@
 /* Tokens: the only place for the font, the type sizes and the colours (STYLE.md).
-   The colours come from the logo in brand/logo/. */
+   The colours are polar: ice white and polar-night navy, with glacier blue. */
 :root {
   color-scheme: light dark;
   --font: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
   --size-title: 2.25rem;
   --size-text: 1.125rem;
   --size-note: 0.875rem;
-  --color-ink: #242e4a;
-  --color-paper: #fcfbf7;
-  --color-muted: #5b6380;
-  --color-accent: #4863b4;
+  --color-ink: #08192b;
+  --color-paper: #f4f9fc;
+  --color-muted: #3c5468;
+  --color-accent: #0a68b0;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-ink: #edeff5;
-    --color-paper: #141a2e;
-    --color-muted: #a3abc4;
-    --color-accent: #7e9ceb;
+    --color-ink: #edf6fc;
+    --color-paper: #050f1a;
+    --color-muted: #a4bccd;
+    --color-accent: #62c3f2;
   }
 }
 
@@ -30,9 +30,7 @@
 }
 
 body {
-  margin: 0 auto;
-  max-width: 64ch;
-  padding: 4rem 1.5rem 5rem;
+  margin: 0;
   background: var(--color-paper);
   color: var(--color-ink);
   font-family: var(--font);
@@ -53,28 +51,85 @@ a:hover {
   text-decoration-color: currentColor;
 }
 
-.logo {
-  display: block;
-  width: min(100%, 20rem);
-  height: auto;
+/* A 64ch column, in boxes as wide as the window, so the sheet covers the
+   header edge to edge. */
+header,
+.sheet {
+  padding-inline: max(1.5rem, calc((100% - 64ch) / 2));
+  background: var(--color-paper);
 }
 
-@media (prefers-color-scheme: dark) {
-  /* The logo's navy letters need a light ground. */
-  .logo {
-    padding: 1rem;
-    border-radius: 1rem;
-    background: var(--color-ink);
+header {
+  padding-top: 3rem;
+  padding-bottom: 1rem;
+}
+
+.sheet {
+  padding-top: 2rem;
+  padding-bottom: 5rem;
+  border-radius: 1.75rem 1.75rem 0 0;
+}
+
+/* The header stays while the sheet scrolls over it, where the window is tall
+   enough to show the whole header and the start of the sheet. */
+@media (min-height: 40rem) {
+  header {
+    position: sticky;
+    top: 0;
+  }
+
+  .sheet {
+    position: relative;
+  }
+}
+
+/* The header darkens in step with the scroll. Without scroll timelines the
+   animation would show its last frame at once, so it is only used with them.
+   ponytail: the shade is full after 34rem of scroll, about the header's height;
+   a timeline of the sticky header itself stays still in Chromium 156, so CSS
+   cannot follow its exact height. */
+@supports (animation-timeline: scroll()) {
+  header {
+    animation: shade linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 34rem;
+  }
+}
+
+@keyframes shade {
+  to {
+    filter: brightness(0.35);
   }
 }
 
 h1 {
-  margin-top: 2rem;
   font-size: var(--size-title);
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.02em;
   text-wrap: balance;
+}
+
+/* sandbox.js draws here; the height is kept before and without it. */
+.sandbox {
+  margin-top: 1.5rem;
+  height: 22rem;
+}
+
+.sandbox canvas {
+  display: block;
+  border-radius: 1rem;
+}
+
+.sandbox canvas:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.note {
+  margin-top: 0.75rem;
+  font-size: var(--size-note);
+  color: var(--color-muted);
 }
 
 .lead,
@@ -90,7 +145,6 @@ h1 {
   display: flex;
   align-items: center;
   gap: 1rem;
-  margin-top: 2rem;
   padding: 1rem 1.5rem 1rem 1rem;
   border: 1px solid var(--color-muted);
   border-radius: 1.75rem;

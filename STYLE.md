@@ -19,7 +19,10 @@ the check that enforces each one.
      spacing; saturated colour only for a state or the one primary action;
      borders only where spacing leaves grouping unclear; the squint test.
    - R1 card 061a and gate WEB-01: no script, form or embed, and nothing
-     loaded from another host.
+     loaded from another host. Since 2026-12-02 this site runs one script of
+     its own, the sketch at the top, under a Content Security Policy that keeps
+     "nothing from another host" in the browser (rule 6); WEB-01 still says
+     "no script" and is to be brought in line.
 2. **<https://www.superlogical.com>**, measured from its HTML and CSS on
    2026-12-01 UTC (home page, `/privacy` and one update page):
 
@@ -31,12 +34,14 @@ the check that enforces each one.
    | Reading width in characters | `max-w-[60ch]`, `[62ch]` and `[72ch]` |
    | Space groups content, not boxes | Sections are separated by margins (`my-10`, `my-14`) on a 0.25rem spacing unit |
    | Tracking follows size | -0.02em for the title, -0.01em for body text, +0.04em for captions |
+   | The top stays, the rest scrolls over it (measured 2026-12-02 UTC) | The hero is `sticky top-14 -z-10`, the content after it `relative z-10`; a script lowers the hero's `opacity` as the page scrolls |
 
 **Where the sources differ, the architecture wins.** superlogical sizes its
 text with viewport units (`vw`), which do not follow the reader's chosen text
 size, so this site uses `rem` only (P11). It loads no web font, because a face
 from another host breaks WEB-01; the font token names the system font stack
-until a self-hosted face is chosen.
+until a self-hosted face is chosen. superlogical darkens its hero with a
+script; this site does it with a CSS scroll timeline, so it needs no script.
 
 ## Rules and checks
 
@@ -47,13 +52,30 @@ until a self-hosted face is chosen.
 | 3 | **At most four colours, at most one saturated.** The tokens `--color-*`, each one hex value; they may change only under `(prefers-color-scheme: dark)`. A saturated colour (chroma above 0.2) marks a state or the one primary action. No other value holds a colour: no hex, colour function, named, system or deprecated system colour, no vendor keyword such as `-webkit-link` or `-apple-system-blue`, every `color` is exactly `var(--color-...)`, and no `initial`, `unset`, `revert` or `revert-layer`, which bring back browser colours | `scripts/check_style.py` |
 | 4 | **The tokens start the inheritance, and browser defaults add nothing.** A top-level `body` rule sets `font-family`, `font-size` and `color` from tokens, and a top-level `*` rule sets all three to `inherit`, so `h2`, `small`, `code` or a link cannot bring in another size, font or colour. `inherit` for these three appears only in a rule whose selectors are all `*`, `*::before` or `*::after`, and none of them is `!important`, so no rule can undo the start. Text outside `body` is not shown: no rule styles `head` or `title`, and `*` sets no `display` or `list-style` | `scripts/check_style.py` |
 | 5 | **One stylesheet.** All CSS is in `site/style.css`; no `<style>` block, `style` attribute or `data:` stylesheet | `scripts/check_style.py`, `scripts/check_site.py` |
-| 6 | **Nothing from another host.** Pages use only the tags and attributes `check_site.py` lists; nothing is fetched from another host; relative links and anchors resolve; no root-absolute path, because GitHub Pages serves the site under `/unpolar/` | `scripts/check_site.py` |
+| 6 | **Nothing from another host.** Pages use only the tags and attributes `check_site.py` lists; nothing is fetched from another host; relative links and anchors resolve; no root-absolute path, because GitHub Pages serves the site under `/unpolar/`. A script is a file of this site, written exactly `<script src="FILE.js"></script>` with no query or fragment, and every page opens with `<!DOCTYPE html><html><head>`, an optional `<meta charset="utf-8">` and the one Content Security Policy (`default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'`), whitespace aside: text, a reference or an end tag before it would make browsers start `<body>` and ignore the policy. So the browser refuses whatever a script would fetch or send elsewhere. A vendored script matches the SHA-256 of its release: `site/vendor/p5.min.js` is p5.js 1.11.13 from npm | `scripts/check_site.py` |
+| 7 | **Animation only darkens.** `@keyframes` stand at the top level, and a frame sets only `filter`, made of `brightness()` of at most 1 or 100%, so an animation shows no colour, size or font between the tokens. `@media` and `@supports` hold rules that keep every rule above; a token changes only under `@media (prefers-color-scheme: dark)` | `scripts/check_style.py` |
 
-The colours come from the logo in `brand/logo/`: ink is its navy `#242e4a`,
-paper the bear's white `#fcfbf7`, the one saturated colour its blue
-`#4863b4`, and muted a navy grey. The saturated colour marks the one primary
-action, "Soon on the App Store" in the beta card. In dark mode the logo stands on a light panel,
-because its letters are navy.
+The colours are polar: ink is a polar-night navy `#08192b`, paper an ice
+white `#f4f9fc`, muted a steel blue-grey `#3c5468`, and the one saturated
+colour a glacier blue `#0a68b0`; dark mode turns them into a polar night,
+`#050f1a` paper with `#edf6fc` ink, `#a4bccd` muted and an ice blue
+`#62c3f2`. Text contrast is 16.7:1 in light mode and 17.6:1 in dark mode,
+muted text at least 7.4:1. The saturated colour marks the one primary action,
+"Soon on the App Store" in the beta card, and in the sketch the selected
+answers and the "Add filter" button. The app icon keeps the logo's colours.
+
+**The top stays while the page scrolls over it.** Where the window is at least
+40rem tall, the header (the title and the sketch) is `position: sticky` and
+the `.sheet` after it, from the beta card down, scrolls over it. With CSS
+scroll timelines the header darkens in step with the scroll, to
+`brightness(0.35)` after 34rem, about the header's height; without them it
+only stays. Example: a window 760px tall scrolled by half the header's 578px
+shows the header at `brightness(0.65)`.
+
+**The sketch** (`site/sandbox.js`, on p5.js) is an impression of unpolar, not
+the app: made-up posts, a filter you add, and the posts it dims frosting over.
+It reads its colours, the font and the sizes `--size-text` and `--size-note`
+from the tokens, so it follows them and dark mode.
 
 Reviewed by eye, not checked (P12): hierarchy through weight and contrast;
 grouping through spacing; borders only where spacing is not enough; a reading
@@ -66,7 +88,10 @@ token; `h2 { font-size: var(--size-note); }` passes, and
 
 **Not checked.** These change what the reader sees without a font, size or
 colour value, so the checks cannot see them; review them by eye:
-`transform: scale()`, `filter`, `opacity`, `mix-blend-mode` and gradients;
+`transform: scale()`, `filter` outside a frame, `opacity`, `mix-blend-mode`
+and gradients; what a script draws on a canvas, such as the sketch's frost and
+its translucent cards; a `transition` between colour tokens, which passes
+through colours between them;
 colours the browser draws itself, such as focus rings and `::selection`;
 colour tokens with alpha, which mix into new shades where they overlap; a
 `font-size` on a selector that matches the root without naming it, such as

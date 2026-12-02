@@ -6,8 +6,10 @@ import unittest
 from pathlib import Path
 
 CHECK = Path(__file__).resolve().parent.parent / "scripts" / "check_site.py"
+POLICY = ('<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; '
+          'style-src \'self\'; img-src \'self\'; base-uri \'none\'; form-action \'none\'">')
 PAGE = """<!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="style.css"></head>
+<html lang="en"><head><meta charset="utf-8">""" + POLICY + """<link rel="stylesheet" href="style.css"></head>
 <body id="top">
 <!-- a plain comment -->
 <a href="#top">Top</a> <a href="https://example.org/">Elsewhere</a>
@@ -16,9 +18,10 @@ PAGE = """<!DOCTYPE html>
 <picture><source srcset="logo.svg" media="(prefers-color-scheme: dark)"><img src="photo.png" alt=""></picture>
 <div><span>Grouped</span></div>
 {extra}
+<script src="app.js"></script>
 </body></html>"""
-OTHER_PAGE = '<!DOCTYPE html><html><body><p id="here">Here</p></body></html>'
-GUIDE_PAGE = '<!DOCTYPE html><html><body><p id="start">Start</p></body></html>'
+OTHER_PAGE = '<!DOCTYPE html><html><head>' + POLICY + '</head><body><p id="here">Here</p></body></html>'
+GUIDE_PAGE = '<!DOCTYPE html><html><head>' + POLICY + '</head><body><p id="start">Start</p></body></html>'
 SVG = '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg">{}</svg>'
 LOGO = SVG.format('<!-- knock-out --><defs><linearGradient id="g"/></defs><rect fill="url(#g)"/>')
 PNG = b"\x89PNG\r\n\x1a\n" + bytes(16)
@@ -32,8 +35,9 @@ def check(extra_html: str = "", css: str = "body { margin: 0; }", logo: str = LO
         (site / "guide").mkdir(parents=True)
         files = {"index.html": page.format(extra=extra_html), "other.html": OTHER_PAGE,
                  "guide/index.html": GUIDE_PAGE, "style.css": css, "logo.svg": logo,
-                 "photo.png": PNG, **(extra_files or {})}
+                 "photo.png": PNG, "app.js": "go()", **(extra_files or {})}
         for name, content in files.items():
+            (site / name).parent.mkdir(parents=True, exist_ok=True)
             write = (site / name).write_bytes if isinstance(content, bytes) else (site / name).write_text
             write(content)
         (Path(directory) / "outside").mkdir()
@@ -62,7 +66,17 @@ class CheckSiteTest(unittest.TestCase):
 
     def test_given_a_page_breaking_a_site_rule_when_checked_then_it_names_the_rule(self):
         cases = {
-            "script tag": ("<script>alert(1)</script>", "not an allowed tag"),
+            "inline script": ("<script>alert(1)</script>", "not exactly <script"),
+            "a script with another attribute": ('<script src="app.js" async></script>', "not exactly <script"),
+            "a script in upper case": ('<SCRIPT src="app.js"></SCRIPT>', "not exactly <script"),
+            "a script with code after its file": ('<script src="app.js">go()</script>', "not exactly <script"),
+            "a script from another host": ('<script src="https://cdn.example.com/a.js"></script>',
+                                           "from another host"),
+            "a script from a data URL": ('<script src="data:text/javascript,go().js"></script>', "data: URL"),
+            "a missing script": ('<script src="missing.js"></script>', "broken link"),
+            "a script that is not a .js file": ('<script src="style.css"></script>', "must name a .js file"),
+            "a script named .js only in its query": ('<script src="style.css?.js"></script>',
+                                                     "must name a .js file"),
             "base tag": ('<base href="https://cdn.example.com/">', "not an allowed tag"),
             "inline svg": ('<svg><image href="https://cdn.example.com/a.png"/></svg>', "not an allowed tag"),
             "form": ('<form><input name="q"></form>', "not an allowed tag"),
@@ -70,7 +84,7 @@ class CheckSiteTest(unittest.TestCase):
             "style attribute": ('<p style="color: red">x</p>', "not an allowed attribute"),
             "ping": ('<a href="#top" ping="https://track.example.com/">x</a>', "not an allowed attribute"),
             "meta refresh": ('<meta http-equiv="refresh" content="0;url=https://example.com">',
-                             "not an allowed attribute"),
+                             '<meta http-equiv="refresh"> is not allowed'),
             "a tag hidden by a double equals": ('<p class=="><img src=x onerror=go()>">x</p>',
                                                 "not a canonical start tag"),
             "a tag hidden by a no-break space": ('<img alt=a alt="x onerror=go() src=y" src="photo.png">',
@@ -108,6 +122,23 @@ class CheckSiteTest(unittest.TestCase):
 
     def test_given_a_page_without_the_html_doctype_when_checked_then_it_fails(self):
         self.assert_reported(check(page=PAGE.removeprefix("<!DOCTYPE html>")), "must start with")
+
+    def test_given_a_page_without_the_exact_policy_when_checked_then_it_fails(self):
+        cases = {
+            "no policy": (PAGE.replace(POLICY, ""), "must open with"),
+            "a weaker policy": (PAGE.replace("default-src 'none'", "default-src *"), "must be exactly"),
+            "a policy after the stylesheet": (PAGE.replace(POLICY, "").replace("</head>", POLICY + "</head>"),
+                                              "must open with"),
+            "text before the html tag": (PAGE.replace("<html", "x<html", 1), "must open with"),
+            "a reference before the policy": (PAGE.replace(POLICY, "&nbsp;" + POLICY), "must open with"),
+            "an end tag before the policy": (PAGE.replace(POLICY, "</br>" + POLICY), "must open with"),
+            "the policy first in the body": (PAGE.replace('<meta charset="utf-8">' + POLICY, "</head><body>" + POLICY),
+                                             "must open with"),
+        }
+        self.assert_cases({name: ({"page": page}, problem) for name, (page, problem) in cases.items()})
+
+    def test_given_a_vendored_script_that_differs_from_its_release_when_checked_then_it_fails(self):
+        self.assert_reported(check(extra_files={"vendor/p5.min.js": "go()"}), "not the vendored release")
 
     def test_given_a_stylesheet_that_fetches_from_elsewhere_when_checked_then_it_fails(self):
         cases = {
@@ -156,7 +187,7 @@ class CheckSiteTest(unittest.TestCase):
 
     def test_given_a_file_the_check_cannot_read_safely_when_checked_then_it_fails(self):
         cases = {
-            "a JavaScript file": ({"extra_files": {"app.js": "go()"}}, "file type is not allowed"),
+            "a text file": ({"extra_files": {"notes.txt": "x"}}, "file type is not allowed"),
             "a stylesheet named as a PNG": ({"extra_files": {"photo.png": "body { color: red; }"}},
                                             "not a PNG image"),
             "a linked directory": ({"links": {"assets": "../outside"}}, "symbolic link"),

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>unpolar: your own filter for Safari</title>
 <meta name="description" content="unpolar is being designed: a planned free, open-source Safari extension and Apple app that will dim the posts your own filter marks, with a model that will run on your device.">
@@ -10,9 +11,15 @@
 </head>
 <body>
 <header>
-  <img class="logo" src="images/unpolar-logo.svg" width="1156" height="864"
-    alt="Unpolar: less polarization, more perspective.">
   <h1>Your own filter, for yourself.</h1>
+  <div id="sandbox" class="sandbox">
+    <p class="note">With JavaScript on, you can try a filter here on a few made-up posts.</p>
+  </div>
+  <p class="note">An impression of unpolar, not the app: the posts and the
+  model's answers are made up.</p>
+</header>
+
+<div class="sheet">
   <!-- ponytail: a placeholder, because unpolar has no beta or App Store listing yet;
        make it a link to the listing when the beta ships. -->
   <div class="beta">
@@ -38,7 +45,6 @@
     <a href="#code">Code</a>
     <a href="#licenses">Licenses</a>
   </nav>
-</header>
 
 <main>
 <section id="how-it-works">
@@ -88,9 +94,12 @@
   before it is built.</p>
   <p>The Privacy Policy, the Terms and the AI notice will be published here
   with the first release.</p>
-  <p><strong>This website</strong> is plain HTML and CSS. It runs no script,
-  sets no cookie and loads nothing from another host. GitHub Pages hosts it,
-  and GitHub
+  <p><strong>This website</strong> is HTML and CSS, with one script: the
+  sketch at the top, which runs in your browser on p5.js. Both are files of
+  this site. The page's Content Security Policy lets the browser load nothing
+  from another host, the sketch sends nothing anywhere, and the page sets no
+  cookie.
+  GitHub Pages hosts it, and GitHub
   <a href="https://docs.github.com/en/pages/getting-started-with-github-pages/about-github-pages#data-collection">logs
   each visitor's IP address for security purposes</a>.</p>
 </section>
@@ -121,6 +130,9 @@
   <a href="https://huggingface.co/Qwen/Qwen3.5-0.8B-Base">Qwen3.5-0.8B-Base</a>
   (Apache-2.0). pico-t inherits Apache-2.0 and will be published on Hugging
   Face.</p>
+  <p>The sketch at the top uses <a href="https://p5js.org/">p5.js</a> 1.11.13,
+  under the
+  <a href="https://github.com/processing/p5.js/blob/v1.11.13/license.txt">LGPL-2.1</a>.</p>
 </section>
 </main>
 
@@ -128,5 +140,8 @@
   <p>unpolar · Apache-2.0 ·
   <a href="https://github.com/bajor/unpolar">Source of this page</a></p>
 </footer>
+</div>
+<script src="vendor/p5.min.js"></script>
+<script src="sandbox.js"></script>
 </body>
 </html>

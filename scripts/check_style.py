@@ -33,7 +33,16 @@ SATURATED_CHROMA = 0.2
 SIZE_UNIT = "rem"
 # The only condition under which a token may change: colours in dark mode.
 # Conditions are compared without spaces, as minifiers write them.
-DARK_MODE = "(prefers-color-scheme:dark)"
+DARK_MODE = "@media(prefers-color-scheme:dark)"
+# Rules under these hold to every rule here; only the tokens care about the condition.
+CONDITIONAL_AT_RULES = frozenset({"media", "supports"})
+# A frame may only darken: interpolating a colour, a size or a font would show
+# values between the tokens, and other filters shift the hues.
+KEYFRAMES = "keyframes"
+KEYFRAME_PROPERTIES = frozenset({"filter"})
+KEYFRAME_FUNCTIONS = frozenset({"brightness"})
+# brightness() above 1, or 100%, lightens past the tokens.
+FULL_BRIGHTNESS = {"number": 1, "percentage": 100}
 TOP_LEVEL = ""
 CUSTOM_PREFIX = "--"
 INHERIT = "inherit"
@@ -147,16 +156,26 @@ def at_rule_declarations(rule, condition: str) -> tuple[list[Declaration], list[
         return [], []
     if f"@{rule.lower_at_keyword}" == FONT_FACE and rule.content is not None:
         return block_declarations(content=rule.content, selector=FONT_FACE, condition=condition)
-    if rule.lower_at_keyword != "media" or rule.content is None or condition != TOP_LEVEL:
+    known = rule.lower_at_keyword in CONDITIONAL_AT_RULES | {KEYFRAMES}
+    if not known or rule.content is None or condition != TOP_LEVEL:
         return [], [f"{rule.source_line}: @{rule.lower_at_keyword} here is not supported; "
                     "extend scripts/check_style.py first"]
-    media = "".join(tinycss2.serialize(rule.prelude).split())
+    prelude = "".join(tinycss2.serialize(rule.prelude).split())
     declarations, problems = [], []
     for inner in tinycss2.parse_rule_list(rule.content, skip_comments=True, skip_whitespace=True):
-        found, refused = rule_declarations(rule=inner, condition=media)
+        found, refused = (frame_declarations(rule=inner, name=prelude) if rule.lower_at_keyword == KEYFRAMES
+                          else rule_declarations(rule=inner, condition=f"@{rule.lower_at_keyword}{prelude}"))
         declarations += found
         problems += refused
     return declarations, problems
+
+
+def frame_declarations(rule, name: str) -> tuple[list[Declaration], list[str]]:
+    if rule.type != "qualified-rule":
+        return [], [f"{rule.source_line}: @{KEYFRAMES} {name} holds something other than frames"]
+    frame = "".join(tinycss2.serialize(rule.prelude).split())
+    return block_declarations(content=rule.content, selector=f"@{KEYFRAMES} {name} {frame}",
+                              condition=TOP_LEVEL)
 
 
 def tokens_of(value: list) -> list:
@@ -218,7 +237,7 @@ def placement_problem(token: Declaration) -> str | None:
         return None
     if token.condition == DARK_MODE and token.name.startswith(COLOR_PREFIX):
         return None
-    return f"{token.name} changes under @media {token.condition}; only colours change, in {DARK_MODE}"
+    return f"{token.name} changes under {token.condition}; only colours change, in {DARK_MODE}"
 
 
 def value_problem(token: Declaration) -> str | None:
@@ -324,6 +343,23 @@ def usage_problem(declaration: Declaration) -> str | None:
     return None
 
 
+def darkens(part) -> bool:
+    if part.type != "function" or part.lower_name not in KEYFRAME_FUNCTIONS:
+        return False
+    arguments = tokens_of(part.arguments)
+    if len(arguments) != 1 or arguments[0].type not in FULL_BRIGHTNESS:
+        return False
+    return 0 <= arguments[0].value <= FULL_BRIGHTNESS[arguments[0].type]
+
+
+def frame_problem(declaration: Declaration) -> str | None:
+    value = tokens_of(declaration.value)
+    if declaration.name not in KEYFRAME_PROPERTIES or not value or not all(map(darkens, value)):
+        return (f"{declaration.selector} sets {declaration.name}: {declaration.text}; "
+                f"a frame only darkens, with filter: brightness() of at most 1")
+    return None
+
+
 def font_face_problem(declaration: Declaration) -> str | None:
     if declaration.name not in FONT_FACE_DESCRIPTORS:
         return f"{FONT_FACE} {declaration.name} is refused; it changes glyphs without changing --font"
@@ -350,6 +386,8 @@ def chain_problems(declarations: list[Declaration]) -> list[str]:
 
 
 def checks_for(declaration: Declaration) -> tuple:
+    if declaration.selector.startswith(f"@{KEYFRAMES} "):
+        return (frame_problem,)
     if declaration.selector == FONT_FACE:
         return (font_face_problem,)
     if declaration.name.startswith(CUSTOM_PREFIX):

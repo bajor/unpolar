@@ -7,9 +7,11 @@ unpolar's architecture is on Entire:
 
 ## Rules
 
-The pages in `site/` are plain HTML and CSS. They run no script, hold no form
-or embed, and load nothing from another host: no analytics, and no fonts or
-images from elsewhere. Put images in `site/` and refer to them with relative
+The pages in `site/` are HTML and CSS. One script of the site's own, the
+sketch `site/sandbox.js` on p5.js, runs at the top of the page. Pages hold no
+form or embed and load nothing from another host: no analytics, and no fonts,
+scripts or images from elsewhere; the Content Security Policy every page
+carries makes the browser refuse anything else. Put images in `site/` and refer to them with relative
 paths, because GitHub Pages serves the site under `/unpolar/`. The house
 style (one font, at most three font sizes, at most four colours) and its
 sources are in [STYLE.md](STYLE.md).
@@ -19,6 +21,21 @@ sources are in [STYLE.md](STYLE.md).
 `brand/` holds the logo kit as the owner delivered it: the logo and the iOS
 app icon set. `site/images/` holds copies of the files the page uses, because
 only `site/` is published.
+
+## Vendored code
+
+`site/vendor/p5.min.js` is p5.js 1.11.13, unchanged from the npm package
+`p5@1.11.13`, under the LGPL-2.1 in [LICENSE-p5.js.txt](LICENSE-p5.js.txt).
+`scripts/check_site.py` pins its SHA-256. To update it:
+
+1. Download the package from npm and compare its SHA-512 with the `integrity`
+   value the registry lists; stop if they differ.
+2. Copy `lib/p5.min.js` and `license.txt`, and set the new SHA-256 in
+   `VENDORED` in `scripts/check_site.py`.
+3. Open the page over HTTP and read the browser console: a request the
+   policy blocks means the release fetches something on its own. p5.js 2.4.0
+   fetches translations from jsDelivr at load, which is why the site uses the
+   1.x line.
 
 ## Check
 
