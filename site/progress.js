@@ -2,22 +2,22 @@
 
 // The page's progress: a bar along the top of the window that fills as the
 // page scrolls down and empties as it scrolls back up; its outline is always
-// there. The fill is Perlin noise that mixes the page's three colours, white,
-// blue and navy (paper, accent and ink), after Daniel Shiffman's noise sketches
-// for p5.js: each colour's weight is a field of noise in three dimensions, along
-// the bar, across it and, as the third, how far the page is scrolled, so the
-// colours shift as the page scrolls and come back as it scrolls back. The seed
-// is new on every visit. A press or a drag on the bar scrolls the page.
+// there. The fill is a gradient of Perlin noise between the page's colour and
+// its blue, the accent of the yes and no buttons, after Daniel Shiffman's noise
+// sketches for p5.js: noise in three dimensions, along the bar, across it and,
+// as the third, how far the page is scrolled, so the gradient shifts as the page
+// scrolls and comes back as it scrolls back. The seed is new on every visit. A
+// press or a drag on the bar scrolls the page.
 (() => {
   const CELL = 3; // px of the bar per noise sample; drawing it larger smooths between them
   const NOISE_SCALE = 0.012; // noise units per px of the bar
   const SCROLL_SCALE = 0.0015; // noise units per px the page scrolls
   const OCTAVES = 2; // each half as strong as the last: soft shapes
   const FALLOFF = 0.5;
-  const APART = 50; // noise units between the three colours' fields
-  // Each weight is raised to this power before mixing, so that at each place one
-  // colour leads and the mix does not settle on a grey between all three.
-  const SHARPNESS = 3;
+  // The part of noise's range that spans the gradient: with two octaves p5's 3D
+  // noise is 0.14 to 0.61 from the 1st to the 99th percentile, median 0.38
+  // (100 seeds, 2026-12-02).
+  const NOISE_SPAN = [0.14, 0.61];
   const OUTLINE_ALPHA = 150;
   const SEED_RANGE = 2 ** 31;
 
@@ -37,14 +37,10 @@
     return room > 0 ? Math.min(1, Math.max(0, scrollY / room)) : 0;
   }
 
-  // The colour at a place of the bar: the three colours weighted by their noise.
-  function colourAt(p, colours, x, y, z) {
-    const weights = colours.map((colour, index) => {
-      return p.noise(x * NOISE_SCALE + index * APART, y * NOISE_SCALE, z) ** SHARPNESS;
-    });
-    const total = weights.reduce((sum, weight) => sum + weight, 0);
-    const mix = (channel) => colours.reduce((sum, colour, index) => sum + colour[channel] * weights[index], 0);
-    return [0, 1, 2].map((channel) => mix(channel) / total);
+  // The colour at a place of the bar, from the page's colour to the blue.
+  function colourAt(p, [paper, blue], x, y, z) {
+    const share = p.constrain(p.map(p.noise(x * NOISE_SCALE, y * NOISE_SCALE, z), ...NOISE_SPAN, 0, 1), 0, 1);
+    return [0, 1, 2].map((channel) => paper[channel] + (blue[channel] - paper[channel]) * share);
   }
 
   // The filled part, as wide as the page's scrolled share, with round ends.
@@ -57,7 +53,7 @@
     cells.height = Math.ceil(p.height / CELL) + 1;
     const context = cells.getContext("2d");
     const image = context.createImageData(cells.width, cells.height);
-    const colours = [theme.paper, theme.accent, theme.ink].map((hex) => p.color(hex).levels);
+    const colours = [theme.paper, theme.accent].map((hex) => p.color(hex).levels);
     const z = scrollY * SCROLL_SCALE;
     for (let index = 0; index < cells.width * cells.height; index += 1) {
       const rgb = colourAt(p, colours, (index % cells.width) * CELL, Math.floor(index / cells.width) * CELL, z);

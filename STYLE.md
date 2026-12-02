@@ -112,14 +112,12 @@ band. It fills from the left as the page
 scrolls down and empties as it scrolls back up; its outline is always there,
 and its empty part is the page's colour. It takes the place of the browser's
 scrollbar while it runs (without JavaScript the browser's stays), and a press
-or a drag along it scrolls the page to the same share. The fill is Perlin noise
-that mixes the page's three colours, white, blue and navy (`--color-paper`,
-`--color-accent` and `--color-ink`, which are these three in both colour
-schemes, in another order), after Daniel Shiffman's noise sketches for p5.js:
-each colour's weight is a field of noise in three dimensions, along the bar,
-across it and, as the third, how far the page is scrolled, raised to the power
-3 so that one colour leads at each place, so the colours shift as the page
-scrolls and come back as it scrolls back. The seed is new on every visit.
+or a drag along it scrolls the page to the same share. The fill is a gradient
+of Perlin noise between the page's colour and its blue, `--color-paper` and
+`--color-accent`, the blue of the yes and no buttons, after Daniel Shiffman's
+noise sketches for p5.js: noise in three dimensions, along the bar, across it
+and, as the third, how far the page is scrolled, so the gradient shifts as the
+page scrolls and comes back as it scrolls back. The seed is new on every visit.
 Example: on a 1280px window the bar is 1256px wide, and scrolled halfway down
 the page it is filled to 628px.
 
