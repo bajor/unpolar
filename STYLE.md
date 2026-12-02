@@ -77,6 +77,14 @@ the header is gone and the sketch stops drawing.
 
 **The sketch** (`site/sandbox.js`, on p5.js) is an impression of unpolar, not
 the app: made-up posts, a filter you add, and the posts it dims frosting over.
+The 18 posts form a feed that takes a step of five note sizes every 2.6 s, as
+a thumb scrolls a phone, fades out under the filter bar and at the bottom, and
+after the last post shows the first again with no seam: about a minute a
+round. Dragging moves the feed, and so do the wheel and the up and down
+arrows once the sketch has focus; the page keeps the wheel until then. The
+steps wait 5 s after the reader's own input and do not run with
+`prefers-reduced-motion`. A finger on the sketch drags the feed while it is
+shown and scrolls the page once the header has faded.
 It reads its colours, the font and the sizes `--size-text` and `--size-note`
 from the tokens, so it follows them and dark mode.
 

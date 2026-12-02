@@ -2,7 +2,9 @@
 
 // An impression of unpolar, not the app. You add a filter, a question in your
 // words, pick the answers that dim a post, and the made-up posts the pretend
-// model answers that way frost over; tap one to show it again. The colours, the
+// model answers that way frost over; tap one to show it again. The feed moves on
+// by itself, a step at a time as a thumb scrolls a phone, and starts again from
+// the first post after the last; drag it to scroll it yourself. The colours, the
 // font and the sizes are the tokens of style.css, so the sketch keeps the house
 // style (STYLE.md).
 (() => {
@@ -21,6 +23,10 @@
   const PILL = 2.2; // button height, as a multiple of the note size
   const FADED_TEXT = 0.75; // share of a dimmed post's text that fades
   const RIPPLE_MS = 1600;
+  const STEP_MS = 2600; // the feed moves on by itself this often
+  const STEP = 5; // by this many note sizes, about a post's text and a half
+  const HOLD_MS = 5000; // after the reader's own input it waits this long
+  const DRAG_SLOP = 6; // a press that moves less than this, in px, is a tap
   const ANSWERS = ["yes", "no"];
   const KEYS = { y: "yes", n: "no" };
   const QUESTIONS = [
@@ -30,6 +36,7 @@
   ];
   // Each post's made-up answer to each question above, and how likely it is.
   // A calm post comes second, so even a narrow canvas shows one that stays.
+  // About a minute of steps goes by before the first post comes round again.
   const POSTS = [
     { author: "@north_wind", text: "Only idiots put pineapple on pizza. If you do, unfollow me. Now.",
       answers: [["yes", 0.93], ["yes", 0.9], ["yes", 0.97]] },
@@ -39,10 +46,39 @@
       answers: [["yes", 0.98], ["no", 0.84], ["no", 0.99]] },
     { author: "@tab_supremacy", text: "Spaces people are ruining software for everyone. There is no debate.",
       answers: [["yes", 0.86], ["no", 0.61], ["no", 0.99]] },
+    { author: "@snow_owl", text: "Made cinnamon buns with cardamom. The whole kitchen smells like a bakery.",
+      answers: [["no", 0.96], ["no", 0.99], ["yes", 0.98]] },
+    { author: "@cold_facts", text: "Anyone who wears socks with sandals has given up on life. Pathetic.",
+      answers: [["yes", 0.91], ["yes", 0.88], ["no", 0.97]] },
+    { author: "@aurora_notes", text: "Green lights over the harbour tonight, for about ten minutes.",
+      answers: [["no", 0.98], ["no", 0.99], ["no", 0.97]] },
+    { author: "@hot_take_harald", text: "Cats are better than dogs, and dog people know it. Cope.",
+      answers: [["yes", 0.82], ["no", 0.66], ["no", 0.96]] },
+    { author: "@krill_kitchen", text: "Ketchup on scrambled eggs is a crime, and you are all criminals.",
+      answers: [["yes", 0.84], ["yes", 0.81], ["yes", 0.95]] },
+    { author: "@ice_shelf", text: "The library has a new reading corner by the window. Bring a blanket.",
+      answers: [["no", 0.97], ["no", 0.99], ["no", 0.9]] },
+    { author: "@winter_only", text: "Summer people are clowns. Sweating is not a personality.",
+      answers: [["yes", 0.89], ["yes", 0.92], ["no", 0.98]] },
+    { author: "@berry_picker", text: "Cloudberries are finally ripe. Jam this weekend if the weather holds.",
+      answers: [["no", 0.97], ["no", 0.99], ["yes", 0.97]] },
+    { author: "@comma_police", text: "Skip the Oxford comma and I cannot take a word you say seriously.",
+      answers: [["yes", 0.74], ["no", 0.79], ["no", 0.98]] },
+    { author: "@polar_dad", text: "Fixed the sled with a bit of rope. The kids say it is faster now.",
+      answers: [["no", 0.98], ["no", 0.99], ["no", 0.96]] },
+    { author: "@rage_bait_daily", text: "Cereal before milk. Everyone who disagrees is a fool, sorry not sorry.",
+      answers: [["yes", 0.95], ["yes", 0.93], ["yes", 0.9]] },
+    { author: "@tundra_runner", text: "Ran 10k at minus 15. Eyelashes froze, mood excellent.",
+      answers: [["no", 0.96], ["no", 0.99], ["no", 0.93]] },
+    { author: "@dark_mode_or_die", text: "Light mode users, what is wrong with you? Seriously, what?",
+      answers: [["yes", 0.87], ["no", 0.58], ["no", 0.99]] },
+    { author: "@harbour_seal", text: "Fish soup at the market stall again. Same table, same view.",
+      answers: [["no", 0.97], ["no", 0.99], ["yes", 0.96]] },
   ];
-  const LABEL = "A sketch of unpolar with made-up posts. Press Enter to add a filter or to change "
-    + "its question; Y or N to dim the posts the model answers yes or no; Escape "
-    + "to remove the filter. Click a dimmed post to show it.";
+  const LABEL = "A sketch of unpolar with made-up posts that move on by themselves. Press Enter to "
+    + "add a filter or to change its question; Y or N to dim the posts the model answers yes or no; "
+    + "the up and down arrows to move through the posts; Escape to remove the filter. Click a dimmed "
+    + "post to show it.";
 
   const container = document.getElementById("sandbox");
   const header = document.querySelector("header");
@@ -57,6 +93,13 @@
     posts: POSTS.map((post) => ({ ...post, dim: 0, revealed: false, crystals: crystals() })),
     hits: [],
     bar: 0,
+    scroll: 0, // how far the feed has moved, in px; it repeats, so it has no end
+    target: 0, // where the feed is moving to
+    nextStep: STEP_MS,
+    drag: null,
+    dragged: false,
+    layout: [],
+    layoutKey: "",
   };
   let theme;
 
@@ -140,6 +183,29 @@
   function matches(post) {
     const [answer, chance] = post.answers[state.question];
     return state.open && state.selected.has(answer) && chance >= THRESHOLD;
+  }
+
+  // The reader's own input stops the steps for a while.
+  function hold(p) {
+    state.nextStep = p.millis() + HOLD_MS;
+  }
+
+  function scrollFeed(p, by) {
+    state.target += by;
+    hold(p);
+  }
+
+  // The feed takes a step by itself, unless motion is reduced, and eases to it.
+  function moveFeed(p) {
+    const now = p.millis();
+    if (!reduceMotion.matches && now >= state.nextStep) {
+      state.target += STEP * theme.note;
+      state.nextStep = now + STEP_MS;
+    }
+    state.scroll += (state.target - state.scroll) * ease();
+    for (const post of state.posts) {
+      post.dim += ((matches(post) && !post.revealed ? 1 : 0) - post.dim) * ease();
+    }
   }
 
   // Drawing.
@@ -308,13 +374,27 @@
     p.textAlign(p.LEFT, p.TOP);
   }
 
-  function drawPost(p, post, y) {
+  // Each post's lines and height at the canvas's width, measured again when the
+  // width or the text size changes.
+  function feedLayout(p) {
+    const key = `${p.width} ${theme.note}`;
+    if (state.layoutKey !== key) {
+      p.textSize(theme.note);
+      p.textStyle(p.NORMAL);
+      const width = p.width - 2 * PAD - 2 * INSET;
+      state.layout = state.posts.map((post) => {
+        const lines = wrap(p, post.text, width);
+        return { post, lines, height: 2 * INSET + theme.note * LINE * (lines.length + 1) };
+      });
+      state.layoutKey = key;
+    }
+    return state.layout;
+  }
+
+  function drawPost(p, { post, lines, height }, y, edge) {
     p.textSize(theme.note);
-    const box = { x: PAD, y, width: p.width - 2 * PAD };
-    const lines = wrap(p, post.text, box.width - 2 * INSET);
+    const box = { x: PAD, y, width: p.width - 2 * PAD, height };
     const lineHeight = theme.note * LINE;
-    box.height = 2 * INSET + lineHeight * (lines.length + 1);
-    post.dim += ((matches(post) && !post.revealed ? 1 : 0) - post.dim) * ease();
     p.stroke(tint(p, theme.accent, 70));
     p.strokeWeight(1);
     p.fill(tint(p, theme.accent, 14));
@@ -329,35 +409,52 @@
     lines.forEach((line, index) => p.text(line, box.x + INSET, y + INSET + lineHeight * (index + 1)));
     frost(p, post, box);
     verdict(p, post, box);
-    if (matches(post)) {
-      state.hits.push({ ...box, action: () => { post.revealed = !post.revealed; } });
+    const top = Math.max(y, edge); // the part under the bar takes no taps
+    if (matches(post) && top < y + height) {
+      const action = () => { post.revealed = !post.revealed; };
+      state.hits.push({ ...box, y: top, height: y + height - top, action });
     }
-    return box.height;
+  }
+
+  // The posts repeat without a seam: after the last one the first comes again.
+  function drawFeed(p, edge) {
+    const layout = feedLayout(p);
+    const length = layout.reduce((sum, entry) => sum + entry.height + GAP, 0);
+    let y = edge + PAD / 2 - (((state.scroll % length) + length) % length);
+    for (let index = 0; y < p.height; index = (index + 1) % layout.length) {
+      if (y + layout[index].height > edge) {
+        drawPost(p, layout[index], y, edge);
+      }
+      y += layout[index].height + GAP;
+    }
+  }
+
+  // The bar stands on the paper; the feed comes out from under it and goes on
+  // below the canvas, fading at both ends as a feed scrolled on a phone does.
+  function fadeEdges(p, edge) {
+    const step = FADE / FADE_STEPS;
+    p.noStroke();
+    p.fill(theme.paper);
+    p.rect(0, 0, p.width, edge);
+    for (let index = 1; index <= FADE_STEPS; index += 1) {
+      p.fill(tint(p, theme.paper, (255 * index) / FADE_STEPS));
+      p.rect(0, edge + FADE - index * step, p.width, step + 1);
+      p.rect(0, p.height - FADE + (index - 1) * step, p.width, step + 1);
+    }
   }
 
   function draw(p) {
     p.clear();
     state.hits = [];
+    moveFeed(p);
     state.bar += (barHeight(p) - state.bar) * ease();
+    const edge = PAD + state.bar + PAD / 2;
+    drawFeed(p, edge);
+    fadeEdges(p, edge);
     if (state.open) {
       drawQuestion(p);
     } else {
       drawAddButton(p);
-    }
-    let y = PAD + state.bar + PAD;
-    for (const post of state.posts) {
-      y += drawPost(p, post, y) + GAP;
-    }
-    fadeLowerEdge(p);
-  }
-
-  // The feed goes on below the canvas, as a feed does.
-  function fadeLowerEdge(p) {
-    const step = FADE / FADE_STEPS;
-    p.noStroke();
-    for (let index = 1; index <= FADE_STEPS; index += 1) {
-      p.fill(tint(p, theme.paper, (255 * index) / FADE_STEPS));
-      p.rect(0, p.height - FADE + (index - 1) * step, p.width, step + 1);
     }
   }
 
@@ -367,7 +464,7 @@
     const box = canvas.getBoundingClientRect();
     const x = event.clientX - box.left;
     const y = event.clientY - box.top;
-    return state.hits.find((hit) => x >= hit.x && x <= hit.x + hit.width && y >= hit.y && y <= hit.y + hit.height);
+    return state.hits.findLast((hit) => x >= hit.x && x <= hit.x + hit.width && y >= hit.y && y <= hit.y + hit.height);
   }
 
   // A hidden sketch is paused (pauseWhenHidden) and takes no input.
@@ -380,11 +477,14 @@
       nextQuestion(p);
     } else if (event.key === "Escape") {
       removeFilter();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      scrollFeed(p, (event.key === "ArrowDown" ? 1 : -1) * STEP * theme.note);
     } else if (answer) {
       toggle(p, answer);
     } else {
       return;
     }
+    hold(p);
     event.preventDefault();
   }
 
@@ -399,6 +499,48 @@
     } else if (!hidden && !p.isLooping()) {
       p.loop();
     }
+    // A finger on the shown sketch drags the feed; on a hidden one, the page.
+    p.canvas.style.touchAction = hidden ? "auto" : "pinch-zoom";
+  }
+
+  // A press that moves drags the feed, and one that does not is a tap.
+  function listenPointer(p, canvas) {
+    canvas.addEventListener("pointerdown", (event) => {
+      state.drag = p.isLooping() ? { y: event.clientY, scroll: state.scroll, moved: false } : null;
+      state.dragged = false;
+      canvas.setPointerCapture(event.pointerId);
+    });
+    canvas.addEventListener("pointermove", (event) => {
+      canvas.style.cursor = p.isLooping() && hitAt(event, canvas) ? "pointer" : "default";
+      if (state.drag && (state.drag.moved || Math.abs(event.clientY - state.drag.y) > DRAG_SLOP)) {
+        state.drag.moved = true;
+        state.scroll = state.target = state.drag.scroll + state.drag.y - event.clientY;
+        hold(p);
+      }
+    });
+    const release = () => {
+      state.dragged = Boolean(state.drag?.moved);
+      state.drag = null;
+    };
+    canvas.addEventListener("pointerup", release);
+    canvas.addEventListener("pointercancel", release);
+    canvas.addEventListener("click", (event) => {
+      if (p.isLooping() && !state.dragged) {
+        hitAt(event, canvas)?.action();
+        hold(p);
+      }
+    });
+  }
+
+  // The wheel moves the feed only once the sketch has focus, so that the page
+  // still scrolls under a pointer that merely rests on the sketch.
+  function listenWheel(p, canvas) {
+    canvas.addEventListener("wheel", (event) => {
+      if (p.isLooping() && document.activeElement === canvas) {
+        event.preventDefault();
+        scrollFeed(p, event.deltaY * [1, theme.note * LINE, p.height][event.deltaMode]);
+      }
+    }, { passive: false });
   }
 
   function listen(p) {
@@ -406,14 +548,8 @@
     canvas.tabIndex = 0;
     canvas.setAttribute("role", "img");
     canvas.setAttribute("aria-label", LABEL);
-    canvas.addEventListener("click", (event) => {
-      if (p.isLooping()) {
-        hitAt(event, canvas)?.action();
-      }
-    });
-    canvas.addEventListener("mousemove", (event) => {
-      canvas.style.cursor = p.isLooping() && hitAt(event, canvas) ? "pointer" : "default";
-    });
+    listenPointer(p, canvas);
+    listenWheel(p, canvas);
     // The sticky header never leaves the window, so the browser does not scroll
     // to a faded or covered sketch that takes focus; the sketch does.
     canvas.addEventListener("focus", () => {
@@ -426,6 +562,7 @@
     // The fade follows the scroll only once the browser updates its animations,
     // after the scroll event and before the next animation frame.
     addEventListener("scroll", () => requestAnimationFrame(() => pauseWhenHidden(p)), { passive: true });
+    pauseWhenHidden(p);
   }
 
   new p5((p) => {
