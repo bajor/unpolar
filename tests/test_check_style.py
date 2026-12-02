@@ -68,6 +68,14 @@ class CheckStyleTest(unittest.TestCase):
             "a size changed by a media query": (TOKENS + "@media (min-width: 40rem) { :root { --size-title: 3rem; } }",
                                                 "only colours change"),
             "a token defined outside :root": (TOKENS + "p { --color-x: #111; }", "outside :root"),
+            "a colour changed by a width query": (TOKENS + "@media (min-width: 40rem) { :root { --color-ink: #000; } }",
+                                                  "only colours change"),
+            "a saturated colour only in dark mode": (TOKENS.replace("--color-paper: #111114", "--color-paper: #e11d48"),
+                                                     "saturated colour tokens"),
+            "a font token that is a keyword": (TOKENS.replace("system-ui, sans-serif", "initial"),
+                                               "list of font names"),
+            "a font token that is a variable": (TOKENS.replace("system-ui, sans-serif", "var(--size-text)"),
+                                                "list of font names"),
         }
         for name, (tokens, problem) in cases.items():
             with self.subTest(name):
@@ -82,12 +90,32 @@ class CheckStyleTest(unittest.TestCase):
                                              "exactly var(--size-...)"),
             "a font size inside a media query": ("@media (min-width: 1px) { p { font-size: 13px; } }",
                                                  "exactly var(--size-...)"),
-            "a font size on the root": ("html { font-size: var(--size-note); }", "rescales every rem token"),
+            "a font size on html": ("html { font-size: var(--size-note); }", "rescales every rem token"),
+            "a font size on :root": (":root { font-size: var(--size-note); }", "rescales every rem token"),
+            "a font size on a disguised html": ("html:not(#x) { font-size: var(--size-note); }",
+                                                "rescales every rem token"),
+            "a token defined only in dark mode": ("@media (prefers-color-scheme: dark) { :root { --color-night: #000; } } "
+                                                  "p { color: var(--color-night); }", "not defined in :root"),
             "a second font": ("code { font-family: ui-monospace, monospace; }", "use var(--font)"),
             "the font shorthand": ("p { font: 1rem serif; }", "font is refused"),
             "all reset to browser values": ("h2, code { all: revert; }", "all is refused"),
             "zoom": ("h2 { zoom: 1.6; }", "zoom is refused"),
-            "a browser colour by keyword": ("a { color: revert; }", "only inherit may stand"),
+            "font-size-adjust": ("h2 { font-size-adjust: 0.9; }", "font-size-adjust is refused"),
+            "generated text": ("html::before { content: 'Draft'; }", "content is refused"),
+            "revert": ("a { color: revert; }", "only inherit may stand"),
+            "initial": ("h2 { color: initial; }", "only inherit may stand"),
+            "unset": ("h2 { margin: unset; }", "only inherit may stand"),
+            "revert-layer": ("h2 { color: revert-layer; }", "only inherit may stand"),
+            "a vendor colour keyword": ("h1 { color: -webkit-link; }", "vendor keywords"),
+            "a deprecated system colour": ("h2 { background: ButtonShadow; }", "use a var(--color-...) token"),
+            "inherit outside the reset": ("body, .page { font-family: inherit; }", "only in the top-level"),
+            "inherit on body under a media query": ("@media (min-width: 1px) { body { color: inherit; } }",
+                                                     "only in the top-level"),
+            "an important font size": ("h2 { font-size: var(--size-note) !important; }", "!important"),
+            "a face with a local glyph source": ('@font-face { font-family: "X"; src: local("DejaVu Serif"); }',
+                                                 "only from url()"),
+            "a face with size-adjust": ('@font-face { font-family: "X"; src: url(x.woff2); size-adjust: 250%; }',
+                                        "size-adjust is refused"),
             "a hex colour": ("a { color: #0000ee; }", "use a var(--color-...) token"),
             "a named colour": ("h2 { color: red; }", "use a var(--color-...) token"),
             "a system colour": ("h2 { color: LinkText; }", "use a var(--color-...) token"),
@@ -110,10 +138,30 @@ class CheckStyleTest(unittest.TestCase):
             "a reset only for print": (RULES.replace("* {", "@media print { * {").replace(
                 "color: inherit; }", "color: inherit; } }", 1), "rule sets font-family"),
             "no body rule": (RULES.replace("body {", "main {"), "`body` rule must set font-family"),
+            "a body rule only under a media query": (RULES.replace("body {", "@media (min-width: 1px) { body {").replace(
+                "background: var(--color-paper); }", "background: var(--color-paper); } }"),
+                "`body` rule must set font-family"),
+            "a reset without colour": (RULES.replace(" color: inherit; }", " }", 1), "rule sets font-family"),
+            "a body rule without a size": (RULES.replace("font-size: var(--size-text); color", "color"),
+                                           "`body` rule must set font-size"),
+            "a body rule without a colour": (RULES.replace("color: var(--color-ink);\n", "\n"),
+                                             "`body` rule must set color"),
         }
         for name, (rules, problem) in cases.items():
             with self.subTest(name):
                 self.assert_reported(check(TOKENS + rules), problem)
+
+    def test_given_a_stylesheet_written_by_another_tool_when_checked_then_it_passes(self):
+        cases = {
+            "a charset rule": '@charset "utf-8";\n' + TOKENS + RULES,
+            "a byte order mark": "\ufeff" + TOKENS + RULES,
+            "a minified dark-mode query": TOKENS.replace("(prefers-color-scheme: dark)",
+                                                         "(prefers-color-scheme:dark)") + RULES,
+        }
+        for name, css in cases.items():
+            with self.subTest(name):
+                result = check(css)
+                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_given_a_second_stylesheet_when_checked_then_it_fails(self):
         self.assert_reported(check(TOKENS + RULES, extra_files=("extra.css",)), "exactly one stylesheet")
