@@ -9,7 +9,8 @@ permissions:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    # GitHub builds Python 3.13.3 for Ubuntu 24.04 but not for 26.04, today's ubuntu-latest.
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Check out repository
