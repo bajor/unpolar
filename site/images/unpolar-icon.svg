@@ -1,31 +1,30 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <title>Unpolar app icon (light)</title>
   <defs>
+    <clipPath id="light_canvas"><rect width="1024" height="1024"/></clipPath>
     <linearGradient id="light_bg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#7E9CEB"/><stop offset="1" stop-color="#4E69BF"/>
     </linearGradient>
-    <linearGradient id="light_ledge" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#2B3656"/><stop offset="1" stop-color="#1E2640"/>
-    </linearGradient>
   </defs>
   <rect width="1024" height="1024" fill="url(#light_bg)"/>
-  <rect x="0" y="800" width="1024" height="224" fill="url(#light_ledge)"/>
-  <g transform="translate(-478.60 74.60) scale(1.3)">
+  <g clip-path="url(#light_canvas)">
+  <g transform="translate(-985.60 -117.15) scale(1.95)">
   <defs>
-    <clipPath id="light_headClip"><path d="M500.0,545.0 C510,465 548,405 574.4,367.8 A64,64 0 1 1 663.8,278.4 C700,252 765,234 823.5,244.7 A63,63 0 0 1 928.6,311.6 C968,350 996,410 986.0,484.0 L1025,540 L1025,550 Q1022,560 1008,560 L516,560 Q504,560 501,552 Z"/></clipPath>
+    <clipPath id="light_headClip"><path d="M500.0,545.0 C510,465 548,405 574.4,367.8 A64,64 0 1 1 663.8,278.4 C700,252 765,234 823.5,244.7 A63,63 0 0 1 928.6,311.6 C968,350 996,410 986.0,484.0 L1025,540 L1027,780 L478,780 Z"/></clipPath>
     <clipPath id="light_lpawClip"><path d="M512,506 C540,484 575,476 612,476 C657,476 690,496 696,526 C699,545 694,556 684,558 C677,566 661,568 650,560 C638,570 614,570 602,560 C590,569 568,566 558,556 L506,546 Z"/></clipPath>
     <clipPath id="light_rpawClip"><path d="M856,556 C838,546 834,514 858,494 C878,480 904,474 930,474 C975,475 1012,497 1021,528 C1024,538 1025,545 1025,552 L1020,558 L972,558 C960,568 941,568 930,560 C920,570 899,570 888,560 C880,568 866,566 856,556 Z"/></clipPath>
   </defs>
   <g id="light_bear">
     <path id="light_marks" d="M856,146 L864,170 M933,128 L913,172 M988,178 L958,201" fill="none" stroke="#242E4A" stroke-width="20" stroke-linecap="round"/>
-    <path d="M500.0,545.0 C510,465 548,405 574.4,367.8 A64,64 0 1 1 663.8,278.4 C700,252 765,234 823.5,244.7 A63,63 0 0 1 928.6,311.6 C968,350 996,410 986.0,484.0 L1025,540 L1025,550 Q1022,560 1008,560 L516,560 Q504,560 501,552 Z" fill="#FCFBF7"/>
+    <path d="M500.0,545.0 C510,465 548,405 574.4,367.8 A64,64 0 1 1 663.8,278.4 C700,252 765,234 823.5,244.7 A63,63 0 0 1 928.6,311.6 C968,350 996,410 986.0,484.0 L1025,540 L1027,780 L478,780 Z" fill="#FCFBF7"/>
     <g clip-path="url(#light_headClip)">
       <path d="M574.4,367.8 C548,405 510,465 500.0,545.0 L548,548 C548,482 566,428 600,388 Z" fill="#DEE5F4"/>
       <path d="M490,600 L490,522 C600,518 700,512 790,512 C880,512 950,508 1040,504 L1040,600 Z" fill="#DEE5F4"/>
     </g>
     <path d="M640,297 C622,286 596,292 590,312 C586,326 592,338 600,340 C606,320 620,305 640,297 Z" fill="#CBD5EE"/>
     <path d="M858,268 C866,254 890,251 899,268 C904,277 903,286 901,292 C890,281 874,272 858,268 Z" fill="#CBD5EE"/>
-    <path d="M500.0,545.0 C510,465 548,405 574.4,367.8 A64,64 0 1 1 663.8,278.4 C700,252 765,234 823.5,244.7 A63,63 0 0 1 928.6,311.6 C968,350 996,410 986.0,484.0" fill="none" stroke="#242E4A" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M478,780 L500.0,545.0 C510,465 548,405 574.4,367.8 A64,64 0 1 1 663.8,278.4 C700,252 765,234 823.5,244.7 A63,63 0 0 1 928.6,311.6 C968,350 996,410 986.0,484.0" fill="none" stroke="#242E4A" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M1025,552 L1027,780" fill="none" stroke="#242E4A" stroke-width="20" stroke-linecap="round"/>
     <ellipse cx="717" cy="356" rx="16.5" ry="20" transform="rotate(-6 717 356)" fill="#242E4A"/>
     <ellipse cx="865" cy="325" rx="15.5" ry="20" transform="rotate(-28 865 325)" fill="#242E4A"/>
     <path d="M776,352 C772,338 795,333 815,333 C835,333 849,340 846,353 C843,369 826,382 808,383 C790,384 779,368 776,352 Z" fill="#242E4A"/>
@@ -39,6 +38,7 @@
     <path d="M856,556 C838,546 834,514 858,494 C878,480 904,474 930,474 C975,475 1012,497 1021,528 C1024,538 1025,545 1025,552" fill="none" stroke="#242E4A" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
     <path d="M558,556 C568,566 590,569 602,560 C614,570 638,570 650,560 C661,568 677,566 684,558 M602,560 L602,542 M650,560 L650,541" fill="none" stroke="#242E4A" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
     <path d="M856,556 C866,566 880,568 888,560 C899,570 920,570 930,560 C941,568 960,568 972,558 M888,560 L888,542 M930,560 L930,541" fill="none" stroke="#242E4A" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
   </g>
   </g>
 </svg>
