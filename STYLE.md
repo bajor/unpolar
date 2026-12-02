@@ -42,12 +42,12 @@ until a self-hosted face is chosen.
 
 | # | Rule | Enforced by |
 |---|---|---|
-| 1 | **One font.** The token `--font` is the only font. Every `font-family` is `var(--font)` or `inherit`, and the `font` shorthand is refused because it sets a family and a size without naming them | `scripts/check_style.py` |
-| 2 | **At most three font sizes.** The tokens `--size-*`, at most three, each one `rem` value. Every `font-size` is one size token or `inherit` | `scripts/check_style.py` |
-| 3 | **At most four colours, at most one saturated.** The tokens `--color-*`, each one hex value, with dark-mode values in a `prefers-color-scheme` block. A saturated colour marks a state or the one primary action. No colour literal appears outside `:root` | `scripts/check_style.py` |
-| 4 | **Browser defaults add nothing.** A `*` rule sets `font-family`, `font-size` and `color` to `inherit`, so `h2`, `small`, `code` or a link cannot bring in another size, font or colour | `scripts/check_style.py` |
-| 5 | **One stylesheet.** All CSS is in `site/style.css`; no `<style>` block or `style` attribute | `scripts/check_style.py`, `scripts/check_site.py` |
-| 6 | **Nothing from another host.** No script, form or embed; nothing fetched from another host; relative links and anchors resolve; no root-absolute path, because GitHub Pages serves the site under `/unpolar/` | `scripts/check_site.py` |
+| 1 | **One font.** The token `--font` is the only font. Every `font-family` is exactly `var(--font)` or `inherit`. The `font`, `all`, `zoom` and `font-size-adjust` properties are refused, because each sets or scales text without naming a token | `scripts/check_style.py` |
+| 2 | **At most three font sizes.** The tokens `--size-*`, at most three, each one `rem` value, defined once. Every `font-size` is exactly `var(--size-...)`, with no `calc()` and no fallback, or `inherit`. No `font-size` on `:root` or `html`, which would rescale every `rem` | `scripts/check_style.py` |
+| 3 | **At most four colours, at most one saturated.** The tokens `--color-*`, each one hex value; they may change only under `(prefers-color-scheme: dark)`. A saturated colour (chroma above 0.2) marks a state or the one primary action. No other value holds a colour: no hex, colour function, named or system colour, and no `initial`, `unset`, `revert` or `revert-layer`, which bring back browser colours | `scripts/check_style.py` |
+| 4 | **The tokens start the inheritance, and browser defaults add nothing.** A top-level `body` rule sets `font-family`, `font-size` and `color` from tokens, and a top-level `*` rule sets all three to `inherit`, so `h2`, `small`, `code` or a link cannot bring in another size, font or colour | `scripts/check_style.py` |
+| 5 | **One stylesheet.** All CSS is in `site/style.css`; no `<style>` block, `style` attribute or `data:` stylesheet | `scripts/check_style.py`, `scripts/check_site.py` |
+| 6 | **Nothing from another host.** Pages use only the tags and attributes `check_site.py` lists; nothing is fetched from another host; relative links and anchors resolve; no root-absolute path, because GitHub Pages serves the site under `/unpolar/` | `scripts/check_site.py` |
 
 Reviewed by eye, not checked (P12): hierarchy through weight and contrast;
 grouping through spacing; borders only where spacing is not enough; a reading
@@ -55,7 +55,14 @@ width of 60 to 72 characters; the squint test on a blurred screenshot, where
 the groups and the one primary action stay identifiable.
 
 Example: `h2 { font-size: 0.8rem; }` fails rule 2, because the size is not a
-token; `h2 { font-size: var(--size-note); }` passes.
+token; `h2 { font-size: var(--size-note); }` passes, and
+`h2 { font-size: calc(var(--size-note) * 2); }` fails again.
+
+**Not checked.** These change what the reader sees without a font, size or
+colour value, so the checks cannot see them; review them by eye:
+`transform: scale()`, `filter`, `opacity`, `mix-blend-mode` and gradients;
+colours the browser draws itself, such as focus rings and `::selection`; and
+the colours of images such as the logo.
 
 ## Where the checks run
 

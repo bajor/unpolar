@@ -22,7 +22,9 @@ sources are in [STYLE.md](STYLE.md).
 command on every pull request and before every deploy.
 
 Run `make hooks` once per clone: the pre-commit hook then runs `make check`
-on the staged files and stops a commit that breaks a rule.
+on the staged files and stops a commit that breaks a rule. `make hooks` sets
+`core.hooksPath`, so Git no longer runs hooks in `.git/hooks`; if Entire
+capture is enabled here later, call its hooks from `.githooks/`.
 
 ## Deploy
 

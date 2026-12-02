@@ -8,9 +8,9 @@ check: $(VENV)/installed
 	$(PYTHON) $(ROOT)/scripts/check_site.py $(ROOT)/site
 	$(PYTHON) $(ROOT)/scripts/check_style.py $(ROOT)/site
 
-$(VENV)/installed: requirements.txt
+$(VENV)/installed: $(ROOT)/requirements.txt
 	python3 -m venv $(VENV)
-	$(PYTHON) -m pip install --quiet --require-hashes --requirement requirements.txt
+	$(PYTHON) -m pip install --quiet --require-hashes --requirement $(ROOT)/requirements.txt
 	touch $@
 
 hooks:

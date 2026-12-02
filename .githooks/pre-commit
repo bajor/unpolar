@@ -1,7 +1,10 @@
 #!/bin/sh
-# Check the staged tree, not the working tree, so an unstaged edit cannot hide a problem.
+# Check the staged tree with its own Makefile, not the working tree, so an
+# unstaged edit cannot hide a problem.
 set -eu
 staged=$(mktemp -d)
 trap 'rm -rf "$staged"' EXIT
+# dash runs the EXIT trap on exit but not on a signal, so turn signals into exits.
+trap 'exit 130' INT TERM HUP
 git checkout-index --all --prefix="$staged/"
-make --no-print-directory check ROOT="$staged"
+make --no-print-directory -f "$staged/Makefile" check ROOT="$staged"
