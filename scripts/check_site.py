@@ -32,11 +32,16 @@ PAGE_TAGS = {
     "img": {"src", "alt", "width", "height"},
 }
 FETCHED = frozenset({("link", "href"), ("img", "src")})
+# Other rel values fetch on their own terms: a manifest loads icons from any host.
+LINK_RELS = frozenset({"stylesheet", "icon"})
+STYLESHEET_SUFFIX = ".css"
 FOLLOWED = frozenset({("a", "href")})
 # One spelling of a start tag that Python and browsers split the same way:
-# ASCII spaces, a single "=", and double-quoted values without < > or ".
+# ASCII spaces, a single "=", and double-quoted values without < > or ", whose
+# every & starts a complete reference, since browsers keep "&not" without ";".
 CANONICAL_START_TAG = re.compile(
-    r'<[a-z][a-z0-9]*(?:[ \t\n\r\f]+[a-z][a-z-]*(?:="[^"<>]*")?)*[ \t\n\r\f]*/?>')
+    r'<[a-z][a-z0-9]*(?:[ \t\n\r\f]+[a-z][a-z-]*'
+    r'(?:="(?:[^"<>&]|&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9A-Fa-f]+);)*")?)*[ \t\n\r\f]*/?>')
 DOCTYPE = "<!DOCTYPE html>"
 # Python's parser has ended comments where browsers do not, and back; these
 # raw markers catch what such a difference would hide, whatever the version.
@@ -54,6 +59,12 @@ SVG_ATTRIBUTES = frozenset({
 # A document type can declare entities, and only the leading XML declaration may be a <?...?>.
 SVG_REFUSED_MARKUP = ("<!doctype", "<!entity")
 XML_DECLARATION = "<?xml "
+# GitHub Pages serves SVG without a charset, so browsers follow the declared
+# encoding while this check reads UTF-8.
+XML_ENCODING = re.compile(r"""encoding\s*=\s*["']([^"']*)["']""")
+UTF_8_NAMES = frozenset({"utf-8", "utf8"})
+# Functions an SVG attribute may hold: url() to a fragment, and transforms.
+SVG_FUNCTIONS = frozenset({"url", "translate", "scale", "rotate", "matrix", "skewx", "skewy"})
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 FILE_SUFFIXES = frozenset({".html", ".css", ".svg", ".png"})
 # url() is the only way the site's CSS fetches; these can fetch through var() too.
@@ -104,6 +115,8 @@ class Page(HTMLParser):
                 self.record(tag=tag, name=name, value=value or "")
             else:
                 self.problems.append(f"{name} on <{tag}> is not an allowed attribute")
+        if tag == "link":
+            self.problems += link_problems(dict(attrs))
 
     def handle_data(self, data):
         if "<" in data:
@@ -129,6 +142,15 @@ class Page(HTMLParser):
             self.followed.append(value)
 
 
+def link_problems(attributes: dict) -> list[str]:
+    rel = (attributes.get("rel") or "").lower()
+    if rel not in LINK_RELS:
+        return [f'<link rel="{rel}"> is not allowed; allowed are {sorted(LINK_RELS)}']
+    if rel == "stylesheet" and not (attributes.get("href") or "").endswith(STYLESHEET_SUFFIX):
+        return [f"a stylesheet link must point to a {STYLESHEET_SUFFIX} file"]
+    return []
+
+
 def parse_page(path: Path) -> Page:
     text = path.read_text(encoding="utf-8")
     page = Page()
@@ -146,6 +168,9 @@ def svg_problems(text: str) -> list[str]:
                 for marker in SVG_REFUSED_MARKUP if marker in text.lower()]
     if text.count("<?") > (1 if text.startswith(XML_DECLARATION) else 0):
         problems.append("a processing instruction in an SVG image")
+    declared = XML_ENCODING.search(text.split("?>", 1)[0]) if text.startswith(XML_DECLARATION) else None
+    if declared and declared.group(1).lower() not in UTF_8_NAMES:
+        problems.append(f"the SVG declares encoding {declared.group(1)}; only UTF-8 reads the same here")
     try:
         root = ElementTree.fromstring(text)
     except ElementTree.ParseError as error:
@@ -165,6 +190,8 @@ def svg_attribute_problem(name: str, value: str) -> str | None:
     if name not in SVG_ATTRIBUTES:
         return f"attribute {name} is not allowed in an SVG image"
     nodes = tinycss2.parse_component_value_list(value, skip_comments=True)
+    if any(node.type == "function" and node.lower_name not in SVG_FUNCTIONS for node in walk_nodes(nodes)):
+        return f"{name}={value[:SHOWN_LENGTH]} uses a function that is not allowed in an SVG image"
     if any(not url.startswith("#") for url in references_in(nodes)):
         return f"{name}={value[:SHOWN_LENGTH]} refers outside itself"
     return None
@@ -189,11 +216,14 @@ def references_in(nodes: list) -> list[str]:
     return urls
 
 
-def css_problems(css: str) -> tuple[list[str], list[str]]:
-    """The URLs a stylesheet fetches, and the functions it uses that this check refuses."""
-    nodes = tinycss2.parse_stylesheet(css, skip_comments=True, skip_whitespace=True)
+def css_problems(css: bytes) -> tuple[list[str], list[str]]:
+    """The URLs a stylesheet fetches, and what in it this check refuses."""
+    # Bytes, so a byte-order mark is stripped as browsers strip it.
+    nodes, _ = tinycss2.parse_stylesheet_bytes(css, protocol_encoding="utf-8",
+                                               skip_comments=True, skip_whitespace=True)
     refused = [f"{node.lower_name}() is not allowed in CSS; use url()" for node in walk_nodes(nodes)
                if node.type == "function" and node.lower_name in REFUSED_CSS_FUNCTIONS]
+    refused += [f"a rule that does not parse: {node.message}" for node in nodes if node.type == "error"]
     return references_in(nodes), refused
 
 
@@ -247,7 +277,7 @@ def site_references(pages: dict[Path, Page], stylesheets: list[Path]) -> tuple[l
     references += [(path, url, True) for path, page in pages.items() for url in page.fetched]
     refused = []
     for path in stylesheets:
-        urls, problems = css_problems(path.read_text(encoding="utf-8"))
+        urls, problems = css_problems(path.read_bytes())
         references += [(path, url, True) for url in urls]
         refused += [f"{path}: {problem}" for problem in problems]
     return references, refused

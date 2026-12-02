@@ -92,6 +92,9 @@ class CheckSiteTest(unittest.TestCase):
             "missing anchor": ('<a href="#nowhere">x</a>', "missing anchor"),
             "missing anchor on another page": ('<a href="other.html#nowhere">x</a>', "missing anchor"),
             "root-absolute path": ('<a href="/index.html">x</a>', "root-absolute"),
+            "a manifest link": ('<link rel="manifest" href="style.css">', '<link rel="manifest"> is not allowed'),
+            "a stylesheet link to a non-CSS file": ('<link rel="stylesheet" href="logo.svg">', "must point to a .css"),
+            "an entity without a semicolon": ('<a href="#q&notes">x</a>', "not a canonical start tag"),
         }
         self.assert_cases({name: ({"extra_html": html}, problem) for name, (html, problem) in cases.items()})
 
@@ -108,6 +111,10 @@ class CheckSiteTest(unittest.TestCase):
                                              'body { background: image-set(var(--u) 1x); }', "image-set()"),
             "data import": ('@import url("data:text/css,p{background:url(https://x.example/a.png)}");',
                             "data: URL"),
+            "an import behind a byte-order mark": ('\ufeff@import "https://fonts.example.com/a.css"; body { margin: 0; }',
+                                                  "from another host"),
+            "-webkit-image-set": ('body { background: -webkit-image-set("a.png" 1x); }', "-webkit-image-set()"),
+            "a rule that does not parse": ("body { margin: 0; } }", "does not parse"),
         }
         self.assert_cases({name: ({"css": css}, problem) for name, (css, problem) in cases.items()})
 
@@ -128,10 +135,16 @@ class CheckSiteTest(unittest.TestCase):
             "stylesheet instruction": ('<?xml-stylesheet href="https://x.example/a.css"?><rect/>',
                                        "processing instruction"),
             "not well-formed": ("<rect>", "not well-formed"),
+            "image-set in a mask": ("<rect mask=\"image-set('https://x.example/m.png' 1x)\"/>",
+                                    "function that is not allowed"),
         }
         self.assert_cases({name: ({"logo": SVG.format(body)}, problem) for name, (body, problem) in cases.items()})
         self.assert_reported(check(logo='<!DOCTYPE svg><svg xmlns="http://www.w3.org/2000/svg"/>'),
                              "<!doctype is not allowed")
+        self.assert_reported(check(logo='<?xml-stylesheet href="https://x.example/a.css"?>'
+                                        '<svg xmlns="http://www.w3.org/2000/svg"/>'), "processing instruction")
+        self.assert_reported(check(logo=SVG.replace('version="1.0"', 'version="1.0" encoding="Shift_JIS"').format("")),
+                             "declares encoding Shift_JIS")
 
     def test_given_a_file_the_check_cannot_read_safely_when_checked_then_it_fails(self):
         cases = {
