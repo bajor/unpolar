@@ -81,6 +81,14 @@ is gone and the sketch stops drawing.
 
 **The sketch** (`site/sandbox.js`, on p5.js) is an impression of unpolar, not
 the app: made-up posts, a filter you add, and the posts it dims frosting over.
+A post that starts to dim gets seven snowflakes at new places and sizes; they
+fall slowly and drift sideways on Perlin noise, fade within 12px of any edge
+of the post and then come back somewhere else, and when the post stops
+dimming they fade three times faster than they came. Every snowflake is drawn
+by recursion (`site/snow.js`): each arm carries side arms that are arms
+themselves, one level more while the longest side arm stays at least 1.5px,
+so a 4px flake is a plain star, an 8px one has side arms and a 20px one side
+arms on those.
 The 18 posts form a feed that takes a step of five note sizes every 2.6 s, as
 a thumb scrolls a phone, fades out under the filter bar and at the bottom, and
 after the last post shows the first again with no seam: about a minute a
@@ -104,8 +112,8 @@ token; `h2 { font-size: var(--size-note); }` passes, and
 **Not checked.** These change what the reader sees without a font, size or
 colour value, so the checks cannot see them; review them by eye:
 `transform: scale()`, `filter`, `opacity` outside a frame, `mix-blend-mode`
-and gradients; what a script draws on a canvas, such as the sketch's frost and
-its translucent cards; a `transition` between colour tokens, which passes
+and gradients; what a script draws on a canvas, such as the sketch's
+snowflakes and its translucent cards; a `transition` between colour tokens, which passes
 through colours between them;
 colours the browser draws itself, such as focus rings and `::selection`;
 colour tokens with alpha, which mix into new shades where they overlap; a

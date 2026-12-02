@@ -12,7 +12,15 @@
   const TYPING_MS = 38; // per typed character of the question
   const EASE = 0.14; // share of the remaining way an animation moves each frame
   const FRAME_RATE = 30;
-  const CRYSTAL_COUNT = 7;
+  const FLAKES = 7; // snowflakes on a dimmed post
+  const FLAKE_RADII = [3.5, 12]; // their radius, in px; from 5px a flake grows side arms
+  const FLAKE_ALPHA = 150;
+  const FALL = 0.25; // px a flake falls each frame
+  const SWAY = 0.5; // px a flake may drift sideways each frame, by Perlin noise
+  const DRIFT = 0.01; // how fast that noise changes, per frame
+  const FLAKE_SPIN = 0.01; // radians a flake may turn each frame
+  const EDGE = 12; // px from a post's edge over which its flakes fade out
+  const MELT = 3; // a post's flakes fade this many times faster than they came
   const PAD = 12;
   const INSET = 12;
   const FADE = 48; // the feed's lower edge fades out over this height
@@ -91,7 +99,7 @@
     question: 0,
     typingStart: 0,
     selected: new Set(),
-    posts: POSTS.map((post) => ({ ...post, dim: 0, revealed: false, crystals: crystals() })),
+    posts: POSTS.map((post) => ({ ...post, dim: 0, frost: 0, dimmed: false, revealed: false, flakes: [] })),
     hits: [],
     bar: 0,
     scroll: 0, // how far the feed has moved, in px; it repeats, so it has no end
@@ -102,36 +110,14 @@
     layout: [],
     layoutKey: "",
   };
+  const { readTheme, tint, snowflake } = snow;
   let theme;
-
-  function crystals() {
-    return Array.from({ length: CRYSTAL_COUNT }, () => ({
-      x: Math.random(), y: Math.random(), size: 4 + Math.random() * 7, turn: Math.random() * Math.PI,
-    }));
-  }
-
-  function readTheme() {
-    const style = getComputedStyle(document.documentElement);
-    const token = (name) => style.getPropertyValue(name).trim();
-    const rem = parseFloat(style.fontSize);
-    return {
-      ink: token("--color-ink"), paper: token("--color-paper"),
-      muted: token("--color-muted"), accent: token("--color-accent"), font: token("--font"),
-      text: parseFloat(token("--size-text")) * rem, note: parseFloat(token("--size-note")) * rem,
-    };
-  }
 
   // p5 1.x quotes a font value that holds a space, which turns a list into one
   // unknown name; so the canvas gets the token's list without the names that
   // hold one. -apple-system comes first, so Apple devices see the same font.
   function canvasFont(list) {
     return list.split(",").map((name) => name.trim()).filter((name) => !/\s/.test(name)).join(",");
-  }
-
-  function tint(p, hex, alpha) {
-    const color = p.color(hex);
-    color.setAlpha(alpha);
-    return color;
   }
 
   function ease() {
@@ -204,8 +190,56 @@
       state.nextStep = now + STEP_MS;
     }
     state.scroll += (state.target - state.scroll) * ease();
-    for (const post of state.posts) {
-      post.dim += ((matches(post) && !post.revealed ? 1 : 0) - post.dim) * ease();
+    for (const { post, height } of feedLayout(p)) {
+      frostPost(p, post, p.width - 2 * PAD, height);
+    }
+  }
+
+  // A post that starts to dim gets new flakes, anywhere on it and of any size;
+  // one that stops sheds them faster than they came.
+  function frostPost(p, post, width, height) {
+    const dimmed = matches(post) && !post.revealed;
+    if (dimmed && !post.dimmed) {
+      post.flakes = Array.from({ length: FLAKES }, () => newFlake(p, width, height));
+    }
+    post.dimmed = dimmed;
+    post.dim += ((dimmed ? 1 : 0) - post.dim) * ease();
+    post.frost += ((dimmed ? 1 : 0) - post.frost) * Math.min(1, ease() * (dimmed ? 1 : MELT));
+    if (post.frost > 0.01) {
+      post.flakes.forEach((flake) => driftFlake(p, flake, width, height));
+    }
+  }
+
+  // A new flake comes where it shows at least half: half the fading edge in.
+  function newFlake(p, width, height) {
+    const radius = p.random(...FLAKE_RADII);
+    const at = (size) => {
+      const margin = Math.min(0.5, (radius + EDGE / 2) / size);
+      return p.random(margin, 1 - margin);
+    };
+    return {
+      u: at(width), v: at(height), radius, life: 0,
+      turn: p.random(Math.PI), spin: p.random(-FLAKE_SPIN, FLAKE_SPIN), seed: p.random(1000),
+    };
+  }
+
+  // How far a flake is from fading at a post's edge: 0 at the edge, 1 inside.
+  function edgeShare(flake, width, height) {
+    const distance = Math.min(flake.u * width, (1 - flake.u) * width, flake.v * height, (1 - flake.v) * height);
+    return Math.max(0, Math.min(1, (distance - flake.radius) / EDGE));
+  }
+
+  // A flake falls and drifts on Perlin noise, fades near an edge, and once at
+  // one comes back somewhere else.
+  function driftFlake(p, flake, width, height) {
+    if (!reduceMotion.matches) {
+      flake.v += FALL / height;
+      flake.u += (p.noise(flake.seed, p.frameCount * DRIFT) - 0.5) * 2 * SWAY / width;
+      flake.turn += flake.spin;
+    }
+    flake.life += (1 - flake.life) * ease();
+    if (edgeShare(flake, width, height) === 0) {
+      Object.assign(flake, newFlake(p, width, height));
     }
   }
 
@@ -327,30 +361,18 @@
     }
   }
 
-  function star(p, x, y, radius, turn) {
-    p.push();
-    p.translate(x, y);
-    p.rotate(turn);
-    for (let arm = 0; arm < 6; arm += 1) {
-      p.line(0, 0, radius, 0);
-      p.line(radius * 0.6, 0, radius * 0.85, radius * 0.22);
-      p.line(radius * 0.6, 0, radius * 0.85, -radius * 0.22);
-      p.rotate(Math.PI / 3);
-    }
-    p.pop();
-  }
-
   function frost(p, post, box) {
-    if (post.dim < 0.01) {
+    if (post.dim < 0.01 && post.frost < 0.01) {
       return;
     }
     p.noStroke();
     p.fill(tint(p, theme.paper, 170 * post.dim));
     p.rect(box.x, box.y, box.width, box.height, RADIUS);
-    p.stroke(tint(p, theme.accent, 150 * post.dim));
     p.strokeWeight(1.2);
-    for (const crystal of post.crystals) {
-      star(p, box.x + crystal.x * box.width, box.y + crystal.y * box.height, crystal.size * post.dim, crystal.turn);
+    for (const flake of post.flakes) {
+      const alpha = FLAKE_ALPHA * post.frost * flake.life * edgeShare(flake, box.width, box.height);
+      p.stroke(tint(p, theme.accent, alpha));
+      snowflake(p, box.x + flake.u * box.width, box.y + flake.v * box.height, flake.radius, flake.turn);
     }
   }
 
