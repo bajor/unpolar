@@ -1,15 +1,18 @@
 """Check the static site before it is published.
 
-Pages use only the tags and attributes listed here, run no script, fetch
-nothing from another host and have no broken relative link or anchor. Every
-file is a page, a stylesheet or an image, and an SVG image runs no script and
-refers to nothing outside itself.
+Pages are canonical HTML that uses only the tags and attributes listed here,
+runs no script, fetches nothing from another host and has no broken relative
+link or anchor. Every file is a page, a stylesheet, a PNG or an SVG image, and
+an SVG uses only listed elements and attributes and refers only to itself.
+Where Python's parser and a browser could read a file differently, the file
+is refused, so the check never passes what the browser would run.
 
 Usage: python3 scripts/check_site.py SITE_DIR
 """
 
 import re
 import sys
+import xml.etree.ElementTree as ElementTree
 from enum import Enum
 from html.parser import HTMLParser
 from pathlib import Path
@@ -17,7 +20,7 @@ from urllib.parse import unquote, urlsplit
 
 import tinycss2
 
-# An allowlist, because a denylist cannot be complete: <base>, inline <svg>,
+# Allowlists, because a denylist cannot be complete: <base>, inline <svg>,
 # ping, background and http-equiv all make the browser fetch.
 GLOBAL_ATTRIBUTES = frozenset({"id", "class", "aria-label"})
 PAGE_TAGS = {
@@ -30,16 +33,32 @@ PAGE_TAGS = {
 }
 FETCHED = frozenset({("link", "href"), ("img", "src")})
 FOLLOWED = frozenset({("a", "href")})
-SVG_FORBIDDEN_TAGS = frozenset({"script", "foreignobject", "style"})
-SVG_REFERENCE_ATTRIBUTES = frozenset({"href", "xlink:href"})
-SVG_URL = re.compile(r"url\(\s*['\"]?([^'\")\s]*)")
-FILE_SUFFIXES = frozenset({".html", ".css", ".svg", ".png"})
+# One spelling of a start tag that Python and browsers split the same way:
+# ASCII spaces, a single "=", and double-quoted values without < > or ".
+CANONICAL_START_TAG = re.compile(
+    r'<[a-z][a-z0-9]*(?:[ \t\n\r\f]+[a-z][a-z-]*(?:="[^"<>]*")?)*[ \t\n\r\f]*/?>')
+DOCTYPE = "<!DOCTYPE html>"
 # Python's parser has ended comments where browsers do not, and back; these
 # raw markers catch what such a difference would hide, whatever the version.
 HIDDEN_MARKUP = ("<script", "<![", "--!>", "<!-->", "<!--->")
-DOCTYPE = "doctype html"
-# CSS functions whose string arguments the browser fetches.
-FETCHING_FUNCTIONS = frozenset({"url", "src", "image-set", "-webkit-image-set"})
+SVG_NAMESPACE = "{http://www.w3.org/2000/svg}"
+SVG_ELEMENTS = frozenset({
+    "svg", "title", "desc", "defs", "g", "path", "rect", "circle", "ellipse", "line",
+    "polyline", "polygon", "linearGradient", "radialGradient", "stop", "mask", "clipPath"})
+SVG_ATTRIBUTES = frozenset({
+    "id", "viewBox", "width", "height", "x", "y", "x1", "y1", "x2", "y2", "cx", "cy",
+    "r", "rx", "ry", "d", "points", "transform", "fill", "fill-opacity", "fill-rule",
+    "stroke", "stroke-width", "stroke-linecap", "stroke-linejoin", "stroke-opacity",
+    "opacity", "clip-path", "clip-rule", "mask", "maskUnits", "offset", "stop-color",
+    "stop-opacity", "gradientUnits", "gradientTransform"})
+# A document type can declare entities, and only the leading XML declaration may be a <?...?>.
+SVG_REFUSED_MARKUP = ("<!doctype", "<!entity")
+XML_DECLARATION = "<?xml "
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+FILE_SUFFIXES = frozenset({".html", ".css", ".svg", ".png"})
+# url() is the only way the site's CSS fetches; these can fetch through var() too.
+REFUSED_CSS_FUNCTIONS = frozenset({"image-set", "-webkit-image-set", "src"})
+SHOWN_LENGTH = 60
 USAGE_ERROR = 2
 
 
@@ -63,33 +82,19 @@ def reference_kind(url: str) -> Kind:
     return Kind.LOCAL
 
 
-class Markup(HTMLParser):
-    """What pages and SVG images share: no hidden sections or markup in comments."""
-
+class Page(HTMLParser):
     def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)
+        # Character references stay unconverted, so a "<" in text is a real one.
+        super().__init__(convert_charrefs=False)
         self.problems: list[str] = []
-
-    def handle_comment(self, data):
-        if "<" in data or ">" in data:
-            self.problems.append("markup inside a comment")
-
-    def unknown_decl(self, data):
-        self.problems.append("a <![...]> section")
-
-    def handle_decl(self, decl):
-        if decl.lower() != DOCTYPE:
-            self.problems.append(f"declaration <!{decl}>")
-
-
-class Page(Markup):
-    def __init__(self) -> None:
-        super().__init__()
         self.ids: set[str] = set()
         self.followed: list[str] = []
         self.fetched: list[str] = []
 
     def handle_starttag(self, tag, attrs):
+        text = self.get_starttag_text() or ""
+        if not CANONICAL_START_TAG.fullmatch(text):
+            self.problems.append(f"{text[:SHOWN_LENGTH]} is not a canonical start tag")
         allowed = PAGE_TAGS.get(tag)
         if allowed is None:
             self.problems.append(f"<{tag}> is not an allowed tag")
@@ -99,6 +104,18 @@ class Page(Markup):
                 self.record(tag=tag, name=name, value=value or "")
             else:
                 self.problems.append(f"{name} on <{tag}> is not an allowed attribute")
+
+    def handle_data(self, data):
+        if "<" in data:
+            self.problems.append("a < in text; write &lt;")
+
+    def handle_comment(self, data):
+        if "<" in data or ">" in data:
+            self.problems.append("markup inside a comment")
+
+    def handle_decl(self, decl):
+        if f"<!{decl}>" != DOCTYPE:
+            self.problems.append(f"declaration <!{decl}>")
 
     def handle_pi(self, data):
         self.problems.append("a processing instruction")
@@ -112,46 +129,72 @@ class Page(Markup):
             self.followed.append(value)
 
 
-class SvgImage(Markup):
-    def handle_starttag(self, tag, attrs):
-        if tag in SVG_FORBIDDEN_TAGS:
-            self.problems.append(f"<{tag}> is not allowed in an SVG image")
-        for name, value in attrs:
-            self.check_attribute(name=name, value=value or "")
-
-    def check_attribute(self, name: str, value: str) -> None:
-        if name.startswith("on"):
-            self.problems.append(f"{name} is not allowed in an SVG image")
-        references = [value] if name in SVG_REFERENCE_ATTRIBUTES else SVG_URL.findall(value)
-        if any(not reference.startswith("#") for reference in references):
-            self.problems.append(f"{name}={value[:60]} refers outside itself")
-
-
-def parse[ParserT: Markup](parser: ParserT, path: Path) -> ParserT:
+def parse_page(path: Path) -> Page:
     text = path.read_text(encoding="utf-8")
-    parser.problems += [f"{marker} may hide markup from this check"
-                        for marker in HIDDEN_MARKUP if marker in text.lower()]
-    parser.feed(text)
-    parser.close()
-    return parser
+    page = Page()
+    if not text.startswith(DOCTYPE):
+        page.problems.append(f"the page must start with {DOCTYPE}, or browsers use quirks mode")
+    page.problems += [f"{marker} may hide markup from this check"
+                      for marker in HIDDEN_MARKUP if marker in text.lower()]
+    page.feed(text)
+    page.close()
+    return page
 
 
-def css_references(css: str) -> list[str]:
+def svg_problems(text: str) -> list[str]:
+    problems = [f"{marker} is not allowed in an SVG image"
+                for marker in SVG_REFUSED_MARKUP if marker in text.lower()]
+    if text.count("<?") > (1 if text.startswith(XML_DECLARATION) else 0):
+        problems.append("a processing instruction in an SVG image")
+    try:
+        root = ElementTree.fromstring(text)
+    except ElementTree.ParseError as error:
+        return problems + [f"not well-formed XML: {error}"]
+    if root.tag != f"{SVG_NAMESPACE}svg":
+        problems.append(f"the root element is {root.tag}, not an SVG <svg>")
+    for element in root.iter():
+        name = element.tag.removeprefix(SVG_NAMESPACE)
+        if name not in SVG_ELEMENTS:
+            problems.append(f"element {element.tag} is not allowed in an SVG image")
+        problems += [problem for attribute, value in element.attrib.items()
+                     if (problem := svg_attribute_problem(name=attribute, value=value))]
+    return problems
+
+
+def svg_attribute_problem(name: str, value: str) -> str | None:
+    if name not in SVG_ATTRIBUTES:
+        return f"attribute {name} is not allowed in an SVG image"
+    nodes = tinycss2.parse_component_value_list(value, skip_comments=True)
+    if any(not url.startswith("#") for url in references_in(nodes)):
+        return f"{name}={value[:SHOWN_LENGTH]} refers outside itself"
+    return None
+
+
+def walk_nodes(nodes: list):
+    for node in nodes:
+        yield node
+        yield from walk_nodes([child for field in ("prelude", "content", "arguments")
+                               for child in getattr(node, field, None) or []])
+
+
+def references_in(nodes: list) -> list[str]:
+    urls = []
+    for node in walk_nodes(nodes):
+        if node.type == "url":
+            urls.append(node.value)
+        elif node.type == "function" and node.lower_name == "url":
+            urls += [token.value for token in node.arguments if token.type == "string"]
+        elif node.type == "at-rule" and node.lower_at_keyword == "import":
+            urls += [token.value for token in node.prelude if token.type == "string"]
+    return urls
+
+
+def css_problems(css: str) -> tuple[list[str], list[str]]:
+    """The URLs a stylesheet fetches, and the functions it uses that this check refuses."""
     nodes = tinycss2.parse_stylesheet(css, skip_comments=True, skip_whitespace=True)
-    return [url for node in nodes for url in node_references(node)]
-
-
-def node_references(node) -> list[str]:
-    if node.type == "url":
-        return [node.value]
-    own = []
-    if node.type == "function" and node.lower_name in FETCHING_FUNCTIONS:
-        own = [token.value for token in node.arguments if token.type == "string"]
-    elif node.type == "at-rule" and node.lower_at_keyword == "import":
-        own = [token.value for token in node.prelude if token.type == "string"]
-    children = [child for name in ("prelude", "content", "arguments")
-                for child in getattr(node, name, None) or []]
-    return own + [url for child in children for url in node_references(child)]
+    refused = [f"{node.lower_name}() is not allowed in CSS; use url()" for node in walk_nodes(nodes)
+               if node.type == "function" and node.lower_name in REFUSED_CSS_FUNCTIONS]
+    return references_in(nodes), refused
 
 
 def local_problem(url: str, source: Path, site: Path, pages: dict[Path, Page]) -> str | None:
@@ -173,10 +216,12 @@ def local_problem(url: str, source: Path, site: Path, pages: dict[Path, Page]) -
 def reference_problem(url: str, fetched: bool, source: Path, site: Path,
                       pages: dict[Path, Page]) -> str | None:
     kind = reference_kind(url)
+    if "\\" in url:
+        return f"a backslash in {url}; browsers read it as /"
     if kind is Kind.SCRIPT:
         return f"script URL {url}"
     if kind is Kind.INLINE:
-        return f"data: URL {url[:40]}; its content is not checked"
+        return f"data: URL {url[:SHOWN_LENGTH]}; its content is not checked"
     if kind is Kind.REMOTE and fetched:
         return f"loads {url} from another host"
     if kind is Kind.LOCAL:
@@ -184,30 +229,46 @@ def reference_problem(url: str, fetched: bool, source: Path, site: Path,
     return None
 
 
-def site_references(pages: dict[Path, Page], site: Path) -> list[tuple[Path, str, bool]]:
+def file_problems(files: list[Path]) -> list[str]:
+    problems = [f"{path}: a symbolic link; it is published but not checked"
+                for path in files if path.is_symlink()]
+    problems += [f"{path}: file type is not allowed; allowed are {sorted(FILE_SUFFIXES)}"
+                 for path in files if path.is_file() and path.suffix not in FILE_SUFFIXES]
+    problems += [f"{path}: not a PNG image" for path in files
+                 if path.suffix == ".png" and path.is_file()
+                 and not path.read_bytes().startswith(PNG_SIGNATURE)]
+    problems += [f"{path}: {problem}" for path in files if path.suffix == ".svg" and path.is_file()
+                 for problem in svg_problems(path.read_text(encoding="utf-8"))]
+    return problems
+
+
+def site_references(pages: dict[Path, Page], stylesheets: list[Path]) -> tuple[list, list[str]]:
     references = [(path, url, False) for path, page in pages.items() for url in page.followed]
     references += [(path, url, True) for path, page in pages.items() for url in page.fetched]
-    references += [(path, url, True) for path in site.rglob("*.css")
-                   for url in css_references(path.read_text(encoding="utf-8"))]
-    return references
+    refused = []
+    for path in stylesheets:
+        urls, problems = css_problems(path.read_text(encoding="utf-8"))
+        references += [(path, url, True) for url in urls]
+        refused += [f"{path}: {problem}" for problem in problems]
+    return references, refused
 
 
 def site_problems(site: Path) -> list[str]:
     site = site.resolve()
-    files = [path for path in site.rglob("*") if path.is_file()]
-    problems = [f"{path}: file type is not allowed; allowed are {sorted(FILE_SUFFIXES)}"
-                for path in files if path.suffix not in FILE_SUFFIXES]
-    pages = {path: parse(Page(), path) for path in files if path.suffix == ".html"}
+    files = list(site.rglob("*"))
+    problems = file_problems(files=files)
+    files = [path for path in files if path.is_file() and not path.is_symlink()]
+    pages = {path: parse_page(path) for path in files if path.suffix == ".html"}
     if not pages:
         return problems + [f"{site}: no HTML page"]
-    images = {path: parse(SvgImage(), path) for path in files if path.suffix == ".svg"}
-    problems += [f"{path}: {problem}" for path, parser in {**pages, **images}.items()
-                 for problem in parser.problems]
-    for path, url, fetched in site_references(pages=pages, site=site):
+    problems += [f"{path}: {problem}" for path, page in pages.items() for problem in page.problems]
+    stylesheets = [path for path in files if path.suffix == ".css"]
+    references, refused = site_references(pages=pages, stylesheets=stylesheets)
+    for path, url, fetched in references:
         problem = reference_problem(url=url, fetched=fetched, source=path, site=site, pages=pages)
         if problem:
             problems.append(f"{path}: {problem}")
-    return problems
+    return problems + refused
 
 
 def main(arguments: list[str]) -> int:
