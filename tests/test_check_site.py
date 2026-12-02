@@ -13,6 +13,8 @@ PAGE = """<!DOCTYPE html>
 <a href="#top">Top</a> <a href="https://example.org/">Elsewhere</a>
 <a href="other.html#here">Other</a> <a href="guide/#start">Guide</a>
 <img src="logo.svg" alt=""> <img src="photo.png" alt="">
+<picture><source srcset="logo.svg" media="(prefers-color-scheme: dark)"><img src="photo.png" alt=""></picture>
+<div><span>Grouped</span></div>
 {extra}
 </body></html>"""
 OTHER_PAGE = '<!DOCTYPE html><html><body><p id="here">Here</p></body></html>'
@@ -84,6 +86,8 @@ class CheckSiteTest(unittest.TestCase):
             "stylesheet from another host": ('<link rel="stylesheet" href="https://fonts.example.com/a.css">',
                                              "from another host"),
             "protocol-relative image": ('<img src="//cdn.example.com/a.png" alt="">', "from another host"),
+            "a picture source from another host": ('<picture><source srcset="https://cdn.example.com/a.png">'
+                                                   '<img src="photo.png" alt=""></picture>', "from another host"),
             "backslash host": ('<img src="\\\\cdn.example.com\\a.png" alt="">', "backslash"),
             "data stylesheet": ('<link rel="stylesheet" href="data:text/css,p{}">', "data: URL"),
             "javascript link in mixed case with spaces": ('<a href=" JavaScript:alert(1)">x</a>', "script URL"),
