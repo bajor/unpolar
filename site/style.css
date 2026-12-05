@@ -200,23 +200,20 @@ h1 {
    the page and the progress bar. No token has alpha, so the shadow is drawn in
    a token at full strength on its own layer, and the layer fades it. Its box is
    the card's border box (-1px past the 1px border), and an outer shadow is
-   drawn only outside that box, so nothing covers the card. In dark mode the
-   shadow takes the dark token, the paper: it barely shows on the page, as dark
-   shadows do, and shows over the progress bar. */
+   drawn only outside that box, so nothing covers the card. In dark mode no
+   token is darker than the page, so the light ink makes a fainter halo. */
 .beta-shadow {
   position: absolute;
   inset: -1px;
   z-index: -1;
   border-radius: inherit;
-  color: var(--color-ink);
-  box-shadow: 0 0.125rem 0.25rem currentColor, 0 0.5rem 1.5rem currentColor;
-  opacity: 0.12;
+  box-shadow: 0 0.25rem 0.5rem var(--color-ink), 0 1rem 2.5rem var(--color-ink);
+  opacity: 0.22;
 }
 
 @media (prefers-color-scheme: dark) {
   .beta-shadow {
-    color: var(--color-paper);
-    opacity: 0.6;
+    opacity: 0.14;
   }
 }
 
