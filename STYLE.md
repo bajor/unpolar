@@ -121,6 +121,15 @@ page scrolls and comes back as it scrolls back. The seed is new on every visit.
 Example: on a 1280px window the bar is 1256px wide, and scrolled halfway down
 the page it is filled to 628px.
 
+**The beta card casts a light shadow**, always, so it reads as lifted over
+the page and, as it scrolls up, over the band and the progress bar. No colour
+token has alpha, so `.beta-shadow`, an empty layer with the card's shape under
+it, casts the shadow in a token at full strength and fades as a whole:
+`--color-ink` at `opacity: 0.12`, and in dark mode `--color-paper` at 0.6,
+which barely shows on the page, as dark shadows do, and shows over the bar.
+Example: in light mode the shadow is at most 12 % ink, just below the card's
+bottom edge, and is gone 2rem below it.
+
 Reviewed by eye, not checked (P12): hierarchy through weight and contrast;
 grouping through spacing; borders only where spacing is not enough; a reading
 width of 60 to 72 characters; the squint test on a blurred screenshot, where
