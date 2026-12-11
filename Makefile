@@ -32,6 +32,7 @@ changed-files:
 
 check-fast-portable:
 	@$(REPO_PY) tools/repo sync-architecture --check
+	@$(REPO_PY) tools/repo check-ownership
 	@if [ -n "$(BASE_SHA)" ]; then \
 		$(REPO_PY) tools/repo check-docs --base "$(BASE_SHA)"; \
 	else \
@@ -45,6 +46,7 @@ check-fast-portable:
 check-fast-staged:
 	@$(REPO_PY) tools/repo sync-architecture --check
 	@$(REPO_PY) tools/repo check-docs --staged
+	@$(REPO_PY) tools/repo check-ownership --staged
 	@$(REPO_PY) tools/repo check-open-source
 	@$(REPO_PY) tools/repo check-hygiene --staged
 

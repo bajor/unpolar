@@ -1,0 +1,340 @@
+"""Native behavioral and architecture tests for P02 (B1-B5, A1-A3, @task-P02)."""
+
+from __future__ import annotations
+
+import itertools
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.repo.ownership import (
+    REGISTRY_FILENAME,
+    ModuleEntry,
+    OwnerKind,
+    check_ownership,
+    classify_path,
+    load_module_registry,
+)
+from tools.repo.policy import run_policy_gate
+from tools.repo.tests.test_p01_foundation import REPO_ROOT, _clean_env, _git
+
+EXPECTED_P02_MODULES: tuple[tuple[str, str, str], ...] = (
+    ("consent", "features/consent", "feature"),
+    ("filter-settings", "features/filter-settings", "feature"),
+    ("content-filtering", "features/content-filtering", "feature"),
+    ("model-management", "features/model-management", "feature"),
+    ("platform-apple", "platform/apple/shared", "platform"),
+    ("platform-apple-ios", "platform/apple/ios", "platform"),
+    ("platform-apple-macos", "platform/apple/macos", "platform"),
+    ("platform-web-extension", "platform/web-extension", "platform"),
+    ("shared-contracts", "shared/contracts", "shared"),
+    ("perf", "perf", "perf"),
+    ("docs", "docs", "docs"),
+)
+
+EXCLUDED_R2_AND_EXTERNAL_MODULES: frozenset[str] = frozenset(
+    {
+        "training",
+        "local-training",
+        "training-export",
+        "feedback-collection",
+        "device-sync",
+        "decision-runtime",
+    }
+)
+
+FIXTURE_ROOT_FILES: tuple[str, ...] = (
+    "LICENSE",
+    "Makefile",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "README.md",
+    "pyproject.toml",
+    "uv.lock",
+    ".python-version",
+    "architecture.lock.json",
+    REGISTRY_FILENAME,
+)
+
+OVERLAP_REGISTRY_CASES: tuple[tuple[str, str, str, str, str], ...] = (
+    (
+        "exact-duplicate",
+        "features/consent",
+        "consent",
+        "consent-dup",
+        """\
+schema: 1
+target_tier: Free
+target_release: R1
+root_set:
+  - modules.yaml
+modules:
+  - id: consent
+    path: features/consent
+    kind: feature
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: false
+  - id: consent-dup
+    path: features/consent
+    kind: feature
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: false
+""",
+    ),
+    (
+        "nested-overlap",
+        "platform/apple/ios",
+        "platform-apple-all",
+        "platform-apple-ios",
+        """\
+schema: 1
+target_tier: Free
+target_release: R1
+root_set:
+  - modules.yaml
+modules:
+  - id: platform-apple-all
+    path: platform/apple
+    kind: platform
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: true
+  - id: platform-apple-ios
+    path: platform/apple/ios
+    kind: platform
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: true
+""",
+    ),
+)
+
+MAX_NESTED_AGENTS_LINES = 25
+
+
+def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
+    """Create a minimal git fixture mirroring the P02 layout and tooling."""
+    repo = tmp_dir / "p02-fixture"
+    repo.mkdir()
+    _git(repo, "init", "-b", "main")
+    _git(repo, "config", "user.name", "Fixture User")
+    _git(repo, "config", "user.email", "fixture@unpolar.invalid")
+
+    for rel in FIXTURE_ROOT_FILES:
+        shutil.copy2(REPO_ROOT / rel, repo / rel)
+
+    shutil.copytree(REPO_ROOT / "docs", repo / "docs")
+    shutil.copytree(
+        REPO_ROOT / "tools/repo",
+        repo / "tools/repo",
+        ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "tests"),
+    )
+    for _, mod_path, _ in EXPECTED_P02_MODULES:
+        if mod_path == "docs":
+            continue
+        dst = repo / mod_path
+        dst.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO_ROOT / mod_path / "AGENTS.md", dst / "AGENTS.md")
+
+    os.symlink(REPO_ROOT / ".venv", repo / ".venv")
+    _git(repo, "add", ".")
+    commit = _git(repo, "commit", "-m", "chore: p02 fixture baseline")
+    assert commit.returncode == 0, commit.stderr
+    return repo
+
+
+class P02ComponentLayoutTests(unittest.TestCase):
+    """@task-P02 behavioral (B1-B5) and architecture (A1-A3) verification."""
+
+    def _assert_module_folder_and_agents(self, mod: ModuleEntry) -> None:
+        self.assertEqual(mod.release, "R1")
+        self.assertEqual((mod.depends_on, mod.requirements, mod.languages), ((), (), ()))
+        mod_dir = REPO_ROOT / mod.path
+        agents_file = mod_dir / "AGENTS.md"
+        self.assertTrue(mod_dir.is_dir(), f"Missing module dir {mod.path}")
+        self.assertTrue(agents_file.is_file(), f"Missing {mod.path}/AGENTS.md")
+
+        lines = agents_file.read_text(encoding="utf-8").splitlines()
+        self.assertGreaterEqual(len(lines), 5)
+        self.assertLessEqual(
+            len(lines),
+            MAX_NESTED_AGENTS_LINES,
+            f"{mod.path}/AGENTS.md exceeds {MAX_NESTED_AGENTS_LINES} lines ({len(lines)})",
+        )
+        self.assertNotIn("## Hard R1 Guardrails", "\n".join(lines))
+
+        if mod.kind != "docs":
+            entries = sorted(
+                p.relative_to(mod_dir).as_posix() for p in mod_dir.rglob("*") if p.is_file()
+            )
+            self.assertEqual(
+                entries,
+                ["AGENTS.md"],
+                f"{mod.path} must contain no source files or stubs in P02: {entries}",
+            )
+
+    def test_b1_component_folders_agents_and_r1_registry(self) -> None:
+        """@task-P02 B1: each P02 module folder has concise AGENTS.md and R1 registry entry."""
+        registry, errors = load_module_registry(REPO_ROOT)
+        self.assertEqual(errors, [])
+        assert registry is not None
+        self.assertEqual(registry.target_tier, "Free")
+        self.assertEqual(registry.target_release, "R1")
+        self.assertEqual(
+            [(mod.id, mod.path, mod.kind) for mod in registry.modules],
+            list(EXPECTED_P02_MODULES),
+        )
+        for mod in registry.modules:
+            with self.subTest(module=mod.id):
+                self._assert_module_folder_and_agents(mod)
+
+    def test_b2_unowned_file_fails_make_check_fast(self) -> None:
+        """@task-P02 B2: a file outside every module and root_set fails make check-fast with OWN-01."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = _init_p02_fixture_repo(Path(tmp))
+            rogue_rel = "unowned-scratch.txt"
+            (fixture / rogue_rel).write_text("stray file outside any module\n", encoding="utf-8")
+
+            proc = subprocess.run(
+                ["make", "check-fast"],
+                cwd=fixture,
+                capture_output=True,
+                text=True,
+                env=_clean_env(),
+                check=False,
+            )
+            combined = f"{proc.stdout}\n{proc.stderr}"
+            self.assertNotEqual(proc.returncode, 0, "make check-fast allowed unowned file")
+            self.assertIn(rogue_rel, combined)
+            self.assertIn("OWN-01", combined)
+
+    def test_b3_overlapping_module_claims_fail_own_01(self) -> None:
+        """@task-P02 B3: fixture registry with two modules claiming one path fails OWN-01 naming both."""
+        with tempfile.TemporaryDirectory() as tmp:
+            for label, contested_path, first_mod, second_mod, yaml_body in OVERLAP_REGISTRY_CASES:
+                with self.subTest(case=label):
+                    reg_file = Path(tmp) / f"{label}.yaml"
+                    reg_file.write_text(yaml_body, encoding="utf-8")
+                    errors, _ = check_ownership(REPO_ROOT, registry_path=reg_file)
+                    joined = "\n".join(errors)
+                    self.assertTrue(errors, f"OWN-01 unexpectedly accepted {label}")
+                    self.assertIn("OWN-01", joined)
+                    self.assertIn(contested_path, joined)
+                    self.assertIn(first_mod, joined)
+                    self.assertIn(second_mod, joined)
+
+    def test_b4_current_tree_passes_own_01(self) -> None:
+        """@task-P02 B4: OWN-01 passes cleanly on the current repository tree."""
+        errors, stats = check_ownership(REPO_ROOT)
+        self.assertEqual(errors, [])
+        self.assertEqual(stats["modules"], len(EXPECTED_P02_MODULES))
+        self.assertGreater(stats["files_checked"], 0)
+
+    def test_b5_policy_gate_reports_protected_target_release_field(self) -> None:
+        """@task-P02 B5: diff changing target_release in modules.yaml reports the field as protected."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = _init_p02_fixture_repo(Path(tmp))
+            base_sha = _git(fixture, "rev-parse", "HEAD").stdout.strip()
+
+            reg_path = fixture / REGISTRY_FILENAME
+            updated = reg_path.read_text(encoding="utf-8").replace(
+                "target_release: R1", "target_release: R2", 1
+            )
+            reg_path.write_text(updated, encoding="utf-8")
+            _git(fixture, "add", REGISTRY_FILENAME)
+            commit = _git(fixture, "commit", "-m", "test: mutate protected target_release")
+            self.assertEqual(commit.returncode, 0, commit.stderr)
+
+            code, errors, rendered = run_policy_gate(fixture, base=base_sha, head="HEAD")
+            self.assertEqual(code, 0, errors)
+            self.assertEqual(errors, [])
+            self.assertIn("needs_maintainer_approval=true", rendered)
+            self.assertIn(f"protected={REGISTRY_FILENAME}", rendered)
+            self.assertIn(f"protected_field={REGISTRY_FILENAME}:target_release", rendered)
+
+    def test_a1_r1_scope_includes_host_and_model_mgmt_excludes_r2_modules(self) -> None:
+        """@task-P02 A1: R1 registry includes content-filtering host and model-management, excludes R2/external modules."""
+        registry, errors = load_module_registry(REPO_ROOT)
+        self.assertEqual(errors, [])
+        assert registry is not None
+        self.assertEqual(registry.target_release, "R1")
+
+        ids = {mod.id for mod in registry.modules}
+        self.assertIn("content-filtering", ids)
+        self.assertIn("model-management", ids)
+        self.assertTrue(
+            ids.isdisjoint(EXCLUDED_R2_AND_EXTERNAL_MODULES),
+            f"Forbidden R2/external modules found in registry: {ids & EXCLUDED_R2_AND_EXTERNAL_MODULES}",
+        )
+        self.assertFalse(
+            (REPO_ROOT / "features/content-filtering/sites").exists(),
+            "Local site plugin directory must not exist in unpolar (ADR-0068)",
+        )
+        for forbidden in EXCLUDED_R2_AND_EXTERNAL_MODULES:
+            self.assertFalse((REPO_ROOT / "features" / forbidden).exists())
+            self.assertFalse((REPO_ROOT / forbidden).exists())
+
+    def test_a2_root_tooling_makefile_and_locks_belong_to_root_set_only(self) -> None:
+        """@task-P02 A2: tools/repo/, Makefile, and root lock files belong to root_set and no module."""
+        registry, errors = load_module_registry(REPO_ROOT)
+        self.assertEqual(errors, [])
+        assert registry is not None
+
+        for rel_path in (
+            "tools/repo/cli.py",
+            "tools/repo/ownership.py",
+            "Makefile",
+            "uv.lock",
+            "architecture.lock.json",
+            REGISTRY_FILENAME,
+        ):
+            with self.subTest(path=rel_path):
+                classification, err = classify_path(rel_path, registry)
+                self.assertIsNone(err)
+                assert classification is not None
+                self.assertEqual(classification.owner_kind, OwnerKind.ROOT)
+                self.assertIsNone(classification.module_id)
+                self.assertTrue(classification.is_root_set)
+
+    def test_a3_apple_platform_paths_are_strictly_disjoint(self) -> None:
+        """@task-P02 A3: section 5.3 and modules.yaml keep Apple shared/ios/macos paths strictly disjoint."""
+        monorepo_doc = (REPO_ROOT / "docs/architecture/05-monorepo.md").read_text(encoding="utf-8")
+        for doc_path in ("platform/apple/shared/", "platform/apple/ios/", "platform/apple/macos/"):
+            self.assertIn(doc_path, monorepo_doc)
+
+        registry, errors = load_module_registry(REPO_ROOT)
+        self.assertEqual(errors, [])
+        assert registry is not None
+
+        apple_paths = {
+            mod.id: mod.path for mod in registry.modules if mod.id.startswith("platform-apple")
+        }
+        self.assertEqual(
+            apple_paths,
+            {
+                "platform-apple": "platform/apple/shared",
+                "platform-apple-ios": "platform/apple/ios",
+                "platform-apple-macos": "platform/apple/macos",
+            },
+        )
+        for first, second in itertools.combinations(apple_paths.values(), 2):
+            self.assertNotEqual(first, second)
+            self.assertFalse(second.startswith(first + "/"))
+            self.assertFalse(first.startswith(second + "/"))
+
+
+if __name__ == "__main__":
+    unittest.main()

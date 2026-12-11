@@ -8,24 +8,30 @@ from typing import Any
 
 import yaml
 
-from .git_ops import list_diff_paths, match_glob
+from .git_ops import list_diff_paths, match_glob, run_git
+from .ownership import REGISTRY_FILENAME, diff_protected_registry_fields
 
 PROTECTED_PATHS_REL = Path("tools/repo/protected-paths.yaml")
 
 
-def load_protected_patterns(root: Path) -> tuple[list[str], list[str]]:
-    """Load authoritative protected-path patterns from tools/repo/protected-paths.yaml."""
+def _load_policy_doc(root: Path) -> tuple[dict[str, Any] | None, list[str]]:
     config_path = root / PROTECTED_PATHS_REL
     if not config_path.is_file():
-        return [], [f"POL-01: {PROTECTED_PATHS_REL.as_posix()} is missing"]
-
+        return None, [f"POL-01: {PROTECTED_PATHS_REL.as_posix()} is missing"]
     try:
         loaded: Any = yaml.safe_load(config_path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
-        return [], [f"POL-01: {PROTECTED_PATHS_REL.as_posix()} failed to parse ({exc})"]
-
+        return None, [f"POL-01: {PROTECTED_PATHS_REL.as_posix()} failed to parse ({exc})"]
     if not isinstance(loaded, dict):
-        return [], [f"POL-01: {PROTECTED_PATHS_REL.as_posix()} must be a YAML mapping"]
+        return None, [f"POL-01: {PROTECTED_PATHS_REL.as_posix()} must be a YAML mapping"]
+    return loaded, []
+
+
+def load_protected_patterns(root: Path) -> tuple[list[str], list[str]]:
+    """Load authoritative protected-path patterns from tools/repo/protected-paths.yaml."""
+    loaded, errors = _load_policy_doc(root)
+    if errors or loaded is None:
+        return [], errors
 
     raw_patterns = loaded.get("protected_paths")
     if not isinstance(raw_patterns, list) or not raw_patterns:
@@ -37,6 +43,34 @@ def load_protected_patterns(root: Path) -> tuple[list[str], list[str]]:
             return [], [f"POL-01: {PROTECTED_PATHS_REL.as_posix()} contains invalid pattern entry"]
         patterns.append(item.strip())
     return patterns, []
+
+
+def load_protected_registry_fields(
+    root: Path,
+) -> tuple[tuple[str, ...], tuple[str, ...], list[str]]:
+    """Load protected module registry field names from the authoritative policy file."""
+    loaded, errors = _load_policy_doc(root)
+    if errors or loaded is None:
+        return (), (), errors
+    raw_fields = loaded.get("protected_registry_fields")
+    if not isinstance(raw_fields, dict):
+        return (), (), []
+    top_raw = raw_fields.get("top_level", [])
+    mod_raw = raw_fields.get("module_level", [])
+    if not isinstance(top_raw, list) or not all(isinstance(v, str) and v.strip() for v in top_raw):
+        return (), (), [f"POL-01: {PROTECTED_PATHS_REL.as_posix()} has invalid top_level fields"]
+    if not isinstance(mod_raw, list) or not all(isinstance(v, str) and v.strip() for v in mod_raw):
+        return (), (), [f"POL-01: {PROTECTED_PATHS_REL.as_posix()} has invalid module_level fields"]
+    return (
+        tuple(v.strip() for v in top_raw),
+        tuple(v.strip() for v in mod_raw),
+        [],
+    )
+
+
+def _read_git_blob(root: Path, ref: str, rel_path: str) -> bytes | None:
+    proc = run_git(root, ["show", f"{ref}:{rel_path}"], check=False)
+    return proc.stdout if proc.returncode == 0 else None
 
 
 def match_protected_paths(changed_paths: list[str], patterns: list[str]) -> list[str]:
@@ -63,6 +97,28 @@ def _append_step_summary(lines: list[str]) -> None:
         fh.write("\n".join(lines) + "\n")
 
 
+def _changed_registry_fields(
+    root: Path,
+    base: str,
+    head: str,
+    matched: list[str],
+) -> tuple[list[str], list[str]]:
+    if REGISTRY_FILENAME not in matched:
+        return [], []
+    top_fields, mod_fields, field_errors = load_protected_registry_fields(root)
+    if field_errors:
+        return [], field_errors
+    return (
+        diff_protected_registry_fields(
+            _read_git_blob(root, base, REGISTRY_FILENAME),
+            _read_git_blob(root, head, REGISTRY_FILENAME),
+            top_level_fields=top_fields,
+            module_level_fields=mod_fields,
+        ),
+        [],
+    )
+
+
 def run_policy_gate(
     root: Path,
     *,
@@ -77,29 +133,45 @@ def run_policy_gate(
 
     changed = list_diff_paths(root, base=base, head=head, include_deleted=True)
     matched = match_protected_paths(changed, patterns)
+    protected_fields, field_errors = _changed_registry_fields(root, base, head, matched)
+    if field_errors:
+        return 1, field_errors, ""
+
     needs_approval = "true" if matched else "false"
+    _write_github_outputs(github_output, {"needs_maintainer_approval": needs_approval})
+    _append_step_summary(
+        _format_policy_summary(base, head, len(changed), matched, protected_fields, needs_approval)
+    )
 
-    outputs = {"needs_maintainer_approval": needs_approval}
-    _write_github_outputs(github_output, outputs)
+    lines = [f"needs_maintainer_approval={needs_approval}"]
+    lines.extend(f"protected={path}" for path in matched)
+    lines.extend(f"protected_field={field}" for field in protected_fields)
+    return 0, [], "\n".join(lines)
 
+
+def _format_policy_summary(
+    base: str,
+    head: str,
+    changed_count: int,
+    matched: list[str],
+    protected_fields: list[str],
+    needs_approval: str,
+) -> list[str]:
     summary_lines = [
         "## Policy Gate (POL-01 / PKG-01)",
         "",
         f"- Base: `{base}`",
         f"- Head: `{head}`",
-        f"- Changed files: `{len(changed)}`",
+        f"- Changed files: `{changed_count}`",
         f"- Protected matches: `{len(matched)}`",
         f"- `needs_maintainer_approval`: `{needs_approval}`",
         "",
     ]
     if matched:
         summary_lines.extend(f"- Protected: `{path}`" for path in matched)
+        summary_lines.extend(f"- Protected field: `{field}`" for field in protected_fields)
         summary_lines.append("")
-    _append_step_summary(summary_lines)
-
-    lines = [f"needs_maintainer_approval={needs_approval}"]
-    lines.extend(f"protected={path}" for path in matched)
-    return 0, [], "\n".join(lines)
+    return summary_lines
 
 
 def _touches_workflows(changed: list[str]) -> bool:
