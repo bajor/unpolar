@@ -17,6 +17,7 @@ protected_paths:
   - uv.lock
   - .python-version
   - skills.lock.json
+  - .agents/skills/**
   - .swiftlint.yml
   - .swift-format
   - eslint.config.*
@@ -42,6 +43,7 @@ protected_paths:
 # Tasks P03b to P12 add their skill path here in the task that creates it.
 verification_skills:
   - .agents/skills/simplicity-and-reuse/**
+  - .agents/skills/test-unit-review/**
 protected_registry_fields:
   top_level:
     - target_tier
