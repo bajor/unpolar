@@ -2294,6 +2294,7 @@
   },
   "local_skills": [
     ".agents/skills/changelog-entry",
+    ".agents/skills/scenario-coverage",
     ".agents/skills/verify-performance-sync",
     ".agents/skills/verify-r1-boundaries"
   ]

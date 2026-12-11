@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Callable
 from pathlib import Path
@@ -13,6 +14,13 @@ from .architecture_sync import (
     check_architecture_sync,
     sync_architecture,
 )
+from .behavioral_coverage import (
+    CoverageMode,
+    check_behavioral_coverage,
+    run_python_tests,
+)
+from .behavioral_runners import execute_unittest_in_process
+from .behavioral_tags import BehavioralTest, TestLanguage, TestRunner
 from .changelog import check_changelog
 from .docs_check import check_docs
 from .git_ops import list_changed_files
@@ -51,6 +59,32 @@ def _build_parser() -> argparse.ArgumentParser:
     p_chg = sub.add_parser("check-changelog", help="Check component changelogs and entries (CHG-01)")
     p_chg.add_argument("--base", default=None, help="Base ref for merge-base diff checks")
     p_chg.add_argument("--head", default="HEAD", help="Head ref for diff checks (default: HEAD)")
+
+    p_beh = sub.add_parser(
+        "check-behavioral-coverage",
+        help="Verify changelog-to-behavioral-test links and BDD-01 native runs",
+    )
+    p_beh.add_argument("--base", default=None, help="Base ref for merge-base diff checks")
+    p_beh.add_argument("--head", default="HEAD", help="Head ref for diff checks (default: HEAD)")
+    p_beh.add_argument("--results-dir", type=Path, default=None, help="Results directory path")
+    p_beh.add_argument("--verify-results", action="store_true", help="Verify existing exact-commit results")
+    p_beh.add_argument("--commit", default=None, help="Expected 40-char commit SHA for results")
+    p_beh.add_argument("--mode", choices=["host", "release"], default="host")
+    p_beh.add_argument("--tag", default=None, help="Explicit scope tag filter (e.g. @release)")
+    p_beh.add_argument("--payload", type=Path, default=None, help="Release payload path")
+    p_beh.add_argument(
+        "--pinned-repo",
+        action="append",
+        default=[],
+        help="Override pinned external repo checkout as <name>=<path>",
+    )
+
+    p_py = sub.add_parser("run-python-tests", help="Run plain host Python unittest suites with JSON results")
+    p_py.add_argument("--results-dir", type=Path, default=None, help="Results directory path")
+
+    p_exec = sub.add_parser("_exec-unittest", help=argparse.SUPPRESS)
+    p_exec.add_argument("--spec", type=Path, required=True)
+    p_exec.add_argument("--output", type=Path, required=True)
 
     p_own = sub.add_parser("check-ownership", help="Verify module ownership registry (OWN-01)")
     p_own.add_argument("--staged", action="store_true", help="Check staged git index files")
@@ -149,6 +183,91 @@ def _cmd_check_changelog(root: Path, args: argparse.Namespace) -> int:
         f"new_entries={result.stats['new_entries']}, "
         f"declarations={result.stats['declarations']})"
     )
+    return 0
+
+
+def _parse_pinned_overrides(raw_items: list[str]) -> tuple[dict[str, Path], list[str]]:
+    overrides: dict[str, Path] = {}
+    errors: list[str] = []
+    for item in raw_items:
+        if "=" not in item:
+            errors.append(f"BDD-01: invalid --pinned-repo '{item}' (expected '<name>=<path>')")
+            continue
+        name, raw_path = item.split("=", 1)
+        if not name.strip() or not raw_path.strip():
+            errors.append(f"BDD-01: invalid --pinned-repo '{item}' (expected '<name>=<path>')")
+            continue
+        overrides[name.strip()] = Path(raw_path.strip()).resolve()
+    return overrides, errors
+
+
+def _cmd_check_behavioral_coverage(root: Path, args: argparse.Namespace) -> int:
+    overrides, parse_errs = _parse_pinned_overrides(args.pinned_repo)
+    if parse_errs:
+        return _print_errors(parse_errs)
+    result = check_behavioral_coverage(
+        root,
+        base=args.base,
+        head=args.head,
+        results_dir=args.results_dir,
+        verify_results=args.verify_results,
+        commit=args.commit,
+        mode=CoverageMode(args.mode),
+        tag_filter=args.tag,
+        payload=args.payload,
+        pinned_overrides=overrides,
+    )
+    if result.errors:
+        return _print_errors(result.errors)
+    print(
+        f"BDD-01: OK (discovered={result.stats['discovered']}, "
+        f"selected={result.stats['selected']}, "
+        f"new_entries={result.stats['new_entries']}, "
+        f"pinned_repos={result.stats['pinned_repos']})"
+    )
+    return 0
+
+
+def _cmd_run_python_tests(root: Path, args: argparse.Namespace) -> int:
+    code, message = run_python_tests(root, results_dir=args.results_dir)
+    print(message, file=sys.stderr if code != 0 else sys.stdout)
+    return code
+
+
+def _cmd_exec_unittest(root: Path, args: argparse.Namespace) -> int:
+    spec_items = json.loads(args.spec.read_text(encoding="utf-8"))
+    tests = [
+        BehavioralTest(
+            test_id=item["test_id"],
+            file_path=item["file_path"],
+            line=int(item["line"]),
+            language=TestLanguage.PYTHON,
+            runner=TestRunner.UNITTEST,
+            name=item["name"],
+            task_ids=tuple(item.get("task_ids", [])),
+            entry_ids=tuple(item.get("entry_ids", [])),
+            req_ids=(),
+            scope_tags=frozenset(),
+            malformed_tags=(),
+            statically_skipped=False,
+        )
+        for item in spec_items
+    ]
+    records = execute_unittest_in_process(root, tests)
+    serialized = [
+        {
+            "test_id": r.test_id,
+            "file": r.file_path,
+            "name": r.name,
+            "runner": r.runner,
+            "status": r.status.value,
+            "task_ids": list(r.task_ids),
+            "entry_ids": list(r.entry_ids),
+            "message": r.message,
+        }
+        for r in records
+    ]
+    args.output.write_text(json.dumps(serialized, indent=2), encoding="utf-8")
     return 0
 
 
@@ -272,6 +391,9 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "sync-architecture": _cmd_sync,
     "check-docs": _cmd_check_docs,
     "check-changelog": _cmd_check_changelog,
+    "check-behavioral-coverage": _cmd_check_behavioral_coverage,
+    "run-python-tests": _cmd_run_python_tests,
+    "_exec-unittest": _cmd_exec_unittest,
     "check-ownership": _cmd_check_ownership,
     "skills-sync": _cmd_skills_sync,
     "check-skills": _cmd_check_skills,
