@@ -18,6 +18,7 @@ from typing import Any
 from .architecture_sync import SHA40_RE, compute_tree_sha256
 from .git_ops import list_index_modes, read_staged_blobs_batch, run_git
 from .ownership import load_module_registry
+from .policy import check_verification_skills_single_source
 
 SKILLS_LOCK_FILENAME = "skills.lock.json"
 DEFAULT_SKILLS_REPOSITORY = "https://github.com/bajor/skills"
@@ -892,10 +893,14 @@ def _check_worktree_skill_links(
 
 
 def check_skill_links(root: Path, *, staged: bool = False) -> tuple[list[str], int]:
-    """Verify GEN-01: all active discovery links resolve to real skills dirs with zero dangling links."""
+    """Verify GEN-01: discovery links resolve cleanly and verification_skills has one home."""
     required, disallowed, errors = _partition_skill_links(root, staged=staged)
     if errors:
         return errors, 0
-    if staged:
-        return _check_staged_skill_links(root, required, disallowed), len(required)
-    return _check_worktree_skill_links(root, required, disallowed), len(required)
+    link_errors = (
+        _check_staged_skill_links(root, required, disallowed)
+        if staged
+        else _check_worktree_skill_links(root, required, disallowed)
+    )
+    single_source_errors = check_verification_skills_single_source(root, staged=staged)
+    return [*link_errors, *single_source_errors], len(required)
