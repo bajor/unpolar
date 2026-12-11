@@ -1,0 +1,281 @@
+# Reference reusable GitHub Actions Release workflow for github.com/bajor/unpolar (R1, Free).
+# Called independently by release-ios.yml (target: ios) and release-macos.yml (target: macos)
+# on workflow_dispatch or release tag from main (never auto-triggered on every main merge).
+name: Release
+
+on:
+  workflow_call:
+    inputs:
+      unpolar_target:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  UNPOLAR_TIER: release
+  UNPOLAR_RELEASE: R1
+  UNPOLAR_PRODUCT_TIER: Free
+  UNPOLAR_TARGET: ${{ inputs.unpolar_target }}
+
+jobs:
+  archive:
+    name: "archive, manifest/notes, sign and seal payload (${{ inputs.unpolar_target }})"
+    runs-on: [self-hosted, macOS, ARM64, release-signing]
+    environment: release-signing
+    timeout-minutes: 60
+    outputs:
+      manifest_sha256: ${{ steps.seal.outputs.manifest_sha256 }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - id: seal
+        run: |
+          make release-archive TARGET="${UNPOLAR_TARGET}"
+          tools/repo release-manifest --target "${UNPOLAR_TARGET}" --out build/release/release-manifest.json
+          tools/repo release-notes --target "${UNPOLAR_TARGET}" --out build/release/release-notes.md
+          tools/repo release-payload seal build/release --target "${UNPOLAR_TARGET}" --github-output "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-payload-verify-${{ inputs.unpolar_target }}-${{ github.sha }}
+          path: build/release/components/verify/**/*
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-payload-models-${{ inputs.unpolar_target }}-${{ github.sha }}
+          path: build/release/components/models-${{ inputs.unpolar_target }}/**/*
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-payload-device-lab-${{ inputs.unpolar_target }}-${{ github.sha }}
+          path: build/release/components/device-lab-${{ inputs.unpolar_target }}/**/*
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-payload-store-${{ inputs.unpolar_target }}-${{ github.sha }}
+          path: build/release/components/store-submission/**/*
+
+  release-tests:
+    name: "run @release behavioral tests on sealed payload (BDD-01)"
+    needs: [archive]
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-payload-verify-${{ inputs.unpolar_target }}-${{ github.sha }}
+          path: build/release
+      - run: tools/repo release-payload fetch build/release --component verify --expected-manifest-sha256 "${{ needs.archive.outputs.manifest_sha256 }}" && make release-test PAYLOAD=build/release TAG=@release
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-test-results-${{ inputs.unpolar_target }}-${{ github.sha }}
+          path: build/results/release/**/*
+
+  release-verify:
+    name: "release verification, REL-01, BUDGET-04, MODEL-02, LEGAL-01, WEB-01 and BDD-01"
+    needs: [archive, release-tests]
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-payload-verify-${{ inputs.unpolar_target }}-${{ github.sha }}
+          path: build/release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-test-results-${{ inputs.unpolar_target }}-${{ github.sha }}
+          path: build/results/release
+      - run: |
+          tools/repo release-payload fetch build/release --component verify --expected-manifest-sha256 "${{ needs.archive.outputs.manifest_sha256 }}"
+          make release-verify PAYLOAD=build/release
+          make model-size-built PAYLOAD=build/release
+          make legal-verify PAYLOAD=build/release
+          make check-website PAYLOAD=build/release
+          tools/repo check-behavioral-coverage --mode=release --payload build/release --results-dir build/results/release --tag @release
+
+  release-models-macos:
+    name: "LIC-01, DEV-01, MODEL-04, MODEL-05, MODEL-08, DEC-02, BUDGET-03, TOK-01 and DEC-01 on macOS payload"
+    needs: [archive]
+    if: inputs.unpolar_target == 'macos'
+    runs-on: [self-hosted, macOS, ARM64, device-lab, floor-mac]
+    concurrency:
+      group: device-lab-floor-mac
+      cancel-in-progress: false
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-payload-models-macos-${{ github.sha }}
+          path: build/release
+      - run: tools/device-lock acquire --device floor-mac -- sh -c 'tools/repo release-payload fetch build/release --component models-macos --expected-manifest-sha256 "${{ needs.archive.outputs.manifest_sha256 }}" && make check-licenses MODE=release PAYLOAD=build/release && make check-models MODE=release PAYLOAD=build/release && make check-artifact PROFILE=macos-decision PAYLOAD=build/release && tools/repo check-pins --mode=release --payload build/release && make check-device-caps PAYLOAD=build/release && make check-conformance PAYLOAD=build/release'
+
+  release-models-ios:
+    name: "LIC-01, DEV-01, MODEL-04, MODEL-05, MODEL-08, DEC-02, BUDGET-03 and TOK-01 on iOS payload"
+    needs: [archive]
+    if: inputs.unpolar_target == 'ios'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-payload-models-ios-${{ github.sha }}
+          path: build/release
+      - run: |
+          tools/repo release-payload fetch build/release --component models-ios --expected-manifest-sha256 "${{ needs.archive.outputs.manifest_sha256 }}"
+          make check-licenses MODE=release PAYLOAD=build/release
+          make check-models MODE=release PAYLOAD=build/release
+          make check-artifact PROFILE=ios-decision PAYLOAD=build/release
+          tools/repo check-pins --mode=release --payload build/release
+          make check-device-caps PAYLOAD=build/release
+
+  release-device-ios:
+    name: "floor mobile (iPad Air M3): PERF-01, PERF-08, MODEL-05, PERF-02, PERF-09, PERF-10"
+    needs: [archive, release-verify, release-models-ios]
+    if: inputs.unpolar_target == 'ios'
+    runs-on: [self-hosted, macOS, ARM64, device-lab, floor-mobile]
+    concurrency:
+      group: device-lab-floor-mobile
+      cancel-in-progress: false
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-payload-device-lab-ios-${{ github.sha }}
+          path: build/release
+      - run: tools/device-lock acquire --device floor-mobile -- sh -c 'tools/repo release-payload fetch build/release --component device-lab-ios --expected-manifest-sha256 "${{ needs.archive.outputs.manifest_sha256 }}" && make perf-engine DEVICE_CLASS=floor-mobile RUNS=3 PAYLOAD=build/release && make perf-scroll DEVICE_CLASS=floor-mobile PAYLOAD=build/release && make check-r1-performance DEVICE_CLASS=floor-mobile PAYLOAD=build/release && make check-filter-latency DEVICE_CLASS=floor-mobile PAYLOAD=build/release'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-perf-floor-mobile-${{ github.sha }}
+          path: build/perf/floor-mobile/**/*
+
+  release-device-macos:
+    name: "floor Mac: PERF-01, PERF-08, MODEL-05, PERF-02, PERF-09, PERF-10"
+    needs: [archive, release-verify, release-models-macos]
+    if: inputs.unpolar_target == 'macos'
+    runs-on: [self-hosted, macOS, ARM64, device-lab, floor-mac]
+    concurrency:
+      group: device-lab-floor-mac
+      cancel-in-progress: false
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-payload-device-lab-macos-${{ github.sha }}
+          path: build/release
+      - run: tools/device-lock acquire --device floor-mac -- sh -c 'tools/repo release-payload fetch build/release --component device-lab-macos --expected-manifest-sha256 "${{ needs.archive.outputs.manifest_sha256 }}" && make perf-engine DEVICE_CLASS=floor-mac RUNS=3 PAYLOAD=build/release && make perf-scroll DEVICE_CLASS=floor-mac PAYLOAD=build/release && make check-r1-performance DEVICE_CLASS=floor-mac PAYLOAD=build/release && make check-filter-latency DEVICE_CLASS=floor-mac PAYLOAD=build/release'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-perf-floor-mac-${{ github.sha }}
+          path: build/perf/floor-mac/**/*
+
+  unplug-approval:
+    name: "confirm chargers disconnected and wireless debugging ready"
+    needs: [release-device-ios, release-device-macos]
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    environment: release-unplug
+    timeout-minutes: 5
+    steps:
+      - run: echo "Floor devices unplugged and connected over wireless debugging."
+
+  sustained-ios:
+    name: "floor mobile: 300 s sustained thermal/latency and saturated energy runs"
+    needs: [archive, unplug-approval]
+    if: inputs.unpolar_target == 'ios'
+    runs-on: [self-hosted, macOS, ARM64, device-lab, floor-mobile]
+    concurrency:
+      group: device-lab-floor-mobile
+      cancel-in-progress: false
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-payload-device-lab-ios-${{ github.sha }}
+          path: build/release
+      - run: tools/device-lock acquire --device floor-mobile -- sh -c 'tools/repo release-payload fetch build/release --component device-lab-ios --expected-manifest-sha256 "${{ needs.archive.outputs.manifest_sha256 }}" && make perf-sustained DEVICE_CLASS=floor-mobile SECONDS=300 PAYLOAD=build/release && make perf-sustained DEVICE_CLASS=floor-mobile SECONDS=300 MODE=saturated PAYLOAD=build/release'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-sustained-floor-mobile-${{ github.sha }}
+          path: build/perf/floor-mobile/**/*
+
+  sustained-macos:
+    name: "floor Mac: 300 s sustained and 2,100 s battery drain runs on battery"
+    needs: [archive, unplug-approval]
+    if: inputs.unpolar_target == 'macos'
+    runs-on: [self-hosted, macOS, ARM64, device-lab, floor-mac]
+    concurrency:
+      group: device-lab-floor-mac
+      cancel-in-progress: false
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-payload-device-lab-macos-${{ github.sha }}
+          path: build/release
+      - run: tools/device-lock acquire --device floor-mac -- sh -c 'tools/repo release-payload fetch build/release --component device-lab-macos --expected-manifest-sha256 "${{ needs.archive.outputs.manifest_sha256 }}" && caffeinate -dimsu make perf-sustained DEVICE_CLASS=floor-mac SECONDS=300 PAYLOAD=build/release && caffeinate -dimsu make perf-sustained DEVICE_CLASS=floor-mac SECONDS=2100 MODE=energy PAYLOAD=build/release'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-sustained-floor-mac-${{ github.sha }}
+          path: build/perf/floor-mac/**/*
+
+  release-summary:
+    name: "release performance summary bound to sealed payload"
+    needs: [archive, sustained-ios, sustained-macos]
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-payload-verify-${{ inputs.unpolar_target }}-${{ github.sha }}
+          path: build/release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: "release-*-floor-*-${{ github.sha }}"
+          path: build/perf
+          merge-multiple: true
+      - run: |
+          tools/repo release-payload fetch build/release --manifest-only --expected-manifest-sha256 "${{ needs.archive.outputs.manifest_sha256 }}"
+          make perf-summary TIER=release TARGET="${UNPOLAR_TARGET}" PAYLOAD=build/release
+          cat build/perf/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+  testflight-upload:
+    name: "Beta compliance (APP-01 SEC-01) and internal TestFlight upload (P17)"
+    needs: [archive, release-summary]
+    runs-on: [self-hosted, macOS, ARM64, release-signing]
+    environment: release-signing
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-payload-store-${{ inputs.unpolar_target }}-${{ github.sha }}
+          path: build/release
+      - run: |
+          tools/repo release-payload fetch build/release --component store-submission --expected-manifest-sha256 "${{ needs.archive.outputs.manifest_sha256 }}"
+          make check-apple-submission PAYLOAD=build/release
+          make check-security MODE=r1-release PAYLOAD=build/release
+          make release-validate TARGET="${UNPOLAR_TARGET}" PAYLOAD=build/release
+          make release-upload TARGET="${UNPOLAR_TARGET}" CHANNEL=testflight TESTFLIGHT_GROUP=internal NOTES=build/release/release-notes.md PAYLOAD=build/release
+
+  testflight-external-beta:
+    name: "TestFlight external beta publication after owner review (065)"
+    needs: [archive, testflight-upload]
+    runs-on: [self-hosted, macOS, ARM64, release-signing]
+    environment: release-approval
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: release-payload-store-${{ inputs.unpolar_target }}-${{ github.sha }}
+          path: build/release
+      - run: |
+          tools/repo release-payload fetch build/release --component store-submission --expected-manifest-sha256 "${{ needs.archive.outputs.manifest_sha256 }}"
+          make release-beta-publish TARGET="${UNPOLAR_TARGET}" CHANNEL=testflight TESTFLIGHT_GROUP=external PAYLOAD=build/release

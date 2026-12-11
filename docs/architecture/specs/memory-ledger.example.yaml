@@ -1,0 +1,59 @@
+schema: 1
+# perf/memory-ledger.yaml of the product. The engine's own entries are in
+# contract/profiles.yaml of github.com/bajor/unpolar-inference at the tag
+# Package.resolved pins (decision-profiles.example.yaml, ADR-0037 decision 6).
+status: product entries measured or estimated as marked; the decision-engine entries read the pinned contract
+rule: sum(product steady) + decision-engine max_bytes + max(product transient) <= peak_cap_mb; until the contract's engine_peak_mb is measured, decision-engine charges the contract's ledger sum and a release fails on the null peak; mapped_file_bytes is never summed
+profiles:
+  ios-decision:
+    peak_cap_mb: 130
+    entries:
+      - id: handler-baseline
+        owner_module: platform-apple
+        kind: code
+        charge: steady
+        max_bytes: 0
+        measured_standalone_bytes: 4000000
+        source: measured M-2026-11-11 idle 2.3 to 3.1 MB; engine_peak_mb in task 078 is total handler footprint peak, so handler-baseline tracks only the extra Swift/product handler delta over bench/ (set to 0 here until 078 measures it)
+      - id: decision-engine
+        owner_module: model-management
+        kind: runtime
+        charge: steady
+        load: pico-t
+        max_bytes: null
+        ledger_sum_bytes: 119176646
+        measured_handler_peak_bytes_floor_ipad: 113130000
+        incremental_load_reservation_bytes: 110230000  # preliminary: 113.13 MB handler peak minus 2.90 MB idle handler baseline (M-2026-12-09); product finalizes against post-unload Swift handler in task 072a using engine_load_increment_bytes from task 078 so Load Guard never double-counts handler-baseline
+        source: engine_peak_mb of the pinned contract's ios-decision profile, null until task 078; M-2026-12-09 33.4 passed in the real SafariWebExtensionHandler on primary floor-ipad at 113.13 MB (107.89 MiB) leaving 14.87 MB headroom under 130 MB with result-cache (and 8.82 MB against the conservative 119.18 MB floor-iphone ledger sum); O07 pulls into R1 only if production Swift handler qualification leaves < 6 MB headroom
+      - id: result-cache
+        owner_module: content-filtering
+        kind: cache
+        charge: steady
+        max_bytes: 2000000
+        source: estimate; the byte bound of the least-recently-used probability cache, per item, question and model (section 29.9.1)
+  macos-decision:
+    peak_cap_mb: 730
+    entries:
+      - id: handler-baseline
+        owner_module: platform-apple
+        kind: code
+        charge: steady
+        max_bytes: 0
+        measured_standalone_bytes: 3100000
+        source: measured M-2026-11-11 idle 3.1 MB; engine_peak_mb in task 078 is total handler footprint peak, so handler-baseline tracks only the extra Swift/product handler delta over bench/ (set to 0 here until 078 measures it, avoiding double-count)
+      - id: decision-engine
+        owner_module: model-management
+        kind: runtime
+        charge: steady
+        load: pico
+        max_bytes: null
+        ledger_sum_bytes: 323624632
+        measured_feasibility_peak_bytes_floor_mac: 235800000  # measured via CLI probe-mac-metal in M-2026-12-09 (224.9 MiB); SafariWebExtensionHandler qualification runs in task 078
+        incremental_load_reservation_bytes: 323624632  # preliminary: ledger_sum_bytes (323.6 MB) until task 078 sets engine_load_increment_bytes and task 072a finalizes against post-unload Swift handler on floor-mac
+        source: engine_peak_mb of the pinned contract's macos-decision profile, null until the qualifying tier; ledger_sum_bytes is the contract's engine ledger, steady 285514824 plus the 38109808 Metal first-use transient
+      - id: result-cache
+        owner_module: content-filtering
+        kind: cache
+        charge: steady
+        max_bytes: 2000000
+        source: estimate; the byte bound of the least-recently-used probability cache, per item, question and model (section 29.9.1)

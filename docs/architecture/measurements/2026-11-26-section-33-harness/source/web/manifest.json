@@ -1,0 +1,10 @@
+{
+  "manifest_version": 2,
+  "name": "unpolar section 33 probe",
+  "version": "1.2",
+  "browser_action": {"default_title": "unpolar section 33 probe", "default_popup": "probe.html"},
+  "description": "Bounded native-handler measurement on example.com only.",
+  "permissions": ["nativeMessaging", "https://example.com/*"],
+  "background": {"scripts": ["background.js"], "persistent": false},
+  "content_scripts": [{"matches": ["https://example.com/*"], "js": ["content.js"]}]
+}

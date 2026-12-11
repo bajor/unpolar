@@ -1,0 +1,60 @@
+---
+id: "L0-06"
+trail: L0
+repository: github.com/bajor/unpolar-training
+depends_on: ["L0-04-bdd", "L0-05-bdd", "P2-01-bdd"]
+status: Deferred
+tier: Premium
+release: R2-or-later
+---
+# L0-06. Qualify training on a pod against the Mac
+
+**[design choice]** basal's guide ran `basal-finetune` end to end only on a
+Mac, so before any result depends on a pod, the same run is made on a pod and
+on the Mac and the difference goes to the owner
+([section 8.1](../../08-ml-architecture.md#81-models-and-evidence-limits),
+[section 18](../../18-risks-and-unknowns.md)).
+
+## Read first
+
+- [How to execute R2 cards](../README.md#how-to-execute)
+- [ADR-0050](../../adr/0050-runpod-training-and-device-tests.md), consequences
+  2 and 3
+- The "Rented GPUs for the project's runs" row of
+  [section 18](../../18-risks-and-unknowns.md)
+- A measurement page to copy the shape from:
+  [M-2026-11-24](../../measurements/2026-11-24-decision-runtime-spike/index.md)
+
+## Deliver
+
+1. One small study manifest (L0-03) trained from stock pico twice, with the
+   same image commit and basal tag: on the project's Mac and on a pod through
+   the runner (L0-04).
+2. Side by side, for both runs: wall time, peak memory, GPU-hours and the
+   price; the held-out loss basal reports; and the calibrated hide
+   probabilities of both GGUFs on the same fixture prompts, served by
+   `basal-serve --mode gguf`, with the largest absolute difference and its
+   distribution.
+3. A measurement page in the product repository's
+   `docs/architecture/measurements/` with the commands, versions, image
+   digest and every number with its source.
+4. The section 18 row takes the measured hours and prices in place of the
+   web-search estimate.
+
+## Verification and evidence
+
+Both runs from the same manifest and commit, with their ledger facts. The
+ML owner's acceptance or rejection of the difference is recorded on the
+page.
+
+## Stop conditions
+
+Do not tune anything to make the runs agree. If basal does not run on CUDA
+at the pinned tag, stop and report; the Mac remains the place to train
+(8.11 rule 4) while the owner decides.
+
+## Acceptance
+
+- Both runs finish, and the page records every number with its source.
+- The owner's decision on the difference is recorded, and section 18 holds
+  the measured cost.

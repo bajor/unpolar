@@ -1,0 +1,59 @@
+---
+id: "061"
+trail: H
+repository: github.com/bajor/unpolar
+depends_on: ["057", "058", "060", "079"]
+status: Planned
+---
+# 061. Finish the user guide and agent verification runbook
+
+**[design choice]** Document the actual R1 behavior and a reproducible access path.
+
+## Read first
+
+- [Agent protocol](../agent-protocol.md)
+- [Local verification skill](../../23-feature-maps-and-formal-verification.md#232-local-verification-skill)
+- [Application-specific skills](../../21-skills.md#215-application-specific-skills-monorepo-only)
+- [R1 scope](../../25-roadmap.md#254-releases-after-bootstrap)
+
+## Deliver
+
+1. Document clean installation, agreement, Safari enablement/access, site
+   choice (X and Instagram, on by default), withdrawal, local reset and the R1
+   inference scope as shipped ([ADR-0034](../../adr/0034-inference-ships-in-r1.md),
+   [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
+   [ADR-0062](../../adr/0062-r1-bundles-x-and-instagram.md),
+   [ADR-0066](../../adr/0066-three-ios-nine-macos-questions.md)): writing the
+   one filter of each canonical domain (`x.com`, `instagram.com`), with up to 3
+   questions on iPhone/iPad and up to 9 on Mac, 2 to 5 answers each, hiding
+   answers, thresholds, character/token counters, replacing a filter, "Try it"
+   on typed text, starter templates, dim and reveal naming the covering filter
+   and question, the statement that results can be wrong, and supported vs
+   unsupported X/Instagram views (Instagram caption-only Home feed and
+   single-post permalinks). Leave out deferred R2+ features (minus/undo,
+   collection, retention, statistics, model import/rollback and imported sites).
+2. Explain device storage, backup exclusion, platform protection limits,
+   and `uninstall/reinstall` behavior accurately (including macOS App Group
+   persistence in `~/Library/Group Containers/` and running `041a`'s local
+   reset before uninstalling when a clean slate is desired), and that R1 syncs nothing through iCloud ([ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md)).
+   Do not present R1 as the full future V1.
+3. Consolidate the existing feature runbook into the local `verify-unpolar`
+   skill (initially created in task 022): explicit destinations, synthetic
+   fixtures, reset procedure and observable results, reviewed via protected
+   paths (`POL-01`, ADR-0064).
+
+## Verification and evidence
+
+Have an independent actor follow the guide from a clean installation. Record
+every missing step, repair it and repeat the affected journey. Run documentation
+link/format checks; use no private accounts, identifiers or user text in examples.
+
+## Stop conditions
+
+Do not let a bot rewrite expected behavior to match a failure. Unsupported
+functionality must be labeled unsupported, not documented as an available control.
+
+## Acceptance
+
+A reader can reproduce the shipped R1 privacy and filtering controls,
+bundled sites and default models from the guide without hidden setup.

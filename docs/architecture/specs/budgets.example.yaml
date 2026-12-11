@@ -1,0 +1,220 @@
+schema: 1
+status: caps_from_M-2026-11-11_and_ADR-0055_inference_only_R1_hardened_by_ADR-0064_0065_and_0066
+measurement: docs/architecture/measurements/2026-11-11-extension-model-load/index.md
+# ADR-0065 (2026-12-10): one physical mobile floor device (iPad OR iPhone,
+# not both) is required beside floor-mac. The lab routes it as floor-mobile.
+mobile_floor_policy: one_of_ios_devices
+devices:
+  floor-ipad:
+    model: iPad15,3
+    os_build: 23G90
+    role: mobile_floor_primary
+    required: true
+  floor-iphone:
+    model: iPhone18,4
+    os_build: 24B156  # iOS 27.2.1 since 2026-11-26; M-2026-11-10 and M-2026-11-11 ran 24B119
+    role: mobile_floor_optional_substitute
+    required: false
+  floor-mac:
+    model: Mac16,12
+    os_build: 25F84
+    role: desktop_floor
+    required: true
+distribution:
+  in_app_device_check: none
+  ios_required_device_capabilities: [iphone-performance-gaming-tier]
+  ios_capabilities_status: confirm_testflight_install_on_floor_ipad
+  macos_architectures: [arm64]
+  deployment_target: {ios: "26.0", ipados: "26.0", macos: "26.0"}
+engine_benchmark:
+  warmup_iterations: 2       # [design choice] pre-R1 test parameter (verified in 078/079)
+  measured_iterations: 10    # [design choice] pre-R1 test parameter (verified in 078/079)
+  fresh_process_per_case: true
+  consecutive_completions_required: 3
+  peak_source: ledger_phys_footprint_peak
+  corpus: perf/fixtures/engine-corpus-v1.jsonl
+scroll_session:
+  duration_seconds: 300      # [design choice] pre-R1 scroll duration matching PERF-02 / card 079
+  scroll_interval_ms: 1500   # [design choice] initial fixture scroll cadence (refined against 33.6/079)
+  fixture_pages:
+    x: perf/fixtures/pages/x-feed-v1.html
+    instagram: perf/fixtures/pages/instagram-feed-v1.html
+sustained_run:
+  duration_seconds: 300  # scroll latency and steady-state throttle check
+  window_seconds: 30
+  power: battery
+sustained_battery_run:
+  duration_seconds:
+    floor-mac: 2100  # 35 min macOS (IOPSCopyPowerSourcesInfo 1% steps + Power Profiler)
+    floor-mobile: 300  # floor-ipad: 300 s saturated-duty capture + human Power Profiler / powerlog review (28.9 Wh iPad Air M3 cannot yield >= 2 x 5% UIDevice.batteryLevel steps in 35 min; section 29.7; 2100 if floor-iphone is substituted per ADR-0065)
+  window_seconds: 60
+  power: battery
+  ios_energy_method: power_profiler_and_saturated_33_8
+  macos_energy_method: iops_power_sources_and_power_profiler_with_caffeinate
+classification_cap_per_minute: 60  # [design choice] initial guardrail cap (refined against 33.6/079)
+native_batch:
+  max_items: 8
+  max_bytes: 32768               # [design choice] 32 KiB per-batch native transport cap (verified in 079)
+# Active-tab scheduling (docs/30-inference-placement.md#active-tab-scheduling):
+# design-choice bounds, checked by PERF-06, not measured budgets.
+scheduler:
+  max_visible_items: 16  # visible IDs in one Window snapshot (29.9.1)
+  max_outstanding_per_activation: 2
+  max_outstanding_total: 4
+# Per-post wait (docs/29-device-performance.md#2991-per-post-wait-deadline-window-and-decision-cache):
+# the bounds of the user's DecisionSettings, owner decision 2026-12-06
+# (ADR-0057); the window replaces max_pending_items.
+decision_wait:
+  timeout_ms: {default: 5000, min: 3000, max: 30000, step: 1000}
+  load_warmup_timeout_ms: 15000  # separate from per-post timeout so cold load never livelocks (ADR-0064)
+  window_items: {default: 10, min: 1, max: 10}  # posts below the viewport (min(N, mountedBelowCount) on virtualized feeds)
+  lookahead_items: 3  # nearest posts below, right after visible work (2026-12-09)
+  # The cache's bytes are bounded by ledger entry result-cache, not here.
+  cache_entries: {default: 2000, min: 100, max: 10000}
+# Runtime governor thresholds (section 29.9)
+governor:
+  consecutive_slow_items_max: 3  # slow-item trigger N before step-down in section 29.9 / task 076
+caps:
+  # Peak handler footprint caps: the product's own allocations plus the
+  # engine peak of the pinned contract (section 29.3, ADR-0037 decision 6).
+  # Model artifact caps, envelopes and the engine ledger live in
+  # contract/profiles.yaml of github.com/bajor/unpolar-inference
+  # (decision-profiles.example.yaml).
+  ios-decision:
+    limit_bytes_measured: 188743680
+    peak_handler_footprint_mb: 130
+  macos-decision:
+    limit_bytes_reported: 1048576000
+    limit_enforced: unknown
+    peak_handler_footprint_mb: 730
+decision_engine:
+  package: DecisionKit
+  repository: github.com/bajor/unpolar-inference
+  pin: Package.resolved
+  profiles: contract/profiles.yaml at the pinned tag
+capture_profile:
+  version: 1
+  # Model-independent state/storage window in UTF-8 bytes and Unicode chars
+  # (ADR-0064); no standalone capture tokenizer is needed beside the engine.
+  # M-2026-12-09 (33.7 re-run at 5 answers with real Polish diacritics):
+  # 1,200 chars (1,293 UTF-8 B typical; up to 2,400 B for diacritic-dense text)
+  # totals 901 pico-t tokens (123 headroom); 1,400 chars totals 993 (31 headroom).
+  # Locked by ADR-0067 from M-2026-12-09 (and confirmed in task 026c).
+  storage_char_limit: {value: 1200, cites: docs/architecture/measurements/2026-12-09-review-measurements/index.md}
+  item_text_byte_cap: {value: 2400, cites: docs/architecture/measurements/2026-12-09-review-measurements/index.md}
+decision_runtime:
+  definition: docs/architecture/30-inference-placement.md#305-filters-at-inference
+  spike: docs/architecture/30-inference-placement.md#3010-the-decision-runtime-spike
+  spike_status: feasibility_tier_run_2026-11-24_and_2026-12-09, mobile_floor_33_4_handler_passed_on_ipad_2026-12-10_ADR-0065
+  # Product budgets derived from the engine's measured cost per item and
+  # confirmed by PERF-01 in this product's handler. The envelope, state reuse
+  # and the iOS model are the pinned contract's (decision-profiles.example.yaml).
+  # The owner's target, not a measurement (ADR-0057); PERF-10 measures it.
+  item_latency_p95_max_ms: {value: 5000, cites: docs/architecture/adr/0057-five-seconds-per-post.md}
+  # PERF-10: every required device run records the per-item p95 with the
+  # questions a page asks (ADR-0066: up to 3 on iOS/iPadOS, up to 9 on macOS),
+  # in the task P09 history.
+  item_latency_by_filter_count:
+    gate: PERF-10
+    filter_counts: [1, 3, 9]  # 1 and 3 on floor-mobile; 1, 3 and 9 on floor-mac
+    history: performance/measurements
+  # Feasibility tier only (section 30.10): chooses candidates, sets nothing.
+  feasibility:
+    cites: [docs/architecture/measurements/2026-11-24-decision-runtime-spike/index.md, docs/architecture/measurements/2026-11-27-floor-iphone/index.md, docs/architecture/measurements/2026-12-09-review-measurements/index.md]
+    devices: [MacBook Air M4, iPad Air 11-inch M3, iPhone Air]
+    item_ms_ten_filters_ipad_app: 2817
+    item_ms_ten_filters_ipad_handler_33_4: 2924
+    peak_mb_ipad_handler_33_4: 113.13  # 107.89 MiB vs 180.00 MiB (188.74 MB) measured Jetsam limit
+    item_ms_three_filters_mac_metal_u128: 337
+    peak_mb_mac_metal_u128: 235.8  # 224.9 MiB
+    per_question_ms_mac_metal: 47
+    per_question_ms_ipad_handler: 192.5
+    per_question_ms_floor_iphone: [225, 270]
+    cost_model: state_prefill(S) + N * per_question_ms
+filter_limits:
+  definition: docs/architecture/07-module-catalog-contracts.md#common-contract-vocabulary
+  source: design choice 2026-11-20 (ADR-0033); 2 to 5 answers 2026-11-29 (ADR-0042); one filter per registrable domain 2026-11-29 (ADR-0045); up to 3 questions on iOS/iPadOS and up to 9 on macOS 2026-12-10 (ADR-0066)
+  # One filter per registrable domain is the shape of the filter revision;
+  # FILTER-02 enforces both that shape and the per-platform question caps.
+  questions_max_ios: 3
+  questions_max_macos: 9
+  min_post_token_allowance: 600  # minimum active-tokenizer tokens preserved for post state when saving a filter (pico-t on iOS/iPadOS covers 551-token 1,200-char PL post; basal-omni-pico on macOS)
+  question_chars_max: 300
+  answers_min: 2
+  answers_max: 5
+  answer_chars_max: 60
+  threshold_default: 0.8
+  threshold_min: 0.05
+  threshold_max: 0.95
+  threshold_step: 0.05
+budgets:
+  # Applies to the active required mobile floor device (floor-ipad or
+  # floor-iphone, ADR-0065; active default floor-ipad).
+  floor-mobile:
+    item_latency_p95_ms:
+      max: 5000  # ADR-0057: gated on typical ~60-80 token filters and PERF-02 scroll session; synthetic 3x313-tok PL worst-case is diagnostic in 078
+      workload: typical_60_80_tok
+      diagnostic_max_length_workload: max_length_313_tok_pl
+      max_regression_pct: null
+      filters: 3  # ADR-0066 (max 3 on iOS/iPadOS; 9 on floor-mac)
+    model_load_ms:
+      max: null
+      max_regression_pct: null
+    extension_peak_memory_mb:
+      max: 130
+      max_regression_pct: null
+      measured_reference_mb: 113.13  # M-2026-12-09 floor-ipad 33.4 handler (107.89 MiB)
+    handler_cold_loads_per_minute:
+      max: null
+      max_regression_pct: null
+    cpu_seconds_per_100_items:
+      max: null
+      max_regression_pct: null
+    session_energy_delta_pct:
+      max: not_applicable_uid_battery_step_floor_ipad  # iPadOS 5% UIDevice.batteryLevel steps cannot resolve in a short run; gated by 300 s saturated-duty capture + powerlog_human_signoff_required (section 29.7, BUDGET-03)
+      powerlog_human_signoff_required: true
+      max_regression_pct: null
+    frame_gaps_over_threshold_per_minute:
+      threshold_ms: null
+      max: null
+      max_regression_pct: null
+    max_thermal_state:
+      scroll_session_300s: fair  # 300 s sustained scroll & saturated-duty capture on floor-ipad; governor thermal-pause (serious/critical) is tested deterministically in 076/076-bdd B2 (historical 31-min serious observation came from M-2026-11-27 floor-iphone)
+    # Deferred with Premium collection (ADR-0055, ADR-0058); the earlier 1.0 ms
+    # draft was refuted by M-2026-11-27 (8.24 ms p95 on floor iPhone with
+    # NSDataDetector alone), so max stays null until the R2 33.18 re-run.
+    redaction_p95_ms_per_item:
+      max: null
+      item_chars: 2000
+      timeout_ms: null  # the 33.18 harness used 20 ms; the R2 product value is the owner's
+      max_regression_pct: null
+  # Desktop floor device (MacBook Air M4, Mac16,12; ADR-0065, ADR-0066).
+  floor-mac:
+    item_latency_p95_ms:
+      max: 5000  # ADR-0057: gated on typical ~60-80 token filters and PERF-02 scroll session; 9x313-tok PL worst-case is diagnostic in 078
+      workload: typical_60_80_tok
+      diagnostic_max_length_workload: max_length_313_tok_pl
+      max_regression_pct: null
+      filters: 9  # ADR-0066 (max 9 on macOS; M-2026-12-09 Metal ~620 ms for 9 filters)
+    model_load_ms:
+      max: null  # set in task 078/079 (M-2026-12-09: 4,665 ms first shader compile, 155-168 ms warm)
+      max_regression_pct: null
+    extension_peak_memory_mb:
+      max: 730
+      max_regression_pct: null
+      measured_reference_mb: 235.8  # M-2026-12-09 floor-mac Metal u128 (224.9 MiB)
+    handler_cold_loads_per_minute:
+      max: null
+      max_regression_pct: null
+    cpu_seconds_per_100_items:
+      max: null
+      max_regression_pct: null
+    session_energy_delta_pct:
+      max: null
+      max_regression_pct: null
+    frame_gaps_over_threshold_per_minute:
+      threshold_ms: null
+      max: null
+      max_regression_pct: null
+    max_thermal_state:
+      scroll_session_300s: fair  # 300 s sustained scroll & thermal check on floor-mac; governor thermal-pause (serious/critical) is tested deterministically in 076/076-bdd B2 (historical 31-min serious observation came from M-2026-11-27 floor-iphone)

@@ -1,0 +1,10 @@
+{
+  "manifest_version": 2,
+  "name": "Handler Memory Probe",
+  "version": "1.1",
+  "browser_action": {"default_title": "Handler Memory Probe", "default_popup": "probe.html"},
+  "description": "Bounded native-handler memory measurement on example.com only.",
+  "permissions": ["nativeMessaging", "https://example.com/*"],
+  "background": {"scripts": ["background.js"], "persistent": false},
+  "content_scripts": [{"matches": ["https://example.com/*"], "js": ["content.js"]}]
+}

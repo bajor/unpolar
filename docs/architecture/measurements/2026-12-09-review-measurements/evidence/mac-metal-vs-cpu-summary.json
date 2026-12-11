@@ -1,0 +1,666 @@
+{
+  "cases": {
+    "pico-f3-cpu-u64": {
+      "load_ms": 126.8,
+      "ctx_ms": 6.33,
+      "prefix_ms_med": 645.6,
+      "prefix_ms_all": [
+        650.48,
+        645.6,
+        645.09
+      ],
+      "question_ms_med": 136.96,
+      "item_ms_med": 1068.35,
+      "item_ms_all": [
+        1074.8,
+        1068.35,
+        1067.9
+      ],
+      "after_load_mb": 71.58,
+      "after_ctx_mb": 137.78,
+      "end_mb": 175.86,
+      "peak_mb": 175.99,
+      "dec03_max_repeat_diff": 0.0,
+      "buffer_logs": [
+        "load_tensors: loading model tensors, this can take a while... (load_mode = mmap)\n",
+        "load_tensors: layer   0 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   1 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   2 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   3 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   4 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   5 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   6 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   7 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   8 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   9 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  10 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  11 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  12 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  13 assigned to device CPU, is_swa = 0\n"
+      ]
+    },
+    "pico-f3-metal-all-u64": {
+      "load_ms": 4665.41,
+      "ctx_ms": 9.62,
+      "prefix_ms_med": 162.06,
+      "prefix_ms_all": [
+        394.09,
+        160.64,
+        162.06
+      ],
+      "question_ms_med": 39.34,
+      "item_ms_med": 341.98,
+      "item_ms_all": [
+        706.47,
+        341.98,
+        341.7
+      ],
+      "after_load_mb": 154.91,
+      "after_ctx_mb": 221.02,
+      "end_mb": 234.39,
+      "peak_mb": 234.53,
+      "dec03_max_repeat_diff": 0.0,
+      "buffer_logs": [
+        "ggml_metal_device_init: GPU family: MTLGPUFamilyMetal4  (5002)\n",
+        "load_tensors: loading model tensors, this can take a while... (load_mode = mmap)\n",
+        "load_tensors: layer   0 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   1 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   2 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   3 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   4 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   5 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   6 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   7 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   8 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   9 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  10 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  11 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  12 assigned to device MTL0, is_swa = 0\n"
+      ]
+    },
+    "pico-f3-cpu-u128": {
+      "load_ms": 133.33,
+      "ctx_ms": 6.71,
+      "prefix_ms_med": 517.25,
+      "prefix_ms_all": [
+        530.49,
+        517.25,
+        516.81
+      ],
+      "question_ms_med": 136.84,
+      "item_ms_med": 949.69,
+      "item_ms_all": [
+        964.27,
+        949.69,
+        948.9
+      ],
+      "after_load_mb": 71.59,
+      "after_ctx_mb": 137.72,
+      "end_mb": 183.89,
+      "peak_mb": 184.03,
+      "dec03_max_repeat_diff": 0.0,
+      "buffer_logs": [
+        "load_tensors: loading model tensors, this can take a while... (load_mode = mmap)\n",
+        "load_tensors: layer   0 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   1 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   2 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   3 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   4 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   5 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   6 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   7 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   8 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   9 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  10 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  11 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  12 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  13 assigned to device CPU, is_swa = 0\n"
+      ]
+    },
+    "pico-f3-metal-all-u128": {
+      "load_ms": 161.15,
+      "ctx_ms": 9.56,
+      "prefix_ms_med": 153.53,
+      "prefix_ms_all": [
+        201.16,
+        153.53,
+        151.81
+      ],
+      "question_ms_med": 1.09,
+      "item_ms_med": 337.12,
+      "item_ms_all": [
+        384.62,
+        337.12,
+        336.5
+      ],
+      "after_load_mb": 144.34,
+      "after_ctx_mb": 209.58,
+      "end_mb": 224.86,
+      "peak_mb": 224.89,
+      "dec03_max_repeat_diff": 0.0,
+      "buffer_logs": [
+        "ggml_metal_device_init: GPU family: MTLGPUFamilyMetal4  (5002)\n",
+        "load_tensors: loading model tensors, this can take a while... (load_mode = mmap)\n",
+        "load_tensors: layer   0 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   1 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   2 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   3 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   4 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   5 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   6 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   7 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   8 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   9 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  10 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  11 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  12 assigned to device MTL0, is_swa = 0\n"
+      ]
+    },
+    "pico-f3-cpu-u512": {
+      "load_ms": 125.95,
+      "ctx_ms": 8.77,
+      "prefix_ms_med": 385.18,
+      "prefix_ms_all": [
+        387.31,
+        383.07,
+        385.18
+      ],
+      "question_ms_med": 137.31,
+      "item_ms_med": 818.5,
+      "item_ms_all": [
+        820.28,
+        815.74,
+        818.5
+      ],
+      "after_load_mb": 71.67,
+      "after_ctx_mb": 146.08,
+      "end_mb": 216.16,
+      "peak_mb": 216.28,
+      "dec03_max_repeat_diff": 0.0,
+      "buffer_logs": [
+        "load_tensors: loading model tensors, this can take a while... (load_mode = mmap)\n",
+        "load_tensors: layer   0 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   1 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   2 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   3 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   4 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   5 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   6 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   7 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   8 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   9 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  10 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  11 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  12 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  13 assigned to device CPU, is_swa = 0\n"
+      ]
+    },
+    "pico-f3-metal-all-u512": {
+      "load_ms": 167.88,
+      "ctx_ms": 10.75,
+      "prefix_ms_med": 1.6,
+      "prefix_ms_all": [
+        36.53,
+        1.51,
+        1.6
+      ],
+      "question_ms_med": 1.16,
+      "item_ms_med": 328.27,
+      "item_ms_all": [
+        379.17,
+        328.01,
+        328.27
+      ],
+      "after_load_mb": 144.72,
+      "after_ctx_mb": 218.75,
+      "end_mb": 244.08,
+      "peak_mb": 244.11,
+      "dec03_max_repeat_diff": 0.0,
+      "buffer_logs": [
+        "ggml_metal_device_init: GPU family: MTLGPUFamilyMetal4  (5002)\n",
+        "load_tensors: loading model tensors, this can take a while... (load_mode = mmap)\n",
+        "load_tensors: layer   0 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   1 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   2 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   3 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   4 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   5 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   6 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   7 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   8 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   9 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  10 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  11 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  12 assigned to device MTL0, is_swa = 0\n"
+      ]
+    },
+    "pico-f3-metal-ngl0-u64": {
+      "load_ms": 146.64,
+      "ctx_ms": 7.3,
+      "prefix_ms_med": 812.57,
+      "prefix_ms_all": [
+        766.69,
+        812.57,
+        831.92
+      ],
+      "question_ms_med": 179.38,
+      "item_ms_med": 1358.41,
+      "item_ms_all": [
+        1303.27,
+        1358.41,
+        1369.92
+      ],
+      "after_load_mb": 144.13,
+      "after_ctx_mb": 209.89,
+      "end_mb": 254.52,
+      "peak_mb": 255.02,
+      "dec03_max_repeat_diff": 0.0,
+      "buffer_logs": [
+        "ggml_metal_device_init: GPU family: MTLGPUFamilyMetal4  (5002)\n",
+        "load_tensors: loading model tensors, this can take a while... (load_mode = mmap)\n",
+        "load_tensors: layer   0 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   1 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   2 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   3 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   4 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   5 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   6 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   7 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   8 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   9 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  10 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  11 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  12 assigned to device CPU, is_swa = 0\n"
+      ]
+    },
+    "pico-f3-metal-ngl0-u512": {
+      "load_ms": 152.19,
+      "ctx_ms": 8.48,
+      "prefix_ms_med": 424.46,
+      "prefix_ms_all": [
+        424.46,
+        424.79,
+        415.93
+      ],
+      "question_ms_med": 175.84,
+      "item_ms_med": 971.7,
+      "item_ms_all": [
+        976.88,
+        971.7,
+        962.81
+      ],
+      "after_load_mb": 144.08,
+      "after_ctx_mb": 217.56,
+      "end_mb": 297.08,
+      "peak_mb": 297.25,
+      "dec03_max_repeat_diff": 0.0,
+      "buffer_logs": [
+        "ggml_metal_device_init: GPU family: MTLGPUFamilyMetal4  (5002)\n",
+        "load_tensors: loading model tensors, this can take a while... (load_mode = mmap)\n",
+        "load_tensors: layer   0 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   1 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   2 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   3 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   4 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   5 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   6 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   7 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   8 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   9 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  10 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  11 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  12 assigned to device CPU, is_swa = 0\n"
+      ]
+    },
+    "pico-f10-cpu-u64": {
+      "load_ms": 124.98,
+      "ctx_ms": 7.04,
+      "prefix_ms_med": 648.02,
+      "prefix_ms_all": [
+        650.41,
+        647.21,
+        648.02
+      ],
+      "question_ms_med": 138.49,
+      "item_ms_med": 2069.83,
+      "item_ms_all": [
+        2081.54,
+        2064.17,
+        2069.83
+      ],
+      "after_load_mb": 71.53,
+      "after_ctx_mb": 137.72,
+      "end_mb": 175.74,
+      "peak_mb": 175.86,
+      "dec03_max_repeat_diff": 0.0,
+      "buffer_logs": [
+        "load_tensors: loading model tensors, this can take a while... (load_mode = mmap)\n",
+        "load_tensors: layer   0 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   1 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   2 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   3 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   4 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   5 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   6 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   7 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   8 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   9 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  10 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  11 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  12 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  13 assigned to device CPU, is_swa = 0\n"
+      ]
+    },
+    "pico-f10-cpu-u512": {
+      "load_ms": 127.67,
+      "ctx_ms": 7.39,
+      "prefix_ms_med": 385.93,
+      "prefix_ms_all": [
+        389.2,
+        385.07,
+        385.93
+      ],
+      "question_ms_med": 138.66,
+      "item_ms_med": 1808.34,
+      "item_ms_all": [
+        1815.02,
+        1807.39,
+        1808.34
+      ],
+      "after_load_mb": 71.47,
+      "after_ctx_mb": 145.99,
+      "end_mb": 216.14,
+      "peak_mb": 216.27,
+      "dec03_max_repeat_diff": 0.0,
+      "buffer_logs": [
+        "load_tensors: loading model tensors, this can take a while... (load_mode = mmap)\n",
+        "load_tensors: layer   0 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   1 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   2 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   3 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   4 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   5 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   6 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   7 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   8 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   9 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  10 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  11 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  12 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  13 assigned to device CPU, is_swa = 0\n"
+      ]
+    },
+    "pico-f10-metal-all-u64": {
+      "load_ms": 161.44,
+      "ctx_ms": 9.15,
+      "prefix_ms_med": 161.04,
+      "prefix_ms_all": [
+        173.66,
+        160.77,
+        161.04
+      ],
+      "question_ms_med": 1.03,
+      "item_ms_med": 667.18,
+      "item_ms_all": [
+        847.3,
+        667.18,
+        666.57
+      ],
+      "after_load_mb": 145.2,
+      "after_ctx_mb": 210.38,
+      "end_mb": 224.6,
+      "peak_mb": 224.63,
+      "dec03_max_repeat_diff": 0.0,
+      "buffer_logs": [
+        "ggml_metal_device_init: GPU family: MTLGPUFamilyMetal4  (5002)\n",
+        "load_tensors: loading model tensors, this can take a while... (load_mode = mmap)\n",
+        "load_tensors: layer   0 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   1 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   2 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   3 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   4 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   5 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   6 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   7 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   8 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   9 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  10 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  11 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  12 assigned to device MTL0, is_swa = 0\n"
+      ]
+    },
+    "pico-f10-metal-all-u512": {
+      "load_ms": 154.52,
+      "ctx_ms": 10.57,
+      "prefix_ms_med": 1.56,
+      "prefix_ms_all": [
+        4.05,
+        1.56,
+        1.37
+      ],
+      "question_ms_med": 1.01,
+      "item_ms_med": 659.4,
+      "item_ms_all": [
+        660.62,
+        659.4,
+        658.91
+      ],
+      "after_load_mb": 145.66,
+      "after_ctx_mb": 219.2,
+      "end_mb": 244.55,
+      "peak_mb": 244.58,
+      "dec03_max_repeat_diff": 0.0,
+      "buffer_logs": [
+        "ggml_metal_device_init: GPU family: MTLGPUFamilyMetal4  (5002)\n",
+        "load_tensors: loading model tensors, this can take a while... (load_mode = mmap)\n",
+        "load_tensors: layer   0 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   1 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   2 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   3 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   4 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   5 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   6 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   7 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   8 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   9 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  10 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  11 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  12 assigned to device MTL0, is_swa = 0\n"
+      ]
+    },
+    "picot-f3-cpu-u64": {
+      "load_ms": 32.74,
+      "ctx_ms": 6.77,
+      "prefix_ms_med": 868.03,
+      "prefix_ms_all": [
+        868.59,
+        866.8,
+        868.03
+      ],
+      "question_ms_med": 171.58,
+      "item_ms_med": 1393.83,
+      "item_ms_all": [
+        1394.47,
+        1393.83,
+        1393.51
+      ],
+      "after_load_mb": 16.59,
+      "after_ctx_mb": 84.17,
+      "end_mb": 125.95,
+      "peak_mb": 126.09,
+      "dec03_max_repeat_diff": 0.0,
+      "buffer_logs": [
+        "load_tensors: loading model tensors, this can take a while... (load_mode = mmap)\n",
+        "load_tensors: layer   0 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   1 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   2 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   3 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   4 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   5 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   6 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   7 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   8 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   9 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  10 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  11 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  12 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  13 assigned to device CPU, is_swa = 0\n"
+      ]
+    },
+    "picot-f3-cpu-u512": {
+      "load_ms": 36.26,
+      "ctx_ms": 7.42,
+      "prefix_ms_med": 504.53,
+      "prefix_ms_all": [
+        508.38,
+        504.53,
+        504.0
+      ],
+      "question_ms_med": 159.75,
+      "item_ms_med": 989.36,
+      "item_ms_all": [
+        994.79,
+        989.25,
+        989.36
+      ],
+      "after_load_mb": 16.61,
+      "after_ctx_mb": 88.36,
+      "end_mb": 165.49,
+      "peak_mb": 165.61,
+      "dec03_max_repeat_diff": 0.0,
+      "buffer_logs": [
+        "load_tensors: loading model tensors, this can take a while... (load_mode = mmap)\n",
+        "load_tensors: layer   0 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   1 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   2 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   3 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   4 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   5 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   6 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   7 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   8 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer   9 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  10 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  11 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  12 assigned to device CPU, is_swa = 0\n",
+        "load_tensors: layer  13 assigned to device CPU, is_swa = 0\n"
+      ]
+    },
+    "picot-f3-metal-all-u64": {
+      "load_ms": 70.88,
+      "ctx_ms": 9.74,
+      "prefix_ms_med": 241.81,
+      "prefix_ms_all": [
+        291.58,
+        241.66,
+        241.81
+      ],
+      "question_ms_med": 42.55,
+      "item_ms_med": 437.77,
+      "item_ms_all": [
+        487.95,
+        437.71,
+        437.77
+      ],
+      "after_load_mb": 87.33,
+      "after_ctx_mb": 155.45,
+      "end_mb": 172.95,
+      "peak_mb": 172.99,
+      "dec03_max_repeat_diff": 0.0,
+      "buffer_logs": [
+        "ggml_metal_device_init: GPU family: MTLGPUFamilyMetal4  (5002)\n",
+        "load_tensors: loading model tensors, this can take a while... (load_mode = mmap)\n",
+        "load_tensors: layer   0 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   1 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   2 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   3 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   4 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   5 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   6 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   7 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   8 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   9 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  10 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  11 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  12 assigned to device MTL0, is_swa = 0\n"
+      ]
+    },
+    "picot-f3-metal-all-u512": {
+      "load_ms": 65.76,
+      "ctx_ms": 10.65,
+      "prefix_ms_med": 2.35,
+      "prefix_ms_all": [
+        4.63,
+        2.35,
+        2.31
+      ],
+      "question_ms_med": 1.14,
+      "item_ms_med": 406.87,
+      "item_ms_all": [
+        408.35,
+        406.87,
+        406.82
+      ],
+      "after_load_mb": 88.69,
+      "after_ctx_mb": 160.52,
+      "end_mb": 189.67,
+      "peak_mb": 189.7,
+      "dec03_max_repeat_diff": 0.0,
+      "buffer_logs": [
+        "ggml_metal_device_init: GPU family: MTLGPUFamilyMetal4  (5002)\n",
+        "load_tensors: loading model tensors, this can take a while... (load_mode = mmap)\n",
+        "load_tensors: layer   0 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   1 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   2 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   3 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   4 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   5 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   6 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   7 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   8 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer   9 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  10 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  11 assigned to device MTL0, is_swa = 0\n",
+        "load_tensors: layer  12 assigned to device MTL0, is_swa = 0\n"
+      ]
+    }
+  },
+  "model05_comparisons": {
+    "pico-f3-metal-all-u64_vs_pico-f3-cpu-u64": {
+      "max_abs_diff": 0.0011492370000000252,
+      "argmax_match": true
+    },
+    "pico-f3-metal-all-u128_vs_pico-f3-cpu-u128": {
+      "max_abs_diff": 0.0011492370000000252,
+      "argmax_match": true
+    },
+    "pico-f3-metal-all-u512_vs_pico-f3-cpu-u512": {
+      "max_abs_diff": 0.0016261989999999948,
+      "argmax_match": true
+    },
+    "pico-f10-metal-all-u64_vs_pico-f10-cpu-u64": {
+      "max_abs_diff": 0.0017042970000000768,
+      "argmax_match": true
+    },
+    "pico-f10-metal-all-u512_vs_pico-f10-cpu-u512": {
+      "max_abs_diff": 0.0016261989999999948,
+      "argmax_match": true
+    },
+    "picot-f3-metal-all-u64_vs_picot-f3-cpu-u64": {
+      "max_abs_diff": 0.0015374350000000037,
+      "argmax_match": true
+    },
+    "picot-f3-metal-all-u512_vs_picot-f3-cpu-u512": {
+      "max_abs_diff": 0.001662379999999991,
+      "argmax_match": true
+    },
+    "pico-f3-cpu-u512_vs_pico-f3-cpu-u64": {
+      "max_abs_diff": 0.0006226049999999983,
+      "argmax_match": true
+    },
+    "pico-f3-metal-all-u512_vs_pico-f3-metal-all-u64": {
+      "max_abs_diff": 2.4762000000011497e-05,
+      "argmax_match": true
+    }
+  }
+}

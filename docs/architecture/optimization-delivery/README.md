@@ -1,0 +1,79 @@
+# Optimization backlog: from B0 to the talk
+
+**[user requirement, 2026-12-06; design choice]** The cards of the
+[inference optimization program](../34-inference-optimization.md), in the
+order the owner works through them from January to April 2027
+([ADR-0055](../adr/0055-inference-only-until-dss-2027.md)). Section 34 owns
+the limits, the metrics M1 to M6, the baseline B0, the rules for an
+experiment and gate G1; a card names only its question, its prediction, what
+to change and what to measure. Like the [R1 backlog](../r1-delivery/README.md),
+this is a plan, not evidence: a card is done when its measurement record
+exists.
+
+## How to execute
+
+1. Read [section 34](../34-inference-optimization.md), then the card.
+   `depends_on` is the order; a card starts when the cards it names have
+   their records.
+2. Every `O*` card besides `O14` runs in `github.com/bajor/unpolar-inference` (`O14`
+   runs inside `github.com/bajor/unpolar`), on a branch of its own, with the
+   `bench/` harness of card
+   [078](../r1-delivery/tasks/078-decision-runtime-qualification.md) and the
+   push measurement of card
+   [078a](../r1-delivery/tasks/078a-measure-every-push.md). Before R1 reaches
+   078a, a card may run as a feasibility measurement with the reference
+   harnesses of
+   [M-2026-11-24](../measurements/2026-11-24-decision-runtime-spike/index.md) and
+   [M-2026-12-09](../measurements/2026-12-09-review-measurements/index.md) on
+   `floor-ipad` / `floor-mac`, which qualify nothing
+   ([section 33.1](../33-r1-experiments.md#331-rules-for-every-experiment)).
+3. Write the prediction into the record before the run (34.4 rule 2), then
+   measure M1 to M3 on `floor-mobile` (`iPad Air M3` or `iPhone Air`,
+   [ADR-0065](../adr/0065-single-mobile-floor-device.md)), and M4 to M6 where
+   the card asks.
+4. The owner adopts or rejects the change in the record (34.4 rule 4). An
+   adopted change merges with its record; a rejected one keeps its record and
+   its branch is closed.
+5. The week in each card is the owner's plan, published at
+   <https://bajor.github.io/unpolar-performance/plan.html>. A card that takes
+   longer moves the later weeks, not its acceptance.
+
+## Order
+
+```text
+Legend: --> must have its record before. [O09] is gate G1 of 34.6;
+        one of the two O12 branches runs, the one O09 chooses.
+
+[078a] --> [O01 B0] --+--> [O02 profile] --+--> [O03 bounds] --> [O06 ARM]
+                          |                    |                        |
+                          |                    +--> [O05 threads]       v
+                          |                    +--> [O08 GDN path]   [O07 int8]
+                          +--> [O04 memory] ----------------------------^
+                          +--> [O13 fresh vs warm]
+
+[O05] [O07] [O08] --> [O09 G1] --> [O12 A or B] --+
+[O04] [O07] --> [O10 margin] ---------------------+--> [O14 user view]
+[O04] --> [O11 precision] ------------------------+
+[O13] + [078c] -----------------------------------+
+[O14] --> [O15 final run]
+```
+
+## Cards
+
+| Card | Question | Week |
+|---|---|---|
+| [O01](tasks/O01-baseline-and-cost-model.md) | What does one item cost on `floor-mobile`, and how does it split into state and question? | T05, 2027-01-04 |
+| [O02](tasks/O02-time-profile.md) | Where does the time of one item go? | T06, 2027-01-11 |
+| [O03](tasks/O03-bound-analysis.md) | Is each part bound by compute, by memory traffic or by overhead? | T07, 2027-01-18 |
+| [O04](tasks/O04-memory-by-step.md) | Where do the 118.9 MB go in the real handler? | T08, 2027-01-25 |
+| [O05](tasks/O05-threads-and-pool.md) | How many threads, and does a persistent pool help? | T09, 2027-02-01 |
+| [O06](tasks/O06-arm-target.md) | Which ARM instructions can the build use on every admitted device? | T10, 2027-02-08 |
+| [O07](tasks/O07-int8-matmul.md) | Is an int8 product faster and lighter than dequantize-and-SGEMM? | T11, 2027-02-15 |
+| [O08](tasks/O08-gated-deltanet-path.md) | Which Gated DeltaNet prefill path is faster on the CPU? | T12, 2027-02-22 |
+| [O09](tasks/O09-gate-g1.md) | Patch llama.cpp or write an engine? | T13, 2027-03-01 |
+| [O10](tasks/O10-spend-the-margin.md) | What should the freed memory buy: a larger micro-batch or a longer state? | T14, 2027-03-08 |
+| [O11](tasks/O11-state-precision.md) | Can a smaller state or cache stay inside the drift budget? | T15, 2027-03-15 |
+| [O12](tasks/O12-branch-work.md) | The branch G1 chose: patches or the engine prototype | T16 to T18, 2027-03-22 |
+| [O13](tasks/O13-fresh-and-warm.md) | Can the first item after a handler starts cost what a warm one costs? | T19, 2027-04-12 |
+| [O14](tasks/O14-user-view.md) | What does the user see: arrival rate, latency budget, energy, the Mac? | T20, 2027-04-19 |
+| [O15](tasks/O15-final-run.md) | The final run against B0, and the evidence for the talk | T21, 2027-04-26 |

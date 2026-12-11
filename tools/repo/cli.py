@@ -1,0 +1,188 @@
+"""Command-line entry point for tools/repo."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+from .architecture_sync import (
+    DEFAULT_REPOSITORY_URL,
+    check_architecture_sync,
+    sync_architecture,
+)
+from .docs_check import check_docs
+from .git_ops import list_changed_files
+from .governance import check_open_source, run_hygiene
+from .install_hooks import install_hooks
+from .policy import run_plan, run_policy_gate
+
+
+def _repo_root() -> Path:
+    return Path(__file__).resolve().parents[2]
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="tools/repo", description="unpolar repository tooling")
+    parser.add_argument("--root", type=Path, default=None, help="Override repository root path")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_sync = sub.add_parser("sync-architecture", help="Sync or verify docs/architecture/ (GEN-01)")
+    p_sync.add_argument("--check", action="store_true", help="Verify docs/architecture/ against lock")
+    p_sync.add_argument("--source", type=Path, default=None, help="Local unpolar-architecture path")
+    p_sync.add_argument("--ref", default="HEAD", help="Git ref/SHA in source repo (default: HEAD)")
+    p_sync.add_argument("--repository-url", default=DEFAULT_REPOSITORY_URL)
+
+    p_docs = sub.add_parser("check-docs", help="Check Markdown links, anchors, REQ IDs, and specs")
+    p_docs.add_argument("--staged", action="store_true", help="Check staged index content")
+    p_docs.add_argument("--base", default=None, help="Diff-scope checks against base ref")
+
+    p_changed = sub.add_parser("changed-files", help="List changed files (maintained operation)")
+    p_changed.add_argument("--staged", action="store_true")
+    p_changed.add_argument("--base", default=None)
+    p_changed.add_argument("--head", default="HEAD")
+    p_changed.add_argument("--include-deleted", action="store_true")
+
+    p_policy = sub.add_parser("policy-gate", help="Check protected paths (POL-01, PKG-01)")
+    p_policy.add_argument("--base", required=True)
+    p_policy.add_argument("--head", default="HEAD")
+    p_policy.add_argument("--github-output", default=None)
+
+    p_plan = sub.add_parser("plan", help="Compute fail-fast and diff-scoped CI outputs")
+    p_plan.add_argument("--event", default="")
+    p_plan.add_argument("--base", default="")
+    p_plan.add_argument("--head", default="HEAD")
+    p_plan.add_argument("--github-output", default=None)
+
+    sub.add_parser("check-open-source", help="Check LICENSE, YAML parser pin, and zero private refs")
+
+    p_hyg = sub.add_parser("check-hygiene", help="Run pinned bajor/github-workflows HYG-01 checks")
+    p_hyg.add_argument("--staged", action="store_true")
+    p_hyg.add_argument("--base", default=None)
+
+    sub.add_parser("install-hooks", help="Install untracked local git hook wrappers")
+    return parser
+
+
+def _print_errors(errors: list[str]) -> int:
+    for err in errors:
+        print(err, file=sys.stderr)
+    return 1
+
+
+def _cmd_sync(root: Path, args: argparse.Namespace) -> int:
+    if args.check:
+        errors = check_architecture_sync(root, source_repo=args.source)
+        if errors:
+            return _print_errors(errors)
+        print("GEN-01: docs/architecture/ matches architecture.lock.json")
+        return 0
+    if args.source is None:
+        return _print_errors(["GEN-01: --source <path-to-unpolar-architecture> is required"])
+    lock_data = sync_architecture(
+        root,
+        source_repo=args.source,
+        ref=args.ref,
+        repository_url=args.repository_url,
+    )
+    print(
+        f"GEN-01: synced {lock_data['file_count']} files from {lock_data['commit']} "
+        f"(tree_sha256={lock_data['tree_sha256'][:12]}...)"
+    )
+    return 0
+
+
+def _cmd_check_docs(root: Path, args: argparse.Namespace) -> int:
+    errors, stats = check_docs(root, staged=args.staged, base=args.base)
+    if errors:
+        return _print_errors(errors)
+    print(
+        f"DOCS: OK (md={stats['md_files_checked']}, specs={stats['spec_files_checked']}, "
+        f"defined_reqs={stats['defined_reqs']})"
+    )
+    return 0
+
+
+def _cmd_changed_files(root: Path, args: argparse.Namespace) -> int:
+    for rel_path in list_changed_files(
+        root,
+        staged=args.staged,
+        base=args.base,
+        head=args.head,
+        include_deleted=args.include_deleted,
+    ):
+        print(rel_path)
+    return 0
+
+
+def _cmd_policy_gate(root: Path, args: argparse.Namespace) -> int:
+    code, errors, output = run_policy_gate(
+        root,
+        base=args.base,
+        head=args.head,
+        github_output=args.github_output,
+    )
+    if errors:
+        return _print_errors(errors)
+    if output:
+        print(output)
+    return code
+
+
+def _cmd_plan(root: Path, args: argparse.Namespace) -> int:
+    code, errors, output = run_plan(
+        root,
+        event_name=args.event,
+        base_sha=args.base,
+        head=args.head,
+        github_output=args.github_output,
+    )
+    if errors:
+        return _print_errors(errors)
+    if output:
+        print(output)
+    return code
+
+
+def _cmd_open_source(root: Path, _args: argparse.Namespace) -> int:
+    errors = check_open_source(root)
+    if errors:
+        return _print_errors(errors)
+    print("OSS-01: OK")
+    return 0
+
+
+def _cmd_hygiene(root: Path, args: argparse.Namespace) -> int:
+    code, output = run_hygiene(root, staged=args.staged, base=args.base)
+    if output:
+        print(output, file=sys.stderr if code != 0 else sys.stdout)
+    return code
+
+
+def _cmd_install_hooks(root: Path, _args: argparse.Namespace) -> int:
+    code, message = install_hooks(root)
+    print(message, file=sys.stderr if code != 0 else sys.stdout)
+    return code
+
+
+COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
+    "sync-architecture": _cmd_sync,
+    "check-docs": _cmd_check_docs,
+    "changed-files": _cmd_changed_files,
+    "policy-gate": _cmd_policy_gate,
+    "plan": _cmd_plan,
+    "check-open-source": _cmd_open_source,
+    "check-hygiene": _cmd_hygiene,
+    "install-hooks": _cmd_install_hooks,
+}
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Dispatch tools/repo subcommands."""
+    args = _build_parser().parse_args(argv)
+    root = (args.root or _repo_root()).resolve()
+    handler = COMMANDS.get(args.command)
+    if handler is None:
+        return 1
+    return handler(root, args)

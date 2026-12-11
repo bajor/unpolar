@@ -1,0 +1,7 @@
+{"event":"energy-sample","phase":"before","sample":0,"battery_level":0.8000,"battery_state":"unplugged","thermal_state":"serious","low_power_mode":false,"uptime_s":83569.8}
+{"event":"energy-sample","phase":"during","sample":1,"battery_level":0.8000,"battery_state":"unplugged","thermal_state":"fair","low_power_mode":false,"uptime_s":83599.8}
+{"event":"energy-sample","phase":"during","sample":2,"battery_level":0.7500,"battery_state":"unplugged","thermal_state":"serious","low_power_mode":false,"uptime_s":83629.8}
+{"event":"energy-sample","phase":"during","sample":3,"battery_level":0.7500,"battery_state":"unplugged","thermal_state":"serious","low_power_mode":false,"uptime_s":83659.8}
+{"event":"energy-sample","phase":"during","sample":4,"battery_level":0.7500,"battery_state":"unplugged","thermal_state":"serious","low_power_mode":false,"uptime_s":83689.8}
+{"event":"energy-sample","phase":"during","sample":5,"battery_level":0.7500,"battery_state":"unplugged","thermal_state":"serious","low_power_mode":false,"uptime_s":83719.8}
+{"event":"energy-sample","phase":"during","sample":6,"battery_level":0.7500,"battery_state":"unplugged","thermal_state":"serious","low_power_mode":false,"uptime_s":83749.8}

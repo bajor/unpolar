@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:unpolar:secure-delivery:1",
+  "title": "unpolar dataset batches, snapshot index records and signed releases, version 1",
+  "oneOf": [{ "$ref": "#/$defs/dataset" }, { "$ref": "#/$defs/snapshotHeader" }, { "$ref": "#/$defs/snapshotPart" }, { "$ref": "#/$defs/snapshotFilter" }, { "$ref": "#/$defs/release" }],
+  "$defs": {
+    "digest": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "id": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{1,128}$" },
+    "batchIndex": { "type": "integer", "minimum": 0, "maximum": 9007199254740990 },
+    "count": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+    "snapshotHeader": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "kind", "snapshot_id", "batch_count", "example_count", "filter_revision_id", "filter_count"],
+      "properties": {
+        "schema": { "const": 1 }, "kind": { "const": "dataset-index" },
+        "snapshot_id": { "$ref": "#/$defs/id" },
+        "batch_count": { "$ref": "#/$defs/count" }, "example_count": { "$ref": "#/$defs/count" },
+        "filter_revision_id": { "$ref": "#/$defs/id" },
+        "filter_count": { "type": "integer", "minimum": 0, "maximum": 1024 }
+      }
+    },
+    "snapshotFilter": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "kind", "snapshot_id", "filter"],
+      "properties": {
+        "schema": { "const": 1 }, "kind": { "const": "dataset-filter" },
+        "snapshot_id": { "$ref": "#/$defs/id" },
+        "filter": { "$ref": "#/$defs/filterDefinition" }
+      }
+    },
+    "filterQuestion": {
+      "type": "object", "additionalProperties": false,
+      "required": ["question", "answers", "hiding_answers", "threshold"],
+      "properties": {
+        "question": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "answers": { "type": "array", "minItems": 2, "maxItems": 5, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 60 } },
+        "hiding_answers": { "type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 60 } },
+        "threshold": { "type": "number", "minimum": 0.05, "maximum": 0.95 }
+      }
+    },
+    "filterDefinition": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "domain", "active", "questions", "origin"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "domain": { "type": "string", "minLength": 3, "maxLength": 253 },
+        "active": { "type": "boolean" },
+        "questions": { "type": "array", "minItems": 1, "maxItems": 9, "items": { "$ref": "#/$defs/filterQuestion" } },
+        "origin": { "enum": ["written", "example", "suggestion"] },
+        "suggestion_release_sha256": { "$ref": "#/$defs/digest" }
+      },
+      "if": { "properties": { "origin": { "const": "suggestion" } } },
+      "then": { "required": ["suggestion_release_sha256"] },
+      "else": { "properties": { "suggestion_release_sha256": false } }
+    },
+    "snapshotPart": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "kind", "batch_id", "batch_index", "bytes", "example_count", "sha256"],
+      "properties": {
+        "schema": { "const": 1 }, "kind": { "const": "dataset-part" },
+        "batch_id": { "$ref": "#/$defs/id" }, "batch_index": { "$ref": "#/$defs/batchIndex" },
+        "bytes": { "type": "integer", "minimum": 1, "maximum": 16777216 },
+        "example_count": { "type": "integer", "minimum": 2, "maximum": 4096 },
+        "sha256": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "osVersions": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": {
+        "ios": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+        "ipados": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" },
+        "macos": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+$" }
+      }
+    },
+    "path": { "type": "string", "maxLength": 256, "pattern": "^[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*(?:\\.[a-zA-Z0-9_-]+)*$" },
+    "example": {
+      "type": "object", "additionalProperties": false,
+      "required": ["event_id", "capture_id", "kind", "pair_id", "content", "content_sha256", "group_id"],
+      "properties": {
+        "event_id": { "$ref": "#/$defs/id" },
+        "capture_id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["marked", "ok"] },
+        "pair_id": { "$ref": "#/$defs/id" },
+        "content": { "type": "string", "minLength": 1, "maxLength": 65536 },
+        "content_sha256": { "$ref": "#/$defs/digest" },
+        "group_id": { "$ref": "#/$defs/id" }
+      }
+    },
+    "dataset": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "kind", "batch_id", "snapshot_id", "batch_index", "batch_count", "storage_char_limit", "item_text_byte_cap", "capture_profile", "sync_boundary_sha256", "erasure_epoch", "examples"],
+      "properties": {
+        "schema": { "const": 1 }, "kind": { "const": "dataset" },
+        "batch_id": { "$ref": "#/$defs/id" }, "snapshot_id": { "$ref": "#/$defs/id" },
+        "batch_index": { "$ref": "#/$defs/batchIndex" }, "batch_count": { "$ref": "#/$defs/count" },
+        "storage_char_limit": { "type": "integer", "minimum": 1, "maximum": 65536 },
+        "item_text_byte_cap": { "type": "integer", "minimum": 1, "maximum": 131072 },
+        "capture_profile": { "$ref": "#/$defs/id" },
+        "sync_boundary_sha256": { "$ref": "#/$defs/digest" },
+        "erasure_epoch": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "examples": { "type": "array", "minItems": 2, "maxItems": 4096, "items": { "$ref": "#/$defs/example" } }
+      }
+    },
+    "blob": {
+      "type": "object", "additionalProperties": false,
+      "required": ["path", "bytes", "sha256"],
+      "properties": {
+        "path": { "$ref": "#/$defs/path" },
+        "bytes": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "sha256": { "$ref": "#/$defs/digest" }
+      }
+    },
+    "filterSpec": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "question", "answers"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "question": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "answers": { "type": "array", "minItems": 2, "maxItems": 5, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 60 } }
+      }
+    },
+    "trainedFilter": {
+      "type": "object", "additionalProperties": false, "required": ["filter", "pairs"],
+      "properties": { "filter": { "$ref": "#/$defs/filterSpec" }, "pairs": { "$ref": "#/$defs/count" } }
+    },
+    "suggestedFilter": {
+      "type": "object", "additionalProperties": false, "required": ["filter", "hiding_answers", "cluster_size"],
+      "properties": {
+        "filter": { "$ref": "#/$defs/filterSpec" },
+        "hiding_answers": { "type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 60 } },
+        "cluster_size": { "$ref": "#/$defs/count" }
+      }
+    },
+    "profile": {
+      "type": "object", "additionalProperties": false,
+      "required": ["profile", "format", "runtime", "derivation", "ledger_load_increment", "tuple_sha256", "model_path", "tokenizer_path", "basal_json_path", "chat_template_path", "calibration_path", "basal_base_sha256", "input_contract_sha256", "runtime_envelope_sha256", "min_app_version", "min_os_versions", "provenance_path"],
+      "properties": {
+        "profile": { "enum": ["macos-decision", "ios-decision"] },
+        "format": { "const": "gguf" },
+        "runtime": { "type": "string", "enum": ["llama.cpp"] },
+        "derivation": { "enum": ["none", "trim", "student"] },
+        "ledger_load_increment": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "tuple_sha256": { "$ref": "#/$defs/digest" },
+        "model_path": { "$ref": "#/$defs/path" },
+        "fused_adapter_sha256": { "$ref": "#/$defs/digest" },
+        "tokenizer_path": { "$ref": "#/$defs/path" },
+        "basal_json_path": { "$ref": "#/$defs/path" },
+        "chat_template_path": { "$ref": "#/$defs/path" },
+        "calibration_path": { "$ref": "#/$defs/path" },
+        "basal_base_sha256": { "$ref": "#/$defs/digest" },
+        "provenance_path": { "$ref": "#/$defs/path" },
+        "input_contract_sha256": { "$ref": "#/$defs/digest" },
+        "runtime_envelope_sha256": { "$ref": "#/$defs/digest" },
+        "min_app_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "min_os_versions": { "$ref": "#/$defs/osVersions" },
+        "derived_from": { "$ref": "#/$defs/digest" },
+        "derivation_recipe_sha256": { "$ref": "#/$defs/digest" },
+        "derivation_record_sha256": { "$ref": "#/$defs/digest" },
+        "training_dataset_sha256": { "$ref": "#/$defs/digest" },
+        "measurement_record_sha256": { "$ref": "#/$defs/digest" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "derivation": { "enum": ["trim", "student"] } } },
+          "then": { "required": ["derived_from", "derivation_recipe_sha256", "derivation_record_sha256"], "properties": { "training_dataset_sha256": false } },
+          "else": { "properties": { "derived_from": false, "derivation_recipe_sha256": false, "derivation_record_sha256": false } }
+        },
+        {
+          "if": { "properties": { "profile": { "const": "ios-decision" } } },
+          "then": {
+            "properties": {
+              "min_os_versions": { "required": ["ios", "ipados"] },
+              "training_dataset_sha256": false
+            },
+            "allOf": [
+              {
+                "if": { "properties": { "derivation": { "const": "none" } } },
+                "then": { "properties": { "fused_adapter_sha256": false } }
+              }
+            ]
+          },
+          "else": {
+            "properties": {
+              "derivation": { "const": "none" },
+              "min_os_versions": { "required": ["macos"] }
+            }
+          }
+        }
+      ]
+    },
+    "release": {
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "kind", "release_kind", "release_id", "sequence", "audience", "stream_id", "trained_filters", "blobs", "profiles"],
+      "properties": {
+        "schema": { "const": 1 }, "kind": { "const": "release" },
+        "release_kind": { "enum": ["paired", "user-import", "bundled-default"] },
+        "release_id": { "$ref": "#/$defs/id" },
+        "sequence": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "created_at": { "type": "string", "format": "date-time" },
+        "key_id": { "$ref": "#/$defs/id" },
+        "audience": { "$ref": "#/$defs/id" },
+        "stream_id": { "$ref": "#/$defs/id" },
+        "trained_filters": { "type": "array", "minItems": 0, "maxItems": 1024, "items": { "$ref": "#/$defs/trainedFilter" } },
+        "suggested_filters": { "type": "array", "minItems": 0, "maxItems": 1024, "items": { "$ref": "#/$defs/suggestedFilter" } },
+        "blobs": { "type": "array", "minItems": 1, "maxItems": 1024, "items": { "$ref": "#/$defs/blob" } },
+        "profiles": {
+          "type": "array", "minItems": 1, "maxItems": 2, "items": { "$ref": "#/$defs/profile" },
+          "allOf": [
+            { "contains": { "properties": { "profile": { "const": "macos-decision" } } }, "minContains": 0, "maxContains": 1 },
+            { "contains": { "properties": { "profile": { "const": "ios-decision" } } }, "minContains": 0, "maxContains": 1 }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "release_kind": { "const": "paired" } } },
+          "then": { "required": ["key_id"], "properties": { "profiles": { "minItems": 2 } } }
+        },
+        {
+          "if": { "properties": { "release_kind": { "const": "user-import" } } },
+          "then": { "required": ["key_id"] }
+        },
+        {
+          "if": { "properties": { "release_kind": { "const": "bundled-default" } } },
+          "then": {
+            "properties": {
+              "audience": { "const": "public" },
+              "trained_filters": { "maxItems": 0 },
+              "profiles": { "maxItems": 1 }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

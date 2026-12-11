@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "sites": [
+    {
+      "siteId": "x",
+      "name": "X",
+      "matches": [
+        {
+          "pattern": "https://x.com/*",
+          "registrableDomain": "x.com",
+          "canonicalDomain": "x.com"
+        },
+        {
+          "pattern": "https://www.x.com/*",
+          "registrableDomain": "x.com",
+          "canonicalDomain": "x.com"
+        },
+        {
+          "pattern": "https://mobile.x.com/*",
+          "registrableDomain": "x.com",
+          "canonicalDomain": "x.com"
+        },
+        {
+          "pattern": "https://twitter.com/*",
+          "registrableDomain": "twitter.com",
+          "canonicalDomain": "x.com"
+        }
+      ],
+      "reads": [
+        "post text"
+      ]
+    },
+    {
+      "siteId": "instagram",
+      "name": "Instagram",
+      "matches": [
+        {
+          "pattern": "https://www.instagram.com/*",
+          "registrableDomain": "instagram.com",
+          "canonicalDomain": "instagram.com"
+        },
+        {
+          "pattern": "https://instagram.com/*",
+          "registrableDomain": "instagram.com",
+          "canonicalDomain": "instagram.com"
+        }
+      ],
+      "reads": [
+        "post captions"
+      ]
+    }
+  ]
+}

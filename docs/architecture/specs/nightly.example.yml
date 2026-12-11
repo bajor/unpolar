@@ -1,0 +1,170 @@
+# Reference GitHub Actions Nightly workflow for github.com/bajor/unpolar (R1, Free).
+name: Nightly
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UNPOLAR_TIER: nightly
+  UNPOLAR_RELEASE: R1
+
+jobs:
+  check-all-linux:
+    name: "portable tasks on Linux"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make check-all-portable
+
+  check-all-macos:
+    name: "everything on macOS"
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make check-all-macos
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: nightly-xcresult-${{ github.sha }}
+          path: build/xcresult/**/*
+
+  perf-host-ios:
+    name: "MODEL-02 and iOS MODEL-05 on hosted macOS"
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make model-size-built && make check-artifact PROFILE=ios-decision
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nightly-perf-host-ios-${{ github.sha }}
+          path: build/perf/host/**/*
+
+  perf-host-macos-metal:
+    name: "macOS Metal MODEL-05 and DEC-01 on bare-metal floor Mac"
+    runs-on: [self-hosted, macOS, ARM64, device-lab, floor-mac]
+    concurrency:
+      group: device-lab-floor-mac
+      cancel-in-progress: false
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: tools/device-lock acquire --device floor-mac -- sh -c 'make check-artifact PROFILE=macos-decision && make check-conformance'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nightly-perf-host-macos-${{ github.sha }}
+          path: build/perf/host/**/*
+
+  # ADR-0064: FORM-01, MUT-01 and advisory STYLE-01/DIAG-01 run nightly (not per-PR).
+  nightly-formal-canary:
+    name: "FORM-01 formal TLC toolchain canary (ubuntu-latest)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make check-formal-canary
+
+  nightly-prop-swift:
+    name: "PROP-01 Swift property checks (model-management, nightly budget)"
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make module-check MODULE=model-management LANG=swift PROP_BUDGET=nightly
+
+  nightly-mutation-swift:
+    name: "MUT-01 Swift mutation suite (advisory until task 025 qualifies muter)"
+    runs-on: macos-26
+    timeout-minutes: 90
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make module-mutation MODULE=model-management LANG=swift && make module-mutation MODULE=consent LANG=swift && make module-mutation MODULE=filter-settings LANG=swift && make module-mutation MODULE=content-filtering LANG=swift
+
+  nightly-mutation-ts:
+    name: "MUT-01 TypeScript mutation suite"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make module-mutation MODULE=consent LANG=typescript && make module-mutation MODULE=filter-settings LANG=typescript && make module-mutation MODULE=content-filtering LANG=typescript
+
+  nightly-style-advisory:
+    name: "STYLE-01 advisory house-style check"
+    runs-on: macos-26
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make visual-check
+
+  nightly-diag-advisory:
+    name: "DIAG-01 advisory architecture diagram parity"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make check-arch-diagram
+
+  nightly-filter-latency:
+    name: "PERF-10 filter-latency fixture parity"
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make check-filter-latency FIXTURES_ONLY=1
+
+  nightly-floor-mobile:
+    name: "floor mobile (iPad Air M3): PERF-01 PERF-02 PERF-08 PERF-09 PERF-10 MODEL-05 SMK-01"
+    needs: [perf-host-ios]
+    runs-on: [self-hosted, macOS, ARM64, device-lab, floor-mobile]
+    concurrency:
+      group: device-lab-floor-mobile
+      cancel-in-progress: false
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: tools/device-lock acquire --device floor-mobile -- sh -c 'make perf-engine DEVICE_CLASS=floor-mobile RUNS=3 && make perf-scroll DEVICE_CLASS=floor-mobile && make check-filter-latency DEVICE_CLASS=floor-mobile && make check-r1-performance DEVICE_CLASS=floor-mobile'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nightly-perf-floor-mobile-${{ github.sha }}
+          path: build/perf/floor-mobile/**/*
+
+  nightly-floor-mac:
+    name: "floor Mac: PERF-01 PERF-02 PERF-08 PERF-09 PERF-10 MODEL-05 SMK-01"
+    needs: [perf-host-macos-metal]
+    runs-on: [self-hosted, macOS, ARM64, device-lab, floor-mac]
+    concurrency:
+      group: device-lab-floor-mac
+      cancel-in-progress: false
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: tools/device-lock acquire --device floor-mac -- sh -c 'make perf-engine DEVICE_CLASS=floor-mac RUNS=3 && make perf-scroll DEVICE_CLASS=floor-mac && make check-filter-latency DEVICE_CLASS=floor-mac && make check-r1-performance DEVICE_CLASS=floor-mac'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nightly-perf-floor-mac-${{ github.sha }}
+          path: build/perf/floor-mac/**/*
+
+  nightly-summary:
+    name: "nightly performance summary"
+    if: always()
+    needs: [nightly-floor-mobile, nightly-floor-mac]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: "nightly-perf-*-${{ github.sha }}"
+          path: build/perf
+          merge-multiple: true
+      - run: make perf-summary TIER=nightly && cat build/perf/summary.md >> "$GITHUB_STEP_SUMMARY"

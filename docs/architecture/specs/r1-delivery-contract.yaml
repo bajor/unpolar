@@ -1,0 +1,832 @@
+# Executable R1 delivery contract (task 001).
+# Authoritative requirement definitions stay solely in docs/02-product-business-architecture.md.
+# Authoritative release order stays in docs/25-roadmap.md#254-releases-after-bootstrap.
+# Authoritative gate commands and stages stay in docs/20-enforcement.md#203-gate-catalog.
+schema: 1
+contract_id: r1-delivery-contract
+contract_meta:
+  target_release: R1
+  target_tier: Free
+  release_channel: apple-testflight-external-beta
+  bundled_r1_sites: [x, instagram]
+  shipped_r1_model_assets: [pico-t, basal-omni-pico-Q8_0]
+  r1_storage_window:
+    storage_char_limit: 1200
+    item_text_byte_cap: 2400
+    min_post_token_allowance: 600
+    locked_by: ADR-0067
+    confirmed_by_card: "026c"
+  source_authorities:
+    requirements: docs/02-product-business-architecture.md#stable-requirement-references
+    release_matrix: docs/25-roadmap.md#254-releases-after-bootstrap
+    gate_catalog: docs/20-enforcement.md#203-gate-catalog
+    module_registry: docs/05-monorepo.md#54-module-registry
+    narrative_contract: docs/r1-delivery/r1-delivery-contract.md
+
+r1_core_obligations:
+  - req_id: REQ-AGENCY
+    portion: filters and site controls
+    owner_module: filter-settings
+    owner_repositories: [github.com/bajor/unpolar]
+    acceptance_case: Fresh install presets zero filters; the user controls global and per-site filtering and can disable or delete any filter without an author-imposed censor.
+    gates: [FILTER-01, SITE-01, SMK-01, BDD-01]
+    tasks: ["038", "039", "040", "073", "074", "075"]
+  - req_id: REQ-SITE-CHOICE
+    portion: bundled plugins
+    owner_module: content-filtering
+    owner_repositories: [github.com/bajor/unpolar, github.com/bajor/unpolar-sites]
+    acceptance_case: Only bundled R1 plugins (x and instagram, pinned from github.com/bajor/unpolar-sites GitHub Releases) resolve; each starts on by default, retains explicit off across updates, reveals dimmed items on disable, and does zero extraction or dimming while off or denied Safari access.
+    gates: [SITE-01, GEN-01, REL-01, REL-02, PIN-01, SMK-01]
+    tasks: ["036a", "036g", "037", "038", "039", "040", "042", "045", "045a", "050", "050b", "063"]
+  - req_id: REQ-DEVICE-FLOOR
+    portion: distribution-only device restriction and two-device physical floor
+    owner_module: platform-apple
+    owner_repositories: [github.com/bajor/unpolar]
+    acceptance_case: Distribution archives declare arm64 macOS, iphone-performance-gaming-tier iOS/iPadOS, and deployment target 26.0 with zero in-app device checks; required physical evidence runs on floor-mobile (iPad Air M3) and floor-mac (MacBook Air M4).
+    gates: [DEV-01, APL-01, PERF-01, PERF-02]
+    tasks: ["017a", "018", "022", "071a", "078", "079", "063"]
+  - req_id: REQ-NO-COLLECTION
+    portion: zero developer collection, analytics, telemetry, or author extraction
+    owner_module: platform-apple
+    owner_repositories: [github.com/bajor/unpolar, github.com/bajor/unpolar-sites]
+    acceptance_case: R1 app and extension emit zero network telemetry, analytics, or crash text and extract zero author fields; diagnostics contain zero page text, filter questions, probabilities, or vectors.
+    gates: [SEC-01, SITE-01, FREE-01, APP-01]
+    tasks: ["045", "057", "062", "063"]
+  - req_id: REQ-SENSITIVE-BY-DEFAULT
+    portion: filters
+    owner_module: filter-settings
+    owner_repositories: [github.com/bajor/unpolar]
+    acceptance_case: Every R1 sensitive store (ConsentRecord, FilterRevision, DecisionSettings, UserPreferences, DeviceSiteState, PreparationStamp) lives in App Group Sensitive/ with isExcludedFromBackup and iOS/iPadOS NSFileProtectionComplete, has no printable description, and fails open as Paused(locked) when locked.
+    gates: [PRIV-03, SEC-01, SMK-01]
+    tasks: ["030", "031", "032", "038", "057", "073"]
+  - req_id: REQ-INFORMED-CONSENT
+    portion: R1 local-inference mandatory agreement before first use
+    owner_module: consent
+    owner_repositories: [github.com/bajor/unpolar]
+    acceptance_case: Single mandatory R1 agreement (Terms of Use, Privacy Policy, plain-language summary) describes local inference and political-opinion sensitivity of filters with zero mention of collection, sync, imports, or Premium; missing, outdated, or withdrawn consent blocks all reading and filtering while keeping local reset available.
+    gates: [LEGAL-01, WEB-01, APP-01, SMK-01]
+    tasks: ["032", "041", "041a", "061a", "061d", "062", "062a", "063"]
+  - req_id: REQ-FREE
+    portion: for shipped functionality
+    owner_module: platform-apple
+    owner_repositories: [github.com/bajor/unpolar]
+    acceptance_case: Public R1 build delivers complete local filtering, user filters, dim/reveal, and bundled defaults with zero StoreKit imports, zero account or payment gates, and zero collection or training workflows.
+    gates: [FREE-01, REL-01, SMK-01]
+    tasks: ["008", "041", "050", "062", "063"]
+  - req_id: REQ-OPEN-SOURCE
+    portion: for shipped functionality
+    owner_module: platform-apple
+    owner_repositories: [github.com/bajor/unpolar, github.com/bajor/unpolar-inference, github.com/bajor/unpolar-sites]
+    acceptance_case: All active R1 repositories carry Apache-2.0 LICENSE and build the complete free R1 app without Premium secrets or unpolar-training, fetching DecisionKit and @unpolar/sites over public HTTPS releases; the project website links only public repositories.
+    gates: [OSS-01, WEB-01, LIC-01]
+    tasks: ["008", "011", "017", "036a", "061a", "066c", "063"]
+  - req_id: REQ-COMMERCIAL-USE
+    portion: bundled assets
+    owner_module: model-management
+    owner_repositories: [github.com/bajor/unpolar, github.com/bajor/unpolar-inference, github.com/bajor/unpolar-sites]
+    acceptance_case: Every bundled model, tokenizer, Public Suffix List snapshot, llama.cpp source, vendored basal fixture, and site fixture is approved in licenses.yaml and emitted in packaged Acknowledgements.
+    gates: [LIC-01, WEB-01, LEGAL-01]
+    tasks: ["011", "036a", "066c", "071a", "061a", "062", "063"]
+  - req_id: REQ-CONFIG-SYNC
+    portion: no iCloud sync
+    owner_module: platform-apple
+    owner_repositories: [github.com/bajor/unpolar]
+    acceptance_case: R1 closure holds zero CloudKit dependencies, zero iCloud entitlements, zero sync UI or settings, and zero CloudKit traffic; filters, site switches, and settings stay strictly on the device where set.
+    gates: [REL-01, SEC-01, LEGAL-01]
+    tasks: ["008", "041", "057", "062", "063"]
+
+r1_group_i_obligations:
+  - req_id: REQ-LOCAL-INFERENCE
+    portion: on-device inference failing open when unavailable
+    owner_module: model-management
+    owner_repositories: [github.com/bajor/unpolar, github.com/bajor/unpolar-inference]
+    acceptance_case: Inference executes exclusively on-device inside SafariWebExtensionHandler through pinned DecisionKit; unavailability, timeout, or governor pause fails open with zero network egress.
+    shipped_model_assets: [pico-t, basal-omni-pico-Q8_0]
+    gates: [PERF-08, PERF-06, SEC-01, SMK-01]
+    tasks: ["069", "072", "072a", "075", "076", "050b", "063"]
+  - req_id: REQ-REVEAL-PRECEDENCE
+    portion: revealable dimmed content and stale-result rejection
+    owner_module: content-filtering
+    owner_repositories: [github.com/bajor/unpolar]
+    acceptance_case: Dimmed posts identify the covering filter and remain revealable; reveal, site-off, global-off, tab supersession, and post-timeout completions never re-dim an already revealed or disabled item.
+    shipped_model_assets: [pico-t, basal-omni-pico-Q8_0]
+    gates: [PERF-06, FILTER-01, SITE-01, SMK-01]
+    tasks: ["042", "044", "050", "075", "050b", "063"]
+  - req_id: REQ-USER-FILTERS
+    portion: user-written EN/PL domain filters, starter templates, Try it, and sum-and-threshold gate
+    owner_module: filter-settings
+    owner_repositories: [github.com/bajor/unpolar]
+    acceptance_case: At most one filter per registrable domain (1-3 questions on iOS/iPadOS, 1-9 on macOS; 2-5 answers; non-empty proper hiding subset; 0.05-0.95 threshold step 0.05; EN/PL character set and PromptFitPort check); Try it runs in memory only on typed or pasted text; sum-and-threshold strictly-greater gate covers items with early exit.
+    shipped_model_assets: [pico-t, basal-omni-pico-Q8_0]
+    gates: [FILTER-01, FILTER-02, BUDGET-04, SMK-01]
+    tasks: ["073", "073a", "074", "075", "050b", "063"]
+  - req_id: REQ-MODEL-ATOMIC
+    portion: prepared defaults
+    owner_module: model-management
+    owner_repositories: [github.com/bajor/unpolar, github.com/bajor/unpolar-inference]
+    acceptance_case: Each platform embeds one read-only default in UnpolarBundledModel.framework with zero weight copy to App Group; PreparationStamp atomically binds artifactDigest, ArtifactValidation version, runtime binary digest, tokenizer digest, and n_ubatch, surfacing Paused(needsPreparation) until prepared.
+    shipped_model_assets: [pico-t, basal-omni-pico-Q8_0]
+    gates: [MODEL-02, MODEL-03, TOK-01, SMK-01]
+    tasks: ["068", "070", "071a", "072a", "041a", "063"]
+  - req_id: REQ-MODEL-CHOICE
+    portion: stock defaults
+    owner_module: model-management
+    owner_repositories: [github.com/bajor/unpolar, github.com/bajor/unpolar-inference]
+    acceptance_case: R1 ships only the two scheduled prebuilt stock defaults without personal training (pico-t on iOS/iPadOS and basal-omni-pico-Q8_0 on macOS); no other model asset is bundled or importable in R1.
+    shipped_model_assets: [pico-t, basal-omni-pico-Q8_0]
+    gates: [MODEL-01, MODEL-02, MODEL-03, REL-01]
+    tasks: ["066", "071", "071a", "072a", "063"]
+  - req_id: REQ-ONE-TRAINING
+    portion: derived iOS default
+    owner_module: model-management
+    owner_repositories: [github.com/bajor/unpolar, github.com/bajor/unpolar-inference]
+    acceptance_case: iOS/iPadOS default pico-t is derived once from basal-omni-pico-Q8_0 via balanced EN/PL vocabulary trimming in unpolar-inference with recorded parent lineage, recipe, derivation digest, and zero iOS label training.
+    shipped_model_assets: [pico-t, basal-omni-pico-Q8_0]
+    gates: [MODEL-04, MODEL-05, MODEL-01, TOK-01]
+    tasks: ["066", "071", "071a", "072a", "063"]
+  - req_id: REQ-BASAL-MODELS
+    portion: basal models and format-2 runtime conformance
+    owner_module: model-management
+    owner_repositories: [github.com/bajor/unpolar, github.com/bajor/unpolar-inference]
+    acceptance_case: ModelAdmission accepts only registered basal bases and derived lineages; BasalRuntime matches basal prompt format 2 golden vectors and passes unmodified basal-selfcheck on floor-mac.
+    shipped_model_assets: [pico-t, basal-omni-pico-Q8_0]
+    gates: [DEC-01, MODEL-03, MODEL-05, MODEL-08]
+    tasks: ["066", "066a", "067", "072a", "063"]
+  - req_id: REQ-RUNTIME-PROMPTS
+    portion: state window and inference
+    owner_module: content-filtering
+    owner_repositories: [github.com/bajor/unpolar, github.com/bajor/unpolar-inference, github.com/bajor/unpolar-sites]
+    acceptance_case: No model carries a baked task; extraction bounds text to storage_char_limit=1200 and item_text_byte_cap=2400; PromptFitPort enforces min_post_token_allowance=600 at filter save; DecisionKit renders format-2 prompts at runtime and caps only dense non-EN/PL Unicode to remaining n_ctx without shortening EN/PL prose or skipping filters.
+    shipped_model_assets: [pico-t, basal-omni-pico-Q8_0]
+    gates: [DEC-02, BUDGET-04, TOK-01, FILTER-01]
+    tasks: ["026c", "045", "068", "072", "072a", "073", "063"]
+  - req_id: REQ-EFFICIENCY
+    portion: on-device latency, memory, energy, and bounded page work
+    owner_module: perf
+    owner_repositories: [github.com/bajor/unpolar, github.com/bajor/unpolar-inference]
+    acceptance_case: Sustained per-post p95 stays at or below 5000 ms (1 and 3 questions on floor-mobile; 1, 3, and 9 on floor-mac); peak handler footprint stays within 130 MB iOS and 730 MB macOS caps; page work, active-tab scheduling, lookahead, window, cache, and governor stay within declared budgets.
+    shipped_model_assets: [pico-t, basal-omni-pico-Q8_0]
+    gates: [PERF-01, PERF-02, PERF-03, PERF-04, PERF-05, PERF-06, PERF-08, PERF-09, PERF-10, PERF-11, BUDGET-03, HIST-01, HIST-02]
+    tasks: [P09, "017b", "019", "026a", "044", "069p", "069", "069a", "073a", "076", "078", "078a", "078b", "078c", "079", "063"]
+
+excluded_r2_and_premium_obligations:
+  - req_id: REQ-TRANSFER-CONSENT
+    portion: explicit authorization before external training export or upload
+    category: export
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [DATA-01, LEGAL-01]
+  - req_id: REQ-ENCRYPTED-TRANSIT
+    portion: capture/export
+    category: export
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [SEC-02, CON-02, DATA-01]
+  - req_id: REQ-PERSONAL-OPTIN
+    portion: optional and reversible personal model fine-tuning
+    category: training
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [CAT-01, TOOL-01]
+  - req_id: REQ-SYSTEM-LABELING
+    portion: automated clustering and balanced pair labeling for training
+    category: training
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [CAT-01, PAIR-01]
+  - req_id: REQ-ONE-TRAINING
+    portion: R2 training and trained-model derivation
+    category: training
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [MODEL-04, TOK-01, TOOL-01]
+  - req_id: REQ-BASAL-MODELS
+    portion: training
+    category: training
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [DEC-01, TOOL-01]
+  - req_id: REQ-COMMERCIAL-USE
+    portion: training inputs
+    category: training
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [LIC-01, DATA-01, RUN-01]
+  - req_id: REQ-MODEL-CHOICE
+    portion: dataset-tuned
+    category: training
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [MEAS-01, MODEL-09, RUN-01]
+  - req_id: REQ-MEASURED-RELEASE
+    portion: trained model measurement against original before release
+    category: training
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [MEAS-01, MEAS-02]
+  - req_id: REQ-MODEL-COMPARISON
+    portion: non-blocking comparison against user earlier releases
+    category: training
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [MEAS-02, MEAS-03]
+  - req_id: REQ-PREMIUM-SAME-TOOLS
+    portion: Premium runs the same open-source training and measurement framework
+    category: training
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [TOOL-01, MEAS-01]
+  - req_id: REQ-PREMIUM-MODEL-HISTORY
+    portion: Premium delivered model history and arbitrary release activation
+    category: training
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [MEAS-02]
+  - req_id: REQ-CONFIG-SYNC
+    portion: collection records
+    category: sync
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    governing_adrs: [ADR-0059, ADR-0063]
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [CFG-01, SEC-01, FORM-01]
+  - req_id: REQ-PREMIUM-DATA-TRAINING
+    portion: Premium-only boundary for all collection and fine-tuning product features
+    category: collection
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [FREE-01, PAIR-01, VIEW-01, REL-01]
+  - req_id: REQ-COLLECTION-CHOICE
+    portion: per-device Premium collection choice
+    category: collection
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [PAIR-01, LEGAL-01]
+  - req_id: REQ-MINUS-UNDO
+    portion: minus/undo control and OK sample collection
+    category: collection
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [PAIR-01]
+  - req_id: REQ-DATA-VISIBILITY
+    portion: collected row viewing, manual removal, retention, and previewed export
+    category: collection
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [VIEW-01]
+  - req_id: REQ-PII-REDACTION
+    portion: on-device and corpus PII redaction before capture storage
+    category: redaction
+    release: R2-or-later
+    tier: Premium
+    target_track: P2-01
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [PRIV-01, PERF-07]
+  - req_id: REQ-DETERMINISTIC-INFERENCE
+    portion: repeatable bit-identical on-device inference (track DTI)
+    category: determinism
+    release: R2
+    tier: Free
+    target_track: DTI
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [DEC-03]
+  - req_id: REQ-IMPORTED-SITES
+    portion: user-pasted declarative site documents
+    category: imported_sites
+    release: R2
+    tier: Free
+    target_track: R2-free-sites
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [SITE-02, SITE-01]
+  - req_id: REQ-SITE-CHOICE
+    portion: imported documents
+    category: imported_sites
+    release: R2
+    tier: Free
+    target_track: R2-free-sites
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [SITE-01, SITE-02]
+  - req_id: REQ-USER-MODELS
+    portion: import
+    category: model_import
+    release: R2
+    tier: Free
+    target_track: R2-free-models
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [MODEL-06, MODEL-07, MODEL-09]
+  - req_id: REQ-ENCRYPTED-TRANSIT
+    portion: model delivery
+    category: model_import
+    release: R2
+    tier: Free
+    target_track: R2-free-models
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [SEC-02, MODEL-06]
+  - req_id: REQ-FREE
+    portion: R2 free additions
+    category: model_import
+    release: R2
+    tier: Free
+    target_track: R2-free-models
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [FREE-01, REL-01]
+
+bootstrap_gate_introduction:
+  - gate_id: OWN-01
+    introducing_card: P01
+    consuming_cards: [P02, "008", "017", "019", "063"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Registry prefix ownership runs on host Python tooling from the first monorepo commit.
+  - gate_id: POL-01
+    introducing_card: P01
+    consuming_cards: [P03a, "013", "063"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Protected-path GitHub Actions policy-approval gate (protected-paths environment) guards the first product merge before feature code exists.
+  - gate_id: PKG-01
+    introducing_card: P01
+    consuming_cards: ["013", "017", "019", "063"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Lock-file maintainer protection runs in policy-gate from the first product merge.
+  - gate_id: SKL-01
+    introducing_card: P03
+    consuming_cards: [P03a, P07, "015", "063"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Vendored skill tree-hash verification runs on host files once P03 vendors skills.lock.json.
+  - gate_id: SKL-02
+    introducing_card: P03a
+    consuming_cards: [P07, P03d, P03e, "008", "063"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Verification-skill edits require POL-01 maintainer unblock before local skills or feature gates expand.
+  - gate_id: CHG-01
+    introducing_card: P07
+    consuming_cards: [P08, "008", "012", "063"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Component changelog presence and format checks run on host git diffs.
+  - gate_id: BDD-01
+    introducing_card: P08
+    consuming_cards: [P14, "008", "012", "016", "063"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Native behavioral-test coverage and tag scanning run on host tooling and scale to Swift/TS targets as they land.
+  - gate_id: REL-01
+    introducing_card: "008"
+    consuming_cards: ["012", "016", "038", "063"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Release and tier scope validation guards modules.yaml and closure imports before any feature code merges.
+  - gate_id: OSS-01
+    introducing_card: "008"
+    consuming_cards: ["017", "063"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Open-source license and zero-Premium-reference validation runs on host files from registry setup.
+  - gate_id: FMT-01
+    introducing_card: "010"
+    consuming_cards: ["012", "017", "019"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Formatting checks run on host toolchains before Swift and TypeScript feature modules exist.
+  - gate_id: LINT-01
+    introducing_card: "010"
+    consuming_cards: ["012", "017", "019"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Strict lint and inline suppression bans run on host toolchains before Swift and TypeScript targets land.
+  - gate_id: SIZE-01
+    introducing_card: "010"
+    consuming_cards: ["012", "017", "019"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: 1000-line file limit runs on host files before feature modules land.
+  - gate_id: DEP-01
+    introducing_card: "010"
+    consuming_cards: ["012", "017", "019"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Import-graph checks run on Python AST immediately and enforce Swift/TS targets as 017/019 add them.
+  - gate_id: PURE-01
+    introducing_card: "010"
+    consuming_cards: ["012", "017", "019"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Domain/Application purity bans are wired before feature targets exist.
+  - gate_id: PERF-05
+    introducing_card: "010"
+    consuming_cards: ["012", "017", "019", "044", "075"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Static hot-path anti-pattern lint activates before extension and handler code merges.
+  - gate_id: HYG-01
+    introducing_card: "011"
+    consuming_cards: ["012", "017", "063"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Secrets and binary-artifact hygiene via github.com/bajor/github-workflows v1.0.0 runs on host and CI.
+  - gate_id: LIC-01
+    introducing_card: "011"
+    consuming_cards: ["012", "071a", "063"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: License register and Acknowledgements generation run on host files before model/site assets land.
+  - gate_id: GEN-01
+    introducing_card: "012"
+    consuming_cards: ["013", "037", "063"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Generated .github/workflows/ci.yml, synced docs/architecture/, and later site catalogs fail on drift from 012 onward.
+  - gate_id: TRACE-01
+    introducing_card: "016"
+    consuming_cards: ["017", "019", "032", "038", "073", "063"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: REQ tag traceability against docs/02 runs on host tooling before feature modules declare requirements.
+  - gate_id: TINV-01
+    introducing_card: "016"
+    consuming_cards: ["017", "019", "063"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Test-inventory removal detection hooks into POL-01 before feature test suites grow.
+  - gate_id: DEV-01
+    introducing_card: "018"
+    consuming_cards: [P09, "017", "022", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires real Xcode iOS/iPadOS/macOS app and extension targets (project.yml) to inspect deployment targets and device capability settings.
+  - gate_id: TYPE-01
+    introducing_card: "017"
+    consuming_cards: ["020", "030", "038", "072a"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires real SwiftPM targets (017) and TypeScript workspace packages (019) to enforce strict Swift 6 and tsc compilation.
+  - gate_id: TEST-01
+    introducing_card: "017"
+    consuming_cards: ["020", "030", "038", "072a"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires real SwiftPM and Vitest targets so an empty test selector never passes.
+  - gate_id: PROP-01
+    introducing_card: "017"
+    consuming_cards: ["020", "030", "038", "073"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires real Domain targets with deterministic property test harnesses (Swift Testing and fast-check).
+  - gate_id: PERF-04
+    introducing_card: "019"
+    consuming_cards: ["020", "037", "044", "045a"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires real TypeScript extension bundles and build metafiles to enforce script byte caps.
+  - gate_id: CON-01
+    introducing_card: "020"
+    consuming_cards: ["021", "032", "038", "072a"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires both Swift and TypeScript contract targets to round-trip shared/contracts golden fixtures.
+  - gate_id: APL-01
+    introducing_card: "022"
+    consuming_cards: ["023", "038", "071a", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires real Apple app/extension targets and native bridge (018-021) to run xcodebuild build test on simulators.
+  - gate_id: SMK-01
+    introducing_card: "022"
+    consuming_cards: ["023", "038", "039", "041", "074", "075", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires real app/extension builds and isolated fixture host (020a) to run Safari XCUITest journeys.
+  - gate_id: PERF-09
+    introducing_card: P09
+    consuming_cards: ["017b", "026a", "079", "063"]
+    prerequisites: {kind: physical_canary, needs_real_target: true, needs_physical_canary: true}
+    rationale: Requires runnable app targets (018) plus verified local physical floor-mobile (iPad Air M3) and floor-mac devices (017a) for baseline comparisons.
+  - gate_id: PRIV-03
+    introducing_card: "031"
+    consuming_cards: ["032", "038", "057", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires real App Group Sensitive/ storage targets (030-031) to verify NSFileProtectionComplete and backup exclusion.
+  - gate_id: LEGAL-01
+    introducing_card: "032"
+    consuming_cards: ["038", "041", "062", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires real ConsentRecord and AgreementState targets (032) and later packaged legal documents (041/062).
+  - gate_id: SITE-01
+    introducing_card: "036a"
+    consuming_cards: ["036g", "037", "038", "045", "045a", "050", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Starts in github.com/bajor/unpolar-sites on plugin.json and SitePlugin contracts and extends to catalog generation and extension runtime in unpolar.
+  - gate_id: REL-02
+    scope: unpolar-sites
+    introducing_card: "036g"
+    consuming_cards: ["037", "045", "045a", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Immutable @unpolar/sites tarball release tagging and GitHub Release publication require real contract/plugin packages in unpolar-sites.
+  - gate_id: REL-02
+    scope: unpolar-inference
+    introducing_card: "078b"
+    consuming_cards: ["072a", "078c", "063"]
+    prerequisites: {kind: physical_canary, needs_real_target: true, needs_physical_canary: true}
+    rationale: DecisionKit vMAJOR.MINOR.0 tagging requires green main builds plus passing live PERF-11 physical floor-device measurement artifacts.
+  - gate_id: PERF-06
+    introducing_card: "044"
+    consuming_cards: ["045a", "050", "075", "076", "079", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires bounded browser observation and fake native bridge fixtures to verify per-page work, scheduling, and cache limits.
+  - gate_id: BUDGET-04
+    introducing_card: "045"
+    consuming_cards: ["045a", "073", "075", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires real X/Instagram extractors (045) enforcing storage_char_limit=1200 and item_text_byte_cap=2400, extended to PromptFitPort (073) and DecisionKit capping (072).
+  - gate_id: FREE-01
+    introducing_card: "041"
+    consuming_cards: ["041a", "050", "062", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires real agreement and UI flows to prove free local filtering runs with zero StoreKit, account, or collection controls.
+  - gate_id: MODEL-01
+    introducing_card: "066"
+    consuming_cards: ["066a", "071", "072a", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires DecisionContract and contract/profiles.yaml in unpolar-inference to enforce 600 MB iOS and 900 MB macOS model caps.
+  - gate_id: MODEL-03
+    introducing_card: "066"
+    consuming_cards: ["070", "072a", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires ModelAdmission in unpolar-inference to reject oversized, wrong-profile, wrong-contract, or non-basal manifests.
+  - gate_id: MODEL-04
+    introducing_card: "066"
+    consuming_cards: ["071", "072a", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires ModelAdmission lineage validation to enforce derived-only ios-decision defaults.
+  - gate_id: BUDGET-03
+    introducing_card: "066"
+    consuming_cards: ["069", "078", "072a", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires real profiles.yaml and budgets.yaml targets to verify measurement citations for every non-null budget value.
+  - gate_id: PERF-03
+    introducing_card: "066"
+    consuming_cards: ["069", "078", "072a", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires real engine and product memory ledgers to verify steady plus largest transient charge fits each profile cap.
+  - gate_id: MODEL-08
+    introducing_card: "066a"
+    consuming_cards: ["069", "071", "078b", "072a", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires published versioned contract/VERSION in unpolar-inference before downstream pins or runtime builds consume it.
+  - gate_id: PERF-08
+    introducing_card: "069"
+    consuming_cards: ["067", "072", "078", "072a", "063"]
+    prerequisites: {kind: physical_canary, needs_real_target: true, needs_physical_canary: true}
+    rationale: Requires pinned llama.cpp XCFrameworks (069) and sandboxed macOS .appex Metal canary probe (069p on floor-mac) to verify envelope settings, Metal-free iOS slices, and macOS GPU placement.
+  - gate_id: DEC-01
+    introducing_card: "067"
+    consuming_cards: ["068", "072", "078", "072a", "063"]
+    prerequisites: {kind: physical_canary, needs_real_target: true, needs_physical_canary: true}
+    rationale: Requires BasalRuntime format-2 implementation (067) for host golden vectors plus bare-metal floor-mac for basal-selfcheck Metal verification.
+  - gate_id: TOK-01
+    introducing_card: "068"
+    consuming_cards: ["070", "071", "072a", "073", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires bound tokenizer and pure-Swift BPE token counter (068) to prove identical token IDs across llama.cpp, Swift, and Hugging Face.
+  - gate_id: DEC-02
+    introducing_card: "072"
+    consuming_cards: ["071", "078", "072a", "073", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires DecisionKit request builder and deterministic state-token capping (072) before bundling and filter-save integration.
+  - gate_id: MODEL-05
+    introducing_card: "071"
+    consuming_cards: ["078", "072a", "063"]
+    prerequisites: {kind: physical_canary, needs_real_target: true, needs_physical_canary: true}
+    rationale: Requires derived pico-t artifact (071) for CPU reference numerical checks and bare-metal floor-mac/floor-mobile for Metal and on-device readout parity.
+  - gate_id: PERF-01
+    introducing_card: "078"
+    consuming_cards: ["078a", "078b", "072a", "079", "063"]
+    prerequisites: {kind: physical_canary, needs_real_target: true, needs_physical_canary: true}
+    rationale: Requires production BasalRuntime and Safari handler harness running on physical floor-mobile (iPad Air M3) and floor-mac to qualify peak footprint and latency.
+  - gate_id: HIST-01
+    introducing_card: "069a"
+    consuming_cards: ["078a", "078b", "072a", "063"]
+    prerequisites: {kind: physical_canary, needs_real_target: true, needs_physical_canary: true}
+    rationale: Requires qualifying physical-device measurement records from 078 before recording commit-bound metrics history.
+  - gate_id: PERF-11
+    introducing_card: "078a"
+    consuming_cards: ["078b", "072a", "063"]
+    prerequisites: {kind: physical_canary, needs_real_target: true, needs_physical_canary: true}
+    rationale: Requires self-hosted GitHub Actions device-lab runners (017b) and inference metrics history (069a) to gate floor-device runs on main and releases.
+  - gate_id: HIST-02
+    introducing_card: "078a"
+    consuming_cards: ["078b", "072a", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires committed metrics history (069a/078a) to render and diff deterministic SVG charts in make check-fast.
+  - gate_id: MODEL-02
+    introducing_card: "071a"
+    consuming_cards: ["072a", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires embedded UnpolarBundledModel.framework packaging in app/extension builds to inspect bundle bytes and ITMS-90206 layout.
+  - gate_id: FILTER-01
+    introducing_card: "073"
+    consuming_cards: ["073a", "074", "075", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires DomainFilter, QuestionDefinition, FilterGate, and PromptFitPort targets in filter-settings.
+  - gate_id: FILTER-02
+    introducing_card: "073a"
+    consuming_cards: ["079", "061", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires RegistrableDomain Public Suffix List snapshot and per-platform question cap enforcement in 073a.
+  - gate_id: PERF-10
+    introducing_card: "073a"
+    consuming_cards: ["079", "061", "063"]
+    prerequisites: {kind: physical_canary, needs_real_target: true, needs_physical_canary: true}
+    rationale: Fixture validator starts in 073a; real per-item p95 enforcement against 5000 ms requires physical floor-mobile and floor-mac scroll runs in 079.
+  - gate_id: PERF-02
+    introducing_card: "079"
+    consuming_cards: ["061", "062", "063"]
+    prerequisites: {kind: physical_canary, needs_real_target: true, needs_physical_canary: true}
+    rationale: Requires physical floor-mobile (unplugged LAN 300 s Power Profiler) and floor-mac (35 min battery) Safari scroll sessions for both x and instagram.
+  - gate_id: SEC-01
+    introducing_card: "057"
+    consuming_cards: ["061", "062", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires full R1 storage, network, diagnostic, and entitlement audit over the integrated app and extension.
+  - gate_id: WEB-01
+    introducing_card: "061a"
+    consuming_cards: ["061c", "061d", "061b", "062", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires real website/ generator inputs, packaged legal docs, and release manifest to validate static pages and TestFlight links.
+  - gate_id: APP-01
+    introducing_card: "062"
+    consuming_cards: ["062a", "063", "064", "065"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires reconciled R1 legal documents, r1-free-release-assessment.yaml, and TestFlight beta review evidence.
+  - gate_id: PIN-01
+    introducing_card: "078c"
+    consuming_cards: ["064", "065"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires both published DecisionKit releases (078b) and qualified product integration (079) before enabling automated MINOR bump validation.
+  - gate_id: STYLE-01
+    introducing_card: P11
+    consuming_cards: [P12, "039", "041", "061b", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Nightly/advisory visual token check requires shared/tokens outputs and Swift/CSS/HTML UI targets.
+  - gate_id: MUT-01
+    introducing_card: "025"
+    consuming_cards: ["064", "065"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Nightly mutation testing requires real Swift/TypeScript/Python domain targets and tests.
+  - gate_id: FORM-01
+    introducing_card: "025"
+    consuming_cards: ["064", "065"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Nightly JRE/TLC formal-check canary runs on linux-small without Apple targets.
+  - gate_id: DIAG-01
+    introducing_card: P03b
+    consuming_cards: ["064", "065"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Advisory/nightly architecture-diagram verification requires real Swift and TypeScript module structures (017, 019).
+
+release_selection_policy:
+  foundation_bootstrap:
+    validates: implemented modules, real targets, and active host gates in live modules.yaml
+    claims_r1_readiness: false
+    empty_selector_behavior: fail
+    missing_device_behavior: fail_when_applicable
+    forbids: [env_var_scope_override, placeholder_empty_suite, fake_success_stub, future_r2_case_marked_passing]
+  r1_release:
+    enforced_by: ["063", REL-01, APP-01]
+    requires_complete_r1_modules:
+      - shared-contracts
+      - tokens
+      - consent
+      - filter-settings
+      - content-filtering
+      - model-management
+      - platform-apple
+      - platform-apple-ios
+      - platform-apple-macos
+      - platform-web-extension
+      - perf
+      - website
+    requires_bundled_sites: [x, instagram]
+    requires_platform_model_assets:
+      ios-decision: pico-t
+      macos-decision: basal-omni-pico-Q8_0
+    requires_physical_devices: [floor-mobile, floor-mac]
+    forbids_in_r1_closure:
+      - feedback-collection
+      - device-sync
+      - training-export
+      - CloudKit
+      - iCloud_entitlement
+      - StoreKit
+      - optional_host_permissions
+      - features/content-filtering/sites
+      - unpolar-training
+      - unpolar-premium
+      - R3_release_label
+    missing_capability_behavior: fail_even_when_omitted_module_selects_zero_tests
+
+r1_ui_states_and_defaults:
+  initial_agreement_state: missing
+  initial_filtering_enabled: true
+  initial_site_choice: on_by_default
+  initial_filter_list: empty
+  starter_library_behavior: editable_templates_only_never_preactivated
+  supported_filter_languages: [en, pl]
+  questions_per_domain_filter: {ios_ipados_max: 3, macos_max: 9}
+  answers_per_question: {min: 2, max: 5}
+  threshold_range: {min: 0.05, max: 0.95, step: 0.05, rule: sum_of_hiding_answers_strictly_greater_than_threshold}
+  decision_settings_defaults: {timeout_ms: 5000, load_warmup_timeout_ms: 15000, window_items: 10, lookahead_items: 3, cache_entries: 2000}
+  site_status_precedence_r1:
+    - Paused(locked)
+    - Paused(storageError)
+    - Paused(agreementMissing)
+    - Paused(filteringOff)
+    - Paused(settingsPending)
+    - Paused(needsPreparation)
+    - Paused(warmingUp)
+    - Off
+    - ModelUnavailable(ModelUnavailableReason)
+    - NeedsSafariAccess
+    - Degraded(DegradedReason)
+    - On
+  excluded_r1_ui_states:
+    - Superseded(SiteId)
+    - Unsupported(format)
+    - minus_undo_controls
+    - collection_choice_prompt
+    - collected_data_screen
+    - capture_sync_status
+    - imported_site_paste_ui
+    - model_import_and_rollback_ui
+    - training_guide_or_launcher
+
+open_decisions_and_gates:
+  - id: OD-005
+    owner_card: "005"
+    kind: owner_approval
+    summary: Owner architecture approval before product registry sync (008) and inference contract lock (066).
+  - id: OD-026c
+    owner_card: "026c"
+    kind: owner_approval
+    summary: Confirm or tune locked storage_char_limit (1200), item_text_byte_cap (2400), balanced EN/PL pico-t quota rule, and starter library templates.
+  - id: OD-017a
+    owner_card: "017a"
+    kind: physical_readiness
+    summary: Verify local floor-mobile (iPad Air M3) and floor-mac devicectl readiness, Mac Development signing, and OS lockfile.
+  - id: OD-023
+    owner_card: "023"
+    kind: physical_qualification
+    summary: Verify Safari popup, permissions.contains, visibilitychange/focus/tab-activation refresh, and sendNativeMessage serialization behavior on devices.
+  - id: OD-069p
+    owner_card: "069p"
+    kind: physical_qualification
+    summary: Verify sandboxed macOS .appex Metal residency-set and GPU-signal probe on floor-mac before locking 069 runtime flags.
+  - id: OD-071
+    owner_card: "071"
+    kind: measurement_gate
+    summary: Produce balanced EN/PL pico-t trim, record exact merge count/bytes/digest (<= 600 MB), and obtain owner divergence acceptance threshold.
+  - id: OD-078
+    owner_card: "078"
+    kind: measurement_gate
+    summary: Run production Swift BasalRuntime qualifying tier on floor-mobile and floor-mac to populate null contract/profiles.yaml values and confirm pico-t (or trigger macOS-only R1 / student owner decision).
+  - id: OD-079
+    owner_card: "079"
+    kind: measurement_gate
+    summary: Qualify sustained scroll latency (<= 5000 ms p95), arrival rate, thermal, and energy budgets for both x and instagram on floor-mobile and floor-mac.
+  - id: OD-062-065
+    owner_card: "062"
+    kind: owner_approval
+    summary: Supply owner legal identity, sign off r1-free-release-assessment.yaml (LEGAL-01), and authorize TestFlight external beta publication and website invitations (065).

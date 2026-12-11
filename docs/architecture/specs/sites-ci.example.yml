@@ -1,0 +1,178 @@
+# Reference GitHub Actions CI/Release workflow for github.com/bajor/unpolar-sites (R1, ADR-0068, ADR-0070).
+# Fail-fast & diff-scoped on PRs: fast portable/hygiene checks gate full TS tests,
+# and docs-only PRs skip TypeScript build/test jobs completely.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  plan:
+    name: "plan affected packages (tools/sites affected)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      base_sha: ${{ steps.affected.outputs.base_sha }}
+      diff_scoped: ${{ steps.affected.outputs.diff_scoped }}
+      run_ts: ${{ steps.affected.outputs.run_ts }}
+      affected_filter: ${{ steps.affected.outputs.affected_filter }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - id: affected
+        run: tools/sites affected --format github-outputs >> "$GITHUB_OUTPUT"
+
+  # Stage 1 (fail-fast, seconds): diff-scoped on PRs, full on main/root config changes.
+  check-fast:
+    name: "make check-fast (FMT-01 LINT-01 PURE-01 SIZE-01 SITE-01 SKL-01 LIC-01 OSS-01)"
+    needs: [plan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - run: |
+          if [ "${{ needs.plan.outputs.diff_scoped }}" = "true" ]; then
+            make check-fast BASE_SHA="${{ needs.plan.outputs.base_sha }}"
+          else
+            make check-fast
+          fi
+
+  hygiene:
+    name: "shared secrets and repo-hygiene (HYG-01)"
+    needs: [plan]
+    uses: bajor/github-workflows/.github/workflows/hygiene.yml@v1.0.0
+    with:
+      base_sha: ${{ needs.plan.outputs.diff_scoped == 'true' && needs.plan.outputs.base_sha || '' }}
+
+  policy-gate:
+    name: "policy gate (POL-01 PKG-01 SKL-02)"
+    needs: [plan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      needs_maintainer_approval: ${{ steps.gate.outputs.needs_maintainer_approval }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - id: gate
+        run: tools/sites policy-gate --base "${{ needs.plan.outputs.base_sha }}" --github-output "$GITHUB_OUTPUT"
+
+  policy-approval:
+    name: "maintainer approval for protected paths (POL-01 PKG-01 SKL-02)"
+    needs: [policy-gate]
+    if: needs.policy-gate.outputs.needs_maintainer_approval == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: protected-paths
+    steps:
+      - run: echo "Protected-path change approved by maintainer."
+
+  # Stage 2 (only after Stage 1 passes; skipped on docs-only PRs; affected packages only on PRs).
+  check-full:
+    name: "make check (TYPE-01 TEST-01 PROP-01 BDD-01 BUDGET-04 SITE-01)"
+    needs: [plan, check-fast, hygiene]
+    if: needs.plan.outputs.run_ts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: |
+          if [ "${{ needs.plan.outputs.diff_scoped }}" = "true" ] && [ -n "${{ needs.plan.outputs.affected_filter }}" ]; then
+            make check AFFECTED_FILTER="${{ needs.plan.outputs.affected_filter }}"
+          else
+            make check
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: sites-results-${{ github.sha }}
+          path: build/results/**/*
+
+  contract-version-check:
+    name: "contract VERSION parity check (REL-02)"
+    needs: [plan, check-fast, hygiene]
+    if: needs.plan.outputs.run_ts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - run: tools/sites check-contract-version --base "${{ needs.plan.outputs.base_sha }}"
+
+  arch-diagram:
+    name: "advisory architecture diagram check (DIAG-01)"
+    needs: [plan, check-fast]
+    if: needs.plan.outputs.run_ts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make check-arch-diagram
+
+  ci-gate:
+    name: "ci-gate"
+    if: always()
+    needs:
+      - plan
+      - check-fast
+      - hygiene
+      - policy-gate
+      - policy-approval
+      - check-full
+      - contract-version-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify all blocking jobs succeeded
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          needs = json.loads(os.environ["NEEDS_JSON"])
+          bad = {k: v["result"] for k, v in needs.items() if v["result"] not in ("success", "skipped")}
+          if bad:
+              print(f"ci-gate failed: {bad}", file=sys.stderr)
+              sys.exit(1)
+          if needs["plan"]["result"] != "success" or needs["check-fast"]["result"] != "success" or needs["hygiene"]["result"] != "success":
+              print("ci-gate failed: Stage 1 fast gates did not succeed", file=sys.stderr)
+              sys.exit(1)
+          print("ci-gate passed.")
+          PY
+
+  release-publish:
+    name: "publish immutable GitHub Release on github.com/bajor/unpolar-sites (REL-02)"
+    needs: [ci-gate]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: make release-publish
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sites-release-${{ github.sha }}
+          path: build/release/**/*

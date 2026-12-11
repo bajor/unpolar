@@ -1,0 +1,626 @@
+[
+ {
+  "case": "ipad-s128-f10-u64",
+  "rows_loaded": 10,
+  "rows_expected": 10,
+  "decoded": 10,
+  "peak_mb": 118.59,
+  "steps": {
+   "start": 1.87,
+   "backend-ready": 1.95,
+   "model-loaded": 17.2,
+   "fixtures-loaded": 17.2,
+   "context-created": 75.3,
+   "item-complete": 118.59,
+   "end": 118.59
+  },
+  "first_decode_peak_mb": 118.57,
+  "item_ms": [
+   2727.2
+  ],
+  "filters": [
+   10
+  ],
+  "truncated": 0,
+  "failures": [],
+  "limit_bytes_remaining_min": 5250268072,
+  "limit_bytes_remaining_max": 5366889960,
+  "limit_samples": 1546,
+  "tokenizer_check": {
+   "rows": 10,
+   "mismatches": 0,
+   "first_mismatch": null
+  },
+  "code_check": {
+   "rows": 10,
+   "codes": 38,
+   "not_single_token": 0,
+   "disagree_with_reference": 0
+  },
+  "n_ctx": 1024,
+  "n_ubatch": 64,
+  "pid": 3510
+ },
+ {
+  "case": "ipad-s256-f1-u128",
+  "rows_loaded": 1,
+  "rows_expected": 1,
+  "decoded": 1,
+  "peak_mb": 125.47,
+  "steps": {
+   "start": 1.87,
+   "backend-ready": 1.97,
+   "model-loaded": 17.19,
+   "fixtures-loaded": 17.19,
+   "context-created": 75.25,
+   "item-complete": 125.47,
+   "end": 125.47
+  },
+  "first_decode_peak_mb": 125.47,
+  "item_ms": [
+   1040.5
+  ],
+  "filters": [
+   1
+  ],
+  "truncated": 0,
+  "failures": [],
+  "limit_bytes_remaining_min": 5243386816,
+  "limit_bytes_remaining_max": 5366889984,
+  "limit_samples": 1519,
+  "tokenizer_check": {
+   "rows": 1,
+   "mismatches": 0,
+   "first_mismatch": null
+  },
+  "code_check": {
+   "rows": 1,
+   "codes": 3,
+   "not_single_token": 0,
+   "disagree_with_reference": 0
+  },
+  "n_ctx": 1024,
+  "n_ubatch": 128,
+  "pid": 3514
+ },
+ {
+  "case": "ipad-s256-f1-u64",
+  "rows_loaded": 1,
+  "rows_expected": 1,
+  "decoded": 1,
+  "peak_mb": 118.57,
+  "steps": {
+   "start": 1.85,
+   "backend-ready": 1.93,
+   "model-loaded": 17.24,
+   "fixtures-loaded": 17.24,
+   "context-created": 75.29,
+   "item-complete": 118.57,
+   "end": 118.57
+  },
+  "first_decode_peak_mb": 118.57,
+  "item_ms": [
+   1151.3
+  ],
+  "filters": [
+   1
+  ],
+  "truncated": 0,
+  "failures": [],
+  "limit_bytes_remaining_min": 5250284456,
+  "limit_bytes_remaining_max": 5366906344,
+  "limit_samples": 1519,
+  "tokenizer_check": {
+   "rows": 1,
+   "mismatches": 0,
+   "first_mismatch": null
+  },
+  "code_check": {
+   "rows": 1,
+   "codes": 3,
+   "not_single_token": 0,
+   "disagree_with_reference": 0
+  },
+  "n_ctx": 1024,
+  "n_ubatch": 64,
+  "pid": 3500
+ },
+ {
+  "case": "ipad-s256-f10-u128",
+  "rows_loaded": 10,
+  "rows_expected": 10,
+  "decoded": 10,
+  "peak_mb": 125.85,
+  "steps": {
+   "start": 1.92,
+   "backend-ready": 2.0,
+   "model-loaded": 17.2,
+   "fixtures-loaded": 17.2,
+   "context-created": 75.37,
+   "item-complete": 125.85,
+   "end": 125.85
+  },
+  "first_decode_peak_mb": 125.58,
+  "item_ms": [
+   2637.1
+  ],
+  "filters": [
+   10
+  ],
+  "truncated": 0,
+  "failures": [],
+  "limit_bytes_remaining_min": 5243009960,
+  "limit_bytes_remaining_max": 5366840808,
+  "limit_samples": 1546,
+  "tokenizer_check": {
+   "rows": 10,
+   "mismatches": 0,
+   "first_mismatch": null
+  },
+  "code_check": {
+   "rows": 10,
+   "codes": 38,
+   "not_single_token": 0,
+   "disagree_with_reference": 0
+  },
+  "n_ctx": 1024,
+  "n_ubatch": 128,
+  "pid": 3516
+ },
+ {
+  "case": "ipad-s256-f10-u64",
+  "rows_loaded": 10,
+  "rows_expected": 10,
+  "decoded": 10,
+  "peak_mb": 118.69,
+  "steps": {
+   "start": 1.87,
+   "backend-ready": 1.95,
+   "model-loaded": 17.2,
+   "fixtures-loaded": 17.2,
+   "context-created": 75.35,
+   "item-complete": 118.69,
+   "end": 118.69
+  },
+  "first_decode_peak_mb": 118.64,
+  "item_ms": [
+   2956.0
+  ],
+  "filters": [
+   10
+  ],
+  "truncated": 0,
+  "failures": [],
+  "limit_bytes_remaining_min": 5250169768,
+  "limit_bytes_remaining_max": 5366889960,
+  "limit_samples": 1546,
+  "tokenizer_check": {
+   "rows": 10,
+   "mismatches": 0,
+   "first_mismatch": null
+  },
+  "code_check": {
+   "rows": 10,
+   "codes": 38,
+   "not_single_token": 0,
+   "disagree_with_reference": 0
+  },
+  "n_ctx": 1024,
+  "n_ubatch": 64,
+  "pid": 3504
+ },
+ {
+  "case": "ipad-s256-f10-u64-fresh1",
+  "rows_loaded": 10,
+  "rows_expected": 10,
+  "decoded": 10,
+  "peak_mb": 118.72,
+  "steps": {
+   "start": 1.84,
+   "backend-ready": 1.92,
+   "model-loaded": 17.22,
+   "fixtures-loaded": 17.22,
+   "context-created": 75.33,
+   "item-complete": 118.72,
+   "end": 118.72
+  },
+  "first_decode_peak_mb": 118.65,
+  "item_ms": [
+   3274.2
+  ],
+  "filters": [
+   10
+  ],
+  "truncated": 0,
+  "failures": [],
+  "limit_bytes_remaining_min": 5250137048,
+  "limit_bytes_remaining_max": 5366922752,
+  "limit_samples": 1546,
+  "tokenizer_check": {
+   "rows": 10,
+   "mismatches": 0,
+   "first_mismatch": null
+  },
+  "code_check": {
+   "rows": 10,
+   "codes": 38,
+   "not_single_token": 0,
+   "disagree_with_reference": 0
+  },
+  "n_ctx": 1024,
+  "n_ubatch": 64,
+  "pid": 3520
+ },
+ {
+  "case": "ipad-s256-f10-u64-fresh2",
+  "rows_loaded": 10,
+  "rows_expected": 10,
+  "decoded": 10,
+  "peak_mb": 118.69,
+  "steps": {
+   "start": 1.87,
+   "backend-ready": 1.95,
+   "model-loaded": 17.19,
+   "fixtures-loaded": 17.19,
+   "context-created": 75.3,
+   "item-complete": 118.69,
+   "end": 118.69
+  },
+  "first_decode_peak_mb": 118.64,
+  "item_ms": [
+   3309.1
+  ],
+  "filters": [
+   10
+  ],
+  "truncated": 0,
+  "failures": [],
+  "limit_bytes_remaining_min": 5250169816,
+  "limit_bytes_remaining_max": 5366889984,
+  "limit_samples": 1546,
+  "tokenizer_check": {
+   "rows": 10,
+   "mismatches": 0,
+   "first_mismatch": null
+  },
+  "code_check": {
+   "rows": 10,
+   "codes": 38,
+   "not_single_token": 0,
+   "disagree_with_reference": 0
+  },
+  "n_ctx": 1024,
+  "n_ubatch": 64,
+  "pid": 3522
+ },
+ {
+  "case": "ipad-s256-f10-u64-fresh3",
+  "rows_loaded": 10,
+  "rows_expected": 10,
+  "decoded": 10,
+  "peak_mb": 118.69,
+  "steps": {
+   "start": 1.88,
+   "backend-ready": 1.98,
+   "model-loaded": 17.22,
+   "fixtures-loaded": 17.22,
+   "context-created": 75.35,
+   "item-complete": 118.69,
+   "end": 118.69
+  },
+  "first_decode_peak_mb": 118.64,
+  "item_ms": [
+   3384.7
+  ],
+  "filters": [
+   10
+  ],
+  "truncated": 0,
+  "failures": [],
+  "limit_bytes_remaining_min": 5250153432,
+  "limit_bytes_remaining_max": 5366873600,
+  "limit_samples": 1546,
+  "tokenizer_check": {
+   "rows": 10,
+   "mismatches": 0,
+   "first_mismatch": null
+  },
+  "code_check": {
+   "rows": 10,
+   "codes": 38,
+   "not_single_token": 0,
+   "disagree_with_reference": 0
+  },
+  "n_ctx": 1024,
+  "n_ubatch": 64,
+  "pid": 3524
+ },
+ {
+  "case": "ipad-s256-f10-u64-ui",
+  "rows_loaded": 10,
+  "rows_expected": 10,
+  "decoded": 10,
+  "peak_mb": 128.5,
+  "steps": {
+   "start": 6.31,
+   "backend-ready": 6.95,
+   "model-loaded": 22.55,
+   "fixtures-loaded": 22.55,
+   "context-created": 80.58,
+   "item-complete": 128.5,
+   "end": 128.5
+  },
+  "first_decode_peak_mb": 128.24,
+  "item_ms": [
+   3360.2
+  ],
+  "filters": [
+   10
+  ],
+  "truncated": 0,
+  "failures": [],
+  "limit_bytes_remaining_min": 5240355560,
+  "limit_bytes_remaining_max": 5362400552,
+  "limit_samples": 1526,
+  "tokenizer_check": {
+   "rows": 0,
+   "mismatches": 0,
+   "first_mismatch": null
+  },
+  "code_check": {
+   "rows": 0,
+   "codes": 0,
+   "not_single_token": 0,
+   "disagree_with_reference": 0
+  },
+  "n_ctx": 1024,
+  "n_ubatch": 64,
+  "pid": 3526
+ },
+ {
+  "case": "ipad-s256-f15-u128",
+  "rows_loaded": 15,
+  "rows_expected": 15,
+  "decoded": 15,
+  "peak_mb": 125.83,
+  "steps": {
+   "start": 1.88,
+   "backend-ready": 1.97,
+   "model-loaded": 17.24,
+   "fixtures-loaded": 17.24,
+   "context-created": 75.38,
+   "item-complete": 125.83,
+   "end": 125.83
+  },
+  "first_decode_peak_mb": 125.57,
+  "item_ms": [
+   3500.9
+  ],
+  "filters": [
+   15
+  ],
+  "truncated": 0,
+  "failures": [],
+  "limit_bytes_remaining_min": 5243026368,
+  "limit_bytes_remaining_max": 5366873600,
+  "limit_samples": 1561,
+  "tokenizer_check": {
+   "rows": 15,
+   "mismatches": 0,
+   "first_mismatch": null
+  },
+  "code_check": {
+   "rows": 15,
+   "codes": 51,
+   "not_single_token": 0,
+   "disagree_with_reference": 0
+  },
+  "n_ctx": 1024,
+  "n_ubatch": 128,
+  "pid": 3518
+ },
+ {
+  "case": "ipad-s256-f15-u64",
+  "rows_loaded": 15,
+  "rows_expected": 15,
+  "decoded": 15,
+  "peak_mb": 118.7,
+  "steps": {
+   "start": 1.85,
+   "backend-ready": 1.93,
+   "model-loaded": 17.19,
+   "fixtures-loaded": 17.19,
+   "context-created": 75.37,
+   "item-complete": 118.7,
+   "end": 118.7
+  },
+  "first_decode_peak_mb": 118.64,
+  "item_ms": [
+   3872.3
+  ],
+  "filters": [
+   15
+  ],
+  "truncated": 0,
+  "failures": [],
+  "limit_bytes_remaining_min": 5250153408,
+  "limit_bytes_remaining_max": 5366906368,
+  "limit_samples": 1561,
+  "tokenizer_check": {
+   "rows": 15,
+   "mismatches": 0,
+   "first_mismatch": null
+  },
+  "code_check": {
+   "rows": 15,
+   "codes": 51,
+   "not_single_token": 0,
+   "disagree_with_reference": 0
+  },
+  "n_ctx": 1024,
+  "n_ubatch": 64,
+  "pid": 3506
+ },
+ {
+  "case": "ipad-s256-f5-u64",
+  "rows_loaded": 5,
+  "rows_expected": 5,
+  "decoded": 5,
+  "peak_mb": 118.62,
+  "steps": {
+   "start": 1.87,
+   "backend-ready": 1.97,
+   "model-loaded": 17.19,
+   "fixtures-loaded": 17.19,
+   "context-created": 75.32,
+   "item-complete": 118.62,
+   "end": 118.62
+  },
+  "first_decode_peak_mb": 118.6,
+  "item_ms": [
+   1935.4
+  ],
+  "filters": [
+   5
+  ],
+  "truncated": 0,
+  "failures": [],
+  "limit_bytes_remaining_min": 5250218944,
+  "limit_bytes_remaining_max": 5366889984,
+  "limit_samples": 1531,
+  "tokenizer_check": {
+   "rows": 5,
+   "mismatches": 0,
+   "first_mismatch": null
+  },
+  "code_check": {
+   "rows": 5,
+   "codes": 13,
+   "not_single_token": 0,
+   "disagree_with_reference": 0
+  },
+  "n_ctx": 1024,
+  "n_ubatch": 64,
+  "pid": 3502
+ },
+ {
+  "case": "ipad-s512-f10-u64",
+  "rows_loaded": 10,
+  "rows_expected": 10,
+  "decoded": 10,
+  "peak_mb": 118.98,
+  "steps": {
+   "start": 1.88,
+   "backend-ready": 1.97,
+   "model-loaded": 17.2,
+   "fixtures-loaded": 17.24,
+   "context-created": 75.4,
+   "item-complete": 118.98,
+   "end": 118.98
+  },
+  "first_decode_peak_mb": 118.93,
+  "item_ms": [
+   3947.8
+  ],
+  "filters": [
+   10
+  ],
+  "truncated": 0,
+  "failures": [],
+  "limit_bytes_remaining_min": 5249858472,
+  "limit_bytes_remaining_max": 5366873576,
+  "limit_samples": 1546,
+  "tokenizer_check": {
+   "rows": 10,
+   "mismatches": 0,
+   "first_mismatch": null
+  },
+  "code_check": {
+   "rows": 10,
+   "codes": 38,
+   "not_single_token": 0,
+   "disagree_with_reference": 0
+  },
+  "n_ctx": 1024,
+  "n_ubatch": 64,
+  "pid": 3512
+ },
+ {
+  "case": "ipad-s64-f10-u64",
+  "rows_loaded": 10,
+  "rows_expected": 10,
+  "decoded": 10,
+  "peak_mb": 118.39,
+  "steps": {
+   "start": 1.88,
+   "backend-ready": 1.98,
+   "model-loaded": 17.19,
+   "fixtures-loaded": 17.19,
+   "context-created": 75.35,
+   "item-complete": 118.39,
+   "end": 118.39
+  },
+  "first_decode_peak_mb": 118.36,
+  "item_ms": [
+   2412.0
+  ],
+  "filters": [
+   10
+  ],
+  "truncated": 0,
+  "failures": [],
+  "limit_bytes_remaining_min": 5250464704,
+  "limit_bytes_remaining_max": 5366873600,
+  "limit_samples": 1546,
+  "tokenizer_check": {
+   "rows": 10,
+   "mismatches": 0,
+   "first_mismatch": null
+  },
+  "code_check": {
+   "rows": 10,
+   "codes": 38,
+   "not_single_token": 0,
+   "disagree_with_reference": 0
+  },
+  "n_ctx": 1024,
+  "n_ubatch": 64,
+  "pid": 3508
+ },
+ {
+  "case": "ipad-vocab-only",
+  "rows_loaded": 0,
+  "rows_expected": null,
+  "decoded": 0,
+  "peak_mb": 16.84,
+  "steps": {
+   "start": 2.0,
+   "backend-ready": 2.1,
+   "model-loaded": 16.84,
+   "tokenized-only": 16.84,
+   "end": 16.84
+  },
+  "first_decode_peak_mb": null,
+  "item_ms": [],
+  "filters": [],
+  "truncated": 0,
+  "failures": [],
+  "limit_bytes_remaining_min": 5351865808,
+  "limit_bytes_remaining_max": 5366758864,
+  "limit_samples": 103,
+  "tokenizer_check": {
+   "rows": 0,
+   "mismatches": 0,
+   "first_mismatch": null
+  },
+  "code_check": {
+   "rows": 0,
+   "codes": 0,
+   "not_single_token": 0,
+   "disagree_with_reference": 0
+  },
+  "n_ctx": 2048,
+  "n_ubatch": 512,
+  "pid": 3498
+ }
+]

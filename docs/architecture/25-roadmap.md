@@ -1,0 +1,216 @@
+---
+type: Plan
+status: Proposed
+---
+# 25. Bootstrap roadmap
+
+**[design choice]** Build the gates needed for each release before its features.
+Each PR below is one Entire trail change in `github.com/bajor/unpolar`, readable in
+under 15 minutes, numbered by merge order. Nothing here is implemented yet.
+
+**[user requirement, 2026-12-06]** Until the owner's talk at Data Science
+Summit AI Edition in June 2027, R1 is inference only and the
+[optimization program](34-inference-optimization.md) follows it; collection,
+imported sites, model import, export and training wait for R2,
+the release after the talk ([ADR-0055](adr/0055-inference-only-until-dss-2027.md)).
+R1 has no iCloud sync, and from R2 iCloud carries only Premium collected
+data ([ADR-0063](adr/0063-icloud-syncs-only-collected-data.md)).
+The bootstrap rows below that serve only collection, in [2/8] and [4/8], are
+deferred with their backlog cards.
+
+## 25.1 Order
+
+```text
+Legend: --> must merge before.
+
+[1/8 skeleton] --> [2/8 static gates + GHA] --> [3/8 Apple skeleton]
+                                                           |
+                                                           v
+[5/8 web extension + contracts] --> [6/8 skills] --> [7/8 harness hooks]
+                                                           |
+                                                           v
+                                            [8/8 traceability + nightly]
+                                                           |
+                                                           v
+           R1 inference --> optimization program (34) --> talk, June 2027
+                                                           |
+                                                           v
+    after the talk: collection, imports, capture sync; R2 export, training
+```
+
+## 25.2 PRs
+
+The [R1 agent backlog](r1-delivery/README.md) proposes review-sized tasks within
+these bootstrap areas and through the R1 release. It is a delivery plan, not
+evidence that a prerequisite is resolved. Its first group sets up the monorepo,
+the verification workflow and the delivery pipelines; the R1 contract gaps are
+reconciled next, before feature implementation, with the executable mapping and
+bootstrap gate introduction sequence locked in
+[r1-delivery-contract.md](r1-delivery/r1-delivery-contract.md) and
+[r1-delivery-contract.yaml](specs/r1-delivery-contract.yaml) (task `001`).
+Host-only checks (`[1/8]`/`[2/8]`/`[6/8]`/`[7/8]`/`[8/8]` repo gates) start
+from `P01`–`016`; target-bound checks (`[3/8]`, `[5/8]`, `DEV-01`, `TYPE-01`,
+`TEST-01`, `CON-01`, `APL-01`, `SMK-01`, `SITE-01`, `MODEL-01/02/03/04/08`)
+wait for real compiled targets; and physical-canary checks (`[4/8]`, `PERF-01`,
+`PERF-02`, `PERF-08`, `PERF-09`, `PERF-10`, `PERF-11`, `DEC-01` Metal,
+`MODEL-05` on-device) wait for verified `floor-mobile` (`iPad Air M3`) and
+`floor-mac` hardware (`017a`/`017b`). Passing a foundation bootstrap build never
+claims complete R1 release readiness (`063`). Its suffixed prerequisite cards
+include isolated Safari fixture access and R1 pre-publication performance
+comparison. The
+performance rule is owned by [section 29.8.1](29-device-performance.md#2981-r1-pre-publication-regression-check).
+The backlog's cards are the authoritative decomposition of this work: where a
+row below disagrees with a card, the card governs, and a PR label below names
+a bootstrap area, not a separate unit of work.
+
+The [R2 agent backlog](r2-delivery/README.md) plans the training framework
+as loops, from one run end to end to runs on a schedule. Its first loops
+publish runs, not releases, because `measure` waits for the constants study
+(8.9).
+
+| PR | Scope | Acceptance (each needs a seeded failure that the new gate catches) |
+|---|---|---|
+| [1/8] Skeleton | Create `github.com/bajor/unpolar`; pin `github.com/bajor/unpolar-architecture` via protected `architecture.lock.json` and sync read-only `docs/architecture/` offline reference (`ADR-0067`; `unpolar-architecture` stays permanently alive as orchestrator and is never archived); root `AGENTS.md`, `CLAUDE.md`; `Makefile`; empty `modules.yaml`; `tools/repo` with `affected`, `impact`, `changed-files`, `sync-architecture`, ownership check and tests; `.githooks` installed by `make bootstrap` | An unowned file fails `make check-fast`; `make impact` explains a selection; `unpolar-architecture` remains live as the project orchestrator |
+| [2/8] Static gates and GitHub Actions | LINT-01 (including suppression bans, replacing CMT-01, ADR-0064), SIZE-01, DEP-01, GEN-01, HYG-01 via shared `github-workflows` tag; inference PERF-03, PERF-04, PERF-05 and BUDGET-04; `gen-steps`, generated `.github/workflows/ci.yml`, protected release/tier scope and `policy-gate` + `policy-approval`; GitHub Branch Ruleset requiring `ci-gate` | An inline lint suppression, a 1,001-line file and stale workflow fail; R1 cannot select collection, sync, export or training dependencies; a `.github/workflows/` change holds `policy-approval` in `waiting` on Environment `protected-paths` |
+| [3/8] Apple skeleton | `Package.swift`; Xcode project with iOS, iPadOS and macOS app plus Safari Web Extension; Swift 6 strict settings, warnings as errors, SwiftLint; one empty `Domain` target with native Swift Testing behavioral/property tests (section 27) | A warning fails the build; a `Date()` call in `Domain` fails PURE-01; simulator test runs on GitHub-hosted `macos-26` |
+| [4/8] Performance harness (collection deferred) | Device-lab agent, Safari scroll and battery harness; R1 nightly and release inference checks (collection redaction/storage benchmarks are deferred to R2+ Premium, ADR-0055, ADR-0058) | Measure inference memory, latency, responsiveness and energy on the floor devices in group I of the [R1 backlog](r1-delivery/README.md) |
+| [5/8] Web extension and contracts | pnpm workspace; strict `tsconfig`; ESLint config; vitest and fast-check; `shared/contracts` golden fixtures with Swift and TypeScript round-trip tests; `tools/repo gen-sites` reading the pinned `@unpolar/sites` release (`github.com/bajor/unpolar-sites`) for the site catalog and manifest entries; a recorded simulator and device check of the R1 Safari assumptions in section 6 (popup on iOS, `permissions.contains`, `visibilitychange`/focus/tab-activation return to Safari — `optional_host_permissions` is forbidden in R1 and waits for R2, [ADR-0064](adr/0064-architecture-review-hardening.md)), owned by backlog cards 020a and 023 | A fixture field rename fails CON-01 on both sides; an inline `eslint-disable` fails; `<all_urls>` or `optional_host_permissions` in the R1 manifest fails SITE-01 |
+| [6/8] Skills | `skills.lock.json`; `make skills-sync`; SKL-01; harness links; local `verify-unpolar` skeleton (`add-feature-module` remains an optional R2+ draft per [section 21](21-skills.md)); R1 `perf-check` adapted and qualified in task P09, which absorbed task 026b, not copied unchanged from the full-V1 draft | Editing a vendored skill fails; a fresh session discovers the skills; R1 performance qualification rejects missing/degraded physical evidence |
+| [7/8] Harness hooks | Claude Code `PreToolUse` deny list and `Stop` hook; Codex, OpenCode and Antigravity CLI equivalents where supported | `git commit --no-verify` is denied; the agent cannot stop with a failing check |
+| [8/8] Traceability and nightly mutation | TRACE-01 over the REQ table; TINV-01; Stryker incremental and mutmut on changed files in nightly (`MUT-01` nightly/R2 per [ADR-0064](adr/0064-architecture-review-hardening.md)); muter qualification for Swift | An untested REQ ID fails; a removed test blocks; nightly mutation detects surviving mutants in domain files |
+
+## 25.3 Phase 0: feasibility measurement
+
+**[design choice]** R1 measures and verifies its state window, lifecycle and
+store eligibility before it ships, including the floor-iPad TestFlight install
+in section 29.5; the collection path and redaction wait with collection
+([ADR-0055](adr/0055-inference-only-until-dss-2027.md)). Since
+[ADR-0034](adr/0034-inference-ships-in-r1.md) the inference work below blocks
+R1 as well, because inference ships in it. The inference questions are owned by
+[section 30.9](30-inference-placement.md#309-measurements-and-decisions-still-needed).
+**Status 2026-11-11:** [M-2026-11-11](measurements/2026-11-11-extension-model-load/index.md)
+measured the real limit, mapped against copied weights, Core ML compute units
+and pico in the handler on the three floor devices, and set the caps and the
+runtime envelope (sections 29.3 and 30.2). **Status 2026-11-20:** the owner
+chose basal models only, asked at run time
+([ADR-0032](adr/0032-basal-runtime-prompts.md)); pico as published does not fit
+iOS, and its iOS model is not measured. **Status 2026-11-24:** the feasibility
+tier of the spike ran on the floor Mac and the floor iPad
+([M-2026-11-24](measurements/2026-11-24-decision-runtime-spike/index.md)):
+`pico-t` exists and fits the iOS cap, and that answer is why inference moved
+into R1 (ADR-0034). **Status 2026-12-10:** `33.4` inside the real `SafariWebExtensionHandler`
+passed on the required mobile floor (`iPad Air M3`,
+[ADR-0065](adr/0065-single-mobile-floor-device.md)) at `107.89 MiB` (`113.13 MB`)
+peak vs `180.00 MiB` Jetsam cap, and Mac Metal (`n_gpu_layers = -1`) measured
+`337.1 ms` / `235.8 MB` for 3 filters ([M-2026-12-09](measurements/2026-12-09-review-measurements/index.md)).
+Still open: the production Swift `BasalRuntime` qualifying tier (`078`), energy
+(`079`) and scroll arrival rate (`33.6`). No quality measurement is added here:
+the stock models R1 ships are not measured, and the pipeline measures the models
+it trains from R2 (8.9). Before R1 ships inference, add the inference harness,
+model-artifact pipeline and its skills:
+
+1. Energy and thermal cost of a scroll session with the questions a page
+   asks, up to three on iPhone and iPad and up to nine on the Mac
+   ([ADR-0045](adr/0045-one-filter-per-domain.md),
+   [ADR-0066](adr/0066-three-ios-nine-macos-questions.md)),
+   A/B (section 29.7).
+2. The vocabulary trim that produces `pico-t`, the iOS default (8.10), and
+   the app bundle size with it. **[measured 2026-11-24]** The trim is done and
+   the artifact is 575,619,136 bytes; the bundle size with it is unmeasured.
+3. **The decision-runtime spike**
+   ([section 30.10](30-inference-placement.md#3010-the-decision-runtime-spike)):
+   conformance with the basal engine, `pico-t` memory and latency on the floor
+   devices, state reuse on pico, per-item latency with 1 and 3 questions on
+   `floor-mobile` and 1, 3 and 9 on `floor-mac` ([ADR-0066](adr/0066-three-ios-nine-macos-questions.md)),
+   and qualification of `n_ctx`, `n_ubatch` and the 5,000 ms latency target
+   ([ADR-0057](adr/0057-five-seconds-per-post.md)).
+   It is a release blocker for both profiles.
+
+The experiments to run first, and what each failure changes in R1, are in
+[section 33](33-r1-experiments.md).
+
+Output: `perf/budgets.yaml` and `perf/memory-ledger.yaml` here, and the
+inference contract's `profiles.yaml` (caps, envelope, engine ledger), from
+measurements under the section 29.8 protocol,
+the confirmed profile models and runtimes (ADR-0022), and caps confirmed or
+lowered (ADR-0023).
+
+## 25.4 Releases after bootstrap
+
+**[user requirement, 2026-11-17]** This is the authoritative delivery order.
+V1 denotes the free product; it is not every feature of R2. Since
+[ADR-0058](adr/0058-premium-collection-and-training.md), release and tier
+are separate: collection and fine-tuning require Premium in R2 or later,
+after the talk, and Premium no longer waits for all of R2 to finish.
+
+| Release | Scope | Requirement coverage added |
+|---|---|---|
+| R1 | **Inference only [user requirement, 2026-12-06] ([ADR-0055](adr/0055-inference-only-until-dss-2027.md)):** Apple apps and Safari extension; `consent` for the mandatory agreement; `filter-settings` and `content-filtering` for extraction and site controls (`x` and `instagram` authored in `github.com/bajor/unpolar-sites` and pinned over HTTPS from `github.com/bajor/unpolar-sites`, [ADR-0062](adr/0062-r1-bundles-x-and-instagram.md), [ADR-0068](adr/0068-sites-repository-in-r1-and-github-releases.md)); `content-filtering` inference and dim/reveal ([ADR-0034](adr/0034-inference-ships-in-r1.md)); `filter-settings` user filters with the editor, "Try it" on text the user types or pastes, and the starter library; `model-management` with the decision engine pinned from `github.com/bajor/unpolar-inference` ([ADR-0037](adr/0037-inference-repository.md)), bundled prebuilt platform defaults (`basal-omni-pico-Q8_0` on macOS and `pico-t` on iOS/iPadOS, which the inference repository produces), provenance and the atomic activation of a prepared default. **Executable delivery contract:** [r1-delivery-contract.md](r1-delivery/r1-delivery-contract.md) and [r1-delivery-contract.yaml](specs/r1-delivery-contract.yaml) map every R1 portion below to its owner, acceptance case, gate, and task card. **Website [user requirement, 2026-12-01; amended 2026-12-10]:** a static project website, built from the release's own files, that says plainly where the code is, how unpolar works, which licenses apply, how it uses data through the Privacy Policy as shipped, and publishes form-free testing invitations (static Apple TestFlight links in `065`, [ADR-0069](adr/0069-r1-testflight-beta-and-website-invitations.md)). **Release channel [user requirement, 2026-12-10]:** R1 concludes with an owner-authorized **Apple TestFlight external beta** release rather than public App Store submission ([ADR-0069](adr/0069-r1-testflight-beta-and-website-invitations.md)); public App Store publication moves after R1 | REQ-AGENCY (filters and site controls), REQ-SITE-CHOICE (bundled plugins), REQ-EFFICIENCY, REQ-DEVICE-FLOOR, REQ-NO-COLLECTION, REQ-SENSITIVE-BY-DEFAULT (filters), REQ-INFORMED-CONSENT, REQ-FREE and REQ-OPEN-SOURCE for shipped functionality, REQ-LOCAL-INFERENCE, REQ-REVEAL-PRECEDENCE, REQ-USER-FILTERS, REQ-MODEL-ATOMIC (prepared defaults), REQ-MODEL-CHOICE (stock defaults), REQ-ONE-TRAINING (derived iOS default), REQ-BASAL-MODELS, REQ-RUNTIME-PROMPTS (state window and inference), REQ-COMMERCIAL-USE (bundled assets), REQ-CONFIG-SYNC (no iCloud sync) |
+| R2 free scope | After the June 2027 talk: [deterministic inference on each device](35-deterministic-inference.md) (track DTI), imported site documents, compatible model import, and independent platform choice and rollback. No setting syncs, so this scope has no sync work; capture sync is separate Premium scope ([ADR-0063](adr/0063-icloud-syncs-only-collected-data.md)). Track D publishes the exact bundled artifacts and links them from the website; publishing an existing artifact is not training | REQ-DETERMINISTIC-INFERENCE, REQ-IMPORTED-SITES, REQ-SITE-CHOICE (imported documents), REQ-USER-MODELS (import), REQ-ENCRYPTED-TRANSIT (model delivery), REQ-FREE |
+| R2 or later, Premium only | Earliest after the talk; no commitment to deliver all in R2. The complete collection and training path of REQ-PREMIUM-DATA-TRAINING: collection choice, minus/undo and OK samples; redaction, storage, viewing, removal, retention and statistics; capture sync of collected data only; consented preview/export/upload; clustering, dataset/personal fine-tuning, trained-model derivation and measurement, suggestions, retraining and delivered-model history. Closed product implementations live in `github.com/bajor/unpolar-premium` and reuse `github.com/bajor/unpolar-training`. No free self-hosted product workflow. Premium access and separate consent are required before new work; existing-data visibility and erasure survive expiry | REQ-PREMIUM-DATA-TRAINING, REQ-COLLECTION-CHOICE, REQ-CONFIG-SYNC (collection records), REQ-MINUS-UNDO, REQ-DATA-VISIBILITY, REQ-PII-REDACTION, REQ-TRANSFER-CONSENT, REQ-ENCRYPTED-TRANSIT (capture/export), REQ-PERSONAL-OPTIN, REQ-SYSTEM-LABELING, REQ-ONE-TRAINING, REQ-BASAL-MODELS (training), REQ-COMMERCIAL-USE (training inputs), REQ-MODEL-CHOICE (dataset-tuned), REQ-MEASURED-RELEASE, REQ-MODEL-COMPARISON, REQ-PREMIUM-SAME-TOOLS, REQ-PREMIUM-MODEL-HISTORY |
+
+**Release names [user requirement, 2026-12-01; amended 2026-12-06].**
+R1 is free inference; R2 has free additions and may first add Premium
+collection/training, which can ship later. The previous free R2 training
+allocation is replaced by ADR-0058. The release identifiers remain R1 and R2 ([ADR-0049](adr/0049-training-ships-in-r2.md)). The name
+R2 first held inference, user filters and model management, which moved into
+R1 on 2026-11-24 ([ADR-0034](adr/0034-inference-ships-in-r1.md)); the export
+and training scope was then called R3, and it is R2 since 2026-12-01.
+**[design choice]** In ADR-0001 to ADR-0048, apart from amendment notes
+dated 2026-12-01 or later, and in a document or trail dated before
+2026-12-01, "R2" therefore means scope now listed under R1, and
+"R3" means scope now listed under R2, except iCloud sync, which
+[ADR-0043](adr/0043-icloud-sync-ships-in-r1.md) moved into R1 on 2026-11-29
+and [ADR-0063](adr/0063-icloud-syncs-only-collected-data.md) took out of R1 again on 2026-12-09.
+These records keep their text; this paragraph is how to read them.
+
+When Premium collection ships in R2 or later after the talk, its local removal includes
+user-controlled [retention](09-data-architecture.md#retention-policy),
+disabled by default. Premium export uses the [indexed batch export](32-secure-training-model-delivery.md#323-version-1-dataset-and-provider-protocol).
+
+**[design choice]** Each release retains earlier protections. Partial coverage
+above is not a claim that the complete requirement ships early. R1 has no
+export, training, distillation or dataset-tuning code, and no clustering or
+suggested filters. Runtime preparation of a prebuilt artifact is not training,
+and neither is the project's one-time vocabulary trim of pico that produces the
+iOS default, which runs outside the app and outside the product repository:
+since [ADR-0055](adr/0055-inference-only-until-dss-2027.md) the inference
+repository produces that artifact for R1 (card 071), because R1 creates no
+training repository; cards 071a and 072a fetch and validate it inline in
+`unpolar` and `unpolar-release` (`MODEL-02`, `decisions check`; `.github/workflows/model-artifact.yml` activates in R2+), and it is
+referenced by digest, never committed (HYG-01).
+
+**[assumption / R1 blocker]** Compatible prebuilt defaults exist for both profiles.
+The Mac default is stock pico. The iOS default `pico-t` is trimmed, and its
+artifact and footprint are measured
+([M-2026-11-24](measurements/2026-11-24-decision-runtime-spike/index.md)), but it
+must still pass the device checks and the qualifying tier of the spike before R1
+ships inference. If it fails, the iOS default is
+a distilled student: that is an early training step, which needs a product-owner
+decision before it is built; do not build it silently or relax the import
+contract to make the milestone pass, and until an iOS default qualifies, R1 TestFlight external beta
+ships **macOS only** (never submit a non-functional iOS/iPadOS binary without
+filtering, which violates Apple Beta App Review / App Review Guidelines 2.1 and 4.2;
+[ADR-0064](adr/0064-architecture-review-hardening.md), [ADR-0069](adr/0069-r1-testflight-beta-and-website-invitations.md)). The R2 pipeline may later
+produce defaults.
+R1 validation owns its checks; R2 training tools reuse them, not the reverse.
+Release boundaries are enforced by REL-01 in [section 20](20-enforcement.md).
+
+**[user requirement, 2026-12-08 UTC]** R1 bundles `x` and `instagram`, with
+independent per-site switches and Safari access; YouTube is not planned for R1
+([ADR-0062](adr/0062-r1-bundles-x-and-instagram.md)).
+**[recommendation]** Later releases add bundled sites one at a time, each with
+its own fixtures and journeys ([section 6](06-plugin-architecture.md#site-plugins)).
+The switches ship with the R1 plugins, so adding a site never changes the
+settings model. Imported sites come after the `x` plugin, because the
+site-document engine implements the contract that plugin establishes.
+Every requirement in section 2 is kept; this table only orders delivery.
+
+## 25.5 Existing shared-infrastructure drafts
+
+The 2026-11-10 drafts in `bajor/tools-configs` (PRs #85, #86, #88 to #92) target
+the old skills home. Recommendation: move the four generic Apple skills to
+`bajor/skills` as new PRs, then close the `tools-configs` drafts. The
+`bajor/github-workflows` draft PR #15 (request-and-wait verification adapter)
+belongs to the replaced trusted-collector design; close it unless a second use
+appears.

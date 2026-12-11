@@ -1,0 +1,94 @@
+---
+id: "062-bdd"
+trail: H
+repository: github.com/bajor/unpolar
+depends_on: []
+verifies: "062"
+status: Merged
+merged_into: "062"
+---
+# 062-bdd. Behavioral spec for 062: Legal and beta/store declarations
+
+**[inline behavioral spec, 2026-12-10 UTC]** Merged into card `062` per [ADR-0064](../../adr/0064-architecture-review-hardening.md) (decision 16). Implement the `B*`/`A*` behavioral tests directly inside card `062`'s PR rather than as a separate blocking PR.
+
+**[user requirement, 2026-11-29 UTC]** Verify with behavioral tests that the
+packaged documents, the rebuilt `github.com/bajor/unpolar-website` site policy page,
+and the store declarations reconciled by [062](062-legal-and-store-declarations.md)
+agree with the R1 binary's observed privacy behavior and shipped licenses, and
+that a missing declaration fails, under the
+[inline test protocol](../bdd-follow-ups.md). Owner hosting and App Store Connect
+access remain preconditions.
+
+## Read first
+
+- [Inline test protocol](../bdd-follow-ups.md)
+- [Task 062](062-legal-and-store-declarations.md) and the sources its Read
+  first lists
+- [Documents and store declarations](../../31-privacy-consent-and-legal-notices.md#316-documents-and-store-declarations)
+
+## Behavior checks
+
+Every behavioral check carries `@task-062`; B1 also carries `@REQ-INFORMED-CONSENT`,
+and B5 `@REQ-NO-COLLECTION` and `@REQ-FREE`.
+
+- **B1.** Given the release build, when its packaged legal documents are
+  compared with the versioned texts in `platform/apple/shared/legal/`, then each
+  digest matches the document set the consent record names, and one changed
+  byte fails the check (LEGAL-01).
+- **B2.** Given the app, extension, `DecisionKit`, and
+  `UnpolarBundledModel.framework` privacy manifests (`PrivacyInfo.xcprivacy`)
+  plus the bundle `AppIcon`, `UILaunchScreen`, `ITSAppUsesNonExemptEncryption`,
+  `LSApplicationCategoryType`, and Safari `manifest.json` icons, when checked
+  against the built code and Apple submission rules, then every required-reason
+  API and packaging declaration is present and valid, and any missing manifest
+  reason or submission asset/key fails `make check-apple-submission` (APP-01).
+- **B3.** Given the generated Acknowledgements, when they are compared with
+  root `licenses.yaml` and the lock files, then every shipped asset and
+  dependency has its license text and notice, and a missing notice fails.
+- **B4.** Given the release build, when the privacy-policy URL it carries
+  is compared with the URL and the policy version recorded in
+  `platform/apple/shared/legal/`, then they match.
+- **B5.** Given the observed storage and traffic evidence of task 057, when
+  the shipped documents and store declarations are compared with it, then
+  they declare no data the developer collects, no account and no purchase.
+- **B6.** Given the shipped Terms, Privacy Policy and summary, when they are
+  compared with the R1 scope, then they describe local classification,
+  user filters and R1 TestFlight external beta distribution
+  ([ADR-0069](../../adr/0069-r1-testflight-beta-and-website-invitations.md))
+  as shipped, say that settings and filters stay on each device, and claim no
+  iCloud sync, model import, imported sites, export or training
+  ([ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md)).
+- **B7.** Given `platform/apple/shared/legal/app-privacy.yaml`, when it is read,
+  then it declares no iCloud storage, because R1 syncs nothing.
+
+## Architecture checks
+
+- **A1.** Given `platform/apple/shared/legal/app-privacy.yaml`, the privacy
+  manifests, and the R1 Free section 31.9 release assessment record, when
+  LEGAL-01's release verification runs, then they match the collection observed
+  under section 31.1 and a missing 31.9 R1 Free assessment fails release.
+- **A2.** Given a fixture diff that changes a file under
+  `platform/apple/shared/legal/`, when the protected-path policy check runs on it,
+  then it reports the path as protected, so the change waits for a
+  maintainer (POL-01).
+
+## Seeded deviations
+
+On disposable branches:
+
+- Package a document that differs from its recorded digest: B1 fails.
+- Remove the reason of one required-reason API: B2 fails.
+- Drop the bundled `pico-t` or `DecisionKit` notice from Acknowledgements:
+  B3 fails.
+- Describe iCloud sync in the summary as a setting the user can turn on:
+  B6 fails.
+- Declare iCloud storage of synced data in `app-privacy.yaml`: B7 fails.
+
+## Acceptance
+
+The [protocol's acceptance](../bdd-follow-ups.md#acceptance) holds for B1 to
+B7, A1, A2 and the deviations above. The scenarios check agreement between
+declarations and observed behavior; they establish no legal conclusion. The
+live fetch of the hosted policy and the policy link in the App Store Connect
+record are recorded once in the handoff, because a plain scenario reaches
+neither service.

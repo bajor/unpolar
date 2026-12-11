@@ -1,0 +1,529 @@
+# Generated from modules.yaml by `tools/repo gen-steps` (GEN-01).
+# Reference GitHub Actions CI workflow for github.com/bajor/unpolar (R1, Free).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - "perf/**"
+      - "bump/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  UNPOLAR_RELEASE: R1
+
+jobs:
+  plan:
+    name: "plan affected closure (tools/repo affected)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      base_sha: ${{ steps.affected.outputs.base_sha }}
+      diff_scoped: ${{ steps.affected.outputs.diff_scoped }}
+      run_swift_checks: ${{ steps.affected.outputs.run_swift_checks }}
+      run_website: ${{ steps.affected.outputs.run_website }}
+      run_shared_contracts: ${{ steps.affected.outputs.run_shared_contracts }}
+      run_model_management: ${{ steps.affected.outputs.run_model_management }}
+      run_consent: ${{ steps.affected.outputs.run_consent }}
+      run_filter_settings: ${{ steps.affected.outputs.run_filter_settings }}
+      run_content_filtering: ${{ steps.affected.outputs.run_content_filtering }}
+      run_web_extension: ${{ steps.affected.outputs.run_web_extension }}
+      run_apple_platform: ${{ steps.affected.outputs.run_apple_platform }}
+      run_perf_module: ${{ steps.affected.outputs.run_perf_module }}
+      run_tokens: ${{ steps.affected.outputs.run_tokens }}
+      run_behavioral_evidence: ${{ steps.affected.outputs.run_behavioral_evidence }}
+      run_perf_host: ${{ steps.affected.outputs.run_perf_host }}
+      run_model_size_built: ${{ steps.affected.outputs.run_model_size_built }}
+      run_device_lab: ${{ steps.affected.outputs.run_device_lab }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - id: affected
+        run: tools/repo affected --format github-outputs >> "$GITHUB_OUTPUT"
+
+  # Stage 1 (fail-fast, ubuntu-latest, seconds): runs on changed files/commits on PRs, full on main/root_set.
+  repo-checks-portable:
+    name: "make check-fast-portable (OWN-01 FMT-01 LINT-01 SIZE-01 GEN-01 SKL-01 HYG-01 DEP-01 PURE-01 PERF-03 PERF-04 PERF-05 BUDGET-03 LIC-01 FREE-01 OSS-01 SITE-01 FILTER-02 MODEL-08 REL-01)"
+    needs: [plan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - run: |
+          if [ "${{ needs.plan.outputs.diff_scoped }}" = "true" ]; then
+            make check-fast-portable BASE_SHA="${{ needs.plan.outputs.base_sha }}"
+          else
+            make check-fast-portable
+          fi
+
+  hygiene:
+    name: "shared secrets and repo-hygiene (HYG-01)"
+    needs: [plan]
+    uses: bajor/github-workflows/.github/workflows/hygiene.yml@v1.0.0
+    with:
+      base_sha: ${{ needs.plan.outputs.diff_scoped == 'true' && needs.plan.outputs.base_sha || '' }}
+
+  # Stage 2 (affected closure only; starts ONLY after Stage 1 fast portable gates pass).
+  repo-checks-swift:
+    name: "make check-fast-swift (DEP-01 PURE-01 FMT-01 LINT-01 MODEL-01 MODEL-04 PERF-05 DEV-01)"
+    needs: [plan, repo-checks-portable, hygiene]
+    if: needs.plan.outputs.run_swift_checks == 'true'
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - run: |
+          if [ "${{ needs.plan.outputs.diff_scoped }}" = "true" ]; then
+            make check-fast-swift BASE_SHA="${{ needs.plan.outputs.base_sha }}"
+          else
+            make check-fast-swift
+          fi
+
+  repo-trace:
+    name: "make check-repo static traceability and tags (TRACE-01 TINV-01 BDD-01 CHG-01)"
+    needs: [plan, repo-checks-portable, hygiene]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make check-repo
+
+  website:
+    name: "make check-website (WEB-01)"
+    needs: [plan, repo-checks-portable, hygiene]
+    if: needs.plan.outputs.run_website == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make check-website
+
+  policy-gate:
+    name: "policy gate (POL-01 PKG-01 PIN-01 SKL-02)"
+    needs: [plan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      needs_maintainer_approval: ${{ steps.gate.outputs.needs_maintainer_approval }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+      - id: gate
+        run: tools/repo policy-gate --base "${{ needs.plan.outputs.base_sha }}" --github-output "$GITHUB_OUTPUT"
+
+  policy-approval:
+    name: "maintainer approval for protected paths (POL-01 PKG-01 SKL-02)"
+    needs: [policy-gate]
+    if: needs.policy-gate.outputs.needs_maintainer_approval == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: protected-paths
+    steps:
+      - run: echo "Protected-path change approved by maintainer."
+
+  shared-contracts-swift:
+    name: "shared-contracts: swift module-check (TYPE-01 TEST-01 CON-01)"
+    needs: [plan, repo-checks-portable, hygiene, repo-checks-swift]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_shared_contracts == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make module-check MODULE=shared-contracts LANG=swift
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: results-shared-contracts-swift-${{ github.sha }}
+          path: build/results/shared-contracts/**/*
+
+  shared-contracts-ts:
+    name: "shared-contracts: typescript module-check (TYPE-01 TEST-01 CON-01)"
+    needs: [plan, repo-checks-portable, hygiene]
+    if: needs.plan.outputs.run_shared_contracts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make module-check MODULE=shared-contracts LANG=typescript
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: results-shared-contracts-ts-${{ github.sha }}
+          path: build/results/shared-contracts/**/*
+
+  model-management-swift:
+    name: "model-management: swift module-check (TYPE-01 TEST-01 PROP-01 MODEL-03 MODEL-04 PERF-08 DEC-01 DEC-02)"
+    needs: [plan, repo-checks-portable, hygiene, repo-checks-swift]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_model_management == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make module-check MODULE=model-management LANG=swift
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: results-model-management-swift-${{ github.sha }}
+          path: build/results/model-management/**/*
+
+  consent-swift:
+    name: "consent: swift module-check (TYPE-01 TEST-01 PROP-01 LEGAL-01)"
+    needs: [plan, repo-checks-portable, hygiene, repo-checks-swift]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_consent == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make module-check MODULE=consent LANG=swift
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: results-consent-swift-${{ github.sha }}
+          path: build/results/consent/**/*
+
+  consent-ts:
+    name: "consent: typescript module-check (TYPE-01 TEST-01 PROP-01)"
+    needs: [plan, repo-checks-portable, hygiene]
+    if: needs.plan.outputs.run_consent == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make module-check MODULE=consent LANG=typescript
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: results-consent-ts-${{ github.sha }}
+          path: build/results/consent/**/*
+
+  filter-settings-swift:
+    name: "filter-settings: swift module-check (TYPE-01 TEST-01 PROP-01 SITE-01 FILTER-01 PRIV-03)"
+    needs: [plan, repo-checks-portable, hygiene, repo-checks-swift]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_filter_settings == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make module-check MODULE=filter-settings LANG=swift
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: results-filter-settings-swift-${{ github.sha }}
+          path: build/results/filter-settings/**/*
+
+  filter-settings-ts:
+    name: "filter-settings: typescript module-check (TYPE-01 TEST-01)"
+    needs: [plan, repo-checks-portable, hygiene]
+    if: needs.plan.outputs.run_filter_settings == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make module-check MODULE=filter-settings LANG=typescript
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: results-filter-settings-ts-${{ github.sha }}
+          path: build/results/filter-settings/**/*
+
+  content-filtering-swift:
+    name: "content-filtering: swift module-check (TYPE-01 TEST-01 PROP-01 PERF-06 FILTER-01 DEC-02 BUDGET-04)"
+    needs: [plan, repo-checks-portable, hygiene, repo-checks-swift]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_content_filtering == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make module-check MODULE=content-filtering LANG=swift
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: results-content-filtering-swift-${{ github.sha }}
+          path: build/results/content-filtering/**/*
+
+  content-filtering-ts:
+    name: "content-filtering: typescript module-check with pinned plugins x and instagram (TYPE-01 TEST-01 PROP-01 PERF-06 SITE-01)"
+    needs: [plan, repo-checks-portable, hygiene]
+    if: needs.plan.outputs.run_content_filtering == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make module-check MODULE=content-filtering LANG=typescript
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: results-content-filtering-ts-${{ github.sha }}
+          path: build/results/content-filtering/**/*
+
+  platform-web-extension-ts:
+    name: "platform-web-extension: typescript module-check (TYPE-01 TEST-01)"
+    needs: [plan, repo-checks-portable, hygiene]
+    if: needs.plan.outputs.run_web_extension == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make module-check MODULE=platform-web-extension LANG=typescript
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: results-platform-web-extension-ts-${{ github.sha }}
+          path: build/results/platform-web-extension/**/*
+
+  apple-test-ios:
+    name: "xcodebuild test: iOS simulator, no Premium secrets (APL-01 OSS-01)"
+    needs: [plan, repo-checks-portable, hygiene, repo-checks-swift]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_apple_platform == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make apple-test DESTINATION=ios-simulator
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: xcresult-ios-simulator-${{ github.sha }}
+          path: build/xcresult/ios-simulator/**/*
+
+  apple-test-macos:
+    name: "xcodebuild test: macOS, no Premium secrets (APL-01 OSS-01)"
+    needs: [plan, repo-checks-portable, hygiene, repo-checks-swift]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_apple_platform == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make apple-test DESTINATION=macos
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: xcresult-macos-${{ github.sha }}
+          path: build/xcresult/macos/**/*
+
+  apple-smoke:
+    name: "smoke journeys (app XCUITest + deterministic bridge fixtures; live-Safari @device runs on device-lab): (SMK-01 SEC-01 FREE-01 LEGAL-01 SITE-01 FILTER-01 BDD-01)"
+    needs: [plan, apple-test-ios, apple-test-macos]
+    if: needs.plan.outputs.run_apple_platform == 'true'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make apple-smoke
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: smoke-results-${{ github.sha }}
+          path: build/smoke/**/*
+
+  perf-module-swift:
+    name: "perf: swift module-check (TYPE-01 TEST-01)"
+    needs: [plan, repo-checks-portable, hygiene, repo-checks-swift]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_perf_module == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make module-check MODULE=perf LANG=swift
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: results-perf-swift-${{ github.sha }}
+          path: build/results/perf/**/*
+
+  perf-module-ts:
+    name: "perf: typescript module-check (TYPE-01 TEST-01)"
+    needs: [plan, repo-checks-portable, hygiene]
+    if: needs.plan.outputs.run_perf_module == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make module-check MODULE=perf LANG=typescript
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: results-perf-ts-${{ github.sha }}
+          path: build/results/perf/**/*
+
+  tokens-check:
+    name: "tokens generation and module-check (GEN-01 TYPE-01 TEST-01)"
+    needs: [plan, repo-checks-portable, hygiene, repo-checks-swift]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_tokens == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make check-tokens && make module-check MODULE=tokens LANG=swift && make module-check MODULE=tokens LANG=typescript
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: results-tokens-${{ github.sha }}
+          path: build/results/tokens/**/*
+
+  check-behavioral-evidence:
+    name: "behavioral test result verification on exact commit (BDD-01)"
+    needs:
+      - plan
+      - shared-contracts-swift
+      - shared-contracts-ts
+      - model-management-swift
+      - consent-swift
+      - consent-ts
+      - filter-settings-swift
+      - filter-settings-ts
+      - content-filtering-swift
+      - content-filtering-ts
+      - platform-web-extension-ts
+      - apple-smoke
+      - perf-module-swift
+      - perf-module-ts
+      - tokens-check
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_behavioral_evidence == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: "results-*-${{ github.sha }}"
+          path: build/results
+          merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.plan.outputs.run_apple_platform == 'true'
+        with:
+          name: smoke-results-${{ github.sha }}
+          path: build/smoke
+      - run: tools/repo check-behavioral-coverage --verify-results --commit "${GITHUB_SHA}"
+
+  model-size-built:
+    name: "model bytes in the built extension (MODEL-02)"
+    needs: [plan, repo-checks-portable, hygiene, repo-checks-swift]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_model_size_built == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make model-size-built
+
+  check-artifact-host:
+    name: "iOS artifact numerical validity, filter latency fixtures and tokenizer parity on hosted macOS (MODEL-05 TOK-01 PERF-10)"
+    needs: [plan, repo-checks-portable, hygiene, repo-checks-swift]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_perf_host == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: make check-artifact PROFILE=ios-decision && make check-filter-latency FIXTURES_ONLY=1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: perf-host-${{ github.sha }}
+          path: build/perf/host/**/*
+
+  check-artifact-macos-metal:
+    name: "macOS Metal artifact numerical validity and basal conformance on bare-metal floor Mac (MODEL-05 DEC-01)"
+    needs: [plan, repo-checks-portable, hygiene, check-artifact-host]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_device_lab == 'true' }}
+    runs-on: [self-hosted, macOS, ARM64, device-lab, floor-mac]
+    concurrency:
+      group: device-lab-floor-mac
+      cancel-in-progress: false
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: tools/device-lock acquire --device floor-mac -- sh -c 'make check-artifact PROFILE=macos-decision && make check-conformance'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: perf-host-macos-metal-${{ github.sha }}
+          path: build/perf/host/**/*
+
+  perf-device-floor-mobile:
+    name: "floor mobile (iPad Air M3): PERF-01 PERF-08 PERF-09 PERF-10 MODEL-05"
+    needs: [plan, check-artifact-host]
+    if: needs.plan.outputs.run_device_lab == 'true'
+    runs-on: [self-hosted, macOS, ARM64, device-lab, floor-mobile]
+    concurrency:
+      group: device-lab-floor-mobile
+      cancel-in-progress: false
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: tools/device-lock acquire --device floor-mobile -- sh -c 'make perf-engine DEVICE_CLASS=floor-mobile RUNS=3 && make check-filter-latency DEVICE_CLASS=floor-mobile && make check-r1-performance DEVICE_CLASS=floor-mobile'
+      - run: cat build/perf/floor-mobile/annotation.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: perf-floor-mobile-${{ github.sha }}
+          path: build/perf/floor-mobile/**/*
+
+  perf-device-floor-mac:
+    name: "floor Mac: PERF-01 PERF-08 PERF-09 PERF-10 MODEL-05"
+    needs: [plan, check-artifact-macos-metal]
+    if: needs.plan.outputs.run_device_lab == 'true'
+    runs-on: [self-hosted, macOS, ARM64, device-lab, floor-mac]
+    concurrency:
+      group: device-lab-floor-mac
+      cancel-in-progress: false
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: tools/device-lock acquire --device floor-mac -- sh -c 'make perf-engine DEVICE_CLASS=floor-mac RUNS=3 && make check-filter-latency DEVICE_CLASS=floor-mac && make check-r1-performance DEVICE_CLASS=floor-mac'
+      - run: cat build/perf/floor-mac/annotation.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: perf-floor-mac-${{ github.sha }}
+          path: build/perf/floor-mac/**/*
+
+  ci-gate:
+    name: "ci-gate"
+    if: always()
+    needs:
+      - plan
+      - repo-checks-portable
+      - repo-checks-swift
+      - repo-trace
+      - website
+      - hygiene
+      - policy-gate
+      - policy-approval
+      - shared-contracts-swift
+      - shared-contracts-ts
+      - model-management-swift
+      - consent-swift
+      - consent-ts
+      - filter-settings-swift
+      - filter-settings-ts
+      - content-filtering-swift
+      - content-filtering-ts
+      - platform-web-extension-ts
+      - apple-test-ios
+      - apple-test-macos
+      - apple-smoke
+      - perf-module-swift
+      - perf-module-ts
+      - tokens-check
+      - check-behavioral-evidence
+      - model-size-built
+      - check-artifact-host
+      - check-artifact-macos-metal
+      - perf-device-floor-mobile
+      - perf-device-floor-mac
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify all required and selected jobs succeeded
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          needs = json.loads(os.environ["NEEDS_JSON"])
+          bad = {k: v["result"] for k, v in needs.items() if v["result"] not in ("success", "skipped")}
+          if bad:
+              print(f"ci-gate failed: {bad}", file=sys.stderr)
+              sys.exit(1)
+          if needs["plan"]["result"] != "success" or needs["policy-gate"]["result"] != "success":
+              print("ci-gate failed: unconditional plan or policy-gate did not succeed", file=sys.stderr)
+              sys.exit(1)
+          print("ci-gate passed.")
+          PY

@@ -1,0 +1,49 @@
+---
+id: "048"
+trail: F
+repository: github.com/bajor/unpolar-premium
+depends_on: ["047-bdd", "P2-01-bdd"]
+status: Deferred
+tier: Premium
+release: R2-or-later
+---
+# 048. Implement pending-sample completion
+
+**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): this card waits for the release after the owner's talk in June 2027 and does not run in R1.
+
+**[design choice]** Complete a pending pair once, with durable ownership and removal precedence.
+
+## Read first
+
+- [Agent protocol](../agent-protocol.md)
+- [Pending policy](004-pending-sample-ownership.md)
+- [Pair transitions](033-feedback-and-pair-transitions.md)
+- [Removal behavior](036-atomic-undo-and-removal.md)
+
+## Deliver
+
+1. Connect eligible viewport events to the approved pending-pair owner, using the
+   existing bounded handshake and typed pair/session/operation generations.
+2. Commit sample completion through the same redaction, profile and authorization
+   path as initial capture. Do not persist candidate text merely to wait for a mark.
+3. Handle multiple pending marks, competing fills, reply loss, undo and lifecycle
+   exit according to task 004. Preserve an explicit incomplete state when needed.
+4. Leave a mark incomplete for good when collection is turned off before its
+   sample is filled, also if collection is turned on again
+   (REQ-COLLECTION-CHOICE).
+
+## Verification and evidence
+
+Replay a completion, kill the handler around acknowledgment and race fill against
+undo/remove-all. Inspect durable state and reopened UI status. Exactly one sample
+may remain attached; no later session can steal ownership or complete a removed pair.
+
+## Stop conditions
+
+Do not add a background scheduler, cross-device completion or silent new session
+policy. An unfillable pending mark is visible incomplete data, not fabricated success.
+
+## Acceptance
+
+Pending pairs complete at most once under their approved lifecycle, survive reply
+loss safely and remain honestly incomplete when completion is no longer permitted.
