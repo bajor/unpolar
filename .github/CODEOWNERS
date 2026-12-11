@@ -14,6 +14,7 @@
 /pnpm-lock.yaml @bajor
 /pyproject.toml @bajor
 /uv.lock @bajor
+/.python-version @bajor
 /skills.lock.json @bajor
 /.agents/skills/ @bajor
 /.swiftlint.yml @bajor
