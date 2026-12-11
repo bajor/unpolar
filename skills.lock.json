@@ -2293,6 +2293,7 @@
     }
   },
   "local_skills": [
-    ".agents/skills/verify-performance-sync"
+    ".agents/skills/verify-performance-sync",
+    ".agents/skills/verify-r1-boundaries"
   ]
 }
