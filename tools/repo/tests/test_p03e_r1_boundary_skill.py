@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -158,6 +159,23 @@ class P03eR1BoundarySkillTests(unittest.TestCase):
             self.assertIn("features/content-filtering/sites/x/plugin.json", res.stdout)
             self.assertIn("ADR-0068", res.stdout)
 
+    def test_b2_local_sites_plugin_symlink_fails(self) -> None:
+        """@task-P03e B2 regression: Given a symlink under features/content-filtering/sites/, r1-scope exits non-zero."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            repo = _create_product_fixture(tmp_path)
+            external_plugin = tmp_path / "external-x"
+            external_plugin.mkdir()
+            (external_plugin / "plugin.json").write_text('{"id": "x"}\n', encoding="utf-8")
+            sites_dir = repo / "features/content-filtering/sites"
+            sites_dir.mkdir(parents=True, exist_ok=True)
+            os.symlink(external_plugin, sites_dir / "x")
+
+            res = _run_verifier("r1-scope", repo_root=repo)
+            self.assertNotEqual(res.returncode, 0, res.stdout)
+            self.assertIn("features/content-filtering/sites/x", res.stdout)
+            self.assertIn("ADR-0068", res.stdout)
+
     def test_b2_entire_sites_pin_fails(self) -> None:
         """@task-P03e B2: Given an entire:// @unpolar/sites pin in package.json, all exits non-zero naming file and rule."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -187,19 +205,55 @@ class P03eR1BoundarySkillTests(unittest.TestCase):
             self.assertIn("UnpolarExtension.appex/Handler.swift", res.stdout)
             self.assertIn("MetricKit", res.stdout)
 
-    def test_r1_scope_sqlite_wal_in_appex_fails(self) -> None:
-        """@task-P03e Deliver #1: Given SQLITE_OPEN_WAL inside an .appex fixture, r1-scope exits non-zero."""
+    def test_r1_scope_metrickit_in_extension_source_dir_fails(self) -> None:
+        """@task-P03e Deliver #1 regression: MetricKit under platform/apple/ios/UnpolarExtension/ (real source layout) fails."""
         with tempfile.TemporaryDirectory() as tmp:
             repo = _create_product_fixture(Path(tmp))
             _write_fixture_file(
                 repo,
-                "platform/apple/macos/UnpolarExtension.appex/Store.swift",
+                "platform/apple/ios/UnpolarExtension/RevisionStore.swift",
+                "import MetricKit\n",
+            )
+
+            res = _run_verifier("r1-scope", repo_root=repo)
+            self.assertNotEqual(res.returncode, 0, res.stdout)
+            self.assertIn("platform/apple/ios/UnpolarExtension/RevisionStore.swift", res.stdout)
+            self.assertIn("MetricKit", res.stdout)
+
+    def test_r1_scope_metrickit_in_project_yml_app_extension_source_fails(self) -> None:
+        """@task-P03e Deliver #1 regression: MetricKit in a shared source listed by a project.yml app-extension target fails."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _create_product_fixture(Path(tmp))
+            _write_fixture_file(
+                repo,
+                "project.yml",
+                "targets:\n  UnpolarSafariExtension:\n    type: app-extension\n"
+                "    sources:\n      - features/content-filtering/Handler\n",
+            )
+            _write_fixture_file(
+                repo,
+                "features/content-filtering/Handler/Metrics.swift",
+                "import MetricKit\n",
+            )
+
+            res = _run_verifier("r1-scope", repo_root=repo)
+            self.assertNotEqual(res.returncode, 0, res.stdout)
+            self.assertIn("features/content-filtering/Handler/Metrics.swift", res.stdout)
+            self.assertIn("MetricKit", res.stdout)
+
+    def test_r1_scope_sqlite_wal_in_extension_source_fails(self) -> None:
+        """@task-P03e Deliver #1: Given SQLITE_OPEN_WAL in an extension source file, r1-scope exits non-zero."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _create_product_fixture(Path(tmp))
+            _write_fixture_file(
+                repo,
+                "platform/apple/ios/UnpolarExtension/RevisionStore.swift",
                 "let flags = SQLITE_OPEN_WAL\n",
             )
 
             res = _run_verifier("r1-scope", repo_root=repo)
             self.assertNotEqual(res.returncode, 0, res.stdout)
-            self.assertIn("UnpolarExtension.appex/Store.swift", res.stdout)
+            self.assertIn("platform/apple/ios/UnpolarExtension/RevisionStore.swift", res.stdout)
             self.assertIn("SQLITE_OPEN_WAL", res.stdout)
 
     def test_r1_scope_rejects_remaining_r2_constructs(self) -> None:
@@ -273,6 +327,18 @@ class P03eR1BoundarySkillTests(unittest.TestCase):
             self.assertNotEqual(fail.returncode, 0, fail.stdout)
             self.assertIn("FILTER-01", fail.stdout)
             self.assertIn("features/content-filtering/Evaluator.swift", fail.stdout)
+
+    def test_guards_filter_01_ignores_typescript_arrow_function(self) -> None:
+        """@task-P03e Deliver #1 regression: FILTER-01 does not treat TypeScript => arrow as a > comparison."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _create_product_fixture(Path(tmp))
+            _write_fixture_file(
+                repo,
+                "platform/web-extension/helper.ts",
+                "export const keep = (probs: number[], threshold: number) => probs.length;\n",
+            )
+            ok = _run_verifier("guards", repo_root=repo)
+            self.assertEqual(ok.returncode, 0, ok.stdout)
 
     def test_guards_dev_01_allows_inspection_inside_perf_dir(self) -> None:
         """@task-P03e Deliver #1: DEV-01 allows physical memory probing under perf/."""

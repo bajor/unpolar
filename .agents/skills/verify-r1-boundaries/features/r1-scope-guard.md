@@ -6,12 +6,15 @@
   non-ignored first-party code, entitlements, and manifests for forbidden R1
   constructs: `CloudKit`, `CKContainer`, `StoreKit`, `NLTagger` in app code,
   `optional_host_permissions`, `<all_urls>`, and `App-Prefs:` private URLs.
-- **`.appex` handler footgun bans:** scans `.appex` targets and Safari extension
-  handler paths for `MetricKit` and `SQLITE_OPEN_WAL` (`journal_mode=WAL`),
-  preventing handler memory and locking regressions (`ADR-0064`).
-- **Site plugin repository boundary (`ADR-0068`):** rejects any local file or
-  manifest under `features/content-filtering/sites/` and any `entire://` pin in
-  `package.json`, `pnpm-lock.yaml`, `Package.swift`, or `Package.resolved`.
+- **`.appex` and extension target footgun bans:** scans `.appex` paths,
+  `platform/apple/*` extension source trees (e.g., `UnpolarExtension/`), and
+  `type: app-extension` target sources declared in `project.yml` for `MetricKit`,
+  and rejects `SQLITE_OPEN_WAL` (`journal_mode=WAL`) across all R1 first-party
+  code (`ADR-0064`).
+- **Site plugin repository boundary (`ADR-0068`):** rejects any local file,
+  symlink, or manifest under `features/content-filtering/sites/` and any
+  `entire://` pin in `package.json`, `pnpm-lock.yaml`, `Package.swift`, or
+  `Package.resolved`.
 - **Module registry R1 scope guard:** validates `modules.yaml` keeps
   `target_tier: Free`, `target_release: R1`, and zero R2 modules
   (`feedback-collection`, `device-sync`, `training-export`) assigned to `R1`.

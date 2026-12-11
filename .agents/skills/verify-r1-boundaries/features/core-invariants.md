@@ -44,5 +44,9 @@ Optional flags: `--repo-root <path>`, `--evidence-dir <dir>`.
 - **Exact `FilterGate.covers` scope:** comparisons inside `func covers(...)` of
   `FilterGate.swift` are allowed; comparisons in other functions or files fail
   `FILTER-01`.
+- **Line-oriented `FILTER-01` check:** `verify_r1_boundaries.py` matches
+  single-line comparisons (excluding Swift `->` and TypeScript `=>` arrows);
+  multi-line comparisons split across lines are covered by SwiftLint/ESLint AST
+  rules once product code lands (`010`).
 - **No suppression workarounds:** fix the root cause of a lint or type error
   instead of adding an inline suppression or bypassing hooks with `--no-verify`.
