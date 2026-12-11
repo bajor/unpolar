@@ -57,11 +57,40 @@ PROJECT_YML_APPEX_FORMS: tuple[tuple[str, str], ...] = (
         ),
     ),
     (
+        "dot-slash-inline",
+        (
+            "targets:\n  UnpolarSafariExtension:\n    type: app-extension\n"
+            "    sources: [./features/content-filtering/Handler]\n"
+        ),
+    ),
+    (
         "four-space-indent",
         (
             "targets:\n    UnpolarSafariExtension:\n        type: app-extension\n"
             "        sources:\n            - features/content-filtering/Handler\n"
         ),
+    ),
+)
+
+PROJECT_YML_UNPARSED_APPEX_FORMS: tuple[tuple[str, str], ...] = (
+    ("missing-sources", "targets:\n  UnpolarSafariExtension:\n    type: app-extension\n"),
+    (
+        "flow-map-item",
+        (
+            "targets:\n  UnpolarSafariExtension:\n    type: app-extension\n"
+            "    sources:\n      - {path: features/content-filtering/Handler}\n"
+        ),
+    ),
+    (
+        "multiline-flow-list",
+        (
+            "targets:\n  UnpolarSafariExtension:\n    type: app-extension\n"
+            "    sources: [features/content-filtering/Handler,\n      platform/apple/ios/Shared]\n"
+        ),
+    ),
+    (
+        "flow-mapping-target",
+        "targets:\n  UnpolarSafariExtension: {type: app-extension, sources: [features/content-filtering/Handler]}\n",
     ),
 )
 
@@ -275,17 +304,35 @@ class P03eR1BoundarySkillTests(unittest.TestCase):
                 self.assertIn("MetricKit", res.stdout)
 
     def test_r1_scope_project_yml_unparsed_app_extension_fails_closed(self) -> None:
-        """@task-P03e Deliver #1 regression: project.yml app-extension target without resolvable sources fails closed."""
+        """@task-P03e Deliver #1 regression: unparsed project.yml app-extension forms fail closed instead of fail-open."""
+        for label, project_yml in PROJECT_YML_UNPARSED_APPEX_FORMS:
+            with self.subTest(form=label), tempfile.TemporaryDirectory() as tmp:
+                repo = _create_product_fixture(Path(tmp))
+                _write_fixture_file(repo, "project.yml", project_yml)
+                res = _run_verifier("r1-scope", repo_root=repo)
+                self.assertNotEqual(res.returncode, 0, res.stdout)
+                self.assertIn("unparsed app-extension target 'UnpolarSafariExtension'", res.stdout)
+
+    def test_r1_scope_project_yml_excludes_not_treated_as_appex_sources(self) -> None:
+        """@task-P03e Deliver #1 regression: nested excludes: under app-extension sources are not scanned as appex."""
         with tempfile.TemporaryDirectory() as tmp:
             repo = _create_product_fixture(Path(tmp))
             _write_fixture_file(
                 repo,
                 "project.yml",
-                "targets:\n  UnpolarSafariExtension:\n    type: app-extension\n",
+                (
+                    "targets:\n  UnpolarSafariExtension:\n    type: app-extension\n"
+                    "    sources:\n      - path: features/content-filtering/Handler\n"
+                    "        excludes:\n          - platform/apple/ios/UnpolarApp\n"
+                ),
             )
-            res = _run_verifier("r1-scope", repo_root=repo)
-            self.assertNotEqual(res.returncode, 0, res.stdout)
-            self.assertIn("unparsed app-extension target 'UnpolarSafariExtension'", res.stdout)
+            _write_fixture_file(
+                repo,
+                "platform/apple/ios/UnpolarApp/Metrics.swift",
+                "import MetricKit\n",
+            )
+            ok = _run_verifier("r1-scope", repo_root=repo)
+            self.assertEqual(ok.returncode, 0, ok.stdout)
 
     def test_r1_scope_metrickit_allowed_in_containing_app_extension_named_files(self) -> None:
         """@task-P03e Deliver #1 regression: containing-app MetricKit files named Extension* or under Extensions/ pass."""

@@ -246,23 +246,60 @@ class ProjectYmlTargets:
     unparsed_appex_targets: tuple[str, ...]
 
 
-def _parse_inline_yaml_sources(rhs: str) -> list[str]:
-    if rhs.startswith("[") and rhs.endswith("]"):
-        items = rhs[1:-1].split(",")
-        return [cleaned for raw in items if (cleaned := raw.strip().strip("\"'").rstrip("/"))]
-    cleaned = rhs.strip().strip("\"'").rstrip("/")
-    return [cleaned] if cleaned else []
+INVALID_YAML_PATH_CHARS = frozenset("{}[]:*")
 
 
-def _parse_block_source_item(stripped: str) -> str | None:
-    if stripped.startswith("- "):
-        item = stripped[2:].strip()
-        if item.startswith("path:"):
-            item = item.split(":", 1)[1].strip()
-        return item.strip("\"'").rstrip("/") or None
-    if stripped.startswith("path:"):
-        return stripped.split(":", 1)[1].strip().strip("\"'").rstrip("/") or None
-    return None
+def _normalize_yaml_source_path(raw: str) -> str | None:
+    cleaned = raw.strip().strip("\"'")
+    if not cleaned or any(ch in INVALID_YAML_PATH_CHARS for ch in cleaned):
+        return None
+    while cleaned.startswith("./"):
+        cleaned = cleaned[2:]
+    cleaned = cleaned.rstrip("/")
+    return cleaned or None
+
+
+def _parse_inline_yaml_sources(rhs: str) -> tuple[list[str], bool]:
+    if not rhs.startswith("["):
+        norm = _normalize_yaml_source_path(rhs)
+        return ([norm], True) if norm is not None else ([], False)
+    if not rhs.endswith("]"):
+        return [], False
+    inner = rhs[1:-1].strip()
+    if not inner:
+        return [], False
+    norms = [_normalize_yaml_source_path(raw) for raw in inner.split(",")]
+    if any(norm is None for norm in norms):
+        return [], False
+    return [norm for norm in norms if norm is not None], True
+
+
+def _parse_block_source_line(
+    indent: int,
+    stripped: str,
+    target: dict[str, Any],
+) -> None:
+    list_indent: int | None = target["source_list_indent"]
+    if list_indent is None:
+        list_indent = indent
+        target["source_list_indent"] = list_indent
+    if indent == list_indent and stripped.startswith("-"):
+        rest = stripped[1:].strip()
+        if not rest:
+            return
+        value = rest.split(":", 1)[1].strip() if rest.startswith("path:") else rest
+        norm = _normalize_yaml_source_path(value)
+        if norm is None:
+            target["invalid"] = True
+        else:
+            target["sources"].append(norm)
+        return
+    if indent == list_indent + 2 and stripped.startswith("path:"):
+        norm = _normalize_yaml_source_path(stripped.split(":", 1)[1].strip())
+        if norm is None:
+            target["invalid"] = True
+        else:
+            target["sources"].append(norm)
 
 
 def _finalize_target_block(
@@ -276,11 +313,11 @@ def _finalize_target_block(
     target_type = target["type"]
     sources: list[str] = target["sources"]
     if target_type == "app-extension":
-        if sources:
-            appex_sources.extend(sources)
-        else:
+        if target["invalid"] or not sources:
             unparsed_appex.append(target["name"])
-    elif target_type == "application":
+        else:
+            appex_sources.extend(sources)
+    elif target_type == "application" and not target["invalid"]:
         app_sources.extend(sources)
 
 
@@ -302,8 +339,8 @@ def _step_target_field(
     target: dict[str, Any],
 ) -> bool:
     if indent > key_indent:
-        if in_sources and (item := _parse_block_source_item(stripped)):
-            target["sources"].append(item)
+        if in_sources:
+            _parse_block_source_line(indent, stripped, target)
         return in_sources
     if indent != key_indent:
         return False
@@ -313,10 +350,15 @@ def _step_target_field(
     if not stripped.startswith("sources:"):
         return False
     rhs = stripped.split(":", 1)[1].strip()
-    if rhs:
-        target["sources"].extend(_parse_inline_yaml_sources(rhs))
-        return False
-    return True
+    if not rhs:
+        target["source_list_indent"] = None
+        return True
+    parsed, ok = _parse_inline_yaml_sources(rhs)
+    if ok:
+        target["sources"].extend(parsed)
+    else:
+        target["invalid"] = True
+    return False
 
 
 def _extract_target_section_lines(text: str) -> list[tuple[int, str]]:
@@ -336,6 +378,20 @@ def _extract_target_section_lines(text: str) -> list[tuple[int, str]]:
     return lines
 
 
+def _new_target_block(name: str) -> dict[str, Any]:
+    return {"name": name, "type": "", "sources": [], "invalid": False, "source_list_indent": None}
+
+
+def _start_target_block(stripped: str, unparsed_appex: list[str]) -> dict[str, Any] | None:
+    name, rhs = stripped.split(":", 1)
+    target_name = name.strip().strip("\"'")
+    if rhs.strip():
+        if "app-extension" in rhs:
+            unparsed_appex.append(target_name)
+        return None
+    return _new_target_block(target_name)
+
+
 def _collect_project_yml_targets(text: str) -> ProjectYmlTargets:
     appex_sources: list[str] = []
     app_sources: list[str] = []
@@ -349,15 +405,14 @@ def _collect_project_yml_targets(text: str) -> ProjectYmlTargets:
     current: dict[str, Any] | None = None
 
     for indent, stripped in section:
-        if indent == target_indent and stripped.endswith(":"):
+        if indent == target_indent and ":" in stripped:
             _finalize_target_block(current, appex_sources, app_sources, unparsed_appex)
-            current = {"name": stripped[:-1].strip().strip("\"'"), "type": "", "sources": []}
+            current = _start_target_block(stripped, unparsed_appex)
             key_indent, in_sources = None, False
             continue
         if current is None:
             continue
-        if key_indent is None:
-            key_indent = indent
+        key_indent = indent if key_indent is None else key_indent
         in_sources = _step_target_field(indent, stripped, key_indent, in_sources, current)
 
     _finalize_target_block(current, appex_sources, app_sources, unparsed_appex)
