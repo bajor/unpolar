@@ -74,8 +74,8 @@ Every behavioral check carries `@task-079` and `@REQ-EFFICIENCY`; B1 also carrie
   ([section 20.4](../../20-enforcement.md#204-protected-paths)).
 - **A2.** Given the inference cases, when PERF-09 runs on the same candidate,
   then non-inference launch/idle workloads remain reported separately alongside
-  the inference rows (collection comparisons in task 059 remain deferred to R2+
-  Premium per ADR-0055).
+  the inference rows (collection comparisons in task 059 remain deferred to R2
+  Free opt-in collection per ADR-0055 and ADR-0071).
 
 ## Seeded deviations
 

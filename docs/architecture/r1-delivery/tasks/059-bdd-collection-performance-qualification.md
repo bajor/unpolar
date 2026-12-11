@@ -1,12 +1,12 @@
 ---
 id: "059-bdd"
 trail: H
-repository: github.com/bajor/unpolar-premium
+repository: github.com/bajor/unpolar
 depends_on: ["059"]
 verifies: "059"
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 059-bdd. Gherkin scenarios for 059: Collection performance qualification
 

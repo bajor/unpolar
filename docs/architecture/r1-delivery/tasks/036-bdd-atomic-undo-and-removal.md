@@ -1,12 +1,12 @@
 ---
 id: "036-bdd"
 trail: D
-repository: github.com/bajor/unpolar-premium
+repository: github.com/bajor/unpolar
 depends_on: ["036"]
 verifies: "036"
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 036-bdd. Gherkin scenarios for 036: Atomic undo and removal
 

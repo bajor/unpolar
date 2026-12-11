@@ -126,7 +126,8 @@ Delivery: [DTI-01](r2-delivery/tasks/DTI-01-characterize-inference-repeatability
 locates the first difference; [DTI-02](r2-delivery/tasks/DTI-02-deterministic-engine.md)
 fixes and gates the engine; [DTI-03](r2-delivery/tasks/DTI-03-qualify-deterministic-pipeline.md)
 qualifies the product handler and updates the performance page with evidence.
-These are free inference work, independent of Premium collection/training.
+These are free inference work, independent of R2 Free collection/self-export
+and R3+ Premium managed training.
 
 **Acceptance:** all supported production paths pass DEC-03 on each floor
 device separately, the product uses the qualified engine tag, and records

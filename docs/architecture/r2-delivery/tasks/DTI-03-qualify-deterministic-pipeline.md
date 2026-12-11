@@ -3,7 +3,7 @@ type: Issue
 id: "DTI-03"
 trail: Determinism
 repository: github.com/bajor/unpolar
-depends_on: ["DTI-02-bdd"]
+depends_on: ["DTI-02"]
 status: Deferred
 tier: Free
 release: R2

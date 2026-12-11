@@ -41,7 +41,7 @@ status: Planned
    `GITHUB_SHA`, and host PR `DEC-01`) when real target/check implementations
    exist, and provision the scheduled `.github/workflows/nightly.yml` shell
    that tasks 025 and P11/061b plug `MUT-01`, `FORM-01` and `STYLE-01` into. Do
-   not copy R2 Premium jobs.
+   not copy R2/R3 deferred jobs (collection, BYOM, or Premium).
 3. Fail stale generated files, missing applicable stage-B checks and attempts to
    lower protected scope with `UNPOLAR_RELEASE`. Final release validation must
    reject an incomplete R1 even if missing modules would otherwise select no work.

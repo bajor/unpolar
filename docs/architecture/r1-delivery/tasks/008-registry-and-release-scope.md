@@ -25,9 +25,14 @@ status: Planned
    and extend task P02's `modules.yaml` and OWN-01 check. Keep protected
    `target_release: R1`, root-set ownership (including `architecture.lock.json`)
    and only existing module paths and languages. Do not copy the full-R2
-   registry verbatim. Record product tier independently of release: REL-01 must
-   reject collection/capture sync, export and training workflows in every free
-   build, including R2 (REQ-PREMIUM-DATA-TRAINING, ADR-0058).
+   registry verbatim. Record product tier independently of release: in R1,
+   `REL-01` must reject collection, capture sync, export, model import and
+   training workflows (`ADR-0055`, `ADR-0063`); in R2 Free, opt-in collection,
+   private iCloud capture sync, local self-export and compliant custom model
+   import (`BYOM`) are admitted while `REL-01` continues to reject paid
+   closed-source Premium workflows (`unpolar-premium`, managed cloud training,
+   consented provider upload and billing) in every free build (`ADR-0058`
+   amended by [ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
 2. Validate schema, stable IDs, unique ownership, path traversal, case aliases and
    symlink escapes. Include tools and documentation in the ownership policy.
 3. Permit only implemented requirement portions and actual imports. Reject unknown

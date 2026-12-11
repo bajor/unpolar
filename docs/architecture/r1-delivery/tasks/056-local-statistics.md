@@ -1,11 +1,11 @@
 ---
 id: "056"
 trail: G
-repository: github.com/bajor/unpolar-premium
-depends_on: ["055-bdd", "P2-01-bdd"]
+repository: github.com/bajor/unpolar
+depends_on: ["055-bdd", "COL-01"]
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 056. Implement local collection statistics
 

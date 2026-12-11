@@ -88,12 +88,51 @@ deployment; persisted data must stay readable by every supported app version.
    and every file owned by a `kind: docs` module (including `docs` and P09's
    `performance` evidence module) need no entry. Root-set edits never exempt
    changed module-owned files.
-4. Under `P08` (`BDD-01`), every new `Unreleased` entry links to at least one
-   passing native behavioral test (`@Test`, Vitest, `pytest`, or XCUITest)
-   carrying both the entry ID and `@task-<ID>` (plus active `REQ-*` tags).
-   Internal refactors without behavior change use the
-   `No-Behavior-Change: <module>: <reason>` declaration instead of inventing a
-   capability entry.
+4. Under `P08` (`BDD-01`, [ADR-0064](adr/0064-architecture-review-hardening.md)),
+   every new `Unreleased` changelog entry links to at least one passing native
+   behavioral test (`@Test`, Vitest, `pytest` / `unittest`, or XCUITest — no
+   third-party Gherkin `.feature` runner in R1). An entry may link several
+   tests; internal refactors without behavior change use the
+   `No-Behavior-Change: <module>: <reason>` trailer instead of inventing a
+   capability entry. This section is the sole authoritative definition of the
+   native behavioral-test tagging convention:
+   - **Tag tokens:**
+     - `@task-<ID>`: active R1 card ID from `docs/r1-delivery/tasks/` (`Planned`
+       or `Done`; unknown, `Deferred`, `Withdrawn`, or `Merged` IDs fail
+       `BDD-01`).
+     - `@entry-<entry-id>` (or `[<entry-id>]`): component `CHANGELOG.md` entry
+       ID matching `<module>-<YYYYMMDD>-<seq>`. Every entry tag must name an
+       existing entry in a component `CHANGELOG.md`; malformed or unknown tags
+       fail.
+     - `@REQ-<ID>`: optional requirement ID from
+       [section 02](02-product-business-architecture.md#stable-requirement-references)
+       when the test observes a requirement portion (`TRACE-01`).
+     - Scope tags `@device` (physical floor devices), `@agent` (fresh agent
+       session), and `@release` (release artifact/authorization). Ordinary host
+       `make check` runs execute only plain behavioral tests (none of
+       `@device`, `@agent`, `@release`) and skip none of the plain suite;
+       explicit `--mode=release` / `--tag @release` selects `@release` tests.
+   - **Per-language native test syntax:**
+     - **Python (`pytest` / `unittest`):** `@pytest.mark.task("<ID>")`,
+       `@pytest.mark.entry("<entry-id>")`, `@pytest.mark.req("REQ-...")`,
+       `@pytest.mark.device`, `@pytest.mark.agent`, `@pytest.mark.release`,
+       and/or literal tag tokens in the test function or test class docstring.
+     - **Swift (Swift Testing `@Test` & `XCUITest`):** `@Test` / `@Suite`
+       display name strings and/or `.tags(...)` traits (`.task<ID>`, `.device`,
+       `.agent`, `.release`), or `XCUITest` `func test...()` leading `///` doc
+       comments carrying the tag tokens.
+     - **TypeScript (`Vitest`):** `describe(...)`, `it(...)`, and `test(...)`
+       title strings carrying the tag tokens (nested tests inherit enclosing
+       `describe` tags).
+   - **Enforcement (`tools/repo check-behavioral-coverage`, `BDD-01`):** runs
+     all plain linked tests for new `Unreleased` entries and all plain
+     `@task-<ID>` tests in the affected closure, writes structured per-commit
+     JSON results under `build/results/` stamped with the exact 40-character
+     head commit SHA, fails on any missing linked test, malformed/unknown tag,
+     unknown entry or card ID, failed or skipped test, or results copied from
+     another commit (`--verify-results --commit <sha>`), and checks pinned
+     `unpolar-inference` `@task-<ID>` tags at the pinned revision once
+     `Package.resolved` pins it.
 5. Component release versions (`P16`) follow Semantic Versioning (`MAJOR.MINOR.PATCH`)
    derived from the module's `Unreleased` sections when cutting a release
    manifest: breaking contract changes bump `MAJOR`, `Added` entries bump

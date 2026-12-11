@@ -14,7 +14,7 @@ locked R1 character/byte storage bounds (`storage_char_limit: 1200`,
 ([section 30.7](../../30-inference-placement.md#307-fitness-for-the-task)) in
 `github.com/bajor/unpolar-architecture` before `008` syncs `architecture.lock.json`
 into the product repository. Redaction budget and fail-closed timeout are
-deferred to R2+ Premium collection.
+deferred to R2 Free opt-in collection (`ADR-0071`).
 
 ## Read first
 
@@ -26,10 +26,10 @@ deferred to R2+ Premium collection.
 
 ## Deliver
 
-**[2026-12-06, amended 2026-12-09 by ADR-0064 and 2026-12-10 by ADR-0067]**
-R2+ Premium redaction belongs to deferred tasks `027`–`029`
+**[2026-12-06, amended 2026-12-09 by ADR-0064, 2026-12-10 by ADR-0067, and 2026-12-11 by ADR-0071]**
+R2 Free opt-in redaction belongs to deferred tasks `027`–`029`
 ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
-[ADR-0058](../../adr/0058-premium-collection-and-training.md)); in R1 this
+[ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)); in R1 this
 card confirms or tunes the locked model-independent state/storage window
 (`storage_char_limit: 1200`, `item_text_byte_cap: 2400`) and filter/starter
 library defaults against [M-2026-12-09](../../measurements/2026-12-09-review-measurements/index.md),

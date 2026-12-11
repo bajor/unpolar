@@ -171,45 +171,45 @@ r1_group_i_obligations:
 
 excluded_r2_and_premium_obligations:
   - req_id: REQ-TRANSFER-CONSENT
-    portion: explicit authorization before external training export or upload
+    portion: explicit per-destination confirmation before local self-export (R2 Free) or Premium upload (R3+)
     category: export
-    release: R2-or-later
-    tier: Premium
-    target_track: P2-01
+    release: R2
+    tier: Free
+    target_track: COL-03
     r1_tasks: []
     r1_gates: []
     future_gates: [DATA-01, LEGAL-01]
   - req_id: REQ-ENCRYPTED-TRANSIT
-    portion: capture/export
+    portion: capture/export (local handoff disclosure in R2 Free; provider HTTPS in R3+ Premium)
     category: export
-    release: R2-or-later
-    tier: Premium
-    target_track: P2-01
+    release: R2
+    tier: Free
+    target_track: COL-03
     r1_tasks: []
     r1_gates: []
     future_gates: [SEC-02, CON-02, DATA-01]
   - req_id: REQ-PERSONAL-OPTIN
-    portion: optional and reversible personal model fine-tuning
+    portion: managed cloud personal model fine-tuning (Premium R3+; standalone open-source tool ships separately in R2+)
     category: training
-    release: R2-or-later
+    release: R3-or-later
     tier: Premium
     target_track: P2-01
     r1_tasks: []
     r1_gates: []
     future_gates: [CAT-01, TOOL-01]
   - req_id: REQ-SYSTEM-LABELING
-    portion: automated clustering and balanced pair labeling for training
+    portion: managed cloud clustering and balanced pair labeling for training (Premium R3+; standalone open-source tool in R2+)
     category: training
-    release: R2-or-later
+    release: R3-or-later
     tier: Premium
     target_track: P2-01
     r1_tasks: []
     r1_gates: []
     future_gates: [CAT-01, PAIR-01]
   - req_id: REQ-ONE-TRAINING
-    portion: R2 training and trained-model derivation
+    portion: managed cloud training and trained-model derivation (Premium R3+; standalone open-source tool in R2+)
     category: training
-    release: R2-or-later
+    release: R3-or-later
     tier: Premium
     target_track: P2-01
     r1_tasks: []
@@ -218,7 +218,7 @@ excluded_r2_and_premium_obligations:
   - req_id: REQ-BASAL-MODELS
     portion: training
     category: training
-    release: R2-or-later
+    release: R3-or-later
     tier: Premium
     target_track: P2-01
     r1_tasks: []
@@ -227,7 +227,7 @@ excluded_r2_and_premium_obligations:
   - req_id: REQ-COMMERCIAL-USE
     portion: training inputs
     category: training
-    release: R2-or-later
+    release: R3-or-later
     tier: Premium
     target_track: P2-01
     r1_tasks: []
@@ -236,7 +236,7 @@ excluded_r2_and_premium_obligations:
   - req_id: REQ-MODEL-CHOICE
     portion: dataset-tuned
     category: training
-    release: R2-or-later
+    release: R3-or-later
     tier: Premium
     target_track: P2-01
     r1_tasks: []
@@ -245,7 +245,7 @@ excluded_r2_and_premium_obligations:
   - req_id: REQ-MEASURED-RELEASE
     portion: trained model measurement against original before release
     category: training
-    release: R2-or-later
+    release: R3-or-later
     tier: Premium
     target_track: P2-01
     r1_tasks: []
@@ -254,7 +254,7 @@ excluded_r2_and_premium_obligations:
   - req_id: REQ-MODEL-COMPARISON
     portion: non-blocking comparison against user earlier releases
     category: training
-    release: R2-or-later
+    release: R3-or-later
     tier: Premium
     target_track: P2-01
     r1_tasks: []
@@ -263,7 +263,7 @@ excluded_r2_and_premium_obligations:
   - req_id: REQ-PREMIUM-SAME-TOOLS
     portion: Premium runs the same open-source training and measurement framework
     category: training
-    release: R2-or-later
+    release: R3-or-later
     tier: Premium
     target_track: P2-01
     r1_tasks: []
@@ -272,64 +272,64 @@ excluded_r2_and_premium_obligations:
   - req_id: REQ-PREMIUM-MODEL-HISTORY
     portion: Premium delivered model history and arbitrary release activation
     category: training
-    release: R2-or-later
+    release: R3-or-later
     tier: Premium
     target_track: P2-01
     r1_tasks: []
     r1_gates: []
     future_gates: [MEAS-02]
   - req_id: REQ-CONFIG-SYNC
-    portion: collection records
+    portion: collection records (optional private iCloud capture sync, R2 Free)
     category: sync
-    release: R2-or-later
-    tier: Premium
-    target_track: P2-01
-    governing_adrs: [ADR-0059, ADR-0063]
+    release: R2
+    tier: Free
+    target_track: COL-02
+    governing_adrs: [ADR-0059, ADR-0063, ADR-0071]
     r1_tasks: []
     r1_gates: []
     future_gates: [CFG-01, SEC-01, FORM-01]
   - req_id: REQ-PREMIUM-DATA-TRAINING
-    portion: Premium-only boundary for all collection and fine-tuning product features
-    category: collection
-    release: R2-or-later
+    portion: R3+ Premium boundary for managed cloud training and delivered-model history
+    category: training
+    release: R3-or-later
     tier: Premium
     target_track: P2-01
     r1_tasks: []
     r1_gates: []
     future_gates: [FREE-01, PAIR-01, VIEW-01, REL-01]
   - req_id: REQ-COLLECTION-CHOICE
-    portion: per-device Premium collection choice
+    portion: per-device opt-in collection choice (R2 Free)
     category: collection
-    release: R2-or-later
-    tier: Premium
-    target_track: P2-01
+    release: R2
+    tier: Free
+    target_track: COL-02
     r1_tasks: []
     r1_gates: []
     future_gates: [PAIR-01, LEGAL-01]
   - req_id: REQ-MINUS-UNDO
-    portion: minus/undo control and OK sample collection
+    portion: minus/undo control and OK sample collection (R2 Free)
     category: collection
-    release: R2-or-later
-    tier: Premium
-    target_track: P2-01
+    release: R2
+    tier: Free
+    target_track: COL-02
     r1_tasks: []
     r1_gates: []
     future_gates: [PAIR-01]
   - req_id: REQ-DATA-VISIBILITY
-    portion: collected row viewing, manual removal, retention, and previewed export
+    portion: collected row viewing, manual removal, retention, and previewed local self-export (R2 Free)
     category: collection
-    release: R2-or-later
-    tier: Premium
-    target_track: P2-01
+    release: R2
+    tier: Free
+    target_track: COL-03
     r1_tasks: []
     r1_gates: []
     future_gates: [VIEW-01]
   - req_id: REQ-PII-REDACTION
-    portion: on-device and corpus PII redaction before capture storage
+    portion: on-device and corpus PII redaction before capture storage (R2 Free)
     category: redaction
-    release: R2-or-later
-    tier: Premium
-    target_track: P2-01
+    release: R2
+    tier: Free
+    target_track: COL-02
     r1_tasks: []
     r1_gates: []
     future_gates: [PRIV-01, PERF-07]

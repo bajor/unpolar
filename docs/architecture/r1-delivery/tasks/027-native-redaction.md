@@ -2,10 +2,10 @@
 id: "027"
 trail: D
 repository: github.com/bajor/unpolar
-depends_on: ["026c-bdd", "P2-01-bdd"]
+depends_on: ["026c-bdd", "COL-01"]
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 027. Implement native redaction and the storable-text type
 

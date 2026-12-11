@@ -5,8 +5,8 @@ repository: github.com/bajor/unpolar-training
 depends_on: ["066h"]
 verifies: "066h"
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 066h-bdd. Gherkin scenarios for 066h: Performance report skill for the training repository
 

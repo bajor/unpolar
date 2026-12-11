@@ -13,8 +13,8 @@ merged_into: "005"
 
 **[user requirement, 2026-11-29 UTC; amended 2026-12-10]** Verify that
 [005](005-capture-contract-approval.md) separates decided R1 inference behavior
-from deferred R2+ Premium collection measurements (steps 1 and 2 deferred to
-R2 with `027`–`029`), keeps R1 notices truthful about local inference only,
+from deferred R2 Free opt-in collection measurements (steps 1 and 2 deferred to
+R2 with `027`–`029`, `ADR-0071`), keeps R1 notices truthful about local inference only,
 and records owner architecture approval in `github.com/bajor/unpolar-architecture`.
 
 ## Read first
@@ -29,7 +29,7 @@ Every check carries `@task-005`.
 
 - **B1.** Given the R1 contracts, when the bounded storage profile is read,
   then it is model-independent and tied to R1 local inference (steps 1–2
-  redaction/capture hashing remain explicitly deferred to R2+ Premium).
+  redaction/capture hashing remain explicitly deferred to R2 Free, `ADR-0071`).
 - **B2.** Given the R1 statuses and notices, when they are compared with the
   release matrix of section 25.4, then none claims collection, sync, export, or
   any capability the matrix does not give R1.

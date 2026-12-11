@@ -180,7 +180,7 @@ budgets:
       max_regression_pct: null
     max_thermal_state:
       scroll_session_300s: fair  # 300 s sustained scroll & saturated-duty capture on floor-ipad; governor thermal-pause (serious/critical) is tested deterministically in 076/076-bdd B2 (historical 31-min serious observation came from M-2026-11-27 floor-iphone)
-    # Deferred with Premium collection (ADR-0055, ADR-0058); the earlier 1.0 ms
+    # Deferred to R2 Free opt-in collection (ADR-0055, ADR-0071); the earlier 1.0 ms
     # draft was refuted by M-2026-11-27 (8.24 ms p95 on floor iPhone with
     # NSDataDetector alone), so max stays null until the R2 33.18 re-run.
     redaction_p95_ms_per_item:

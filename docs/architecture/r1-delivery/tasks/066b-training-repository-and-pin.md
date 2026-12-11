@@ -2,10 +2,10 @@
 id: "066b"
 trail: I
 repository: github.com/bajor/unpolar-training
-depends_on: ["066a-bdd", "P2-01-bdd"]
+depends_on: ["066a-bdd", "BYOM-01"]
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 066b. Create the training repository pinned to the contract
 

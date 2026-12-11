@@ -4,11 +4,15 @@ status: Proposed
 ---
 # 8. Models: filters, training and device checks
 
-**[user requirement, 2026-12-06 UTC]** Every collection and fine-tuning product workflow below is Premium only
-in R2 or later (REQ-PREMIUM-DATA-TRAINING). References to self-hosted runs
-describe reusable framework execution outside the free app, not a free
-product workflow ([ADR-0058](adr/0058-premium-collection-and-training.md)).
-R1 vocabulary trimming remains an inference conversion.
+**[user requirement, 2026-12-06 UTC; amended 2026-12-11 UTC by ADR-0071]**
+R1 is inference-only (`basal` defaults; [ADR-0055](adr/0055-inference-only-until-dss-2027.md)).
+R2 is 100% free and open source (explicit opt-in collection, private iCloud
+capture sync, local self-export and custom model import including **non-basal**
+models passing [section 36](36-custom-model-verification-and-import.md), gated
+by hard R2 blocker `BYOM-01`); all paid Premium features (managed cloud
+fine-tuning and delivered-model history) move to **R3 or later**
+([ADR-0058](adr/0058-premium-collection-and-training.md),
+[ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
 
 **Deferred, 2026-12-06.** Until the owner's talk in June 2027 R1 trains
 nothing; training, clustering and measurement wait until after the talk. The vocabulary trim of 8.10 that produces
@@ -37,8 +41,11 @@ R1 defaults ([release prerequisite](25-roadmap.md#254-releases-after-bootstrap))
 
 ## 8.1 Models and evidence limits
 
-**[user requirement, 2026-11-20; design choice where marked]** Only basal
-models (REQ-BASAL-MODELS, [ADR-0032](adr/0032-basal-runtime-prompts.md)).
+**[user requirement, 2026-11-20; amended for R2 imports 2026-12-11 by ADR-0071; design choice where marked]**
+Project-shipped R1/R2 defaults and project-trained models use basal models
+(REQ-BASAL-MODELS, [ADR-0032](adr/0032-basal-runtime-prompts.md)); from R2
+(after `BYOM-01`), user-imported models open to any architecture passing
+[section 36](36-custom-model-verification-and-import.md) (`REQ-USER-MODELS`).
 Macs run stock `basal-omni-pico` (`macos-decision`): the primary model, and
 the only model that is trained or fine-tuned. iPhone and iPad run a model
 derived from it with the same architecture (`ios-decision`, 8.10): `pico-t`,
@@ -94,9 +101,9 @@ anything for unpolar. Three things decide, each with its own owner:
 - **The user decides** whether a model and a filter are useful: a covered
   item can always be revealed (REQ-REVEAL-PRECEDENCE), the app says which
   filter covered it, "Try it" shows a filter's answers in memory on typed or
-  pasted text in R1/Free (plus the user's own collected rows once R2+ Premium
+  pasted text in R1 (plus the user's own collected rows once R2 Free opt-in
   collection ships, [ADR-0055](adr/0055-inference-only-until-dss-2027.md),
-  [ADR-0058](adr/0058-premium-collection-and-training.md)), and each device can roll back
+  [ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)), and each device can roll back
   or return to its starting model (section 10).
 
 The app is honest about all three: it shows the filters a model was trained
@@ -159,7 +166,7 @@ checks before a device runs it (REQ-USER-MODELS):
 | Check | Gate |
 |---|---|
 | Artifact within its profile cap | MODEL-01, MODEL-02 |
-| Right profile, basal contract (`basal.json` format 2, single-token option codes, calibration file), manifest, digests, and basal lineage (R1 bundled defaults under MODEL-03; Ed25519 signed-release verification added in R2 under MODEL-06) | MODEL-03, MODEL-06, DEC-02 |
+| Right profile, decision contract (`basal.json` format 2 for project/R1 models; generalized declarative contract of [section 36](36-custom-model-verification-and-import.md) for R2 BYOM imports), manifest, digests and provenance (Ed25519 signature for project releases in R2 under MODEL-06) | MODEL-03, MODEL-06, DEC-02 |
 | Lineage of a derived model | MODEL-04 |
 | Converted model numerically valid on fixture inputs; a trimmed model matches its source on prompts whose tokenization uses only kept merges | MODEL-05 |
 | The app's runtime renders basal's prompts and gives basal's answers | DEC-01 |
@@ -206,8 +213,9 @@ rule 6, [ADR-0063](adr/0063-icloud-syncs-only-collected-data.md)).
 Device-specific runtime and quantization compatibility is rechecked before
 local activation. Compatible model import and standalone `local-training`
 outside the app work without a Premium endpoint, account or subscription
-(REQ-FREE); in-app collection and `TrainingExportSink` require Premium access
-in R2 or later ([ADR-0058](adr/0058-premium-collection-and-training.md)).
+(REQ-FREE); R2 Free adds opt-in collection, capture sync and local self-export,
+while managed provider HTTPS upload and cloud training require Premium in R3 or
+later ([ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
 
 ## 8.7 Model release record
 
@@ -838,7 +846,7 @@ Rules:
    only a student makes derivation a per-user cost **[assumption]**.
 8. **Premium uses the same tools and keeps a model history [user
    requirement, 2026-11-14, amended 2026-11-30] (REQ-PREMIUM-SAME-TOOLS,
-   REQ-PREMIUM-MODEL-HISTORY).** Premium (R2 or later,
+   REQ-PREMIUM-MODEL-HISTORY).** Premium (R3 or later,
    [section 25.4](25-roadmap.md#254-releases-after-bootstrap)) runs the
    framework (8.11) pinned by tag, with the same steps, constants,
    measurement and device checks as a self-hosted run:
@@ -902,7 +910,7 @@ public repository, `github.com/bajor/unpolar-training`
 engine's own `basal-finetune`, `basal-calibrate` and `basal-serve` pinned by
 tag. The project builds its own releases with it and Premium runs it pinned by
 tag, so there is one pipeline, not a public copy of a private one. The complete
-framework starts with the R2+ Premium program
+framework starts in R2 (standalone Apache-2.0 CLI and R3+ Premium backend)
 ([section 25.4](25-roadmap.md#254-releases-after-bootstrap)). The free app
 provides no export, training guide or launcher. R1's vocabulary trim and its
 checks run only in the inference repository, not this deferred framework.

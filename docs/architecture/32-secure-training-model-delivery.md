@@ -8,22 +8,27 @@ status: Proposed
 protocol waits for the release after the talk
 ([ADR-0055](adr/0055-inference-only-until-dss-2027.md)).
 
-**[design choice]** This is the authoritative transfer, artifact-authentication
-and installation protocol for REQ-TRANSFER-CONSENT, REQ-ENCRYPTED-TRANSIT and
-REQ-MODEL-ATOMIC. It refines the [contracts](07-module-catalog-contracts.md),
-not the [product intent](02-product-business-architecture.md#20-product-intent-and-user-control).
-The closed Premium package owns export in R2 or later, `local-training` owns computation and publication in
-its own repository ([ADR-0036](adr/0036-separate-training-repository.md)),
-the inference repository publishes the import contract, the release schema and
-the signature check in DecisionKit
-([ADR-0037](adr/0037-inference-repository.md)), and model-management owns
-import, trust and local activation. All collection and training product
-paths require Premium (REQ-PREMIUM-DATA-TRAINING,
-[ADR-0058](adr/0058-premium-collection-and-training.md)).
+**[design choice; amended 2026-12-11 by ADR-0071]** This is the authoritative
+transfer, artifact-authentication and installation protocol for
+REQ-TRANSFER-CONSENT, REQ-ENCRYPTED-TRANSIT and REQ-MODEL-ATOMIC. It refines
+the [contracts](07-module-catalog-contracts.md), not the
+[product intent](02-product-business-architecture.md#20-product-intent-and-user-control).
+From R2 (after `BYOM-01`), the public host (`github.com/bajor/unpolar`,
+Apache-2.0) owns opt-in local self-export (file, AirDrop, iCloud Drive) and
+custom model import (`model-management`, including non-basal models per
+[section 36](36-custom-model-verification-and-import.md)), `local-training`
+owns standalone computation and publication in `github.com/bajor/unpolar-training`
+([ADR-0036](adr/0036-separate-training-repository.md)), `unpolar-inference`
+publishes the versioned import/qualification contract and DecisionKit
+([ADR-0037](adr/0037-inference-repository.md)), and closed
+`github.com/bajor/unpolar-premium` owns consented HTTPS provider upload and
+managed cloud training (`REQ-PREMIUM-DATA-TRAINING`,
+[ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
 Gates below refer to [section 20](20-enforcement.md); none is implemented here.
-**[design choice]** Model import/trust/install and download security apply from
-their scheduled release after R1; dataset transfer and training apply only
-with Premium in R2 or later. R1 has no dataset path
+**[design choice]** Model import/trust/install, download security and local
+self-export apply in R2 Free after the talk and `BYOM-01`; all Premium features
+(managed provider HTTPS upload, cloud training and delivered-model history)
+move to **R3 or later**. R1 has no dataset or import path
 ([release scope](25-roadmap.md#254-releases-after-bootstrap)).
 
 **[status, 2026-11-14, updated 2026-11-20 and 2026-11-30]** These later

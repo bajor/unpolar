@@ -4,8 +4,8 @@ trail: I
 repository: github.com/bajor/unpolar-training
 depends_on: ["066b", "P01a"]
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 066j. Pre-push performance-sync verification skill (`verify-performance-sync`) for the training repository
 

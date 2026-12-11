@@ -5,8 +5,8 @@ repository: github.com/bajor/unpolar-training
 depends_on: ["078d"]
 verifies: "078d"
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 078d-bdd. Gherkin scenarios for 078d: Take each engine release in the training repository
 

@@ -1,11 +1,11 @@
 ---
 id: "054"
 trail: G
-repository: github.com/bajor/unpolar-premium
-depends_on: ["050-bdd", "P2-01-bdd"]
+repository: github.com/bajor/unpolar
+depends_on: ["050-bdd", "COL-01"]
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 054. Implement the collected-row list
 

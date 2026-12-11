@@ -5,13 +5,18 @@ status: Proposed
 # 3. System context and trust boundaries
 
 **[design choice]** V1 provides user-controlled, reversible filtering on supported
-Apple devices. Inference stays local. Collection and fine-tuning are Premium
-only in R2 or later ([ADR-0058](adr/0058-premium-collection-and-training.md)). Other browser distributions can reuse the contracts but
+Apple devices. Inference stays local. R1 is inference only
+([ADR-0055](adr/0055-inference-only-until-dss-2027.md)); R2 is 100% free and
+open source (BYOM custom model import gated by `BYOM-01`, plus opt-in local
+collection, optional private iCloud capture sync and local self-export), and
+all paid Premium features (managed cloud training and model history) move to
+**R3 or later** ([ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)). Other browser distributions can reuse the contracts but
 must declare and verify their own bridge and permission capabilities.
 
 ```text
 Legend: --> device-local IPC; ==> explicit external transfer; [ ] process
-        Collection and training edges below are Premium only, R2 or later.
+        R2 Free: opt-in capture, private iCloud sync, local self-export, BYOM.
+        R3+ Premium: optional managed cloud training provider.
 IPC means interprocess communication.
 
 Apple device
@@ -23,12 +28,12 @@ Apple device
                           |
                    [containing Apple app]
                       |             |
-   Premium captures ==> iCloud      ==> consented file/user training endpoint
-                                    [Premium training provider]
+    R2 opt-in captures ==> iCloud   ==> local self-export (R2) or R3+ Premium
+                                    [user's own tools / R3+ Premium provider]
                                           |
-                        trained Mac model + derived iOS model
+                          compliant custom or trained models
                                           |
-                              explicit import on each device
+                       BYOM verify/probe --> explicit import on each device
 ```
 
 **[verified]** The containing app, the extension's JavaScript and the native
@@ -49,21 +54,20 @@ and lifetime are measured first, in Phase 0
 ([section 25.3](25-roadmap.md#253-phase-0-feasibility-measurement)), against
 the budgets in [section 29](29-device-performance.md).
 R1 uses only local inference and configuration boundaries and has no iCloud
-sync. Capture storage, capture sync and training transfers below require
-Premium and consent in R2 or later.
-[ADR-0059](adr/0059-r2-capture-sync-and-free-model-import.md) reserves
-CloudKit for Premium collection, and
-[ADR-0063](adr/0063-icloud-syncs-only-collected-data.md) limits it to
-collected data: no setting syncs.
+sync. From R2 Free, opt-in capture storage, optional private iCloud capture
+sync (collected records only, [ADR-0063](adr/0063-icloud-syncs-only-collected-data.md))
+and previewed local self-export are available to everyone; managed cloud
+training uploads belong to **R3+ Premium**
+([ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
 
 | Boundary | Allowed data | Authority and restrictions |
 |---|---|---|
 | Page to extension | Bounded selected text and minimal identity/context, only from sites that are on and that Safari allows ([section 6](06-plugin-architecture.md#choosing-sites)) | Treat page content as hostile data; validate origin, size and schema |
 | JavaScript to native extension | Typed bounded request with correlation/generation IDs | Validate again; reject stale or malformed inputs; no arbitrary commands |
 | Extension to App Group | R1: `ConsentRecord`, `UserPreferences`, `FilterRevision`, `DecisionSettings`, `DeviceSiteState`, `PreparationStamp`, and `RuntimeState/` crash markers; R2+ adds durable marked captures with their OK samples, and outbox | Process-safe lock-free reads in `.appex`, atomic POSIX `rename(2)` writes; account partition (R2+); one logical write authority |
-| Device to CloudKit, Premium only | Marked captures and OK samples, feedback events, their removal tombstones and sync metadata; no setting, site document or filter ([ADR-0063](adr/0063-icloud-syncs-only-collected-data.md)) | User account only; account change never reassigns old queued content |
-| Device to trainer | Explicitly authorized immutable export snapshot with the filters shown in its preview | Recheck destination consent; never export unmarked browsing other than the OK samples paired with marks |
-| Trainer to device | Non-executable bounded model artifact with its trained and suggested filters | Trust enrollment, digest, signature, basal contract and lineage, compatibility and resource checks |
+| Device to CloudKit (R2 Free opt-in) | Marked captures and OK samples, feedback events, their removal tombstones and sync metadata; no setting, site document or filter ([ADR-0063](adr/0063-icloud-syncs-only-collected-data.md), [ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)) | User account only; account change never reassigns old queued content |
+| Device to export / trainer | Explicitly authorized immutable export snapshot with the filters shown in its preview (R2 Free local self-export; R3+ Premium HTTPS upload) | Recheck destination consent; never export unmarked browsing other than the OK samples paired with marks |
+| External model / trainer to device | Non-executable bounded model artifact (basal or compliant non-basal per section 36) with optional trained/suggested filters | Trust enrollment / provenance badge, digest, static + on-device probe checks, decision contract and resource caps |
 | Development to CI/Entire | Synthetic fixtures, source and permitted evidence | No real user content, credentials or automatic public transcripts |
 
 Transient unmarked text may cross device-local IPC for inference. It must not be
@@ -72,8 +76,8 @@ a crash dump or captured log can still disclose content and needs privacy contro
 Model downloads are network operations but do not authorize uploading user data.
 
 **Acceptance:** network-observation tests show no browsing-data egress without
-explicit destination consent; in R2+ Premium builds, collection survives
-missing inference; app/extension termination is tested; each supported
-platform has a demonstrated bridge lifecycle.
+explicit destination consent; in R2+ builds with opt-in collection enabled,
+collection survives missing inference; app/extension termination is tested;
+each supported platform has a demonstrated bridge lifecycle.
 Unavailable iCloud leaves local work pending rather than silently changing accounts
 or exporting a supposedly complete cross-device dataset.

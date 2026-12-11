@@ -63,7 +63,7 @@ status: Planned
 
 The repetition and failure rules of section 29.8 apply; a seeded slowdown must
 fail PERF-01 on `floor-mobile` and `floor-mac` (ADR-0065). (Collection
-comparisons in task 059 stay deferred to R2+ Premium.)
+comparisons in task 059 stay deferred to R2 Free opt-in collection, `ADR-0071`.)
 
 ## Stop conditions
 

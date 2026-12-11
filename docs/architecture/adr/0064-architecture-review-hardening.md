@@ -2,7 +2,7 @@
 type: ADR
 status: Accepted
 amends: "0019, 0027, 0034, 0038, 0045, 0046, 0052, 0053, 0055, 0056, 0057, 0058, 0060, 0061, 0062 and 0063 (architecture review hardening)"
-amended_by: "0065 (one required mobile floor device), 0067 (live unpolar-architecture orchestrator, HTTPS binary/model hosting, locked 1200/2400 window, pre-push verification skill), 0068 (reverse unpolar-sites folding sub-clause of decision 16; restore et/unpolar/unpolar-sites in R1 via github.com/bajor/unpolar-site-releases), 0069 (R1 ends with TestFlight external beta and website invitations)"
+amended_by: "0065 (one required mobile floor device), 0067 (live unpolar-architecture orchestrator, HTTPS binary/model hosting, locked 1200/2400 window, pre-push verification skill), 0068 (reverse unpolar-sites folding sub-clause of decision 16; restore et/unpolar/unpolar-sites in R1 via github.com/bajor/unpolar-site-releases), 0069 (R1 ends with TestFlight external beta and website invitations), and 0071 (R2 free opt-in collection, capture sync and self-export move back to public host; R2 BYOM opens beyond basal)"
 ---
 # ADR-0064: Architecture review hardening — runtime, Safari, scope and verification fixes
 

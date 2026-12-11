@@ -1,11 +1,11 @@
 ---
 id: "034"
 trail: D
-repository: github.com/bajor/unpolar-premium
-depends_on: ["033-bdd", "P2-01-bdd"]
+repository: github.com/bajor/unpolar
+depends_on: ["033-bdd", "COL-01"]
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 034. Implement the durable capture transaction
 

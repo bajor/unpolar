@@ -1,12 +1,12 @@
 ---
 id: "047-bdd"
 trail: F
-repository: github.com/bajor/unpolar-premium
+repository: github.com/bajor/unpolar
 depends_on: ["047"]
 verifies: "047"
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 047-bdd. Gherkin scenarios for 047: OK-sample candidate pool
 

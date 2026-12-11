@@ -106,7 +106,7 @@ Inference budgets and model checks are due before R1 ships inference
 ([ADR-0034](adr/0034-inference-ships-in-r1.md),
 [ADR-0055](adr/0055-inference-only-until-dss-2027.md),
 [scope](20-enforcement.md#203-gate-catalog)). Collection budgets and the
-R2+ redactor wait for R2+ Premium ([ADR-0058](adr/0058-premium-collection-and-training.md)),
+R2+ redactor wait for R2 Free opt-in collection ([ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)),
 and no standalone capture tokenizer runs beside the engine ([ADR-0064](adr/0064-architecture-review-hardening.md)
 decision 7). Historical `M-2026-11-27` mapped-vocabulary rows remain archived.
 
@@ -292,7 +292,7 @@ matches the floor devices': it was the same 180 MiB on the 8 GB iPad and the
 | Pre-push | `make check` | PERF-06 deterministic work counts; PERF-08 runtime settings inside the measured envelope | Under a minute |
 | GitHub Actions `main`, `nightly`, `release` & `perf/*` | Affected/full closure | PERF-09 baseline/candidate comparison (`floor-mobile` + `floor-mac`, [ADR-0065](adr/0065-single-mobile-floor-device.md)); never blocking local `pre-push` or docs-only commits ([ADR-0064](adr/0064-architecture-review-hardening.md)) | Measured by workload |
 | GitHub Actions PR, `ubuntu-latest` and `macos-26` | Affected modules | MODEL-02 built-product size; MODEL-05 numerical validity of converted models on the host | Minutes |
-| GitHub Actions Nightly, `macos-26` | Full closure | PERF-07 host benchmarks against the `main` baseline (R2+ Premium redactor & host checks) | Minutes |
+| GitHub Actions Nightly, `macos-26` | Full closure | PERF-07 host benchmarks against the `main` baseline (R2 Free redactor & host checks) | Minutes |
 | GitHub Actions `device-lab` (`main`, `perf/*`) | Applicable product/perf closure | PERF-09 and PERF-01 / PERF-10 on the two required floor devices (`floor-mobile` + `floor-mac`, [ADR-0065](adr/0065-single-mobile-floor-device.md)) | Measured by workload |
 | Nightly and release | Full matrix | PERF-09; applicable PERF-01, PERF-02, MODEL-05, energy and sustained runs | Hours |
 
@@ -428,7 +428,7 @@ JSON/artifacts and `make check-r1-performance`, not a new evidence service:
    Nightly/main builds use a pinned earlier accepted main baseline, not themselves.
 2. Run shipped R1 workload cases: app launch/idle, extension-inert behavior,
    bridge, scrolling, settings, filter editing and inference cases as delivered
-   (collection and retained-data UI cases are deferred to R2+ Premium,
+   (collection and retained-data UI cases are deferred to R2 Free,
    [ADR-0055](adr/0055-inference-only-until-dss-2027.md),
    [ADR-0058](adr/0058-premium-collection-and-training.md)).
    Check latency, CPU, kernel peak, message/work counts, file growth, responsiveness,

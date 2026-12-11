@@ -5,8 +5,8 @@ repository: github.com/bajor/unpolar-training
 depends_on: ["066b"]
 verifies: "066b"
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 066b-bdd. Gherkin scenarios for 066b: Training repository and its pin
 

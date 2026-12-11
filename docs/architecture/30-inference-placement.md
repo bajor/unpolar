@@ -575,12 +575,16 @@ make a check pass.
 
 ### Decision contract and user-imported models
 
-**[user requirement, 2026-11-11, changed 2026-11-14 and 2026-11-20]**
-unpolar uses basal Jev-type decision models, and users can train and import
-their own (REQ-USER-MODELS). On 2026-11-14 the owner baked the questions
-into the Mac model; on 2026-11-20 the owner reversed that: the app asks the
-user's filters at run time and uses only basal models
-([ADR-0032](adr/0032-basal-runtime-prompts.md)).
+**[user requirement, 2026-11-11, changed 2026-11-14, 2026-11-20 and 2026-12-11 by ADR-0071]**
+R1 and project-shipped/project-trained defaults use basal Jev-type decision
+models asked at run time ([ADR-0032](adr/0032-basal-runtime-prompts.md)).
+From R2, after hard pre-implementation design blocker `BYOM-01` closes,
+`REQ-USER-MODELS` opens user-imported models beyond `basal` to **any custom
+model** passing all seven criterion classes of
+[section 36](36-custom-model-verification-and-import.md) (handler peak memory,
+file size & `mmap`, runtime envelope & App Review safety, context/tokenizer,
+declarative decision semantics, latency/governor, and determinism/integrity;
+[ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
 
 - **The contract (both platforms).** A model is a basal model directory:
   GGUF weights, `basal.json` with `"prompt": 2` and its code readout,

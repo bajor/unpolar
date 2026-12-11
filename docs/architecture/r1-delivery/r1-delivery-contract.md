@@ -50,16 +50,22 @@ testing invitations ([ADR-0069](../adr/0069-r1-testflight-beta-and-website-invit
   ([ADR-0064](../adr/0064-architecture-review-hardening.md),
   [ADR-0067](../adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md),
   confirmed in task [026c](tasks/026c-collection-decisions.md)).
-- **Excluded R2+ Premium collection, sync, export, and training:** collection
-  choice, minus/undo, OK samples, PII redaction, capture storage/retention,
-  iCloud capture sync (`REQ-CONFIG-SYNC` collection records -> R2+ Premium
+- **Excluded R2 Free and R3+ Premium deferred scope:** collection choice,
+  minus/undo, OK samples, PII redaction, capture storage/retention, optional
+  private iCloud capture sync (`REQ-CONFIG-SYNC` collection records -> R2 Free
   `CFG-01`, [ADR-0059](../adr/0059-r2-capture-sync-and-free-model-import.md),
-  [ADR-0063](../adr/0063-icloud-syncs-only-collected-data.md)), export/upload,
-  and fine-tuning are **Premium only, R2 or later**
-  ([ADR-0058](../adr/0058-premium-collection-and-training.md)). No kept R1 card
-  builds their public product implementation, and
-  [P2-01](../r2-delivery/tasks/P2-01-premium-collection-boundary.md) owns their
-  deferred repository and dependency reconciliation.
+  [ADR-0063](../adr/0063-icloud-syncs-only-collected-data.md)), local
+  self-export, and compliant custom model import (`BYOM`) are **R2 Free**
+  ([ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)),
+  while managed cloud personal training, consented provider upload, and billing
+  are **R3+ Premium** ([ADR-0058](../adr/0058-premium-collection-and-training.md),
+  amended by `ADR-0071`). All of them stay strictly excluded from R1
+  ([ADR-0055](../adr/0055-inference-only-until-dss-2027.md)). No kept R1 card
+  builds their public product implementation;
+  [COL-01](../r2-delivery/tasks/COL-01-reconcile-free-collection-and-export-boundary.md)
+  reconciles the deferred Free R2 collection/sync/self-export cards and
+  [P2-01](../r2-delivery/tasks/P2-01-premium-collection-boundary.md) owns the
+  deferred R3+ Premium repository and dependency boundary.
 - **Excluded R2 free additions:** deterministic inference (`DEC-03`), imported
   site documents (`SITE-02`, `080`–`082a`), and free model import/rollback
   (`MODEL-06`, `MODEL-07`, `MODEL-09`, `077`) map to zero R1 tasks and zero R1
@@ -76,7 +82,7 @@ collection, export, training, or sync:
 |---|---:|---|---|
 | `r1_core_obligations` | 10 | Core R1 product, sites, floor, privacy, consent, free/OSS, licensing, and no-sync portions from section 25.4 | Bundled `x` and `instagram`; zero CloudKit/iCloud |
 | `r1_group_i_obligations` | 9 | R1 Group I inference, reveal precedence, EN/PL filters, prepared defaults, basal format-2, runtime prompts, and efficiency portions | Strictly `pico-t` and `basal-omni-pico-Q8_0` |
-| `excluded_r2_and_premium_obligations` | 24 | Every R2 free addition (`determinism`, `imported_sites`, `model_import`) and R2+ Premium portion (`export`, `training`, `sync`, `collection`, `redaction`) | `r1_tasks: []`, `r1_gates: []`; sync -> Premium R2 `CFG-01` (`P2-01`) |
+| `excluded_r2_and_premium_obligations` | 24 | Every R2 Free addition (`determinism`, `imported_sites`, `model_import`, `collection`, `redaction`, `sync`, local `export`) and R3+ Premium portion (managed cloud `training`, provider upload, billing) | `r1_tasks: []`, `r1_gates: []`; sync -> Free R2 `CFG-01` (`COL-02`); Premium -> R3+ (`P2-01`) |
 
 Every R1 obligation names one owning module from
 [section 5.4](../05-monorepo.md#54-module-registry), one observable acceptance
@@ -121,7 +127,7 @@ into three prerequisite tiers:
    enforcement), and `PERF-02` (`079`).
 
 Superseded gate `CMT-01` (replaced by `LINT-01` per ADR-0064), deferred nightly
-gate `PERF-07` (R2+ Premium redaction), and manual/weekly advisory reporting
+gate `PERF-07` (R2 Free opt-in redaction, `ADR-0071`), and manual/weekly advisory reporting
 check `PERF-12` (stage `—` in section 20.3, delivered by `P01a`/`P03c`/`066g`)
 are outside the blocking R1 gate set.
 
@@ -190,10 +196,10 @@ Final R1 release build (063 / release.yml)
 
 ## R1-only UI states, defaults, performance cases, and legal wording
 
-**[design choice]** Full-V1 and R2 architecture examples (such as
-[modules.example.yaml](../specs/modules.example.yaml) for Free R2 or R2+
-Premium collection flows in section 2) must never pull collection, redaction,
-import, sync, or training into R1.
+**[design choice]** Full-V1, R2 Free, and R3+ Premium architecture examples
+(such as [modules.example.yaml](../specs/modules.example.yaml) for Free R2 or
+collection/export/training flows in section 2) must never pull collection,
+redaction, import, sync, or training into R1.
 
 - **UI states and defaults (authoritative for card [038](tasks/038-preference-revisions-and-status.md) and UI cards `039`–`041a`, `074`–`076`):**
   - Fresh install starts with `AgreementState = missing`, global filtering on,

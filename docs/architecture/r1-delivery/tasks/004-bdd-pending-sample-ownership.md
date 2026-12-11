@@ -5,8 +5,8 @@ repository: github.com/bajor/unpolar
 depends_on: ["004"]
 verifies: "004"
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 004-bdd. Gherkin scenarios for 004: Pending OK-sample ownership
 

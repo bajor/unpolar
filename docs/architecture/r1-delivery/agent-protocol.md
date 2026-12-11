@@ -1,12 +1,22 @@
 # Agent execution protocol
 
-**[user requirement, 2026-12-06 UTC]** Collection and training are Premium
-only, R2 or later ([ADR-0058](../adr/0058-premium-collection-and-training.md)).
-A `Deferred` card cannot run in R1. Before executing a Premium card, complete
+**[user requirement, 2026-12-06 UTC; amended 2026-12-11 UTC by ADR-0071]**
+R1 is inference-only ([ADR-0055](../adr/0055-inference-only-until-dss-2027.md)):
+a `Deferred` card cannot run in R1. From R2, compliant custom model import
+(`BYOM`), opt-in local collection, optional private iCloud capture sync
+(`ADR-0063`) and local self-export are **Free and open source**
+([ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md));
+no R2 implementation card may start until the hard pre-implementation design
+blocker [BYOM-01](../r2-delivery/tasks/BYOM-01-custom-model-verification-architecture.md)
+(and [COL-01](../r2-delivery/tasks/COL-01-reconcile-free-collection-and-export-boundary.md)
+for collection/sync/export cards) is completed and owner-approved. All paid
+closed-source Premium features (managed cloud personal training, consented
+provider upload, delivered-model history and billing) move to **R3 or later**
+([ADR-0058](../adr/0058-premium-collection-and-training.md), amended by
+`ADR-0071`): before executing any R3+ Premium card, complete
 [P2-01](../r2-delivery/tasks/P2-01-premium-collection-boundary.md), reconcile
-its owner and dependencies and those of its follow-up, and select an eligible
-release after the June 2027 talk. Shared cards keep only their free portions
-in the public host. Older collection steps never authorize a free collector.
+its owner and dependencies, and select an eligible release after R2. Older
+deferred steps never authorize R2/R3 capabilities inside R1.
 
 
 **[design choice]** Apply this protocol to one task at a time. It describes how
