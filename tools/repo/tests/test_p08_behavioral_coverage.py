@@ -916,6 +916,107 @@ class P08BehavioralCoverageTests(unittest.TestCase):
         self.assertIn(".entryBogus", bad.malformed_tags)
         self.assertTrue(bad.statically_skipped)
 
+    def test_regression_teardown_class_error_and_relative_results_dir_and_swift_edge_cases(self) -> None:
+        """@task-P08 regression: tearDownClass errors fail TEST-01/BDD-01, run-python-tests resolves relative --results-dir against --root, and Swift global/parameterized/XCTest/skip parsing works."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            fixture, base_sha = _init_p08_fixture_repo(tmp_path)
+            entry_id = "consent-20261211-01"
+            _write_consent_entry(fixture, entry_id)
+            tests_dir = fixture / "features/consent/tests"
+            tests_dir.mkdir(parents=True)
+            (tests_dir / "test_teardown_error.py").write_text(
+                "import unittest\n"
+                "class TearDownBoomTest(unittest.TestCase):\n"
+                "    @classmethod\n"
+                "    def tearDownClass(cls) -> None:\n"
+                '        raise RuntimeError("teardown boom")\n'
+                "    def test_body_passes(self) -> None:\n"
+                f'        """@task-P08 @entry-{entry_id} passes body before teardown error."""\n'
+                "        self.assertTrue(True)\n",
+                encoding="utf-8",
+            )
+            _commit_all(fixture, "test: tearDownClass failure case")
+
+            # Relative --results-dir must write under --root, never cwd.
+            sentinel_dir = tmp_path / "caller-cwd"
+            sentinel_dir.mkdir()
+            caller_sentinel = sentinel_dir / "build/results/keep.json"
+            caller_sentinel.parent.mkdir(parents=True)
+            caller_sentinel.write_text('{"keep": true}\n', encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, "-m", "tools.repo", "--root", str(fixture), "run-python-tests", "--results-dir", "build/results"],
+                cwd=sentinel_dir,
+                env=_clean_env({"PYTHONPATH": str(REPO_ROOT)}),
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("tearDownClass", proc.stderr)
+            self.assertTrue(caller_sentinel.is_file())
+            self.assertTrue((fixture / "build/results" / PYTHON_RESULTS_FILENAME).is_file())
+
+            cov = check_behavioral_coverage(fixture, base=base_sha)
+            self.assertTrue(any("tearDownClass" in e for e in cov.errors), cov.errors)
+
+            # Swift global @Test filter, ➜ skip glyph, macOS XCTest module prefix, and parameterized JUnit name.
+            swift_src = (
+                "import Testing\n"
+                "import XCTest\n"
+                '@Test("@task-P08 global pass") func globalCheck() {}\n'
+                "struct Alpha {\n"
+                '    @Test("@task-P08 cond skip") func condSkip() {}\n'
+                '    @Test("@task-P08 param") func paramCheck(x: Int) {}\n'
+                "}\n"
+                "final class LegacyTests: XCTestCase {\n"
+                "    /// @task-P08 legacy check\n"
+                "    func testLegacy() {}\n"
+                "}\n"
+            )
+            sw_tests, sw_errs = parse_swift_tests("Tests/MixedTests.swift", swift_src)
+            self.assertEqual(sw_errs, [])
+            by_name = {t.name: t for t in sw_tests}
+            self.assertEqual(build_swift_filter_args([by_name["globalCheck"]]), ["--filter", r"(?:^|\.)globalCheck\("])
+            text_recs = {
+                r.test_id: r.status
+                for r in _parse_swift_text_output(
+                    '➜ Test "@task-P08 cond skip" skipped.\n'
+                    "Test Case '-[DemoPkgTests.LegacyTests testLegacy]' passed (0.001 seconds).\n",
+                    [by_name["condSkip"], by_name["testLegacy"]],
+                )
+            }
+            self.assertEqual(text_recs["Tests/MixedTests.swift::Alpha::condSkip"], TestOutcomeStatus.SKIPPED)
+            self.assertEqual(text_recs["Tests/MixedTests.swift::LegacyTests::testLegacy"], TestOutcomeStatus.PASSED)
+
+            junit_xml = tmp_path / "swift-testing.xml"
+            junit_xml.write_text(
+                '<testsuite><testcase classname="DemoPkgTests.Alpha" name="paramCheck(x:)"/></testsuite>',
+                encoding="utf-8",
+            )
+            j_recs = _parse_junit_records(junit_xml, [by_name["paramCheck"]], "swift-test")
+            self.assertEqual(len(j_recs), 1)
+            self.assertEqual(j_recs[0].status, TestOutcomeStatus.PASSED)
+
+            # Pinned repo malformed Swift .task_bad trait fails closed.
+            pinned_repo = tmp_path / "unpolar-inference"
+            pinned_repo.mkdir()
+            _git(pinned_repo, "init", "-b", "main")
+            _git(pinned_repo, "config", "user.name", "Fixture User")
+            _git(pinned_repo, "config", "user.email", "fixture@unpolar.invalid")
+            (pinned_repo / "Tests").mkdir()
+            (pinned_repo / "Tests/TraitTests.swift").write_text(
+                'import Testing\nstruct TraitTests {\n    @Test("bad", .tags(.task_bad)) func t() {}\n}\n',
+                encoding="utf-8",
+            )
+            rev = _commit_all(pinned_repo, "test: bad swift task trait")
+            (fixture / "Package.resolved").write_text(
+                json.dumps({"pins": [{"identity": "unpolar-inference", "location": str(pinned_repo), "state": {"revision": rev}}]}),
+                encoding="utf-8",
+            )
+            pin_res = check_behavioral_coverage(fixture, base=base_sha)
+            self.assertTrue(any(".task_bad" in e and "unpolar-inference" in e for e in pin_res.errors), pin_res.errors)
+
 
 if __name__ == "__main__":
     unittest.main()

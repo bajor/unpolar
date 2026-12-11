@@ -28,7 +28,7 @@ PYTHON_RESULTS_FILENAME = "python-unittest.json"
 SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
 SWIFT_PASS_RE = re.compile(r"(?:Test\s+(?:Case|case|function)\s+['\"]?([^'\"]+)['\"]?\s+passed|✔\s+Test\s+\"?(.+?)\"?\s+passed)")
 SWIFT_FAIL_RE = re.compile(r"(?:Test\s+(?:Case|case|function)\s+['\"]?([^'\"]+)['\"]?\s+failed|✘\s+Test\s+\"?(.+?)\"?\s+failed)")
-SWIFT_SKIP_RE = re.compile(r"(?:Test\s+(?:Case|case|function)\s+['\"]?([^'\"]+)['\"]?\s+skipped|[⊘◇]\s+Test\s+\"?(.+?)\"?\s+skipped)")
+SWIFT_SKIP_RE = re.compile(r"(?:Test\s+(?:Case|case|function)\s+['\"]?([^'\"]+)['\"]?\s+skipped|[⊘◇➜]\s+Test\s+\"?(.+?)\"?\s+skipped)")
 
 SUBPROCESS_SCRUB_KEYS: tuple[str, ...] = (
     "BASE_SHA",
@@ -430,7 +430,7 @@ def _match_junit_testcase(
     raw_name: str,
     tests: list[BehavioralTest],
 ) -> BehavioralTest | None:
-    clean_name = raw_name.removesuffix("()").split("[", 1)[0]
+    clean_name = raw_name.split("(", 1)[0].split("[", 1)[0]
     candidates = [t for t in tests if t.name == clean_name]
     if not candidates:
         return None
@@ -507,49 +507,58 @@ def build_swift_filter_args(tests: list[BehavioralTest]) -> list[str]:
     for test in tests:
         parts = test.test_id.split("::")
         owner = parts[1] if len(parts) == 3 else ""
-        prefix = f"(?:^|\\.){re.escape(owner)}/" if owner and owner != "Global" else "/"
+        prefix = f"(?:^|\\.){re.escape(owner)}/" if owner and owner != "Global" else r"(?:^|\.)"
         suffix = r"\(" if test.runner is TestRunner.SWIFT_TEST else "$"
         args.extend(["--filter", f"{prefix}{re.escape(test.name)}{suffix}"])
     return args
 
 
 def run_swift_tests(root: Path, tests: list[BehavioralTest]) -> tuple[list[TestExecutionRecord], list[str]]:
-    """Run selected Swift Testing / XCTest cases via `swift test` and parse outcomes."""
+    """Run selected Swift Testing / XCTest cases via `swift test` and parse JUnit XML + text output."""
     if not tests:
         return [], []
     with tempfile.TemporaryDirectory(prefix="unpolar-swift-test-") as tmp:
-        xunit_path = Path(tmp) / "swift-xunit.xml"
+        tmp_dir = Path(tmp)
+        xunit_path = tmp_dir / "swift-xunit.xml"
         filter_args = build_swift_filter_args(tests)
         proc = subprocess.run(
             ["swift", "test", *filter_args, "--xunit-output", str(xunit_path)],
             cwd=root, env=_clean_runner_env(root), capture_output=True, text=True, check=False,
         )
-        records = _parse_junit_records(xunit_path, tests, TestRunner.SWIFT_TEST.value)
-        if records:
-            return records, []
-        combined = f"{proc.stdout}\n{proc.stderr}"
-        parsed = _parse_swift_text_output(combined, tests)
-        if not parsed and proc.returncode != 0:
+        records: list[TestExecutionRecord] = []
+        for xml_file in sorted(tmp_dir.glob("swift-xunit*.xml")):
+            runner_label = (
+                TestRunner.SWIFT_TEST.value
+                if "swift-testing" in xml_file.name
+                else TestRunner.XCUITEST.value
+            )
+            records.extend(_parse_junit_records(xml_file, tests, runner_label))
+        seen_ids = {rec.test_id for rec in records}
+        missing = [t for t in tests if t.test_id not in seen_ids]
+        if missing:
+            combined = f"{proc.stdout}\n{proc.stderr}"
+            records.extend(_parse_swift_text_output(combined, missing))
+        if not records and proc.returncode != 0:
             detail = (proc.stderr or proc.stdout or f"exit code {proc.returncode}").strip()
             return [], [f"BDD-01: swift test failed before reporting test results: {detail}"]
-        return parsed, []
+        return records, []
 
 
 def _swift_output_matches_test(raw_name: str, test: BehavioralTest) -> bool:
     if test.display_name and raw_name == test.display_name:
         return True
-    cleaned = raw_name.removesuffix("()")
+    cleaned = raw_name.split("(", 1)[0]
     if cleaned == test.name:
         return True
     parts = test.test_id.split("::")
     owner = parts[1] if len(parts) == 3 else ""
-    return bool(
-        owner
-        and (
-            cleaned.endswith(f".{owner}.{test.name}")
-            or cleaned == f"{owner}.{test.name}"
-            or cleaned == f"-[{owner} {test.name}]"
-        )
+    if not owner or owner == "Global":
+        return cleaned.endswith(f".{test.name}")
+    return (
+        cleaned.endswith(f".{owner}.{test.name}")
+        or cleaned == f"{owner}.{test.name}"
+        or cleaned == f"-[{owner} {test.name}]"
+        or (cleaned.startswith("-[") and cleaned.endswith(f".{owner} {test.name}]"))
     )
 
 
