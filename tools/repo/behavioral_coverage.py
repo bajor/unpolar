@@ -624,6 +624,8 @@ def _load_reusable_clean_records(
     bundle, errs = load_result_bundle(reuse_results)
     if errs or bundle is None or bundle.dirty or bundle.commit != expected_commit:
         return {}
+    if any(rec.status is not TestOutcomeStatus.PASSED for rec in bundle.results):
+        return {}
     return _merge_records(list(bundle.results))
 
 

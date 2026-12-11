@@ -257,7 +257,11 @@ class _StructuredUnitTestResult(unittest.TestResult):
 
     def _record(self, test: unittest.case.TestCase, status: TestOutcomeStatus, message: str = "") -> None:
         owner_test = getattr(test, "test_case", test)
-        key = self._case_keys.get(id(owner_test), owner_test.id())
+        key = (
+            self._case_keys.get(id(owner_test), owner_test.id())
+            if isinstance(owner_test, unittest.case.TestCase)
+            else owner_test.id()
+        )
         meta = self._id_lookup.get(key)
         candidate = TestExecutionRecord(
             test_id=key,
@@ -339,6 +343,7 @@ def execute_unittest_in_process(
     suite = unittest.TestSuite()
     id_lookup = {test.test_id: test for test in tests}
     case_keys: dict[int, str] = {}
+    live_cases: list[unittest.case.TestCase] = []
     module_cache: dict[str, Any] = {}
     early_records: list[TestExecutionRecord] = []
 
@@ -358,11 +363,13 @@ def execute_unittest_in_process(
                 )
             )
             continue
+        live_cases.append(case)
         case_keys[id(case)] = test.test_id
         suite.addTest(case)
 
     result = _StructuredUnitTestResult(id_lookup, case_keys)
     suite.run(result)
+    del live_cases
     return [*early_records, *result.records]
 
 
