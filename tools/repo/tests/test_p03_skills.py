@@ -9,7 +9,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.repo.ownership import load_module_registry
 from tools.repo.policy import run_policy_gate
 from tools.repo.skills_sync import (
     DEFAULT_DESTINATION,
@@ -18,10 +17,12 @@ from tools.repo.skills_sync import (
     SKILLS_LOCK_FILENAME,
     check_skill_links,
     check_skills,
+    expected_skill_links,
     is_canonical_skills_repository,
     is_executable_file,
     load_skills_lock,
     sync_skill_links,
+    sync_skills,
 )
 from tools.repo.tests.test_p01_foundation import REPO_ROOT, SHA40_RE, _clean_env, _git
 from tools.repo.tests.test_p02_component_layout import _init_p02_fixture_repo
@@ -38,8 +39,24 @@ def _run_make_check_fast(repo: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
+def _add_component_skill_fixture(repo: Path, component_rel: str = "features/consent") -> Path:
+    """Create a component-scoped .agents/skills/ fixture and generate its discovery link."""
+    skill_dir = repo / component_rel / ".agents/skills/fixture-probe"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text(
+        "---\nname: fixture-probe\ndescription: Fixture component skill.\n---\n# Probe\n",
+        encoding="utf-8",
+    )
+    errors, _ = sync_skill_links(repo)
+    assert errors == [], errors
+    _git(repo, "add", f"{component_rel}/.agents", f"{component_rel}/.claude")
+    commit = _git(repo, "commit", "-m", "test: add component skill fixture")
+    assert commit.returncode == 0, commit.stderr
+    return repo / component_rel / ".claude/skills"
+
+
 class P03SkillsLockAndDiscoveryTests(unittest.TestCase):
-    """@task-P03 behavioral (B1-B3) and architecture (A1-A3) verification."""
+    """@task-P03 behavioral (B1-B3), architecture (A1-A3), and review regression verification."""
 
     def test_b1_one_byte_edit_fails_make_check_fast(self) -> None:
         """@task-P03 B1: one-byte edit in simplicity-and-reuse fails make check-fast naming skill and file."""
@@ -101,6 +118,7 @@ class P03SkillsLockAndDiscoveryTests(unittest.TestCase):
         """@task-P03 B3: removing root and component discovery links fails make check-fast naming each link."""
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p02_fixture_repo(Path(tmp))
+            _add_component_skill_fixture(fixture)
             baseline = _run_make_check_fast(fixture)
             self.assertEqual(
                 baseline.returncode,
@@ -123,6 +141,7 @@ class P03SkillsLockAndDiscoveryTests(unittest.TestCase):
         """@task-P03 B3: removing root and component links from git index fails staged GEN-01 naming each link."""
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p02_fixture_repo(Path(tmp))
+            _add_component_skill_fixture(fixture)
             removed_links = (".claude/skills", "features/consent/.claude/skills")
             _git(fixture, "rm", "--cached", *removed_links)
 
@@ -142,7 +161,7 @@ class P03SkillsLockAndDiscoveryTests(unittest.TestCase):
         """@task-P03 A1: hand-edited discovery link target fails GEN-01 and is repaired by regeneration."""
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p02_fixture_repo(Path(tmp))
-            stale_link = fixture / "features/consent/.claude/skills"
+            stale_link = _add_component_skill_fixture(fixture)
             stale_link.unlink()
             os.symlink("../.agents/wrong-target", stale_link)
 
@@ -156,19 +175,20 @@ class P03SkillsLockAndDiscoveryTests(unittest.TestCase):
             self.assertEqual(regen_changed, 1)
             self.assertEqual(check_skill_links(fixture)[0], [])
 
-    def test_a2_discovery_links_resolve_to_agents_skills_without_second_copy(self) -> None:
-        """@task-P03 A2: .claude/skills in root and every module resolves to .agents/skills without a second copy."""
-        registry, reg_errors = load_module_registry(REPO_ROOT)
-        self.assertEqual(reg_errors, [])
-        assert registry is not None
+    def test_a2_discovery_links_resolve_to_existing_agents_skills_without_second_copy(self) -> None:
+        """@task-P03 A2: every active discovery link resolves strictly to an existing .agents/skills dir."""
+        expected, exp_errors = expected_skill_links(REPO_ROOT)
+        self.assertEqual(exp_errors, [])
+        self.assertIn(".claude/skills", expected)
 
-        for base in (REPO_ROOT, *(REPO_ROOT / mod.path for mod in registry.modules)):
-            link_path = base / ".claude/skills"
-            expected_dir = (base / ".agents/skills").resolve()
-            with self.subTest(base=base.relative_to(REPO_ROOT).as_posix()):
-                self.assertTrue(link_path.is_symlink(), f"Expected symlink at {link_path}")
-                self.assertEqual(os.readlink(link_path), "../.agents/skills")
-                self.assertEqual(link_path.resolve(), expected_dir)
+        for link_rel, target in expected.items():
+            link_path = REPO_ROOT / link_rel
+            expected_dir = (link_path.parent / target).resolve(strict=True)
+            with self.subTest(link=link_rel):
+                self.assertTrue(link_path.is_symlink())
+                self.assertEqual(os.readlink(link_path), target)
+                self.assertTrue(link_path.is_dir(), f"Dangling link: {link_rel}")
+                self.assertEqual(link_path.resolve(strict=True), expected_dir)
 
         real_claude_copies = [
             p.relative_to(REPO_ROOT).as_posix()
@@ -221,6 +241,75 @@ class P03SkillsLockAndDiscoveryTests(unittest.TestCase):
         ):
             self.assertTrue(is_canonical_skills_repository(accepted), accepted)
         self.assertFalse(is_canonical_skills_repository("https://github.com/evil/skills"))
+
+    def test_gen_01_rejects_dangling_component_discovery_link(self) -> None:
+        """@task-P03 regression: dangling component link without .agents/skills/ fails GEN-01."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = _init_p02_fixture_repo(Path(tmp))
+            dangling = fixture / "features/consent/.claude/skills"
+            dangling.parent.mkdir(parents=True, exist_ok=True)
+            os.symlink("../.agents/skills", dangling)
+
+            errors, _ = check_skill_links(fixture)
+            joined = "\n".join(errors)
+            self.assertIn("GEN-01", joined)
+            self.assertIn("features/consent/.claude/skills", joined)
+
+    def test_skl_01_rejects_unregistered_skill_dir_under_destination(self) -> None:
+        """@task-P03 regression: hand-copied skill directory outside lock and local_skills fails SKL-01."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = _init_p02_fixture_repo(Path(tmp))
+            rogue = fixture / DEFAULT_DESTINATION / "handcopied" / "SKILL.md"
+            rogue.parent.mkdir(parents=True)
+            rogue.write_text("# Rogue\n", encoding="utf-8")
+
+            work_errors, _ = check_skills(fixture, staged=False)
+            self.assertTrue(any("SKL-01" in e and "handcopied" in e for e in work_errors), work_errors)
+
+            _git(fixture, "add", str(rogue.relative_to(fixture)))
+            staged_errors, _ = check_skills(fixture, staged=True)
+            self.assertTrue(any("SKL-01" in e and "handcopied" in e for e in staged_errors), staged_errors)
+
+    def test_skl_01_rejects_file_mode_drift_in_worktree_and_staged(self) -> None:
+        """@task-P03 regression: stripping executable bit on a locked script fails SKL-01."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = _init_p02_fixture_repo(Path(tmp))
+            script = fixture / DEFAULT_DESTINATION / "simplicity-and-reuse/scripts/inspect_diff.py"
+            os.chmod(script, 0o644)
+
+            work_errors, _ = check_skills(fixture, staged=False)
+            self.assertTrue(any("SKL-01" in e and "mode" in e and "inspect_diff.py" in e for e in work_errors))
+
+            _git(fixture, "add", str(script.relative_to(fixture)))
+            staged_errors, _ = check_skills(fixture, staged=True)
+            self.assertTrue(any("SKL-01" in e and "mode" in e and "inspect_diff.py" in e for e in staged_errors))
+
+    def test_skl_01_worktree_ignores_gitignored_files(self) -> None:
+        """@task-P03 regression: gitignored .DS_Store inside a vendored skill does not fail worktree SKL-01."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = _init_p02_fixture_repo(Path(tmp))
+            (fixture / DEFAULT_DESTINATION / "simplicity-and-reuse/.DS_Store").write_bytes(b"\x00")
+            errors, _ = check_skills(fixture, staged=False)
+            self.assertEqual(errors, [])
+
+    def test_skills_sync_rejects_local_source_with_non_canonical_origin(self) -> None:
+        """@task-P03 regression: local --source without canonical bajor/skills origin is rejected."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            fixture = _init_p02_fixture_repo(tmp_path)
+            fake_src = tmp_path / "fake-skills"
+            fake_src.mkdir()
+            _git(fake_src, "init", "-b", "main")
+            _git(fake_src, "config", "user.name", "Fixture")
+            _git(fake_src, "config", "user.email", "fixture@unpolar.invalid")
+            _git(fake_src, "remote", "add", "origin", "https://github.com/evil/skills.git")
+            (fake_src / "README.md").write_text("# Fake\n", encoding="utf-8")
+            _git(fake_src, "add", "README.md")
+            _git(fake_src, "commit", "-m", "init")
+            sha = _git(fake_src, "rev-parse", "HEAD").stdout.strip()
+
+            with self.assertRaisesRegex(ValueError, "canonical"):
+                sync_skills(fixture, ref=sha, source=str(fake_src))
 
 
 if __name__ == "__main__":
