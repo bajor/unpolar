@@ -8,10 +8,10 @@ ARCH_REF ?= HEAD
 SKILLS_SOURCE ?=
 REF ?=
 
-.PHONY: help bootstrap sync-architecture skills-sync gen-skill-links changed-files check-fast-portable check-fast-staged check-changelog check-repo check-hygiene check-workflows check-fast check test
+.PHONY: help bootstrap sync-architecture skills-sync gen-skill-links changed-files check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows check-fast check test
 
 help:
-	@echo "Targets: bootstrap, sync-architecture, skills-sync, gen-skill-links, changed-files, check-fast, check-fast-portable, check-changelog, check-repo, check-hygiene, check-workflows, check, test"
+	@echo "Targets: bootstrap, sync-architecture, skills-sync, gen-skill-links, changed-files, check-fast, check-fast-portable, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, check, test"
 
 bootstrap:
 	@command -v $(UV) >/dev/null 2>&1 || { echo "bootstrap: uv is required" >&2; exit 1; }
@@ -56,7 +56,7 @@ check-fast-portable:
 	@$(REPO_PY) tools/repo check-open-source
 	@env -u BASE_SHA -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u STAGED \
 		-u GITHUB_EVENT_NAME -u GITHUB_REF -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT \
-		$(REPO_PY) -m unittest discover -s tools/repo/tests -p 'test_*.py'
+		$(REPO_PY) tools/repo run-python-tests --results-dir build/results
 
 check-fast-staged:
 	@$(REPO_PY) tools/repo sync-architecture --check
@@ -74,7 +74,14 @@ check-changelog:
 		$(REPO_PY) tools/repo check-changelog; \
 	fi
 
-check-repo: check-changelog
+check-behavioral-coverage:
+	@if [ -n "$(BASE_SHA)" ]; then \
+		$(REPO_PY) tools/repo check-behavioral-coverage --base "$(BASE_SHA)"; \
+	else \
+		$(REPO_PY) tools/repo check-behavioral-coverage; \
+	fi
+
+check-repo: check-changelog check-behavioral-coverage
 
 check-hygiene:
 	@if [ "$(STAGED)" = "1" ]; then \
@@ -95,6 +102,17 @@ check-workflows:
 
 check-fast: check-fast-portable check-hygiene
 
-check: check-fast-portable check-repo check-hygiene check-workflows
+check: check-fast-portable check-changelog
+	@if [ -z "$$(git status --porcelain=v1)" ] && [ -f build/results/python-unittest.json ]; then \
+		if [ -n "$(BASE_SHA)" ]; then \
+			$(REPO_PY) tools/repo check-behavioral-coverage --verify-results --base "$(BASE_SHA)"; \
+		else \
+			$(REPO_PY) tools/repo check-behavioral-coverage --verify-results; \
+		fi; \
+	else \
+		$(MAKE) check-behavioral-coverage BASE_SHA="$(BASE_SHA)"; \
+	fi
+	@$(MAKE) check-hygiene BASE_SHA="$(BASE_SHA)"
+	@$(MAKE) check-workflows
 
 test: check

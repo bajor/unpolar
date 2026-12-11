@@ -99,6 +99,32 @@ jobs:
             make check-changelog BASE_SHA=
           fi
 
+  check-behavioral-coverage:
+    name: "make check-behavioral-coverage (BDD-01)"
+    needs: [plan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.7"
+          python-version: "3.12"
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Run changelog-to-behavioral-test coverage gate
+        env:
+          PLAN_BASE_SHA: ${{ needs.plan.outputs.base_sha }}
+        run: |
+          if [ -n "$PLAN_BASE_SHA" ]; then
+            make check-behavioral-coverage BASE_SHA="$PLAN_BASE_SHA"
+          else
+            make check-behavioral-coverage BASE_SHA=
+          fi
+
   hygiene:
     name: "shared secrets and repo-hygiene (HYG-01)"
     needs: [plan]
@@ -190,6 +216,7 @@ jobs:
       - plan
       - check-fast-portable
       - check-changelog
+      - check-behavioral-coverage
       - hygiene
       - policy-gate
       - policy-approval
@@ -221,7 +248,7 @@ jobs:
               print(f"ci-gate failed: {bad}", file=sys.stderr)
               sys.exit(1)
 
-          for required_job in ("plan", "check-fast-portable", "check-changelog", "hygiene", "policy-gate"):
+          for required_job in ("plan", "check-fast-portable", "check-changelog", "check-behavioral-coverage", "hygiene", "policy-gate"):
               if needs[required_job]["result"] != "success":
                   print(
                       f"ci-gate failed: unconditional job `{required_job}` had result `{needs[required_job]['result']}`",

@@ -185,11 +185,14 @@ REL-01; never import later-release modules to implement an earlier milestone.
      `No-Behavior-Change: <module>: <reason>` commit trailer for pure internal
      refactors), runs `tools/repo check-changelog` (`CHG-01`), and reports the
      entry IDs or declarations.
+   - `.agents/skills/scenario-coverage/SKILL.md` (**active, mandatory before
+     every trail**, task `P08`): runs `tools/repo check-behavioral-coverage`
+     (`BDD-01`) and audits every linked changelog-entry test and `@task-<ID>`
+     test to confirm assertions drive public interfaces or external boundaries
+     rather than mocks of internal collaborators.
    - `simplicity-and-reuse` (tasks `P00`/`P03`): run before opening a trail.
    - `test-unit-review` (task `P03`): run whenever adding or editing tests.
    - Once added by their cards:
-     - `scenario-coverage` (task `P08`): run before opening a trail (`BDD-01` +
-       `tools/repo check-behavioral-coverage`).
      - `perf-check` (`P09`), `ios-app-ux`/`macos-app-ux` (`P10`),
        `ios-app-visual`/`macos-app-visual` (`P12`), and `verify-unpolar` (`022`)
        whenever touching UI, Safari, or model changes.

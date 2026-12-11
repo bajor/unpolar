@@ -334,11 +334,12 @@ def _read_current_changelog(
     return target.read_text(encoding="utf-8", errors="replace") if target.is_file() else None
 
 
-def _resolve_merge_base(
+def resolve_merge_base(
     root: Path,
     *,
     base: str | None,
-    head: str,
+    head: str = "HEAD",
+    gate_id: str = "CHG-01",
 ) -> tuple[str | None, str | None]:
     """Return (merge_base_sha, error). Fails closed when neither --base nor origin/main exists."""
     target_base = base
@@ -346,14 +347,14 @@ def _resolve_merge_base(
         verify = run_git(root, ["rev-parse", "--verify", "origin/main"], check=False)
         if verify.returncode != 0:
             return None, (
-                "CHG-01: cannot resolve merge base because 'origin/main' does not exist; "
+                f"{gate_id}: cannot resolve merge base because 'origin/main' does not exist; "
                 "fetch origin or pass --base <ref>"
             )
         target_base = "origin/main"
     proc = run_git(root, ["merge-base", target_base, head], check=False)
     if proc.returncode != 0:
         err = proc.stderr.decode("utf-8", errors="replace").strip()
-        return None, f"CHG-01: failed to compute merge-base for '{target_base}' and '{head}': {err}"
+        return None, f"{gate_id}: failed to compute merge-base for '{target_base}' and '{head}': {err}"
     return proc.stdout.decode("utf-8").strip(), None
 
 
@@ -500,13 +501,14 @@ def _collect_required_modules(
     return required, errors
 
 
-def _load_all_changelogs(
+def load_all_changelogs(
     root: Path,
     non_docs_modules: list[ModuleEntry],
     *,
-    head: str,
-    use_git_blob: bool,
+    head: str = "HEAD",
+    use_git_blob: bool = False,
 ) -> tuple[dict[str, ParsedChangelog], list[str]]:
+    """Load and parse CHANGELOG.md for every non-docs module."""
     parsed_by_id: dict[str, ParsedChangelog] = {}
     errors: list[str] = []
     for mod in non_docs_modules:
@@ -530,6 +532,25 @@ def _base_unreleased_ids(root: Path, merge_base: str, mod: ModuleEntry) -> froze
         return frozenset()
     base_parsed, _ = parse_changelog(rel_path, mod.id, base_text)
     return base_parsed.unreleased_ids if base_parsed is not None else frozenset()
+
+
+def collect_new_unreleased_entries(
+    root: Path,
+    merge_base: str,
+    non_docs_modules: list[ModuleEntry],
+    parsed_by_id: dict[str, ParsedChangelog],
+) -> list[ChangelogEntry]:
+    """Return every Unreleased changelog entry added relative to merge_base."""
+    new_entries: list[ChangelogEntry] = []
+    for mod in non_docs_modules:
+        parsed = parsed_by_id.get(mod.id)
+        if parsed is None:
+            continue
+        base_ids = _base_unreleased_ids(root, merge_base, mod)
+        new_entries.extend(
+            entry for entry in parsed.unreleased.entries if entry.entry_id not in base_ids
+        )
+    return new_entries
 
 
 def _evaluate_single_module(
@@ -639,10 +660,10 @@ def check_changelog(
 
     non_docs_modules = [mod for mod in registry.modules if mod.kind != "docs"]
     committed_mode = base is not None or head != "HEAD"
-    parsed_by_id, errors = _load_all_changelogs(
+    parsed_by_id, errors = load_all_changelogs(
         root, non_docs_modules, head=head, use_git_blob=committed_mode
     )
-    merge_base, mb_err = _resolve_merge_base(root, base=base, head=head)
+    merge_base, mb_err = resolve_merge_base(root, base=base, head=head)
     if mb_err is not None or merge_base is None:
         return _empty_result(
             [*errors, mb_err or "CHG-01: failed to resolve merge base"],
