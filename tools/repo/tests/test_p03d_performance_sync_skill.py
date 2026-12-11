@@ -206,6 +206,42 @@ class P03dPerformanceSyncSkillTests(unittest.TestCase):
             self.assertEqual(res.returncode, 0, f"{res.stdout}\n{res.stderr}")
             self.assertIn("Overall: PASS (total_errors=0)", res.stdout)
 
+    def test_b2_unseeded_unpushed_commit_ahead_of_origin_main_fails(self) -> None:
+        """@task-P03d B2: Given unseeded source_commits and reachable origin/main, an unpushed budgets.yaml commit fails naming file and refresh-limits."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            repo = _create_product_fixture(tmp_path, with_budgets=False)
+            base_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
+            self.assertEqual(_git(repo, "update-ref", "refs/remotes/origin/main", base_sha).returncode, 0)
+            perf = _create_perf_fixture(tmp_path, unpolar_commit=None)
+
+            (repo / "perf").mkdir(exist_ok=True)
+            shutil.copy2(BUDGETS_EXAMPLE_PATH, repo / "perf/budgets.yaml")
+            _commit_all(repo, "perf: add budgets.yaml ahead of origin/main")
+
+            res = _run_verifier("all", repo_root=repo, perf_root=perf)
+            self.assertNotEqual(res.returncode, 0, res.stdout)
+            self.assertIn("Overall: FAIL", res.stdout)
+            self.assertIn("perf/budgets.yaml", res.stdout)
+            self.assertIn("refresh-limits", res.stdout)
+
+    def test_unseeded_non_ancestor_origin_main_skips_diff_without_deadlock(self) -> None:
+        """@task-P03d Deliver #1: Given unseeded source_commits and a non-ancestor origin/main ref, detect exits 0 without deadlocking."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            repo = _create_product_fixture(tmp_path, with_budgets=True)
+            self.assertEqual(_git(repo, "checkout", "--orphan", "unrelated-remote").returncode, 0)
+            self.assertEqual(_git(repo, "rm", "-rf", ".").returncode, 0)
+            (repo / "README.md").write_text("# Orphan\n", encoding="utf-8")
+            orphan_sha = _commit_all(repo, "chore: orphan remote base")
+            self.assertEqual(_git(repo, "checkout", "main").returncode, 0)
+            self.assertEqual(_git(repo, "update-ref", "refs/remotes/origin/main", orphan_sha).returncode, 0)
+            perf = _create_perf_fixture(tmp_path, unpolar_commit=None)
+
+            res = _run_verifier("detect", repo_root=repo, perf_root=perf)
+            self.assertEqual(res.returncode, 0, f"{res.stdout}\n{res.stderr}")
+            self.assertIn("Overall: PASS (total_errors=0)", res.stdout)
+
     def test_b2_stale_perf_site_fails_parity(self) -> None:
         """@task-P03d B2: Given stale unpolar-performance budget cap, when running all on main, then FAIL naming charts.json and refresh-limits."""
         with tempfile.TemporaryDirectory() as tmp:
