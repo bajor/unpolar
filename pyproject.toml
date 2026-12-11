@@ -1,0 +1,11 @@
+[project]
+name = "unpolar-repo-tools"
+version = "0.1.0"
+description = "Foundation repository tooling for github.com/bajor/unpolar (P01)"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12,<3.15"
+# Section 5.3 boundary exception: one owner-approved, maintained YAML parser (PyYAML, MIT).
+dependencies = [
+    "pyyaml>=6.0.2,<7",
+]

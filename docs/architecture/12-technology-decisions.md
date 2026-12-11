@@ -1,0 +1,51 @@
+---
+type: Architecture View
+status: Proposed
+---
+# 12. Technology choices and verification prerequisites
+
+**[design choice]** Prefer native compilers and platform tools, small stable
+contracts and existing shared infrastructure. Every choice is prospective until
+a bootstrap PR in [section 25](25-roadmap.md) qualifies it.
+
+| Concern | Selection | Trade-off and required proof |
+|---|---|---|
+| Apple application | Swift 6 and SwiftUI, feature-local SwiftPM targets, complete strict concurrency, warnings as errors | Strong value types and compiler isolation; physical lifecycle tests still required |
+| Browser extension and site plugins | TypeScript `strict` with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`; ESLint `typescript-eslint` strict-type-checked, `eslint-plugin-functional` in pure code, `noInlineConfig` | Kept thin: extraction, presentation, messaging; no domain decisions. Bundled R1 site plugins (`x`, `instagram`) live in `github.com/bajor/unpolar-sites` ([ADR-0038](adr/0038-site-plugins-repository.md), [ADR-0068](adr/0068-sites-repository-in-r1-and-github-releases.md)) and reach `github.com/bajor/unpolar` as immutable HTTPS tarballs pinned from `github.com/bajor/unpolar-sites` |
+| Training framework (`R2+`, deferred per [ADR-0055](adr/0055-inference-only-until-dss-2027.md); reused by Premium per [ADR-0058](adr/0058-premium-collection-and-training.md)) | Python with uv, pyright strict, ruff | Training dependencies excluded from app builds by DEP-01 |
+| Contracts | Versioned schemas and golden JSON fixtures in `shared/contracts`; hand-written Swift and TypeScript types | CON-01 round-trip; code generation only if fixtures prove insufficient |
+| Repository tooling | `tools/repo` (stdlib Python plus one pinned maintained YAML parser at the configuration boundary, [section 5.3](05-monorepo.md#53-layout)), `Makefile`, plain git hooks in `.githooks` | No hook framework dependency; one implementation shared by hooks and CI |
+| Suppression-comment checks | `LINT-01` (SwiftLint strict banning `swiftlint:disable`, ESLint `noInlineConfig: true`, `ruff --ignore-noqa`; replaces `CMT-01` total comment ban per [ADR-0064](adr/0064-architecture-review-hardening.md)) | Permits docstrings, `ponytail` markers and concise FFI safety notes while blocking inline lint/type suppressions in hooks and CI |
+| Functional style | Pure immutable core; minimal explicit effect adapters | Restricted subset enforced by target deps and lint; no universal purity proof |
+| Decision runtime | `BasalRuntime` in `DecisionKit` from `github.com/bajor/unpolar-inference`, pinned by tag in `Package.resolved` ([ADR-0037](adr/0037-inference-repository.md), delivered as a prebuilt XCFramework `.binaryTarget` in `github.com/bajor/unpolar-inference` per [ADR-0067](adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md)): a Swift implementation of basal's prompt format 2 over llama.cpp `b12110` XCFrameworks built from source with Accelerate BLAS, Metal with every layer on the GPU on the Mac and no Metal on iPhone and iPad, each pinned by binary digest, mapped weights, repacking off, one sequence per `llama_decode`; other engines plug in later behind `DecisionEngine` ([ADR-0032](adr/0032-basal-runtime-prompts.md)) | Verified against the basal engine: format-2 vectors and `basal-selfcheck` (DEC-01); profile and measurements in [section 30.2](30-inference-placement.md#302-shared-design) |
+| iOS model | `pico-t`, basal-omni-pico Q8_0 with a trimmed vocabulary, or a distilled student of pico's architecture if the spike requires it (section 8.10) | Must stay within the iOS caps ([section 29.3](29-device-performance.md#293-budgets-and-hard-caps)); profile in [section 30.3](30-inference-placement.md#303-ios-and-ipados-profile-ios-decision) |
+| Mac model | Stock basal-omni-pico Q8_0 GGUF, asked the user's filters at run time; no baked prompt or head | Must stay within the macOS caps (section 29.3); profile and measurements in [section 30.4](30-inference-placement.md#304-macos-profile-macos-decision) |
+| Fine-tuning and calibration | `basal-finetune` (LoRA), `basal-fuse-adapter`, `basal-export-gguf` and `basal-calibrate` from the basal engine pinned by tag, called by `local-training` in `github.com/bajor/unpolar-training` on user-controlled or Premium hardware, and for the project's own runs on rented RunPod GPUs ([section 8.8](08-ml-architecture.md#88-personal-training-from-clustered-marks), [ADR-0036](adr/0036-separate-training-repository.md), [ADR-0050](adr/0050-runpod-training-and-device-tests.md)) | Never shipped in the app; register inputs only ([section 14](14-licensing-strategy.md#commercial-use-register)) |
+| Project GPU compute | RunPod pods started by `ops/runpod/` in the training repository from an image its protected lock lists by digest; it uploads a run's approved inputs, runs a public `local-training` command or the study's evaluation, pulls the outputs and terminates the pod; a GPU-hour budget and a ledger row per run ([ADR-0050](adr/0050-runpod-training-and-device-tests.md)) | No hardware to buy or keep; pods are a third party's machines, so they get no user data and no write credential, and a release's own `measure` runs on the Mac (RUN-01). `basal-finetune` is verified upstream only on a Mac and is qualified on CUDA first |
+| Project model testing | `check` and `package` on the project's Mac; every project release through device verification on the two required floor devices (`floor-mobile` — iPad or iPhone — plus `floor-mac`, [ADR-0065](adr/0065-single-mobile-floor-device.md)) | Physical devices only; the floor devices of [section 29.5](29-device-performance.md#295-device-coverage) |
+| Run outputs and releases | **R1:** `pico-t` and `DecisionKit` XCFrameworks publish to GitHub Releases in `github.com/bajor/unpolar-inference` (zero Hugging Face upload in R1, [ADR-0067](adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md)), while stock `pico` is fetched read-only from Hugging Face (`071a`); `@unpolar/sites` (`x` and `instagram`) publishes immutable `vMAJOR.MINOR.0` tarballs, `SHA256SUMS`, and `release.json` to `github.com/bajor/unpolar-sites` ([ADR-0068](adr/0068-sites-repository-in-r1-and-github-releases.md)). **R2+:** the project's private Hugging Face repositories hold run outputs, ledger, and releases ([ADR-0050](adr/0050-runpod-training-and-device-tests.md)), and every bundled model gets a public HF copy linked from the website ([R2 track D](r2-delivery/README.md#d-bundled-models-on-hugging-face)) | Digest-pinned HTTPS fetch (`037`/`071a`/`072a`); weights never enter git (HYG-01); model import deferred to R2 (section 25.4) |
+| Derivation | R1: `decisions derive` in `github.com/bajor/unpolar-inference` (071, [ADR-0055](adr/0055-inference-only-until-dss-2027.md), [ADR-0067](adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md)) for the balanced EN/PL GGUF vocabulary trim (`pico-t`). R2+: `local-training derive` in `github.com/bajor/unpolar-training` for trained primaries and optional student distillation | One training (ADR-0025); MODEL-04 lineage gate, MODEL-05 conversion check |
+| Persistence | R1: small immutable revisioned files written atomically via temp-file + POSIX `rename(2)` with `expectedRevision` compare-and-retry (optional app-side `NSFileCoordinator` inside `ProcessInfo.performExpiringActivity`, with strictly lock-free `open`/`read`/`close` reads and zero `NSFileCoordinator` XPC or SQLite WAL locks in the `.appex` hot path, preventing `0xdead10cc`, [ADR-0064](adr/0064-architecture-review-hardening.md) decision 10). R2+ Premium collection: strict open-transact-close per request | Cross-process crash, concurrency, lock-free suspend and erasure tests required |
+| Premium capture sync, collected data only (R2 or later, [ADR-0059](adr/0059-r2-capture-sync-and-free-model-import.md), [ADR-0063](adr/0063-icloud-syncs-only-collected-data.md)) | Account-partitioned CloudKit private database | Scheduling is opportunistic; local pending state explicit |
+| Apple interactive tools | Official `xcrun mcpbridge` | Discover the installed tool schema before use |
+| Apple scripted tools | `xcodebuild`, `simctl`, `devicectl`, `xcresulttool`, `xctrace` | Pin Xcode in the CI image; read installed help |
+| Performance | XCTest metrics, Instruments Power Profiler, `xctrace` | Physical devices only; see section 29 |
+| Shared skills | Copies from `github.com/bajor/skills` pinned in `skills.lock.json` | SKL-01 drift check; harness discovery qualified per harness ([section 21](21-skills.md)) |
+| CI/CD | GitHub Actions; generated `.github/workflows/ci.yml` with `plan` affected-closure outputs and `ci-gate`; generic checks from `github.com/bajor/github-workflows` pinned by tag and SHA | SHA-pinned actions + `actionlint`; same `make` targets as git hooks ([section 24](24-github-actions-automation.md), [ADR-0070](adr/0070-github-hosting-and-github-actions-cicd.md)) |
+| Property testing | fast-check (TypeScript), Hypothesis (Python), `swift-property-based` candidate (Swift) | Swift library is small and young: qualify in task `017` |
+| Mutation testing | StrykerJS incremental, mutmut, `muter` for Swift (to qualify) | No custom mutation runner ([section 27.4](27-functional-core-verification.md#274-mutation-testing-nightly--r2)) |
+| Formal verification | TLA+ through the `statechart` skill, for model activation and capture/sync only | Bounded models mapped to real transitions ([section 23](23-feature-maps-and-formal-verification.md)) |
+
+**[verified, GitHub API, 2026-11-10]** `typelift/SwiftCheck` last received a push
+on 2022-04-03, so it is not selected. `muter-mutation-testing/muter` was pushed
+on 2026-10-23 and `x-sheep/swift-property-based` on 2026-11-10. Activity is not
+compatibility: both still need qualification against the pinned Xcode.
+
+Do not add a redundant Xcode wrapper, an alternate MCP server, a speculative
+service, a generic provider framework or a remote plugin loader. A missing
+official capability needs a short written comparison before a third-party tool
+is selected.
+
+**Acceptance:** every selected tool has an exact pin, a license record, an owner
+and a passing qualification run in its bootstrap PR. An unqualified tool blocks
+the gate that depends on it; it is never silently skipped.

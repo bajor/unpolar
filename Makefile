@@ -1,0 +1,73 @@
+SHELL := /bin/sh
+UV ?= uv
+REPO_PY := $(if $(wildcard .venv/bin/python),.venv/bin/python,$(UV) run --frozen --no-install-project --link-mode=copy python)
+STAGED ?= 0
+BASE_SHA ?=
+ARCH_SOURCE ?= ../unpolar-architecture
+ARCH_REF ?= HEAD
+
+.PHONY: help bootstrap sync-architecture changed-files check-fast-portable check-fast-staged check-hygiene check-workflows check-fast check test
+
+help:
+	@echo "Targets: bootstrap, sync-architecture, changed-files, check-fast, check-fast-portable, check-hygiene, check-workflows, check, test"
+
+bootstrap:
+	@command -v python3 >/dev/null 2>&1 || { echo "bootstrap: python3 is required" >&2; exit 1; }
+	@command -v $(UV) >/dev/null 2>&1 || { echo "bootstrap: uv is required" >&2; exit 1; }
+	@command -v make >/dev/null 2>&1 || { echo "bootstrap: make is required" >&2; exit 1; }
+	@$(UV) sync --frozen --no-install-project --link-mode=copy
+	@.venv/bin/python -c "import yaml; assert hasattr(yaml, 'safe_load')"
+	@.venv/bin/python tools/repo install-hooks
+
+sync-architecture:
+	@$(REPO_PY) tools/repo sync-architecture --source "$(ARCH_SOURCE)" --ref "$(ARCH_REF)"
+
+changed-files:
+	@if [ "$(STAGED)" = "1" ]; then \
+		$(REPO_PY) tools/repo changed-files --staged; \
+	elif [ -n "$(BASE_SHA)" ]; then \
+		$(REPO_PY) tools/repo changed-files --base "$(BASE_SHA)"; \
+	else \
+		$(REPO_PY) tools/repo changed-files; \
+	fi
+
+check-fast-portable:
+	@$(REPO_PY) tools/repo sync-architecture --check
+	@if [ -n "$(BASE_SHA)" ]; then \
+		$(REPO_PY) tools/repo check-docs --base "$(BASE_SHA)"; \
+	else \
+		$(REPO_PY) tools/repo check-docs; \
+	fi
+	@$(REPO_PY) tools/repo check-open-source
+	@env -u BASE_SHA -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u STAGED \
+		-u GITHUB_EVENT_NAME -u GITHUB_REF -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT \
+		$(REPO_PY) -m unittest discover -s tools/repo/tests -p 'test_*.py'
+
+check-fast-staged:
+	@$(REPO_PY) tools/repo sync-architecture --check
+	@$(REPO_PY) tools/repo check-docs --staged
+	@$(REPO_PY) tools/repo check-open-source
+	@$(REPO_PY) tools/repo check-hygiene --staged
+
+check-hygiene:
+	@if [ "$(STAGED)" = "1" ]; then \
+		$(REPO_PY) tools/repo check-hygiene --staged; \
+	elif [ -n "$(BASE_SHA)" ]; then \
+		$(REPO_PY) tools/repo check-hygiene --base "$(BASE_SHA)"; \
+	else \
+		$(REPO_PY) tools/repo check-hygiene; \
+	fi
+
+check-workflows:
+	@ruby -ryaml -e 'files = Dir.glob(".github/workflows/*.yml") + Dir.glob(".github/workflows/*.yaml"); abort("No workflow files found") if files.empty?; files.each { |f| YAML.safe_load(File.read(f), aliases: true); puts "YAML OK: #{f}" }'
+	@if command -v actionlint >/dev/null 2>&1; then \
+		actionlint .github/workflows/*.yml; \
+	else \
+		echo "NOTE: local actionlint not installed; GitHub Actions enforces actionlint in CI."; \
+	fi
+
+check-fast: check-fast-portable check-hygiene
+
+check: check-fast-portable check-hygiene check-workflows
+
+test: check

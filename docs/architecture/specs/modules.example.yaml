@@ -1,0 +1,179 @@
+# Free R2 configuration only; Premium composition lives in its private repo.
+schema: 1
+target_tier: Free
+target_release: R2
+root_set:
+  - AGENTS.md
+  - CLAUDE.md
+  - LICENSE
+  - NOTICE
+  - .editorconfig
+  - .gitattributes
+  - .gitignore
+  - .swiftlint.yml
+  - .swift-format
+  - eslint.config.*
+  - tsconfig*.json
+  - .claude/**
+  - .agents/**
+  - project.yml
+  - "*.xcodeproj/**"
+  - Makefile
+  - modules.yaml
+  - Package.swift
+  - Package.resolved
+  - package.json
+  - pnpm-workspace.yaml
+  - pnpm-lock.yaml
+  - pyproject.toml
+  - uv.lock
+  - skills.lock.json
+  - architecture.lock.json
+  - licenses.yaml
+  - tools/repo/**
+  - .github/workflows/**
+  - .github/CODEOWNERS
+  - .githooks/**
+  - perf/budgets.yaml
+  - perf/memory-ledger.yaml
+  - perf/bundled-models.lock.json
+  - docs/architecture/32-secure-training-model-delivery.md
+  - docs/architecture/specs/secure-delivery.schema.json
+modules:
+  - id: shared-contracts
+    path: shared/contracts
+    kind: shared
+    languages: [swift, typescript]
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: true
+  - id: tokens
+    path: shared/tokens
+    kind: shared
+    languages: [swift, typescript]
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: false
+  - id: model-management
+    path: features/model-management
+    kind: feature
+    languages: [swift]
+    depends_on: [shared-contracts]
+    requirements: [REQ-MODEL-CHOICE, REQ-MODEL-ATOMIC, REQ-LOCAL-INFERENCE, REQ-COMMERCIAL-USE, REQ-USER-MODELS, REQ-FREE, REQ-BASAL-MODELS, REQ-RUNTIME-PROMPTS, REQ-ONE-TRAINING, REQ-ENCRYPTED-TRANSIT, REQ-DETERMINISTIC-INFERENCE]
+    release: R1
+    device_perf: true
+  # No decision runtime module: the engine and the model import contract are
+  # DecisionKit in github.com/bajor/unpolar-inference, pinned by tag in
+  # Package.resolved (ADR-0037). The format-2 rendering of REQ-RUNTIME-PROMPTS,
+  # the lineage check of REQ-BASAL-MODELS, the derived iOS default of
+  # REQ-ONE-TRAINING and the published contract of
+  # REQ-USER-MODELS are covered by that repository's tagged tests, which
+  # TRACE-01 reads at the pinned revision; model-management keeps the app-side
+  # portions: import, trust, activation, rollback and the InferencePort adapter.
+  - id: consent
+    path: features/consent
+    kind: feature
+    languages: [swift, typescript]
+    depends_on: [shared-contracts]
+    requirements: [REQ-INFORMED-CONSENT]
+    release: R1
+    device_perf: false
+  - id: filter-settings
+    path: features/filter-settings
+    kind: feature
+    languages: [swift, typescript]
+    depends_on: [shared-contracts, consent]
+    requirements: [REQ-AGENCY, REQ-SENSITIVE-BY-DEFAULT, REQ-SITE-CHOICE, REQ-IMPORTED-SITES, REQ-USER-FILTERS]
+    release: R1
+    device_perf: false
+  - id: content-filtering
+    path: features/content-filtering
+    kind: feature
+    languages: [swift, typescript]
+    depends_on: [shared-contracts, filter-settings]
+    requirements: [REQ-REVEAL-PRECEDENCE, REQ-LOCAL-INFERENCE, REQ-EFFICIENCY, REQ-SITE-CHOICE, REQ-IMPORTED-SITES, REQ-RUNTIME-PROMPTS, REQ-USER-FILTERS, REQ-DETERMINISTIC-INFERENCE]
+    release: R1
+    device_perf: true
+    # R1 bundled plugins (x and instagram, ADR-0062) live in github.com/bajor/unpolar-sites
+    # and are pinned as an immutable HTTPS tarball from
+    # github.com/bajor/unpolar-sites GitHub Releases in package.json / pnpm-lock.yaml
+    # (ADR-0038, ADR-0068, ADR-0070). gen-sites reads each listed plugin's plugin.json
+    # from the installed package into shared/contracts/sites/catalog.json (GEN-01).
+    sites:
+      - id: x
+        release: R1
+      - id: instagram
+        release: R1
+  # Capture sync and export are private Premium capabilities (ADR-0058).
+  - id: platform-apple
+    path: platform/apple/shared
+    kind: platform
+    languages: [swift]
+    depends_on: [shared-contracts, tokens, consent, content-filtering, filter-settings, model-management]
+    requirements: [REQ-DEVICE-FLOOR, REQ-OPEN-SOURCE, REQ-NO-COLLECTION, REQ-CONFIG-SYNC]
+    release: R1
+    device_perf: true
+  # platform-apple-ios and platform-apple-macos consume feature compositions
+  # strictly through platform-apple (DEP-01), never importing features directly.
+  - id: platform-apple-ios
+    path: platform/apple/ios
+    kind: platform
+    languages: [swift]
+    depends_on: [platform-apple]
+    requirements: [REQ-DEVICE-FLOOR]
+    release: R1
+    device_perf: true
+  - id: platform-apple-macos
+    path: platform/apple/macos
+    kind: platform
+    languages: [swift]
+    depends_on: [platform-apple]
+    requirements: [REQ-DEVICE-FLOOR]
+    release: R1
+    device_perf: true
+  - id: platform-web-extension
+    path: platform/web-extension
+    kind: platform
+    languages: [typescript]
+    depends_on: [shared-contracts, tokens, consent, content-filtering, filter-settings]
+    requirements: []
+    release: R1
+    device_perf: true
+  - id: perf
+    path: perf
+    kind: perf
+    languages: [swift, typescript]
+    depends_on: [content-filtering, model-management]
+    requirements: [REQ-EFFICIENCY]
+    release: R1
+    device_perf: true
+  - id: website
+    path: website
+    kind: docs
+    languages: []
+    depends_on: [tokens]
+    extra_inputs:
+      - platform/apple/shared/legal/**
+      - licenses.yaml
+      - shared/contracts/sites/catalog.json
+    requirements: []
+    release: R1
+    device_perf: false
+  - id: performance
+    path: performance
+    kind: docs
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: false
+  - id: docs
+    path: docs
+    kind: docs
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: false

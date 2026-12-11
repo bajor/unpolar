@@ -1,0 +1,241 @@
+{
+ "target_chars": 2000,
+ "items": [
+  {
+   "id": "pl-phones",
+   "lang": "pl",
+   "text": "Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. +48 601 234 567. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. +48601234567. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. 601 234 567. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. 601-234-567. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. (22) 123 45 67. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. 22 123 45 67. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. 221234567. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. tel. 606 606 606. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. +48 (22) 621-02-11. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. 800 120 226. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac z",
+   "planted": [
+    {
+     "text": "+48 601 234 567",
+     "class": "[PHONE]"
+    },
+    {
+     "text": "+48601234567",
+     "class": "[PHONE]"
+    },
+    {
+     "text": "601 234 567",
+     "class": "[PHONE]"
+    },
+    {
+     "text": "601-234-567",
+     "class": "[PHONE]"
+    },
+    {
+     "text": "(22) 123 45 67",
+     "class": "[PHONE]"
+    },
+    {
+     "text": "22 123 45 67",
+     "class": "[PHONE]"
+    },
+    {
+     "text": "221234567",
+     "class": "[PHONE]"
+    },
+    {
+     "text": "tel. 606 606 606",
+     "class": "[PHONE]"
+    },
+    {
+     "text": "+48 (22) 621-02-11",
+     "class": "[PHONE]"
+    },
+    {
+     "text": "800 120 226",
+     "class": "[PHONE]"
+    }
+   ]
+  },
+  {
+   "id": "pl-addresses",
+   "lang": "pl",
+   "text": "Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. ul. Marszalkowska 12/34, 00-001 Warszawa. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. al. Jerozolimskie 100, 02-305 Warszawa. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. ul. Dluga 7 lok. 12, 31-147 Krakow. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. os. Piastowskie 23, 61-148 Poznan. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. pl. Grunwaldzki 1, 50-377 Wroclaw. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. ul. Swietokrzyska 31/33, 00-950 Warszawa. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Krakow, ul. Florianska 3. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. 00-510 Warszawa, ul. Hoza 51. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. ul. Piotrkowska 104, 90-926 Lodz. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Gdansk-Wrzeszcz, ul. Grunwaldzka 141. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to s",
+   "planted": [
+    {
+     "text": "ul. Marszalkowska 12/34, 00-001 Warszawa",
+     "class": "[ADDRESS]"
+    },
+    {
+     "text": "al. Jerozolimskie 100, 02-305 Warszawa",
+     "class": "[ADDRESS]"
+    },
+    {
+     "text": "ul. Dluga 7 lok. 12, 31-147 Krakow",
+     "class": "[ADDRESS]"
+    },
+    {
+     "text": "os. Piastowskie 23, 61-148 Poznan",
+     "class": "[ADDRESS]"
+    },
+    {
+     "text": "pl. Grunwaldzki 1, 50-377 Wroclaw",
+     "class": "[ADDRESS]"
+    },
+    {
+     "text": "ul. Swietokrzyska 31/33, 00-950 Warszawa",
+     "class": "[ADDRESS]"
+    },
+    {
+     "text": "Krakow, ul. Florianska 3",
+     "class": "[ADDRESS]"
+    },
+    {
+     "text": "00-510 Warszawa, ul. Hoza 51",
+     "class": "[ADDRESS]"
+    },
+    {
+     "text": "ul. Piotrkowska 104, 90-926 Lodz",
+     "class": "[ADDRESS]"
+    },
+    {
+     "text": "Gdansk-Wrzeszcz, ul. Grunwaldzka 141",
+     "class": "[ADDRESS]"
+    }
+   ]
+  },
+  {
+   "id": "pl-addresses-diacritics",
+   "lang": "pl",
+   "text": "Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. ul. Świętokrzyska 31/33, 00-950 Warszawa. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. ul. Długa 7 lok. 12, 31-147 Kraków. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. os. Piastowskie 23, 61-148 Poznań. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. ul. Piotrkowska 104, 90-926 Łódź. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za ",
+   "planted": [
+    {
+     "text": "ul. Świętokrzyska 31/33, 00-950 Warszawa",
+     "class": "[ADDRESS]"
+    },
+    {
+     "text": "ul. Długa 7 lok. 12, 31-147 Kraków",
+     "class": "[ADDRESS]"
+    },
+    {
+     "text": "os. Piastowskie 23, 61-148 Poznań",
+     "class": "[ADDRESS]"
+    },
+    {
+     "text": "ul. Piotrkowska 104, 90-926 Łódź",
+     "class": "[ADDRESS]"
+    }
+   ]
+  },
+  {
+   "id": "pl-mixed",
+   "lang": "pl",
+   "text": "Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. +48 601 234 567. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. ul. Marszalkowska 12/34, 00-001 Warszawa. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. https://example.com/article/123. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. jan.kowalski@example.pl. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. (22) 123 45 67. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Krakow, ul. Florianska 3. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie ch",
+   "planted": [
+    {
+     "text": "+48 601 234 567",
+     "class": "[PHONE]"
+    },
+    {
+     "text": "ul. Marszalkowska 12/34, 00-001 Warszawa",
+     "class": "[ADDRESS]"
+    },
+    {
+     "text": "https://example.com/article/123",
+     "class": "[URL]"
+    },
+    {
+     "text": "jan.kowalski@example.pl",
+     "class": "[EMAIL]"
+    },
+    {
+     "text": "(22) 123 45 67",
+     "class": "[PHONE]"
+    },
+    {
+     "text": "Krakow, ul. Florianska 3",
+     "class": "[ADDRESS]"
+    }
+   ]
+  },
+  {
+   "id": "en-mixed",
+   "lang": "en",
+   "text": "The same thing again in our district, and the office has been silent for weeks while nobody wants to take responsibility, so I am writing about it publicly. +1 (202) 456-1111. The same thing again in our district, and the office has been silent for weeks while nobody wants to take responsibility, so I am writing about it publicly. 1600 Pennsylvania Avenue NW, Washington, DC 20500. The same thing again in our district, and the office has been silent for weeks while nobody wants to take responsibility, so I am writing about it publicly. https://example.com/article/123. The same thing again in our district, and the office has been silent for weeks while nobody wants to take responsibility, so I am writing about it publicly. kontakt@example.com. The same thing again in our district, and the office has been silent for weeks while nobody wants to take responsibility, so I am writing about it publicly. +44 20 7925 0918. The same thing again in our district, and the office has been silent for weeks while nobody wants to take responsibility, so I am writing about it publicly. 221B Baker Street, London NW1 6XE. The same thing again in our district, and the office has been silent for weeks while nobody wants to take responsibility, so I am writing about it publicly. The same thing again in our district, and the office has been silent for weeks while nobody wants to take responsibility, so I am writing about it publicly. The same thing again in our district, and the office has been silent for weeks while nobody wants to take responsibility, so I am writing about it publicly. The same thing again in our district, and the office has been silent for weeks while nobody wants to take responsibility, so I am writing about it publicly. The same thing again in our district, and the office has been silent for weeks while nobody wants to take responsibility, so I am writing about it publicly. The same thing again in our district, and the office has been silent for weeks while nobody want",
+   "planted": [
+    {
+     "text": "+1 (202) 456-1111",
+     "class": "[PHONE]"
+    },
+    {
+     "text": "1600 Pennsylvania Avenue NW, Washington, DC 20500",
+     "class": "[ADDRESS]"
+    },
+    {
+     "text": "https://example.com/article/123",
+     "class": "[URL]"
+    },
+    {
+     "text": "kontakt@example.com",
+     "class": "[EMAIL]"
+    },
+    {
+     "text": "+44 20 7925 0918",
+     "class": "[PHONE]"
+    },
+    {
+     "text": "221B Baker Street, London NW1 6XE",
+     "class": "[ADDRESS]"
+    }
+   ]
+  },
+  {
+   "id": "pl-plain",
+   "lang": "pl",
+   "text": "Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowied",
+   "planted": []
+  },
+  {
+   "id": "pl-dense",
+   "lang": "pl",
+   "text": " +48 601 234 567.  +48601234567.  601 234 567.  601-234-567.  ul. Marszalkowska 12/34, 00-001 Warszawa.  al. Jerozolimskie 100, 02-305 Warszawa.  ul. Dluga 7 lok. 12, 31-147 Krakow.  https://example.com/article/123.  www.example.pl.  jan.kowalski@example.pl.  kontakt@example.com.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        ",
+   "planted": [
+    {
+     "text": "+48 601 234 567",
+     "class": "[PHONE]"
+    },
+    {
+     "text": "+48601234567",
+     "class": "[PHONE]"
+    },
+    {
+     "text": "601 234 567",
+     "class": "[PHONE]"
+    },
+    {
+     "text": "601-234-567",
+     "class": "[PHONE]"
+    },
+    {
+     "text": "ul. Marszalkowska 12/34, 00-001 Warszawa",
+     "class": "[ADDRESS]"
+    },
+    {
+     "text": "al. Jerozolimskie 100, 02-305 Warszawa",
+     "class": "[ADDRESS]"
+    },
+    {
+     "text": "ul. Dluga 7 lok. 12, 31-147 Krakow",
+     "class": "[ADDRESS]"
+    },
+    {
+     "text": "https://example.com/article/123",
+     "class": "[URL]"
+    },
+    {
+     "text": "www.example.pl",
+     "class": "[URL]"
+    },
+    {
+     "text": "jan.kowalski@example.pl",
+     "class": "[EMAIL]"
+    },
+    {
+     "text": "kontakt@example.com",
+     "class": "[EMAIL]"
+    }
+   ]
+  }
+ ]
+}

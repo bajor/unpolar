@@ -1,0 +1,40 @@
+# Authoritative protected-path patterns for github.com/bajor/unpolar (section 20.4, POL-01, PKG-01).
+# No other tool, hook, or workflow file may duplicate these patterns.
+protected_paths:
+  - .github/workflows/**
+  - .github/CODEOWNERS
+  - .githooks/**
+  - tools/repo/**
+  - Makefile
+  - .gitattributes
+  - modules.yaml
+  - architecture.lock.json
+  - Package.swift
+  - Package.resolved
+  - package.json
+  - pnpm-lock.yaml
+  - pyproject.toml
+  - uv.lock
+  - skills.lock.json
+  - .agents/skills/**
+  - .swiftlint.yml
+  - .swift-format
+  - eslint.config.*
+  - tsconfig*.json
+  - licenses.yaml
+  - perf/budgets.yaml
+  - perf/memory-ledger.yaml
+  - perf/bundled-models.lock.json
+  - AGENTS.md
+  - "**/AGENTS.md"
+  - CLAUDE.md
+  - .claude/settings.json
+  - LICENSE
+  - NOTICE
+  - docs/architecture/02-product-business-architecture.md
+  - docs/architecture/32-secure-training-model-delivery.md
+  - docs/architecture/specs/secure-delivery.schema.json
+  - platform/apple/shared/legal/**
+  - project.yml
+  - "*.xcodeproj/**"
+  - features/model-management/trust/**

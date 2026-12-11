@@ -1,0 +1,8 @@
+{"event":"start","run":"mac","case":"neg1","phys_footprint":2031976,"ledger_phys_footprint_peak":2081128,"limit_bytes_remaining":0,"monotonic_ms":518303738.052,"engine":"/private/tmp/claude-501/-Users-m-repos-current-unpolar-architecture/847aa92e-ec8e-4876-b34d-2a28dd3a92c4/scratchpad/spike/models/pico-t-Q8_0.gguf","vocab":"","n_ctx":1024,"n_ubatch":64}
+{"event":"backend-ready","run":"mac","case":"neg1","phys_footprint":2244992,"ledger_phys_footprint_peak":2244992,"limit_bytes_remaining":0,"monotonic_ms":518303738.532}
+{"event":"engine-loaded","run":"mac","case":"neg1","phys_footprint":17351496,"ledger_phys_footprint_peak":17482568,"limit_bytes_remaining":0,"monotonic_ms":518303766.365,"n_vocab":40000}
+{"event":"context-created","run":"mac","case":"neg1","phys_footprint":75694968,"ledger_phys_footprint_peak":75694968,"limit_bytes_remaining":0,"monotonic_ms":518303770.868,"n_ctx_actual":1024}
+{"event":"engine-fixtures-loaded","run":"mac","case":"neg1","phys_footprint":75875192,"ledger_phys_footprint_peak":75875192,"limit_bytes_remaining":0,"monotonic_ms":518303770.992,"count":10}
+{"event":"item-decoded","run":"mac","case":"neg1","phys_footprint":112968616,"ledger_phys_footprint_peak":113116072,"limit_bytes_remaining":0,"monotonic_ms":518304845.537,"tokens":482,"decode_ms":1074.532}
+{"event":"parity-unreadable","run":"mac","case":"neg1","phys_footprint":112968616,"ledger_phys_footprint_peak":113116072,"limit_bytes_remaining":0,"monotonic_ms":518304845.722}
+{"event":"end","run":"mac","case":"neg1","phys_footprint":112968616,"ledger_phys_footprint_peak":113116072,"limit_bytes_remaining":0,"monotonic_ms":518304845.729}

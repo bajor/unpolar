@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "status": "example_not_installable",
+  "source": {
+    "repository": "https://github.com/bajor/skills",
+    "commit": null
+  },
+  "destination": ".agents/skills",
+  "harness_links": {
+    ".claude/skills": "../.agents/skills"
+  },
+  "skills": {
+    "blast-radius": {"tree_sha256": null},
+    "correct": {"tree_sha256": null},
+    "test-unit-review": {"tree_sha256": null},
+    "typescript-best-practices": {"tree_sha256": null},
+    "statechart": {"tree_sha256": null},
+    "create-verification-skill": {"tree_sha256": null},
+    "maintain-verification-skill": {"tree_sha256": null},
+    "simplicity-and-reuse": {"tree_sha256": null},
+    "apple-build-verify": {"tree_sha256": null},
+    "apple-debug": {"tree_sha256": null},
+    "apple-smoke-test": {"tree_sha256": null},
+    "apple-performance": {"tree_sha256": null},
+    "tdd": {"tree_sha256": null}
+  },
+  "local_skills": [
+    ".agents/skills/verify-unpolar",
+    ".agents/skills/device-perf",
+    ".agents/skills/perf-check",
+    ".agents/skills/architecture-diagram",
+    ".agents/skills/perf-report",
+    ".agents/skills/verify-performance-sync",
+    ".agents/skills/verify-r1-boundaries",
+    ".agents/skills/changelog-entry",
+    ".agents/skills/scenario-coverage",
+    "platform/apple/ios/.agents/skills/ios-app-ux",
+    "platform/apple/macos/.agents/skills/macos-app-ux",
+    "platform/apple/ios/.agents/skills/ios-app-visual",
+    "platform/apple/macos/.agents/skills/macos-app-visual"
+  ],
+  "optional_draft_skills": [
+    "add-feature-module",
+    "add-site-plugin",
+    "model-artifact-check",
+    "handler-limit-probe",
+    "safari-extension-debug"
+  ]
+}

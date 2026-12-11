@@ -1,0 +1,262 @@
+schema: 1
+# contract/profiles.yaml of github.com/bajor/unpolar-inference (ADR-0037, ADR-0070).
+# The model artifact caps, runtime envelopes and engine ledger of each
+# profile. The product's perf/budgets.yaml and perf/memory-ledger.yaml read
+# this file at the tag Package.resolved pins; the training repository reads
+# it at the tag model-import.lock.json pins. Values are defined in section 29.3
+# and 30.3 to 30.4 of the architecture; a change here raises contract/VERSION
+# (MODEL-08).
+contract_version: null
+status: ios-decision engine entries measured M-2026-11-24 (floor iPad), M-2026-11-27 (floor iPhone, 119.16 MB at n_ubatch 64; BLAS scratch is retained steady, ADR-0064) and M-2026-12-09 (floor iPad 33.4 Safari handler PASSED at 113.13 MB / 107.89 MiB peak vs 188.74 MB / 180 MiB Jetsam cap, satisfying the single mobile floor requirement of ADR-0065; BLAS ON vs OFF measured -25.6 MiB vs 1.99x Q8_0 slowdown; floor Mac Metal n_gpu_layers -1 measured 2.5x-3.1x faster than CPU+BLAS with MODEL-05 max diff 0.0017 and recommended n_ubatch 128 at 235.8 MB / 224.9 MiB peak); production Swift BasalRuntime qualification run on the required mobile floor + floor Mac sets engine_peak_mb; binary digests null until task 069 builds the runtimes
+rule: sum(engine steady) + max(engine transient) <= engine_peak_mb; engine_peak_mb is a declared bound, and main, perf/*, bump/*, nightly, and release device-lab runs' measured engine peak on each floor device stay at or under it (PERF-11, ADR-0052, ADR-0064); mapped_file_bytes is never summed; until engine_peak_mb is measured, consumers check the ledger sum in its place and a release fails on the null
+profiles:
+  ios-decision:
+    model_artifact_mb: 600
+    min_post_token_allowance: 600           # minimum state-token budget guaranteed for standalone decisions check/bench/ (mirrors product perf/budgets.yaml)
+    max_empty_state_prompt_tokens: 424      # exact PromptFitPort cap = n_ctx (1024) - min_post_token_allowance (600) for rendered template + filter + prefill
+    artifact_cap_basis: design choice 2026-11-20, holds pico-t at Q8_0 (575619136 bytes measured, M-2026-11-24); also bounds the trim cut-off from above, since a 100,000-token trim is 643051712 bytes; lowered by the spike if a student is chosen
+    engine_peak_mb: {value: null, cites: null, ledger_sum_mb: 119.2}
+    engine_load_increment_bytes: {value: null, preliminary: 110230000, cites: docs/measurements/2026-12-09-review-measurements/index.md}  # bare engine delta (bench_peak - idle_baseline) finalized in task 078; product finalizes incremental_load_reservation_bytes in task 072a
+    envelope:
+      runtime: llama.cpp
+      runtime_version: b12110
+      # The build decides most of the footprint, so it is part of the envelope
+      # (section 30.2). Metal cannot be excluded at run time in an app extension.
+      build:
+        source: tag b12110, built by this repository
+        ggml_metal: false
+        ggml_blas: apple
+        binary_sha256: {ios-arm64: null, ios-arm64-simulator: null}
+        cites: docs/measurements/2026-11-24-decision-runtime-spike/index.md
+      backend: cpu
+      # PERF-08 fails any Metal symbol in a slice, any Metal framework linked
+      # by the extension or app, and any registered backend but CPU and BLAS.
+      metal: forbidden
+      load_mode: mmap
+      use_extra_bufts: false
+      kv_unified: true
+      flash_attn_type: disabled
+      lazy_mode: "off"
+      sequences_per_decode: 1
+      n_rs_seq: 0
+      n_seq_max: {value: null, cites: null, design_target: 2}
+      n_ctx: {value: null, cites: null}
+      n_batch: {value: null, cites: null}
+      n_ubatch: {value: null, cites: null}
+      n_outputs_max: {value: null, cites: null, design_target: 2, must_be_at_least: n_seq_max}
+      n_threads: {value: null, cites: null}
+      state_reuse: {value: null, cites: null, candidates: [sequence_copy, saved_sequence_state, none]}
+      # Shapes from the feasibility tier (section 30.10): the floor iPad in an
+      # app process. They choose the candidate and may not become values.
+      feasibility:
+        cites: docs/measurements/2026-11-24-decision-runtime-spike/index.md
+        n_ctx: 1024
+        n_batch: 512
+        n_ubatch: 64
+        n_outputs_max: 2
+        n_seq_max: 2
+        n_threads: 4
+        state_reuse: sequence_copy
+        peak_mb_ipad: 118.3
+      contract: basal-format-2
+      option_orders: from_calibration_file
+    model: {value: null, cites: null, candidates: [pico-t, distilled_student]}
+    engine_ledger:
+      - id: pico-t-weights-mapped
+        owner: BasalRuntime
+        kind: model
+        charge: steady
+        load: pico-t
+        max_bytes: 1000000
+        mapped_file_bytes: 575619136
+        source: measured M-2026-11-24 artifact bytes; mapping charge measured M-2026-11-11 for pico 0.39 to 0.48 MB
+      - id: pico-t-vocabulary
+        owner: BasalRuntime
+        kind: tokenizer
+        charge: steady
+        load: pico-t
+        max_bytes: 14700000
+        source: measured M-2026-11-24; 40,000 kept tokens at about 0.28 KB each, the same on the Mac and the floor iPad; pico's 248,320 tokens cost 72 MB here
+      - id: llama-gpu-backend
+        owner: BasalRuntime
+        kind: code
+        charge: steady
+        max_bytes: 0
+        source: measured M-2026-11-24; linking Metal charges 74 to 76 MB even at n_gpu_layers 0, so the iOS runtime is built with GGML_METAL off and this entry is 0 by construction; a slice or bundle that links Metal fails PERF-08
+      - id: pico-t-kv-cache-ctx1024
+        owner: BasalRuntime
+        kind: buffer
+        charge: steady
+        load: pico-t
+        max_bytes: 12582912
+        source: measured M-2026-11-24 llama.cpp log 12.00 MiB at the feasibility n_ctx of 1,024; 24.00 MiB at 2,048, which does not fit the cap
+      - id: pico-t-recurrent-state-2-sequences
+        owner: BasalRuntime
+        kind: buffer
+        charge: steady
+        load: pico-t
+        max_bytes: 40412120
+        source: computed from measured M-2026-11-11 19.27 MiB per sequence, 2 sequences
+      - id: pico-t-output-2-sequences
+        owner: BasalRuntime
+        kind: buffer
+        charge: steady
+        load: pico-t
+        max_bytes: 325000
+        source: measured M-2026-11-24 llama.cpp log 0.31 MiB; 2 rows of 40,000 logits of 4 bytes
+      - id: pico-t-compute-buffer-ubatch64
+        owner: BasalRuntime
+        kind: buffer
+        charge: steady
+        load: pico-t
+        max_bytes: 9856614
+        source: measured M-2026-11-24 llama.cpp log 9.4 MiB at n_ubatch 64 with n_outputs_max 2; 16.1 MiB at 128, and 503.0 MiB at 512 when n_outputs_max is left at its default
+      - id: blas-scratch-during-decode
+        owner: BasalRuntime
+        kind: buffer
+        charge: steady
+        load: pico-t
+        max_bytes: 26900000
+        source: measured M-2026-11-24 and directly reproduced M-2026-12-09 on the floor iPad with GGML_BLAS=ON vs OFF (113.4 against 87.8 MiB peak, -25.6 MiB / -26.8 MB, at 1.99x Q8_0 slowdown without BLAS) and confirmed steady between items by M-2026-11-27 (iphone-candidate-d-1.jsonl); M-2026-12-09 33.4 confirmed ggml-blas releases this buffer cleanly on context/model free (5.70 MiB post-free) and the required mobile floor (floor iPad, ADR-0065) passes at 107.89 MiB (113.13 MB) peak with 72.11 MiB headroom; O07 replaces it only if production Swift handler qualification leaves < 6 MB headroom
+      - id: allocator-overhead-not-attributed
+        owner: BasalRuntime
+        kind: runtime
+        charge: steady
+        load: pico-t
+        max_bytes: 13400000
+        source: measured M-2026-11-27 as the gap between the declared entries (105.78 MB) and the 119.16 MB peak on the floor iPhone at s512 n_ubatch 64 in an app process (ADR-0064); n_ubatch 128 (127.68 MB) is dropped as an R1 candidate; M-2026-12-09 33.4 measured the real Safari handler on the required mobile floor (floor iPad, ADR-0065) at 113.13 MB (107.89 MiB) peak (5.5 MiB lower than the iPad app process); re-measured through production Swift BasalRuntime in the qualifying tier
+  macos-decision:
+    model_artifact_mb: 900
+    min_post_token_allowance: 600           # minimum state-token budget guaranteed for standalone decisions check/bench/
+    max_empty_state_prompt_tokens: 1448     # exact PromptFitPort cap = n_ctx (2048) - min_post_token_allowance (600) for rendered template + filter + prefill
+    engine_peak_mb: {value: null, cites: null, ledger_sum_mb: 323.6}
+    engine_load_increment_bytes: {value: null, preliminary: 323624632, cites: docs/measurements/2026-11-11-extension-model-load/index.md}  # preliminary ledger sum until task 078 measures handler_peak - idle_handler_baseline on floor-mac
+    envelope:
+      runtime: llama.cpp
+      runtime_version: b12110
+      # The build the app links (ADR-0037 decision 2, section 30.2).
+      build:
+        source: tag b12110, built by this repository
+        ggml_metal: true
+        ggml_metal_embed_library: true
+        ggml_blas: apple
+        binary_sha256: {macos-arm64: null}
+        cites: docs/measurements/2026-11-24-decision-runtime-spike/index.md
+      # The CPU reference the Metal build must agree with (section 30.4). Only
+      # decisions check and bench/ link it; the app never does.
+      reference_build:
+        source: tag b12110, built by this repository
+        ggml_metal: false
+        ggml_blas: apple
+        binary_sha256: {macos-arm64: null}
+      backend: metal
+      metal: required
+      gpu_offload:
+        devices: [metal]  # strict [metal, NULL] in llama.h; or devices: null with n_gpu_layers: -1 + cb_eval check only if 069p proves Qwen3.5 needs CPU op fallback
+        n_gpu_layers: -1
+        split_mode: none
+        main_gpu: 0
+        offload_kqv: true
+        op_offload: true
+      # Measured feasibility (section 30.4, M-2026-12-09): full GPU offload
+      # (n_gpu_layers -1) on floor Mac (Mac16,12, M4) is 2.49x-3.12x faster than
+      # Metal-free CPU+BLAS across n_ubatch 64/128/512 (3 filters s256: 337.1 ms
+      # and 224.9 MiB / 235.8 MB peak at u128 vs 818.5 ms CPU u512; 10 filters:
+      # 659.4 ms vs 1,808.3 ms), MODEL-05 max diff 0.0017 (<= 0.01), DEC-03 0.0.
+      # First launch after build compiles shaders in 4,665 ms; warm loads 155-168 ms.
+      # In-handler qualification (card 078) confirms wired pages and handler peak.
+      feasibility:
+        cites: docs/measurements/2026-12-09-review-measurements/index.md
+        n_ctx: 2048
+        n_batch: 512
+        n_threads: 4
+        model: basal-omni-pico-Q8_0
+        model_sha256: f8ef7349c730fca055c01255cdaa5c7b94848285d634b61996bbde5835437354
+        metal_speedup_vs_cpu_build: {min: 2.49, max: 3.12}
+        metal_backend_mb: {min: 74, max: 76}
+        recommended_n_ubatch: 128
+        peak_mb_mac_3filters_u128: 235.8
+        item_ms_mac_3filters_u128: 337.1
+        model05_max_abs_diff_vs_cpu: 0.001704
+      load_mode: mmap
+      use_extra_bufts: false
+      kv_unified: true
+      flash_attn_type: disabled
+      lazy_mode: "off"
+      sequences_per_decode: 1
+      n_rs_seq: 0
+      n_outputs_max: {value: null, cites: null, design_target: 2, must_be_at_least: n_seq_max}
+      n_seq_max: {value: null, cites: null, design_target: 2, measured_counts: [1, 8]}
+      n_ctx: {value: null, cites: null, design_target: 2048}
+      n_batch: {value: null, cites: null, design_target: 512}
+      n_ubatch: {value: null, cites: null, design_target: 128, candidates: [64, 128, 512]}
+      n_threads: {value: null, cites: null, design_target: 4}
+      state_reuse: {value: null, cites: null, candidates: [sequence_copy, saved_sequence_state, none]}
+      contract: basal-format-2
+      option_orders: from_calibration_file
+    model: {value: null, sha256: null, cites: null, candidates: [basal-omni-pico-Q8_0]}
+    engine_ledger:
+      - id: pico-weights-mapped
+        owner: BasalRuntime
+        kind: model
+        charge: steady
+        load: pico
+        max_bytes: 1000000
+        mapped_file_bytes: 811843104
+        source: measured M-2026-11-11 read-only mapping 0.39 to 0.48 MB
+      - id: llama-metal-backend
+        owner: BasalRuntime
+        kind: code
+        charge: steady
+        load: pico
+        max_bytes: 76000000
+        source: measured M-2026-11-24 74 to 76 MB at n_gpu_layers 0 (device init, library compile, model device preparation), feasibility tier; re-measured with every layer on the GPU by the section 30.4 checks
+      - id: pico-weights-metal-resident
+        owner: BasalRuntime
+        kind: buffer
+        charge: steady
+        load: pico
+        max_bytes: 1950320
+        source: measured M-2026-11-11 Metal no-copy buffer over the 811843104-byte pico mapping on the floor Mac, 1.95 MB after 60 s; a probe dispatch, not llama.cpp, so re-measured by the section 30.4 checks
+      - id: pico-weights-metal-first-use
+        owner: BasalRuntime
+        kind: buffer
+        charge: transient
+        load: pico
+        max_bytes: 38109808
+        source: measured M-2026-11-11 the same buffer during first use, 38.11 MB, which is the first decode of a load; counted in the load reservation because that decode follows the load in the same request (section 29.9)
+      - id: pico-kv-cache-ctx2048
+        owner: BasalRuntime
+        kind: buffer
+        charge: steady
+        load: pico
+        max_bytes: 25165824
+        source: measured M-2026-11-11 llama.cpp log 24.00 MiB
+      - id: pico-recurrent-state-2-sequences
+        owner: BasalRuntime
+        kind: buffer
+        charge: steady
+        load: pico
+        max_bytes: 40412120
+        source: computed from measured M-2026-11-11 19.27 MiB per sequence, 2 sequences
+      - id: pico-output-2-sequences
+        owner: BasalRuntime
+        kind: buffer
+        charge: steady
+        load: pico
+        max_bytes: 1986560
+        source: computed from measured M-2026-11-11 0.95 MiB per sequence, 2 sequences
+      - id: pico-vocabulary
+        owner: BasalRuntime
+        kind: tokenizer
+        charge: steady
+        load: pico
+        max_bytes: 72000000
+        source: measured M-2026-11-24; 248,320 tokens at ~0.29 KB each
+      - id: llama-compute-and-runtime-ubatch128
+        owner: BasalRuntime
+        kind: runtime
+        charge: steady
+        load: pico
+        max_bytes: 67000000
+        source: conservative residual from M-2026-11-11 (139 MB minus 72 MB vocabulary broken out above); M-2026-12-09 measured full Metal u128 peak at 235.8 MB (224.9 MiB), re-qualified inside the Safari handler in task 078

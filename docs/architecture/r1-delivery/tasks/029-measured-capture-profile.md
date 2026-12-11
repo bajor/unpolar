@@ -1,0 +1,49 @@
+---
+id: "029"
+trail: D
+repository: github.com/bajor/unpolar-premium
+depends_on: ["028-bdd", "P2-01-bdd"]
+status: Deferred
+tier: Premium
+release: R2-or-later
+---
+# 029. Measure and pin the capture profile
+
+**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): this card waits for the release after the owner's talk in June 2027 and does not run in R1.
+
+**[design choice]** Replace R1 collection placeholders with cited measurements.
+
+## Read first
+
+- [Agent protocol](../agent-protocol.md)
+- [Profile definition](../../09-data-architecture.md#capture-window)
+- [Budgets](../../29-device-performance.md#293-budgets-and-hard-caps)
+- [Validation protocol](../../29-device-performance.md#298-validation-protocol-and-pass-or-fail)
+
+## Deliver
+
+1. Measure the actual redactor and standalone tokenizer using the qualified harness
+   and representative bounded synthetic text on each floor device.
+2. Set the versioned capture profile's tokenizer digest, storage token/byte limits
+   and required collection budgets, each with its measurement citation, inside
+   the bounds and counting rule card 026c records.
+3. Add real capture-tokenizer, detector and buffer ledger entries; do not reuse
+   inference totals as proof of collection memory. Keep inference budgets separate.
+4. Make BUDGET-04/release validation reject missing, inconsistent or unmeasured
+   applicable profile values; fixture budgets cannot qualify an app release.
+
+## Verification and evidence
+
+Record the required repeated fresh-process results and exact input/tool identities.
+Seed a missing citation, changed tokenizer digest and boundary excess; verify the
+maintained check fails. Submit protected profile changes for the human gate.
+
+## Stop conditions
+
+Missing device rows, an unmet existing limit or inconclusive measurement remains
+a blocker. Do not invent numbers, raise budgets or perform inference experiments.
+
+## Acceptance
+
+R1's capture profile and allocations are measured, reproducible, protected and
+usable without any model-budget decision.

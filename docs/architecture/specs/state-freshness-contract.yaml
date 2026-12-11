@@ -1,0 +1,274 @@
+# Authoritative R1 consent and site-state freshness contract (task 003 / 003-bdd).
+# Single machine-readable companion to docs/06-plugin-architecture.md (#activation-on-a-page),
+# docs/07-module-catalog-contracts.md (#state-machines-and-side-effect-authority), and
+# docs/20-enforcement.md (SITE-01, LEGAL-01, PERF-06).
+# Requirement IDs are defined once in docs/02-product-business-architecture.md.
+
+contract_meta:
+  schema_version: 1
+  task_id: "003"
+  release: R1
+  tier: Free
+  effective_state_revision_components_r1:
+    - preferencesRevision
+    - consentRevision
+    - filterRevision
+    - decisionSettingsRevision
+    - modelGeneration
+  deferred_r2_revision_components:
+    - importedSiteRevision
+  authoritative_store: "App Group container (Sensitive/)"
+  prose_homes:
+    - docs/06-plugin-architecture.md#activation-on-a-page
+    - docs/07-module-catalog-contracts.md#state-machines-and-side-effect-authority
+  closing_qualification_task: "023"
+  related_reqs:
+    - REQ-SITE-CHOICE
+    - REQ-INFORMED-CONSENT
+    - REQ-REVEAL-PRECEDENCE
+    - REQ-EFFICIENCY
+    - REQ-SENSITIVE-BY-DEFAULT
+
+component_ownership:
+  containing_app:
+    role: "Durable writer for agreement, site switches, filters, decision settings, and preparation stamp"
+    writes_authoritative_store: true
+    authorizes_page_work: false
+    notes: "Writes atomic monotonic revisions to the App Group container; never pushes to Safari pages and need not stay running while browsing."
+  native_handler:
+    role: "Sole runtime authorization and enforcement authority"
+    writes_authoritative_store: true
+    authorizes_page_work: true
+    notes: "Reads durable App Group revisions directly on every beginRequest (GetSiteStatus, ItemBatch, Warmup, Window, SetSiteFiltering, SetFiltering); enforces AgreementState == current, filtering on, site on, and current EffectiveStateRevision immediately before inference and again immediately before returning any ItemDecision or dim."
+  popup:
+    role: "Thin status display and revisioned switch-command client"
+    writes_authoritative_store: false
+    authorizes_page_work: false
+    notes: "Fetches fresh GetSiteStatus on open and sends SetSiteFiltering / SetFiltering with expectedRevision to native; keeps no independent copy of consent or site choices."
+  background:
+    role: "Nonpersistent MV3 relay, active-tab scheduler, and ephemeral display/routing cache"
+    writes_authoritative_store: false
+    authorizes_page_work: false
+    notes: "Cannot authorize reading, inference, or presentation from cached browser state after a durable change; queries native GetSiteStatus on startup, every GetPageState handshake, and every coalesced visibility/focus/tab-activation event; discards stale-revision replies and broadcasts SiteStateChanged."
+  content_script:
+    role: "Inert-start DOM extraction and generation-bound presentation adapter"
+    writes_authoritative_store: false
+    authorizes_page_work: false
+    notes: "Starts inert; attaches observers and reads DOM only after GetPageState returns On backed by a fresh native GetSiteStatus check and activeQuestions > 0; guards every DOM dim with revision, activationToken, pageSessionId, contentRevision, manual-reveal precedence, deadline, and refreshPending == false."
+
+immediate_checks:
+  before_reading_page:
+    name: "Fresh native-backed GetPageState authorization check"
+    mechanism: "Content script starts inert and sends 1 JS<->JS GetPageState(siteId, origin); background queries native GetSiteStatus(safariAccess, pluginHealth) (coalesced to at most 1 native control check per load burst) before answering On. No DOM query, MutationObserver, or IntersectionObserver exists until native-backed status is On and activeQuestions > 0."
+    authority: native_handler
+    gates: [SITE-01, LEGAL-01, PERF-06]
+  before_presenting_decision:
+    name: "Native post-decode pre-reply durable revision re-check plus page-side presentation guard"
+    last_native_authority_check: "Inside SafariWebExtensionHandler immediately after inference decode and before emitting any ItemDecision or PresentationCommand(dim), re-read durable App Group EffectiveStateRevision and authorization (AgreementState == current, filtering on, site on). Any mismatch suppresses dimming and returns StaleRevision/Unauthorized with current authoritative state and stopAndReveal."
+    page_side_presentation_guard: "Immediately before mutating DOM to apply PresentationCommand(dim), content script host verifies effectiveRevision, activationToken, pageSessionId, contentRevision, manual-reveal precedence (REQ-REVEAL-PRECEDENCE), timeout_ms deadline, and refreshPending == false; any mismatch discards the command as Stale."
+    native_check_decides_last: true
+    authority: native_handler
+    gates: [SITE-01, LEGAL-01, PERF-06]
+
+browser_cache_authority:
+  authoritative: false
+  can_authorize_reading: false
+  can_authorize_inference: false
+  can_authorize_presentation: false
+  permitted_ephemeral_browser_state:
+    - "In-memory background routing snapshot (effectiveRevision, per-tab pluginHealth, activationToken) — display and scheduling only; never authorizes new-tab reading or inference without native GetSiteStatus verification."
+    - "In-memory JS local warmingUp flag during serialized Warmup(token) — display-only Paused(warmingUp) for popup; never authorizes reading, inference, or presentation."
+    - "browser.storage.session bounded LRU of opaque (incognito, tabId, origin, siteId, itemId) manual-reveal keys — reveal precedence only; never stores or grants authorization."
+
+lifecycle_cases:
+  - id: macos_side_by_side_visible_safari
+    title: "App-side change while Safari stays visible on macOS (and iPadOS Split View)"
+    bounded_mechanism: "Focus/tab-activation refresh (windows.onFocusChanged, tabs.onActivated, window.focus -> at most 1 coalesced native GetSiteStatus control check) paired with native durable revision enforcement on every ItemBatch/Warmup/Window beginRequest (returning current EffectiveStateRevision + SiteStateChanged(stopAndReveal) if the page dispatches while unfocused)."
+    triggers:
+      - windows.onFocusChanged
+      - tabs.onActivated
+      - window.focus
+      - native_stale_revision_reply_on_item_batch
+    native_control_messages_bound: "At most 1 coalesced GetSiteStatus per focus/tab-activation change; 0 extra status messages on ItemBatch rejection (reuses existing reply)."
+    stale_response_behavior: "Pending refresh suspends new dimming until GetSiteStatus returns; stale ItemBatch replies are suppressed natively and discarded by background/page; stopAndReveal synchronously reveals dimmed items, detaches observers, and drops pending queues. While an unfocused window remains completely idle with zero focus/tab/ItemBatch activity, already-dimmed items clear on the first focus/visibility/tab-activation return or next native reply."
+    gates: [SITE-01, LEGAL-01, PERF-06]
+    closing_experiment:
+      task: "023"
+      bdd_scenarios: [B3]
+      description: "macOS side-by-side app and visible Safari canary verifying focus/tab-activation refresh and native stale-revision rejection within bounded message counts."
+    uses_app_to_page_push: false
+    uses_constant_polling: false
+    requires_always_running_app: false
+
+  - id: new_tab_cached_background
+    title: "New tab or navigation while nonpersistent background holds cached state"
+    bounded_mechanism: "Content script starts inert and sends 1 JS<->JS GetPageState(siteId, origin); background never trusts cached browser state to authorize On and always executes 1 bounded native GetSiteStatus(safariAccess, pluginHealth) control check (coalesced per load burst) against the durable App Group store before answering GetPageState."
+    triggers:
+      - GetPageState
+    native_control_messages_bound: "At most 1 coalesced GetSiteStatus control check per supported page load; 0 ItemBatch/Warmup/Window messages and 0 extracted items when status is not On or activeQuestions == 0."
+    stale_response_behavior: "If durable state became Off, Paused(agreementMissing), Paused(filteringOff), or activeQuestions == 0 while background stayed alive, GetPageState receives the fresh non-On state and the new tab remains inert with zero DOM reads and zero dimming; background updates its routing snapshot and broadcasts SiteStateChanged(stopAndReveal) to any older open tabs."
+    gates: [SITE-01, LEGAL-01, PERF-06]
+    closing_experiment:
+      task: "023"
+      bdd_scenarios: [B4]
+      description: "Live cached-background canary mutating durable App Group state in the app, opening a new fixture tab while background stays alive, and asserting fresh durable state governs."
+    uses_app_to_page_push: false
+    uses_constant_polling: false
+    requires_always_running_app: false
+
+  - id: return_from_another_app
+    title: "Return to Safari from the containing app or another app"
+    bounded_mechanism: "On visibilitychange to visible (plus windows.onFocusChanged, tabs.onActivated, window.focus on iPadOS Split View / macOS), content script marks refreshPending (applying no new dimming) and background executes at most 1 coalesced native GetSiteStatus(safariAccess, pluginHealth) check against the App Group store, broadcasting SiteStateChanged whenever any EffectiveStateRevision component changed."
+    triggers:
+      - visibilitychange
+      - windows.onFocusChanged
+      - tabs.onActivated
+      - window.focus
+    native_control_messages_bound: "At most 1 coalesced GetSiteStatus control check per visibility/focus/tab-activation return; 0 per-item status messages."
+    stale_response_behavior: "While GetSiteStatus is in flight, returning pages apply no new dimming; on revision advance, stopAndReveal immediately reveals dimmed items and detaches observers, reEvaluateCached re-evaluates cached probabilities without inference, reClassify dispatches revealAll (preserving manual reveals) before re-submitting visible items, and updateWaitSettings updates timeouts/windows without wiping cache."
+    gates: [SITE-01, LEGAL-01, PERF-06]
+    closing_experiment:
+      task: "023"
+      bdd_scenarios: [B2, B5]
+      description: "Mobile return-to-Safari canary on floor-mobile (iPad Air M3) and floor-mac verifying visibilitychange/focus refresh and iOS/iPadOS windows.WINDOW_ID_NONE behavior."
+    uses_app_to_page_push: false
+    uses_constant_polling: false
+    requires_always_running_app: false
+
+  - id: native_or_background_termination
+    title: "Nonpersistent background unload or native extension handler termination"
+    bounded_mechanism: "A restarted background starts with an empty routing snapshot (effectiveRevision = null) and queries native GetSiteStatus before its first GetPageState, popup reply, or Activated dispatch. A restarted SafariWebExtensionHandler reads durable App Group state directly on its first beginRequest and every subsequent beginRequest without depending on a running containing app."
+    triggers:
+      - background_startup_first_event
+      - native_handler_begin_request
+    native_control_messages_bound: "1 GetSiteStatus on first background activation/handshake after unload (counted within the page-load or focus handshake bound); 0 polling timers and 0 per-item status messages."
+    stale_response_behavior: "In-flight requests lost to handler termination resolve as undecided (fail open) and retry at most once only if their activationToken and effectiveRevision remain current (section 30.6). Any surviving page with an older effectiveRevision receives SiteStateChanged on its next visibility/focus event or next ItemBatch rejection."
+    gates: [SITE-01, LEGAL-01, PERF-06]
+    closing_experiment:
+      task: "023"
+      bdd_scenarios: [B1, B2, B6]
+      description: "Background/native restart and containing-app-not-running canary verifying cold restart state recovery and concurrent sendNativeMessage ordering on floor-mobile and floor-mac."
+    uses_app_to_page_push: false
+    uses_constant_polling: false
+    requires_always_running_app: false
+
+interleavings:
+  - id: before_dispatch
+    phase: "Disablement or agreement withdrawal committed before GetPageState or ItemBatch dispatch"
+    deciding_authority: "SafariWebExtensionHandler reading durable App Group EffectiveStateRevision on GetSiteStatus (for GetPageState / focus / visibility) or on ItemBatch admission before decode"
+    native_pre_decision_check_decides_last: true
+    expected_page_behavior: "New tab receives Off or Paused(agreementMissing | filteringOff) from GetPageState and remains inert (0 DOM reads, 0 observers, 0 inference, 0 dimming). Open tab receives SiteStateChanged(stopAndReveal), reveals all dimmed items, detaches observers, drops pending queues, and transitions to inert."
+    durable_write_behavior: "R1 has zero browsing-content durable writes; stale SetSiteFiltering/SetFiltering commands fail CAS on expectedRevision. In R2+, Capture rejects before commit (zero durable write)."
+
+  - id: during_processing
+    phase: "Disablement or agreement withdrawal committed while ItemBatch is in flight or BasalRuntime is decoding"
+    deciding_authority: "SafariWebExtensionHandler post-decode, pre-reply durable App Group EffectiveStateRevision re-check (plus immediate popup SiteStateChanged broadcast when toggled in popup)"
+    native_pre_decision_check_decides_last: true
+    expected_page_behavior: "Running decode does not interrupt llama_decode mid-call, but immediately before emitting any ItemDecision or dim command the native handler re-checks durable App Group state, suppresses the dim decision, and returns StaleRevision/Unauthorized carrying the current EffectiveStateRevision and stopAndReveal. Background discards earlier-revision replies and broadcasts SiteStateChanged(stopAndReveal); page reveals all dimmed items, detaches observers, drops pending queues, and never dims the in-flight item."
+    durable_write_behavior: "R1 performs zero browsing-content durable writes. In R2+, an atomic App Group write transaction re-checks durable consent/collection/site state before commit and aborts without writing."
+
+  - id: before_presentation_or_commit
+    phase: "Disablement or agreement withdrawal committed after decode completed and before page DOM presentation (or before R2+ durable write commit)"
+    deciding_authority: "Native pre-reply durable revision check decides last before issuing any dim decision (and native atomic App Group transaction check decides last before any R2+ durable write commit); content script presentation guard enforces revision, activationToken, pageSessionId, contentRevision, reveal precedence, deadline, and refreshPending == false immediately before DOM mutation"
+    native_pre_decision_check_decides_last: true
+    expected_page_behavior: "For popup changes, SiteStateChanged(stopAndReveal) advances page state to inert so any late PresentationCommand(dim) from the older revision is rejected as Stale. For app-side changes while a reply is already crossing IPC, pending focus/visibility refresh blocks new dimming until GetSiteStatus returns the newer revision and stopAndReveal clears any dimmed item immediately; an already-committed R2+ durable write cannot be un-committed by later cancellation and is disclosed honestly rather than silently dropped."
+    durable_write_behavior: "Preventing a durable write (atomic native App Group pre-commit check) is independent of stopping DOM extraction or page presentation; cancellation after commit reports committed receipt honestly."
+
+separated_concerns:
+  - id: stop_page_extraction
+    summary: "Preventing content scripts from reading DOM text or retaining page observers after disablement or withdrawal"
+    mechanism: "Inert content-script start requiring fresh native-backed GetPageState before observer attachment, plus immediate observer detachment, transient snapshot drop, and transition to inert on SiteStateChanged(stopAndReveal) from popup toggle, focus/visibility/tab-activation GetSiteStatus refresh, or native stale-revision reply."
+    gates: [SITE-01, PERF-06]
+    proves_other_concerns: false
+    why_separate: "Stopping future DOM extraction does not by itself prevent an already-dispatched in-flight request from returning a stale dim decision or committing a durable write."
+
+  - id: prevent_stale_inference_or_dimming
+    summary: "Preventing native inference execution or DOM dimming under stale authorization or revision"
+    mechanism: "Every ItemBatch/Warmup/Window carries expectedEffectiveRevision and activationToken; native handler verifies durable App Group EffectiveStateRevision before starting decode and again immediately before returning any ItemDecision/dim (returning StaleRevision + stopAndReveal on mismatch), and content script checks effectiveRevision, activationToken, pageSessionId, contentRevision, manual-reveal state, deadline, and refreshPending == false immediately before DOM mutation."
+    gates: [SITE-01, LEGAL-01, PERF-06]
+    proves_other_concerns: false
+    why_separate: "Rejecting stale inference or dimming in the native handler or presentation guard does not by itself prove the content script detached its DOM observers or stopped extracting items."
+
+  - id: prevent_durable_write
+    summary: "Preventing unauthorized or stale durable writes to the App Group store"
+    mechanism: "Atomic App Group store transactions enforce compare-and-swap on expectedRevision for R1 settings mutations (SetSiteFiltering/SetFiltering) and verify durable AgreementState == current inside the write transaction before commit; R1 stores zero browsed page text or captures (R2+ Premium extends the same atomic pre-commit authority check to Capture, sync, and export)."
+    gates: [SITE-01, LEGAL-01, PRIV-03]
+    future_r2_gates: [PAIR-01, DATA-01, CFG-01]
+    proves_other_concerns: false
+    why_separate: "Preventing a durable write in the native store does not prove the browser content script stopped reading the page or stopped presenting stale dimming."
+
+message_counts:
+  page_load_js_handshake_max: 1
+  page_load_native_status_check_max: 1
+  visibility_focus_activation_native_status_check_max: 1
+  popup_open_native_status_check: 1
+  popup_toggle_native_command: 1
+  per_item_native_status_messages: 0
+  unauthorized_or_off_native_inference_messages: 0
+  unauthorized_or_off_extracted_items: 0
+  denied_safari_permission_messages: 0
+  polling_timer_messages: 0
+  app_to_page_push_messages: 0
+  catalog_gates_aligned:
+    - SITE-01
+    - LEGAL-01
+    - PERF-06
+
+safari_assumptions_for_023:
+  - id: safari-popup-access-and-badge
+    assumption: "The extension popup (action.default_popup) opens from Safari's extensions menu on iPadOS/iOS and macOS, and browser.action.setBadgeText({ text: '!' }) renders visibly on macOS toolbar and iPadOS Page Settings / toolbar."
+    status: unverified
+    verified_by_task: "023"
+    bdd_scenarios: [B1]
+    observation_ref: null
+    fallback_if_refuted: "Surface NeedsPreparation / status guidance in the containing app and popup without relying on an invisible badge; record platform difference before task 039."
+  - id: safari-permissions-contains
+    assumption: "browser.permissions.contains accurately reports Safari's per-site host grant (granted vs notGranted vs unknown) using required host_permissions only (optional_host_permissions forbidden in R1 by ADR-0064 decision 12)."
+    status: unverified
+    verified_by_task: "023"
+    bdd_scenarios: [B1]
+    observation_ref: null
+    fallback_if_refuted: "Popup shows NeedsSafariAccess for the current tab when the plugin content script did not report there, with platform-appropriate Safari Settings guidance."
+  - id: safari-macos-side-by-side-focus
+    assumption: "On macOS (and iPadOS Split View) when the containing app sits beside a visible Safari window, returning focus or switching tabs fires windows.onFocusChanged, tabs.onActivated, and/or window.focus reliably without requiring visibilitychange."
+    status: unverified
+    verified_by_task: "023"
+    bdd_scenarios: [B3]
+    observation_ref: null
+    fallback_if_refuted: "Stop dependent feature work (038/042) and obtain a narrow owner decision rather than substituting constant polling or app-to-page push."
+  - id: safari-new-tab-cached-background
+    assumption: "While the nonpersistent MV3 background event page stays alive with cached state, opening a new tab or navigating to a supported host fires GetPageState and completes a fresh browser.runtime.sendNativeMessage('GetSiteStatus') reading durable App Group updates written by the containing app."
+    status: unverified
+    verified_by_task: "023"
+    bdd_scenarios: [B4]
+    observation_ref: null
+    fallback_if_refuted: "Stop dependent feature work and investigate App Group file coordination / NSExtension messaging before allowing any cached background state."
+  - id: safari-mobile-return-visibility
+    assumption: "On floor-mobile (iPad Air M3), returning to Safari from the containing app or another app fires visibilitychange (and/or tabs.onActivated / windows.onFocusChanged), and Safari's windows.WINDOW_ID_NONE vs active window ID behavior on iPadOS is observed (section 30.9 item 11)."
+    status: unverified
+    verified_by_task: "023"
+    bdd_scenarios: [B2, B5]
+    observation_ref: null
+    fallback_if_refuted: "Stop dependent feature work and obtain a narrow owner decision if no bounded return-to-Safari event fires; never substitute constant polling."
+  - id: safari-background-native-restart-no-app
+    assumption: "Nonpersistent MV3 background unload/restart and SafariWebExtensionHandler .appex termination/relaunch recover durable App Group state on the next sendNativeMessage while the containing app is not running."
+    status: unverified
+    verified_by_task: "023"
+    bdd_scenarios: [B6]
+    observation_ref: null
+    fallback_if_refuted: "Stop dependent feature work; an always-running containing app is not an acceptable workaround."
+  - id: safari-concurrent-native-messaging
+    assumption: "Whether Safari delivers concurrent browser.runtime.sendNativeMessage control calls (GetSiteStatus, Supersede, SetSiteFiltering, SetFiltering, MarkSeen) while an earlier Warmup or ItemBatch runs, or serializes them (section 30.2 & 30.9 item 11)."
+    status: unverified
+    verified_by_task: "023"
+    bdd_scenarios: [B2]
+    observation_ref: null
+    fallback_if_refuted: "Apply the pre-specified section 30.2 fallback: JS background local warmingUp flag for display-only Paused(warmingUp) popup responses, ~3 s synchronous iPadOS Warmup cap without closing NSExtensionContext mid-load, and single-decode early deferred replies on ItemBatch bounding control-message delay to at most one decode."
+
+deferred_r2_safari_assumptions:
+  - id: r2-optional-host-permissions
+    assumption: "optional_host_permissions with permissions.request for imported site documents (forbidden in R1 by ADR-0064 decision 12; deferred to R2)."
+    status: deferred_r2
+  - id: r2-register-content-scripts-persistence
+    assumption: "Content scripts registered with scripting.registerContentScripts stay registered after Safari restarts (imported sites; deferred to R2)."
+    status: deferred_r2

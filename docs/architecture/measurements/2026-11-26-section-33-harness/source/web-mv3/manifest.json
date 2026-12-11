@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "unpolar section 33 behaviours",
+  "version": "1.0",
+  "description": "The five Safari behaviours section 6 assumes, plus the native handler.",
+  "permissions": ["nativeMessaging", "scripting", "storage", "tabs"],
+  "host_permissions": ["https://example.com/*"],
+  "optional_host_permissions": ["https://example.org/*", "https://www.wikipedia.org/*"],
+  "action": {"default_title": "unpolar behaviours", "default_popup": "probe.html"},
+  "background": {"scripts": ["background.js"], "persistent": false},
+  "content_scripts": [{"matches": ["https://example.com/*"], "js": ["content.js"]}]
+}

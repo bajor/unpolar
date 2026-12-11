@@ -1,0 +1,10 @@
+{"event":"start","run":"mac","case":"neg3","phys_footprint":1982824,"ledger_phys_footprint_peak":2031976,"limit_bytes_remaining":0,"monotonic_ms":518305979.962,"engine":"/private/tmp/claude-501/-Users-m-repos-current-unpolar-architecture/847aa92e-ec8e-4876-b34d-2a28dd3a92c4/scratchpad/spike/models/pico-t-Q8_0.gguf","vocab":"","n_ctx":1024,"n_ubatch":64}
+{"event":"backend-ready","run":"mac","case":"neg3","phys_footprint":2244992,"ledger_phys_footprint_peak":2244992,"limit_bytes_remaining":0,"monotonic_ms":518305980.529}
+{"event":"engine-loaded","run":"mac","case":"neg3","phys_footprint":17449776,"ledger_phys_footprint_peak":17580848,"limit_bytes_remaining":0,"monotonic_ms":518306012.946,"n_vocab":40000}
+{"event":"context-created","run":"mac","case":"neg3","phys_footprint":75776888,"ledger_phys_footprint_peak":75776888,"limit_bytes_remaining":0,"monotonic_ms":518306017.986,"n_ctx_actual":1024}
+{"event":"engine-fixtures-loaded","run":"mac","case":"neg3","phys_footprint":75957112,"ledger_phys_footprint_peak":75957112,"limit_bytes_remaining":0,"monotonic_ms":518306018.109,"count":10}
+{"event":"item-decoded","run":"mac","case":"neg3","phys_footprint":113099688,"ledger_phys_footprint_peak":113230760,"limit_bytes_remaining":0,"monotonic_ms":518307084.537,"tokens":482,"decode_ms":1066.418}
+{"event":"parity-sample-read","run":"mac","case":"neg3","phys_footprint":113394600,"ledger_phys_footprint_peak":113394600,"limit_bytes_remaining":0,"monotonic_ms":518307085.237,"tokens":2000,"absent":50}
+{"event":"mapped-vocab-before","run":"mac","case":"neg3","phys_footprint":113394600,"ledger_phys_footprint_peak":113394600,"limit_bytes_remaining":0,"monotonic_ms":518307085.257,"file_bytes":500000}
+{"event":"mapped-vocab-bad-sections","run":"mac","case":"neg3","phys_footprint":113394600,"ledger_phys_footprint_peak":113394600,"limit_bytes_remaining":0,"monotonic_ms":518307085.269}
+{"event":"end","run":"mac","case":"neg3","phys_footprint":113394600,"ledger_phys_footprint_peak":113394600,"limit_bytes_remaining":0,"monotonic_ms":518307085.275}

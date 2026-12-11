@@ -1,0 +1,296 @@
+{
+  "cases": {
+    "blas-s256-f1-u64": {
+      "load_ms": 46.14,
+      "ctx_ms": 9.34,
+      "prefix_ms_med": 928.8,
+      "question_ms_med": 186.59,
+      "item_ms_med": 1115.9,
+      "item_ms_all": [
+        1177.32,
+        1115.9,
+        1101.09
+      ],
+      "after_load_mb": 16.5,
+      "after_ctx_mb": 71.97,
+      "end_mb": 113.02,
+      "peak_mb": 113.14,
+      "avail_end_mb": 5006.98,
+      "dec03_max_repeat_diff": 0.0,
+      "tok_checks_match": null,
+      "tok_checks_total": null,
+      "code_checks_agree": null,
+      "buffer_logs": [
+        "load_tensors:   CPU_Mapped model buffer size =   547.63 MiB\n",
+        "llama_context:        CPU  output buffer size =     0.31 MiB\n",
+        "llama_kv_cache:        CPU KV buffer size =    12.00 MiB\n",
+        "llama_memory_recurrent:        CPU RS buffer size =    38.53 MiB\n",
+        "sched_reserve: reserving ...\n",
+        "sched_reserve: max_nodes = 10240\n",
+        "sched_reserve: reserving full memory module\n",
+        "sched_reserve: worst-case: n_tokens = 64, n_seqs = 2, n_outputs = 2\n",
+        "sched_reserve:        CPU compute buffer size =     9.39 MiB\n",
+        "sched_reserve: graph (pp bs=64, tg bs=2): nodes = 1461 / 1461, splits = 249 / 1, input objects = 4 / 4, input tensors = 10 / 10\n",
+        "sched_reserve: reserve took 5.60 ms, sched copies = 1\n",
+        "~llama_context:        CPU compute buffer size is   9.3931 MiB, matches expectation of   9.3931 MiB\n",
+        "~llama_context:        CPU compute buffer size is   0.0000 MiB, matches expectation of   0.0000 MiB\n"
+      ]
+    },
+    "noblas-s256-f1-u64": {
+      "load_ms": 40.7,
+      "ctx_ms": 8.08,
+      "prefix_ms_med": 1798.77,
+      "question_ms_med": 341.81,
+      "item_ms_med": 2141.2,
+      "item_ms_all": [
+        2027.21,
+        2141.2,
+        2231.5
+      ],
+      "after_load_mb": 16.5,
+      "after_ctx_mb": 71.94,
+      "end_mb": 87.49,
+      "peak_mb": 87.61,
+      "avail_end_mb": 5032.51,
+      "dec03_max_repeat_diff": 0.0,
+      "tok_checks_match": null,
+      "tok_checks_total": null,
+      "code_checks_agree": null,
+      "buffer_logs": [
+        "load_tensors:   CPU_Mapped model buffer size =   547.63 MiB\n",
+        "llama_context:        CPU  output buffer size =     0.31 MiB\n",
+        "llama_kv_cache:        CPU KV buffer size =    12.00 MiB\n",
+        "llama_memory_recurrent:        CPU RS buffer size =    38.53 MiB\n",
+        "sched_reserve: reserving ...\n",
+        "sched_reserve: max_nodes = 10240\n",
+        "sched_reserve: reserving full memory module\n",
+        "sched_reserve: worst-case: n_tokens = 64, n_seqs = 2, n_outputs = 2\n",
+        "sched_reserve:        CPU compute buffer size =     9.39 MiB\n",
+        "sched_reserve: graph: nodes = 1461, splits = 1, input objects = 4, input tensors = 10\n",
+        "sched_reserve: reserve took 4.72 ms, sched copies = 1\n",
+        "~llama_context:        CPU compute buffer size is   9.3931 MiB, matches expectation of   9.3931 MiB\n"
+      ]
+    },
+    "blas-s256-f10-u64": {
+      "load_ms": 46.61,
+      "ctx_ms": 8.57,
+      "prefix_ms_med": 937.11,
+      "question_ms_med": 184.72,
+      "item_ms_med": 2817.27,
+      "item_ms_all": [
+        2845.26,
+        2789.29
+      ],
+      "after_load_mb": 16.49,
+      "after_ctx_mb": 72.08,
+      "end_mb": 113.24,
+      "peak_mb": 113.38,
+      "avail_end_mb": 5006.76,
+      "dec03_max_repeat_diff": 0.0,
+      "tok_checks_match": 10,
+      "tok_checks_total": 10,
+      "code_checks_agree": true,
+      "buffer_logs": [
+        "load_tensors:   CPU_Mapped model buffer size =   547.63 MiB\n",
+        "llama_context:        CPU  output buffer size =     0.31 MiB\n",
+        "llama_kv_cache:        CPU KV buffer size =    12.00 MiB\n",
+        "llama_memory_recurrent:        CPU RS buffer size =    38.53 MiB\n",
+        "sched_reserve: reserving ...\n",
+        "sched_reserve: max_nodes = 10240\n",
+        "sched_reserve: reserving full memory module\n",
+        "sched_reserve: worst-case: n_tokens = 64, n_seqs = 2, n_outputs = 2\n",
+        "sched_reserve:        CPU compute buffer size =     9.39 MiB\n",
+        "sched_reserve: graph (pp bs=64, tg bs=2): nodes = 1461 / 1461, splits = 249 / 1, input objects = 4 / 4, input tensors = 10 / 10\n",
+        "sched_reserve: reserve took 4.95 ms, sched copies = 1\n",
+        "~llama_context:        CPU compute buffer size is   9.3931 MiB, matches expectation of   9.3931 MiB\n",
+        "~llama_context:        CPU compute buffer size is   0.0000 MiB, matches expectation of   0.0000 MiB\n"
+      ]
+    },
+    "noblas-s256-f10-u64": {
+      "load_ms": 48.51,
+      "ctx_ms": 8.6,
+      "prefix_ms_med": 1895.62,
+      "question_ms_med": 368.91,
+      "item_ms_med": 5593.39,
+      "item_ms_all": [
+        5410.77,
+        5776.01
+      ],
+      "after_load_mb": 16.53,
+      "after_ctx_mb": 72.02,
+      "end_mb": 87.71,
+      "peak_mb": 87.83,
+      "avail_end_mb": 5032.29,
+      "dec03_max_repeat_diff": 0.0,
+      "tok_checks_match": 10,
+      "tok_checks_total": 10,
+      "code_checks_agree": true,
+      "buffer_logs": [
+        "load_tensors:   CPU_Mapped model buffer size =   547.63 MiB\n",
+        "llama_context:        CPU  output buffer size =     0.31 MiB\n",
+        "llama_kv_cache:        CPU KV buffer size =    12.00 MiB\n",
+        "llama_memory_recurrent:        CPU RS buffer size =    38.53 MiB\n",
+        "sched_reserve: reserving ...\n",
+        "sched_reserve: max_nodes = 10240\n",
+        "sched_reserve: reserving full memory module\n",
+        "sched_reserve: worst-case: n_tokens = 64, n_seqs = 2, n_outputs = 2\n",
+        "sched_reserve:        CPU compute buffer size =     9.39 MiB\n",
+        "sched_reserve: graph: nodes = 1461, splits = 1, input objects = 4, input tensors = 10\n",
+        "sched_reserve: reserve took 4.86 ms, sched copies = 1\n",
+        "~llama_context:        CPU compute buffer size is   9.3931 MiB, matches expectation of   9.3931 MiB\n"
+      ]
+    },
+    "blas-s512-f10-u64": {
+      "load_ms": 45.01,
+      "ctx_ms": 9.49,
+      "prefix_ms_med": 1700.66,
+      "question_ms_med": 189.57,
+      "item_ms_med": 3616.2,
+      "item_ms_all": [
+        3616.2
+      ],
+      "after_load_mb": 16.47,
+      "after_ctx_mb": 72.13,
+      "end_mb": 113.36,
+      "peak_mb": 113.5,
+      "avail_end_mb": 5006.64,
+      "dec03_max_repeat_diff": 0.0,
+      "tok_checks_match": null,
+      "tok_checks_total": null,
+      "code_checks_agree": null,
+      "buffer_logs": [
+        "load_tensors:   CPU_Mapped model buffer size =   547.63 MiB\n",
+        "llama_context:        CPU  output buffer size =     0.31 MiB\n",
+        "llama_kv_cache:        CPU KV buffer size =    12.00 MiB\n",
+        "llama_memory_recurrent:        CPU RS buffer size =    38.53 MiB\n",
+        "sched_reserve: reserving ...\n",
+        "sched_reserve: max_nodes = 10240\n",
+        "sched_reserve: reserving full memory module\n",
+        "sched_reserve: worst-case: n_tokens = 64, n_seqs = 2, n_outputs = 2\n",
+        "sched_reserve:        CPU compute buffer size =     9.39 MiB\n",
+        "sched_reserve: graph (pp bs=64, tg bs=2): nodes = 1461 / 1461, splits = 249 / 1, input objects = 4 / 4, input tensors = 10 / 10\n",
+        "sched_reserve: reserve took 5.77 ms, sched copies = 1\n",
+        "~llama_context:        CPU compute buffer size is   9.3931 MiB, matches expectation of   9.3931 MiB\n",
+        "~llama_context:        CPU compute buffer size is   0.0000 MiB, matches expectation of   0.0000 MiB\n"
+      ]
+    },
+    "noblas-s512-f10-u64": {
+      "load_ms": 46.42,
+      "ctx_ms": 8.58,
+      "prefix_ms_med": 3664.4,
+      "question_ms_med": 379.96,
+      "item_ms_med": 7520.66,
+      "item_ms_all": [
+        7520.66
+      ],
+      "after_load_mb": 16.52,
+      "after_ctx_mb": 72.08,
+      "end_mb": 87.88,
+      "peak_mb": 88.97,
+      "avail_end_mb": 5032.12,
+      "dec03_max_repeat_diff": 0.0,
+      "tok_checks_match": null,
+      "tok_checks_total": null,
+      "code_checks_agree": null,
+      "buffer_logs": [
+        "load_tensors:   CPU_Mapped model buffer size =   547.63 MiB\n",
+        "llama_context:        CPU  output buffer size =     0.31 MiB\n",
+        "llama_kv_cache:        CPU KV buffer size =    12.00 MiB\n",
+        "llama_memory_recurrent:        CPU RS buffer size =    38.53 MiB\n",
+        "sched_reserve: reserving ...\n",
+        "sched_reserve: max_nodes = 10240\n",
+        "sched_reserve: reserving full memory module\n",
+        "sched_reserve: worst-case: n_tokens = 64, n_seqs = 2, n_outputs = 2\n",
+        "sched_reserve:        CPU compute buffer size =     9.39 MiB\n",
+        "sched_reserve: graph: nodes = 1461, splits = 1, input objects = 4, input tensors = 10\n",
+        "sched_reserve: reserve took 4.76 ms, sched copies = 1\n",
+        "~llama_context:        CPU compute buffer size is   9.3931 MiB, matches expectation of   9.3931 MiB\n"
+      ]
+    },
+    "blas-s256-f10-u128": {
+      "load_ms": 47.2,
+      "ctx_ms": 8.42,
+      "prefix_ms_med": 778.16,
+      "question_ms_med": 163.17,
+      "item_ms_med": 2385.08,
+      "item_ms_all": [
+        2385.08
+      ],
+      "after_load_mb": 16.47,
+      "after_ctx_mb": 72.05,
+      "end_mb": 119.85,
+      "peak_mb": 119.97,
+      "avail_end_mb": 5000.15,
+      "dec03_max_repeat_diff": 0.0,
+      "tok_checks_match": null,
+      "tok_checks_total": null,
+      "code_checks_agree": null,
+      "buffer_logs": [
+        "load_tensors:   CPU_Mapped model buffer size =   547.63 MiB\n",
+        "llama_context:        CPU  output buffer size =     0.31 MiB\n",
+        "llama_kv_cache:        CPU KV buffer size =    12.00 MiB\n",
+        "llama_memory_recurrent:        CPU RS buffer size =    38.53 MiB\n",
+        "sched_reserve: reserving ...\n",
+        "sched_reserve: max_nodes = 10240\n",
+        "sched_reserve: reserving full memory module\n",
+        "sched_reserve: worst-case: n_tokens = 128, n_seqs = 2, n_outputs = 2\n",
+        "sched_reserve:        CPU compute buffer size =    15.65 MiB\n",
+        "sched_reserve: graph (pp bs=128, tg bs=2): nodes = 1461 / 1461, splits = 249 / 1, input objects = 4 / 4, input tensors = 10 / 10\n",
+        "sched_reserve: reserve took 4.77 ms, sched copies = 1\n",
+        "~llama_context:        CPU compute buffer size is  15.6456 MiB, matches expectation of  15.6456 MiB\n",
+        "~llama_context:        CPU compute buffer size is   0.0000 MiB, matches expectation of   0.0000 MiB\n"
+      ]
+    },
+    "noblas-s256-f10-u128": {
+      "load_ms": 47.88,
+      "ctx_ms": 8.77,
+      "prefix_ms_med": 1909.7,
+      "question_ms_med": 372.15,
+      "item_ms_med": 5700.52,
+      "item_ms_all": [
+        5700.52
+      ],
+      "after_load_mb": 16.52,
+      "after_ctx_mb": 71.94,
+      "end_mb": 94.14,
+      "peak_mb": 94.27,
+      "avail_end_mb": 5025.86,
+      "dec03_max_repeat_diff": 0.0,
+      "tok_checks_match": null,
+      "tok_checks_total": null,
+      "code_checks_agree": null,
+      "buffer_logs": [
+        "load_tensors:   CPU_Mapped model buffer size =   547.63 MiB\n",
+        "llama_context:        CPU  output buffer size =     0.31 MiB\n",
+        "llama_kv_cache:        CPU KV buffer size =    12.00 MiB\n",
+        "llama_memory_recurrent:        CPU RS buffer size =    38.53 MiB\n",
+        "sched_reserve: reserving ...\n",
+        "sched_reserve: max_nodes = 10240\n",
+        "sched_reserve: reserving full memory module\n",
+        "sched_reserve: worst-case: n_tokens = 128, n_seqs = 2, n_outputs = 2\n",
+        "sched_reserve:        CPU compute buffer size =    15.65 MiB\n",
+        "sched_reserve: graph: nodes = 1461, splits = 1, input objects = 4, input tensors = 10\n",
+        "sched_reserve: reserve took 5.09 ms, sched copies = 1\n",
+        "~llama_context:        CPU compute buffer size is  15.6456 MiB, matches expectation of  15.6456 MiB\n"
+      ]
+    }
+  },
+  "model05_comparisons": {
+    "s256-f1-u64": {
+      "max_abs_diff": 0.005351859999999986,
+      "argmax_match": true
+    },
+    "s256-f10-u64": {
+      "max_abs_diff": 0.024555296999999976,
+      "argmax_match": true
+    },
+    "s512-f10-u64": {
+      "max_abs_diff": 0.03137748500000004,
+      "argmax_match": true
+    },
+    "s256-f10-u128": {
+      "max_abs_diff": 0.02397521600000002,
+      "argmax_match": true
+    }
+  }
+}

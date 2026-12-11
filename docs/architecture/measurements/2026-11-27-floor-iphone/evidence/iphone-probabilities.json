@@ -1,0 +1,122 @@
+[
+ {
+  "left": "mac",
+  "right": "iphone",
+  "left_case": "picot-s256-f10-u64",
+  "right_case": "s256-f10-u64",
+  "state": "s256",
+  "shared_readouts": 10,
+  "probabilities": 38,
+  "largest_difference": 0.0065296790000000104,
+  "at": [
+   "s256",
+   "f09-uogolnienia",
+   0
+  ],
+  "within_model_05": true
+ },
+ {
+  "left": "ipad",
+  "right": "iphone",
+  "left_case": "s256-f10-u64",
+  "right_case": "s256-f10-u64",
+  "state": "s256",
+  "shared_readouts": 10,
+  "probabilities": 38,
+  "largest_difference": 0.0,
+  "at": null,
+  "within_model_05": true
+ },
+ {
+  "left": "mac",
+  "right": "iphone",
+  "left_case": "picot-s64-f10-u64",
+  "right_case": "s64-f10-u64",
+  "state": "s64",
+  "shared_readouts": 10,
+  "probabilities": 38,
+  "largest_difference": 0.00967535199999997,
+  "at": [
+   "s64",
+   "f02-odczlowieczenie",
+   0
+  ],
+  "within_model_05": true
+ },
+ {
+  "left": "ipad",
+  "right": "iphone",
+  "left_case": "s64-f10-u64",
+  "right_case": "s64-f10-u64",
+  "state": "s64",
+  "shared_readouts": 10,
+  "probabilities": 38,
+  "largest_difference": 0.0,
+  "at": null,
+  "within_model_05": true
+ },
+ {
+  "left": "ipad",
+  "right": "iphone",
+  "left_case": "s512-f10-u64",
+  "right_case": "s512-f10-u64",
+  "state": "s512",
+  "shared_readouts": 10,
+  "probabilities": 38,
+  "largest_difference": 0.0,
+  "at": null,
+  "within_model_05": true
+ },
+ {
+  "left": "iphone",
+  "right": "iphone",
+  "left_case": "s256-f10-u64-fresh1",
+  "right_case": "s256-f10-u64-fresh2",
+  "state": "s256, fresh 1 against 2",
+  "shared_readouts": 10,
+  "probabilities": 38,
+  "largest_difference": 0.0,
+  "at": null,
+  "within_model_05": true
+ },
+ {
+  "left": "iphone",
+  "right": "iphone",
+  "left_case": "s256-f10-u64-fresh1",
+  "right_case": "s256-f10-u64-fresh3",
+  "state": "s256, fresh 1 against 3",
+  "shared_readouts": 10,
+  "probabilities": 38,
+  "largest_difference": 0.0,
+  "at": null,
+  "within_model_05": true
+ },
+ {
+  "left": "iphone",
+  "right": "iphone",
+  "left_case": "s256-f10-u64-fresh2",
+  "right_case": "s256-f10-u64-fresh3",
+  "state": "s256, fresh 2 against 3",
+  "shared_readouts": 10,
+  "probabilities": 38,
+  "largest_difference": 0.0,
+  "at": null,
+  "within_model_05": true
+ },
+ {
+  "left": "iphone",
+  "right": "iphone",
+  "left_case": "s256-f10-u64",
+  "right_case": "s256-f10-u128",
+  "state": "s256, n_ubatch 64 against 128",
+  "shared_readouts": 10,
+  "probabilities": 38,
+  "largest_difference": 0.0017814030000000147,
+  "at": [
+   "s256",
+   "f02-odczlowieczenie",
+   0
+  ],
+  "within_model_05": true
+ }
+]

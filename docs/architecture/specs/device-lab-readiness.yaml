@@ -1,0 +1,124 @@
+# Task 017a: Local device-lab and devicectl readiness record
+# Authoritative hardware coverage: docs/29-device-performance.md#295-device-coverage
+# Shared OS lockfile contract: docs/24-github-actions-automation.md#243-runners-and-hardware
+# Privacy invariant (A1): zero device identifiers, signing identities, credentials, or machine-local paths.
+
+schema_version: 1
+task_id: "017a"
+observed_at_utc: "2026-12-11T14:55:42Z"
+overall_status: ready
+acceptance_ready: true
+
+shared_os_lockfile:
+  cli_contract: "tools/device-lock acquire --device <floor-mobile|floor-mac> -- <command>"
+  architecture_script: ".agents/skills/verify-unpolar-architecture/scripts/device_lock.py"
+  lock_directory: "/tmp/unpolar-device-locks"
+  mechanism: "fcntl.flock LOCK_EX"
+  reused_by:
+    - "017b"
+    - "P09"
+    - "P15"
+    - "078a"
+  mutual_exclusion_canary:
+    status: ready
+    observed: "Two concurrent local canaries requesting the same floor device serialized with zero overlap; non-blocking contender exited 75."
+
+required_local_devices:
+  - device_id: floor-mobile
+    device_class: floor-ipad
+    marketing_name: "iPad Air M3"
+    product_type: "iPad15,3"
+    optional_substitute_class: floor-iphone
+    optional_substitute_product_type: "iPhone18,4"
+    is_simulator: false
+    os_version: "27.2.1"
+    os_build: "24B156"
+    transport: localNetwork
+    status: ready
+    subchecks:
+      connection:
+        status: ready
+        observed: "Physical iPad15,3 reachable via localNetwork; CoreDevice wireless tunnel connects on demand."
+      pairing:
+        status: ready
+        observed: "pairingState=paired"
+      developer_mode:
+        status: ready
+        observed: "developerModeStatus=enabled"
+      lock_state:
+        status: ready
+        observed: "unlockedSinceBoot=true, passcodeRequired=false"
+      os_sdk_compatibility:
+        status: ready
+        observed: "iPadOS 27.2.1 (24B156); DDI services usable=true and contentIsCompatible=true (buildUpdate=17F113); iOS 26.5 (23F77) platform component Ready in Xcode 26.6 (17F113); xcodebuild -showdestinations marks iPad15,3 eligible and minimal generic/platform=iOS canary builds (exit 0)."
+      development_signing:
+        status: ready
+        observed: "2 valid Apple Development signing identities in keychain and 4 iOS development provisioning profiles present."
+      wireless_log_collect:
+        status: ready
+        observed: "Narrow NOPASSWD sudoers rule verified for `/usr/bin/log collect --device-udid *` (zero password prompt; exited 74 `Device not configured (6)` over wireless localNetwork because log(1) requires USB); verified wireless fallback via unprivileged `xcrun devicectl device info/copy --domain-type systemCrashLogs` (39 .ips diagnostic logs readable over CoreDevice tunnel) plus documented `xcrun devicectl device sysdiagnose` fallback."
+      app_data_container_export:
+        status: ready
+        observed: "`xcrun devicectl device copy from --domain-type appDataContainer` copied `Documents/export/probe.jsonl` (10,670 bytes) from the installed HandlerMemoryProbe canary app over localNetwork."
+    next_owner_actions: []
+
+  - device_id: floor-mac
+    device_class: floor-mac
+    marketing_name: "MacBook Air M4 16 GB"
+    product_type: "Mac16,12"
+    is_simulator: false
+    os_version: "26.5.2"
+    os_build: "25F84"
+    transport: localHost
+    status: ready
+    subchecks:
+      connection:
+        status: ready
+        observed: "Local host model=Mac16,12, memory=16 GiB."
+      os_sdk_compatibility:
+        status: ready
+        observed: "macOS 26.5.2 (25F84), Xcode 26.6 (17F113), macosx26.5 SDK; xcodebuild -showdestinations lists My Mac (arm64) eligible and minimal macOS tool canary builds (exit 0)."
+      gui_session:
+        status: ready
+        observed: "Active Aqua GUI session (`launchctl managername` = Aqua)."
+      development_signing:
+        status: ready
+        observed: "2 valid Apple Development signing identities in keychain and 2 Mac Development provisioning profiles present."
+      unprivileged_power_telemetry:
+        status: ready
+        observed: "Unprivileged IOPSCopyPowerSourcesInfo returns 1 power source, `pmset -g batt` succeeds, and `caffeinate -dimsu` exits 0 with zero powermetrics or sudo permissions."
+      kernel_footprint_record:
+        status: ready
+        observed: "Unprivileged task_info(TASK_VM_INFO) returns positive phys_footprint and ledger_phys_footprint_peak >= phys_footprint; user `id` and `sudo -n -l` fingerprints match before and after."
+    next_owner_actions: []
+
+manual_procedures_recorded:
+  safari_extension_enablement:
+    one_time_per_device: true
+    applies_to: ["floor-mobile", "floor-mac"]
+    survives_app_reinstall: true
+    fixture_host_card: "020a"
+    notes: "Enabling the Safari Web Extension and approving the 020a fixture host permission is a one-time manual setup per device (and per OS reinstall); macOS also requires a valid Mac Development provisioning profile."
+  telemetry_export_fallback:
+    primary: "XCUITest attachments (.xcresult) or containing-app copy to Documents/export/ + `xcrun devicectl device copy from --domain-type appDataContainer`"
+    avoid_failure_mode: "CoreDevice error 7000 / remote-services error 11007 on appGroupDataContainer (M-2026-12-09)"
+  wireless_log_fallback:
+    primary: "USB-cabled `sudo /usr/bin/log collect --device-udid <udid>` (narrow NOPASSWD sudoers verified; returns exit 74 `Device not configured (6)` over Wi-Fi CoreDevice tunnel)"
+    fallback: "Unprivileged `xcrun devicectl device info/copy --domain-type systemCrashLogs` over CoreDevice tunnel (39 .ips files verified readable wirelessly) plus human-authorized `xcrun devicectl device sysdiagnose --device <device>`"
+  power_profiler_release_method:
+    method: "Human Instruments Power Profiler review over unplugged wireless connection (M-2026-11-27 / experiment 33.8); unattended xctrace over wireless CoreDevice timed out."
+
+disconnected_device_preflight_run:
+  status: passed
+  observed_at_utc: "2026-12-11T14:58:44Z"
+  observed: "With floor-mobile (iPad Air M3) Wi-Fi disabled on the device, live `device_lab_preflight.py --json` exited 1 (`overall_status: blocked`), marked `floor-mobile` blocked (DDI usable=False, xcodebuild iOS destination eligible=False, wireless systemCrashLogs exited 1, appDataContainer copy exited 1) with actionable `next_owner_actions`, and rejected all simulator substitution."
+
+delegated_ci_rows:
+  github_actions_device_lab:
+    owner_card: "017b"
+    gates_downstream: ["017c", "078a", "079", "026a"]
+    does_not_block: ["069p", "020a", "030", "023", "P09", "018"]
+  github_actions_release_signing:
+    owner_card: "017c"
+    gates_downstream: ["P17", "063"]
+    does_not_block: ["069p", "020a", "030", "023", "P09", "018"]

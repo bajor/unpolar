@@ -1,0 +1,382 @@
+{
+  "detector_footprint_delta_bytes" : 704560,
+  "device_model" : "iPad15,3",
+  "experiment" : "33.18",
+  "items" : [
+    {
+      "bytes" : 2000,
+      "chars" : 2000,
+      "first_call_ms" : 14.552333000000001,
+      "id" : "pl-phones",
+      "lang" : "pl",
+      "max_ms" : 14.552333000000001,
+      "min_ms" : 10.187583,
+      "p50_ms" : 10.250875000000001,
+      "p95_ms" : 10.393916000000001,
+      "placeholders" : {
+        "[PHONE]" : 10
+      },
+      "recall" : {
+        "[PHONE]" : [
+          {
+            "removed" : true,
+            "text" : "+48 601 234 567"
+          },
+          {
+            "removed" : true,
+            "text" : "+48601234567"
+          },
+          {
+            "removed" : true,
+            "text" : "601 234 567"
+          },
+          {
+            "removed" : true,
+            "text" : "601-234-567"
+          },
+          {
+            "removed" : true,
+            "text" : "(22) 123 45 67"
+          },
+          {
+            "removed" : true,
+            "text" : "22 123 45 67"
+          },
+          {
+            "removed" : true,
+            "text" : "221234567"
+          },
+          {
+            "removed" : true,
+            "text" : "tel. 606 606 606"
+          },
+          {
+            "removed" : true,
+            "text" : "+48 (22) 621-02-11"
+          },
+          {
+            "removed" : true,
+            "text" : "800 120 226"
+          }
+        ]
+      },
+      "redact_only_p50_ms" : 9.1262089999999993,
+      "redact_only_p95_ms" : 9.2584999999999997,
+      "redacted_sample" : "Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. [PHONE]. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowie",
+      "second_pass_clean" : true
+    },
+    {
+      "bytes" : 2000,
+      "chars" : 2000,
+      "first_call_ms" : 2.4910420000000002,
+      "id" : "pl-addresses",
+      "lang" : "pl",
+      "max_ms" : 2.4910420000000002,
+      "min_ms" : 2.249708,
+      "p50_ms" : 2.261625,
+      "p95_ms" : 2.2727089999999999,
+      "placeholders" : {
+        "[ADDRESS]" : 10
+      },
+      "recall" : {
+        "[ADDRESS]" : [
+          {
+            "removed" : true,
+            "text" : "ul. Marszalkowska 12\/34, 00-001 Warszawa"
+          },
+          {
+            "removed" : true,
+            "text" : "al. Jerozolimskie 100, 02-305 Warszawa"
+          },
+          {
+            "removed" : true,
+            "text" : "ul. Dluga 7 lok. 12, 31-147 Krakow"
+          },
+          {
+            "removed" : true,
+            "text" : "os. Piastowskie 23, 61-148 Poznan"
+          },
+          {
+            "removed" : true,
+            "text" : "pl. Grunwaldzki 1, 50-377 Wroclaw"
+          },
+          {
+            "removed" : true,
+            "text" : "ul. Swietokrzyska 31\/33, 00-950 Warszawa"
+          },
+          {
+            "removed" : true,
+            "text" : "Krakow, ul. Florianska 3"
+          },
+          {
+            "removed" : true,
+            "text" : "00-510 Warszawa, ul. Hoza 51"
+          },
+          {
+            "removed" : true,
+            "text" : "ul. Piotrkowska 104, 90-926 Lodz"
+          },
+          {
+            "removed" : true,
+            "text" : "Gdansk-Wrzeszcz, ul. Grunwaldzka 141"
+          }
+        ]
+      },
+      "redact_only_p50_ms" : 1.1872499999999999,
+      "redact_only_p95_ms" : 1.196625,
+      "redacted_sample" : "Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. [ADDRESS]. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpow",
+      "second_pass_clean" : true
+    },
+    {
+      "bytes" : 2008,
+      "chars" : 2000,
+      "first_call_ms" : 4.4817920000000004,
+      "id" : "pl-addresses-diacritics",
+      "lang" : "pl",
+      "max_ms" : 4.4817920000000004,
+      "min_ms" : 2.2781250000000002,
+      "p50_ms" : 2.3135829999999999,
+      "p95_ms" : 2.3274590000000002,
+      "placeholders" : {
+        "[ADDRESS]" : 4
+      },
+      "recall" : {
+        "[ADDRESS]" : [
+          {
+            "removed" : true,
+            "text" : "ul. Świętokrzyska 31\/33, 00-950 Warszawa"
+          },
+          {
+            "removed" : true,
+            "text" : "ul. Długa 7 lok. 12, 31-147 Kraków"
+          },
+          {
+            "removed" : true,
+            "text" : "os. Piastowskie 23, 61-148 Poznań"
+          },
+          {
+            "removed" : true,
+            "text" : "ul. Piotrkowska 104, 90-926 Łódź"
+          }
+        ]
+      },
+      "redact_only_p50_ms" : 1.2114579999999999,
+      "redact_only_p95_ms" : 1.2215830000000001,
+      "redacted_sample" : "Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. [ADDRESS]. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpow",
+      "second_pass_clean" : true
+    },
+    {
+      "bytes" : 2000,
+      "chars" : 2000,
+      "first_call_ms" : 2.7087500000000002,
+      "id" : "pl-mixed",
+      "lang" : "pl",
+      "max_ms" : 2.7087500000000002,
+      "min_ms" : 2.537458,
+      "p50_ms" : 2.547917,
+      "p95_ms" : 2.5608749999999998,
+      "placeholders" : {
+        "[ADDRESS]" : 2,
+        "[EMAIL]" : 1,
+        "[PHONE]" : 2,
+        "[URL]" : 1
+      },
+      "recall" : {
+        "[ADDRESS]" : [
+          {
+            "removed" : true,
+            "text" : "ul. Marszalkowska 12\/34, 00-001 Warszawa"
+          },
+          {
+            "removed" : true,
+            "text" : "Krakow, ul. Florianska 3"
+          }
+        ],
+        "[EMAIL]" : [
+          {
+            "removed" : true,
+            "text" : "jan.kowalski@example.pl"
+          }
+        ],
+        "[PHONE]" : [
+          {
+            "removed" : true,
+            "text" : "+48 601 234 567"
+          },
+          {
+            "removed" : true,
+            "text" : "(22) 123 45 67"
+          }
+        ],
+        "[URL]" : [
+          {
+            "removed" : true,
+            "text" : "https:\/\/example.com\/article\/123"
+          }
+        ]
+      },
+      "redact_only_p50_ms" : 1.4363330000000001,
+      "redact_only_p95_ms" : 1.4455,
+      "redacted_sample" : "Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. [PHONE]. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowie",
+      "second_pass_clean" : true
+    },
+    {
+      "bytes" : 2000,
+      "chars" : 2000,
+      "first_call_ms" : 3.5564580000000001,
+      "id" : "en-mixed",
+      "lang" : "en",
+      "max_ms" : 3.5564580000000001,
+      "min_ms" : 3.1960000000000002,
+      "p50_ms" : 3.212583,
+      "p95_ms" : 3.2277079999999998,
+      "placeholders" : {
+        "[ADDRESS]" : 2,
+        "[EMAIL]" : 1,
+        "[PHONE]" : 2,
+        "[URL]" : 1
+      },
+      "recall" : {
+        "[ADDRESS]" : [
+          {
+            "removed" : true,
+            "text" : "1600 Pennsylvania Avenue NW, Washington, DC 20500"
+          },
+          {
+            "removed" : true,
+            "text" : "221B Baker Street, London NW1 6XE"
+          }
+        ],
+        "[EMAIL]" : [
+          {
+            "removed" : true,
+            "text" : "kontakt@example.com"
+          }
+        ],
+        "[PHONE]" : [
+          {
+            "removed" : true,
+            "text" : "+1 (202) 456-1111"
+          },
+          {
+            "removed" : true,
+            "text" : "+44 20 7925 0918"
+          }
+        ],
+        "[URL]" : [
+          {
+            "removed" : true,
+            "text" : "https:\/\/example.com\/article\/123"
+          }
+        ]
+      },
+      "redact_only_p50_ms" : 2.1361669999999999,
+      "redact_only_p95_ms" : 2.1505830000000001,
+      "redacted_sample" : "The same thing again in our district, and the office has been silent for weeks while nobody wants to take responsibility, so I am writing about it publicly. [PHONE]. The same thing again in our district, and the office has been silent for w",
+      "second_pass_clean" : true
+    },
+    {
+      "bytes" : 2000,
+      "chars" : 2000,
+      "first_call_ms" : 2.3751669999999998,
+      "id" : "pl-plain",
+      "lang" : "pl",
+      "max_ms" : 2.3751669999999998,
+      "min_ms" : 2.308875,
+      "p50_ms" : 2.3190409999999999,
+      "p95_ms" : 2.3264999999999998,
+      "placeholders" : {
+
+      },
+      "recall" : {
+
+      },
+      "redact_only_p50_ms" : 1.158917,
+      "redact_only_p95_ms" : 1.1657500000000001,
+      "redacted_sample" : "Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosci, wiec pisze o tym publicznie. Znowu to samo w naszej dzielnicy, a urzad milczy od tygodni i nikt nie chce wziac za to odpowiedzialnosc",
+      "second_pass_clean" : true
+    },
+    {
+      "bytes" : 2000,
+      "chars" : 2000,
+      "first_call_ms" : 7.1107500000000003,
+      "id" : "pl-dense",
+      "lang" : "pl",
+      "max_ms" : 7.9260000000000002,
+      "min_ms" : 6.882708,
+      "p50_ms" : 6.9447910000000004,
+      "p95_ms" : 6.9648750000000001,
+      "placeholders" : {
+        "[ADDRESS]" : 3,
+        "[EMAIL]" : 2,
+        "[PHONE]" : 4,
+        "[URL]" : 2
+      },
+      "recall" : {
+        "[ADDRESS]" : [
+          {
+            "removed" : true,
+            "text" : "ul. Marszalkowska 12\/34, 00-001 Warszawa"
+          },
+          {
+            "removed" : true,
+            "text" : "al. Jerozolimskie 100, 02-305 Warszawa"
+          },
+          {
+            "removed" : true,
+            "text" : "ul. Dluga 7 lok. 12, 31-147 Krakow"
+          }
+        ],
+        "[EMAIL]" : [
+          {
+            "removed" : true,
+            "text" : "jan.kowalski@example.pl"
+          },
+          {
+            "removed" : true,
+            "text" : "kontakt@example.com"
+          }
+        ],
+        "[PHONE]" : [
+          {
+            "removed" : true,
+            "text" : "+48 601 234 567"
+          },
+          {
+            "removed" : true,
+            "text" : "+48601234567"
+          },
+          {
+            "removed" : true,
+            "text" : "601 234 567"
+          },
+          {
+            "removed" : true,
+            "text" : "601-234-567"
+          }
+        ],
+        "[URL]" : [
+          {
+            "removed" : true,
+            "text" : "https:\/\/example.com\/article\/123"
+          },
+          {
+            "removed" : true,
+            "text" : "www.example.pl"
+          }
+        ]
+      },
+      "redact_only_p50_ms" : 3.717041,
+      "redact_only_p95_ms" : 3.732917,
+      "redacted_sample" : " [PHONE].  [PHONE].  [PHONE].  [PHONE].  [ADDRESS].  [ADDRESS].  [ADDRESS].  [URL].  [URL].  [EMAIL].  [EMAIL].                                                                                                                                 ",
+      "second_pass_clean" : true
+    }
+  ],
+  "overall_max_ms" : 14.552333000000001,
+  "overall_p50_ms" : 2.547917,
+  "overall_p95_ms" : 10.337249999999999,
+  "peak_footprint_bytes" : 8913456,
+  "process" : "app",
+  "repeats" : 200,
+  "system_version" : "Version 26.6.2 (Build 23G90)"
+}

@@ -1,0 +1,12 @@
+{"event":"start","run":"mac","case":"neg2","phys_footprint":2015592,"ledger_phys_footprint_peak":2064744,"limit_bytes_remaining":0,"monotonic_ms":518304879.041,"engine":"/private/tmp/claude-501/-Users-m-repos-current-unpolar-architecture/847aa92e-ec8e-4876-b34d-2a28dd3a92c4/scratchpad/spike/models/pico-t-Q8_0.gguf","vocab":"","n_ctx":1024,"n_ubatch":64}
+{"event":"backend-ready","run":"mac","case":"neg2","phys_footprint":2244992,"ledger_phys_footprint_peak":2244992,"limit_bytes_remaining":0,"monotonic_ms":518304879.625}
+{"event":"engine-loaded","run":"mac","case":"neg2","phys_footprint":17548104,"ledger_phys_footprint_peak":17679176,"limit_bytes_remaining":0,"monotonic_ms":518304912.358,"n_vocab":40000}
+{"event":"context-created","run":"mac","case":"neg2","phys_footprint":75809656,"ledger_phys_footprint_peak":75809656,"limit_bytes_remaining":0,"monotonic_ms":518304917.439,"n_ctx_actual":1024}
+{"event":"engine-fixtures-loaded","run":"mac","case":"neg2","phys_footprint":76039032,"ledger_phys_footprint_peak":76039032,"limit_bytes_remaining":0,"monotonic_ms":518304917.567,"count":10}
+{"event":"item-decoded","run":"mac","case":"neg2","phys_footprint":113214376,"ledger_phys_footprint_peak":113361832,"limit_bytes_remaining":0,"monotonic_ms":518305958.148,"tokens":482,"decode_ms":1040.569}
+{"event":"parity-sample-read","run":"mac","case":"neg2","phys_footprint":113509288,"ledger_phys_footprint_peak":113509288,"limit_bytes_remaining":0,"monotonic_ms":518305959.780,"tokens":2000,"absent":50}
+{"event":"mapped-vocab-before","run":"mac","case":"neg2","phys_footprint":113509288,"ledger_phys_footprint_peak":113509288,"limit_bytes_remaining":0,"monotonic_ms":518305959.798,"file_bytes":10430128}
+{"event":"mapped-vocab-mapped","run":"mac","case":"neg2","phys_footprint":113509288,"ledger_phys_footprint_peak":113509288,"limit_bytes_remaining":0,"monotonic_ms":518305959.864,"tokens":248044,"merges":247587}
+{"event":"mapped-vocab-parity","run":"mac","case":"neg2","phys_footprint":113853352,"ledger_phys_footprint_peak":113853352,"limit_bytes_remaining":0,"monotonic_ms":518305961.526,"looked_up":2000,"found":2000,"correct":1995,"malformed":0,"absent_tried":50,"false_positives":0,"ms":1.651}
+{"event":"mapped-vocab-parity-failed","run":"mac","case":"neg2","phys_footprint":113853352,"ledger_phys_footprint_peak":113853352,"limit_bytes_remaining":0,"monotonic_ms":518305961.532}
+{"event":"end","run":"mac","case":"neg2","phys_footprint":113853352,"ledger_phys_footprint_peak":113853352,"limit_bytes_remaining":0,"monotonic_ms":518305961.549}

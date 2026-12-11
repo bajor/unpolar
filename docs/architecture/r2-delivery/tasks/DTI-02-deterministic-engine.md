@@ -1,0 +1,52 @@
+---
+type: Issue
+id: "DTI-02"
+trail: Determinism
+repository: github.com/bajor/unpolar-inference
+depends_on: ["DTI-01-bdd"]
+status: Deferred
+tier: Free
+release: R2
+---
+# DTI-02. Make the engine repeat exactly and gate it
+
+**[design choice]** Implements REQ-DETERMINISTIC-INFERENCE in DecisionKit,
+using DTI-01's first-difference evidence. No product or training checkout is
+required by the engine's checks.
+
+## Read first
+
+- [ADR-0061](../../adr/0061-deterministic-inference-in-r2.md)
+- [Pipeline responsibilities and matrix](../../35-deterministic-inference.md)
+- [DTI-01](DTI-01-characterize-inference-repeatability.md) and its handoff
+- DEC-03, MODEL-05 and PERF-08 in the [gate catalog](../../20-enforcement.md#203-gate-catalog)
+
+## Deliver
+
+1. The inference owner implements the smallest measured fix: canonical
+   prompt/chunking and arithmetic, clean recurrent/KV state and safe buffer
+   reuse. Retain prefix/sequence reuse only when it preserves probability
+   bits across every production path. No sampling or stochastic operation
+   enters readout; calibration stays attached to the model.
+2. Record the execution policy in the versioned contract and include its
+   identity in preparation and result reuse. Reject settings outside the
+   qualified policy. Preserve stable answer-order summation in pure policy.
+3. Implement the proposed `make check-determinism` and DEC-03 cases of
+   `decisions check`, selected for R2. Run host fixtures and the physical
+   suite on every floor device; record exact mismatches separately from
+   MODEL-05 drift, latency and footprint. Release a qualified engine tag
+   through REL-02 with the appropriate contract version change.
+
+## Verification and acceptance
+
+Given one fixed case, when all production cold/warm/reuse paths recompute,
+then every probability bit and cover decision matches, even at the threshold.
+Given interrupted work or `A, B, A`, then A's answer is unchanged. Given
+different repeated readouts inside `0.01`, then DEC-03 fails while MODEL-05
+can pass. Seed a state leak or alternate chunk boundary that changes bits;
+the gate must fail, even if the cover decision happens to stay equal.
+
+Accept only a tag with passing DEC-03 and existing model, memory and latency
+gates on each floor device. Missing determinism or an exceeded budget blocks
+the R2 engine release; neither single-thread execution nor disabled fast
+math is assumed sufficient. Write and pass DTI-02-bdd before DTI-03 starts.
