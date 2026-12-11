@@ -44,6 +44,7 @@ protected_paths:
 verification_skills:
   - .agents/skills/simplicity-and-reuse/**
   - .agents/skills/test-unit-review/**
+  - .agents/skills/verify-performance-sync/**
 protected_registry_fields:
   top_level:
     - target_tier

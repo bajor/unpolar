@@ -2292,5 +2292,7 @@
       ]
     }
   },
-  "local_skills": []
+  "local_skills": [
+    ".agents/skills/verify-performance-sync"
+  ]
 }
