@@ -152,33 +152,37 @@ REL-01; never import later-release modules to implement an earlier milestone.
 
 1. `make check` passes (R1-Essential PR gates; simulator, device, nightly
    mutation/formal steps run in CI).
-2. Before any push or trail, run every applicable verification skill once added
-   by its card:
-   - `.agents/skills/verify-r1-boundaries/SKILL.md` (`verify_r1_boundaries.py all`,
-     task `P03e`): **mandatory before every push** — verifies R1 scope leaks,
-     absence of local `features/content-filtering/sites/` plugin code, HTTPS-only
-     `github.com/bajor/unpolar-sites` pin, read-only `docs/architecture/`
-     parity against `architecture.lock.json`, `FILTER-01`, `DEV-01`, and `LINT-01`.
-   - `.agents/skills/verify-performance-sync/SKILL.md`
-     (`verify_performance_sync.py all --branch-safe` on feature branches; strict
-     `verify_performance_sync.py all` on `main`, task `P03d`): **mandatory
-     before every push** touching performance files (`perf/budgets.yaml`,
-     `perf/memory-ledger.yaml`, `perf/bundled-models.lock.json`,
-     `performance/measurements/`, `docs/architecture/29-*`/`30-*`/`33-*`/`34-*`,
-     or the `DecisionKit` pin in `Package.resolved`); never pin unmerged
-     feature-branch SHAs into `github.com/bajor/unpolar-performance` — update
-     `unpolar-performance` via `refresh-limits` immediately after merging to
-     `main` and verify with strict `verify_performance_sync.py all` before
-     pushing `main`.
+2. Before any push or trail, run every applicable verification skill:
+   - `.agents/skills/verify-performance-sync/SKILL.md` (**active, mandatory
+     before every push**): run
+     `python3 .agents/skills/verify-performance-sync/scripts/verify_performance_sync.py all --branch-safe`
+     on feature branches (`HEAD != main`) and strict
+     `python3 .agents/skills/verify-performance-sync/scripts/verify_performance_sync.py all`
+     immediately after merging to `main` (before pushing `main`). Covers
+     `perf/budgets.yaml`, `perf/memory-ledger.yaml`,
+     `perf/bundled-models.lock.json`, `performance/measurements/`,
+     `docs/architecture/29-*`/`30-*`/`33-*`/`34-*`, the `DecisionKit` pin in
+     `Package.resolved`, the `@unpolar/sites` pin in `pnpm-lock.yaml`, and
+     `device_perf: true` Swift/TypeScript hot paths mapped by `modules.yaml`.
+     Never pin unmerged feature-branch SHAs into
+     `github.com/bajor/unpolar-performance` — sync `unpolar-performance` via
+     its `refresh-limits` skill post-merge when out of sync (`perf-report` /
+     `PERF-12` remains advisory/post-push and never blocks pre-push).
    - `simplicity-and-reuse` (tasks `P00`/`P03`): run before opening a trail.
    - `test-unit-review` (task `P03`): run whenever adding or editing tests.
-   - `changelog-entry` (task `P07`) and `scenario-coverage` (task `P08`): run
-     before opening a trail (`BDD-01` + `tools/repo check-behavioral-coverage`).
-   - `perf-check` (`P09`), `ios-app-ux`/`macos-app-ux` (`P10`),
-     `ios-app-visual`/`macos-app-visual` (`P12`), and `verify-unpolar` (`022`)
-     whenever touching UI, Safari, or model changes.
-   - Advisory/post-push: `architecture-diagram` (`make check-arch-diagram`, task
-     `P03b`) and `perf-report` (`PERF-12`, task `P03c`).
+   - Once added by their cards:
+     - `.agents/skills/verify-r1-boundaries/SKILL.md` (`verify_r1_boundaries.py all`,
+       task `P03e`): **mandatory before every push** — verifies R1 scope leaks,
+       absence of local `features/content-filtering/sites/` plugin code, HTTPS-only
+       `github.com/bajor/unpolar-sites` pin, read-only `docs/architecture/`
+       parity against `architecture.lock.json`, `FILTER-01`, `DEV-01`, and `LINT-01`.
+     - `changelog-entry` (task `P07`) and `scenario-coverage` (task `P08`): run
+       before opening a trail (`BDD-01` + `tools/repo check-behavioral-coverage`).
+     - `perf-check` (`P09`), `ios-app-ux`/`macos-app-ux` (`P10`),
+       `ios-app-visual`/`macos-app-visual` (`P12`), and `verify-unpolar` (`022`)
+       whenever touching UI, Safari, or model changes.
+     - Advisory/post-push: `architecture-diagram` (`make check-arch-diagram`, task
+       `P03b`) and `perf-report` (`PERF-12`, task `P03c`).
 3. You ran the behavior you changed using native Swift Testing (`@Test`),
    Vitest, or XCUITest acceptance tests (never skipping `@task-*`/`REQ-*` tags).
 4. Obtain an independent code review against `<ID>-bdd` scenarios and stop
