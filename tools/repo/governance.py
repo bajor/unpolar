@@ -245,7 +245,17 @@ def _secrets_base_excluding_entire(root: Path) -> str | None:
         first_root = next((line.strip() for line in roots.stdout.splitlines() if line.strip()), "")
         if first_root:
             files = subprocess.run(
-                ["git", "-C", str(root), "diff-tree", "--no-commit-id", "--name-only", "-r", first_root],
+                [
+                    "git",
+                    "-C",
+                    str(root),
+                    "diff-tree",
+                    "--root",
+                    "--no-commit-id",
+                    "--name-only",
+                    "-r",
+                    first_root,
+                ],
                 capture_output=True,
                 text=True,
                 check=False,

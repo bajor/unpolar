@@ -4,13 +4,19 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 import yaml
 
 from .architecture_sync import TARGET_DIR, load_architecture_lock
-from .git_ops import list_diff_paths, list_staged_paths, read_staged_blob, run_git
+from .git_ops import (
+    list_diff_paths,
+    list_index_files,
+    list_staged_paths,
+    read_staged_blobs_batch,
+)
 from .markdown_utils import (
     EXTERNAL_LINK_RE,
     FORBIDDEN_LINK_RE,
@@ -26,6 +32,56 @@ HEADING_RE = re.compile(r"^#{1,6}\s+(.+?)\s*#*$")
 HTML_ANCHOR_RE = re.compile(r"""<a\s+[^>]*(?:id|name)=["']([^"']+)["']""")
 SPECS_PREFIX = f"{TARGET_DIR}/specs/"
 DOCS_02_REL = f"{TARGET_DIR}/02-product-business-architecture.md"
+
+
+@dataclass
+class _ContentStore:
+    """Read-only file/existence accessor backed either by git index batch or working tree."""
+
+    root: Path
+    staged: bool
+    index_files: set[str] = field(default_factory=set)
+    index_dirs: set[str] = field(default_factory=set)
+    blob_cache: dict[str, str] = field(default_factory=dict)
+
+    @classmethod
+    def create(cls, root: Path, *, staged: bool, preload_paths: list[str]) -> _ContentStore:
+        if not staged:
+            return cls(root=root, staged=False)
+        files = list_index_files(root)
+        dirs: set[str] = {"."}
+        for rel in files:
+            parent = PurePosixPath(rel).parent
+            while parent.as_posix() not in (".", ""):
+                dirs.add(parent.as_posix())
+                parent = parent.parent
+        to_load = sorted({p for p in preload_paths if p in files})
+        blobs = {
+            rel: raw.decode("utf-8", errors="replace")
+            for rel, raw in read_staged_blobs_batch(root, to_load).items()
+        }
+        return cls(root=root, staged=True, index_files=files, index_dirs=dirs, blob_cache=blobs)
+
+    def exists(self, rel_path: str) -> bool:
+        if self.staged:
+            clean = rel_path.rstrip("/")
+            return clean in self.index_files or clean in self.index_dirs
+        return (self.root / rel_path).exists()
+
+    def read_text(self, rel_path: str) -> str | None:
+        if self.staged:
+            if rel_path in self.blob_cache:
+                return self.blob_cache[rel_path]
+            if rel_path not in self.index_files:
+                return None
+            loaded = read_staged_blobs_batch(self.root, [rel_path])
+            if rel_path not in loaded:
+                return None
+            text = loaded[rel_path].decode("utf-8", errors="replace")
+            self.blob_cache[rel_path] = text
+            return text
+        path = self.root / rel_path
+        return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
 
 
 def github_slug(heading: str) -> str:
@@ -64,30 +120,6 @@ def extract_defined_reqs(text: str) -> set[str]:
     return defined
 
 
-def _read_text(root: Path, rel_path: str, *, staged: bool) -> str | None:
-    if staged:
-        blob = read_staged_blob(root, rel_path)
-        return blob.decode("utf-8", errors="replace") if blob is not None else None
-    path = root / rel_path
-    return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
-
-
-def _staged_path_exists(root: Path, rel_path: str) -> bool:
-    if read_staged_blob(root, rel_path) is not None:
-        return True
-    prefix = rel_path.rstrip("/")
-    if not prefix or prefix == ".":
-        return True
-    proc = run_git(root, ["ls-files", "--", f"{prefix}/"], check=False)
-    return proc.returncode == 0 and bool(proc.stdout.strip())
-
-
-def _path_exists(root: Path, rel_path: str, *, staged: bool) -> bool:
-    if staged:
-        return _staged_path_exists(root, rel_path)
-    return (root / rel_path).exists()
-
-
 def _is_verified_upstream_target(
     src_rel: str,
     rel_target: str,
@@ -103,20 +135,18 @@ def _is_verified_upstream_target(
 
 
 def _verify_anchor(
-    root: Path,
+    store: _ContentStore,
     rel_path: str,
     lineno: int,
     target: str,
     dest_rel: str,
     anchor: str,
-    *,
-    staged: bool,
     heading_cache: dict[str, set[str]],
 ) -> str | None:
     if not anchor or not dest_rel.lower().endswith(".md"):
         return None
     if dest_rel not in heading_cache:
-        dest_text = _read_text(root, dest_rel, staged=staged)
+        dest_text = store.read_text(dest_rel)
         heading_cache[dest_rel] = (
             collect_headings_from_text(dest_text) if dest_text is not None else set()
         )
@@ -129,12 +159,11 @@ def _verify_anchor(
 
 
 def _check_single_link(
-    root: Path,
+    store: _ContentStore,
     rel_path: str,
     lineno: int,
     target: str,
     *,
-    staged: bool,
     upstream_targets: set[str],
     heading_cache: dict[str, set[str]],
 ) -> str | None:
@@ -149,27 +178,17 @@ def _check_single_link(
         if _is_verified_upstream_target(rel_path, rel_part, upstream_targets):
             return None
         resolved = resolve_relative_posix(PurePosixPath(rel_path).parent, rel_part)
-        if resolved is None or not _path_exists(root, resolved.as_posix(), staged=staged):
+        if resolved is None or not store.exists(resolved.as_posix()):
             return f"DOCS-LINK: {rel_path}:{lineno}: broken relative link '{target}'"
         dest_rel = resolved.as_posix()
-    return _verify_anchor(
-        root,
-        rel_path,
-        lineno,
-        target,
-        dest_rel,
-        anchor,
-        staged=staged,
-        heading_cache=heading_cache,
-    )
+    return _verify_anchor(store, rel_path, lineno, target, dest_rel, anchor, heading_cache)
 
 
 def _check_markdown_links(
-    root: Path,
+    store: _ContentStore,
     rel_path: str,
     text: str,
     *,
-    staged: bool,
     upstream_targets: set[str],
     heading_cache: dict[str, set[str]],
 ) -> list[str]:
@@ -177,11 +196,10 @@ def _check_markdown_links(
     for lineno, line in enumerate(strip_markdown_code(text, strip_inline=True), start=1):
         for match in MD_LINK_RE.finditer(line):
             err = _check_single_link(
-                root,
+                store,
                 rel_path,
                 lineno,
                 match.group(1),
-                staged=staged,
                 upstream_targets=upstream_targets,
                 heading_cache=heading_cache,
             )
@@ -202,8 +220,8 @@ def _check_markdown_reqs(rel_path: str, text: str, defined_reqs: set[str]) -> li
     return errors
 
 
-def _check_spec_file(root: Path, rel_path: str, *, staged: bool) -> list[str]:
-    text = _read_text(root, rel_path, staged=staged)
+def _check_spec_file(store: _ContentStore, rel_path: str) -> list[str]:
+    text = store.read_text(rel_path)
     if text is None:
         return []
     suffix = Path(rel_path).suffix.lower()
@@ -228,15 +246,12 @@ def _list_all_repo_files(root: Path) -> list[str]:
     ]
 
 
-def _list_all_staged_md(root: Path) -> list[str]:
-    proc = run_git(root, ["ls-files", "-z"], check=False)
-    if proc.returncode != 0:
-        return []
-    return sorted(
-        item.decode("utf-8")
-        for item in proc.stdout.split(b"\x00")
-        if item and item.decode("utf-8").lower().endswith(".md")
-    )
+def _filter_spec_files(candidates: list[str]) -> list[str]:
+    return [
+        p
+        for p in candidates
+        if p.startswith(SPECS_PREFIX) and Path(p).suffix.lower() in (".json", ".yml", ".yaml")
+    ]
 
 
 def _select_doc_targets(
@@ -251,11 +266,10 @@ def _select_doc_targets(
         all_touched = list_staged_paths(root, include_deleted=True)
         has_deleted = len(all_touched) > len(present)
         changed_md = [p for p in present if p.lower().endswith(".md")]
-        all_md = _list_all_staged_md(root) if (has_deleted or changed_md) else []
+        all_md = sorted(p for p in list_index_files(root) if p.lower().endswith(".md"))
         link_md = all_md if (has_deleted or changed_md) else []
         req_md = all_md if DOCS_02_REL in all_touched else changed_md
-        specs = _filter_spec_files(present)
-        return link_md, req_md, specs
+        return link_md, req_md, _filter_spec_files(present)
 
     if base:
         present = list_diff_paths(root, base=base, include_deleted=False)
@@ -265,20 +279,11 @@ def _select_doc_targets(
         all_md = [p for p in _list_all_repo_files(root) if p.lower().endswith(".md")]
         link_md = all_md if (has_deleted or changed_md) else []
         req_md = all_md if DOCS_02_REL in all_touched else changed_md
-        specs = _filter_spec_files(present)
-        return link_md, req_md, specs
+        return link_md, req_md, _filter_spec_files(present)
 
     all_files = _list_all_repo_files(root)
     all_md = [p for p in all_files if p.lower().endswith(".md")]
     return all_md, all_md, _filter_spec_files(all_files)
-
-
-def _filter_spec_files(candidates: list[str]) -> list[str]:
-    return [
-        p
-        for p in candidates
-        if p.startswith(SPECS_PREFIX) and Path(p).suffix.lower() in (".json", ".yml", ".yaml")
-    ]
 
 
 def check_docs(
@@ -288,7 +293,17 @@ def check_docs(
     base: str | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
     """Run Markdown link/anchor, REQ ID, and docs/architecture/specs JSON/YAML checks."""
-    docs02_text = _read_text(root, DOCS_02_REL, staged=staged)
+    link_md, req_md, spec_files = _select_doc_targets(root, staged=staged, base=base)
+    link_md_set = set(link_md)
+    req_md_set = set(req_md)
+    checked_md = sorted(link_md_set | req_md_set)
+
+    store = _ContentStore.create(
+        root,
+        staged=staged,
+        preload_paths=[DOCS_02_REL, *checked_md, *spec_files],
+    )
+    docs02_text = store.read_text(DOCS_02_REL)
     if docs02_text is None:
         return [f"DOCS-REQ: missing authoritative REQ table '{DOCS_02_REL}'"], {}
 
@@ -300,24 +315,18 @@ def check_docs(
     upstream_targets = set(
         lock_data.get("upstream_external_targets", []) if isinstance(lock_data, dict) else []
     )
-    link_md, req_md, spec_files = _select_doc_targets(root, staged=staged, base=base)
-    link_md_set = set(link_md)
-    req_md_set = set(req_md)
-    checked_md = sorted(link_md_set | req_md_set)
-
     errors: list[str] = []
     heading_cache: dict[str, set[str]] = {}
     for rel_path in checked_md:
-        text = _read_text(root, rel_path, staged=staged)
+        text = store.read_text(rel_path)
         if text is None:
             continue
         if rel_path in link_md_set:
             errors.extend(
                 _check_markdown_links(
-                    root,
+                    store,
                     rel_path,
                     text,
-                    staged=staged,
                     upstream_targets=upstream_targets,
                     heading_cache=heading_cache,
                 )
@@ -325,7 +334,7 @@ def check_docs(
         if rel_path in req_md_set:
             errors.extend(_check_markdown_reqs(rel_path, text, defined_reqs))
     for rel_path in spec_files:
-        errors.extend(_check_spec_file(root, rel_path, staged=staged))
+        errors.extend(_check_spec_file(store, rel_path))
     return errors, {
         "md_files_checked": len(checked_md),
         "spec_files_checked": len(spec_files),

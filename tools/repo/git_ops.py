@@ -60,11 +60,11 @@ def _decode_nul_paths(raw: bytes) -> list[str]:
 
 
 def list_staged_paths(root: Path, *, include_deleted: bool = False) -> list[str]:
-    """List paths staged in the git index."""
+    """List paths staged in the git index without collapsing renames."""
     diff_filter = "ACMRTD" if include_deleted else "ACMRT"
     proc = run_git(
         root,
-        ["diff", "--cached", "--name-only", f"--diff-filter={diff_filter}", "-z"],
+        ["diff", "--cached", "--no-renames", "--name-only", f"--diff-filter={diff_filter}", "-z"],
     )
     return _decode_nul_paths(proc.stdout)
 
@@ -76,17 +76,32 @@ def list_diff_paths(
     head: str = "HEAD",
     include_deleted: bool = False,
 ) -> list[str]:
-    """List paths changed between base and head (merge-base preferred)."""
+    """List paths changed between base and head without collapsing renames."""
     diff_filter = "ACMRTD" if include_deleted else "ACMRT"
     proc = run_git(
         root,
-        ["diff", "--name-only", f"--diff-filter={diff_filter}", "-z", f"{base}...{head}"],
+        [
+            "diff",
+            "--no-renames",
+            "--name-only",
+            f"--diff-filter={diff_filter}",
+            "-z",
+            f"{base}...{head}",
+        ],
         check=False,
     )
     if proc.returncode != 0:
         proc = run_git(
             root,
-            ["diff", "--name-only", f"--diff-filter={diff_filter}", "-z", base, head],
+            [
+                "diff",
+                "--no-renames",
+                "--name-only",
+                f"--diff-filter={diff_filter}",
+                "-z",
+                base,
+                head,
+            ],
         )
     return _decode_nul_paths(proc.stdout)
 
@@ -123,7 +138,7 @@ def list_changed_files(
     diff_filter = "ACMRTD" if include_deleted else "ACMRT"
     unstaged = run_git(
         root,
-        ["diff", "--name-only", f"--diff-filter={diff_filter}", "-z"],
+        ["diff", "--no-renames", "--name-only", f"--diff-filter={diff_filter}", "-z"],
         check=False,
     )
     if unstaged.returncode == 0:
@@ -138,9 +153,36 @@ def list_changed_files(
     return sorted(paths)
 
 
-def read_staged_blob(root: Path, rel_path: str) -> bytes | None:
-    """Return staged index bytes for rel_path, or None if not in index."""
-    proc = run_git(root, ["show", f":{rel_path}"], check=False)
+def list_index_files(root: Path) -> set[str]:
+    """List every path currently present in the git index in a single command."""
+    proc = run_git(root, ["ls-files", "-z"], check=False)
     if proc.returncode != 0:
-        return None
-    return proc.stdout
+        return set()
+    return set(_decode_nul_paths(proc.stdout))
+
+
+def read_staged_blobs_batch(root: Path, rel_paths: list[str]) -> dict[str, bytes]:
+    """Read multiple index blobs in one `git cat-file --batch` invocation."""
+    if not rel_paths:
+        return {}
+    stdin_payload = "".join(f":{rel}\n" for rel in rel_paths).encode("utf-8")
+    proc = subprocess.run(
+        ["git", "cat-file", "--batch"],
+        cwd=root,
+        input=stdin_payload,
+        capture_output=True,
+        check=True,
+    )
+    out = proc.stdout
+    pos = 0
+    result: dict[str, bytes] = {}
+    for rel in rel_paths:
+        nl = out.index(b"\n", pos)
+        header = out[pos:nl].decode("utf-8", errors="replace")
+        pos = nl + 1
+        if header.endswith(" missing"):
+            continue
+        size = int(header.rsplit(" ", 1)[1])
+        result[rel] = out[pos : pos + size]
+        pos += size + 1
+    return result

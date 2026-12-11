@@ -23,6 +23,7 @@ from tools.repo.governance import (
     APPROVED_YAML_PARSER,
     check_runtime_pins,
     list_locked_yaml_parsers,
+    run_hygiene,
 )
 from tools.repo.policy import (
     PROTECTED_PATHS_REL,
@@ -242,6 +243,21 @@ class P01FoundationTests(unittest.TestCase):
                 delete_errors,
             )
 
+            # Case 3: rename a non-Markdown link target (git mv) without touching referencing .md.
+            _git(fixture, "checkout", "-B", "rename-json", base_sha)
+            (fixture / "data.json").write_text('{"v": 1}\n', encoding="utf-8")
+            (fixture / "doc-ref.md").write_text("See [data](data.json).\n", encoding="utf-8")
+            _git(fixture, "add", "data.json", "doc-ref.md")
+            _git(fixture, "commit", "-m", "chore: add json target")
+            json_base = _git(fixture, "rev-parse", "HEAD").stdout.strip()
+            _git(fixture, "mv", "data.json", "moved.json")
+            _git(fixture, "commit", "-m", "test: rename json target")
+            rename_json_errors, _ = check_docs(fixture, base=json_base)
+            self.assertTrue(
+                any("doc-ref.md" in err and "DOCS-LINK" in err for err in rename_json_errors),
+                rename_json_errors,
+            )
+
     def test_b3_invalid_spec_json_and_yaml_fail_check_docs(self) -> None:
         """@task-P01 B3: unparseable JSON or YAML under docs/architecture/specs/ fails naming the file."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -302,6 +318,34 @@ class P01FoundationTests(unittest.TestCase):
                     )
                     if expected_protected:
                         self.assertIn(f"protected={rel_path}", rendered)
+
+            # Renaming a protected lockfile out of its protected path must still require approval.
+            _git(fixture, "checkout", "-B", "rename-lock", base_sha)
+            _git(fixture, "mv", "uv.lock", "tooling-snapshot.txt")
+            _git(fixture, "commit", "-m", "test: rename protected lockfile")
+            code, errors, rendered = run_policy_gate(fixture, base=base_sha, head="HEAD")
+            self.assertEqual(code, 0, errors)
+            self.assertIn("needs_maintainer_approval=true", rendered)
+            self.assertIn("protected=uv.lock", rendered)
+
+            # Non-empty root commit must still be scanned by HYG-01 even when local refs/entire/ exist.
+            secret_repo = Path(tmp) / "secret-root"
+            secret_repo.mkdir()
+            _git(secret_repo, "init", "-b", "main")
+            _git(secret_repo, "config", "user.name", "Fixture User")
+            _git(secret_repo, "config", "user.email", "fixture@unpolar.invalid")
+            synthetic_token = "ghp_" + "1234567890abcdef" * 2 + "1234"
+            (secret_repo / "leak.txt").write_text(f"token={synthetic_token}\n", encoding="utf-8")
+            _git(secret_repo, "add", "leak.txt")
+            _git(secret_repo, "commit", "-m", "chore: non-empty root commit with synthetic secret")
+            root_sha = _git(secret_repo, "rev-parse", "HEAD").stdout.strip()
+            _git(secret_repo, "update-ref", "refs/entire/checkpoints/Y1/test", root_sha)
+            hyg_code, _ = run_hygiene(secret_repo)
+            self.assertNotEqual(
+                hyg_code,
+                0,
+                "HYG-01 skipped non-empty root commit when refs/entire/ existed",
+            )
 
     def test_b5_clean_clone_bootstrap_and_check_without_credentials(self) -> None:
         """@task-P01 @REQ-OPEN-SOURCE B5: clean public clone runs make bootstrap and make check without credentials."""
