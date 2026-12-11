@@ -312,57 +312,73 @@ def _resolve_pinned_repo_dir(root: Path, identity: str, location: str, overrides
     return sibling if (sibling / ".git").exists() else None
 
 
-def _read_package_resolved_pins(root: Path, *, head: str, use_git_blob: bool) -> list[tuple[str, str, str]]:
+def _read_package_resolved_pins(
+    root: Path,
+    *,
+    head: str,
+    use_git_blob: bool,
+) -> tuple[list[tuple[str, str, str]], list[str]]:
     if use_git_blob:
         blob = run_git(root, ["show", f"{head}:Package.resolved"], check=False)
         if blob.returncode != 0:
-            return []
+            return [], []
         raw_text = blob.stdout.decode("utf-8", errors="replace")
     else:
         resolved_path = root / "Package.resolved"
         if not resolved_path.is_file():
-            return []
+            return [], []
         raw_text = resolved_path.read_text(encoding="utf-8", errors="replace")
     try:
         doc: Any = json.loads(raw_text)
-    except json.JSONDecodeError:
-        return []
-    pins = doc.get("pins", []) if isinstance(doc, dict) else []
+    except json.JSONDecodeError as exc:
+        return [], [f"BDD-01: Package.resolved failed to parse ({exc})"]
+    if not isinstance(doc, dict) or not isinstance(doc.get("pins"), list):
+        return [], ["BDD-01: Package.resolved must be a JSON object with a 'pins' list"]
     out: list[tuple[str, str, str]] = []
-    for pin in pins if isinstance(pins, list) else []:
+    errors: list[str] = []
+    for pin in doc["pins"]:
         if not isinstance(pin, dict):
             continue
         identity = str(pin.get("identity", "")).strip()
+        if not identity.startswith(PINNED_IDENTITY_PREFIX):
+            continue
         location = str(pin.get("location", "")).strip()
-        state = pin.get("state", {})
+        state = pin.get("state")
         revision = str(state.get("revision", "")).strip() if isinstance(state, dict) else ""
-        if identity.startswith(PINNED_IDENTITY_PREFIX) and revision:
-            out.append((identity, location, revision))
-    return out
+        if not re.match(r"^[0-9a-f]{40}$", revision):
+            errors.append(
+                f"BDD-01: Package.resolved pin '{identity}' is missing a valid 40-char state.revision"
+            )
+            continue
+        out.append((identity, location, revision))
+    return out, errors
 
 
 def _check_single_pinned_repo(
     identity: str,
     repo_dir: Path | None,
-    revision: str | None,
+    revision: str,
     active_task_ids: frozenset[str],
 ) -> list[str]:
     if repo_dir is None or not repo_dir.is_dir():
         return [
             f"BDD-01: pinned repository '{identity}' at revision '{revision}' is not available locally"
         ]
-    if revision is not None:
-        verify = run_git(repo_dir, ["cat-file", "-e", f"{revision}^{{commit}}"], check=False)
-        if verify.returncode != 0:
-            return [
-                f"BDD-01: pinned repository '{identity}' does not contain pinned revision '{revision}'"
-            ]
-        tests, parse_errs = _discover_tests_at_ref(repo_dir, revision)
-    else:
-        tests, parse_errs = discover_tests_in_tree(repo_dir)
+    verify = run_git(repo_dir, ["cat-file", "-e", f"{revision}^{{commit}}"], check=False)
+    if verify.returncode != 0:
+        return [
+            f"BDD-01: pinned repository '{identity}' does not contain pinned revision '{revision}'"
+        ]
+    tests, parse_errs = _discover_tests_at_ref(repo_dir, revision)
 
     errors = [f"BDD-01: pinned repository '{identity}': {err}" for err in parse_errs]
     for test in tests:
+        for bad_tag in test.malformed_tags:
+            if bad_tag.startswith("@task"):
+                errors.append(
+                    f"BDD-01: pinned repository '{identity}' ({test.file_path}:{test.line}): "
+                    f"malformed task tag '{bad_tag}'"
+                )
         for task_id in test.task_ids:
             if task_id not in active_task_ids:
                 errors.append(
@@ -381,16 +397,22 @@ def check_pinned_repositories(
     pinned_overrides: dict[str, Path],
 ) -> tuple[int, list[str]]:
     """Inspect pinned external repositories (Package.resolved / overrides) for valid @task- tags."""
-    errors: list[str] = []
+    pins, errors = _read_package_resolved_pins(root, head=head, use_git_blob=use_git_blob)
     checked: set[str] = set()
-    for identity, location, revision in _read_package_resolved_pins(root, head=head, use_git_blob=use_git_blob):
+    for identity, location, revision in pins:
         repo_dir = _resolve_pinned_repo_dir(root, identity, location, pinned_overrides)
         errors.extend(_check_single_pinned_repo(identity, repo_dir, revision, active_task_ids))
         checked.add(identity)
     for identity, repo_dir in sorted(pinned_overrides.items()):
         if identity in checked:
             continue
-        head_sha, _ = resolve_commit_sha(repo_dir, "HEAD")
+        head_sha, sha_err = resolve_commit_sha(repo_dir, "HEAD")
+        if sha_err is not None or head_sha is None:
+            errors.append(
+                f"BDD-01: pinned repository override '{identity}' ('{repo_dir}') is not a valid git commit: {sha_err}"
+            )
+            checked.add(identity)
+            continue
         errors.extend(_check_single_pinned_repo(identity, repo_dir, head_sha, active_task_ids))
         checked.add(identity)
     return len(checked), errors
@@ -532,6 +554,7 @@ def _resolve_coverage_prereqs(
     base: str | None,
     head: str,
     commit: str | None,
+    verify_results: bool,
     mode: CoverageMode,
     payload: Path | None,
     committed_mode: bool,
@@ -541,21 +564,59 @@ def _resolve_coverage_prereqs(
         return None, reg_errors
     if payload is not None and mode is CoverageMode.RELEASE and not payload.exists():
         return None, [f"BDD-01: release payload path '{payload}' does not exist"]
+
+    head_sha, head_err = resolve_commit_sha(root, head)
+    if head_err is not None or head_sha is None:
+        return None, [head_err or "BDD-01: failed to resolve head commit SHA"]
+    checked_out_sha, co_err = resolve_commit_sha(root, "HEAD")
+    if co_err is not None or checked_out_sha is None:
+        return None, [co_err or "BDD-01: failed to resolve checked-out HEAD SHA"]
+
     if commit is not None:
         if not re.match(r"^[0-9a-f]{40}$", commit):
             return None, [f"BDD-01: --commit must be a 40-character commit SHA, got '{commit}'"]
-        expected_commit, commit_err = commit, None
-    else:
-        expected_commit, commit_err = resolve_commit_sha(root, head)
-    if commit_err is not None or expected_commit is None:
-        return None, [commit_err or "BDD-01: failed to resolve head commit SHA"]
+        if commit != head_sha:
+            return None, [
+                f"BDD-01: --commit '{commit}' does not match resolved '{head}' commit '{head_sha}'"
+            ]
+    if not verify_results and head_sha != checked_out_sha:
+        return None, [
+            (
+                f"BDD-01: cannot execute working-tree tests for '{head}' ({head_sha}) while HEAD is "
+                f"at '{checked_out_sha}'; check out that commit or pass --verify-results"
+            )
+        ]
+    if verify_results and head_sha == checked_out_sha:
+        is_dirty, _ = compute_worktree_state(root)
+        if is_dirty:
+            return None, [
+                (
+                    f"BDD-01: --verify-results cannot verify exact commit '{head_sha}' while the working "
+                    "tree has uncommitted edits"
+                )
+            ]
+
     merge_base, mb_err = resolve_merge_base(root, base=base, head=head, gate_id="BDD-01")
     if mb_err is not None or merge_base is None:
         return None, [mb_err or "BDD-01: failed to resolve merge base"]
     active_task_ids, task_errs = load_active_task_ids(root, head=head, use_git_blob=committed_mode)
     if task_errs:
         return None, task_errs
-    return (registry, expected_commit, merge_base, active_task_ids), []
+    return (registry, head_sha, merge_base, active_task_ids), []
+
+
+def _load_reusable_clean_records(
+    reuse_results: Path | None,
+    *,
+    expected_commit: str,
+    is_dirty: bool,
+) -> dict[str, TestExecutionRecord]:
+    if reuse_results is None or is_dirty or not reuse_results.is_file():
+        return {}
+    bundle, errs = load_result_bundle(reuse_results)
+    if errs or bundle is None or bundle.dirty or bundle.commit != expected_commit:
+        return {}
+    return _merge_records(list(bundle.results))
 
 
 def _collect_execution_outcomes(
@@ -565,6 +626,7 @@ def _collect_execution_outcomes(
     resolved_results_dir: Path,
     expected_commit: str,
     verify_results: bool,
+    reuse_results: Path | None,
     mode: CoverageMode,
 ) -> tuple[dict[str, TestExecutionRecord], Path | None, list[str]]:
     if verify_results:
@@ -572,8 +634,14 @@ def _collect_execution_outcomes(
             resolved_results_dir, expected_commit, bool(selected)
         )
         return outcomes, None, verify_errs
-    records, exec_errs = _execute_selected_tests(root, selected)
     is_dirty, fingerprint = compute_worktree_state(root)
+    reusable = _load_reusable_clean_records(
+        reuse_results, expected_commit=expected_commit, is_dirty=is_dirty
+    )
+    reused_records = [reusable[t.test_id] for t in selected if t.test_id in reusable]
+    remaining = [t for t in selected if t.test_id not in reusable]
+    fresh_records, exec_errs = _execute_selected_tests(root, remaining)
+    combined_records = [*reused_records, *fresh_records]
     bundle = ResultBundle(
         schema_version=RESULT_SCHEMA_VERSION,
         commit=expected_commit,
@@ -581,11 +649,11 @@ def _collect_execution_outcomes(
         worktree_fingerprint=fingerprint,
         runner="behavioral-coverage",
         mode=mode.value,
-        results=tuple(records),
+        results=tuple(combined_records),
     )
     results_file = resolved_results_dir / BEHAVIORAL_RESULTS_FILENAME
     write_result_bundle(results_file, bundle)
-    return _merge_records(records), results_file, exec_errs
+    return _merge_records(combined_records), results_file, exec_errs
 
 
 def check_behavioral_coverage(
@@ -595,6 +663,7 @@ def check_behavioral_coverage(
     head: str = "HEAD",
     results_dir: Path | None = None,
     verify_results: bool = False,
+    reuse_results: Path | None = None,
     commit: str | None = None,
     mode: CoverageMode = CoverageMode.HOST,
     tag_filter: str | None = None,
@@ -602,9 +671,10 @@ def check_behavioral_coverage(
     pinned_overrides: dict[str, Path] | None = None,
 ) -> CoverageCheckResult:
     """Run BDD-01: verify changelog entry links, @task- tags, pinned repos, and exact-commit test runs."""
-    committed_mode = (base is not None or head != "HEAD") and verify_results
+    committed_mode = verify_results
     prereqs, prereq_errs = _resolve_coverage_prereqs(
-        root, base=base, head=head, commit=commit, mode=mode, payload=payload, committed_mode=committed_mode
+        root, base=base, head=head, commit=commit, verify_results=verify_results,
+        mode=mode, payload=payload, committed_mode=committed_mode,
     )
     if prereq_errs or prereqs is None:
         return _empty_coverage_result(prereq_errs)
@@ -621,7 +691,7 @@ def check_behavioral_coverage(
     )
     changed = (
         list_diff_paths(root, base=merge_base, head=head, include_deleted=True)
-        if (base is not None or head != "HEAD")
+        if (base is not None or head != "HEAD" or verify_results)
         else list_changed_files(root, include_deleted=True)
     )
     affected_modules, include_root = _compute_affected_closure(changed, registry, new_entries)
@@ -632,7 +702,8 @@ def check_behavioral_coverage(
     outcomes, results_file, runner_errs = _collect_execution_outcomes(
         root, selected,
         resolved_results_dir=results_dir if results_dir is not None else (root / DEFAULT_RESULTS_DIR),
-        expected_commit=expected_commit, verify_results=verify_results, mode=mode,
+        expected_commit=expected_commit, verify_results=verify_results,
+        reuse_results=reuse_results, mode=mode,
     )
     outcome_errs = _evaluate_outcomes(selected, outcomes)
     all_errors = [*chg_errs, *parse_errs, *tag_errs, *link_errs, *pin_errs, *runner_errs, *outcome_errs]
@@ -667,10 +738,11 @@ def run_python_tests(
         and t.is_plain_host_test
     ]
     records = execute_unittest_in_process(root, plain_python)
+    by_id = _merge_records(records)
     is_dirty, fingerprint = compute_worktree_state(root)
     out_dir = results_dir if results_dir is not None else (root / DEFAULT_RESULTS_DIR)
     if out_dir.is_dir():
-        for stale in out_dir.glob("*.json"):
+        for stale in out_dir.rglob("*.json"):
             stale.unlink(missing_ok=True)
     bundle = ResultBundle(
         schema_version=RESULT_SCHEMA_VERSION,
@@ -679,14 +751,19 @@ def run_python_tests(
         worktree_fingerprint=fingerprint,
         runner=TestRunner.UNITTEST.value,
         mode=CoverageMode.HOST.value,
-        results=tuple(records),
+        results=tuple(by_id.values()),
     )
     out_file = out_dir / PYTHON_RESULTS_FILENAME
     write_result_bundle(out_file, bundle)
 
-    failed = [r for r in records if r.status is not TestOutcomeStatus.PASSED]
-    if failed:
-        lines = [f"{r.status.value.upper()}: {r.test_id}\n{r.message}" for r in failed]
-        lines.append(f"TEST-01: FAILED (ran={len(records)}, failed_or_skipped={len(failed)})")
-        return 1, "\n".join(lines)
-    return 0, f"TEST-01: OK (python_unittest={len(records)}, commit={commit_sha[:12]})"
+    problems: list[str] = []
+    for test in plain_python:
+        rec = by_id.get(test.test_id)
+        if rec is None:
+            problems.append(f"MISSING: {test.test_id}\nno execution outcome recorded")
+        elif rec.status is not TestOutcomeStatus.PASSED:
+            problems.append(f"{rec.status.value.upper()}: {rec.test_id}\n{rec.message}")
+    if problems:
+        problems.append(f"TEST-01: FAILED (ran={len(plain_python)}, failed_or_skipped={len(problems)})")
+        return 1, "\n".join(problems)
+    return 0, f"TEST-01: OK (python_unittest={len(plain_python)}, commit={commit_sha[:12]})"

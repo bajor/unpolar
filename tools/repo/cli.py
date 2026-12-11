@@ -68,6 +68,12 @@ def _build_parser() -> argparse.ArgumentParser:
     p_beh.add_argument("--head", default="HEAD", help="Head ref for diff checks (default: HEAD)")
     p_beh.add_argument("--results-dir", type=Path, default=None, help="Results directory path")
     p_beh.add_argument("--verify-results", action="store_true", help="Verify existing exact-commit results")
+    p_beh.add_argument(
+        "--reuse-results",
+        type=Path,
+        default=None,
+        help="Reuse clean exact-commit results from this JSON file while executing remaining runners",
+    )
     p_beh.add_argument("--commit", default=None, help="Expected 40-char commit SHA for results")
     p_beh.add_argument("--mode", choices=["host", "release"], default="host")
     p_beh.add_argument("--tag", default=None, help="Explicit scope tag filter (e.g. @release)")
@@ -205,12 +211,23 @@ def _cmd_check_behavioral_coverage(root: Path, args: argparse.Namespace) -> int:
     overrides, parse_errs = _parse_pinned_overrides(args.pinned_repo)
     if parse_errs:
         return _print_errors(parse_errs)
+    results_dir = (
+        (args.results_dir if args.results_dir.is_absolute() else (root / args.results_dir))
+        if args.results_dir is not None
+        else None
+    )
+    reuse_results = (
+        (args.reuse_results if args.reuse_results.is_absolute() else (root / args.reuse_results))
+        if args.reuse_results is not None
+        else None
+    )
     result = check_behavioral_coverage(
         root,
         base=args.base,
         head=args.head,
-        results_dir=args.results_dir,
+        results_dir=results_dir,
         verify_results=args.verify_results,
+        reuse_results=reuse_results,
         commit=args.commit,
         mode=CoverageMode(args.mode),
         tag_filter=args.tag,

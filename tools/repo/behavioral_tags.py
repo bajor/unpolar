@@ -32,12 +32,19 @@ REQ_ID_RE = re.compile(r"^REQ-[A-Z0-9]+(?:-[A-Z0-9]+)*$")
 
 SWIFT_SUITE_RE = re.compile(r"^\s*@Suite\b")
 SWIFT_TEST_RE = re.compile(r"^\s*@Test\b")
-SWIFT_FUNC_RE = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:private\s+|internal\s+|public\s+|open\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(")
-SWIFT_CLASS_RE = re.compile(r"^\s*(?:final\s+)?(?:class|struct|actor)\s+([A-Za-z_][A-Za-z0-9_]*)\b(.*)$")
+SWIFT_FUNC_RE = re.compile(
+    r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:private|fileprivate|internal|public|open|nonisolated|static|class|override)\s+)*func\s+([A-Za-z_][A-Za-z0-9_]*)\s*\("
+)
+SWIFT_CLASS_RE = re.compile(
+    r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:private|fileprivate|internal|public|open|final|nonisolated)\s+)*(?:class|struct|actor)\s+([A-Za-z_][A-Za-z0-9_]*)\b(.*)$"
+)
 SWIFT_STRING_RE = re.compile(r'"((?:[^"\\]|\\.)*)"')
 SWIFT_TAGS_BLOCK_RE = re.compile(r"\.tags\(([^)]*)\)")
 SWIFT_TRAIT_RE = re.compile(r"\.([A-Za-z_][A-Za-z0-9_]*)")
 SWIFT_TASK_TRAIT_RE = re.compile(r"^task([A-Za-z0-9]+)$")
+SWIFT_REQ_TRAIT_RE = re.compile(r"^req([A-Z][A-Za-z0-9]*)$")
+SWIFT_DISABLED_RE = re.compile(r"(?<![A-Za-z0-9_])\.disabled(?:\s*\(|\s*[,)])")
+SWIFT_INLINE_FUNC_RE = re.compile(r"\bfunc\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 
 TS_CALL_RE = re.compile(
     r"""^\s*(describe|it|test)(?:\.(skip|only|todo))?\s*\(\s*(['"`])((?:\\.|(?!\3).)*)\3"""
@@ -351,6 +358,11 @@ def parse_python_tests(rel_path: str, source: str) -> tuple[list[BehavioralTest]
     return tests, []
 
 
+def _camel_req_trait_to_id(suffix: str) -> str:
+    parts = re.findall(r"[A-Z]+(?=[A-Z][a-z]|\d|\b)|[A-Z]?[a-z]+|\d+", suffix)
+    return "REQ-" + "-".join(part.upper() for part in parts)
+
+
 def _parse_swift_attribute_block(attr_text: str) -> tuple[TagExtraction, bool, str]:
     extracted: list[TagExtraction] = []
     display_name = ""
@@ -365,9 +377,11 @@ def _parse_swift_attribute_block(attr_text: str) -> tuple[TagExtraction, bool, s
                 extracted.append(TagExtraction(scope_tags=frozenset({SCOPE_TAG_BY_NAME[trait]})))
             elif (task_match := SWIFT_TASK_TRAIT_RE.match(trait)) is not None:
                 extracted.append(TagExtraction(task_ids=(task_match.group(1),)))
-            elif not trait.startswith(("req", "entry")):
+            elif (req_match := SWIFT_REQ_TRAIT_RE.match(trait)) is not None:
+                extracted.append(TagExtraction(req_ids=(_camel_req_trait_to_id(req_match.group(1)),)))
+            else:
                 extracted.append(TagExtraction(malformed_tags=(f".{trait}",)))
-    return merge_tags(*extracted), ".disabled(" in attr_text, display_name
+    return merge_tags(*extracted), bool(SWIFT_DISABLED_RE.search(attr_text)), display_name
 
 
 def _collect_multiline_attr(lines: list[str], start_idx: int) -> tuple[str, int]:
@@ -431,7 +445,15 @@ def _parse_swift_decl_step(
     if SWIFT_TEST_RE.match(line):
         block, end_idx = _collect_multiline_attr(lines, idx)
         tags, skipped, display_name = _parse_swift_attribute_block(block)
-        return end_idx, None, pending_suite, (tags, skipped, idx + 1, display_name)
+        test_meta = (tags, skipped, idx + 1, display_name)
+        inline_fn = SWIFT_INLINE_FUNC_RE.search(block)
+        if inline_fn is not None:
+            container = scopes[-1] if scopes else None
+            built = _build_swift_behavioral_test(
+                rel_path, inline_fn.group(1), idx + 1, pending_docs, test_meta, container
+            )
+            return end_idx, built, pending_suite, None
+        return end_idx, None, pending_suite, test_meta
     if (cls_match := SWIFT_CLASS_RE.match(line)) is not None:
         cls_name, rest = cls_match.group(1), cls_match.group(2)
         doc_tags = extract_tags_from_text("\n".join(pending_docs))
@@ -501,6 +523,7 @@ def parse_typescript_tests(rel_path: str, source: str) -> tuple[list[BehavioralT
                     merged = merge_tags(*inherited, tags)
                     suite_prefix = " > ".join(item[0] for item in describe_stack)
                     full_title = f"{suite_prefix} > {title}" if suite_prefix else title
+                    vitest_full_name = " ".join([*(item[0] for item in describe_stack), title])
                     tests.append(
                         BehavioralTest(
                             test_id=f"{rel_path}::{full_title}",
@@ -515,6 +538,7 @@ def parse_typescript_tests(rel_path: str, source: str) -> tuple[list[BehavioralT
                             scope_tags=merged.scope_tags,
                             malformed_tags=merged.malformed_tags,
                             statically_skipped=inherited_skip or is_skip,
+                            display_name=vitest_full_name,
                         )
                     )
         brace_depth += line.count("{") - line.count("}")
