@@ -207,31 +207,27 @@ def _parse_pinned_overrides(raw_items: list[str]) -> tuple[dict[str, Path], list
     return overrides, errors
 
 
+def _resolve_opt_path(root: Path, raw: Path | None) -> Path | None:
+    if raw is None:
+        return None
+    return raw if raw.is_absolute() else (root / raw)
+
+
 def _cmd_check_behavioral_coverage(root: Path, args: argparse.Namespace) -> int:
     overrides, parse_errs = _parse_pinned_overrides(args.pinned_repo)
     if parse_errs:
         return _print_errors(parse_errs)
-    results_dir = (
-        (args.results_dir if args.results_dir.is_absolute() else (root / args.results_dir))
-        if args.results_dir is not None
-        else None
-    )
-    reuse_results = (
-        (args.reuse_results if args.reuse_results.is_absolute() else (root / args.reuse_results))
-        if args.reuse_results is not None
-        else None
-    )
     result = check_behavioral_coverage(
         root,
         base=args.base,
         head=args.head,
-        results_dir=results_dir,
+        results_dir=_resolve_opt_path(root, args.results_dir),
         verify_results=args.verify_results,
-        reuse_results=reuse_results,
+        reuse_results=_resolve_opt_path(root, args.reuse_results),
         commit=args.commit,
         mode=CoverageMode(args.mode),
         tag_filter=args.tag,
-        payload=args.payload,
+        payload=_resolve_opt_path(root, args.payload),
         pinned_overrides=overrides,
     )
     if result.errors:
@@ -246,7 +242,7 @@ def _cmd_check_behavioral_coverage(root: Path, args: argparse.Namespace) -> int:
 
 
 def _cmd_run_python_tests(root: Path, args: argparse.Namespace) -> int:
-    code, message = run_python_tests(root, results_dir=args.results_dir)
+    code, message = run_python_tests(root, results_dir=_resolve_opt_path(root, args.results_dir))
     print(message, file=sys.stderr if code != 0 else sys.stdout)
     return code
 

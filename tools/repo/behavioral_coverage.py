@@ -374,7 +374,7 @@ def _check_single_pinned_repo(
     errors = [f"BDD-01: pinned repository '{identity}': {err}" for err in parse_errs]
     for test in tests:
         for bad_tag in test.malformed_tags:
-            if bad_tag.startswith("@task"):
+            if bad_tag.startswith(("@task", ".task", "@pytest.mark.task")):
                 errors.append(
                     f"BDD-01: pinned repository '{identity}' ({test.file_path}:{test.line}): "
                     f"malformed task tag '{bad_tag}'"
@@ -485,6 +485,14 @@ def _evaluate_outcomes(
                 f"BDD-01: {prefix}test '{test.test_id}' ({test.file_path}:{test.line}): "
                 f"state=skipped{detail}"
             )
+    selected_ids = {t.test_id for t in selected}
+    for test_id, rec in sorted(outcomes.items()):
+        if test_id in selected_ids or rec.status is TestOutcomeStatus.PASSED:
+            continue
+        detail = f" ({rec.message.splitlines()[-1]})" if rec.message else ""
+        errors.append(
+            f"BDD-01: fixture/lifecycle error '{test_id}': state={rec.status.value}{detail}"
+        )
     return errors
 
 
@@ -756,6 +764,7 @@ def run_python_tests(
     out_file = out_dir / PYTHON_RESULTS_FILENAME
     write_result_bundle(out_file, bundle)
 
+    plain_ids = {test.test_id for test in plain_python}
     problems: list[str] = []
     for test in plain_python:
         rec = by_id.get(test.test_id)
@@ -763,6 +772,9 @@ def run_python_tests(
             problems.append(f"MISSING: {test.test_id}\nno execution outcome recorded")
         elif rec.status is not TestOutcomeStatus.PASSED:
             problems.append(f"{rec.status.value.upper()}: {rec.test_id}\n{rec.message}")
+    for rec_id, rec in sorted(by_id.items()):
+        if rec_id not in plain_ids and rec.status is not TestOutcomeStatus.PASSED:
+            problems.append(f"{rec.status.value.upper()}: {rec_id}\n{rec.message}")
     if problems:
         problems.append(f"TEST-01: FAILED (ran={len(plain_python)}, failed_or_skipped={len(problems)})")
         return 1, "\n".join(problems)
