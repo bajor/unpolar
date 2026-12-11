@@ -230,8 +230,9 @@ def load_module_registry(
     """Load the module registry from the git index (when staged) or disk."""
     if staged and registry_path is None:
         blobs = read_staged_blobs_batch(root, [REGISTRY_FILENAME])
-        if REGISTRY_FILENAME in blobs:
-            return parse_module_registry(blobs[REGISTRY_FILENAME])
+        if REGISTRY_FILENAME not in blobs:
+            return None, [f"OWN-01: {REGISTRY_FILENAME} is missing from the git index"]
+        return parse_module_registry(blobs[REGISTRY_FILENAME])
     target = registry_path or (root / REGISTRY_FILENAME)
     if not target.is_file():
         return None, [f"OWN-01: {REGISTRY_FILENAME} is missing"]
@@ -239,8 +240,13 @@ def load_module_registry(
 
 
 def _path_matches_module(rel_path: str, module_path: str) -> bool:
-    rel_cf = rel_path.casefold()
-    mod_cf = module_path.casefold()
+    return rel_path == module_path or rel_path.startswith(module_path + "/")
+
+
+def _path_is_case_alias(rel_path: str, module_path: str) -> bool:
+    if _path_matches_module(rel_path, module_path):
+        return False
+    rel_cf, mod_cf = rel_path.casefold(), module_path.casefold()
     return rel_cf == mod_cf or rel_cf.startswith(mod_cf + "/")
 
 
@@ -260,6 +266,11 @@ def classify_path(
     if len(claiming) > 1:
         ids = ", ".join(mod.id for mod in claiming)
         return None, f"OWN-01: {norm}: path is claimed by multiple modules: {ids}"
+
+    aliases = [mod for mod in registry.modules if _path_is_case_alias(norm, mod.path)]
+    if aliases:
+        mod = aliases[0]
+        return None, f"OWN-01: {norm}: case-folding alias of module '{mod.id}' ('{mod.path}')"
 
     in_root_set = any(match_glob(norm, pat) for pat in registry.root_set)
     if len(claiming) == 1:
