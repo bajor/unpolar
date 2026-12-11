@@ -959,6 +959,14 @@ class P08BehavioralCoverageTests(unittest.TestCase):
 
             cov = check_behavioral_coverage(fixture, base=base_sha)
             self.assertTrue(any("tearDownClass" in e for e in cov.errors), cov.errors)
+            self.assertFalse(any("test_body_passes" in e for e in cov.errors), cov.errors)
+
+            cov_reuse = check_behavioral_coverage(
+                fixture,
+                base=base_sha,
+                reuse_results=fixture / "build/results" / PYTHON_RESULTS_FILENAME,
+            )
+            self.assertTrue(any("tearDownClass" in e for e in cov_reuse.errors), cov_reuse.errors)
 
             # Swift global @Test filter, ➜ skip glyph, macOS XCTest module prefix, and parameterized JUnit name.
             swift_src = (
