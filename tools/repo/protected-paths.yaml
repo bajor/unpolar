@@ -1,4 +1,4 @@
-# Authoritative protected-path patterns for github.com/bajor/unpolar (section 20.4, POL-01, PKG-01).
+# Authoritative protected-path patterns for github.com/bajor/unpolar (section 20.4, POL-01, PKG-01, SKL-02).
 # No other tool, hook, or workflow file may duplicate these patterns.
 protected_paths:
   - .github/workflows/**
@@ -17,7 +17,6 @@ protected_paths:
   - uv.lock
   - .python-version
   - skills.lock.json
-  - .agents/skills/**
   - .swiftlint.yml
   - .swift-format
   - eslint.config.*
@@ -39,6 +38,10 @@ protected_paths:
   - project.yml
   - "*.xcodeproj/**"
   - features/model-management/trust/**
+# Authoritative verification-skill path patterns (section 20.4, SKL-02, P03a).
+# Tasks P03b to P12 add their skill path here in the task that creates it.
+verification_skills:
+  - .agents/skills/simplicity-and-reuse/**
 protected_registry_fields:
   top_level:
     - target_tier

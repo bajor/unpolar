@@ -68,7 +68,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_changed.add_argument("--head", default="HEAD")
     p_changed.add_argument("--include-deleted", action="store_true")
 
-    p_policy = sub.add_parser("policy-gate", help="Check protected paths (POL-01, PKG-01)")
+    p_policy = sub.add_parser("policy-gate", help="Check protected paths (POL-01, PKG-01, SKL-02)")
     p_policy.add_argument("--base", required=True)
     p_policy.add_argument("--head", default="HEAD")
     p_policy.add_argument("--github-output", default=None)

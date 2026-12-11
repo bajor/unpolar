@@ -1,66 +1,107 @@
-"""Protected-path gate (POL-01, PKG-01) and fail-fast CI scope planning."""
+"""Protected-path gate (POL-01, PKG-01, SKL-02) and fail-fast CI scope planning."""
 
 from __future__ import annotations
 
 import os
+import re
+from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 import yaml
 
-from .git_ops import list_diff_paths, match_glob, run_git
+from .git_ops import (
+    list_diff_paths,
+    list_index_files,
+    match_glob,
+    read_staged_blobs_batch,
+    run_git,
+)
 from .ownership import REGISTRY_FILENAME, diff_protected_registry_fields
 
 PROTECTED_PATHS_REL = Path("tools/repo/protected-paths.yaml")
+PROTECTED_PATHS_KEY = "protected_paths"
+VERIFICATION_SKILLS_KEY = "verification_skills"
+SINGLE_SOURCE_SCAN_DIRS: tuple[str, ...] = (
+    ".githooks",
+    ".github/workflows",
+    "tools/repo",
+)
+DUPLICATE_VERIFICATION_SKILLS_RE = re.compile(r"(?m)^\s*verification_skills\s*[:=]")
 
 
-def _load_policy_doc(root: Path) -> tuple[dict[str, Any] | None, list[str]]:
-    config_path = root / PROTECTED_PATHS_REL
-    if not config_path.is_file():
-        return None, [f"POL-01: {PROTECTED_PATHS_REL.as_posix()} is missing"]
+@dataclass(frozen=True)
+class PolicyConfig:
+    """Validated protected-path, verification-skill, and registry-field policy."""
+
+    protected_path_patterns: tuple[str, ...]
+    verification_skill_patterns: tuple[str, ...]
+    top_level_fields: tuple[str, ...]
+    module_level_fields: tuple[str, ...]
+
+    @property
+    def all_protected_patterns(self) -> tuple[str, ...]:
+        """Return deduplicated union of protected_paths and verification_skills."""
+        return tuple(dict.fromkeys((*self.protected_path_patterns, *self.verification_skill_patterns)))
+
+
+def _parse_policy_bytes(raw: bytes) -> tuple[dict[str, Any] | None, list[str]]:
+    rel_str = PROTECTED_PATHS_REL.as_posix()
     try:
-        loaded: Any = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    except yaml.YAMLError as exc:
-        return None, [f"POL-01: {PROTECTED_PATHS_REL.as_posix()} failed to parse ({exc})"]
+        loaded: Any = yaml.safe_load(raw.decode("utf-8"))
+    except (UnicodeDecodeError, yaml.YAMLError) as exc:
+        return None, [f"POL-01: {rel_str} failed to parse ({exc})"]
     if not isinstance(loaded, dict):
-        return None, [f"POL-01: {PROTECTED_PATHS_REL.as_posix()} must be a YAML mapping"]
+        return None, [f"POL-01: {rel_str} must be a YAML mapping"]
     return loaded, []
 
 
-def load_protected_patterns(root: Path) -> tuple[list[str], list[str]]:
-    """Load authoritative protected-path patterns from tools/repo/protected-paths.yaml."""
-    loaded, errors = _load_policy_doc(root)
-    if errors or loaded is None:
-        return [], errors
+def _load_policy_doc(root: Path, *, staged: bool = False) -> tuple[dict[str, Any] | None, list[str]]:
+    rel_str = PROTECTED_PATHS_REL.as_posix()
+    if staged:
+        blobs = read_staged_blobs_batch(root, [rel_str])
+        raw = blobs.get(rel_str)
+        if raw is None:
+            return None, [f"POL-01: {rel_str} is missing from the git index"]
+        return _parse_policy_bytes(raw)
+    config_path = root / PROTECTED_PATHS_REL
+    if not config_path.is_file():
+        return None, [f"POL-01: {rel_str} is missing"]
+    return _parse_policy_bytes(config_path.read_bytes())
 
-    raw_patterns = loaded.get("protected_paths")
+
+def _parse_pattern_list(loaded: dict[str, Any], key: str) -> tuple[tuple[str, ...], list[str]]:
+    rel_str = PROTECTED_PATHS_REL.as_posix()
+    raw_patterns = loaded.get(key)
     if not isinstance(raw_patterns, list) or not raw_patterns:
-        return [], [f"POL-01: {PROTECTED_PATHS_REL.as_posix()} must define non-empty protected_paths"]
+        return (), [f"POL-01: {rel_str} must define non-empty {key}"]
 
+    seen: set[str] = set()
     patterns: list[str] = []
     for item in raw_patterns:
         if not isinstance(item, str) or not item.strip():
-            return [], [f"POL-01: {PROTECTED_PATHS_REL.as_posix()} contains invalid pattern entry"]
-        patterns.append(item.strip())
-    return patterns, []
+            return (), [f"POL-01: {rel_str} contains invalid {key} entry"]
+        pat = item.strip()
+        if pat in seen:
+            return (), [f"POL-01: {rel_str} contains duplicate {key} entry '{pat}'"]
+        seen.add(pat)
+        patterns.append(pat)
+    return tuple(patterns), []
 
 
-def load_protected_registry_fields(
-    root: Path,
+def _parse_registry_fields(
+    loaded: dict[str, Any],
 ) -> tuple[tuple[str, ...], tuple[str, ...], list[str]]:
-    """Load protected module registry field names from the authoritative policy file."""
-    loaded, errors = _load_policy_doc(root)
-    if errors or loaded is None:
-        return (), (), errors
+    rel_str = PROTECTED_PATHS_REL.as_posix()
     raw_fields = loaded.get("protected_registry_fields")
     if not isinstance(raw_fields, dict):
         return (), (), []
     top_raw = raw_fields.get("top_level", [])
     mod_raw = raw_fields.get("module_level", [])
     if not isinstance(top_raw, list) or not all(isinstance(v, str) and v.strip() for v in top_raw):
-        return (), (), [f"POL-01: {PROTECTED_PATHS_REL.as_posix()} has invalid top_level fields"]
+        return (), (), [f"POL-01: {rel_str} has invalid top_level fields"]
     if not isinstance(mod_raw, list) or not all(isinstance(v, str) and v.strip() for v in mod_raw):
-        return (), (), [f"POL-01: {PROTECTED_PATHS_REL.as_posix()} has invalid module_level fields"]
+        return (), (), [f"POL-01: {rel_str} has invalid module_level fields"]
     return (
         tuple(v.strip() for v in top_raw),
         tuple(v.strip() for v in mod_raw),
@@ -68,9 +109,73 @@ def load_protected_registry_fields(
     )
 
 
+def load_policy_config(root: Path, *, staged: bool = False) -> tuple[PolicyConfig | None, list[str]]:
+    """Load and validate tools/repo/protected-paths.yaml as a typed PolicyConfig."""
+    loaded, errors = _load_policy_doc(root, staged=staged)
+    if errors or loaded is None:
+        return None, errors
+    path_pats, path_errs = _parse_pattern_list(loaded, PROTECTED_PATHS_KEY)
+    skill_pats, skill_errs = _parse_pattern_list(loaded, VERIFICATION_SKILLS_KEY)
+    top_fields, mod_fields, field_errs = _parse_registry_fields(loaded)
+    all_errors = [*path_errs, *skill_errs, *field_errs]
+    if all_errors:
+        return None, all_errors
+    return (
+        PolicyConfig(
+            protected_path_patterns=path_pats,
+            verification_skill_patterns=skill_pats,
+            top_level_fields=top_fields,
+            module_level_fields=mod_fields,
+        ),
+        [],
+    )
+
+
+def load_protected_patterns(root: Path) -> tuple[list[str], list[str]]:
+    """Load all authoritative protected patterns (protected_paths + verification_skills)."""
+    config, errors = load_policy_config(root)
+    if errors or config is None:
+        return [], errors
+    return list(config.all_protected_patterns), []
+
+
+def load_verification_skill_patterns(
+    root: Path,
+    *,
+    staged: bool = False,
+) -> tuple[list[str], list[str]]:
+    """Load authoritative verification_skills patterns from tools/repo/protected-paths.yaml."""
+    config, errors = load_policy_config(root, staged=staged)
+    if errors or config is None:
+        return [], errors
+    return list(config.verification_skill_patterns), []
+
+
+def load_protected_registry_fields(
+    root: Path,
+) -> tuple[tuple[str, ...], tuple[str, ...], list[str]]:
+    """Load protected module registry field names from the authoritative policy file."""
+    config, errors = load_policy_config(root)
+    if errors or config is None:
+        return (), (), errors
+    return config.top_level_fields, config.module_level_fields, []
+
+
 def _read_git_blob(root: Path, ref: str, rel_path: str) -> bytes | None:
     proc = run_git(root, ["show", f"{ref}:{rel_path}"], check=False)
     return proc.stdout if proc.returncode == 0 else None
+
+
+def _load_base_verification_skill_patterns(root: Path, base: str) -> tuple[str, ...]:
+    """Read verification_skills from base ref when present so removing a pattern cannot hide edits."""
+    raw = _read_git_blob(root, base, PROTECTED_PATHS_REL.as_posix())
+    if raw is None:
+        return ()
+    loaded, errors = _parse_policy_bytes(raw)
+    if errors or loaded is None or VERIFICATION_SKILLS_KEY not in loaded:
+        return ()
+    patterns, pat_errors = _parse_pattern_list(loaded, VERIFICATION_SKILLS_KEY)
+    return () if pat_errors else patterns
 
 
 def match_protected_paths(changed_paths: list[str], patterns: list[str]) -> list[str]:
@@ -80,6 +185,74 @@ def match_protected_paths(changed_paths: list[str], patterns: list[str]) -> list
         for path in changed_paths
         if any(match_glob(path, pattern) for pattern in patterns)
     )
+
+
+def _is_single_source_scan_target(rel_path: str) -> bool:
+    if rel_path == PROTECTED_PATHS_REL.as_posix():
+        return False
+    parts = PurePosixPath(rel_path).parts
+    if "tests" in parts or "__pycache__" in parts:
+        return False
+    return any(rel_path.startswith(f"{prefix}/") for prefix in SINGLE_SOURCE_SCAN_DIRS)
+
+
+def _iter_worktree_scan_paths(root: Path) -> list[tuple[str, Path]]:
+    found: list[tuple[str, Path]] = []
+    for directory in SINGLE_SOURCE_SCAN_DIRS:
+        base_dir = root / directory
+        if not base_dir.is_dir():
+            continue
+        for path in sorted(base_dir.rglob("*")):
+            rel = path.relative_to(root).as_posix()
+            if path.is_file() and _is_single_source_scan_target(rel):
+                found.append((rel, path))
+    return found
+
+
+def _load_scan_texts(root: Path, *, staged: bool) -> dict[str, str]:
+    if staged:
+        targets = sorted(p for p in list_index_files(root) if _is_single_source_scan_target(p))
+        blobs = read_staged_blobs_batch(root, targets)
+        return {rel: raw.decode("utf-8", errors="replace") for rel, raw in blobs.items()}
+    return {
+        rel: path.read_text(encoding="utf-8", errors="replace")
+        for rel, path in _iter_worktree_scan_paths(root)
+    }
+
+
+def _find_duplicate_skill_refs(
+    rel_path: str,
+    text: str,
+    pattern_regexes: dict[str, re.Pattern[str]],
+) -> list[str]:
+    findings: list[str] = []
+    if DUPLICATE_VERIFICATION_SKILLS_RE.search(text):
+        findings.append(
+            f"GEN-01: duplicate {VERIFICATION_SKILLS_KEY} definition in {rel_path}; "
+            f"keep the sole list in {PROTECTED_PATHS_REL.as_posix()}"
+        )
+    findings.extend(
+        f"GEN-01: verification skill pattern '{pat}' duplicated in {rel_path}; "
+        f"read {PROTECTED_PATHS_REL.as_posix()} instead"
+        for pat, regex in pattern_regexes.items()
+        if regex.search(text)
+    )
+    return findings
+
+
+def check_verification_skills_single_source(root: Path, *, staged: bool = False) -> list[str]:
+    """Verify GEN-01: verification_skills lives only in tools/repo/protected-paths.yaml."""
+    skill_patterns, errors = load_verification_skill_patterns(root, staged=staged)
+    if errors:
+        return errors
+    pattern_regexes = {
+        pat: re.compile(rf"(?<![A-Za-z0-9_./-]){re.escape(pat)}(?![A-Za-z0-9_./-])")
+        for pat in skill_patterns
+    }
+    findings: list[str] = []
+    for rel_path, text in sorted(_load_scan_texts(root, staged=staged).items()):
+        findings.extend(_find_duplicate_skill_refs(rel_path, text, pattern_regexes))
+    return findings
 
 
 def _write_github_outputs(path_str: str | None, values: dict[str, str]) -> None:
@@ -102,20 +275,26 @@ def _changed_registry_fields(
     base: str,
     head: str,
     matched: list[str],
-) -> tuple[list[str], list[str]]:
+    config: PolicyConfig,
+) -> list[str]:
     if REGISTRY_FILENAME not in matched:
-        return [], []
-    top_fields, mod_fields, field_errors = load_protected_registry_fields(root)
-    if field_errors:
-        return [], field_errors
-    return (
-        diff_protected_registry_fields(
-            _read_git_blob(root, base, REGISTRY_FILENAME),
-            _read_git_blob(root, head, REGISTRY_FILENAME),
-            top_level_fields=top_fields,
-            module_level_fields=mod_fields,
-        ),
-        [],
+        return []
+    return diff_protected_registry_fields(
+        _read_git_blob(root, base, REGISTRY_FILENAME),
+        _read_git_blob(root, head, REGISTRY_FILENAME),
+        top_level_fields=config.top_level_fields,
+        module_level_fields=config.module_level_fields,
+    )
+
+
+def _effective_skill_patterns(root: Path, base: str, config: PolicyConfig) -> list[str]:
+    return list(
+        dict.fromkeys(
+            (
+                *config.verification_skill_patterns,
+                *_load_base_verification_skill_patterns(root, base),
+            )
+        )
     )
 
 
@@ -126,49 +305,59 @@ def run_policy_gate(
     head: str = "HEAD",
     github_output: str | None = None,
 ) -> tuple[int, list[str], str]:
-    """Evaluate POL-01/PKG-01 protected paths for base..head and write CI outputs."""
-    patterns, errors = load_protected_patterns(root)
-    if errors:
+    """Evaluate POL-01/PKG-01/SKL-02 protected paths for base..head and write CI outputs."""
+    config, errors = load_policy_config(root)
+    if errors or config is None:
         return 1, errors, ""
 
     changed = list_diff_paths(root, base=base, head=head, include_deleted=True)
-    matched = match_protected_paths(changed, patterns)
-    protected_fields, field_errors = _changed_registry_fields(root, base, head, matched)
-    if field_errors:
-        return 1, field_errors, ""
+    matched_protected = match_protected_paths(changed, list(config.protected_path_patterns))
+    matched_skills = match_protected_paths(changed, _effective_skill_patterns(root, base, config))
+    matched = sorted(set(matched_protected) | set(matched_skills))
+    protected_fields = _changed_registry_fields(root, base, head, matched, config)
 
     needs_approval = "true" if matched else "false"
     _write_github_outputs(github_output, {"needs_maintainer_approval": needs_approval})
     _append_step_summary(
-        _format_policy_summary(base, head, len(changed), matched, protected_fields, needs_approval)
+        _format_policy_summary(
+            base=base, head=head, changed_count=len(changed), matched=matched,
+            matched_skills=matched_skills, protected_fields=protected_fields,
+            needs_approval=needs_approval,
+        )
     )
-
-    lines = [f"needs_maintainer_approval={needs_approval}"]
-    lines.extend(f"protected={path}" for path in matched)
-    lines.extend(f"protected_field={field}" for field in protected_fields)
+    lines = [
+        f"needs_maintainer_approval={needs_approval}",
+        *(f"protected={path}" for path in matched),
+        *(f"verification_skill={path}" for path in matched_skills),
+        *(f"protected_field={field}" for field in protected_fields),
+    ]
     return 0, [], "\n".join(lines)
 
 
 def _format_policy_summary(
+    *,
     base: str,
     head: str,
     changed_count: int,
     matched: list[str],
+    matched_skills: list[str],
     protected_fields: list[str],
     needs_approval: str,
 ) -> list[str]:
     summary_lines = [
-        "## Policy Gate (POL-01 / PKG-01)",
+        "## Policy Gate (POL-01 / PKG-01 / SKL-02)",
         "",
         f"- Base: `{base}`",
         f"- Head: `{head}`",
         f"- Changed files: `{changed_count}`",
         f"- Protected matches: `{len(matched)}`",
+        f"- Verification skill matches (SKL-02): `{len(matched_skills)}`",
         f"- `needs_maintainer_approval`: `{needs_approval}`",
         "",
     ]
     if matched:
         summary_lines.extend(f"- Protected: `{path}`" for path in matched)
+        summary_lines.extend(f"- Verification skill (SKL-02): `{path}`" for path in matched_skills)
         summary_lines.extend(f"- Protected field: `{field}`" for field in protected_fields)
         summary_lines.append("")
     return summary_lines
@@ -180,6 +369,32 @@ def _touches_workflows(changed: list[str]) -> bool:
         if len(parts) >= 2 and parts[0] == ".github" and parts[1] in ("workflows", "actionlint.yaml"):
             return True
     return False
+
+
+def _compute_plan_outputs(
+    root: Path,
+    *,
+    event_name: str,
+    normalized_base: str,
+    head: str,
+    patterns: list[str],
+) -> tuple[list[str], dict[str, str]]:
+    if event_name != "pull_request" or not normalized_base:
+        return [], {
+            "base_sha": normalized_base,
+            "diff_scoped": "false",
+            "run_actionlint": "true",
+        }
+    changed = list_diff_paths(root, base=normalized_base, head=head, include_deleted=True)
+    effective_patterns = list(
+        dict.fromkeys((*patterns, *_load_base_verification_skill_patterns(root, normalized_base)))
+    )
+    touches_protected = bool(match_protected_paths(changed, effective_patterns))
+    return changed, {
+        "base_sha": normalized_base,
+        "diff_scoped": "false" if touches_protected else "true",
+        "run_actionlint": "true" if (touches_protected or _touches_workflows(changed)) else "false",
+    }
 
 
 def run_plan(
@@ -194,24 +409,13 @@ def run_plan(
     patterns, errors = load_protected_patterns(root)
     if errors:
         return 1, errors, ""
-
-    normalized_base = base_sha.strip()
-    changed: list[str] = []
-    if event_name != "pull_request" or not normalized_base:
-        outputs = {
-            "base_sha": normalized_base,
-            "diff_scoped": "false",
-            "run_actionlint": "true",
-        }
-    else:
-        changed = list_diff_paths(root, base=normalized_base, head=head, include_deleted=True)
-        touches_protected = bool(match_protected_paths(changed, patterns))
-        outputs = {
-            "base_sha": normalized_base,
-            "diff_scoped": "false" if touches_protected else "true",
-            "run_actionlint": "true" if (touches_protected or _touches_workflows(changed)) else "false",
-        }
-
+    changed, outputs = _compute_plan_outputs(
+        root,
+        event_name=event_name,
+        normalized_base=base_sha.strip(),
+        head=head,
+        patterns=patterns,
+    )
     _write_github_outputs(github_output, outputs)
     _append_step_summary(
         [
@@ -223,5 +427,4 @@ def run_plan(
             "",
         ]
     )
-    rendered = "\n".join(f"{key}={val}" for key, val in outputs.items())
-    return 0, [], rendered
+    return 0, [], "\n".join(f"{key}={val}" for key, val in outputs.items())

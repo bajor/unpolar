@@ -81,7 +81,7 @@ jobs:
       base_sha: ${{ needs.plan.outputs.diff_scoped == 'true' && needs.plan.outputs.base_sha || '' }}
 
   policy-gate:
-    name: "policy gate (POL-01 PKG-01)"
+    name: "policy gate (POL-01 PKG-01 SKL-02)"
     needs: [plan]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -107,7 +107,7 @@ jobs:
           .venv/bin/python tools/repo policy-gate --base "$base_ref" --github-output "$GITHUB_OUTPUT"
 
   policy-approval:
-    name: "maintainer approval for protected paths (POL-01 PKG-01)"
+    name: "maintainer approval for protected paths (POL-01 PKG-01 SKL-02)"
     needs: [policy-gate]
     if: needs.policy-gate.outputs.needs_maintainer_approval == 'true'
     runs-on: ubuntu-latest
