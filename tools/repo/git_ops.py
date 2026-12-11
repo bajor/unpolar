@@ -30,29 +30,39 @@ def normalize_rel_path(value: str) -> str:
     return norm.lstrip("/")
 
 
+def _match_segments(path_parts: tuple[str, ...], pat_parts: tuple[str, ...]) -> bool:
+    """Match normalized POSIX path segments where '*' never crosses '/' and '**' spans 0+ segments."""
+    memo: dict[tuple[int, int], bool] = {}
+
+    def _step(p_idx: int, pat_idx: int) -> bool:
+        key = (p_idx, pat_idx)
+        if key in memo:
+            return memo[key]
+        if pat_idx == len(pat_parts):
+            result = p_idx == len(path_parts)
+        elif pat_parts[pat_idx] == "**":
+            result = _step(p_idx, pat_idx + 1) or (
+                p_idx < len(path_parts) and _step(p_idx + 1, pat_idx)
+            )
+        elif p_idx < len(path_parts) and fnmatch.fnmatchcase(path_parts[p_idx], pat_parts[pat_idx]):
+            result = _step(p_idx + 1, pat_idx + 1)
+        else:
+            result = False
+        memo[key] = result
+        return result
+
+    return _step(0, 0)
+
+
 def match_glob(path: str, pattern: str) -> bool:
-    """Match a POSIX relative path against a glob supporting recursive '**'."""
+    """Match a POSIX relative path against a glob supporting segment-scoped '*' and '**'."""
     norm_path = normalize_rel_path(path)
     norm_pattern = normalize_rel_path(pattern)
-    if "**" not in norm_pattern:
-        return fnmatch.fnmatchcase(norm_path, norm_pattern)
-    if norm_pattern.startswith("**/"):
-        tail = norm_pattern[3:]
-        parts = PurePosixPath(norm_path).parts
-        return any(
-            match_glob("/".join(parts[idx:]), tail)
-            for idx in range(len(parts))
-        )
-    if norm_pattern.endswith("/**") and norm_pattern.count("**") == 1:
-        prefix = norm_pattern[:-3].rstrip("/")
-        if "*" not in prefix and "?" not in prefix:
-            return norm_path == prefix or norm_path.startswith(prefix + "/")
-        parts = PurePosixPath(norm_path).parts
-        return any(
-            fnmatch.fnmatchcase("/".join(parts[:idx]), prefix)
-            for idx in range(1, len(parts) + 1)
-        )
-    return PurePosixPath(norm_path).match(norm_pattern)
+    path_parts = PurePosixPath(norm_path).parts
+    pat_parts = PurePosixPath(norm_pattern).parts
+    if not path_parts or not pat_parts:
+        return False
+    return _match_segments(path_parts, pat_parts)
 
 
 def _decode_nul_paths(raw: bytes) -> list[str]:

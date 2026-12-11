@@ -64,7 +64,7 @@ OVERLAP_REGISTRY_CASES: tuple[tuple[str, str, str, str, str], ...] = (
         "exact-duplicate",
         "features/consent",
         "consent",
-        "consent-dup",
+        "alpha-dup",
         """\
 schema: 1
 target_tier: Free
@@ -80,7 +80,7 @@ modules:
     requirements: []
     release: R1
     device_perf: false
-  - id: consent-dup
+  - id: alpha-dup
     path: features/consent
     kind: feature
     languages: []
@@ -298,6 +298,8 @@ class P02ComponentLayoutTests(unittest.TestCase):
             "tools/repo/ownership.py",
             "Makefile",
             "uv.lock",
+            "Package.resolved",
+            "pnpm-lock.yaml",
             "architecture.lock.json",
             REGISTRY_FILENAME,
         ):
@@ -334,6 +336,65 @@ class P02ComponentLayoutTests(unittest.TestCase):
             self.assertNotEqual(first, second)
             self.assertFalse(second.startswith(first + "/"))
             self.assertFalse(first.startswith(second + "/"))
+
+    def test_own_01_rejects_case_folding_module_alias(self) -> None:
+        """@task-P02 regression: paths differing only by case from a module prefix fail OWN-01."""
+        registry, errors = load_module_registry(REPO_ROOT)
+        self.assertEqual(errors, [])
+        assert registry is not None
+
+        for alias_path in ("Features/Consent/rogue.txt", "DOCS/x.md"):
+            with self.subTest(path=alias_path):
+                classification, err = classify_path(alias_path, registry)
+                self.assertIsNone(classification)
+                self.assertIsNotNone(err)
+                assert err is not None
+                self.assertIn("OWN-01", err)
+                self.assertIn(alias_path, err)
+
+    def test_own_01_rejects_nested_files_matching_root_globs(self) -> None:
+        """@task-P02 regression: single-star root_set globs do not cross '/' into nested paths."""
+        registry, errors = load_module_registry(REPO_ROOT)
+        self.assertEqual(errors, [])
+        assert registry is not None
+
+        for nested_bad in (
+            "tsconfig-evil/sub/x.json",
+            "eslint.config.d/deep/payload.sh",
+            "x/y/Foo.xcodeproj/a",
+        ):
+            with self.subTest(rejected=nested_bad):
+                classification, err = classify_path(nested_bad, registry)
+                self.assertIsNone(classification)
+                self.assertIsNotNone(err)
+                assert err is not None
+                self.assertIn("OWN-01", err)
+                self.assertIn(nested_bad, err)
+
+        for root_ok in (
+            "tsconfig.base.json",
+            "eslint.config.mjs",
+            "Unpolar.xcodeproj/project.pbxproj",
+        ):
+            with self.subTest(accepted=root_ok):
+                classification, err = classify_path(root_ok, registry)
+                self.assertIsNone(err)
+                assert classification is not None
+                self.assertEqual(classification.owner_kind, OwnerKind.ROOT)
+
+    def test_own_01_staged_rejects_removed_registry_from_index(self) -> None:
+        """@task-P02 regression: staged OWN-01 fails when modules.yaml is removed from the git index."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = _init_p02_fixture_repo(Path(tmp))
+            rm_proc = _git(fixture, "rm", "--cached", REGISTRY_FILENAME)
+            self.assertEqual(rm_proc.returncode, 0, rm_proc.stderr)
+            self.assertTrue((fixture / REGISTRY_FILENAME).is_file())
+
+            errors, _ = check_ownership(fixture, staged=True)
+            joined = "\n".join(errors)
+            self.assertTrue(errors, "Staged OWN-01 fell back to disk after git rm --cached")
+            self.assertIn("OWN-01", joined)
+            self.assertIn(REGISTRY_FILENAME, joined)
 
 
 if __name__ == "__main__":
