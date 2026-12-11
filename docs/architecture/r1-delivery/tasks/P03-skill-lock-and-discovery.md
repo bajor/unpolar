@@ -3,7 +3,10 @@ id: "P03"
 trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["P02", "P00a"]
-status: Planned
+status: Done
+completed_at: 2026-12-11
+completed_commit: "4cc32e90992424879f43769bfb166595e8e1054c"
+completed_ref: "https://entire.com/gh/bajor/-/trails/23/changes/unpolar/3"
 ---
 # P03. Vendor locked generic skills and qualify skill discovery
 

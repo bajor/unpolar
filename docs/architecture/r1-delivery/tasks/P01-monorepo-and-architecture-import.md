@@ -4,7 +4,10 @@ trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["P00", "M06"]
 owner_gate: true
-status: Planned
+status: Done
+completed_at: 2026-12-11
+completed_commit: "216145412bc6f3c39f3b299f5e9771dd05d982d1"
+completed_ref: "https://entire.com/gh/bajor/-/trails/19/changes/unpolar/1"
 ---
 # P01. Create the monorepo, sync architecture and protect the first merge
 

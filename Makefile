@@ -8,10 +8,10 @@ ARCH_REF ?= HEAD
 SKILLS_SOURCE ?=
 REF ?=
 
-.PHONY: help bootstrap sync-architecture skills-sync gen-skill-links changed-files check-fast-portable check-fast-staged check-hygiene check-workflows check-fast check test
+.PHONY: help bootstrap sync-architecture skills-sync gen-skill-links changed-files check-fast-portable check-fast-staged check-changelog check-repo check-hygiene check-workflows check-fast check test
 
 help:
-	@echo "Targets: bootstrap, sync-architecture, skills-sync, gen-skill-links, changed-files, check-fast, check-fast-portable, check-hygiene, check-workflows, check, test"
+	@echo "Targets: bootstrap, sync-architecture, skills-sync, gen-skill-links, changed-files, check-fast, check-fast-portable, check-changelog, check-repo, check-hygiene, check-workflows, check, test"
 
 bootstrap:
 	@command -v $(UV) >/dev/null 2>&1 || { echo "bootstrap: uv is required" >&2; exit 1; }
@@ -67,6 +67,15 @@ check-fast-staged:
 	@$(REPO_PY) tools/repo check-open-source
 	@$(REPO_PY) tools/repo check-hygiene --staged
 
+check-changelog:
+	@if [ -n "$(BASE_SHA)" ]; then \
+		$(REPO_PY) tools/repo check-changelog --base "$(BASE_SHA)"; \
+	else \
+		$(REPO_PY) tools/repo check-changelog; \
+	fi
+
+check-repo: check-changelog
+
 check-hygiene:
 	@if [ "$(STAGED)" = "1" ]; then \
 		$(REPO_PY) tools/repo check-hygiene --staged; \
@@ -86,6 +95,6 @@ check-workflows:
 
 check-fast: check-fast-portable check-hygiene
 
-check: check-fast-portable check-hygiene check-workflows
+check: check-fast-portable check-repo check-hygiene check-workflows
 
 test: check

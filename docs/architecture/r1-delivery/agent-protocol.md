@@ -137,18 +137,27 @@ and task 008 synchronizes `architecture.lock.json` into `github.com/bajor/unpola
    (ADR-0064 and ADR-0065; never blocking local `pre-push` or docs-only commits,
    and `P13` two-commit `verification/history/` files are retired in favor of
    CI/trail evidence).
-4. Obtain independent review of the exact published revision. Use native Entire
-   findings, not comments. Resolve findings only after a verified fix is pushed.
-   A rate limit or inaccessible tool is not a review pass; do not change spending
-   or providers to bypass it. Record the blocker and request the permitted review.
+4. Obtain independent review of the exact published revision in a fresh
+   Antigravity session using Antigravity's built-in models (default
+   `claude-opus-5-5-medium`, falling back to `claude-sonnet-5-5-medium` or
+   another available Antigravity model from `agy models` if Antigravity Claude
+   quota is exhausted). Never invoke external `claude` (`claude -p`) or `codex`
+   CLIs. Use native Entire findings, not comments. Resolve findings only after a
+   verified fix is pushed. A rate limit or inaccessible tool is not a review
+   pass; do not change spending or external providers to bypass it. Record the
+   blocker and request the permitted review.
 5. Merge only when authorized, through installed-help-confirmed host operations
    and its required gates. No force, merge commit or squash workaround.
 
 ### Independent fresh-session review checklist
 
-Run independent code review in a fresh session with no implementation context,
-using this standard audit prompt checklist against the published branch and exact
-pushed commit SHA:
+Run independent code review in a fresh Antigravity session with no
+implementation context — either via the local `ConversationService/CreateConversation`
+API (`"model": "claude-opus-5-5-medium"`, waiting for `RUN_STATE_IDLE` and
+reading the transcript) when running inside Antigravity, or via
+`agy --model claude-opus-5-5-medium -p "..."` outside an active Antigravity
+language server (never external `claude -p` or `codex`) — using this standard
+audit prompt checklist against the published branch and exact pushed commit SHA:
 
 1. **Card parity:** Verify the diff 1:1 against `<ID>.md` (`Deliver`,
    `Stop conditions`, and `Acceptance`); reject unrequested refactors or missing

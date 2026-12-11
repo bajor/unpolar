@@ -112,6 +112,8 @@ REL-01; never import later-release modules to implement an earlier milestone.
   maintainer approves.
 - Never delete or weaken a test, property, budget or check to make a build pass.
   Fix the code, or stop and report the conflict.
+- Every new non-docs component lands with its own `CHANGELOG.md` in the format
+  of `docs/architecture/11-versioning-architecture.md` (`CHG-01`, task `P07`).
 - Generic skills in `.agents/skills/` are pinned copies. Do not edit them; change
   them in `github.com/bajor/skills` and run `make skills-sync`.
 - `github.com/bajor/unpolar-architecture` stays permanently alive as the project
@@ -176,11 +178,18 @@ REL-01; never import later-release modules to implement an earlier milestone.
      `github.com/bajor/unpolar-sites` pin), read-only `docs/architecture/`
      parity against `architecture.lock.json`, `FILTER-01`, `DEV-01`, and
      `LINT-01`.
+   - `.agents/skills/changelog-entry/SKILL.md` (**active, mandatory before
+     every trail**, task `P07`): names the capability, finds every changed
+     component (and any behavior-affected dependent via `make impact` once task
+     `009` provides it), writes `CHANGELOG.md` entries (or records a
+     `No-Behavior-Change: <module>: <reason>` commit trailer for pure internal
+     refactors), runs `tools/repo check-changelog` (`CHG-01`), and reports the
+     entry IDs or declarations.
    - `simplicity-and-reuse` (tasks `P00`/`P03`): run before opening a trail.
    - `test-unit-review` (task `P03`): run whenever adding or editing tests.
    - Once added by their cards:
-     - `changelog-entry` (task `P07`) and `scenario-coverage` (task `P08`): run
-       before opening a trail (`BDD-01` + `tools/repo check-behavioral-coverage`).
+     - `scenario-coverage` (task `P08`): run before opening a trail (`BDD-01` +
+       `tools/repo check-behavioral-coverage`).
      - `perf-check` (`P09`), `ios-app-ux`/`macos-app-ux` (`P10`),
        `ios-app-visual`/`macos-app-visual` (`P12`), and `verify-unpolar` (`022`)
        whenever touching UI, Safari, or model changes.

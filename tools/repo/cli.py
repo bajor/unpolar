@@ -13,6 +13,7 @@ from .architecture_sync import (
     check_architecture_sync,
     sync_architecture,
 )
+from .changelog import check_changelog
 from .docs_check import check_docs
 from .git_ops import list_changed_files
 from .governance import check_open_source, check_runtime_pins, run_hygiene
@@ -46,6 +47,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p_docs = sub.add_parser("check-docs", help="Check Markdown links, anchors, REQ IDs, and specs")
     p_docs.add_argument("--staged", action="store_true", help="Check staged index content")
     p_docs.add_argument("--base", default=None, help="Diff-scope checks against base ref")
+
+    p_chg = sub.add_parser("check-changelog", help="Check component changelogs and entries (CHG-01)")
+    p_chg.add_argument("--base", default=None, help="Base ref for merge-base diff checks")
+    p_chg.add_argument("--head", default="HEAD", help="Head ref for diff checks (default: HEAD)")
 
     p_own = sub.add_parser("check-ownership", help="Verify module ownership registry (OWN-01)")
     p_own.add_argument("--staged", action="store_true", help="Check staged git index files")
@@ -128,6 +133,21 @@ def _cmd_check_docs(root: Path, args: argparse.Namespace) -> int:
     print(
         f"DOCS: OK (md={stats['md_files_checked']}, specs={stats['spec_files_checked']}, "
         f"defined_reqs={stats['defined_reqs']})"
+    )
+    return 0
+
+
+def _cmd_check_changelog(root: Path, args: argparse.Namespace) -> int:
+    result = check_changelog(root, base=args.base, head=args.head)
+    if result.errors:
+        return _print_errors(result.errors)
+    for decl in result.declarations:
+        print(f"CHG-01: no-behavior-change declaration: {decl.module_id}: {decl.reason}")
+    print(
+        f"CHG-01: OK (changelogs={result.stats['changelogs']}, "
+        f"changed_modules={result.stats['changed_modules']}, "
+        f"new_entries={result.stats['new_entries']}, "
+        f"declarations={result.stats['declarations']})"
     )
     return 0
 
@@ -251,6 +271,7 @@ def _cmd_install_hooks(root: Path, _args: argparse.Namespace) -> int:
 COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "sync-architecture": _cmd_sync,
     "check-docs": _cmd_check_docs,
+    "check-changelog": _cmd_check_changelog,
     "check-ownership": _cmd_check_ownership,
     "skills-sync": _cmd_skills_sync,
     "check-skills": _cmd_check_skills,
