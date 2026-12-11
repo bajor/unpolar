@@ -103,14 +103,10 @@ check-workflows:
 check-fast: check-fast-portable check-hygiene
 
 check: check-fast-portable check-changelog
-	@if [ -z "$$(git status --porcelain=v1)" ] && [ -f build/results/python-unittest.json ]; then \
-		if [ -n "$(BASE_SHA)" ]; then \
-			$(REPO_PY) tools/repo check-behavioral-coverage --verify-results --base "$(BASE_SHA)"; \
-		else \
-			$(REPO_PY) tools/repo check-behavioral-coverage --verify-results; \
-		fi; \
+	@if [ -n "$(BASE_SHA)" ]; then \
+		$(REPO_PY) tools/repo check-behavioral-coverage --reuse-results build/results/python-unittest.json --base "$(BASE_SHA)"; \
 	else \
-		$(MAKE) check-behavioral-coverage BASE_SHA="$(BASE_SHA)"; \
+		$(REPO_PY) tools/repo check-behavioral-coverage --reuse-results build/results/python-unittest.json; \
 	fi
 	@$(MAKE) check-hygiene BASE_SHA="$(BASE_SHA)"
 	@$(MAKE) check-workflows

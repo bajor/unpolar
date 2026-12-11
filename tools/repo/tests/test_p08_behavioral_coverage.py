@@ -10,14 +10,24 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.repo.behavioral_coverage import check_behavioral_coverage
+from tools.repo.behavioral_coverage import check_behavioral_coverage, run_python_tests
 from tools.repo.behavioral_runners import (
     BEHAVIORAL_RESULTS_FILENAME,
+    PYTHON_RESULTS_FILENAME,
     RESULT_SCHEMA_VERSION,
     ResultBundle,
     TestExecutionRecord,
     TestOutcomeStatus,
+    _parse_junit_records,
+    _parse_swift_text_output,
+    _parse_vitest_json,
+    build_swift_filter_args,
+    build_vitest_command,
     write_result_bundle,
+)
+from tools.repo.behavioral_tags import (
+    parse_swift_tests,
+    parse_typescript_tests,
 )
 from tools.repo.policy import PROTECTED_PATHS_REL, run_policy_gate
 from tools.repo.skills_sync import SKILLS_LOCK_FILENAME
@@ -639,6 +649,272 @@ class P08BehavioralCoverageTests(unittest.TestCase):
             proc = _run_cli_coverage(fixture)
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("origin/main", proc.stderr)
+
+    def test_regression_subtest_failure_and_skip_fail_run_python_tests_and_bdd01(self) -> None:
+        """@task-P08 regression: failing or skipped unittest subTest() assertions fail TEST-01 and BDD-01."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture, base_sha = _init_p08_fixture_repo(Path(tmp))
+            entry_id = "consent-20261211-01"
+            _write_consent_entry(fixture, entry_id)
+            tests_dir = fixture / "features/consent/tests"
+            tests_dir.mkdir(parents=True)
+            (tests_dir / "test_subtests.py").write_text(
+                "import unittest\n"
+                "class SubTestCase(unittest.TestCase):\n"
+                "    def test_subtest_fail(self) -> None:\n"
+                f'        """@task-P08 @entry-{entry_id} fails inside subTest."""\n'
+                '        with self.subTest(case="boom"):\n'
+                "            self.assertEqual(1, 2)\n"
+                "    def test_subtest_skip(self) -> None:\n"
+                f'        """@task-P08 @entry-{entry_id} skips inside subTest."""\n'
+                '        with self.subTest(case="skip"):\n'
+                '            self.skipTest("subtest skip")\n',
+                encoding="utf-8",
+            )
+            _commit_all(fixture, "test: failing and skipped subTest cases")
+
+            code, out = run_python_tests(fixture, results_dir=fixture / "build/results")
+            self.assertEqual(code, 1, out)
+            self.assertIn("FAILED:", out)
+            self.assertIn("SKIPPED:", out)
+
+            res = check_behavioral_coverage(fixture, base=base_sha)
+            joined = "\n".join(res.errors)
+            self.assertIn("test_subtest_fail", joined)
+            self.assertIn("state=failed", joined)
+            self.assertIn("test_subtest_skip", joined)
+            self.assertIn("state=skipped", joined)
+
+    def test_regression_exact_commit_rejects_mismatched_commit_foreign_head_and_dirty_verify(self) -> None:
+        """@task-P08 regression: exact-commit checks fail closed on --commit mismatch, foreign --head, and dirty worktree."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture, base_sha = _init_p08_fixture_repo(Path(tmp))
+            entry_id = "consent-20261211-01"
+            _write_consent_entry(fixture, entry_id)
+            tests_dir = fixture / "features/consent/tests"
+            tests_dir.mkdir(parents=True)
+            (tests_dir / "test_clean.py").write_text(
+                "import unittest\n"
+                "class CleanTest(unittest.TestCase):\n"
+                "    def test_ok(self) -> None:\n"
+                f'        """@task-P08 @entry-{entry_id} clean pass."""\n'
+                "        self.assertTrue(True)\n",
+                encoding="utf-8",
+            )
+            c1 = _commit_all(fixture, "feat: clean passing test")
+            results_dir = fixture / "build/results"
+            self.assertEqual(check_behavioral_coverage(fixture, base=base_sha, results_dir=results_dir).errors, [])
+
+            # Foreign --head in execution mode must fail closed instead of stamping foreign SHA.
+            res_foreign_head = check_behavioral_coverage(fixture, base=base_sha, head=base_sha)
+            self.assertTrue(any("cannot execute working-tree tests" in e for e in res_foreign_head.errors), res_foreign_head.errors)
+
+            # --verify-results with --commit != HEAD must fail closed instead of validating parent results for HEAD.
+            res_mismatch = check_behavioral_coverage(
+                fixture, base=base_sha, verify_results=True, commit=base_sha, results_dir=results_dir
+            )
+            self.assertTrue(any("does not match resolved" in e for e in res_mismatch.errors), res_mismatch.errors)
+
+            # --verify-results on a dirty working tree must fail closed.
+            (tests_dir / "test_clean.py").write_text(
+                (tests_dir / "test_clean.py").read_text(encoding="utf-8") + "\n# dirty edit\n",
+                encoding="utf-8",
+            )
+            res_dirty = check_behavioral_coverage(
+                fixture, base=base_sha, verify_results=True, commit=c1, results_dir=results_dir
+            )
+            self.assertTrue(any("uncommitted edits" in e for e in res_dirty.errors), res_dirty.errors)
+
+    def test_regression_reuse_results_cleans_nested_stale_files_and_still_runs_other_runners(self) -> None:
+        """@task-P08 regression: run_python_tests cleans nested stale JSON and --reuse-results still executes other runners."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture, base_sha = _init_p08_fixture_repo(Path(tmp))
+            stale_nested = fixture / "build/results/nested/old.json"
+            stale_nested.parent.mkdir(parents=True)
+            stale_nested.write_text('{"commit": "' + ("0" * 40) + '", "results": []}\n', encoding="utf-8")
+
+            code, out = run_python_tests(fixture, results_dir=fixture / "build/results")
+            self.assertEqual(code, 0, out)
+            self.assertFalse(stale_nested.exists())
+
+            # Add a pytest-marked test alongside unittest; --reuse-results must still attempt pytest (not silently skip).
+            entry_id = "consent-20261211-01"
+            _write_consent_entry(fixture, entry_id)
+            tests_dir = fixture / "features/consent/tests"
+            tests_dir.mkdir(parents=True)
+            (tests_dir / "test_pytest_extra.py").write_text(
+                "import pytest\n"
+                '@pytest.mark.task("P08")\n'
+                f'@pytest.mark.entry("{entry_id}")\n'
+                "def test_extra_pytest() -> None:\n"
+                "    assert True\n",
+                encoding="utf-8",
+            )
+            _commit_all(fixture, "test: add pytest case alongside unittest")
+            code2, out2 = run_python_tests(fixture, results_dir=fixture / "build/results")
+            self.assertEqual(code2, 0, out2)
+            res = check_behavioral_coverage(
+                fixture,
+                base=base_sha,
+                reuse_results=fixture / "build/results" / PYTHON_RESULTS_FILENAME,
+            )
+            self.assertTrue(
+                any("pytest" in e or "test_extra_pytest" in e for e in res.errors),
+                f"Expected non-unittest pytest test to be executed or fail clearly; got: {res.errors}",
+            )
+
+    def test_regression_vitest_swift_filters_and_disambiguated_result_matching(self) -> None:
+        """@task-P08 regression: Vitest -t and Swift --filter exclude sibling scope tests and disambiguate duplicate names."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ts_src = (
+                'describe("Alpha", () => {\n'
+                '  it("@task-P08 shared title", () => {});\n'
+                '  it("@task-P08 @device dev only", () => {});\n'
+                "});\n"
+                'describe("Beta", () => {\n'
+                '  it("@task-P08 shared title", () => {});\n'
+                "});\n"
+            )
+            ts_tests, ts_errs = parse_typescript_tests("features/consent/a.test.ts", ts_src)
+            self.assertEqual(ts_errs, [])
+            plain_ts = [t for t in ts_tests if t.is_plain_host_test]
+            self.assertEqual(len(plain_ts), 2)
+            cmd = build_vitest_command(plain_ts, root / "vitest.json")
+            self.assertIn("-t", cmd)
+            t_arg = cmd[cmd.index("-t") + 1]
+            self.assertIn("Alpha", t_arg)
+            self.assertNotIn("dev only", t_arg)
+
+            vitest_json = root / "vitest.json"
+            vitest_json.write_text(
+                json.dumps(
+                    {
+                        "testResults": [
+                            {
+                                "name": str((root / "features/consent/a.test.ts").resolve()),
+                                "assertionResults": [
+                                    {"title": "@task-P08 shared title", "ancestorTitles": ["Alpha"], "status": "passed", "failureMessages": []},
+                                    {"title": "@task-P08 shared title", "ancestorTitles": ["Beta"], "status": "failed", "failureMessages": ["beta boom"]},
+                                ],
+                            }
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            v_recs = {r.test_id: r.status for r in _parse_vitest_json(root, vitest_json, plain_ts)}
+            self.assertEqual(v_recs["features/consent/a.test.ts::Alpha > @task-P08 shared title"], TestOutcomeStatus.PASSED)
+            self.assertEqual(v_recs["features/consent/a.test.ts::Beta > @task-P08 shared title"], TestOutcomeStatus.FAILED)
+
+            swift_src = (
+                "import Testing\n"
+                "struct SampleTests {\n"
+                '    @Test("@task-P08 plain") func consentCheck() {}\n'
+                '    @Test("@task-P08 @device dev") func consentCheck_device() {}\n'
+                "}\n"
+            )
+            sw_tests, sw_errs = parse_swift_tests("Tests/SampleTests.swift", swift_src)
+            self.assertEqual(sw_errs, [])
+            plain_sw = [t for t in sw_tests if t.is_plain_host_test]
+            sw_filters = build_swift_filter_args(plain_sw)
+            self.assertEqual(sw_filters, ["--filter", r"(?:^|\.)SampleTests/consentCheck\("])
+            out_recs = _parse_swift_text_output('✘ Test "consentCheck_device()" failed after 0.001 seconds.\n', plain_sw)
+            self.assertEqual(out_recs, [])
+
+            junit_xml = root / "junit.xml"
+            junit_xml.write_text(
+                '<testsuite><testcase classname="Alpha" name="dup()"/>'
+                '<testcase classname="Beta" name="dup()"><failure message="beta fail"/></testcase></testsuite>',
+                encoding="utf-8",
+            )
+            sw_dup, _ = parse_swift_tests(
+                "Tests/DupTests.swift",
+                'import Testing\nstruct Alpha {\n@Test("@task-P08 a") func dup() {}\n}\n'
+                'struct Beta {\n@Test("@task-P08 b") func dup() {}\n}\n',
+            )
+            j_recs = {r.test_id: r.status for r in _parse_junit_records(junit_xml, sw_dup, "swift-test")}
+            self.assertEqual(j_recs["Tests/DupTests.swift::Alpha::dup"], TestOutcomeStatus.PASSED)
+            self.assertEqual(j_recs["Tests/DupTests.swift::Beta::dup"], TestOutcomeStatus.FAILED)
+
+    def test_regression_package_resolved_and_pinned_repo_fail_closed(self) -> None:
+        """@task-P08 regression: malformed Package.resolved, missing revision, malformed pinned task tag, and invalid override fail closed."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            fixture, base_sha = _init_p08_fixture_repo(tmp_path)
+
+            # 1. Corrupted JSON fails closed.
+            (fixture / "Package.resolved").write_text("{not-json", encoding="utf-8")
+            res_bad_json = check_behavioral_coverage(fixture, base=base_sha)
+            self.assertTrue(any("Package.resolved failed to parse" in e for e in res_bad_json.errors), res_bad_json.errors)
+
+            # 2. Missing state.revision on unpolar-* pin fails closed.
+            (fixture / "Package.resolved").write_text(
+                json.dumps({"pins": [{"identity": "unpolar-inference", "location": ".", "state": {}}], "version": 2}),
+                encoding="utf-8",
+            )
+            res_no_rev = check_behavioral_coverage(fixture, base=base_sha)
+            self.assertTrue(any("state.revision" in e for e in res_no_rev.errors), res_no_rev.errors)
+
+            # 3. Malformed @task token in pinned repo fails closed.
+            pinned_repo = tmp_path / "unpolar-inference"
+            pinned_repo.mkdir()
+            _git(pinned_repo, "init", "-b", "main")
+            _git(pinned_repo, "config", "user.name", "Fixture User")
+            _git(pinned_repo, "config", "user.email", "fixture@unpolar.invalid")
+            (pinned_repo / "Tests").mkdir()
+            (pinned_repo / "Tests/BadTaskTests.swift").write_text(
+                'import Testing\nstruct BadTaskTests {\n    @Test("@task-bad_id check") func bad() {}\n}\n',
+                encoding="utf-8",
+            )
+            rev = _commit_all(pinned_repo, "test: malformed task tag in pinned repo")
+            (fixture / "Package.resolved").write_text(
+                json.dumps(
+                    {"pins": [{"identity": "unpolar-inference", "location": str(pinned_repo), "state": {"revision": rev}}], "version": 2}
+                ),
+                encoding="utf-8",
+            )
+            res_bad_task = check_behavioral_coverage(fixture, base=base_sha)
+            self.assertTrue(
+                any("@task-bad_id" in e and "unpolar-inference" in e for e in res_bad_task.errors),
+                res_bad_task.errors,
+            )
+
+            # 4. Non-git --pinned-repo override fails closed.
+            (fixture / "Package.resolved").unlink()
+            non_git = tmp_path / "not-a-git-repo"
+            non_git.mkdir()
+            res_non_git = check_behavioral_coverage(
+                fixture, base=base_sha, pinned_overrides={"unpolar-inference": non_git}
+            )
+            self.assertTrue(any("not a valid git commit" in e for e in res_non_git.errors), res_non_git.errors)
+
+    def test_regression_swift_parser_argumentless_disabled_attributes_and_traits(self) -> None:
+        """@task-P08 regression: Swift parser catches argumentless .disabled, attribute-prefixed suites, .req traits, and bad .entry traits."""
+        swift_src = (
+            "import Testing\n"
+            '@Suite("Suite", .tags(.taskP08, .reqUserFilters), .disabled)\n'
+            "@MainActor public final struct PrefixedSuite {\n"
+            '    @Test("inherits suite tags and disabled")\n'
+            "    func inheritedDisabled() {}\n"
+            "}\n"
+            "struct DirectTests {\n"
+            '    @Test("@task-P08 bad trait", .tags(.entryBogus), .disabled)\n'
+            "    func badTraitAndDisabled() {}\n"
+            "}\n"
+        )
+        tests, errs = parse_swift_tests("Tests/AttrTests.swift", swift_src)
+        self.assertEqual(errs, [])
+        by_name = {t.name: t for t in tests}
+
+        inherited = by_name["inheritedDisabled"]
+        self.assertEqual(inherited.task_ids, ("P08",))
+        self.assertEqual(inherited.req_ids, ("REQ-USER-FILTERS",))
+        self.assertTrue(inherited.statically_skipped)
+
+        bad = by_name["badTraitAndDisabled"]
+        self.assertIn(".entryBogus", bad.malformed_tags)
+        self.assertTrue(bad.statically_skipped)
 
 
 if __name__ == "__main__":

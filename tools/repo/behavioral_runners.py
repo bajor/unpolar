@@ -218,14 +218,16 @@ def _clean_runner_env(root: Path) -> dict[str, str]:
 
 
 def _load_python_module_for_file(root: Path, rel_path: str) -> Any:
-    """Import rel_path via dotted package name if valid Python identifiers, else by file location."""
+    """Import rel_path via dotted package name for the active repo, or by file location for fixtures."""
     parts = Path(rel_path).with_suffix("").parts
-    if parts and all(part.isidentifier() for part in parts):
+    this_repo = Path(__file__).resolve().parents[2]
+    if root.resolve() == this_repo and parts and all(part.isidentifier() for part in parts):
         if str(root) not in sys.path:
             sys.path.insert(0, str(root))
         return __import__(".".join(parts), fromlist=["*"])
     full_path = root / rel_path
-    mod_name = f"_unpolar_test_{hashlib.sha256(rel_path.encode('utf-8')).hexdigest()[:12]}"
+    digest = hashlib.sha256(str(full_path.resolve()).encode("utf-8")).hexdigest()[:12]
+    mod_name = f"_unpolar_test_{digest}"
     spec = importlib.util.spec_from_file_location(mod_name, full_path)
     if spec is None or spec.loader is None:
         raise ImportError(f"Cannot load Python test module from '{rel_path}'")
@@ -236,7 +238,7 @@ def _load_python_module_for_file(root: Path, rel_path: str) -> Any:
 
 
 class _StructuredUnitTestResult(unittest.TestResult):
-    """Unittest result collector capturing exact passed/failed/skipped states per test_id."""
+    """Unittest result collector capturing exact passed/failed/skipped states including subTest()."""
 
     def __init__(
         self,
@@ -246,23 +248,30 @@ class _StructuredUnitTestResult(unittest.TestResult):
         super().__init__()
         self._id_lookup = id_lookup
         self._case_keys = case_keys
-        self.records: list[TestExecutionRecord] = []
+        self._records_by_id: dict[str, TestExecutionRecord] = {}
+
+    @property
+    def records(self) -> list[TestExecutionRecord]:
+        """Return deduplicated execution records preserving worst-case severity per test_id."""
+        return list(self._records_by_id.values())
 
     def _record(self, test: unittest.case.TestCase, status: TestOutcomeStatus, message: str = "") -> None:
-        key = self._case_keys.get(id(test), test.id())
+        owner_test = getattr(test, "test_case", test)
+        key = self._case_keys.get(id(owner_test), owner_test.id())
         meta = self._id_lookup.get(key)
-        self.records.append(
-            TestExecutionRecord(
-                test_id=key,
-                file_path=meta.file_path if meta else "",
-                name=meta.name if meta else test.id(),
-                runner=TestRunner.UNITTEST.value,
-                status=status,
-                task_ids=meta.task_ids if meta else (),
-                entry_ids=meta.entry_ids if meta else (),
-                message=message.strip(),
-            )
+        candidate = TestExecutionRecord(
+            test_id=key,
+            file_path=meta.file_path if meta else "",
+            name=meta.name if meta else test.id(),
+            runner=TestRunner.UNITTEST.value,
+            status=status,
+            task_ids=meta.task_ids if meta else (),
+            entry_ids=meta.entry_ids if meta else (),
+            message=message.strip(),
         )
+        prev = self._records_by_id.get(key)
+        if prev is None or OUTCOME_SEVERITY[status] > OUTCOME_SEVERITY[prev.status]:
+            self._records_by_id[key] = candidate
 
     def addSuccess(self, test: unittest.case.TestCase) -> None:
         super().addSuccess(test)
@@ -287,6 +296,20 @@ class _StructuredUnitTestResult(unittest.TestResult):
     def addUnexpectedSuccess(self, test: unittest.case.TestCase) -> None:
         super().addUnexpectedSuccess(test)
         self._record(test, TestOutcomeStatus.FAILED, "unexpectedSuccess")
+
+    def addSubTest(self, test: unittest.case.TestCase, subtest: unittest.case.TestCase, err: Any) -> None:
+        super().addSubTest(test, subtest, err)
+        if err is None:
+            return
+        exc_type, exc_val, _ = err
+        if isinstance(exc_type, type) and issubclass(exc_type, unittest.case.SkipTest):
+            self._record(test, TestOutcomeStatus.SKIPPED, f"{subtest}: {exc_val}")
+            return
+        self._record(
+            test,
+            TestOutcomeStatus.FAILED,
+            f"{subtest}:\n{''.join(traceback.format_exception(*err))}",
+        )
 
 
 def _build_unittest_case(
@@ -402,6 +425,27 @@ def run_python_unittest_subprocess(
         ]
 
 
+def _match_junit_testcase(
+    classname: str,
+    raw_name: str,
+    tests: list[BehavioralTest],
+) -> BehavioralTest | None:
+    clean_name = raw_name.removesuffix("()").split("[", 1)[0]
+    candidates = [t for t in tests if t.name == clean_name]
+    if not candidates:
+        return None
+    if len(candidates) == 1:
+        return candidates[0]
+    norm_cls = classname.replace("/", ".").replace("::", ".")
+    for test in candidates:
+        parts = test.test_id.split("::")
+        owner = parts[1] if len(parts) == 3 else ""
+        stem = Path(test.file_path).with_suffix("").as_posix().replace("/", ".")
+        if (owner and norm_cls.endswith(f".{owner}")) or norm_cls == owner or norm_cls.endswith(stem):
+            return test
+    return None
+
+
 def _parse_junit_records(
     junit_path: Path,
     tests: list[BehavioralTest],
@@ -410,11 +454,9 @@ def _parse_junit_records(
     if not junit_path.is_file():
         return []
     tree = ET.parse(junit_path)
-    by_name = {t.name: t for t in tests}
     records: list[TestExecutionRecord] = []
     for case in tree.iter("testcase"):
-        name = case.attrib.get("name", "").removesuffix("()")
-        meta = by_name.get(name)
+        meta = _match_junit_testcase(case.attrib.get("classname", ""), case.attrib.get("name", ""), tests)
         if meta is None:
             continue
         failure = case.find("failure")
@@ -459,15 +501,27 @@ def run_python_pytest(root: Path, tests: list[BehavioralTest]) -> tuple[list[Tes
         return _parse_junit_records(junit_path, tests, TestRunner.PYTEST.value), []
 
 
+def build_swift_filter_args(tests: list[BehavioralTest]) -> list[str]:
+    """Build anchored `swift test --filter` arguments so sibling @device/@agent/@release tests never run."""
+    args: list[str] = []
+    for test in tests:
+        parts = test.test_id.split("::")
+        owner = parts[1] if len(parts) == 3 else ""
+        prefix = f"(?:^|\\.){re.escape(owner)}/" if owner and owner != "Global" else "/"
+        suffix = r"\(" if test.runner is TestRunner.SWIFT_TEST else "$"
+        args.extend(["--filter", f"{prefix}{re.escape(test.name)}{suffix}"])
+    return args
+
+
 def run_swift_tests(root: Path, tests: list[BehavioralTest]) -> tuple[list[TestExecutionRecord], list[str]]:
     """Run selected Swift Testing / XCTest cases via `swift test` and parse outcomes."""
     if not tests:
         return [], []
     with tempfile.TemporaryDirectory(prefix="unpolar-swift-test-") as tmp:
         xunit_path = Path(tmp) / "swift-xunit.xml"
-        filter_expr = "|".join(re.escape(t.name) for t in tests)
+        filter_args = build_swift_filter_args(tests)
         proc = subprocess.run(
-            ["swift", "test", "--filter", filter_expr, "--xunit-output", str(xunit_path)],
+            ["swift", "test", *filter_args, "--xunit-output", str(xunit_path)],
             cwd=root, env=_clean_runner_env(root), capture_output=True, text=True, check=False,
         )
         records = _parse_junit_records(xunit_path, tests, TestRunner.SWIFT_TEST.value)
@@ -481,8 +535,26 @@ def run_swift_tests(root: Path, tests: list[BehavioralTest]) -> tuple[list[TestE
         return parsed, []
 
 
+def _swift_output_matches_test(raw_name: str, test: BehavioralTest) -> bool:
+    if test.display_name and raw_name == test.display_name:
+        return True
+    cleaned = raw_name.removesuffix("()")
+    if cleaned == test.name:
+        return True
+    parts = test.test_id.split("::")
+    owner = parts[1] if len(parts) == 3 else ""
+    return bool(
+        owner
+        and (
+            cleaned.endswith(f".{owner}.{test.name}")
+            or cleaned == f"{owner}.{test.name}"
+            or cleaned == f"-[{owner} {test.name}]"
+        )
+    )
+
+
 def _parse_swift_text_output(output: str, tests: list[BehavioralTest]) -> list[TestExecutionRecord]:
-    status_by_name: dict[str, TestOutcomeStatus] = {}
+    status_by_id: dict[str, TestOutcomeStatus] = {}
     for line in output.splitlines():
         for regex, status in (
             (SWIFT_FAIL_RE, TestOutcomeStatus.FAILED),
@@ -494,53 +566,68 @@ def _parse_swift_text_output(output: str, tests: list[BehavioralTest]) -> list[T
                 continue
             raw_name = (match.group(1) or match.group(2) or "").strip().strip('"').strip("'")
             for test in tests:
-                matched = (
-                    (bool(test.display_name) and raw_name == test.display_name)
-                    or test.name in raw_name
-                )
-                if matched:
-                    prev = status_by_name.get(test.test_id)
+                if _swift_output_matches_test(raw_name, test):
+                    prev = status_by_id.get(test.test_id)
                     if prev is None or OUTCOME_SEVERITY[status] > OUTCOME_SEVERITY[prev]:
-                        status_by_name[test.test_id] = status
+                        status_by_id[test.test_id] = status
     return [
         TestExecutionRecord(
-            t.test_id, t.file_path, t.name, t.runner.value, status_by_name[t.test_id],
+            t.test_id, t.file_path, t.name, t.runner.value, status_by_id[t.test_id],
             t.task_ids, t.entry_ids,
         )
         for t in tests
-        if t.test_id in status_by_name
+        if t.test_id in status_by_id
+    ]
+
+
+def build_vitest_command(tests: list[BehavioralTest], out_path: Path) -> list[str]:
+    """Build a scoped Vitest command anchored to exact selected full test names."""
+    files = sorted({t.file_path for t in tests})
+    patterns = [re.escape(t.display_name or t.name) for t in tests]
+    name_regex = f"^({'|'.join(patterns)})$"
+    return [
+        "pnpm", "exec", "vitest", "run",
+        "-t", name_regex,
+        "--reporter=json", f"--outputFile={out_path}",
+        *files,
     ]
 
 
 def run_vitest_tests(root: Path, tests: list[BehavioralTest]) -> tuple[list[TestExecutionRecord], list[str]]:
-    """Run selected Vitest tests with JSON reporter and map outcomes to BehavioralTest IDs."""
+    """Run selected Vitest tests with anchored -t filter and JSON reporter."""
     if not tests:
         return [], []
-    files = sorted({t.file_path for t in tests})
     with tempfile.TemporaryDirectory(prefix="unpolar-vitest-") as tmp:
         out_path = Path(tmp) / "vitest.json"
+        cmd = build_vitest_command(tests, out_path)
         proc = subprocess.run(
-            ["pnpm", "exec", "vitest", "run", "--reporter=json", f"--outputFile={out_path}", *files],
-            cwd=root, env=_clean_runner_env(root), capture_output=True, text=True, check=False,
+            cmd, cwd=root, env=_clean_runner_env(root), capture_output=True, text=True, check=False,
         )
         if not out_path.is_file():
             detail = (proc.stderr or proc.stdout).strip()
             return [], [f"BDD-01: vitest failed to produce JSON results: {detail}"]
-        return _parse_vitest_json(out_path, tests), []
+        return _parse_vitest_json(root, out_path, tests), []
 
 
-def _parse_vitest_json(out_path: Path, tests: list[BehavioralTest]) -> list[TestExecutionRecord]:
+def _parse_vitest_json(root: Path, out_path: Path, tests: list[BehavioralTest]) -> list[TestExecutionRecord]:
     data = json.loads(out_path.read_text(encoding="utf-8"))
-    by_file_and_name = {(t.file_path, t.name): t for t in tests}
+    resolved_root = root.resolve()
+    by_key = {
+        ((resolved_root / t.file_path).resolve(), t.display_name or t.name): t
+        for t in tests
+    }
     records: list[TestExecutionRecord] = []
     for suite in data.get("testResults", []):
-        suite_name = str(suite.get("name", ""))
+        raw_suite = str(suite.get("name", ""))
+        suite_path = Path(raw_suite)
+        resolved_suite = suite_path.resolve() if suite_path.is_absolute() else (resolved_root / suite_path).resolve()
         for assertion in suite.get("assertionResults", []):
             title = str(assertion.get("title", ""))
-            matched = next(
-                (t for (fpath, tname), t in by_file_and_name.items() if suite_name.endswith(fpath) and tname == title),
-                None,
-            )
+            ancestors = assertion.get("ancestorTitles", [])
+            full_name = str(assertion.get("fullName", "")).strip() or " ".join(
+                [*(str(a) for a in ancestors if isinstance(a, str)), title]
+            ).strip()
+            matched = by_key.get((resolved_suite, full_name))
             if matched is None:
                 continue
             raw_status = str(assertion.get("status", "failed"))
