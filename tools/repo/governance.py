@@ -83,7 +83,7 @@ def check_open_source(root: Path) -> list[str]:
         )
 
     scan_paths: list[Path] = []
-    for rel in ("pyproject.toml", "uv.lock", "architecture.lock.json"):
+    for rel in ("pyproject.toml", "uv.lock", "architecture.lock.json", "skills.lock.json"):
         candidate = root / rel
         if candidate.is_file():
             scan_paths.append(candidate)
