@@ -2,10 +2,10 @@
 id: "L0-09"
 trail: L0
 repository: github.com/bajor/unpolar-training
-depends_on: ["L0-08-bdd", "P2-01-bdd"]
+depends_on: ["L0-08"]
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # L0-09. Run the first loop end to end
 

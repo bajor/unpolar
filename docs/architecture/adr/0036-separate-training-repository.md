@@ -2,7 +2,7 @@
 type: ADR
 status: Proposed
 amends: "0019 (all product code in one monorepo)"
-amended_by: "0037, 0047, 0052, 0055, 0058"
+amended_by: "0037, 0047, 0052, 0055, 0058, 0071 (pairs reusable Apache-2.0 training framework with R2 Free self-export; Premium cloud orchestration moves to R3)"
 ---
 # ADR-0036: The training framework is its own repository, pinned to the model import contract
 

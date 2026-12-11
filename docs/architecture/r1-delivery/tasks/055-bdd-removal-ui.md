@@ -1,12 +1,12 @@
 ---
 id: "055-bdd"
 trail: G
-repository: github.com/bajor/unpolar-premium
+repository: github.com/bajor/unpolar
 depends_on: ["055"]
 verifies: "055"
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 055-bdd. Gherkin scenarios for 055: Removal UI
 

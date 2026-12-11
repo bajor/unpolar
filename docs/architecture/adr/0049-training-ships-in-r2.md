@@ -2,7 +2,7 @@
 type: ADR
 status: Proposed
 amends: "0034 (decision 2 and its rejected renumbering)"
-amended_by: "0058 (Premium collection and training scope)"
+amended_by: "0058 (Premium collection and training scope), 0071 (moves opt-in collection/sync/self-export to R2 Free and moves all Premium features to R3)"
 ---
 # ADR-0049: Export and training ship in R2
 

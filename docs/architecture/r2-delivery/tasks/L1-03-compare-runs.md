@@ -2,10 +2,10 @@
 id: "L1-03"
 trail: L1
 repository: github.com/bajor/unpolar-training
-depends_on: ["L1-02-bdd", "P2-01-bdd"]
+depends_on: ["L1-02"]
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # L1-03. Compare runs with each other
 

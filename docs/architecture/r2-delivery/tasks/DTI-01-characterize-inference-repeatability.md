@@ -3,7 +3,7 @@ type: Issue
 id: "DTI-01"
 trail: Determinism
 repository: github.com/bajor/unpolar-inference
-depends_on: ["065-bdd"]
+depends_on: ["BYOM-01", "065-bdd"]
 status: Deferred
 tier: Free
 release: R2

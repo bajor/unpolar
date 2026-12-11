@@ -27,8 +27,8 @@ declined, outdated or withdrawn authorization, under the [inline test protocol](
 
 Every behavioral check carries `@task-041` and `@REQ-INFORMED-CONSENT`, B8 also
 `@REQ-SITE-CHOICE`, and B10 `@REQ-SENSITIVE-BY-DEFAULT`. (B11 to B13
-`REQ-COLLECTION-CHOICE` and collected-row deletion are deferred to R2+ Premium
-by ADR-0055 and ADR-0058.) Journeys drive the app through the accessibility
+`REQ-COLLECTION-CHOICE` and collected-row deletion are deferred to R2 Free
+opt-in collection by ADR-0055 and ADR-0071.) Journeys drive the app through the accessibility
 tree and read authorization from the extension's native handler.
 
 - **B1.** Given a fresh install, when the app opens, then it shows exactly
@@ -68,7 +68,7 @@ tree and read authorization from the extension's native handler.
   filters and every other setting stay on the device where they were set and
   never sync ([ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md),
   [ADR-0064](../../adr/0064-architecture-review-hardening.md)). (Earlier B11 to
-  B13 collection-choice scenarios belong to R2+ Premium under ADR-0058.)
+  B13 collection-choice scenarios belong to R2 Free under ADR-0071.)
 
 ## Architecture checks
 

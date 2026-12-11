@@ -43,7 +43,7 @@ Interrupt each relevant atomic-file migration rename boundary, restart and
 compare surviving data with the approved expected state. Unknown schema
 versions or corrupt store files map explicitly to `SiteStatus.Paused(storageError)`
 and fail without wiping the store or reporting an empty successful state.
-(Collection deletion/re-redaction/replay races wait for R2+ Premium collection.)
+(Collection deletion/re-redaction/replay races wait for R2 Free opt-in collection, `ADR-0071`.)
 
 ## Stop conditions
 

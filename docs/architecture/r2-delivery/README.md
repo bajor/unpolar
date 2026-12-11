@@ -1,15 +1,40 @@
-# R2 and later: deterministic inference, Premium and model publication
+# R2 (Free & Open Source) and R3 (Premium): custom model import (BYOM), free opt-in collection/export, deterministic inference and R3 managed training
 
-**Deferred, 2026-12-06.** R2 starts after the owner's talk in June 2027;
-until then no card here runs
-([ADR-0055](../adr/0055-inference-only-until-dss-2027.md)). Collection and
-fine-tuning are **Premium only**, earliest R2 or later; they are not free R2
-features ([ADR-0058](../adr/0058-premium-collection-and-training.md)).
-[P2-01](tasks/P2-01-premium-collection-boundary.md) establishes the access
-boundary and reconciles deferred cards before implementation. Track D only
-publishes existing bundled bytes; it remains separate free release work.
-Track DTI delivers deterministic free inference on each device, independently
-of Premium, under [ADR-0061](../adr/0061-deterministic-inference-in-r2.md).
+**Deferred, 2026-12-06; updated 2026-12-11 ([ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).**
+R2 starts after the owner's talk in June 2027; until then no card here runs
+([ADR-0055](../adr/0055-inference-only-until-dss-2027.md)).
+**HARD R2 PRE-IMPLEMENTATION BLOCKER:**
+[BYOM-01](tasks/BYOM-01-custom-model-verification-architecture.md) (finishing
+and getting owner approval on the generalized non-basal model verification and
+import architecture of
+[section 36](../36-custom-model-verification-and-import.md)) **must close
+before any R2 implementation card begins**.
+
+Under [ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md),
+**R2 is 100% Free & Open Source (Apache-2.0)** and includes:
+- **Track BYOM (`BYOM-01`..`BYOM-05`):** plugging any user-supplied model (not
+  only `basal`) into iOS/iPadOS and macOS if it passes all hard constraints of
+  [section 36](../36-custom-model-verification-and-import.md) (`REQ-USER-MODELS`).
+- **Track COL (`COL-01`..`COL-03`):** explicit opt-in data collection
+  (minus/undo, OK samples, on-device PII redaction, viewing, removal, retention),
+  optional private-iCloud CloudKit capture sync (collected records only,
+  [ADR-0063](../adr/0063-icloud-syncs-only-collected-data.md)) and previewed,
+  confirmed **local self-export** for every user.
+- **Track DTI (`DTI-01`..`DTI-03`):** deterministic free inference on each
+  device ([ADR-0061](../adr/0061-deterministic-inference-in-r2.md)).
+- **Track D (`D-01`..`D-02`):** publishing bundled artifacts on Hugging Face
+  and linking them from the website.
+- **Imported site documents** (`080`–`082a`) and the open-source training
+  framework (`github.com/bajor/unpolar-training`, loops `L0`–`L5` for
+  project/standalone use).
+
+**All Premium features move to R3 (or later):** managed cloud personal training
+(consented HTTPS upload to the Premium service, managed fine-tuning/derivation
+orchestration, delivered-model history and StoreKit 2 billing) is deferred to
+**R3 or later**, reconciled by
+[P2-01](tasks/P2-01-premium-collection-boundary.md)
+([ADR-0058](../adr/0058-premium-collection-and-training.md) as amended by
+[ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
 
 **[design choice, 2026-12-01 UTC]** This is an executable planning backlog
 for R2 ([ADR-0049](../adr/0049-training-ships-in-r2.md)). It is not evidence
@@ -98,27 +123,42 @@ A distilled iOS student is not planned. It needs the owner's decision first
 
 ## When the work runs
 
-**[design choice, amended 2026-12-06 UTC]** P2-01 runs after the talk and
-R1's authorized release, before any Premium collection or training card.
-It reconciles the deferred collection cards, the training-repository bootstrap
-(066b/066e/066f/066h/078d) and mixed sync/settings work, including their
-follow-ups and repository pins. Collection in the closed package and the
-reusable training framework then run in dependency order. L0-02 still waits
-for the qualified shared redaction mechanism, and L0-01 for the training
-repository's diagram and history checks. No loop runs beside R1. L2 to L5
-are Premium program work in R2 or later, not free product additions. Track D
-waits for the existing R1 release and L0-08's publication mechanism; it
-publishes prebuilt artifacts without granting free training access.
+**[design choice, amended 2026-12-06 and 2026-12-11 UTC]**
+**[BYOM-01](tasks/BYOM-01-custom-model-verification-architecture.md) is the
+hard pre-implementation gate for all of R2**
+([ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
+After the June 2027 talk and R1's authorized release, `BYOM-01` completes and
+locks [section 36](../36-custom-model-verification-and-import.md) with explicit
+owner approval before any R2 implementation track runs. Once `BYOM-01` closes:
+- **Free R2 tracks** run in `github.com/bajor/unpolar-inference` and
+  `github.com/bajor/unpolar`: `BYOM-02`..`BYOM-05` (with `077`), `COL-01`..`COL-03`
+  (reconciling the deferred collection cards and free opt-in CloudKit capture
+  sync + local self-export), `DTI-01`..`DTI-03` (deterministic inference),
+  imported site documents (`080`–`082a`) and Track D (`D-01`..`D-02`, waiting
+  on `L0-08`'s publication helper).
+- **R3 Premium managed training (`P2-01`) and open-source training loops (`L0`..`L5`):**
+  all paid Premium product features move to **R3 or later** (`P2-01` runs in R3
+  after `BYOM-01` and `COL-01` in closed `github.com/bajor/unpolar-premium`,
+  reusing Apache-2.0 `github.com/bajor/unpolar-training`). Self-hosted users
+  may run Apache-2.0 `unpolar-training` on their free R2 self-exported
+  snapshots outside the app. `L0-02` waits for the qualified shared redaction
+  mechanism (`027`), and `L0-01` for the training repository's bootstrap
+  (`066b`/`066e`/`066f`/`066h`/`066j`/`078d`). No loop runs beside R1.
 
 ## How to execute
 
 Apply the R1 [agent protocol](../r1-delivery/agent-protocol.md), with these
 differences:
 
-1. Collection and training scope is Premium in R2 or later, after P2-01.
-   Shared framework code remains reusable; the free app gains no workflow.
+1. No R2 implementation card starts before `BYOM-01` is owner-approved
+   ([ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
+   R2 is 100% Free & Open Source in `github.com/bajor/unpolar` (Apache-2.0):
+   opt-in collection, private iCloud capture sync, local self-export and custom
+   non-basal model import; all paid Premium features (managed cloud training
+   and delivered-model history) are deferred to **R3 or later** in closed
+   `github.com/bajor/unpolar-premium`.
    The app still gains no training code or dependency
-   (REL-01), and the framework's commands live in the training repository.
+   (REL-01), and the framework's commands live in `github.com/bajor/unpolar-training`.
 2. A card that starts pods names the GPU-hour budget the owner approved in
    its handoff. The agent never raises a budget, and never creates or changes
    a RunPod or Hugging Face account, key, billing setting or repository
@@ -145,42 +185,73 @@ product-side measurement records live under `performance/measurements/` (not
 
 | Loop | Tasks | Target repository |
 |---|---|---|
-| Premium | P2-01 and the reconciled deferred collection cards | `github.com/bajor/unpolar-premium`; public host changes expose inert ports only |
+| BYOM (Free R2, blocker) | BYOM-01 (hard R2 blocker), BYOM-02 to BYOM-05 (+ 077) | `github.com/bajor/unpolar-architecture` (BYOM-01), `github.com/bajor/unpolar-inference` (BYOM-02/03), `github.com/bajor/unpolar` (BYOM-04/05, 077); free R2 work |
+| Collection (Free R2) | COL-01 to COL-03 and reconciled deferred collection cards | `github.com/bajor/unpolar` (Apache-2.0); free opt-in collection, private iCloud capture sync and local self-export |
+| Determinism (Free R2) | DTI-01 to DTI-03 | `github.com/bajor/unpolar-inference` for characterization and the engine; `github.com/bajor/unpolar` for product integration; free R2 work |
+| Premium (R3+) | P2-01 and managed cloud training integration | `github.com/bajor/unpolar-premium`; deferred to R3 or later; builds on free R2 public collection/export contracts for provider upload, managed training and model history |
 | L0 | L0-01 to L0-09 | `github.com/bajor/unpolar-training`. In `github.com/bajor/unpolar`: L0-02 reconciles product/redaction tests; in `unpolar-architecture`: L0-06 writes a measurement record and updates section 18 (`unpolar` refreshes `architecture.lock.json`) |
 | L1 | L1-01 to L1-05 | `github.com/bajor/unpolar-training`. In `unpolar-architecture`: L1-04 writes a measurement record and updates section 18 (`unpolar` refreshes `architecture.lock.json`) |
 | D | D-01 and D-02 | `github.com/bajor/unpolar-training` for D-01, `github.com/bajor/unpolar` for D-02; the owner creates the public Hugging Face repositories |
-| Determinism | DTI-01 to DTI-03 | `github.com/bajor/unpolar-inference` for characterization and the engine; `github.com/bajor/unpolar` for product integration; free R2 work |
 
 ## Ordered tasks
 
 ```text
-Legend: --> must merge before. Inline X-bdd specs run directly inside each X PR.
+Legend: --> must merge before. Inline X-bdd specs run directly inside X PR.
 
-[P2-01] --> reconciled training bootstrap and redaction (Premium R2+)
-   |
-   v
-[L0-01]-->[L0-02]-->[L0-03]-->[L0-05]--+
-   |                                   v
-   +-->[L0-04]--------------------->[L0-06]-->[L0-07]-->[L0-08]
-                                                           |
-   +-------------------------------------------------------+
-   v
-[L0-09]-->[L1-01]-->[L1-02]-->[L1-03]-->[L1-04]-->[L1-05]
+[065] (R1 released) --> [BYOM-01] (HARD R2 DESIGN BLOCKER, owner approval)
+                           |
+     +---------------------+--------------------+---------------------+
+     |                     |                    |                     |
+     v                     v                    v                     v
+[BYOM-02]-->[BYOM-03]  [COL-01]-->[COL-02]  [DTI-01]-->[DTI-02]  [L0-01]
+     |                     |                    |                     |
+     v                     v                    v                     v
+[BYOM-04]<--[077]      [COL-03]             [DTI-03]          [L0-02]..[L0-09]
+     |                     |                    |                     |
+     +--------+------------+---+----------------+                     v
+              |                v                              [L1-01]..[L1-05]
+              |            [BYOM-05]
+              v                                     [L0-08] + [065] + [BYOM-01]
+      [P2-01] (R3+ Premium managed training)                   |
+                                                               v
+                                                       [D-01] --> [D-02]
 
-[065] (R1 released) and [L0-08]
-   |
-   v
-[D-01]-->[D-02]
-
-Not drawn: L0-02 also waits for the reconciled 027-bdd redaction helper.
-Card 071 stays in the R1 inference repository; it creates no training repo.
-[065] (R1 released) --> [DTI-01] --> [DTI-02] --> [DTI-03]
-Track DTI is independent of Premium prerequisites and training loops.
+Not drawn: L0-02 waits for reconciled 027; R2 imported sites (080..082a) wait
+for BYOM-01. Card 071 stays in R1 inference; it creates no training repo.
 ```
+
+### BYOM. Custom non-basal model verification and import (R2 Free — Blocker first)
+
+**[user requirement, 2026-12-11 UTC]** Turns `unpolar` into a tool where any
+user can plug in any custom model (not only `basal`) on iOS/iPadOS and macOS,
+strictly provided it passes the device, memory, file-size, context, latency,
+safety and decision-contract criteria of
+[section 36](../36-custom-model-verification-and-import.md)
+([ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
+`BYOM-01` is a **hard pre-implementation blocker for R2**.
+
+- [BYOM-01 Complete and approve the custom-model verification and import architecture](tasks/BYOM-01-custom-model-verification-architecture.md) **(HARD R2 BLOCKER)**
+- [BYOM-02 Generalized non-basal decision contract, static validator and `decisions qualify` CLI](tasks/BYOM-02-generalized-decision-contract-and-cli.md)
+- [BYOM-03 Isolated crash-safe on-device qualification probe](tasks/BYOM-03-on-device-qualification-probe.md)
+- [BYOM-04 Custom model import UX, provenance disclosure, filter fit check and atomic rollback](tasks/BYOM-04-custom-model-import-ui-and-rollback.md) (builds on [077](../r1-delivery/tasks/077-model-import-and-rollback.md))
+- [BYOM-05 Floor-device qualification of reference non-basal custom models and negative suites](tasks/BYOM-05-qualify-reference-non-basal-models.md)
+
+### COL. Free R2 opt-in collection, private iCloud capture sync and self-export
+
+**[user requirement, 2026-12-11 UTC]** Makes explicit opt-in data collection
+(minus/undo, OK samples, on-device PII redaction, viewing/removal/retention),
+optional private-iCloud CloudKit capture sync (collected records only,
+[ADR-0063](../adr/0063-icloud-syncs-only-collected-data.md)) and previewed,
+confirmed local self-export available to every user in R2 Free, Apache-2.0
+([ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
+
+- [COL-01 Reconcile R2 free opt-in collection, capture sync and self-export boundary](tasks/COL-01-reconcile-free-collection-and-export-boundary.md)
+- [COL-02 Free R2 opt-in collection, PII redaction, retention and private iCloud capture sync](tasks/COL-02-free-local-collection-opt-in-and-controls.md)
+- [COL-03 Free R2 local self-export with preview and explicit user confirmation](tasks/COL-03-free-local-self-export-and-preview.md)
 
 ### DTI. Deterministic free inference
 
-**[user requirement, 2026-12-08 UTC]** R2, after the talk. The same post,
+**[user requirement, 2026-12-08 UTC]** R2, after the talk and `BYOM-01`. The same post,
 model, filter and configuration on one device must repeat exactly;
 different devices/models may differ. The
 [pipeline contract](../35-deterministic-inference.md) owns the scope and
@@ -190,15 +261,14 @@ matrix; DEC-03 owns enforcement. This track adds no R1 gate.
 - [DTI-02 Make the engine repeat exactly and gate it](tasks/DTI-02-deterministic-engine.md)
 - [DTI-03 Qualify repeatability through the product handler](tasks/DTI-03-qualify-deterministic-pipeline.md)
 
-### Premium prerequisites
+### Premium prerequisites (R3 or later — managed cloud training)
 
-- [P2-01 Enforce the Premium collection and training boundary](tasks/P2-01-premium-collection-boundary.md)
-- The [deferred collection cards](../r1-delivery/README.md#deferred-until-after-the-talk),
-  with owners and dependencies reconciled by P2-01; collection, minus/undo,
-  storage and capture sync remain Premium even if no upload is chosen.
-  Capture sync, the work of withdrawn R1 card 083, carries only collected
-  data ([ADR-0063](../adr/0063-icloud-syncs-only-collected-data.md)); P2-01
-  plans its cards.
+- [P2-01 Enforce the R3 Premium managed-training boundary](tasks/P2-01-premium-collection-boundary.md)
+- Deferred to **R3 or later** ([ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
+  Builds on free R2 collection and self-export (`COL-01`..`COL-03`): R3 Premium
+  adds consented HTTPS upload to the Premium training service, managed
+  fine-tuning/derivation orchestration, delivered-model history and StoreKit 2
+  billing.
 
 ### L0. One run, end to end
 

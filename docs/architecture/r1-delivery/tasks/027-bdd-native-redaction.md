@@ -5,8 +5,8 @@ repository: github.com/bajor/unpolar
 depends_on: ["027"]
 verifies: "027"
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 027-bdd. Gherkin scenarios for 027: Native redaction
 

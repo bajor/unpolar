@@ -1,12 +1,12 @@
 ---
 id: "054-bdd"
 trail: G
-repository: github.com/bajor/unpolar-premium
+repository: github.com/bajor/unpolar
 depends_on: ["054"]
 verifies: "054"
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 054-bdd. Gherkin scenarios for 054: Collected-row list
 

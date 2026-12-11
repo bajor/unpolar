@@ -40,11 +40,12 @@ completed_ref: "https://github.com/bajor/unpolar-architecture/commit/555b00a14ab
    V1 examples must not cause export, training, collection, import or sync
    dependencies to enter R1, and R1's inference stays limited to the scheduled
    prebuilt defaults ([ADR-0034](../../adr/0034-inference-ships-in-r1.md), [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)).
-5. Apply [ADR-0058](../../adr/0058-premium-collection-and-training.md):
-   collection and fine-tuning, including minus/undo, are Premium only in R2
-   or later. No kept card can build their public product implementation.
-   The later [P2-01](../../r2-delivery/tasks/P2-01-premium-collection-boundary.md)
-   owns the deferred cards' repository and dependency reconciliation.
+5. Apply [ADR-0058](../../adr/0058-premium-collection-and-training.md)
+   *(amended 2026-12-11 by [ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md))*:
+   collection, sync, local self-export, and BYOM are deferred to Free R2
+   (`COL-01`/`BYOM-01`), while all Premium managed cloud training and billing
+   move to R3 or later (`P2-01`). No kept R1 card can build their public
+   product implementation.
 6. Apply [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md) and
    [ADR-0064](../../adr/0064-architecture-review-hardening.md): keep deferred
    collection, redaction, imported sites, model import and sync out of R1, and

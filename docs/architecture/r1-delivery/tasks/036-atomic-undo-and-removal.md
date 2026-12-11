@@ -1,11 +1,11 @@
 ---
 id: "036"
 trail: D
-repository: github.com/bajor/unpolar-premium
-depends_on: ["035-bdd", "P2-01-bdd"]
+repository: github.com/bajor/unpolar
+depends_on: ["035-bdd", "COL-01"]
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 036. Implement undo and removal atomically
 

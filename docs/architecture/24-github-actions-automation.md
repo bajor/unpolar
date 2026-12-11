@@ -24,7 +24,7 @@ BUDGET-04. Examples below show the R1 workflow target (`ci.example.yml`,
 shape (`modules.example.yaml`). Earlier releases omit future jobs/dependencies
 rather than run empty suites. R1 measures inference and browsing, never
 collection. Free builds never select collection, capture sync, export or
-training jobs; only eligible R2+ Premium builds do (ADR-0058, REL-01). R1
+training jobs; R2 Free admits opt-in collection, capture sync and local self-export, while managed cloud training jobs belong to R3+ Premium (ADR-0071, REL-01). R1
 validates its bundled defaults inline via `071a`/`072a`, while
 `.github/workflows/model-artifact.yml` and the training framework activate in
 R2+.

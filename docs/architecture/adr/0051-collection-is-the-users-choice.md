@@ -2,7 +2,7 @@
 type: ADR
 status: Proposed
 amends: "0041 (item 5: the minus control and its OK sample work on every site that is on)"
-amended_by: "0055 (deferred until after the talk), 0058 (Premium only, R2 or later); 0063 (decision 4: the collection choice is per device and never syncs)"
+amended_by: "0055 (deferred until after the talk), 0058 (Premium only, R2 or later), 0063 (decision 4: the collection choice is per device and never syncs), 0071 (collection choice is free for everyone in R2)"
 ---
 # ADR-0051: Collecting marks is the user's choice
 

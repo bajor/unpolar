@@ -37,8 +37,9 @@ registries.
 - **B3.** Given an R1 module that depends on `training-export`, and a
   registry that declares a training module, when the registry check runs,
   then each fails naming the forbidden entry, and the same R1 module
-  depending on Premium `device-sync` also fails (REL-01,
-  [ADR-0059](../../adr/0059-r2-capture-sync-and-free-model-import.md)).
+  depending on `device-sync` (deferred to Free R2) also fails (REL-01,
+  [ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md),
+  [ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
 - **B4.** Given an unknown requirement ID, and a dependency on a module ID
   that does not exist, when the registry check runs, then each fails naming
   the ID.
@@ -68,7 +69,7 @@ On disposable branches:
 
 - Treat a case alias as a distinct path: B2 fails.
 - Allow an R1 edge to `training-export`: B3 fails.
-- Allow an R1 edge to Premium `device-sync`: B3 fails.
+- Allow an R1 edge to `device-sync`: B3 fails.
 - Accept a license other than Apache-2.0: B5 fails.
 
 ## Acceptance

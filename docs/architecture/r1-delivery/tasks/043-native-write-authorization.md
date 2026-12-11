@@ -1,11 +1,11 @@
 ---
 id: "043"
 trail: E
-repository: github.com/bajor/unpolar-premium
-depends_on: ["042-bdd", "P2-01-bdd"]
+repository: github.com/bajor/unpolar
+depends_on: ["042-bdd", "COL-01"]
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 043. Enforce authorization at the final native write boundary
 

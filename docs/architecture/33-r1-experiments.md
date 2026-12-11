@@ -96,7 +96,7 @@ alternative for iPhone and iPad.
 | 33.16 | Can Julia-1 run on Core ML in the handler? | A second iOS engine | `floor-mobile` (`iPad Air M3`, [ADR-0065](adr/0065-single-mobile-floor-device.md)) | [not started](measurements/2026-11-26-section-33-not-run/index.md) |
 | 33.17 | Does beta review accept the paste-import screen? | Imported sites in R2 (deferred) | TestFlight | [blocked](measurements/2026-11-26-section-33-not-run/index.md) |
 | 33.18 | Is redaction fast enough, and what does it detect in Polish? | The redaction budget | iPhone Air | [fail on time, pass on recall](measurements/2026-11-26-33-18-redaction/index.md), confirmed on the floor iPhone at p95 8.24 ms (2026-11-27); data detector only, to run again with handles and names ([ADR-0046](adr/0046-redact-handles-and-names.md)) |
-| 33.20 | Do CloudKit encrypted values and two-device CI work for the collection records? | Premium capture sync, R2 or later ([ADR-0063](adr/0063-icloud-syncs-only-collected-data.md)) | Simulator, iPhone Air, MacBook Air M4 | Not started; added 2026-11-29 |
+| 33.20 | Do CloudKit encrypted values and two-device CI work for the collection records? | R2 Free opt-in capture sync ([ADR-0063](adr/0063-icloud-syncs-only-collected-data.md), [ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)) | Simulator, iPhone Air, MacBook Air M4 | Not started; added 2026-11-29 |
 
 ## 33.3 `pico-t` on the floor iPhone
 
@@ -437,7 +437,7 @@ remain archived for context.
 
 ## 33.18 Redaction speed and what it finds in Polish
 
-**Deferred to R2+ Premium, 2026-12-06 ([ADR-0055](adr/0055-inference-only-until-dss-2027.md), [ADR-0058](adr/0058-premium-collection-and-training.md)).** R1 runs inference only without redaction or collection. This experiment remains recorded for R2+ redaction re-runs.
+**Deferred to R2 Free opt-in collection, 2026-12-06; updated 2026-12-11 ([ADR-0055](adr/0055-inference-only-until-dss-2027.md), [ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).** R1 runs inference only without redaction or collection. This experiment remains recorded for R2+ redaction re-runs.
 
 - **Question.** Does the redactor meet its 1 ms p95 per 2,000-character item on
   the floor iPhone, and which Polish phone numbers and postal addresses does it
@@ -567,7 +567,7 @@ wireless tunnel dropped, while the host command still exited 0, which
 
 ## 33.20 CloudKit for the synced types
 
-**Deferred to R2 Premium [design choice].** [ADR-0059](adr/0059-r2-capture-sync-and-free-model-import.md)
+**Deferred to R2 Free opt-in capture sync [design choice, amended by ADR-0071].** [ADR-0059](adr/0059-r2-capture-sync-and-free-model-import.md)
 limits this experiment to the collection records of
 [section 9](09-data-architecture.md#capture-and-synchronization), and
 [ADR-0063](adr/0063-icloud-syncs-only-collected-data.md) takes it out of R1: no setting record exists to test.

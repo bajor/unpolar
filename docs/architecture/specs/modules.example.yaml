@@ -106,7 +106,9 @@ modules:
         release: R1
       - id: instagram
         release: R1
-  # Capture sync and export are private Premium capabilities (ADR-0058).
+  # Free R2 opt-in collection, private CloudKit capture sync and local self-export
+  # modules are added in COL-01..COL-03 (ADR-0071); all Premium features move to
+  # R3 or later in private github.com/bajor/unpolar-premium (ADR-0058, ADR-0071).
   - id: platform-apple
     path: platform/apple/shared
     kind: platform

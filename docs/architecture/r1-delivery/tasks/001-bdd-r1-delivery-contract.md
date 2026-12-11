@@ -43,8 +43,9 @@ Every behavioral check carries `@task-001`.
   scheduled prebuilt defaults (`pico-t`, `basal-omni-pico-Q8_0`) as shipped R1
   model assets.
 - **B6.** Given a sync portion, when it is looked up in the contract, then
-  it maps to Premium collection in R2 and its CFG-01 gate cases
-  ([ADR-0059](../../adr/0059-r2-capture-sync-and-free-model-import.md)).
+  it maps to Free R2 opt-in collection (`COL-02`) and its CFG-01 gate cases
+  ([ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md),
+  amended by [ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
 
 ## Architecture checks
 

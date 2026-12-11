@@ -1,9 +1,13 @@
 # Machine-readable design examples
 
-**[design choice, 2026-12-06 UTC]** `modules.example.yaml` is the free R2
-registry. CloudKit collection sync, the collector and training export are
-private Premium composition in R2+ (REQ-PREMIUM-DATA-TRAINING,
-[ADR-0058](../adr/0058-premium-collection-and-training.md)).
+**[design choice, 2026-12-06 UTC; amended 2026-12-11 UTC]** `modules.example.yaml`
+is the Free R2 registry (including opt-in collection, optional private iCloud
+capture sync, local self-export, and compliant custom model import per
+[ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
+Managed cloud personal training, consented provider upload, and billing are
+private Premium composition in R3 or later (REQ-PREMIUM-DATA-TRAINING,
+[ADR-0058](../adr/0058-premium-collection-and-training.md) amended by
+`ADR-0071`).
 
 
 These files show the shape of product-repository configuration. They are not

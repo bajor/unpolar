@@ -5,8 +5,8 @@ repository: github.com/bajor/unpolar
 depends_on: ["002"]
 verifies: "002"
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 002-bdd. Gherkin scenarios for 002: Undo, removal and statistics
 

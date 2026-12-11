@@ -2,7 +2,7 @@
 type: ADR
 status: Proposed
 amends: "ADR-0027 (paid scope and timing), ADR-0036 (framework is not a free product workflow), ADR-0049 (R2 scope), ADR-0051 (Premium eligibility), ADR-0055 (deferred scope allocation)"
-amended_by: "0059 (deferred sync scope) and 0064 (two-language Premium seam, offline StoreKit 2 JWS)"
+amended_by: "0059 (deferred sync scope), 0064 (two-language Premium seam, offline StoreKit 2 JWS), and 0071 (opt-in collection, private iCloud capture sync and local self-export move to R2 Free; all Premium features move to R3)"
 ---
 # ADR-0058: Collection and training belong to Premium, in R2 or later
 

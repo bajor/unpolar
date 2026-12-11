@@ -1,12 +1,12 @@
 ---
 id: "034-bdd"
 trail: D
-repository: github.com/bajor/unpolar-premium
+repository: github.com/bajor/unpolar
 depends_on: ["034"]
 verifies: "034"
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 034-bdd. Gherkin scenarios for 034: Durable capture transaction
 

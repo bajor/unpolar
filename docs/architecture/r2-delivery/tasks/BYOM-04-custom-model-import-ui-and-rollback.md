@@ -1,0 +1,54 @@
+---
+type: Issue
+id: "BYOM-04"
+trail: BYOM
+repository: github.com/bajor/unpolar
+depends_on: ["BYOM-03", "077"]
+status: Deferred
+tier: Free
+release: R2
+---
+# BYOM-04. Custom model import UX, provenance disclosure, filter fit check and atomic rollback
+
+**[user requirement, 2026-12-11 UTC]** Integrates `StaticAdmissionValidator`
+(`BYOM-02`) and `OnDeviceQualificationProbe` (`BYOM-03`) into the `unpolar`
+iOS, iPadOS and macOS apps on top of card
+[077](../../r1-delivery/tasks/077-model-import-and-rollback.md).
+
+## Read first
+
+- [Task BYOM-01](BYOM-01-custom-model-verification-architecture.md),
+  [BYOM-02](BYOM-02-generalized-decision-contract-and-cli.md),
+  [BYOM-03](BYOM-03-on-device-qualification-probe.md)
+- [Task 077](../../r1-delivery/tasks/077-model-import-and-rollback.md)
+- [Section 32 Secure delivery](../../32-secure-training-model-delivery.md) and
+  [Section 36](../../36-custom-model-verification-and-import.md)
+
+## Deliver
+
+1. Wire `ModelArtifactSource` in `model-management` to accept both
+   project-signed releases (`MODEL-06`) and user-imported compliant non-basal
+   models (file picker, AirDrop, iCloud Drive picker, or HTTPS per `SEC-02`),
+   offline and with zero payment, account or developer approval
+   (`REQ-USER-MODELS`, `REQ-FREE`).
+2. Surface the full qualification report in the app UI before activation:
+   - Measured peak memory vs platform cap, artifact size, load time, item
+     latency, supported languages/scripts, calibration status (*Uncalibrated*
+     badge when `T = 1.0` default is used), determinism status, and provenance
+     (*Project-signed* vs *User-imported*).
+   - When rejected, show the exact failed criteria and why (never silently
+     relax limits).
+   - Run `PromptFitPort` against existing saved domain filters on that device
+     and apply the `BYOM-01` compatibility flow before activating.
+3. Enforce atomic `ModelTuple` activation (`REQ-MODEL-ATOMIC`), per-platform
+   independent selection (Mac vs iPhone/iPad), one-tap rollback to the previous
+   tuple or bundled default, and automatic fail-open + rollback prompt if an
+   imported model causes repeated runtime Jetsam kills or governor pauses in
+   Safari.
+
+## Verification and acceptance
+
+- Product integration and UI journeys verify: importing and activating a valid
+  non-basal model offline; rejecting an over-cap or malformed bundle with
+  actionable reasons while keeping the previous model active; rolling back
+  atomically; and recovering automatically after a seeded handler crash loop.

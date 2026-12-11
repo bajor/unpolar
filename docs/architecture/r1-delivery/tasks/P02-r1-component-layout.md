@@ -58,10 +58,11 @@ architecture, so later tasks can give each one its own checks and changelog.
 3. There is no training, collection or sync module here: R1 is inference
    only ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
    [ADR-0058](../../adr/0058-premium-collection-and-training.md),
-   [ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md)), so
-   `feedback-collection`, `device-sync` and `training-export` belong only to
-   the closed R2+ Premium package, and `local-training` lives in
-   `github.com/bajor/unpolar-training` from R2. The one-time R1 iOS vocabulary trim
+   [ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md), amended by
+   [ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)),
+   so `feedback-collection`, `device-sync` and local `training-export` stay
+   deferred until R2 Free (and managed cloud Premium moves to R3+), and
+   `local-training` lives in `github.com/bajor/unpolar-training` from R2. The one-time R1 iOS vocabulary trim
    (`pico-t`) and the decision engine live in `github.com/bajor/unpolar-inference`
    ([ADR-0037](../../adr/0037-inference-repository.md), card 071). Bundled R1
    site plugins (`x` and `instagram`,

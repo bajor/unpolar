@@ -2,7 +2,7 @@
 type: ADR
 status: Proposed
 amends: "0029 (no evaluation of trained models), 0027 (Premium delivers without comparing), 0033 (decision 8), 0025 (a derived model passes only the device checks), 0036 (the framework's command list)"
-amended_by: "0048 (comparison with the user's earlier releases), 0055 (deferred until after DSS 2027), 0058 (Premium-only in R2+, no free self-hosted workflow), 0064 (HateCheck prediction caching / DPIA gate)"
+amended_by: "0048 (comparison with the user's earlier releases), 0055 (deferred until after DSS 2027), 0058 (Premium-only in R2+, no free self-hosted workflow), 0064 (HateCheck prediction caching / DPIA gate), 0071 (restores free R2 self-export for standalone training; moves Premium model history to R3)"
 ---
 # ADR-0047: Measure trained models against their original; Premium keeps a model history
 

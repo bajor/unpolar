@@ -2,10 +2,10 @@
 id: "066h"
 trail: I
 repository: github.com/bajor/unpolar-training
-depends_on: ["066b-bdd", "P01a-bdd", "P2-01-bdd"]
+depends_on: ["066b-bdd", "P01a-bdd", "BYOM-01"]
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 066h. Performance report skill for the training repository
 

@@ -18,16 +18,21 @@ not legal clearance.
 **Nothing in the free product**, in any release (REQ-NO-COLLECTION). No account, analytics,
 telemetry, advertising identifier, crash payload with content, model upload or
 captured text reaches the developer. Every byte unpolar reads or stores stays on
-the user's devices. R1 has no iCloud sync; from the release that ships
-Premium collection, only collected records can also reach the user's own
-iCloud account, through capture sync, which the user can turn off
-([ADR-0063](adr/0063-icloud-syncs-only-collected-data.md)). Collection, capture
-sync, export and training are Premium-only capabilities in R2 or later;
-Premium receives only uploads the user explicitly authorizes. Active access
-never substitutes for the collection choice or transfer consent. Existing-data
-visibility and erasure remain available after access expires
+the user's devices. R1 has no iCloud sync; from R2 Free, when the user
+explicitly opts into collection, only collected records can also reach the
+user's own private iCloud account through optional capture sync, which the user
+can turn off ([ADR-0063](adr/0063-icloud-syncs-only-collected-data.md),
+[ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
+In R2 Free, users can also preview, confirm and self-export their own data
+locally (file, AirDrop or iCloud Drive — never sent to the developer). All
+Premium features (managed cloud personal training and delivered-model history)
+move to **R3 or later**; Premium receives only uploads the user explicitly
+authorizes, and active access never substitutes for transfer consent. Local
+filtering, custom model import, opt-in collection, capture sync, local
+self-export and provider erasure remain available without Premium
 (REQ-PREMIUM-DATA-TRAINING,
-[ADR-0058](adr/0058-premium-collection-and-training.md)).
+[ADR-0058](adr/0058-premium-collection-and-training.md),
+[ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
 
 **[assumption]** The developer's controller role needs an operation-specific
 assessment. No developer receipt does not itself settle that role. The user's
@@ -66,12 +71,12 @@ the performance and measurement records of personal models (8.7).
 
 1. **Stays under the user's control.** The boundary is who can read the
    data, not which device holds it: the user's devices and, for the
-   collection records only, while Premium capture sync is on in R2 or
-   later, the user's own private iCloud database. Nobody else
+   collection records only, while R2 opt-in capture sync is on, the user's own
+   private iCloud database. Nobody else
    can read it there, including the developer, because sync stores the
    sensitive fields as CloudKit encrypted values
    **[assumption: `CKRecord.encryptedValues` covers every field; verify before
-   Premium sync ships. If CloudKit refuses an encrypted value, the sync
+   R2 capture sync ships. If CloudKit refuses an encrypted value, the sync
    adapter refuses the write]**.
    - **iPhone and iPad:** the App Group container, with iOS Data Protection
      `complete` (readable only while the device is unlocked). Capture happens
@@ -89,12 +94,13 @@ the performance and measurement records of personal models (8.7).
    computer backups (`isExcludedFromBackup`), because backups are on by
    default and would otherwise copy it off the device without the user acting.
    Only the [collection records of section 9](09-data-architecture.md#capture-and-synchronization)
-   can reach the user's iCloud, through Premium capture sync; no filter,
+   can reach the user's iCloud, through R2 opt-in capture sync; no filter,
    site document or setting does
-   ([ADR-0063](adr/0063-icloud-syncs-only-collected-data.md)).
+   ([ADR-0063](adr/0063-icloud-syncs-only-collected-data.md),
+   [ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
 3. **Leaves that boundary only by a confirmed transfer.** R1 has no iCloud
-   sync, so its agreement does not mention iCloud. From the release that
-   ships Premium collection, the confirmed act covering capture sync is the
+   sync, so its agreement does not mention iCloud. From R2 when opt-in
+   collection ships, the confirmed act covering capture sync is the
    user's choice to collect (31.5 item 6): the question names iCloud, states
    that the data can reveal political views and says where it will be
    stored, and nothing is captured or synced until the user chooses to
@@ -114,7 +120,7 @@ the performance and measurement records of personal models (8.7).
    labels and snapshots together (section 9), and offers to delete personal
    models and the user's device-local filters and sites
    ([section 9](09-data-architecture.md#erasure-retention-and-undo)).
-6. **Premium** (R2 or later) makes the developer a recipient of sensitive data.
+6. **Premium** (R3 or later) makes the developer a recipient of sensitive data.
    Section 31.9 owns the processing assessment required before that use.
 
 ## 31.2 Redaction on the device before storage
@@ -136,8 +142,8 @@ page --> [site plugin] --> {item text} --> [classifier] --> dim or show
                           [redactor] --+--> RedactedText --> [capture store]
                                        |                         |
                                        |                         v
-                                       |                 iCloud (Premium, R2+)
-                                       |                 export (R2, consent)
+                                       |                iCloud (R2 Free, opt-in)
+                                       |                export (R2, consent)
                                        |
                                        +--> cannot redact --> mark stored
                                                               without text
@@ -148,8 +154,8 @@ page --> [site plugin] --> {item text} --> [classifier] --> dim or show
    timestamps or engagement counts. Each plugin's golden fixtures assert the
    extracted fields. Extraction and redacted storage obey the
    [capture window](09-data-architecture.md#capture-window) (BUDGET-04), without
-   requiring a model. The capture path ships with Premium collection
-   ([ADR-0058](adr/0058-premium-collection-and-training.md)).
+   requiring a model. The capture path ships with R2 Free opt-in collection
+   ([ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
 2. **Remove what Apple's data detector and name tagger find, and handles.**
    **[user decision, 2026-11-12; handles and names added on 2026-11-29,
    [ADR-0046](adr/0046-redact-handles-and-names.md)]** Three finders run over
@@ -235,8 +241,8 @@ page --> [site plugin] --> {item text} --> [classifier] --> dim or show
    [Task 026c](r1-delivery/tasks/026c-collection-decisions.md) locks R1 storage
    window bounds (`storage_char_limit: 1,200`, `item_text_byte_cap: 2,400`,
    [ADR-0067](adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md));
-   its earlier redaction queue/timeout items (steps 1–2) stay deferred to R2+
-   Premium collection.
+   its earlier redaction queue/timeout items (steps 1–2) stay deferred to R2
+   Free opt-in collection.
 4. **Fail closed.** All three finders scan the result again. A remaining
    match, a finder error or a timeout stores the mark without text, the
    metadata-only mark section 9 already allows. The name tagger reads
@@ -314,21 +320,22 @@ and records no annotator data
 **[user requirement, 2026-11-12]** One agreement, mandatory, before the app is
 used (REQ-INFORMED-CONSENT, gate LEGAL-01).
 
-1. **R1 / Free agreement vs R2+ Premium consents [amended by ADR-0064].**
+1. **R1 agreement vs R2 Free opt-in & R3+ Premium consents [amended by ADR-0064 and ADR-0071].**
    The first launch of the containing app shows the agreement matching the
    shipped edition: a plain-language summary followed by the full Terms of
    Use and Privacy Policy (31.6).
-   - **R1 / Free:** pure local-inference notice and Terms acknowledgement
+   - **R1 (Free):** pure local-inference notice and Terms acknowledgement
      (one unticked box: "I have read the Terms of Use and Privacy Policy. I
      understand that the filters I write can reveal my political views and
      stay only on this device, and I agree to use unpolar on my device as
      described."). It makes **zero mention** of collection, marks, OK
      samples, personal models, imported sites (in R1), exports, iCloud or
      Premium.
-   - **R2+ Premium:** separates Terms/Privacy acknowledgement from granular,
-     unbundled, freely given GDPR Article 7(2)/(4) opt-in choices for local
-     collection (item 6), capture sync (item 6) and each external upload
-     (REQ-TRANSFER-CONSENT), so Terms acceptance is never bundled with
+   - **R2 (Free) and R3+ (Premium):** separates Terms/Privacy acknowledgement
+     from granular, unbundled, freely given GDPR Article 7(2)/(4) opt-in
+     choices for local collection (item 6), optional private iCloud capture
+     sync (item 6), local self-export (R2 Free) and each R3+ Premium cloud
+     upload (REQ-TRANSFER-CONSENT), so Terms acceptance is never bundled with
      special-category collection or cloud consent.
    Until the user accepts the edition's initial agreement, the app shows only
    that screen and the Safari extension does nothing: it reads, classifies
@@ -352,23 +359,22 @@ used (REQ-INFORMED-CONSENT, gate LEGAL-01).
        protected by FileVault only if turned on;
      - model results can be wrong and any item can be revealed;
      - how to delete local settings/filters and how to withdraw.
-   - **Added only in R2 free (imported sites):** the user may paste a site
-     document; unpolar does not review it, reads only its hosts after Safari
-     permission, and never fetches or updates it.
-   - **Added only in R2+ Premium (separate collection/sync/upload screens,
-     never in R1/Free):** collecting is optional and asked separately; marks
-     and OK samples are redacted locally before storage and kept until manual
-     removal unless automatic retention is enabled; capture sync copies only
-     collected records to the user's private iCloud when enabled; exports and
-     Premium uploads ask for explicit confirmation each time.
+   - **Added in R2 Free (imported sites, BYOM, and separate opt-in
+     collection/sync/local-export screens, never in R1):** the user may paste a
+     site document or import any compliant custom model (`section 36`), both
+     user-controlled without developer review; collecting is optional and asked
+     separately; marks and OK samples are redacted locally before storage and
+     kept until manual removal unless automatic retention is enabled; optional
+     capture sync copies only collected records to the user's private iCloud
+     when enabled; local self-exports (R2 Free) and R3+ Premium uploads ask for
+     explicit confirmation each time.
 3. **No other agreement.** Everything the agreement describes works without
    another agreement: the settings work at once, capture once the user
    chooses to collect (item 6), and personal training starts when the user
    chooses it (REQ-PERSONAL-OPTIN). R1's agreement does not mention iCloud,
-   because R1 has nothing to sync. Premium capture sync is a setting that
+   because R1 has nothing to sync. R2 opt-in capture sync is a setting that
    the collection question discloses (item 6), not another agreement. An
-   export or
-   Premium upload names the
+   export or R3+ Premium upload names the
    destination and asks for confirmation each time, because REQ-TRANSFER-CONSENT
    requires it and the data can reveal
    political views (31.1). Destructive retention changes also need confirmation
@@ -388,15 +394,15 @@ used (REQ-INFORMED-CONSENT, gate LEGAL-01).
    open Safari pages reveal when Safari returns to the foreground / focus / visibility
    refresh (since the containing app cannot push directly to open extension pages,
    [section 2](02-product-business-architecture.md#20-product-intent-and-user-control));
-   Settings keeps task `041a`'s confirmed reset control (and in R2+ Premium also
+   Settings keeps task `041a`'s confirmed reset control (and from R2 Free also
    offers to delete all collected data, 31.1 item 5) reachable even after withdrawal.
-6. **Collection, sites and Safari access.** After the agreement, only an
-   eligible R2+ Premium user with active access is asked whether unpolar
-   should collect what they mark
+6. **Collection, sites and Safari access.** In R1 onboarding skips collection
+   entirely. From R2 Free, after the agreement, every user is asked whether
+   unpolar should collect what they mark
    (REQ-COLLECTION-CHOICE), with neither answer selected and both explained:
    collecting shows the minus control and keeps each marked item with its
-   OK sample for a personal model later; not collecting shows no minus
-   control and keeps nothing. The answer is a setting, not another
+   OK sample for local export or later personal training; not collecting shows
+   no minus control and keeps nothing. The answer is a setting, not another
    agreement, and the app asks again whenever it is unanswered, such as at
    the next launch after a configuration erasure. The choice is per device:
    each device asks and keeps its own answer
@@ -406,8 +412,7 @@ used (REQ-INFORMED-CONSENT, gate LEGAL-01).
    capture sync is on, which it is by default once the user chooses to
    collect, that turning collection off on this device disables both writes
    and CloudKit pulls on it ([ADR-0064](adr/0064-architecture-review-hardening.md)),
-   and that the user can turn capture sync off in Settings. Free onboarding
-   skips collection entirely. Every tier
+   and that the user can turn capture sync off in Settings. Onboarding
    then shows every
    site plugin, all on, with what unpolar reads on each, and the user turns
    off any site they do not want. An imported site (R2+) is shown the same way,
@@ -420,16 +425,18 @@ used (REQ-INFORMED-CONSENT, gate LEGAL-01).
    acts only on the sites left on, and that the user can allow just those
    sites in Safari.
 7. **Always reachable in Settings:**
-   - **R1 / Free:** the agreement and its version, the consent record, the
+   - **R1:** the agreement and its version, the consent record, the
      site list with its switches (section 6), filter and decision-wait
      settings, withdrawal and the acknowledgements (zero collection, capture
-     sync or Collected data controls in R1/Free;
+     sync or Collected data controls in R1;
      [ADR-0064](adr/0064-architecture-review-hardening.md)).
-   - **R2+ Premium (in addition):** the collection switch (whose turning off
+   - **R2 Free (in addition):** the collection switch (whose turning off
      keeps locally stored rows and offers to remove them all), the capture
      sync setting (section 9), the Collected data screen (31.7, including
-     retention policy and its cross-device tombstone disclosure), and
-     "delete all collected data".
+     retention policy, local self-export and its cross-device tombstone
+     disclosure), and "delete all collected data".
+   - **R3+ Premium (in addition):** managed cloud upload controls, delivered
+     model history and provider erasure request.
 
 ## 31.6 Documents and store declarations
 
@@ -442,7 +449,7 @@ the processing assessment in 31.9 addresses authority, not technical tests alone
 | Document | Must state (split by shipped edition, [ADR-0064](adr/0064-architecture-review-hardening.md)) |
 |---|---|
 | Terms of Use | **R1 / Free:** unpolar is free; it is provided as is to the extent applicable law allows, and consumers keep the mandatory rights of their country; the user writes their own filters and thresholds; model results are probabilities, can be wrong and are not judgments about facts or people; any item can be revealed; unpolar is not a parental-control, safety or moderation tool; the code is Apache-2.0; Apple's TestFlight terms govern R1 external beta distribution (and Apple's standard EULA governs post-R1 App Store distribution, [ADR-0069](adr/0069-r1-testflight-beta-and-website-invitations.md)); how to contact the developer (zero mention of collection, imported models, imported sites, iCloud or Premium in R1). **Added in R2+:** imported models and imported site documents are the user's responsibility |
-| Privacy Policy | **R1 / Free:** who the developer is and how to contact them; that the developer collects no data (31.1); what the app reads and processes strictly on the device (for each item only the first part of its text, up to a fixed limit) and that nothing browsed is stored or synced through iCloud; that it reads only on bundled supported sites (`X` and `Instagram`) that are on, every one on until the user turns it off, with the list of site plugins and what each reads shown in the app from the site catalog; that filters and settings stay only on this device, excluded from device backups (and on Mac protected by FileVault only if enabled); how to delete all local filters/settings and withdraw the agreement; the user's rights; no tracking, advertising or sale of data; how changes are announced (zero mention of collection, redaction, iCloud sync, exports or Premium in R1). **Added only in R2+ Premium:** on-device redaction (31.2), optional capture sync of collected records only to the user's private iCloud account (section 9), and user-confirmed exports |
+| Privacy Policy | **R1 / Free:** who the developer is and how to contact them; that the developer collects no data (31.1); what the app reads and processes strictly on the device (for each item only the first part of its text, up to a fixed limit) and that nothing browsed is stored or synced through iCloud; that it reads only on bundled supported sites (`X` and `Instagram`) that are on, every one on until the user turns it off, with the list of site plugins and what each reads shown in the app from the site catalog; that filters and settings stay only on this device, excluded from device backups (and on Mac protected by FileVault only if enabled); how to delete all local filters/settings and withdraw the agreement; the user's rights; no tracking, advertising or sale of data; how changes are announced (zero mention of collection, redaction, iCloud sync, exports or Premium in R1). **Added in R2 Free:** on-device redaction (31.2), optional capture sync of collected records only to the user's private iCloud account (section 9), and user-confirmed local self-exports. **Added in R3+ Premium:** user-confirmed uploads to the Premium training service and provider erasure |
 | Acknowledgements | license texts and notices of the actual shipped assets and dependencies, including the bundled model, Public Suffix List and runtime assets in R1 (no standalone capture tokenizer is shipped, [ADR-0064](adr/0064-architecture-review-hardening.md)), generated from root `licenses.yaml` and the lock files; model-specific notices follow section 14 |
 | AI notice | from R1 ([ADR-0034](adr/0034-inference-ships-in-r1.md)), in onboarding and Settings: unpolar uses machine-learning models on the device; they make mistakes; dimming is a suggestion the user controls. Platforms without a qualified R1 model do not ship R1 ([section 25.4](25-roadmap.md#254-releases-after-bootstrap)) |
 
@@ -477,11 +484,11 @@ covers. The AI notice is therefore voluntary.
 
 ## 31.7 Collected data: see, remove and count
 
-**[user requirement, 2026-11-12; scoped to Premium R2+ by ADR-0058]**
-(REQ-DATA-VISIBILITY, gate VIEW-01). Collection belongs exclusively to
-Premium in R2 or later; the screen below exists only in R2+ Premium builds
-(and stays reachable for viewing/erasure after Premium access expires or
-collection is turned off, with every row previously stored locally). The containing
+**[user requirement, 2026-11-12; moved to R2 Free by ADR-0071]**
+(REQ-DATA-VISIBILITY, gate VIEW-01). Opt-in collection and local self-export
+ship in **R2 Free** (absent in R1); the screen below exists from R2 for every
+user (and stays reachable for viewing/erasure even if collection is turned off
+or after R3+ Premium access expires). The containing
 app has one Collected data screen, reachable from Settings:
 
 1. **Rows.** Every collected row, newest first: the redacted text exactly as
@@ -508,9 +515,9 @@ app has one Collected data screen, reachable from Settings:
    sync on, a pair it removes is removed on every device, so the shortest
    retention on any device applies to synced rows
    ([section 9](09-data-architecture.md#retention-policy)).
-3. **Export preview.** Before any export, to a file, a self-hosted endpoint or
-   Premium (R2 or later), the app shows exactly the rows and fields the export
-   will send, rendered from the snapshot bytes, with the destination. This
+3. **Export preview.** Before any export — to a local file/AirDrop/iCloud Drive
+   (R2 Free) or to R3+ Premium — the app shows exactly the rows and fields the
+   export will write or send, rendered from the snapshot bytes, with the destination. This
    preview is the per-transfer confirmation (31.5 item 3). The user can remove
    rows there with the same action, and the preview updates. The export sends
    only the snapshot of the preview the user confirmed, bound by its digest.
@@ -531,11 +538,12 @@ app has one Collected data screen, reachable from Settings:
    single release can also be removed from the model history
    (REQ-PREMIUM-MODEL-HISTORY); the records of later releases and runs keep
    its digest and the values they measured for it until they are removed
-   too, and removing everything removes them. Premium starts in R2 or later after the talk.
+   too, and removing everything removes them. Premium starts in R3 or later.
 
-Rows, optional retention, statistics and export preview ship only with their
-Premium capabilities in R2 or later. Existing-row visibility and erasure
-remain usable after access expires
+Rows, optional retention, statistics and local export preview ship in R2 Free;
+Premium provider upload and removal controls ship in R3 or later, and
+existing-row visibility, local self-export and erasure remain usable after
+Premium expires
 ([section 25.4](25-roadmap.md#254-releases-after-bootstrap)).
 
 ## 31.8 Acceptance
@@ -547,7 +555,7 @@ the [gate catalog](20-enforcement.md#203-gate-catalog):
 |---|---|
 | PRIV-01 | Redaction fixtures and recall per class and language, idempotence, the redaction budget (31.2 step 3), the smoke journey that finds no fixture link, e-mail address, phone number, handle or English name in any store, no call that loads language assets, and types that make storing raw text uncompilable |
 | PRIV-03 | Protection `complete`, exclusion from backups, and no export or upload without a per-transfer confirmation |
-| CFG-01 | From the release that ships Premium collection, only eligible collection records, and no setting, can use the private iCloud database |
+| CFG-01 | From R2 Free when opt-in collection ships, only eligible collection records, and no setting, can use the private iCloud database |
 | VIEW-01 | The Collected data screen, removal, statistics and the export preview (31.7) |
 | LEGAL-01 | One agreement before first use, shown again when a document changes, and every document and store declaration of 31.6 |
 | SEC-01 | No egress: computing statistics and every other local action sends nothing |
@@ -572,12 +580,12 @@ not only upload. It also covers notices, rights, recipients, subprocessors,
 international access and justified retention. Article 28 contracts and any
 Chapter V transfer safeguards must match actual access, not only the hosting region.
 Premium requires formal GDPR legal counsel and a completed DPIA before any
-personal-data cloud experiments, `Civil Comments` corpus use or R2+ Premium
-cloud launch (removing the "no-lawyer" assumption for R2+ transfers that
-include third-party post text, given 0% Polish `NLTagger` name recall;
-[ADR-0064](adr/0064-architecture-review-hardening.md)), OR R2 personal
-training must run solely on user-owned hardware with zero upload of
-third-party text to developer-controlled servers. Assess Article 36
+personal-data cloud experiments, `Civil Comments` corpus use or R3+ Premium
+cloud launch (removing the "no-lawyer" assumption for R3+ provider transfers
+that include third-party post text, given 0% Polish `NLTagger` name recall;
+[ADR-0064](adr/0064-architecture-review-hardening.md)), while R2 free personal
+training runs solely on user-owned hardware with zero upload of third-party
+text to developer-controlled servers. Assess Article 36
 consultation if high residual risk remains.
 
 Keep the single onboarding agreement and per-transfer confirmation in 31.5.
@@ -598,6 +606,7 @@ anonymous.
 **Acceptance:** LEGAL-01 checks the R1 Free release assessment at
 `platform/apple/shared/legal/r1-free-release-assessment.yaml` (and later R2+ release assessments when
 scoped). DATA-01 is excluded in R1 Free (no collection,
-no corpus, no export, `section 20.3`); starting in R2+ Premium, DATA-01 checks
-that admission and revocation rules are enforced. Free needs no live Premium
+no corpus, no export, `section 20.3`); starting in R2 Free (local self-export)
+and R3+ Premium (provider upload), DATA-01 checks that admission and revocation
+rules are enforced. Free needs no live Premium
 backend; passing Free checks cannot authorise Premium processing.

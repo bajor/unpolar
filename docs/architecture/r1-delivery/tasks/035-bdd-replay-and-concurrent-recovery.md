@@ -1,12 +1,12 @@
 ---
 id: "035-bdd"
 trail: D
-repository: github.com/bajor/unpolar-premium
+repository: github.com/bajor/unpolar
 depends_on: ["035"]
 verifies: "035"
 status: Deferred
-tier: Premium
-release: R2-or-later
+tier: Free
+release: R2
 ---
 # 035-bdd. Gherkin scenarios for 035: Replay and concurrent recovery
 

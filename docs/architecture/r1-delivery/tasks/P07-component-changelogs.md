@@ -3,7 +3,10 @@ id: "P07"
 trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["P03a"]
-status: Planned
+status: Done
+completed_at: 2026-12-11
+completed_commit: "94f98009172f7e43fbb6e79747ae97d9766d9175"
+completed_ref: "https://entire.com/gh/bajor/-/trails/34/changes/unpolar/7"
 ---
 # P07. Give each R1 component a changelog and require entries before a trail
 
@@ -11,7 +14,7 @@ status: Planned
 the macOS app and every other active R1 component have their own changelog. A
 root skill requires each new capability to have an entry in every component
 whose behavior it changes before a trail is created. (The training pipeline
-adds its changelog when R2+ Premium training starts.)
+adds its changelog when R2 standalone / R3+ Premium training starts, `ADR-0071`.)
 
 ## Read first
 

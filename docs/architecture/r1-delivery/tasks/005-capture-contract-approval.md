@@ -19,15 +19,15 @@ status: Planned
 
 ## Deliver
 
-**[2026-12-06, amended 2026-12-10]** Former capture-hashing and redaction steps
-(1 and 2) are deferred to R2+ Premium collection (`027`–`029`,
+**[2026-12-06, amended 2026-12-10 and 2026-12-11]** Former capture-hashing and
+redaction steps (1 and 2) are deferred to R2 Free opt-in collection (`027`–`029`,
 [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
-[ADR-0058](../../adr/0058-premium-collection-and-training.md)); in R1 this card
-delivers steps 3 and 4.
+[ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md));
+in R1 this card delivers steps 3 and 4.
 
-1. *(Deferred to R2+ Premium)* Capture-time hashing and redaction/cutting order (`027`–`029`).
-2. *(Deferred to R2+ Premium)* Durable capture profile encoding (`027`–`029`).
-3. Separate decided R1 inference behavior from R2+ Premium collection
+1. *(Deferred to R2 Free)* Capture-time hashing and redaction/cutting order (`027`–`029`).
+2. *(Deferred to R2 Free)* Durable capture profile encoding (`027`–`029`).
+3. Separate decided R1 inference behavior from R2 Free opt-in collection
    measurements (deferred tasks 027 to 029). Keep R1 statuses and notices
    truthful about local inference only (no collection, sync or export).
 4. Record the owner's architecture approval in `github.com/bajor/unpolar-architecture`
