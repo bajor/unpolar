@@ -168,14 +168,17 @@ REL-01; never import later-release modules to implement an earlier milestone.
      `github.com/bajor/unpolar-performance` — sync `unpolar-performance` via
      its `refresh-limits` skill post-merge when out of sync (`perf-report` /
      `PERF-12` remains advisory/post-push and never blocks pre-push).
+   - `.agents/skills/verify-r1-boundaries/SKILL.md` (**active, mandatory before
+     every push**, task `P03e`): run
+     `python3 .agents/skills/verify-r1-boundaries/scripts/verify_r1_boundaries.py all`
+     — verifies R1 scope boundaries (zero R2/Premium APIs or `.appex` footguns,
+     zero local `features/content-filtering/sites/` plugins, HTTPS-only
+     `github.com/bajor/unpolar-sites` pin), read-only `docs/architecture/`
+     parity against `architecture.lock.json`, `FILTER-01`, `DEV-01`, and
+     `LINT-01`.
    - `simplicity-and-reuse` (tasks `P00`/`P03`): run before opening a trail.
    - `test-unit-review` (task `P03`): run whenever adding or editing tests.
    - Once added by their cards:
-     - `.agents/skills/verify-r1-boundaries/SKILL.md` (`verify_r1_boundaries.py all`,
-       task `P03e`): **mandatory before every push** — verifies R1 scope leaks,
-       absence of local `features/content-filtering/sites/` plugin code, HTTPS-only
-       `github.com/bajor/unpolar-sites` pin, read-only `docs/architecture/`
-       parity against `architecture.lock.json`, `FILTER-01`, `DEV-01`, and `LINT-01`.
      - `changelog-entry` (task `P07`) and `scenario-coverage` (task `P08`): run
        before opening a trail (`BDD-01` + `tools/repo check-behavioral-coverage`).
      - `perf-check` (`P09`), `ios-app-ux`/`macos-app-ux` (`P10`),

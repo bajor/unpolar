@@ -45,6 +45,7 @@ verification_skills:
   - .agents/skills/simplicity-and-reuse/**
   - .agents/skills/test-unit-review/**
   - .agents/skills/verify-performance-sync/**
+  - .agents/skills/verify-r1-boundaries/**
 protected_registry_fields:
   top_level:
     - target_tier
