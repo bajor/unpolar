@@ -13,6 +13,7 @@ import yaml
 
 from tools.repo.architecture_sync import compute_tree_sha256
 from tools.repo.install_hooks import install_hooks
+from tools.repo.ownership import load_module_registry
 from tools.repo.policy import (
     PROTECTED_PATHS_REL,
     load_verification_skill_patterns,
@@ -26,34 +27,14 @@ from tools.repo.skills_sync import (
     check_skill_links,
     check_skills,
     compute_grouped_catalog_sha256,
+    load_skills_lock,
     sync_skill_links,
 )
 from tools.repo.tests.test_p01_foundation import REPO_ROOT, _git
 from tools.repo.tests.test_p02_component_layout import _init_p02_fixture_repo
 
-R1_VERIFICATION_SKILL_PATHS: tuple[tuple[str, str], ...] = (
-    (".agents/skills/simplicity-and-reuse/**", ".agents/skills/simplicity-and-reuse/SKILL.md"),
-    (".agents/skills/changelog-entry/**", ".agents/skills/changelog-entry/SKILL.md"),
-    (".agents/skills/scenario-coverage/**", ".agents/skills/scenario-coverage/SKILL.md"),
-    (".agents/skills/perf-check/**", ".agents/skills/perf-check/SKILL.md"),
-    (
-        "platform/apple/ios/.agents/skills/ios-app-ux/**",
-        "platform/apple/ios/.agents/skills/ios-app-ux/SKILL.md",
-    ),
-    (
-        "platform/apple/macos/.agents/skills/macos-app-ux/**",
-        "platform/apple/macos/.agents/skills/macos-app-ux/SKILL.md",
-    ),
-    (
-        "platform/apple/ios/.agents/skills/ios-app-visual/**",
-        "platform/apple/ios/.agents/skills/ios-app-visual/SKILL.md",
-    ),
-    (
-        "platform/apple/macos/.agents/skills/macos-app-visual/**",
-        "platform/apple/macos/.agents/skills/macos-app-visual/SKILL.md",
-    ),
-    (".agents/skills/architecture-diagram/**", ".agents/skills/architecture-diagram/SKILL.md"),
-    (".agents/skills/perf-report/**", ".agents/skills/perf-report/SKILL.md"),
+VENDORED_VERIFICATION_SKILL_NAMES: frozenset[str] = frozenset(
+    {"simplicity-and-reuse", "test-unit-review"}
 )
 
 
@@ -83,24 +64,28 @@ def _append_verification_skill_pattern(repo: Path, pattern: str) -> None:
     policy_path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
 
 
-def _seed_local_root_verification_skill(repo: Path, skill_name: str) -> str:
-    """Commit an existing local verification skill registered in local_skills and verification_skills."""
-    skill_rel = f"{DEFAULT_DESTINATION}/{skill_name}/SKILL.md"
+def _seed_component_verification_skill(repo: Path, component_rel: str, skill_name: str) -> tuple[str, str]:
+    """Commit an existing component verification skill registered in verification_skills."""
+    skill_rel = f"{component_rel}/{DEFAULT_DESTINATION}/{skill_name}/SKILL.md"
     skill_file = repo / skill_rel
     skill_file.parent.mkdir(parents=True, exist_ok=True)
     skill_file.write_text(
-        f"---\nname: {skill_name}\ndescription: Local verification skill fixture.\n---\n# {skill_name}\n",
+        f"---\nname: {skill_name}\ndescription: Component verification skill fixture.\n---\n# {skill_name}\n",
         encoding="utf-8",
     )
-    lock_path = repo / SKILLS_LOCK_FILENAME
-    lock_data = json.loads(lock_path.read_text(encoding="utf-8"))
-    lock_data.setdefault("local_skills", []).append(f"{DEFAULT_DESTINATION}/{skill_name}")
-    lock_path.write_text(json.dumps(lock_data, indent=2) + "\n", encoding="utf-8")
-    _append_verification_skill_pattern(repo, f"{DEFAULT_DESTINATION}/{skill_name}/**")
-    _git(repo, "add", skill_rel, SKILLS_LOCK_FILENAME, PROTECTED_PATHS_REL.as_posix())
-    commit = _git(repo, "commit", "-m", f"chore: seed existing verification skill {skill_name}")
+    link_errors, _ = sync_skill_links(repo)
+    assert link_errors == [], link_errors
+    _append_verification_skill_pattern(repo, f"{component_rel}/{DEFAULT_DESTINATION}/{skill_name}/**")
+    _git(
+        repo,
+        "add",
+        skill_rel,
+        f"{component_rel}/.claude/skills",
+        PROTECTED_PATHS_REL.as_posix(),
+    )
+    commit = _git(repo, "commit", "-m", f"chore: seed component verification skill {skill_name}")
     assert commit.returncode == 0, commit.stderr
-    return skill_rel
+    return skill_rel, _git(repo, "rev-parse", "HEAD").stdout.strip()
 
 
 def _update_vendored_skill_lock(repo: Path, skill_name: str) -> None:
@@ -158,6 +143,29 @@ def _stage_new_component_skill(fixture: Path, skill_rel: str, pattern: str) -> N
     )
 
 
+def _discover_active_verification_skill_files(root: Path) -> list[str]:
+    """Discover SKILL.md paths of all landed local (root/component) and vendored verification skills."""
+    lock_data, lock_errors = load_skills_lock(root)
+    registry, reg_errors = load_module_registry(root)
+    assert lock_errors == [] and lock_data is not None, lock_errors
+    assert reg_errors == [] and registry is not None, reg_errors
+    vendored_names = set(lock_data["skills"].keys())
+
+    found: list[str] = []
+    for base in ("", *(mod.path for mod in registry.modules)):
+        skills_dir = root / base / DEFAULT_DESTINATION if base else root / DEFAULT_DESTINATION
+        if not skills_dir.is_dir():
+            continue
+        for skill_md in sorted(skills_dir.glob("*/SKILL.md")):
+            name = skill_md.parent.name
+            is_non_verification_vendored = (
+                not base and name in vendored_names and name not in VENDORED_VERIFICATION_SKILL_NAMES
+            )
+            if not is_non_verification_vendored:
+                found.append(skill_md.relative_to(root).as_posix())
+    return sorted(found)
+
+
 class P03aVerificationSkillsProtectionTests(unittest.TestCase):
     """@task-P03a behavioral (B1-B5) and architecture (A1-A2) verification."""
 
@@ -165,7 +173,7 @@ class P03aVerificationSkillsProtectionTests(unittest.TestCase):
         """@task-P03a B1: editing an existing verification skill with a product file passes pre-commit and blocks POL-01."""
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p03a_fixture_repo(Path(tmp), with_hooks=False)
-            skill_rel = _seed_local_root_verification_skill(fixture, "changelog-entry")
+            skill_rel, _ = _seed_component_verification_skill(fixture, "platform/apple/ios", "ios-app-ux")
             base_sha = _install_fixture_hooks(fixture)
 
             skill_path = fixture / skill_rel
@@ -195,15 +203,16 @@ class P03aVerificationSkillsProtectionTests(unittest.TestCase):
             self.assertIn("needs_maintainer_approval=true", out_file.read_text(encoding="utf-8"))
 
     def test_plan_disables_diff_scoping_when_verification_skill_changes(self) -> None:
-        """@task-P03a regression: PR plan treats verification_skills edits as protected (diff_scoped=false)."""
-        skill_rel = f"{DEFAULT_DESTINATION}/simplicity-and-reuse/SKILL.md"
+        """@task-P03a regression: PR plan treats component verification_skills edits as protected (diff_scoped=false)."""
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p03a_fixture_repo(Path(tmp))
-            base_sha = _git(fixture, "rev-parse", "HEAD").stdout.strip()
+            skill_rel, base_sha = _seed_component_verification_skill(
+                fixture, "platform/apple/ios", "ios-app-ux"
+            )
             target = fixture / skill_rel
             target.write_text(target.read_text(encoding="utf-8") + "\nChange.\n", encoding="utf-8")
             _git(fixture, "add", skill_rel)
-            commit = _git(fixture, "commit", "-m", "test: edit verification skill for plan")
+            commit = _git(fixture, "commit", "-m", "test: edit component verification skill for plan")
             self.assertEqual(commit.returncode, 0, commit.stderr)
 
             code, errors, rendered = run_plan(fixture, event_name="pull_request", base_sha=base_sha, head="HEAD")
@@ -212,10 +221,11 @@ class P03aVerificationSkillsProtectionTests(unittest.TestCase):
 
     def test_b2_skill_delete_and_rename_block_policy_gate(self) -> None:
         """@task-P03a B2: deleting or renaming an existing verification skill (alone or mixed) blocks POL-01."""
-        skill_rel = f"{DEFAULT_DESTINATION}/simplicity-and-reuse/SKILL.md"
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p03a_fixture_repo(Path(tmp))
-            base_sha = _git(fixture, "rev-parse", "HEAD").stdout.strip()
+            skill_rel, base_sha = _seed_component_verification_skill(
+                fixture, "platform/apple/macos", "macos-app-ux"
+            )
 
             for case in ("delete-alone", "delete-with-product", "rename-with-product"):
                 with self.subTest(case=case):
@@ -304,7 +314,7 @@ class P03aVerificationSkillsProtectionTests(unittest.TestCase):
             fixture = _init_p03a_fixture_repo(Path(tmp), with_hooks=True)
             dup_file = fixture / "tools/repo/duplicate_policy.py"
             dup_file.write_text(
-                'verification_skills = [".agents/skills/simplicity-and-reuse/**"]\n',
+                'verification_skills = ["/.agents/skills/simplicity-and-reuse/**"]\n',
                 encoding="utf-8",
             )
             worktree_errors, _ = check_skill_links(fixture, staged=False)
@@ -329,29 +339,42 @@ class P03aVerificationSkillsProtectionTests(unittest.TestCase):
         self.assertIn("| SKL-02 |", enforcement_doc)
         self.assertIn("Verification skills: the `verification_skills` patterns (SKL-02)", enforcement_doc)
 
-    def test_a2_r1_verification_skills_match_patterns(self) -> None:
-        """@task-P03a A2: current verification skills match protected-paths.yaml and R1 root/component patterns match their paths."""
+    def test_a2_every_landed_r1_verification_skill_matches_protected_paths_yaml(self) -> None:
+        """@task-P03a A2: every landed local/vendored verification skill matches verification_skills in protected-paths.yaml."""
         patterns, errors = load_verification_skill_patterns(REPO_ROOT)
         self.assertEqual(errors, [])
-        self.assertEqual(
-            match_protected_paths([".agents/skills/simplicity-and-reuse/SKILL.md"], patterns),
-            [".agents/skills/simplicity-and-reuse/SKILL.md"],
-        )
 
-        all_patterns = [pattern for pattern, _ in R1_VERIFICATION_SKILL_PATHS]
-        all_paths = [skill_path for _, skill_path in R1_VERIFICATION_SKILL_PATHS]
-        self.assertEqual(match_protected_paths(all_paths, all_patterns), sorted(all_paths))
+        discovered = _discover_active_verification_skill_files(REPO_ROOT)
+        self.assertIn(".agents/skills/simplicity-and-reuse/SKILL.md", discovered)
+        self.assertIn(".agents/skills/test-unit-review/SKILL.md", discovered)
+        self.assertEqual(match_protected_paths(discovered, patterns), discovered)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = _init_p03a_fixture_repo(Path(tmp))
+            unregistered = fixture / "platform/apple/ios/.agents/skills/ios-app-ux/SKILL.md"
+            unregistered.parent.mkdir(parents=True)
+            unregistered.write_text("# Unregistered\n", encoding="utf-8")
+            fixture_discovered = _discover_active_verification_skill_files(fixture)
+            fixture_patterns, fixture_errors = load_verification_skill_patterns(fixture)
+            self.assertEqual(fixture_errors, [])
+            self.assertNotEqual(
+                match_protected_paths(fixture_discovered, fixture_patterns),
+                fixture_discovered,
+            )
 
     def test_policy_gate_keeps_base_verification_skills_when_head_drops_pattern(self) -> None:
         """@task-P03a regression: dropping a pattern in HEAD while editing that skill still flags the skill via base."""
-        skill_rel = f"{DEFAULT_DESTINATION}/simplicity-and-reuse/SKILL.md"
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p03a_fixture_repo(Path(tmp))
-            base_sha = _git(fixture, "rev-parse", "HEAD").stdout.strip()
+            skill_rel, base_sha = _seed_component_verification_skill(
+                fixture, "platform/apple/ios", "ios-app-visual"
+            )
 
             policy_path = fixture / PROTECTED_PATHS_REL
             doc = yaml.safe_load(policy_path.read_text(encoding="utf-8"))
-            doc["verification_skills"] = [".agents/skills/other-skill/**"]
+            doc["verification_skills"] = [
+                pat for pat in doc["verification_skills"] if "ios-app-visual" not in pat
+            ]
             policy_path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
 
             skill_path = fixture / skill_rel

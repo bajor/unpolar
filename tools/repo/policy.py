@@ -246,7 +246,7 @@ def check_verification_skills_single_source(root: Path, *, staged: bool = False)
     if errors:
         return errors
     pattern_regexes = {
-        pat: re.compile(rf"(?<![A-Za-z0-9_./-]){re.escape(pat)}(?![A-Za-z0-9_./-])")
+        pat: re.compile(rf"(?<![A-Za-z0-9_.-]){re.escape(pat)}(?![A-Za-z0-9_./-])")
         for pat in skill_patterns
     }
     findings: list[str] = []
