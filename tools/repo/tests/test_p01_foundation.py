@@ -19,7 +19,11 @@ from tools.repo.architecture_sync import (
     load_architecture_lock,
 )
 from tools.repo.docs_check import check_docs
-from tools.repo.governance import APPROVED_YAML_PARSER, list_locked_yaml_parsers
+from tools.repo.governance import (
+    APPROVED_YAML_PARSER,
+    check_runtime_pins,
+    list_locked_yaml_parsers,
+)
 from tools.repo.policy import (
     PROTECTED_PATHS_REL,
     load_protected_patterns,
@@ -70,7 +74,7 @@ def _init_fixture_repo(tmp_dir: Path, *, include_hooks: bool = False) -> Path:
     _git(repo, "config", "user.name", "Fixture User")
     _git(repo, "config", "user.email", "fixture@unpolar.invalid")
 
-    for rel in ("LICENSE", "pyproject.toml", "uv.lock", "Makefile"):
+    for rel in ("LICENSE", "pyproject.toml", "uv.lock", ".python-version", "Makefile"):
         shutil.copy2(REPO_ROOT / rel, repo / rel)
 
     (repo / "docs/architecture/specs").mkdir(parents=True)
@@ -188,6 +192,56 @@ class P01FoundationTests(unittest.TestCase):
                     _git(fixture, "reset", "HEAD", "--", filename)
                     md_path.unlink()
 
+            # Staged link pointing to an untracked working-tree file must be rejected by pre-commit.
+            untracked = fixture / "untracked-only.md"
+            untracked.write_text("# Untracked\n", encoding="utf-8")
+            staged_ref = fixture / "ref-untracked.md"
+            staged_ref.write_text("See [untracked](untracked-only.md).\n", encoding="utf-8")
+            _git(fixture, "add", "ref-untracked.md")
+            commit = _git(fixture, "commit", "-m", "test: link to untracked file")
+            combined_hook = f"{commit.stdout}\n{commit.stderr}"
+            self.assertNotEqual(commit.returncode, 0, "pre-commit allowed link to untracked file")
+            self.assertIn("ref-untracked.md", combined_hook)
+            self.assertIn("DOCS-LINK", combined_hook)
+            staged_errors, _ = check_docs(fixture, staged=True)
+            self.assertTrue(
+                any("ref-untracked.md" in err and "DOCS-LINK" in err for err in staged_errors),
+                staged_errors,
+            )
+
+    def test_b2_diff_scoped_base_catches_deleted_target_and_renamed_heading(self) -> None:
+        """@task-P01 B2: diff-scoped --base catches links broken by target deletion or heading rename."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = _init_fixture_repo(Path(tmp))
+            (fixture / "target.md").write_text("# Target\n\n## Stable Section\n", encoding="utf-8")
+            (fixture / "index.md").write_text(
+                "See [target](target.md#stable-section).\n", encoding="utf-8"
+            )
+            _git(fixture, "add", "target.md", "index.md")
+            _git(fixture, "commit", "-m", "chore: add linked docs")
+            base_sha = _git(fixture, "rev-parse", "HEAD").stdout.strip()
+
+            # Case 1: rename heading in target.md without touching index.md.
+            (fixture / "target.md").write_text("# Target\n\n## Renamed Section\n", encoding="utf-8")
+            _git(fixture, "add", "target.md")
+            _git(fixture, "commit", "-m", "test: rename heading")
+            rename_errors, _ = check_docs(fixture, base=base_sha)
+            self.assertTrue(
+                any("index.md" in err and "DOCS-ANCHOR" in err for err in rename_errors),
+                rename_errors,
+            )
+
+            # Case 2: delete target.md without touching index.md.
+            _git(fixture, "checkout", "-B", "delete-target", base_sha)
+            (fixture / "target.md").unlink()
+            _git(fixture, "add", "-u", "target.md")
+            _git(fixture, "commit", "-m", "test: delete link target")
+            delete_errors, _ = check_docs(fixture, base=base_sha)
+            self.assertTrue(
+                any("index.md" in err and "DOCS-LINK" in err for err in delete_errors),
+                delete_errors,
+            )
+
     def test_b3_invalid_spec_json_and_yaml_fail_check_docs(self) -> None:
         """@task-P01 B3: unparseable JSON or YAML under docs/architecture/specs/ fails naming the file."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -304,6 +358,10 @@ class P01FoundationTests(unittest.TestCase):
         for target in ("bootstrap:", "check-fast:", "check:"):
             self.assertIn(target, makefile_text)
 
+        self.assertTrue((REPO_ROOT / ".python-version").is_file())
+        runtime_errors, _ = check_runtime_pins(REPO_ROOT)
+        self.assertEqual(runtime_errors, [])
+
     def test_a2_single_maintained_yaml_parser_in_uv_lock(self) -> None:
         """@task-P01 A2: uv.lock pins exactly one maintained YAML parser (pyyaml)."""
         parsers, errors = list_locked_yaml_parsers(REPO_ROOT)
@@ -314,11 +372,31 @@ class P01FoundationTests(unittest.TestCase):
         """@task-P01 A3: tools/repo/protected-paths.yaml is the sole hook/pipeline/tool source of protected patterns."""
         patterns, errors = load_protected_patterns(REPO_ROOT)
         self.assertEqual(errors, [])
-        for must_have in ("architecture.lock.json", "uv.lock", ".github/workflows/**", "tools/repo/**"):
+        for must_have in (
+            "architecture.lock.json",
+            "uv.lock",
+            ".python-version",
+            ".github/workflows/**",
+            "tools/repo/**",
+        ):
             self.assertIn(must_have, patterns)
 
-        glob_patterns = [p for p in patterns if "*" in p]
-        lock_patterns = [p for p in patterns if p.endswith((".lock", ".lock.json", ".resolved", "-lock.yaml"))]
+        # Only files that legitimately open a specific config/lock as their own runtime input.
+        allowed_direct_refs: dict[str, set[str]] = {
+            "tools/repo/architecture_sync.py": {"architecture.lock.json"},
+            "tools/repo/docs_check.py": {"docs/architecture/02-product-business-architecture.md"},
+            "tools/repo/governance.py": {
+                "LICENSE",
+                "pyproject.toml",
+                "uv.lock",
+                ".python-version",
+                "architecture.lock.json",
+            },
+        }
+        pattern_regexes = {
+            pat: re.compile(rf"(?<![A-Za-z0-9_./-]){re.escape(pat)}(?![A-Za-z0-9_./-])")
+            for pat in patterns
+        }
 
         scan_files: list[Path] = []
         for directory in (".githooks", ".github/workflows", "tools/repo"):
@@ -336,19 +414,14 @@ class P01FoundationTests(unittest.TestCase):
         for path in scan_files:
             rel_str = path.relative_to(REPO_ROOT).as_posix()
             text = path.read_text(encoding="utf-8", errors="replace")
-            for glob_pat in glob_patterns:
-                self.assertNotIn(
-                    glob_pat,
-                    text,
-                    f"Protected glob pattern '{glob_pat}' duplicated in {rel_str}",
+            allowed = allowed_direct_refs.get(rel_str, set())
+            for pat, regex in pattern_regexes.items():
+                if pat in allowed:
+                    continue
+                self.assertIsNone(
+                    regex.search(text),
+                    f"Protected pattern '{pat}' duplicated in {rel_str}",
                 )
-            if rel_str.startswith((".githooks/", ".github/workflows/")) or rel_str == "tools/repo/policy.py":
-                for lock_pat in lock_patterns:
-                    self.assertNotIn(
-                        lock_pat,
-                        text,
-                        f"Protected lockfile pattern '{lock_pat}' duplicated in {rel_str}",
-                    )
             self.assertNotRegex(
                 text,
                 r"(?m)^\s*protected_paths\s*[:=]",

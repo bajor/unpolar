@@ -12,11 +12,10 @@ help:
 	@echo "Targets: bootstrap, sync-architecture, changed-files, check-fast, check-fast-portable, check-hygiene, check-workflows, check, test"
 
 bootstrap:
-	@command -v python3 >/dev/null 2>&1 || { echo "bootstrap: python3 is required" >&2; exit 1; }
 	@command -v $(UV) >/dev/null 2>&1 || { echo "bootstrap: uv is required" >&2; exit 1; }
 	@command -v make >/dev/null 2>&1 || { echo "bootstrap: make is required" >&2; exit 1; }
 	@$(UV) sync --frozen --no-install-project --link-mode=copy
-	@.venv/bin/python -c "import yaml; assert hasattr(yaml, 'safe_load')"
+	@.venv/bin/python tools/repo check-runtime
 	@.venv/bin/python tools/repo install-hooks
 
 sync-architecture:

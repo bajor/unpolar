@@ -9,12 +9,13 @@ from pathlib import Path
 
 from .architecture_sync import (
     DEFAULT_REPOSITORY_URL,
+    LOCK_FILENAME,
     check_architecture_sync,
     sync_architecture,
 )
 from .docs_check import check_docs
 from .git_ops import list_changed_files
-from .governance import check_open_source, run_hygiene
+from .governance import check_open_source, check_runtime_pins, run_hygiene
 from .install_hooks import install_hooks
 from .policy import run_plan, run_policy_gate
 
@@ -55,7 +56,11 @@ def _build_parser() -> argparse.ArgumentParser:
     p_plan.add_argument("--head", default="HEAD")
     p_plan.add_argument("--github-output", default=None)
 
-    sub.add_parser("check-open-source", help="Check LICENSE, YAML parser pin, and zero private refs")
+    sub.add_parser(
+        "check-open-source",
+        help="Check open-source license, YAML parser pin, and zero private refs",
+    )
+    sub.add_parser("check-runtime", help="Qualify pinned Python, uv, GNU Make, and PyYAML")
 
     p_hyg = sub.add_parser("check-hygiene", help="Run pinned bajor/github-workflows HYG-01 checks")
     p_hyg.add_argument("--staged", action="store_true")
@@ -76,7 +81,7 @@ def _cmd_sync(root: Path, args: argparse.Namespace) -> int:
         errors = check_architecture_sync(root, source_repo=args.source)
         if errors:
             return _print_errors(errors)
-        print("GEN-01: docs/architecture/ matches architecture.lock.json")
+        print(f"GEN-01: docs/architecture/ matches {LOCK_FILENAME}")
         return 0
     if args.source is None:
         return _print_errors(["GEN-01: --source <path-to-unpolar-architecture> is required"])
@@ -153,6 +158,14 @@ def _cmd_open_source(root: Path, _args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_check_runtime(root: Path, _args: argparse.Namespace) -> int:
+    errors, summary = check_runtime_pins(root)
+    if errors:
+        return _print_errors(errors)
+    print(summary)
+    return 0
+
+
 def _cmd_hygiene(root: Path, args: argparse.Namespace) -> int:
     code, output = run_hygiene(root, staged=args.staged, base=args.base)
     if output:
@@ -173,6 +186,7 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "policy-gate": _cmd_policy_gate,
     "plan": _cmd_plan,
     "check-open-source": _cmd_open_source,
+    "check-runtime": _cmd_check_runtime,
     "check-hygiene": _cmd_hygiene,
     "install-hooks": _cmd_install_hooks,
 }

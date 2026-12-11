@@ -7,13 +7,20 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import tomllib
 from pathlib import Path
 
+import yaml
+
 GITHUB_WORKFLOWS_URL = "https://github.com/bajor/github-workflows.git"
 GITHUB_WORKFLOWS_TAG = "v1.0.0"
 GITHUB_WORKFLOWS_SHA = "c8900ca9b264b6e2b0e16f14fa84e06e940b85b1"
+MIN_UV_VERSION = (0, 11, 7)
+MAX_UV_EXCLUSIVE = (0, 12, 0)
+MIN_MAKE_VERSION = (3, 81)
+SEMVER_RE = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?")
 APPROVED_YAML_PARSER = "pyyaml"
 KNOWN_YAML_PARSERS = frozenset(
     {
@@ -164,6 +171,96 @@ def resolve_github_workflows_dir() -> Path:
     return target_dir
 
 
+def _parse_version_tuple(text: str) -> tuple[int, ...] | None:
+    match = SEMVER_RE.search(text)
+    if not match:
+        return None
+    parts = [int(match.group(1)), int(match.group(2))]
+    if match.group(3) is not None:
+        parts.append(int(match.group(3)))
+    return tuple(parts)
+
+
+def _check_tool_version(cmd: list[str], label: str) -> tuple[tuple[int, ...] | None, str | None]:
+    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        return None, f"BOOTSTRAP: '{' '.join(cmd)}' failed for {label}"
+    parsed = _parse_version_tuple(proc.stdout.splitlines()[0] if proc.stdout else "")
+    if parsed is None:
+        return None, f"BOOTSTRAP: could not parse {label} version from '{proc.stdout.strip()}'"
+    return parsed, None
+
+
+def check_runtime_pins(root: Path) -> tuple[list[str], str]:
+    """Qualify pinned Python (.python-version), uv, GNU Make, and PyYAML boundary."""
+    errors: list[str] = []
+    pin_path = root / ".python-version"
+    if not pin_path.is_file():
+        return ["BOOTSTRAP: .python-version is missing"], ""
+    pinned_py = pin_path.read_text(encoding="utf-8").strip()
+    actual_py = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+    if not actual_py.startswith(f"{pinned_py}."):
+        errors.append(f"BOOTSTRAP: Python {actual_py} does not match .python-version '{pinned_py}'")
+
+    uv_ver, uv_err = _check_tool_version(["uv", "--version"], "uv")
+    if uv_err:
+        errors.append(uv_err)
+    elif uv_ver is not None and not (MIN_UV_VERSION <= uv_ver < MAX_UV_EXCLUSIVE):
+        errors.append(f"BOOTSTRAP: uv {uv_ver} outside pinned range >=0.11.7,<0.12.0")
+
+    make_ver, make_err = _check_tool_version(["make", "--version"], "GNU Make")
+    if make_err:
+        errors.append(make_err)
+    elif make_ver is not None and make_ver < MIN_MAKE_VERSION:
+        errors.append(f"BOOTSTRAP: GNU Make {make_ver} is below pinned minimum 3.81")
+
+    if not hasattr(yaml, "safe_load"):
+        errors.append("BOOTSTRAP: PyYAML yaml.safe_load is unavailable")
+
+    summary = f"BOOTSTRAP: OK (python={actual_py}, uv={uv_ver}, make={make_ver}, pyyaml={yaml.__version__})"
+    return errors, summary
+
+
+def _has_local_entire_refs(root: Path) -> bool:
+    proc = subprocess.run(
+        ["git", "-C", str(root), "for-each-ref", "--format=%(refname)", "refs/entire/"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return proc.returncode == 0 and bool(proc.stdout.strip())
+
+
+def _secrets_base_excluding_entire(root: Path) -> str | None:
+    """Return an ancestor ref covering full HEAD history when local refs/entire/ exist."""
+    if not _has_local_entire_refs(root):
+        return None
+    roots = subprocess.run(
+        ["git", "-C", str(root), "rev-list", "--max-parents=0", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if roots.returncode == 0:
+        first_root = next((line.strip() for line in roots.stdout.splitlines() if line.strip()), "")
+        if first_root:
+            files = subprocess.run(
+                ["git", "-C", str(root), "diff-tree", "--no-commit-id", "--name-only", "-r", first_root],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if files.returncode == 0 and not files.stdout.strip():
+                return first_root
+    origin_main = subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "--verify", "--quiet", "origin/main^{commit}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return origin_main.stdout.strip() if origin_main.returncode == 0 else None
+
+
 def run_hygiene(
     root: Path,
     *,
@@ -172,17 +269,18 @@ def run_hygiene(
 ) -> tuple[int, str]:
     """Run pinned bajor/github-workflows HYG-01 scripts (repo-hygiene.sh and secrets.sh)."""
     workflows_dir = resolve_github_workflows_dir()
-    args: list[str] = []
-    if staged:
-        args = ["--staged"]
-    elif base:
-        args = ["--base", base]
+    base_args: list[str] = ["--staged"] if staged else (["--base", base] if base else [])
 
     outputs: list[str] = []
     for script_name in ("repo-hygiene.sh", "secrets.sh"):
+        script_args = list(base_args)
+        if script_name == "secrets.sh" and not script_args:
+            scoped_base = _secrets_base_excluding_entire(root)
+            if scoped_base:
+                script_args = ["--base", scoped_base]
         script_path = workflows_dir / "checks" / script_name
         proc = subprocess.run(
-            ["sh", str(script_path), *args],
+            ["bash", str(script_path), *script_args],
             cwd=root,
             capture_output=True,
             text=True,

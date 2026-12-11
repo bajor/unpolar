@@ -15,6 +15,7 @@ protected_paths:
   - pnpm-lock.yaml
   - pyproject.toml
   - uv.lock
+  - .python-version
   - skills.lock.json
   - .agents/skills/**
   - .swiftlint.yml

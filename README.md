@@ -10,10 +10,10 @@ This initial foundation milestone delivers only the repository skeleton, read-on
 
 ## Runtime Pins and Approved Dependencies
 
-- Python: `>=3.12,<3.15` managed via `uv` (`uv.lock`, `--frozen`)
+- Python: pinned to `3.12` via `.python-version` (`requires-python = ">=3.12,<3.15"`) and managed via `uv` (`>=0.11.7,<0.12`, `uv.lock` with `--frozen`)
 - YAML parser boundary (section 5.3, owner-approved in P01): `PyYAML` (`pyyaml>=6.0.2,<7`, MIT, zero transitive dependencies), invoked strictly via `yaml.safe_load`
-- Make: GNU Make (`Makefile` entry points)
-- GitHub Actions: SHA-pinned `actions/checkout`, `astral-sh/setup-uv`, `bajor/github-workflows/.github/workflows/hygiene.yml@v1.0.0`, and SHA-256-verified `actionlint`
+- Make: GNU Make `>=3.81` (`Makefile` entry points), qualified by `make bootstrap`
+- GitHub Actions: SHA-pinned `actions/checkout`, `astral-sh/setup-uv` (`version: "0.11.7"`, `python-version: "3.12"`), `bajor/github-workflows/.github/workflows/hygiene.yml@v1.0.0`, and SHA-256-verified `actionlint` (`1.7.12`)
 
 ## Entry Points
 

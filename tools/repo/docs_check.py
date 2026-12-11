@@ -10,7 +10,7 @@ from typing import Any
 import yaml
 
 from .architecture_sync import TARGET_DIR, load_architecture_lock
-from .git_ops import list_diff_paths, list_staged_paths, read_staged_blob
+from .git_ops import list_diff_paths, list_staged_paths, read_staged_blob, run_git
 from .markdown_utils import (
     EXTERNAL_LINK_RE,
     FORBIDDEN_LINK_RE,
@@ -67,14 +67,25 @@ def extract_defined_reqs(text: str) -> set[str]:
 def _read_text(root: Path, rel_path: str, *, staged: bool) -> str | None:
     if staged:
         blob = read_staged_blob(root, rel_path)
-        if blob is not None:
-            return blob.decode("utf-8", errors="replace")
+        return blob.decode("utf-8", errors="replace") if blob is not None else None
     path = root / rel_path
     return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
 
 
+def _staged_path_exists(root: Path, rel_path: str) -> bool:
+    if read_staged_blob(root, rel_path) is not None:
+        return True
+    prefix = rel_path.rstrip("/")
+    if not prefix or prefix == ".":
+        return True
+    proc = run_git(root, ["ls-files", "--", f"{prefix}/"], check=False)
+    return proc.returncode == 0 and bool(proc.stdout.strip())
+
+
 def _path_exists(root: Path, rel_path: str, *, staged: bool) -> bool:
-    return (staged and read_staged_blob(root, rel_path) is not None) or (root / rel_path).exists()
+    if staged:
+        return _staged_path_exists(root, rel_path)
+    return (root / rel_path).exists()
 
 
 def _is_verified_upstream_target(
@@ -209,29 +220,65 @@ def _check_spec_file(root: Path, rel_path: str, *, staged: bool) -> list[str]:
     return []
 
 
+def _list_all_repo_files(root: Path) -> list[str]:
+    return [
+        p.relative_to(root).as_posix()
+        for p in sorted(root.rglob("*"))
+        if p.is_file() and not any(part in IGNORED_DIRS for part in p.relative_to(root).parts)
+    ]
+
+
+def _list_all_staged_md(root: Path) -> list[str]:
+    proc = run_git(root, ["ls-files", "-z"], check=False)
+    if proc.returncode != 0:
+        return []
+    return sorted(
+        item.decode("utf-8")
+        for item in proc.stdout.split(b"\x00")
+        if item and item.decode("utf-8").lower().endswith(".md")
+    )
+
+
 def _select_doc_targets(
     root: Path,
     *,
     staged: bool,
     base: str | None,
-) -> tuple[list[str], list[str]]:
+) -> tuple[list[str], list[str], list[str]]:
+    """Return (link_md_files, req_md_files, spec_files) without missing cross-file breakages."""
     if staged:
-        candidates = list_staged_paths(root)
-    elif base:
-        candidates = list_diff_paths(root, base=base)
-    else:
-        candidates = [
-            p.relative_to(root).as_posix()
-            for p in sorted(root.rglob("*"))
-            if p.is_file() and not any(part in IGNORED_DIRS for part in p.relative_to(root).parts)
-        ]
-    md_files = [p for p in candidates if p.lower().endswith(".md")]
-    spec_files = [
+        present = list_staged_paths(root, include_deleted=False)
+        all_touched = list_staged_paths(root, include_deleted=True)
+        has_deleted = len(all_touched) > len(present)
+        changed_md = [p for p in present if p.lower().endswith(".md")]
+        all_md = _list_all_staged_md(root) if (has_deleted or changed_md) else []
+        link_md = all_md if (has_deleted or changed_md) else []
+        req_md = all_md if DOCS_02_REL in all_touched else changed_md
+        specs = _filter_spec_files(present)
+        return link_md, req_md, specs
+
+    if base:
+        present = list_diff_paths(root, base=base, include_deleted=False)
+        all_touched = list_diff_paths(root, base=base, include_deleted=True)
+        has_deleted = len(all_touched) > len(present)
+        changed_md = [p for p in present if p.lower().endswith(".md")]
+        all_md = [p for p in _list_all_repo_files(root) if p.lower().endswith(".md")]
+        link_md = all_md if (has_deleted or changed_md) else []
+        req_md = all_md if DOCS_02_REL in all_touched else changed_md
+        specs = _filter_spec_files(present)
+        return link_md, req_md, specs
+
+    all_files = _list_all_repo_files(root)
+    all_md = [p for p in all_files if p.lower().endswith(".md")]
+    return all_md, all_md, _filter_spec_files(all_files)
+
+
+def _filter_spec_files(candidates: list[str]) -> list[str]:
+    return [
         p
         for p in candidates
         if p.startswith(SPECS_PREFIX) and Path(p).suffix.lower() in (".json", ".yml", ".yaml")
     ]
-    return md_files, spec_files
 
 
 def check_docs(
@@ -253,28 +300,34 @@ def check_docs(
     upstream_targets = set(
         lock_data.get("upstream_external_targets", []) if isinstance(lock_data, dict) else []
     )
-    md_files, spec_files = _select_doc_targets(root, staged=staged, base=base)
+    link_md, req_md, spec_files = _select_doc_targets(root, staged=staged, base=base)
+    link_md_set = set(link_md)
+    req_md_set = set(req_md)
+    checked_md = sorted(link_md_set | req_md_set)
+
     errors: list[str] = []
     heading_cache: dict[str, set[str]] = {}
-    for rel_path in md_files:
+    for rel_path in checked_md:
         text = _read_text(root, rel_path, staged=staged)
         if text is None:
             continue
-        errors.extend(
-            _check_markdown_links(
-                root,
-                rel_path,
-                text,
-                staged=staged,
-                upstream_targets=upstream_targets,
-                heading_cache=heading_cache,
+        if rel_path in link_md_set:
+            errors.extend(
+                _check_markdown_links(
+                    root,
+                    rel_path,
+                    text,
+                    staged=staged,
+                    upstream_targets=upstream_targets,
+                    heading_cache=heading_cache,
+                )
             )
-        )
-        errors.extend(_check_markdown_reqs(rel_path, text, defined_reqs))
+        if rel_path in req_md_set:
+            errors.extend(_check_markdown_reqs(rel_path, text, defined_reqs))
     for rel_path in spec_files:
         errors.extend(_check_spec_file(root, rel_path, staged=staged))
     return errors, {
-        "md_files_checked": len(md_files),
+        "md_files_checked": len(checked_md),
         "spec_files_checked": len(spec_files),
         "defined_reqs": len(defined_reqs),
     }
