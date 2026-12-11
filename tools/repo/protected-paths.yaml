@@ -42,6 +42,7 @@ protected_paths:
 # Authoritative verification-skill path patterns (section 20.4, SKL-02, P03a).
 # Tasks P03b to P12 add their skill path here in the task that creates it.
 verification_skills:
+  - .agents/skills/changelog-entry/**
   - .agents/skills/simplicity-and-reuse/**
   - .agents/skills/test-unit-review/**
   - .agents/skills/verify-performance-sync/**

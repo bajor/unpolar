@@ -57,18 +57,44 @@ deployment; persisted data must stay readable by every supported app version.
 
 ## Component changelogs and versions
 
-1. Every active module in `modules.yaml` except `docs` modules (`docs`,
-   `website`, `performance`) keeps a `CHANGELOG.md` in its module root (`P07`).
-2. Each `CHANGELOG.md` starts with an `## Unreleased` section grouping entries
-   under `### Added`, `### Changed`, `### Fixed`, or `### Removed`. Each entry
-   carries a unique entry ID (`<module>-<YYYYMMDD>-<seq>`) and the capability ID
-   it implements or modifies; released sections below `Unreleased` are immutable.
-3. Under `P08` (`BDD-01`), every new `Unreleased` entry links to at least one
+1. Every active module in `modules.yaml` except `docs` modules (`kind: docs`,
+   such as `docs`, `website`, and `performance`) keeps a `CHANGELOG.md` in its
+   module root (`P07`, `CHG-01`). Every new non-docs component lands with its
+   own `CHANGELOG.md`.
+2. Each `CHANGELOG.md` starts with an `## Unreleased` section as its first H2
+   heading, grouping entries under `### Added`, `### Changed`, `### Fixed`, or
+   `### Removed` (each subsection at most once per H2). Each entry uses the
+   single-line format `- [<entry-id>] (<capability-id>) <summary>`:
+   - `<entry-id>` is `<module>-<YYYYMMDD>-<seq>` (unique across the entire
+     repository, where `<module>` matches the owning module ID in `modules.yaml`,
+     `<YYYYMMDD>` is a valid calendar date, and `<seq>` is a zero-padded positive
+     sequence such as `01`);
+   - `<capability-id>` is a non-empty identifier (`[A-Za-z0-9][A-Za-z0-9._-]*`)
+     identifying the capability; a capability that changes several components
+     records one entry in each changed component's `CHANGELOG.md` with the same
+     `<capability-id>` and distinct module-scoped `<entry-id>` values;
+   - `<summary>` is a concise non-empty description of the behavioral change.
+   Released sections below `## Unreleased` use SemVer headings
+   (`## <MAJOR>.<MINOR>.<PATCH> - <YYYY-MM-DD>`) and are immutable once
+   released.
+3. Against the merge base, `tools/repo check-changelog` (`CHG-01`) requires a
+   new `Unreleased` entry for every non-docs module whose owned files changed,
+   unless the change declares a no-behavior-change reason in commit trailers
+   within `<merge-base>..<head>` using the exact format
+   `No-Behavior-Change: <module>: <reason>` (one trailer per declared module,
+   with a non-empty reason; never combined with a new changelog entry for the
+   same module). A module's own Markdown (`*.md`, including `AGENTS.md` and
+   `CHANGELOG.md`), a module's own skills (`.agents/skills/**`, `.claude/skills`),
+   and every file owned by a `kind: docs` module (including `docs` and P09's
+   `performance` evidence module) need no entry. Root-set edits never exempt
+   changed module-owned files.
+4. Under `P08` (`BDD-01`), every new `Unreleased` entry links to at least one
    passing native behavioral test (`@Test`, Vitest, `pytest`, or XCUITest)
    carrying both the entry ID and `@task-<ID>` (plus active `REQ-*` tags).
-   Internal refactors without behavior change use a documented
-   no-behavior-change declaration instead of inventing a capability entry.
-4. Component release versions (`P16`) follow Semantic Versioning (`MAJOR.MINOR.PATCH`)
+   Internal refactors without behavior change use the
+   `No-Behavior-Change: <module>: <reason>` declaration instead of inventing a
+   capability entry.
+5. Component release versions (`P16`) follow Semantic Versioning (`MAJOR.MINOR.PATCH`)
    derived from the module's `Unreleased` sections when cutting a release
    manifest: breaking contract changes bump `MAJOR`, `Added` entries bump
    `MINOR`, and `Changed`/`Fixed`/`Removed` compatibility updates bump `PATCH`.

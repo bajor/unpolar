@@ -3,7 +3,10 @@ id: "P03e"
 trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["P03a"]
-status: Planned
+status: Done
+completed_at: 2026-12-11
+completed_commit: "f47fa3003b76b11ebe54839669c6957af0f56732"
+completed_ref: "https://entire.com/gh/bajor/-/trails/30/changes/unpolar/6"
 ---
 # P03e. Pre-push R1 boundary and anti-drift verification skill (`verify-r1-boundaries`) for the product repository
 

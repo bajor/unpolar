@@ -3,7 +3,10 @@ id: "P02"
 trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["P01"]
-status: Planned
+status: Done
+completed_at: 2026-12-11
+completed_commit: "bd2cee29c9edb70cbbc7ba64def8033397583282"
+completed_ref: "https://entire.com/gh/bajor/-/trails/21/changes/unpolar/2"
 ---
 # P02. Lay out the R1 components and their owners
 

@@ -3,7 +3,10 @@ id: "P03a"
 trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["P03"]
-status: Planned
+status: Done
+completed_at: 2026-12-11
+completed_commit: "7d82712e5a2175787293b43612d257812c510d2c"
+completed_ref: "https://entire.com/gh/bajor/-/trails/26/changes/unpolar/4"
 ---
 # P03a. Protect verification skills via `POL-01` maintainer review (`SKL-02`)
 

@@ -247,14 +247,14 @@ class P02ComponentLayoutTests(unittest.TestCase):
         )
         self.assertNotIn("## Hard R1 Guardrails", "\n".join(lines))
 
-        if mod.kind != "docs":
+        if mod.kind != "docs" and not mod.languages:
             entries = sorted(
                 p.relative_to(mod_dir).as_posix() for p in mod_dir.rglob("*") if p.is_file()
             )
             self.assertEqual(
                 entries,
-                ["AGENTS.md"],
-                f"{mod.path} must contain no source files or stubs in P02: {entries}",
+                ["AGENTS.md", "CHANGELOG.md"],
+                f"{mod.path} must contain no source files or stubs before code cards land: {entries}",
             )
 
     def test_b1_component_folders_agents_and_r1_registry(self) -> None:

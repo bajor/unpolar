@@ -3,7 +3,10 @@ id: "P03d"
 trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["P03a", "P01a"]
-status: Planned
+status: Done
+completed_at: 2026-12-11
+completed_commit: "8f97cc9664c9884f81f852c793df38d0a5f8ec0b"
+completed_ref: "https://entire.com/gh/bajor/-/trails/28/changes/unpolar/5"
 ---
 # P03d. Pre-push performance-sync verification skill (`verify-performance-sync`) for the product repository
 

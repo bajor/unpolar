@@ -1,12 +1,13 @@
 {
   "schema_version": 1,
   "repository": "https://github.com/bajor/unpolar-architecture.git",
-  "commit": "8022af070f25bc720cab8e6d5b0835a243bd4438",
+  "commit": "4e9eae0e86cfaf41c5d1fc679bb6b4f9f96ff5cd",
   "source_dir": "docs",
   "target_dir": "docs/architecture",
   "file_count": 558,
-  "tree_sha256": "9fb8135951ba3c30d0a4c2267f67a2c3487e563cc8ef525d59e3e64e6d5fda8a",
+  "tree_sha256": "6331c777599d0ba66b41f2ed98b4cbacf38a5b3906e9f808459893399a57319c",
   "upstream_external_targets": [
+    ".agents/skills/implement-next-r1-ticket/SKILL.md",
     ".agents/skills/verify-performance-sync/SKILL.md",
     "AGENTS.md",
     "agents/unpolar-inference/AGENTS.md",
@@ -62,7 +63,7 @@
     },
     {
       "path": "11-versioning-architecture.md",
-      "sha256": "f7871e77a0905e941c935101b31d78889e06eab166c24e50471c061925eea35a"
+      "sha256": "55185902a223dc14554bc4d3bb6cd1968660838648521fd631a1269ebdba64c6"
     },
     {
       "path": "12-technology-decisions.md",
@@ -82,7 +83,7 @@
     },
     {
       "path": "20-enforcement.md",
-      "sha256": "7b753be6377893c6e2db0128edf2b8a1a2b6eee7b1e867569454dd989bd07541"
+      "sha256": "577504bd587d702aec5c05300a331cf9d0e480b8f597ea05e2f47b5bb95255c0"
     },
     {
       "path": "21-skills.md",
@@ -882,7 +883,7 @@
     },
     {
       "path": "r1-delivery/HANDOFF.md",
-      "sha256": "9fb8b0ffc92bb2991aad85d3276fb4618ad5ec965a318c2043dbf9e636a2e0ce"
+      "sha256": "37307dfa9080ed92a5c453916562dc2d59a8e6d39049989145a26ae313e0754e"
     },
     {
       "path": "r1-delivery/README.md",
@@ -890,7 +891,7 @@
     },
     {
       "path": "r1-delivery/agent-protocol.md",
-      "sha256": "a6030f07505200c2aeaa170a63b01d62355e399151d5b9ef6a73a7346e0c8404"
+      "sha256": "809477c3295111f2a37172f83538dce159303f8e0400c11a9191061bb1d0c5b8"
     },
     {
       "path": "r1-delivery/bdd-follow-ups.md",
@@ -1882,7 +1883,7 @@
     },
     {
       "path": "r1-delivery/tasks/P01-monorepo-and-architecture-import.md",
-      "sha256": "6d8c39ea95e11a2c82295dc67330603eafecb297a10cbe1e36323908bab14b8a"
+      "sha256": "a83bd0133cd81e5b74588f81490f39f8b89f389677f8e12072f9752002102c80"
     },
     {
       "path": "r1-delivery/tasks/P01a-bdd-performance-reports-for-every-repository.md",
@@ -1898,7 +1899,7 @@
     },
     {
       "path": "r1-delivery/tasks/P02-r1-component-layout.md",
-      "sha256": "78ff19b6679513608616da4344ad10405b7d1da41b0af1081575688a836b33f5"
+      "sha256": "2dc44d60d3a8b124bf7280ecfb4bf64632e0961e8a4e322907bf85d7a739e2c2"
     },
     {
       "path": "r1-delivery/tasks/P03-bdd-skill-lock-and-discovery.md",
@@ -1906,7 +1907,7 @@
     },
     {
       "path": "r1-delivery/tasks/P03-skill-lock-and-discovery.md",
-      "sha256": "3c1019ac95cfa8b386cfa2ab9550812cedca0d74e3109a99cb9f3778a3bdab40"
+      "sha256": "c21fdbc2a3c73a6a98def0bf1f6d19a7ee5c22906fff0d04741d86dc863ee223"
     },
     {
       "path": "r1-delivery/tasks/P03a-bdd-verification-skill-immutability.md",
@@ -1914,7 +1915,7 @@
     },
     {
       "path": "r1-delivery/tasks/P03a-verification-skill-immutability.md",
-      "sha256": "e9d975fbc1b28098851b53b69e821d0f0522859c6ca5049aeda1c83b672ab4f4"
+      "sha256": "3f8d248038696c5c271868f8eeabe039ee969c246d640930aeeeba320c3c06e6"
     },
     {
       "path": "r1-delivery/tasks/P03b-architecture-diagram-skill.md",
@@ -1934,11 +1935,11 @@
     },
     {
       "path": "r1-delivery/tasks/P03d-product-performance-sync-skill.md",
-      "sha256": "52a5c651ebd5a234a230021a4c1e5ac80844a5fd6406d31afdbc9d9c5ec5432f"
+      "sha256": "61697da0cb554642958dd24308dcf2360ccd1f4491f2f5d166171ec5074fc42b"
     },
     {
       "path": "r1-delivery/tasks/P03e-product-r1-boundary-verification-skill.md",
-      "sha256": "d49f944954737039bf1a19d22112458d44025a4f36633000a8edac3902b1f82b"
+      "sha256": "a0cb5d50c6ab78e24ff836657439b715a442e4084013343b2c568500a83d9184"
     },
     {
       "path": "r1-delivery/tasks/P04-bdd-feature-drift-skills.md",
