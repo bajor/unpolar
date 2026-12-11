@@ -84,9 +84,19 @@ def _add_p09_performance_docs_module(fixture: Path) -> str:
     return _git(fixture, "rev-parse", "HEAD").stdout.strip()
 
 
-def _run_cli_check_changelog(repo: Path, base_sha: str) -> subprocess.CompletedProcess[str]:
+def _run_cli_check_changelog(
+    repo: Path,
+    base_sha: str | None = None,
+    *,
+    head: str | None = None,
+) -> subprocess.CompletedProcess[str]:
+    cmd = [sys.executable, "-m", "tools.repo", "--root", str(repo), "check-changelog"]
+    if base_sha is not None:
+        cmd.extend(["--base", base_sha])
+    if head is not None:
+        cmd.extend(["--head", head])
     return subprocess.run(
-        [sys.executable, "-m", "tools.repo", "--root", str(repo), "check-changelog", "--base", base_sha],
+        cmd,
         cwd=REPO_ROOT,
         env=_clean_env(),
         capture_output=True,
@@ -394,6 +404,33 @@ class P07ComponentChangelogsTests(unittest.TestCase):
             self.assertIn(f"protected={CHANGELOG_SKILL_REL}", rendered)
             self.assertIn(f"verification_skill={CHANGELOG_SKILL_REL}", rendered)
             self.assertTrue((REPO_ROOT / PROTECTED_PATHS_REL).is_file())
+
+    def test_missing_origin_main_without_base_fails_closed(self) -> None:
+        """@task-P07 regression: omitting --base when origin/main is absent fails closed instead of passing."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture, _ = _init_p07_fixture_repo(Path(tmp))
+            (fixture / "features/consent/state.swift").write_text("struct Consent {}\n", encoding="utf-8")
+            _git(fixture, "add", "features/consent/state.swift")
+            self.assertEqual(_git(fixture, "commit", "-m", "feat: consent change without origin/main").returncode, 0)
+
+            proc = _run_cli_check_changelog(fixture)
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("origin/main", proc.stderr)
+
+    def test_head_ref_without_base_checks_target_ref_against_origin_main(self) -> None:
+        """@task-P07 regression: --head <ref> without --base diffs and reads changelogs from <ref>."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture, base_sha = _init_p07_fixture_repo(Path(tmp))
+            self.assertEqual(_git(fixture, "update-ref", "refs/remotes/origin/main", base_sha).returncode, 0)
+            self.assertEqual(_git(fixture, "checkout", "-b", "feat/missing-entry").returncode, 0)
+            (fixture / "features/consent/state.swift").write_text("struct Consent {}\n", encoding="utf-8")
+            _git(fixture, "add", "features/consent/state.swift")
+            self.assertEqual(_git(fixture, "commit", "-m", "feat: unlogged consent change").returncode, 0)
+
+            self.assertEqual(_git(fixture, "checkout", "--detach", base_sha).returncode, 0)
+            proc = _run_cli_check_changelog(fixture, head="feat/missing-entry")
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("consent", proc.stderr)
 
 
 if __name__ == "__main__":

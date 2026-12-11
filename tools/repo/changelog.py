@@ -321,8 +321,8 @@ def _read_git_blob_text(root: Path, ref: str, rel_path: str) -> str | None:
     return proc.stdout.decode("utf-8", errors="replace")
 
 
-def _read_current_changelog(root: Path, rel_path: str, *, base: str | None, head: str) -> str | None:
-    if base is not None and head != "HEAD":
+def _read_current_changelog(root: Path, rel_path: str, *, head: str) -> str | None:
+    if head != "HEAD":
         return _read_git_blob_text(root, head, rel_path)
     target = root / rel_path
     return target.read_text(encoding="utf-8", errors="replace") if target.is_file() else None
@@ -334,12 +334,15 @@ def _resolve_merge_base(
     base: str | None,
     head: str,
 ) -> tuple[str | None, str | None]:
-    """Return (merge_base_sha, error). Returns (None, None) when no default base ref exists."""
+    """Return (merge_base_sha, error). Fails closed when neither --base nor origin/main exists."""
     target_base = base
     if target_base is None:
         verify = run_git(root, ["rev-parse", "--verify", "origin/main"], check=False)
         if verify.returncode != 0:
-            return None, None
+            return None, (
+                "CHG-01: cannot resolve merge base because 'origin/main' does not exist; "
+                "fetch origin or pass --base <ref>"
+            )
         target_base = "origin/main"
     proc = run_git(root, ["merge-base", target_base, head], check=False)
     if proc.returncode != 0:
@@ -495,14 +498,13 @@ def _load_all_changelogs(
     root: Path,
     non_docs_modules: list[ModuleEntry],
     *,
-    base: str | None,
     head: str,
 ) -> tuple[dict[str, ParsedChangelog], list[str]]:
     parsed_by_id: dict[str, ParsedChangelog] = {}
     errors: list[str] = []
     for mod in non_docs_modules:
         rel_path = f"{mod.path}/{CHANGELOG_FILENAME}"
-        text = _read_current_changelog(root, rel_path, base=base, head=head)
+        text = _read_current_changelog(root, rel_path, head=head)
         if text is None:
             errors.append(f"CHG-01: module '{mod.id}' is missing required changelog '{rel_path}'")
             continue
@@ -600,7 +602,7 @@ def _check_diff_against_merge_base(
     ]
     changed = (
         list_diff_paths(root, base=merge_base, head=head, include_deleted=True)
-        if base is not None
+        if (base is not None or head != "HEAD")
         else list_changed_files(root, include_deleted=True)
     )
     req_mods, cls_errs = _collect_required_modules(changed, registry, module_by_id)
@@ -629,12 +631,13 @@ def check_changelog(
         return _empty_result(reg_errors)
 
     non_docs_modules = [mod for mod in registry.modules if mod.kind != "docs"]
-    parsed_by_id, errors = _load_all_changelogs(root, non_docs_modules, base=base, head=head)
+    parsed_by_id, errors = _load_all_changelogs(root, non_docs_modules, head=head)
     merge_base, mb_err = _resolve_merge_base(root, base=base, head=head)
-    if mb_err is not None:
-        return _empty_result([*errors, mb_err], changelogs=len(parsed_by_id))
-    if merge_base is None:
-        return _empty_result(errors, changelogs=len(parsed_by_id))
+    if mb_err is not None or merge_base is None:
+        return _empty_result(
+            [*errors, mb_err or "CHG-01: failed to resolve merge base"],
+            changelogs=len(parsed_by_id),
+        )
     return _check_diff_against_merge_base(
         root, registry, parsed_by_id, merge_base=merge_base, base=base, head=head, existing_errors=errors
     )
