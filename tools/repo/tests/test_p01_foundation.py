@@ -366,6 +366,9 @@ class P01FoundationTests(unittest.TestCase):
             self.assertEqual(fetch_proc.returncode, 0, fetch_proc.stderr)
             checkout_proc = _git(clone_dir, "checkout", "--quiet", "FETCH_HEAD")
             self.assertEqual(checkout_proc.returncode, 0, checkout_proc.stderr)
+            if _git(clone_dir, "rev-parse", "--verify", "origin/main").returncode != 0:
+                ref_proc = _git(clone_dir, "update-ref", "refs/remotes/origin/main", head_sha)
+                self.assertEqual(ref_proc.returncode, 0, ref_proc.stderr)
 
             clean_env = _clean_env({"UNPOLAR_IN_B5_CLEAN_CLONE": "1"})
             boot = subprocess.run(

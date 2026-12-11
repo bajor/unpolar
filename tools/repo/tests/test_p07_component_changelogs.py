@@ -353,7 +353,8 @@ class P07ComponentChangelogsTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             fixture, base_sha = _init_p07_fixture_repo(Path(tmp))
-            (fixture / "platform/apple/macos/CHANGELOG.md").unlink()
+            self.assertEqual(_git(fixture, "rm", "platform/apple/macos/CHANGELOG.md").returncode, 0)
+            self.assertEqual(_git(fixture, "commit", "-m", "test: delete macOS changelog").returncode, 0)
             result = check_changelog(fixture, base=base_sha)
             self.assertTrue(
                 any("platform-apple-macos" in err and "CHANGELOG.md" in err for err in result.errors),
@@ -429,6 +430,25 @@ class P07ComponentChangelogsTests(unittest.TestCase):
 
             self.assertEqual(_git(fixture, "checkout", "--detach", base_sha).returncode, 0)
             proc = _run_cli_check_changelog(fixture, head="feat/missing-entry")
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertIn("consent", proc.stderr)
+
+    def test_base_flag_reads_committed_changelog_ignoring_uncommitted_entry(self) -> None:
+        """@task-P07 regression: --base reads committed HEAD changelogs and rejects an uncommitted entry."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture, base_sha = _init_p07_fixture_repo(Path(tmp))
+            (fixture / "features/consent/state.swift").write_text("struct Consent {}\n", encoding="utf-8")
+            _git(fixture, "add", "features/consent/state.swift")
+            self.assertEqual(_git(fixture, "commit", "-m", "feat: consent without committed entry").returncode, 0)
+
+            (fixture / "features/consent/CHANGELOG.md").write_text(
+                _minimal_changelog(
+                    "consent",
+                    "\n### Added\n\n- [consent-20261211-01] (cap-uncommitted) Uncommitted entry.\n",
+                ),
+                encoding="utf-8",
+            )
+            proc = _run_cli_check_changelog(fixture, base_sha=base_sha)
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("consent", proc.stderr)
 

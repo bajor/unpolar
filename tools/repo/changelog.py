@@ -321,8 +321,14 @@ def _read_git_blob_text(root: Path, ref: str, rel_path: str) -> str | None:
     return proc.stdout.decode("utf-8", errors="replace")
 
 
-def _read_current_changelog(root: Path, rel_path: str, *, head: str) -> str | None:
-    if head != "HEAD":
+def _read_current_changelog(
+    root: Path,
+    rel_path: str,
+    *,
+    head: str,
+    use_git_blob: bool,
+) -> str | None:
+    if use_git_blob:
         return _read_git_blob_text(root, head, rel_path)
     target = root / rel_path
     return target.read_text(encoding="utf-8", errors="replace") if target.is_file() else None
@@ -499,12 +505,13 @@ def _load_all_changelogs(
     non_docs_modules: list[ModuleEntry],
     *,
     head: str,
+    use_git_blob: bool,
 ) -> tuple[dict[str, ParsedChangelog], list[str]]:
     parsed_by_id: dict[str, ParsedChangelog] = {}
     errors: list[str] = []
     for mod in non_docs_modules:
         rel_path = f"{mod.path}/{CHANGELOG_FILENAME}"
-        text = _read_current_changelog(root, rel_path, head=head)
+        text = _read_current_changelog(root, rel_path, head=head, use_git_blob=use_git_blob)
         if text is None:
             errors.append(f"CHG-01: module '{mod.id}' is missing required changelog '{rel_path}'")
             continue
@@ -631,7 +638,10 @@ def check_changelog(
         return _empty_result(reg_errors)
 
     non_docs_modules = [mod for mod in registry.modules if mod.kind != "docs"]
-    parsed_by_id, errors = _load_all_changelogs(root, non_docs_modules, head=head)
+    committed_mode = base is not None or head != "HEAD"
+    parsed_by_id, errors = _load_all_changelogs(
+        root, non_docs_modules, head=head, use_git_blob=committed_mode
+    )
     merge_base, mb_err = _resolve_merge_base(root, base=base, head=head)
     if mb_err is not None or merge_base is None:
         return _empty_result(
