@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import itertools
+import json
 import os
 import shutil
 import subprocess
@@ -10,6 +12,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools.repo.architecture_sync import compute_tree_sha256
 from tools.repo.ownership import (
     REGISTRY_FILENAME,
     ModuleEntry,
@@ -19,6 +22,14 @@ from tools.repo.ownership import (
     load_module_registry,
 )
 from tools.repo.policy import run_policy_gate
+from tools.repo.skills_sync import (
+    DEFAULT_DESTINATION,
+    DEFAULT_HARNESS_LINKS,
+    DEFAULT_SKILLS_REPOSITORY,
+    SKILLS_LOCK_FILENAME,
+    compute_grouped_catalog_sha256,
+    sync_skill_links,
+)
 from tools.repo.tests.test_p01_foundation import REPO_ROOT, _clean_env, _git
 
 EXPECTED_P02_MODULES: tuple[tuple[str, str, str], ...] = (
@@ -126,6 +137,38 @@ modules:
 MAX_NESTED_AGENTS_LINES = 25
 
 
+def _seed_minimal_skills_lock(repo: Path) -> None:
+    """Seed one vendored skill and generated discovery links so make check-fast passes in fixtures."""
+    skill_name = "simplicity-and-reuse"
+    src_dir = REPO_ROOT / DEFAULT_DESTINATION / skill_name
+    dst_dir = repo / DEFAULT_DESTINATION / skill_name
+    shutil.copytree(src_dir, dst_dir)
+    blobs = {
+        p.relative_to(dst_dir).as_posix(): p.read_bytes()
+        for p in sorted(dst_dir.rglob("*"))
+        if p.is_file()
+    }
+    hashes = {rel: hashlib.sha256(data).hexdigest() for rel, data in blobs.items()}
+    lock = {
+        "schema_version": 1,
+        "source": {"repository": DEFAULT_SKILLS_REPOSITORY, "commit": "b" * 40},
+        "destination": DEFAULT_DESTINATION,
+        "harness_links": dict(DEFAULT_HARNESS_LINKS),
+        "skills": {
+            skill_name: {
+                "source_path": f"skills/{skill_name}",
+                "catalog_sha256": compute_grouped_catalog_sha256(blobs),
+                "tree_sha256": compute_tree_sha256(hashes),
+                "files": [{"path": rel, "sha256": hashes[rel]} for rel in sorted(hashes)],
+            }
+        },
+        "local_skills": [],
+    }
+    (repo / SKILLS_LOCK_FILENAME).write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
+    link_errors, _ = sync_skill_links(repo)
+    assert link_errors == [], link_errors
+
+
 def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
     """Create a minimal git fixture mirroring the P02 layout and tooling."""
     repo = tmp_dir / "p02-fixture"
@@ -137,7 +180,7 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
     for rel in FIXTURE_ROOT_FILES:
         shutil.copy2(REPO_ROOT / rel, repo / rel)
 
-    shutil.copytree(REPO_ROOT / "docs", repo / "docs")
+    shutil.copytree(REPO_ROOT / "docs", repo / "docs", symlinks=True)
     shutil.copytree(
         REPO_ROOT / "tools/repo",
         repo / "tools/repo",
@@ -161,6 +204,7 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
         dst.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO_ROOT / mod_path / "AGENTS.md", dst / "AGENTS.md")
 
+    _seed_minimal_skills_lock(repo)
     _git(repo, "add", ".")
     commit = _git(repo, "commit", "-m", "chore: p02 fixture baseline")
     assert commit.returncode == 0, commit.stderr

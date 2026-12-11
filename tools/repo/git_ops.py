@@ -171,6 +171,22 @@ def list_index_files(root: Path) -> set[str]:
     return set(_decode_nul_paths(proc.stdout))
 
 
+def list_index_modes(root: Path) -> dict[str, str]:
+    """Return a map of staged index path -> octal git mode (e.g. '100644', '120000')."""
+    proc = run_git(root, ["ls-files", "-s", "-z"], check=False)
+    if proc.returncode != 0:
+        return {}
+    modes: dict[str, str] = {}
+    for entry in proc.stdout.split(b"\x00"):
+        if not entry or b"\t" not in entry:
+            continue
+        meta, raw_path = entry.split(b"\t", 1)
+        parts = meta.decode("utf-8", errors="replace").split()
+        if parts:
+            modes[raw_path.decode("utf-8")] = parts[0]
+    return modes
+
+
 def read_staged_blobs_batch(root: Path, rel_paths: list[str]) -> dict[str, bytes]:
     """Read multiple index blobs in one `git cat-file --batch` invocation."""
     if not rel_paths:

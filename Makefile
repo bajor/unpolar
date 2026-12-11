@@ -5,11 +5,13 @@ STAGED ?= 0
 BASE_SHA ?=
 ARCH_SOURCE ?= ../unpolar-architecture
 ARCH_REF ?= HEAD
+SKILLS_SOURCE ?=
+REF ?=
 
-.PHONY: help bootstrap sync-architecture changed-files check-fast-portable check-fast-staged check-hygiene check-workflows check-fast check test
+.PHONY: help bootstrap sync-architecture skills-sync gen-skill-links changed-files check-fast-portable check-fast-staged check-hygiene check-workflows check-fast check test
 
 help:
-	@echo "Targets: bootstrap, sync-architecture, changed-files, check-fast, check-fast-portable, check-hygiene, check-workflows, check, test"
+	@echo "Targets: bootstrap, sync-architecture, skills-sync, gen-skill-links, changed-files, check-fast, check-fast-portable, check-hygiene, check-workflows, check, test"
 
 bootstrap:
 	@command -v $(UV) >/dev/null 2>&1 || { echo "bootstrap: uv is required" >&2; exit 1; }
@@ -20,6 +22,17 @@ bootstrap:
 
 sync-architecture:
 	@$(REPO_PY) tools/repo sync-architecture --source "$(ARCH_SOURCE)" --ref "$(ARCH_REF)"
+
+skills-sync:
+	@if [ -z "$(REF)" ]; then echo "skills-sync: REF=<commit> is required" >&2; exit 1; fi
+	@if [ -n "$(SKILLS_SOURCE)" ]; then \
+		$(REPO_PY) tools/repo skills-sync --ref "$(REF)" --source "$(SKILLS_SOURCE)"; \
+	else \
+		$(REPO_PY) tools/repo skills-sync --ref "$(REF)"; \
+	fi
+
+gen-skill-links:
+	@$(REPO_PY) tools/repo gen-skill-links
 
 changed-files:
 	@if [ "$(STAGED)" = "1" ]; then \
@@ -33,6 +46,8 @@ changed-files:
 check-fast-portable:
 	@$(REPO_PY) tools/repo sync-architecture --check
 	@$(REPO_PY) tools/repo check-ownership
+	@$(REPO_PY) tools/repo check-skills
+	@$(REPO_PY) tools/repo gen-skill-links --check
 	@if [ -n "$(BASE_SHA)" ]; then \
 		$(REPO_PY) tools/repo check-docs --base "$(BASE_SHA)"; \
 	else \
@@ -47,6 +62,8 @@ check-fast-staged:
 	@$(REPO_PY) tools/repo sync-architecture --check
 	@$(REPO_PY) tools/repo check-docs --staged
 	@$(REPO_PY) tools/repo check-ownership --staged
+	@$(REPO_PY) tools/repo check-skills --staged
+	@$(REPO_PY) tools/repo gen-skill-links --check --staged
 	@$(REPO_PY) tools/repo check-open-source
 	@$(REPO_PY) tools/repo check-hygiene --staged
 

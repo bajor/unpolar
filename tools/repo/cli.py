@@ -19,6 +19,13 @@ from .governance import check_open_source, check_runtime_pins, run_hygiene
 from .install_hooks import install_hooks
 from .ownership import check_ownership
 from .policy import run_plan, run_policy_gate
+from .skills_sync import (
+    SKILLS_LOCK_FILENAME,
+    check_skill_links,
+    check_skills,
+    sync_skill_links,
+    sync_skills,
+)
 
 
 def _repo_root() -> Path:
@@ -43,6 +50,17 @@ def _build_parser() -> argparse.ArgumentParser:
     p_own = sub.add_parser("check-ownership", help="Verify module ownership registry (OWN-01)")
     p_own.add_argument("--staged", action="store_true", help="Check staged git index files")
     p_own.add_argument("--registry", type=Path, default=None, help="Override module registry path")
+
+    p_skills_sync = sub.add_parser("skills-sync", help="Vendor locked generic skills from bajor/skills")
+    p_skills_sync.add_argument("--ref", required=True, help="Git commit SHA or ref in bajor/skills")
+    p_skills_sync.add_argument("--source", default=None, help="Optional local checkout or repo URL")
+
+    p_skills_check = sub.add_parser("check-skills", help="Verify vendored skills against lock (SKL-01)")
+    p_skills_check.add_argument("--staged", action="store_true", help="Check staged git index blobs")
+
+    p_skill_links = sub.add_parser("gen-skill-links", help="Generate or check discovery links (GEN-01)")
+    p_skill_links.add_argument("--check", action="store_true", help="Verify links without modifying disk")
+    p_skill_links.add_argument("--staged", action="store_true", help="Check staged git index links")
 
     p_changed = sub.add_parser("changed-files", help="List changed files (maintained operation)")
     p_changed.add_argument("--staged", action="store_true")
@@ -129,6 +147,37 @@ def _cmd_check_ownership(root: Path, args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_skills_sync(root: Path, args: argparse.Namespace) -> int:
+    lock_data = sync_skills(root, ref=args.ref, source=args.source)
+    print(
+        f"SKL-01: synced {len(lock_data['skills'])} skills from "
+        f"{lock_data['source']['commit']} into {SKILLS_LOCK_FILENAME}"
+    )
+    return 0
+
+
+def _cmd_check_skills(root: Path, args: argparse.Namespace) -> int:
+    errors, stats = check_skills(root, staged=args.staged)
+    if errors:
+        return _print_errors(errors)
+    print(f"SKL-01: OK (skills={stats['skills']}, files={stats['files']})")
+    return 0
+
+
+def _cmd_gen_skill_links(root: Path, args: argparse.Namespace) -> int:
+    if args.check:
+        errors, count = check_skill_links(root, staged=args.staged)
+        if errors:
+            return _print_errors(errors)
+        print(f"GEN-01: skill discovery links OK (links={count})")
+        return 0
+    errors, changed = sync_skill_links(root)
+    if errors:
+        return _print_errors(errors)
+    print(f"GEN-01: skill discovery links synced (changed={changed})")
+    return 0
+
+
 def _cmd_changed_files(root: Path, args: argparse.Namespace) -> int:
     for rel_path in list_changed_files(
         root,
@@ -203,6 +252,9 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "sync-architecture": _cmd_sync,
     "check-docs": _cmd_check_docs,
     "check-ownership": _cmd_check_ownership,
+    "skills-sync": _cmd_skills_sync,
+    "check-skills": _cmd_check_skills,
+    "gen-skill-links": _cmd_gen_skill_links,
     "changed-files": _cmd_changed_files,
     "policy-gate": _cmd_policy_gate,
     "plan": _cmd_plan,

@@ -430,12 +430,14 @@ class P01FoundationTests(unittest.TestCase):
             "tools/repo/architecture_sync.py": {"architecture.lock.json"},
             "tools/repo/docs_check.py": {"docs/architecture/02-product-business-architecture.md"},
             "tools/repo/ownership.py": {"modules.yaml"},
+            "tools/repo/skills_sync.py": {"skills.lock.json"},
             "tools/repo/governance.py": {
                 "LICENSE",
                 "pyproject.toml",
                 "uv.lock",
                 ".python-version",
                 "architecture.lock.json",
+                "skills.lock.json",
             },
         }
         pattern_regexes = {
