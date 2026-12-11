@@ -47,6 +47,7 @@ EXCLUDED_R2_AND_EXTERNAL_MODULES: frozenset[str] = frozenset(
 )
 
 FIXTURE_ROOT_FILES: tuple[str, ...] = (
+    ".gitignore",
     "LICENSE",
     "Makefile",
     "AGENTS.md",
@@ -142,6 +143,17 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
         repo / "tools/repo",
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "tests"),
     )
+    (repo / "tools/repo/tests").mkdir()
+    (repo / "tools/repo/tests/__init__.py").write_text("", encoding="utf-8")
+    (repo / "tools/repo/tests/test_fixture_ownership.py").write_text(
+        "import unittest\n"
+        "from pathlib import Path\n"
+        "from tools.repo.ownership import check_ownership\n\n"
+        "class FixtureOwnershipTest(unittest.TestCase):\n"
+        "    def test_clean_tree(self) -> None:\n"
+        "        self.assertEqual(check_ownership(Path(__file__).resolve().parents[3])[0], [])\n",
+        encoding="utf-8",
+    )
     for _, mod_path, _ in EXPECTED_P02_MODULES:
         if mod_path == "docs":
             continue
@@ -149,10 +161,17 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
         dst.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO_ROOT / mod_path / "AGENTS.md", dst / "AGENTS.md")
 
-    os.symlink(REPO_ROOT / ".venv", repo / ".venv")
     _git(repo, "add", ".")
     commit = _git(repo, "commit", "-m", "chore: p02 fixture baseline")
     assert commit.returncode == 0, commit.stderr
+
+    # Exclude symlinked .venv ('.venv/' in .gitignore matches directories only, not symlinks).
+    exclude_file = repo / ".git/info/exclude"
+    exclude_file.write_text(
+        exclude_file.read_text(encoding="utf-8") + "\n.venv\n",
+        encoding="utf-8",
+    )
+    os.symlink(REPO_ROOT / ".venv", repo / ".venv")
     return repo
 
 
@@ -205,6 +224,20 @@ class P02ComponentLayoutTests(unittest.TestCase):
         """@task-P02 B2: a file outside every module and root_set fails make check-fast with OWN-01."""
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p02_fixture_repo(Path(tmp))
+            baseline = subprocess.run(
+                ["make", "check-fast"],
+                cwd=fixture,
+                capture_output=True,
+                text=True,
+                env=_clean_env(),
+                check=False,
+            )
+            self.assertEqual(
+                baseline.returncode,
+                0,
+                f"Baseline fixture failed make check-fast:\n{baseline.stdout}\n{baseline.stderr}",
+            )
+
             rogue_rel = "unowned-scratch.txt"
             (fixture / rogue_rel).write_text("stray file outside any module\n", encoding="utf-8")
 
@@ -386,15 +419,18 @@ class P02ComponentLayoutTests(unittest.TestCase):
         """@task-P02 regression: staged OWN-01 fails when modules.yaml is removed from the git index."""
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p02_fixture_repo(Path(tmp))
+            baseline_errors, _ = check_ownership(fixture, staged=True)
+            self.assertEqual(baseline_errors, [], f"Dirty baseline fixture: {baseline_errors}")
+
             rm_proc = _git(fixture, "rm", "--cached", REGISTRY_FILENAME)
             self.assertEqual(rm_proc.returncode, 0, rm_proc.stderr)
             self.assertTrue((fixture / REGISTRY_FILENAME).is_file())
 
             errors, _ = check_ownership(fixture, staged=True)
-            joined = "\n".join(errors)
-            self.assertTrue(errors, "Staged OWN-01 fell back to disk after git rm --cached")
-            self.assertIn("OWN-01", joined)
-            self.assertIn(REGISTRY_FILENAME, joined)
+            self.assertEqual(
+                errors,
+                [f"OWN-01: {REGISTRY_FILENAME} is missing from the git index"],
+            )
 
 
 if __name__ == "__main__":
