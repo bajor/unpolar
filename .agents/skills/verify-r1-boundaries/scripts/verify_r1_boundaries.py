@@ -126,18 +126,18 @@ R1_FORBIDDEN_GLOBAL_RULES: tuple[ScopeRule, ...] = (
         label="App-Prefs: private URL",
         pattern=re.compile(r"App-Prefs:", re.IGNORECASE),
     ),
+    ScopeRule(
+        rule_id="R1-SCOPE/SQLITE_OPEN_WAL",
+        label="SQLITE_OPEN_WAL (ADR-0064; R1 uses atomic revision files)",
+        pattern=re.compile(r"\bSQLITE_OPEN_WAL\b|journal_mode\s*=\s*WAL", re.IGNORECASE),
+    ),
 )
 
 R1_FORBIDDEN_APPEX_RULES: tuple[ScopeRule, ...] = (
     ScopeRule(
         rule_id="R1-SCOPE/MetricKit-appex",
-        label="MetricKit in .appex (ADR-0064)",
+        label="MetricKit in .appex / extension target (ADR-0064)",
         pattern=re.compile(r"\bMetricKit\b"),
-    ),
-    ScopeRule(
-        rule_id="R1-SCOPE/SQLITE_OPEN_WAL-appex",
-        label="SQLITE_OPEN_WAL in .appex (ADR-0064)",
-        pattern=re.compile(r"\bSQLITE_OPEN_WAL\b|journal_mode\s*=\s*WAL", re.IGNORECASE),
     ),
 )
 
@@ -163,7 +163,8 @@ C_TOKEN_RE = re.compile(
 )
 PROB_TERM = r"(?:\b\w*prob(?:ability|abilities|s)?\b|\bhiding_?sum\b|\bhide_?prob\b)"
 THRESH_TERM = r"\b\w*threshold\w*\b"
-CMP_OP = r"(?:>=|<=|==|!=|(?<!-)>(?!=)|<(?!=))"
+# ponytail: Line-oriented FILTER-01 pre-push guard; SwiftLint/ESLint AST rules in 010 cover multi-line expressions.
+CMP_OP = r"(?:>=|<=|==|!=|(?<![-=])>(?!=)|<(?!=))"
 FILTER_CMP_RE = re.compile(
     rf"(?:{PROB_TERM}[^\n;]*{CMP_OP}[^\n;]*{THRESH_TERM}"
     rf"|{THRESH_TERM}[^\n;]*{CMP_OP}[^\n;]*{PROB_TERM})",
@@ -180,7 +181,8 @@ def _run_cmd(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, check=False)
 
 
-def _list_repo_files(repo_root: Path) -> list[str]:
+def _list_repo_entries(repo_root: Path) -> list[str]:
+    """List tracked and untracked non-ignored paths including symlinks."""
     proc = _run_cmd(
         cmd=["git", "ls-files", "--cached", "--others", "--exclude-standard", "-z"],
         cwd=repo_root,
@@ -188,13 +190,21 @@ def _list_repo_files(repo_root: Path) -> list[str]:
     if proc.returncode == 0:
         candidates = [item for item in proc.stdout.split("\x00") if item]
         return sorted(
-            rel for rel in set(candidates) if (repo_root / rel).is_file() and not (repo_root / rel).is_symlink()
+            rel for rel in set(candidates) if (repo_root / rel).exists() or (repo_root / rel).is_symlink()
         )
     return sorted(
         path.relative_to(repo_root).as_posix()
         for path in repo_root.rglob("*")
-        if path.is_file() and not path.is_symlink() and ".git" not in path.parts
+        if (path.is_file() or path.is_symlink()) and ".git" not in path.parts
     )
+
+
+def _list_repo_files(repo_root: Path) -> list[str]:
+    return [
+        rel
+        for rel in _list_repo_entries(repo_root=repo_root)
+        if (repo_root / rel).is_file() and not (repo_root / rel).is_symlink()
+    ]
 
 
 def _strip_c_comments(text: str) -> tuple[str, list[tuple[int, str]]]:
@@ -223,10 +233,71 @@ def _is_first_party_target(rel_path: str) -> bool:
     return suffix in C_STYLE_CODE_EXTS or suffix in MANIFEST_EXTS or suffix == ".py"
 
 
-def _is_appex_path(rel_path: str) -> bool:
+def _extract_appex_sources_from_project_yml(repo_root: Path) -> tuple[str, ...]:
+    """Parse source paths of `type: app-extension` targets from project.yml using stdlib only."""
+    project_yml = repo_root / "project.yml"
+    if not project_yml.is_file():
+        return ()
+    return tuple(_collect_project_yml_appex_sources(project_yml.read_text(encoding="utf-8", errors="replace")))
+
+
+def _collect_project_yml_appex_sources(text: str) -> list[str]:
+    sources: list[str] = []
+    in_targets = False
+    is_appex_target = False
+    in_sources = False
+    for raw_line in text.splitlines():
+        clean = raw_line.split("#", 1)[0].rstrip()
+        if not clean.strip():
+            continue
+        indent = len(clean) - len(clean.lstrip())
+        stripped = clean.strip()
+        if indent == 0:
+            in_targets = stripped == "targets:"
+            is_appex_target, in_sources = False, False
+            continue
+        if not in_targets:
+            continue
+        is_appex_target, in_sources = _step_project_yml_target(
+            indent, stripped, is_appex_target, in_sources, sources
+        )
+    return sources
+
+
+def _step_project_yml_target(
+    indent: int,
+    stripped: str,
+    is_appex_target: bool,
+    in_sources: bool,
+    sources: list[str],
+) -> tuple[bool, bool]:
+    if indent == 2 and stripped.endswith(":"):
+        return False, False
+    if indent == 4 and stripped.startswith("type:"):
+        return stripped.split(":", 1)[1].strip().strip("\"'") == "app-extension", False
+    if indent == 4 and stripped.startswith("sources:"):
+        return is_appex_target, is_appex_target
+    if indent == 4:
+        return is_appex_target, False
+    if in_sources and stripped.startswith("- "):
+        item = stripped[2:].strip()
+        if item.startswith("path:"):
+            item = item.split(":", 1)[1].strip()
+        cleaned = item.strip("\"'").rstrip("/")
+        if cleaned:
+            sources.append(cleaned)
+    return is_appex_target, in_sources
+
+
+def _is_appex_path(rel_path: str, appex_source_prefixes: tuple[str, ...] = ()) -> bool:
+    for prefix in appex_source_prefixes:
+        if rel_path == prefix or rel_path.startswith(f"{prefix}/"):
+            return True
     parts = PurePosixPath(rel_path).parts
     lowered_parts = [part.lower() for part in parts]
     if any(part.endswith(".appex") for part in lowered_parts):
+        return True
+    if rel_path.startswith("platform/apple/") and any("extension" in part for part in lowered_parts[2:]):
         return True
     lowered_name = parts[-1].lower() if parts else ""
     return any(
@@ -352,7 +423,11 @@ def check_doctor(repo_root: Path) -> list[str]:
     return errors
 
 
-def _scan_first_party_r1_files(repo_root: Path, files: list[str]) -> tuple[list[str], int, int]:
+def _scan_first_party_r1_files(
+    repo_root: Path,
+    files: list[str],
+    appex_source_prefixes: tuple[str, ...],
+) -> tuple[list[str], int, int]:
     errors: list[str] = []
     code_count = 0
     appex_count = 0
@@ -363,7 +438,7 @@ def _scan_first_party_r1_files(repo_root: Path, files: list[str]) -> tuple[list[
             code_count += 1
         text = (repo_root / rel_path).read_text(encoding="utf-8", errors="replace")
         errors.extend(_scan_text_rules(rel_path=rel_path, text=text, rules=R1_FORBIDDEN_GLOBAL_RULES))
-        if _is_appex_path(rel_path):
+        if _is_appex_path(rel_path=rel_path, appex_source_prefixes=appex_source_prefixes):
             appex_count += 1
             errors.extend(_scan_text_rules(rel_path=rel_path, text=text, rules=R1_FORBIDDEN_APPEX_RULES))
     return errors, code_count, appex_count
@@ -371,23 +446,31 @@ def _scan_first_party_r1_files(repo_root: Path, files: list[str]) -> tuple[list[
 
 def check_r1_scope(repo_root: Path) -> tuple[list[str], list[str]]:
     """Verify R1 scope rules and return (errors, info_notes)."""
-    files = _list_repo_files(repo_root=repo_root)
+    entries = _list_repo_entries(repo_root=repo_root)
+    files = [
+        rel
+        for rel in entries
+        if (repo_root / rel).is_file() and not (repo_root / rel).is_symlink()
+    ]
     errors, has_module_languages = _check_modules_yaml(repo_root=repo_root)
     info: list[str] = []
 
     errors.extend(
         f"R1-SCOPE/ADR-0068: {rel_path}: forbidden local site plugin under "
         f"{FORBIDDEN_SITES_PREFIX}/ (bundled plugins live in github.com/bajor/unpolar-sites)"
-        for rel_path in files
+        for rel_path in entries
         if rel_path == FORBIDDEN_SITES_PREFIX or rel_path.startswith(f"{FORBIDDEN_SITES_PREFIX}/")
     )
     errors.extend(_check_entire_pins(repo_root=repo_root, files=files))
 
-    scan_errors, code_count, appex_count = _scan_first_party_r1_files(repo_root=repo_root, files=files)
+    appex_prefixes = _extract_appex_sources_from_project_yml(repo_root=repo_root)
+    scan_errors, code_count, appex_count = _scan_first_party_r1_files(
+        repo_root=repo_root, files=files, appex_source_prefixes=appex_prefixes
+    )
     errors.extend(scan_errors)
     if not has_module_languages and code_count == 0:
         info.append("not-yet-initialized: modules.yaml R1 code targets (pre-008)")
-    if appex_count == 0:
+    if appex_count == 0 and not appex_prefixes:
         info.append("not-yet-initialized: .appex targets (pre-018)")
     return errors, info
 
