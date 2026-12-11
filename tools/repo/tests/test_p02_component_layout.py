@@ -26,8 +26,11 @@ from tools.repo.skills_sync import (
     DEFAULT_DESTINATION,
     DEFAULT_HARNESS_LINKS,
     DEFAULT_SKILLS_REPOSITORY,
+    EXEC_GIT_MODE,
+    REGULAR_GIT_MODE,
     SKILLS_LOCK_FILENAME,
     compute_grouped_catalog_sha256,
+    is_executable_file,
     sync_skill_links,
 )
 from tools.repo.tests.test_p01_foundation import REPO_ROOT, _clean_env, _git
@@ -143,12 +146,17 @@ def _seed_minimal_skills_lock(repo: Path) -> None:
     src_dir = REPO_ROOT / DEFAULT_DESTINATION / skill_name
     dst_dir = repo / DEFAULT_DESTINATION / skill_name
     shutil.copytree(src_dir, dst_dir)
-    blobs = {
-        p.relative_to(dst_dir).as_posix(): p.read_bytes()
+    files_meta = [
+        {
+            "path": p.relative_to(dst_dir).as_posix(),
+            "sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
+            "mode": EXEC_GIT_MODE if is_executable_file(p) else REGULAR_GIT_MODE,
+        }
         for p in sorted(dst_dir.rglob("*"))
         if p.is_file()
-    }
-    hashes = {rel: hashlib.sha256(data).hexdigest() for rel, data in blobs.items()}
+    ]
+    blobs = {item["path"]: (dst_dir / item["path"]).read_bytes() for item in files_meta}
+    hashes = {item["path"]: item["sha256"] for item in files_meta}
     lock = {
         "schema_version": 1,
         "source": {"repository": DEFAULT_SKILLS_REPOSITORY, "commit": "b" * 40},
@@ -159,7 +167,7 @@ def _seed_minimal_skills_lock(repo: Path) -> None:
                 "source_path": f"skills/{skill_name}",
                 "catalog_sha256": compute_grouped_catalog_sha256(blobs),
                 "tree_sha256": compute_tree_sha256(hashes),
-                "files": [{"path": rel, "sha256": hashes[rel]} for rel in sorted(hashes)],
+                "files": files_meta,
             }
         },
         "local_skills": [],
