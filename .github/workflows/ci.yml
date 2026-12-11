@@ -48,7 +48,7 @@ jobs:
 
   # Stage 1 (fail-fast, ubuntu-latest): diff-scoped on PRs unless protected files change.
   check-fast-portable:
-    name: "make check-fast-portable (GEN-01 DOCS OSS-01)"
+    name: "make check-fast-portable (GEN-01 OWN-01 DOCS OSS-01)"
     needs: [plan]
     runs-on: ubuntu-latest
     timeout-minutes: 10

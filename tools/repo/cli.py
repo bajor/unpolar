@@ -17,6 +17,7 @@ from .docs_check import check_docs
 from .git_ops import list_changed_files
 from .governance import check_open_source, check_runtime_pins, run_hygiene
 from .install_hooks import install_hooks
+from .ownership import check_ownership
 from .policy import run_plan, run_policy_gate
 
 
@@ -38,6 +39,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p_docs = sub.add_parser("check-docs", help="Check Markdown links, anchors, REQ IDs, and specs")
     p_docs.add_argument("--staged", action="store_true", help="Check staged index content")
     p_docs.add_argument("--base", default=None, help="Diff-scope checks against base ref")
+
+    p_own = sub.add_parser("check-ownership", help="Verify module ownership registry (OWN-01)")
+    p_own.add_argument("--staged", action="store_true", help="Check staged git index files")
+    p_own.add_argument("--registry", type=Path, default=None, help="Override module registry path")
 
     p_changed = sub.add_parser("changed-files", help="List changed files (maintained operation)")
     p_changed.add_argument("--staged", action="store_true")
@@ -105,6 +110,21 @@ def _cmd_check_docs(root: Path, args: argparse.Namespace) -> int:
     print(
         f"DOCS: OK (md={stats['md_files_checked']}, specs={stats['spec_files_checked']}, "
         f"defined_reqs={stats['defined_reqs']})"
+    )
+    return 0
+
+
+def _cmd_check_ownership(root: Path, args: argparse.Namespace) -> int:
+    errors, stats = check_ownership(
+        root,
+        staged=args.staged,
+        registry_path=args.registry,
+    )
+    if errors:
+        return _print_errors(errors)
+    print(
+        f"OWN-01: OK (modules={stats['modules']}, files={stats['files_checked']}, "
+        f"root={stats['root_files']})"
     )
     return 0
 
@@ -182,6 +202,7 @@ def _cmd_install_hooks(root: Path, _args: argparse.Namespace) -> int:
 COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "sync-architecture": _cmd_sync,
     "check-docs": _cmd_check_docs,
+    "check-ownership": _cmd_check_ownership,
     "changed-files": _cmd_changed_files,
     "policy-gate": _cmd_policy_gate,
     "plan": _cmd_plan,

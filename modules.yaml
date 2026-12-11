@@ -1,0 +1,133 @@
+# Authoritative module registry for github.com/bajor/unpolar (section 5.4, P02).
+schema: 1
+target_tier: Free
+target_release: R1
+root_set:
+  - AGENTS.md
+  - CLAUDE.md
+  - LICENSE
+  - NOTICE
+  - README.md
+  - .editorconfig
+  - .gitattributes
+  - .gitignore
+  - .python-version
+  - .swiftlint.yml
+  - .swift-format
+  - eslint.config.*
+  - tsconfig*.json
+  - .claude/**
+  - .agents/**
+  - .entire/**
+  - project.yml
+  - "*.xcodeproj/**"
+  - Makefile
+  - modules.yaml
+  - Package.swift
+  - Package.resolved
+  - package.json
+  - pnpm-workspace.yaml
+  - pnpm-lock.yaml
+  - pyproject.toml
+  - uv.lock
+  - skills.lock.json
+  - architecture.lock.json
+  - licenses.yaml
+  - tools/repo/**
+  - .github/workflows/**
+  - .github/CODEOWNERS
+  - .githooks/**
+  - perf/budgets.yaml
+  - perf/memory-ledger.yaml
+  - perf/bundled-models.lock.json
+  - docs/architecture/32-secure-training-model-delivery.md
+  - docs/architecture/specs/secure-delivery.schema.json
+modules:
+  - id: consent
+    path: features/consent
+    kind: feature
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: false
+  - id: filter-settings
+    path: features/filter-settings
+    kind: feature
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: false
+  - id: content-filtering
+    path: features/content-filtering
+    kind: feature
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: true
+  - id: model-management
+    path: features/model-management
+    kind: feature
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: true
+  - id: platform-apple
+    path: platform/apple/shared
+    kind: platform
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: true
+  - id: platform-apple-ios
+    path: platform/apple/ios
+    kind: platform
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: true
+  - id: platform-apple-macos
+    path: platform/apple/macos
+    kind: platform
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: true
+  - id: platform-web-extension
+    path: platform/web-extension
+    kind: platform
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: true
+  - id: shared-contracts
+    path: shared/contracts
+    kind: shared
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: true
+  - id: perf
+    path: perf
+    kind: perf
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: true
+  - id: docs
+    path: docs
+    kind: docs
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: false

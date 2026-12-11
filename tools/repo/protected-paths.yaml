@@ -39,3 +39,14 @@ protected_paths:
   - project.yml
   - "*.xcodeproj/**"
   - features/model-management/trust/**
+protected_registry_fields:
+  top_level:
+    - target_tier
+    - target_release
+  module_level:
+    - release
+    - requirements
+    - depends_on
+    - languages
+    - kind
+    - sites

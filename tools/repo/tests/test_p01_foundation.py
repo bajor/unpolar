@@ -429,6 +429,7 @@ class P01FoundationTests(unittest.TestCase):
         allowed_direct_refs: dict[str, set[str]] = {
             "tools/repo/architecture_sync.py": {"architecture.lock.json"},
             "tools/repo/docs_check.py": {"docs/architecture/02-product-business-architecture.md"},
+            "tools/repo/ownership.py": {"modules.yaml"},
             "tools/repo/governance.py": {
                 "LICENSE",
                 "pyproject.toml",
