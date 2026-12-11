@@ -7,9 +7,12 @@
   constructs: `CloudKit`, `CKContainer`, `StoreKit`, `NLTagger` in app code,
   `optional_host_permissions`, `<all_urls>`, and `App-Prefs:` private URLs.
 - **`.appex` and extension target footgun bans:** scans `.appex` paths,
-  `platform/apple/*` extension source trees (e.g., `UnpolarExtension/`), and
-  `type: app-extension` target sources declared in `project.yml` for `MetricKit`,
-  and rejects `SQLITE_OPEN_WAL` (`journal_mode=WAL`) across all R1 first-party
+  `type: app-extension` target sources declared in `project.yml` (order- and
+  indentation-independent, supporting inline list, scalar, and block forms, and
+  failing closed if an `app-extension` target has no resolvable `sources`), and
+  pre-`018` `platform/apple/*` extension target directories (excluding
+  containing-app targets and Swift `Extensions/` folders) for `MetricKit`, while
+  rejecting `SQLITE_OPEN_WAL` (`journal_mode=WAL`) across all R1 first-party
   code (`ADR-0064`).
 - **Site plugin repository boundary (`ADR-0068`):** rejects any local file,
   symlink, or manifest under `features/content-filtering/sites/` and any

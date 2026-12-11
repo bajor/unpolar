@@ -27,6 +27,44 @@ SKILL_REL_DIR = ".agents/skills/verify-r1-boundaries"
 SKILL_MD_REL = f"{SKILL_REL_DIR}/SKILL.md"
 SCRIPT_PATH = REPO_ROOT / SKILL_REL_DIR / "scripts/verify_r1_boundaries.py"
 
+PROJECT_YML_APPEX_FORMS: tuple[tuple[str, str], ...] = (
+    (
+        "block-after-type",
+        (
+            "targets:\n  UnpolarSafariExtension:\n    type: app-extension\n"
+            "    sources:\n      - features/content-filtering/Handler\n"
+        ),
+    ),
+    (
+        "inline-list",
+        (
+            "targets:\n  UnpolarSafariExtension:\n    type: app-extension\n"
+            "    sources: [features/content-filtering/Handler]\n"
+        ),
+    ),
+    (
+        "scalar",
+        (
+            "targets:\n  UnpolarSafariExtension:\n    type: app-extension\n"
+            "    sources: features/content-filtering/Handler\n"
+        ),
+    ),
+    (
+        "sources-before-type",
+        (
+            "targets:\n  UnpolarSafariExtension:\n    sources:\n"
+            "      - path: features/content-filtering/Handler\n    type: app-extension\n"
+        ),
+    ),
+    (
+        "four-space-indent",
+        (
+            "targets:\n    UnpolarSafariExtension:\n        type: app-extension\n"
+            "        sources:\n            - features/content-filtering/Handler\n"
+        ),
+    ),
+)
+
 
 def _init_git_repo(path: Path) -> None:
     path.mkdir(parents=True, exist_ok=True)
@@ -221,25 +259,63 @@ class P03eR1BoundarySkillTests(unittest.TestCase):
             self.assertIn("MetricKit", res.stdout)
 
     def test_r1_scope_metrickit_in_project_yml_app_extension_source_fails(self) -> None:
-        """@task-P03e Deliver #1 regression: MetricKit in a shared source listed by a project.yml app-extension target fails."""
+        """@task-P03e Deliver #1 regression: MetricKit in project.yml app-extension sources fails across YAML forms."""
+        for label, project_yml in PROJECT_YML_APPEX_FORMS:
+            with self.subTest(form=label), tempfile.TemporaryDirectory() as tmp:
+                repo = _create_product_fixture(Path(tmp))
+                _write_fixture_file(repo, "project.yml", project_yml)
+                _write_fixture_file(
+                    repo,
+                    "features/content-filtering/Handler/Metrics.swift",
+                    "import MetricKit\n",
+                )
+                res = _run_verifier("r1-scope", repo_root=repo)
+                self.assertNotEqual(res.returncode, 0, res.stdout)
+                self.assertIn("features/content-filtering/Handler/Metrics.swift", res.stdout)
+                self.assertIn("MetricKit", res.stdout)
+
+    def test_r1_scope_project_yml_unparsed_app_extension_fails_closed(self) -> None:
+        """@task-P03e Deliver #1 regression: project.yml app-extension target without resolvable sources fails closed."""
         with tempfile.TemporaryDirectory() as tmp:
             repo = _create_product_fixture(Path(tmp))
             _write_fixture_file(
                 repo,
                 "project.yml",
-                "targets:\n  UnpolarSafariExtension:\n    type: app-extension\n"
-                "    sources:\n      - features/content-filtering/Handler\n",
+                "targets:\n  UnpolarSafariExtension:\n    type: app-extension\n",
+            )
+            res = _run_verifier("r1-scope", repo_root=repo)
+            self.assertNotEqual(res.returncode, 0, res.stdout)
+            self.assertIn("unparsed app-extension target 'UnpolarSafariExtension'", res.stdout)
+
+    def test_r1_scope_metrickit_allowed_in_containing_app_extension_named_files(self) -> None:
+        """@task-P03e Deliver #1 regression: containing-app MetricKit files named Extension* or under Extensions/ pass."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _create_product_fixture(Path(tmp))
+            _write_fixture_file(
+                repo,
+                "platform/apple/ios/UnpolarApp/ExtensionMemoryDiagnostics.swift",
+                "import MetricKit\n",
             )
             _write_fixture_file(
                 repo,
-                "features/content-filtering/Handler/Metrics.swift",
+                "platform/apple/macos/UnpolarApp/Extensions/MXMetricManager+Subscribe.swift",
                 "import MetricKit\n",
             )
+            ok = _run_verifier("r1-scope", repo_root=repo)
+            self.assertEqual(ok.returncode, 0, ok.stdout)
 
-            res = _run_verifier("r1-scope", repo_root=repo)
-            self.assertNotEqual(res.returncode, 0, res.stdout)
-            self.assertIn("features/content-filtering/Handler/Metrics.swift", res.stdout)
-            self.assertIn("MetricKit", res.stdout)
+            _write_fixture_file(
+                repo,
+                "project.yml",
+                (
+                    "targets:\n  UnpolarApp:\n    type: application\n"
+                    "    sources: [platform/apple/ios/UnpolarApp]\n"
+                    "  UnpolarSafariExtension:\n    type: app-extension\n"
+                    "    sources: [platform/apple/ios/UnpolarExtension]\n"
+                ),
+            )
+            ok_with_yml = _run_verifier("r1-scope", repo_root=repo)
+            self.assertEqual(ok_with_yml.returncode, 0, ok_with_yml.stdout)
 
     def test_r1_scope_sqlite_wal_in_extension_source_fails(self) -> None:
         """@task-P03e Deliver #1: Given SQLITE_OPEN_WAL in an extension source file, r1-scope exits non-zero."""
@@ -336,6 +412,23 @@ class P03eR1BoundarySkillTests(unittest.TestCase):
                 repo,
                 "platform/web-extension/helper.ts",
                 "export const keep = (probs: number[], threshold: number) => probs.length;\n",
+            )
+            ok = _run_verifier("guards", repo_root=repo)
+            self.assertEqual(ok.returncode, 0, ok.stdout)
+
+    def test_guards_filter_01_ignores_generic_type_signatures(self) -> None:
+        """@task-P03e Deliver #1 regression: FILTER-01 does not treat generic <Type> angle brackets as comparisons."""
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = _create_product_fixture(Path(tmp))
+            _write_fixture_file(
+                repo,
+                "platform/web-extension/schedule.ts",
+                "export function schedule(probs: ReadonlyArray<number>, threshold: number): void {}\n",
+            )
+            _write_fixture_file(
+                repo,
+                "features/content-filtering/swift/Application/Ranker.swift",
+                "func rank<T>(probabilities: Array<Float>, threshold: Float) {}\n",
             )
             ok = _run_verifier("guards", repo_root=repo)
             self.assertEqual(ok.returncode, 0, ok.stdout)

@@ -165,6 +165,10 @@ PROB_TERM = r"(?:\b\w*prob(?:ability|abilities|s)?\b|\bhiding_?sum\b|\bhide_?pro
 THRESH_TERM = r"\b\w*threshold\w*\b"
 # ponytail: Line-oriented FILTER-01 pre-push guard; SwiftLint/ESLint AST rules in 010 cover multi-line expressions.
 CMP_OP = r"(?:>=|<=|==|!=|(?<![-=])>(?!=)|<(?!=))"
+GENERIC_TYPE_ARG_RE = re.compile(r"(\b[A-Z]\w*)<(?:(?![&|]{2})[^<>;=])*>")
+GENERIC_TYPE_PARAM_RE = re.compile(
+    r"(\w)<[A-Z]\w*(?:\s*:\s*[\w.]+)?(?:\s*,\s*[A-Z]\w*(?:\s*:\s*[\w.]+)?)*>"
+)
 FILTER_CMP_RE = re.compile(
     rf"(?:{PROB_TERM}[^\n;]*{CMP_OP}[^\n;]*{THRESH_TERM}"
     rf"|{THRESH_TERM}[^\n;]*{CMP_OP}[^\n;]*{PROB_TERM})",
@@ -233,19 +237,91 @@ def _is_first_party_target(rel_path: str) -> bool:
     return suffix in C_STYLE_CODE_EXTS or suffix in MANIFEST_EXTS or suffix == ".py"
 
 
-def _extract_appex_sources_from_project_yml(repo_root: Path) -> tuple[str, ...]:
-    """Parse source paths of `type: app-extension` targets from project.yml using stdlib only."""
+@dataclass(frozen=True)
+class ProjectYmlTargets:
+    """Parsed application and app-extension source roots from XcodeGen project.yml."""
+
+    appex_sources: tuple[str, ...]
+    app_sources: tuple[str, ...]
+    unparsed_appex_targets: tuple[str, ...]
+
+
+def _parse_inline_yaml_sources(rhs: str) -> list[str]:
+    if rhs.startswith("[") and rhs.endswith("]"):
+        items = rhs[1:-1].split(",")
+        return [cleaned for raw in items if (cleaned := raw.strip().strip("\"'").rstrip("/"))]
+    cleaned = rhs.strip().strip("\"'").rstrip("/")
+    return [cleaned] if cleaned else []
+
+
+def _parse_block_source_item(stripped: str) -> str | None:
+    if stripped.startswith("- "):
+        item = stripped[2:].strip()
+        if item.startswith("path:"):
+            item = item.split(":", 1)[1].strip()
+        return item.strip("\"'").rstrip("/") or None
+    if stripped.startswith("path:"):
+        return stripped.split(":", 1)[1].strip().strip("\"'").rstrip("/") or None
+    return None
+
+
+def _finalize_target_block(
+    target: dict[str, Any] | None,
+    appex_sources: list[str],
+    app_sources: list[str],
+    unparsed_appex: list[str],
+) -> None:
+    if target is None:
+        return
+    target_type = target["type"]
+    sources: list[str] = target["sources"]
+    if target_type == "app-extension":
+        if sources:
+            appex_sources.extend(sources)
+        else:
+            unparsed_appex.append(target["name"])
+    elif target_type == "application":
+        app_sources.extend(sources)
+
+
+def _extract_project_yml_targets(repo_root: Path) -> ProjectYmlTargets:
+    """Parse `type: app-extension` and `type: application` targets from project.yml (stdlib only)."""
     project_yml = repo_root / "project.yml"
     if not project_yml.is_file():
-        return ()
-    return tuple(_collect_project_yml_appex_sources(project_yml.read_text(encoding="utf-8", errors="replace")))
+        return ProjectYmlTargets(appex_sources=(), app_sources=(), unparsed_appex_targets=())
+    # ponytail: Parses XcodeGen target `sources` directly; once task 017 adds root Package.swift
+    # dependencies, extend this parser to resolve SwiftPM package products linked by app-extension targets.
+    return _collect_project_yml_targets(project_yml.read_text(encoding="utf-8", errors="replace"))
 
 
-def _collect_project_yml_appex_sources(text: str) -> list[str]:
-    sources: list[str] = []
+def _step_target_field(
+    indent: int,
+    stripped: str,
+    key_indent: int,
+    in_sources: bool,
+    target: dict[str, Any],
+) -> bool:
+    if indent > key_indent:
+        if in_sources and (item := _parse_block_source_item(stripped)):
+            target["sources"].append(item)
+        return in_sources
+    if indent != key_indent:
+        return False
+    if stripped.startswith("type:"):
+        target["type"] = stripped.split(":", 1)[1].strip().strip("\"'")
+        return False
+    if not stripped.startswith("sources:"):
+        return False
+    rhs = stripped.split(":", 1)[1].strip()
+    if rhs:
+        target["sources"].extend(_parse_inline_yaml_sources(rhs))
+        return False
+    return True
+
+
+def _extract_target_section_lines(text: str) -> list[tuple[int, str]]:
+    lines: list[tuple[int, str]] = []
     in_targets = False
-    is_appex_target = False
-    in_sources = False
     for raw_line in text.splitlines():
         clean = raw_line.split("#", 1)[0].rstrip()
         if not clean.strip():
@@ -254,52 +330,69 @@ def _collect_project_yml_appex_sources(text: str) -> list[str]:
         stripped = clean.strip()
         if indent == 0:
             in_targets = stripped == "targets:"
-            is_appex_target, in_sources = False, False
             continue
-        if not in_targets:
+        if in_targets:
+            lines.append((indent, stripped))
+    return lines
+
+
+def _collect_project_yml_targets(text: str) -> ProjectYmlTargets:
+    appex_sources: list[str] = []
+    app_sources: list[str] = []
+    unparsed_appex: list[str] = []
+    section = _extract_target_section_lines(text)
+    if not section:
+        return ProjectYmlTargets(appex_sources=(), app_sources=(), unparsed_appex_targets=())
+    target_indent = section[0][0]
+    key_indent: int | None = None
+    in_sources = False
+    current: dict[str, Any] | None = None
+
+    for indent, stripped in section:
+        if indent == target_indent and stripped.endswith(":"):
+            _finalize_target_block(current, appex_sources, app_sources, unparsed_appex)
+            current = {"name": stripped[:-1].strip().strip("\"'"), "type": "", "sources": []}
+            key_indent, in_sources = None, False
             continue
-        is_appex_target, in_sources = _step_project_yml_target(
-            indent, stripped, is_appex_target, in_sources, sources
-        )
-    return sources
+        if current is None:
+            continue
+        if key_indent is None:
+            key_indent = indent
+        in_sources = _step_target_field(indent, stripped, key_indent, in_sources, current)
+
+    _finalize_target_block(current, appex_sources, app_sources, unparsed_appex)
+    return ProjectYmlTargets(
+        appex_sources=tuple(appex_sources),
+        app_sources=tuple(app_sources),
+        unparsed_appex_targets=tuple(unparsed_appex),
+    )
 
 
-def _step_project_yml_target(
-    indent: int,
-    stripped: str,
-    is_appex_target: bool,
-    in_sources: bool,
-    sources: list[str],
-) -> tuple[bool, bool]:
-    if indent == 2 and stripped.endswith(":"):
-        return False, False
-    if indent == 4 and stripped.startswith("type:"):
-        return stripped.split(":", 1)[1].strip().strip("\"'") == "app-extension", False
-    if indent == 4 and stripped.startswith("sources:"):
-        return is_appex_target, is_appex_target
-    if indent == 4:
-        return is_appex_target, False
-    if in_sources and stripped.startswith("- "):
-        item = stripped[2:].strip()
-        if item.startswith("path:"):
-            item = item.split(":", 1)[1].strip()
-        cleaned = item.strip("\"'").rstrip("/")
-        if cleaned:
-            sources.append(cleaned)
-    return is_appex_target, in_sources
+def _matches_prefix(rel_path: str, prefixes: tuple[str, ...]) -> bool:
+    return any(rel_path == prefix or rel_path.startswith(f"{prefix}/") for prefix in prefixes)
 
 
-def _is_appex_path(rel_path: str, appex_source_prefixes: tuple[str, ...] = ()) -> bool:
-    for prefix in appex_source_prefixes:
-        if rel_path == prefix or rel_path.startswith(f"{prefix}/"):
-            return True
+def _is_appex_path(
+    rel_path: str,
+    appex_source_prefixes: tuple[str, ...] = (),
+    app_source_prefixes: tuple[str, ...] = (),
+) -> bool:
+    if _matches_prefix(rel_path=rel_path, prefixes=appex_source_prefixes):
+        return True
+    if _matches_prefix(rel_path=rel_path, prefixes=app_source_prefixes):
+        return False
     parts = PurePosixPath(rel_path).parts
     lowered_parts = [part.lower() for part in parts]
     if any(part.endswith(".appex") for part in lowered_parts):
         return True
-    if rel_path.startswith("platform/apple/") and any("extension" in part for part in lowered_parts[2:]):
+    if appex_source_prefixes:
+        return False
+    dir_parts = lowered_parts[:-1]
+    if rel_path.startswith("platform/apple/") and any(
+        "extension" in part and part != "extensions" for part in dir_parts[2:]
+    ):
         return True
-    lowered_name = parts[-1].lower() if parts else ""
+    lowered_name = lowered_parts[-1] if lowered_parts else ""
     return any(
         marker in lowered_name
         for marker in ("safariwebextension", "webextensionhandler", "extensionhandler")
@@ -426,7 +519,7 @@ def check_doctor(repo_root: Path) -> list[str]:
 def _scan_first_party_r1_files(
     repo_root: Path,
     files: list[str],
-    appex_source_prefixes: tuple[str, ...],
+    yml_targets: ProjectYmlTargets,
 ) -> tuple[list[str], int, int]:
     errors: list[str] = []
     code_count = 0
@@ -438,39 +531,46 @@ def _scan_first_party_r1_files(
             code_count += 1
         text = (repo_root / rel_path).read_text(encoding="utf-8", errors="replace")
         errors.extend(_scan_text_rules(rel_path=rel_path, text=text, rules=R1_FORBIDDEN_GLOBAL_RULES))
-        if _is_appex_path(rel_path=rel_path, appex_source_prefixes=appex_source_prefixes):
+        if _is_appex_path(
+            rel_path=rel_path,
+            appex_source_prefixes=yml_targets.appex_sources,
+            app_source_prefixes=yml_targets.app_sources,
+        ):
             appex_count += 1
             errors.extend(_scan_text_rules(rel_path=rel_path, text=text, rules=R1_FORBIDDEN_APPEX_RULES))
     return errors, code_count, appex_count
 
 
-def check_r1_scope(repo_root: Path) -> tuple[list[str], list[str]]:
-    """Verify R1 scope rules and return (errors, info_notes)."""
-    entries = _list_repo_entries(repo_root=repo_root)
-    files = [
-        rel
-        for rel in entries
-        if (repo_root / rel).is_file() and not (repo_root / rel).is_symlink()
-    ]
-    errors, has_module_languages = _check_modules_yaml(repo_root=repo_root)
-    info: list[str] = []
-
-    errors.extend(
+def _forbidden_sites_errors(entries: list[str]) -> list[str]:
+    return [
         f"R1-SCOPE/ADR-0068: {rel_path}: forbidden local site plugin under "
         f"{FORBIDDEN_SITES_PREFIX}/ (bundled plugins live in github.com/bajor/unpolar-sites)"
         for rel_path in entries
         if rel_path == FORBIDDEN_SITES_PREFIX or rel_path.startswith(f"{FORBIDDEN_SITES_PREFIX}/")
-    )
+    ]
+
+
+def check_r1_scope(repo_root: Path) -> tuple[list[str], list[str]]:
+    """Verify R1 scope rules and return (errors, info_notes)."""
+    entries = _list_repo_entries(repo_root=repo_root)
+    files = [rel for rel in entries if (repo_root / rel).is_file() and not (repo_root / rel).is_symlink()]
+    errors, has_module_languages = _check_modules_yaml(repo_root=repo_root)
+    errors.extend(_forbidden_sites_errors(entries))
     errors.extend(_check_entire_pins(repo_root=repo_root, files=files))
 
-    appex_prefixes = _extract_appex_sources_from_project_yml(repo_root=repo_root)
+    yml_targets = _extract_project_yml_targets(repo_root=repo_root)
+    errors.extend(
+        f"R1-SCOPE/project-yml: unparsed app-extension target '{name}' has no resolvable sources"
+        for name in yml_targets.unparsed_appex_targets
+    )
     scan_errors, code_count, appex_count = _scan_first_party_r1_files(
-        repo_root=repo_root, files=files, appex_source_prefixes=appex_prefixes
+        repo_root=repo_root, files=files, yml_targets=yml_targets
     )
     errors.extend(scan_errors)
+    info: list[str] = []
     if not has_module_languages and code_count == 0:
         info.append("not-yet-initialized: modules.yaml R1 code targets (pre-008)")
-    if appex_count == 0 and not appex_prefixes:
+    if appex_count == 0 and not yml_targets.appex_sources and not yml_targets.unparsed_appex_targets:
         info.append("not-yet-initialized: .appex targets (pre-018)")
     return errors, info
 
@@ -596,6 +696,17 @@ def _filter_gate_covers_lines(rel_path: str, stripped_code: str) -> set[int]:
     return allowed
 
 
+def _strip_generic_angle_brackets(line: str) -> str:
+    cleaned = line
+    for _ in range(3):
+        updated = GENERIC_TYPE_ARG_RE.sub(r"\1", cleaned)
+        updated = GENERIC_TYPE_PARAM_RE.sub(r"\1", updated)
+        if updated == cleaned:
+            break
+        cleaned = updated
+    return cleaned
+
+
 def _check_filter_01_file(rel_path: str, stripped_code: str) -> list[str]:
     if _is_test_source(rel_path):
         return []
@@ -603,7 +714,7 @@ def _check_filter_01_file(rel_path: str, stripped_code: str) -> list[str]:
     return [
         f"FILTER-01: {rel_path}:{lineno}: probability vs. threshold comparison outside FilterGate.covers"
         for lineno, line in enumerate(stripped_code.splitlines(), start=1)
-        if lineno not in allowed and FILTER_CMP_RE.search(line)
+        if lineno not in allowed and FILTER_CMP_RE.search(_strip_generic_angle_brackets(line))
     ]
 
 
