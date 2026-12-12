@@ -37,6 +37,13 @@ from .hooks_audit import check_hooks_and_ci
 from .install_hooks import install_hooks
 from .ownership import check_ownership
 from .policy import run_plan, run_policy_gate
+from .release_cut import run_release_cut
+from .release_manifest import (
+    ReleaseTarget,
+    assemble_release_manifest,
+    load_release_manifest,
+    render_release_notes,
+)
 from .skills_sync import (
     SKILLS_LOCK_FILENAME,
     check_skill_links,
@@ -198,6 +205,44 @@ def _build_parser() -> argparse.ArgumentParser:
     p_hyg = sub.add_parser("check-hygiene", help="Run pinned bajor/github-workflows HYG-01 checks")
     p_hyg.add_argument("--staged", action="store_true")
     p_hyg.add_argument("--base", default=None)
+
+    p_cut = sub.add_parser(
+        "release-cut",
+        help="Move Unreleased changelog entries under a section-11 SemVer heading (P16)",
+    )
+    p_cut.add_argument("--date", required=True, help="Explicit release date (YYYY-MM-DD)")
+    p_cut.add_argument("--module", action="append", default=[], help="Module ID to cut (repeatable)")
+    p_cut.add_argument("--version", default=None, help="Explicit SemVer (validated against section 11)")
+    p_cut.add_argument(
+        "--breaking",
+        action="append",
+        default=[],
+        help="Module ID with breaking contract changes (repeatable)",
+    )
+    p_cut.add_argument("--dry-run", action="store_true", help="Compute cut plan without modifying disk")
+
+    p_rman = sub.add_parser(
+        "release-manifest",
+        help="Assemble one deterministic release-manifest.json from component versions and pins (P16)",
+    )
+    p_rman.add_argument("--target", choices=[t.value for t in ReleaseTarget], required=True)
+    p_rman.add_argument("--input", type=Path, default=None, help="Release inputs JSON path")
+    p_rman.add_argument("--previous-manifest", type=Path, default=None, help="Previous release manifest")
+    p_rman.add_argument("--out", type=Path, default=None, help="Output release-manifest.json path")
+    p_rman.add_argument("--source-commit", default=None, help="Override 40-char repo source commit SHA")
+    p_rman.add_argument("--breaking", action="append", default=[], help="Module ID with breaking changes")
+
+    p_rnotes = sub.add_parser(
+        "release-notes",
+        help="Render deterministic release notes grouped by changed component (P16)",
+    )
+    p_rnotes.add_argument("--manifest", type=Path, default=None, help="Existing release-manifest.json path")
+    p_rnotes.add_argument("--target", choices=[t.value for t in ReleaseTarget], default=None)
+    p_rnotes.add_argument("--input", type=Path, default=None, help="Release inputs JSON path")
+    p_rnotes.add_argument("--previous-manifest", type=Path, default=None, help="Previous release manifest")
+    p_rnotes.add_argument("--out", type=Path, default=None, help="Output release-notes.md path")
+    p_rnotes.add_argument("--source-commit", default=None, help="Override 40-char repo source commit SHA")
+    p_rnotes.add_argument("--breaking", action="append", default=[], help="Module ID with breaking changes")
 
     sub.add_parser("install-hooks", help="Install untracked local git hook wrappers")
     return parser
@@ -537,6 +582,68 @@ def _cmd_hygiene(root: Path, args: argparse.Namespace) -> int:
     return code
 
 
+def _write_or_print(root: Path, out: Path | None, content: str) -> None:
+    if out is None:
+        sys.stdout.write(content)
+        return
+    target_path = _resolve_opt_path(root, out)
+    assert target_path is not None
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    target_path.write_text(content, encoding="utf-8")
+
+
+def _cmd_release_cut(root: Path, args: argparse.Namespace) -> int:
+    result = run_release_cut(
+        root,
+        release_date=args.date,
+        modules=tuple(args.module),
+        explicit_version=args.version,
+        breaking_modules=tuple(args.breaking),
+        dry_run=args.dry_run,
+    )
+    if result.errors:
+        return _print_errors(list(result.errors))
+    print(json.dumps(result.to_dict(), indent=2))
+    return 0
+
+
+def _cmd_release_manifest(root: Path, args: argparse.Namespace) -> int:
+    manifest, errors = assemble_release_manifest(
+        root,
+        target=ReleaseTarget(args.target),
+        input_path=_resolve_opt_path(root, args.input),
+        previous_manifest_path=_resolve_opt_path(root, args.previous_manifest),
+        source_commit=args.source_commit,
+        breaking_modules=tuple(args.breaking),
+    )
+    if errors or manifest is None:
+        return _print_errors(errors)
+    _write_or_print(root, args.out, manifest.to_json())
+    return 0
+
+
+def _cmd_release_notes(root: Path, args: argparse.Namespace) -> int:
+    if args.manifest is not None:
+        manifest_path = _resolve_opt_path(root, args.manifest)
+        assert manifest_path is not None
+        manifest, errors = load_release_manifest(manifest_path)
+    else:
+        if args.target is None:
+            return _print_errors(["REL-01: release-notes requires either --manifest or --target"])
+        manifest, errors = assemble_release_manifest(
+            root,
+            target=ReleaseTarget(args.target),
+            input_path=_resolve_opt_path(root, args.input),
+            previous_manifest_path=_resolve_opt_path(root, args.previous_manifest),
+            source_commit=args.source_commit,
+            breaking_modules=tuple(args.breaking),
+        )
+    if errors or manifest is None:
+        return _print_errors(errors)
+    _write_or_print(root, args.out, render_release_notes(manifest))
+    return 0
+
+
 def _cmd_install_hooks(root: Path, _args: argparse.Namespace) -> int:
     code, message = install_hooks(root)
     print(message, file=sys.stderr if code != 0 else sys.stdout)
@@ -566,6 +673,9 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "check-open-source": _cmd_open_source,
     "check-runtime": _cmd_check_runtime,
     "check-hygiene": _cmd_hygiene,
+    "release-cut": _cmd_release_cut,
+    "release-manifest": _cmd_release_manifest,
+    "release-notes": _cmd_release_notes,
     "install-hooks": _cmd_install_hooks,
 }
 
