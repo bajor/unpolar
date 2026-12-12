@@ -701,6 +701,37 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
                 any("uv sync" in err and "inline check logic" in err for err in ci_errors),
                 ci_errors,
             )
+            wf_path.write_text(wf_text, encoding="utf-8")
+
+            # Seeded bypass routes: Make variable override (REPO_PY), non-allowlisted action, and custom shell.
+            hook_path.write_text(
+                orig_hook.replace("make check-fast STAGED=1", "make check-fast STAGED=1 REPO_PY=true"),
+                encoding="utf-8",
+            )
+            var_errors, _ = check_hooks_and_ci(fixture)
+            self.assertTrue(
+                any(".githooks/pre-commit" in err and "REPO_PY=true" in err for err in var_errors),
+                var_errors,
+            )
+            hook_path.write_text(orig_hook, encoding="utf-8")
+
+            wf_path.write_text(
+                wf_text.replace(
+                    "        run: make ci-gate",
+                    "        shell: bash -c \"echo inline; bash {0}\"\n        run: make ci-gate\n"
+                    "      - uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea",
+                ),
+                encoding="utf-8",
+            )
+            bypass_errors, _ = check_hooks_and_ci(fixture)
+            self.assertTrue(
+                any("disallowed shell" in err for err in bypass_errors),
+                bypass_errors,
+            )
+            self.assertTrue(
+                any("non-allowlisted action" in err and "github-script" in err for err in bypass_errors),
+                bypass_errors,
+            )
 
     def test_a2_every_agents_rule_classified_once_and_removal_fails_catalog_check(self) -> None:
         """@task-P14 A2: every root and nested AGENTS.md rule (including preamble/unstructured) classified once; missing fails."""
