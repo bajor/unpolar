@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import shlex
 from pathlib import Path
 from typing import Any
 
@@ -60,11 +59,10 @@ ALLOWED_UV_SYNC_LINES: frozenset[str] = frozenset(
         "uv sync --frozen --no-install-project --link-mode=copy",
     }
 )
-SHELL_DISALLOWED_OPERATORS: frozenset[str] = frozenset({";", "&&", "||", "|", "&", ">", ">>", "<", "(", ")"})
-MAKE_TARGET_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
-ALLOWED_MAKE_VARS: frozenset[str] = frozenset({"STAGED", "BASE_SHA", "EVENT_NAME", "INSTALL_ACTIONLINT"})
-SAFE_MAKE_VALUE_RE = re.compile(
-    r'^(?:[A-Za-z0-9_./:-]*|"\$[A-Za-z_][A-Za-z0-9_]*"|"\$\{[A-Za-z_][A-Za-z0-9_]*\}")$'
+STRICT_MAKE_LINE_RE = re.compile(
+    r"^make\s+([A-Za-z0-9][A-Za-z0-9_.-]*)"
+    r'(?:\s+(?:STAGED|BASE_SHA|EVENT_NAME|INSTALL_ACTIONLINT)='
+    r'(?:[A-Za-z0-9_./:-]*|"\$[A-Za-z_][A-Za-z0-9_]*"|"\$\{[A-Za-z_][A-Za-z0-9_]*\}"))*$'
 )
 
 
@@ -77,38 +75,10 @@ def _load_makefile_targets(text: str) -> set[str]:
     return targets
 
 
-def _is_allowed_make_assignment(tok: str) -> bool:
-    if "=" not in tok:
-        return False
-    name, value = tok.split("=", 1)
-    return name in ALLOWED_MAKE_VARS and SAFE_MAKE_VALUE_RE.match(value) is not None
-
-
 def _extract_make_target(stripped_line: str) -> str | None:
-    if "$(" in stripped_line or "`" in stripped_line:
-        return None
-    try:
-        # posix=False preserves quotes so unquoted $VAR word-splitting is rejected.
-        lexer = shlex.shlex(stripped_line, posix=False, punctuation_chars=True)
-        lexer.whitespace_split = True
-        tokens = list(lexer)
-    except ValueError:
-        return None
-    if len(tokens) < 2 or tokens[0] != "make":
-        return None
-    if any(tok in SHELL_DISALLOWED_OPERATORS for tok in tokens):
-        return None
-    target: str | None = None
-    for tok in tokens[1:]:
-        if "=" in tok:
-            if not _is_allowed_make_assignment(tok):
-                return None
-            continue
-        if target is None and MAKE_TARGET_TOKEN_RE.match(tok):
-            target = tok
-            continue
-        return None
-    return target
+    """Match strictly anchored `make <target> [ALLOWED_VAR=SAFE_VALUE ...]` with zero shell metacharacters."""
+    match = STRICT_MAKE_LINE_RE.match(stripped_line)
+    return match.group(1) if match is not None else None
 
 
 def _is_allowed_hook_boilerplate(stripped: str) -> bool:

@@ -754,6 +754,31 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
                 env_and_quote_errors,
             )
 
+            # Mid-word '#' followed by ';' must be rejected in both hook and workflow (no shlex comment truncation).
+            hook_path.write_text(
+                orig_hook.replace(
+                    "make check-fast STAGED=1",
+                    'make check-fast STAGED=1#; ! grep -rn "mermaid" docs/',
+                ),
+                encoding="utf-8",
+            )
+            wf_path.write_text(
+                wf_text.replace(
+                    "run: make check-workflows",
+                    "run: make check-workflows INSTALL_ACTIONLINT=0#; echo inline",
+                ),
+                encoding="utf-8",
+            )
+            hash_errors, _ = check_hooks_and_ci(fixture)
+            self.assertTrue(
+                any(".githooks/pre-commit" in err and "inline check logic" in err for err in hash_errors),
+                hash_errors,
+            )
+            self.assertTrue(
+                any("actionlint" in err and "inline check logic" in err for err in hash_errors),
+                hash_errors,
+            )
+
     def test_a2_every_agents_rule_classified_once_and_removal_fails_catalog_check(self) -> None:
         """@task-P14 A2: every root and nested AGENTS.md rule (including preamble/unstructured) classified once; missing fails."""
         errors, stats = check_agents_catalog(REPO_ROOT)
