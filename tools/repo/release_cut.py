@@ -16,12 +16,14 @@ from .changelog import (
     ChangelogEntry,
     ChangelogSection,
     ParsedChangelog,
+    load_all_changelogs,
     parse_changelog,
 )
 from .ownership import ModuleEntry, load_module_registry
 
 SEMVER_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 BREAKING_PREFIXES: tuple[str, ...] = ("BREAKING:", "BREAKING CHANGE:")
+RELEASE_ORDER: dict[str, int] = {"R1": 1, "R2": 2}
 
 
 @dataclass(frozen=True, order=True)
@@ -104,6 +106,15 @@ class ReleaseCutResult:
         }
 
 
+def is_module_in_target_release(module_release: str, target_release: str) -> bool:
+    """Return True when module_release is admitted under target_release (REL-01)."""
+    mod_rank = RELEASE_ORDER.get(module_release)
+    target_rank = RELEASE_ORDER.get(target_release)
+    if mod_rank is None or target_rank is None:
+        return False
+    return mod_rank <= target_rank
+
+
 def is_valid_iso_date(raw: str) -> bool:
     """Return True when raw is a valid YYYY-MM-DD calendar date."""
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
@@ -125,6 +136,22 @@ def parse_released_section_version(section: ChangelogSection) -> SemVer | None:
         minor=int(match.group(2)),
         patch=int(match.group(3)),
     )
+
+
+def validate_released_sections_order(parsed: ParsedChangelog) -> str | None:
+    """Verify released sections are ordered in strictly descending SemVer order."""
+    previous_ver: SemVer | None = None
+    for section in parsed.released:
+        ver = parse_released_section_version(section)
+        if ver is None:
+            return f"REL-01: {parsed.rel_path}: malformed released section heading '## {section.heading}'"
+        if previous_ver is not None and ver >= previous_ver:
+            return (
+                f"REL-01: {parsed.rel_path}: released section '{ver.format()}' appears below "
+                f"'{previous_ver.format()}' (released sections must be strictly descending SemVer)"
+            )
+        previous_ver = ver
+    return None
 
 
 def latest_released_version(parsed: ParsedChangelog) -> SemVer:
@@ -221,9 +248,8 @@ def render_cut_changelog(
     out_lines.extend(_format_released_section_lines(new_version, release_date, parsed.unreleased.entries))
 
     if first_released_idx is not None:
-        preserved_tail = raw_lines[first_released_idx:]
         out_lines.append("")
-        out_lines.extend(preserved_tail)
+        out_lines.extend(raw_lines[first_released_idx:])
 
     rendered = "\n".join(out_lines) + "\n"
     reparsed, reparse_errors = parse_changelog(parsed.rel_path, parsed.module_id, rendered)
@@ -234,7 +260,7 @@ def render_cut_changelog(
 
 
 def _validate_cut_arguments(
-    non_docs_by_id: dict[str, ModuleEntry],
+    in_scope_by_id: dict[str, ModuleEntry],
     *,
     release_date: str,
     modules: tuple[str, ...],
@@ -246,8 +272,8 @@ def _validate_cut_arguments(
         errors.append(f"REL-01: invalid --date '{release_date}' (expected valid YYYY-MM-DD)")
 
     for mod_id in (*modules, *breaking_modules):
-        if mod_id not in non_docs_by_id:
-            errors.append(f"REL-01: unknown or docs module '{mod_id}'")
+        if mod_id not in in_scope_by_id:
+            errors.append(f"REL-01: unknown, docs, or out-of-release module '{mod_id}'")
 
     parsed_explicit: SemVer | None = None
     if explicit_version is not None:
@@ -259,8 +285,8 @@ def _validate_cut_arguments(
                 f"REL-01: invalid --version '{explicit_version}' (expected SemVer MAJOR.MINOR.PATCH)"
             )
 
-    selected_ids = sorted(set(modules)) if modules else sorted(non_docs_by_id)
-    selected = [non_docs_by_id[mod_id] for mod_id in selected_ids if mod_id in non_docs_by_id]
+    selected_ids = sorted(set(modules)) if modules else sorted(in_scope_by_id)
+    selected = [in_scope_by_id[mod_id] for mod_id in selected_ids if mod_id in in_scope_by_id]
     return selected, parsed_explicit, errors
 
 
@@ -270,6 +296,10 @@ def _validate_target_version(
     explicit_version: SemVer | None,
     breaking: bool,
 ) -> tuple[SemVer | None, SemVer | None, str | None]:
+    order_err = validate_released_sections_order(parsed)
+    if order_err is not None:
+        return None, None, order_err
+
     prev_ver = latest_released_version(parsed)
     derived_ver = derive_next_component_version(
         prev_ver, parsed.unreleased.entries, breaking=breaking
@@ -279,13 +309,14 @@ def _validate_target_version(
             f"REL-01: explicit version '{explicit_version.format()}' for module '{parsed.module_id}' "
             f"violates section 11 version rule (expected '{derived_ver.format()}')"
         )
-    existing_versions = {
+    existing_versions = [
         ver for sec in parsed.released if (ver := parse_released_section_version(sec)) is not None
-    }
-    if derived_ver in existing_versions or derived_ver <= prev_ver:
+    ]
+    highest = max(existing_versions, default=INITIAL_COMPONENT_VERSION)
+    if derived_ver <= highest:
         return None, None, (
             f"REL-01: derived version '{derived_ver.format()}' for module '{parsed.module_id}' "
-            "is not strictly newer than existing released versions"
+            f"is not strictly newer than highest released version '{highest.format()}'"
         )
     return prev_ver, derived_ver, None
 
@@ -293,6 +324,7 @@ def _validate_target_version(
 def _plan_single_module_cut(
     root: Path,
     mod: ModuleEntry,
+    parsed: ParsedChangelog,
     *,
     release_date: str,
     explicit_version: SemVer | None,
@@ -300,14 +332,6 @@ def _plan_single_module_cut(
 ) -> tuple[tuple[ComponentCutRecord, Path, str] | None, bool, list[str]]:
     rel_path = f"{mod.path}/{CHANGELOG_FILENAME}"
     target = root / rel_path
-    if not target.is_file():
-        return None, False, [f"REL-01: module '{mod.id}' is missing changelog '{rel_path}'"]
-
-    original_text = target.read_text(encoding="utf-8")
-    parsed, parse_errors = parse_changelog(rel_path, mod.id, original_text)
-    if parsed is None or parse_errors:
-        return None, False, parse_errors or [f"REL-01: failed to parse '{rel_path}'"]
-
     if not parsed.unreleased.entries:
         if explicit_version is not None:
             msg = (
@@ -323,6 +347,7 @@ def _plan_single_module_cut(
     if ver_err is not None or prev_ver is None or derived_ver is None:
         return None, False, [ver_err or f"REL-01: failed to derive version for '{mod.id}'"]
 
+    original_text = target.read_text(encoding="utf-8")
     rendered, render_err = render_cut_changelog(original_text, parsed, derived_ver, release_date)
     if render_err is not None or rendered is None:
         return None, False, [render_err or f"REL-01: failed to render '{rel_path}'"]
@@ -352,9 +377,14 @@ def run_release_cut(
     if reg_errors or registry is None:
         return ReleaseCutResult(release_date, dry_run, (), (), tuple(reg_errors))
 
-    non_docs_by_id = {mod.id: mod for mod in registry.modules if mod.kind != "docs"}
+    in_scope = [
+        mod
+        for mod in registry.modules
+        if mod.kind != "docs" and is_module_in_target_release(mod.release, registry.target_release)
+    ]
+    in_scope_by_id = {mod.id: mod for mod in in_scope}
     selected, parsed_explicit, arg_errors = _validate_cut_arguments(
-        non_docs_by_id,
+        in_scope_by_id,
         release_date=release_date,
         modules=modules,
         explicit_version=explicit_version,
@@ -362,6 +392,10 @@ def run_release_cut(
     )
     if arg_errors:
         return ReleaseCutResult(release_date, dry_run, (), (), tuple(arg_errors))
+
+    parsed_by_id, load_errors = load_all_changelogs(root, in_scope)
+    if load_errors:
+        return ReleaseCutResult(release_date, dry_run, (), (), tuple(load_errors))
 
     breaking_set = frozenset(breaking_modules)
     planned_writes: list[tuple[ComponentCutRecord, Path, str]] = []
@@ -372,6 +406,7 @@ def run_release_cut(
         planned, was_skipped, mod_errors = _plan_single_module_cut(
             root,
             mod,
+            parsed_by_id[mod.id],
             release_date=release_date,
             explicit_version=parsed_explicit,
             breaking=mod.id in breaking_set,
@@ -389,5 +424,10 @@ def run_release_cut(
         for _, target_path, rendered_text in planned_writes:
             target_path.write_text(rendered_text, encoding="utf-8")
 
-    records = tuple(item[0] for item in planned_writes)
-    return ReleaseCutResult(release_date, dry_run, records, tuple(skipped), ())
+    return ReleaseCutResult(
+        release_date,
+        dry_run,
+        tuple(item[0] for item in planned_writes),
+        tuple(skipped),
+        (),
+    )
