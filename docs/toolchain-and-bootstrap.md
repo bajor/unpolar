@@ -1,0 +1,95 @@
+# Toolchain Pins, Reproducible Bootstrap, and Local CI Equivalents
+
+Authoritative machine-readable version pins live in
+[tools/repo/toolchain.yaml](../tools/repo/toolchain.yaml) (protected by
+`POL-01` and owned in `root_set` under `OWN-01`). Every pin records an
+actually verified capability rather than an invented target, and `tools/repo`
+reads the file strictly through the single P01-approved YAML parser
+(`PyYAML`, `yaml.safe_load`, section 5.3).
+
+## Approved Toolchain Versions
+
+### Portable Repository Tooling (Required on macOS and Linux)
+
+| Tool / Dependency | Approved Pin | Verified Version | Purpose |
+|---|---|---|---|
+| Python | `3.12` (`.python-version`, `>=3.12.0,<3.15.0`) | `3.12.13` | Repository tooling runtime (`tools/repo`) |
+| `uv` | `>=0.11.7,<0.12.0` (`pyproject.toml`) | `0.11.7` | Frozen `.venv` sync (`uv.lock`) |
+| GNU Make | `>=3.81` | `3.81` (macOS), `4.3` (Linux CI) | Maintained check and bootstrap entry points |
+| Git | `>=2.39.0` | `2.50.1` | Diff inspection, staged checks, and hook installation |
+| `PyYAML` | `>=6.0.2,<7.0.0` (locked `6.0.4`, MIT) | `6.0.4` | Single approved YAML parser (`yaml.safe_load`) |
+| `actionlint` | `1.7.12` (SHA-256 verified) | `1.7.12` | Workflow validation (`make check-workflows`) |
+| `bajor/github-workflows` | `v1.0.0` (`c8900ca9b264b6e2b0e16f14fa84e06e940b85b1`) | `v1.0.0` | Shared `HYG-01` hygiene and secrets checks (`make check-hygiene`) |
+
+### Apple-Only Toolchain (Required on macOS; Marked Unavailable on Linux)
+
+On macOS (`darwin`), `make preflight` verifies full Xcode selection, SDKs, and
+official `xcrun` capabilities (section 22.2). On Linux (`linux`), these checks
+are listed explicitly as `not available on this platform` and are never
+reported as passed.
+
+| Tool / Capability | Approved Pin | Verified Capability (`floor-mac`) |
+|---|---|---|
+| `xcodebuild` | `>=26.0,<27.0` | `Xcode 26.6` (`Build 17F113`) |
+| `swift` | `>=6.3.0,<7.0.0` | `Apple Swift 6.3.3` |
+| `xcrun swift-format` | `>=6.3.0,<7.0.0` | `6.3.0` |
+| `xcode-select` | Full Xcode developer directory (not CommandLineTools-only) | `/Applications/Xcode.app/Contents/Developer` |
+| Apple SDKs (`xcodebuild -showsdks`) | `macosx >= 26.0`, `iphoneos >= 26.0`, `iphonesimulator >= 26.0` | `macosx26.5`, `iphoneos26.5`, `iphonesimulator26.5` |
+| Official `xcrun` tools (`xcrun --find`) | `xcodebuild`, `simctl`, `devicectl`, `xcresulttool`, `xctrace`, `swift`, `swift-format`, `mcpbridge` | All 8 resolved under active Xcode |
+
+### Deferred Toolchains (Recorded Only; Not Installed Until Used)
+
+R1 foundation bootstrap pins only currently used dependencies and defers
+language/runtime installation until its owning task activates it:
+
+| Tool | Platform | Approved Pin | Verified Version | Activated In |
+|---|---|---|---|---|
+| `swiftlint` | Apple | `>=0.65.0,<1.0.0` | `0.65.1` | Task `010` |
+| `xcodegen` | Apple | `>=2.44.0,<3.0.0` | `2.44.1` | Task `018` |
+| `node` | Portable | `>=22.0.0,<26.0.0` | `25.8.2` | Task `019` |
+| `pnpm` | Portable | `>=10.0.0,<12.0.0` | `11.9.0` | Task `019` |
+
+Training, model-conversion, and Premium packages (`REL-01`) are explicitly
+excluded by `excluded_r1_packages` in
+[tools/repo/toolchain.yaml](../tools/repo/toolchain.yaml) and rejected during
+preflight.
+
+## Bootstrap and Preflight Entry Points
+
+- **`make bootstrap`**: verifies `uv`, `make`, and `git` availability with
+  actionable expected-version errors, runs
+  `uv sync --frozen --no-install-project --link-mode=copy --quiet`, executes
+  `tools/repo preflight`, and installs untracked hook wrappers via
+  `tools/repo install-hooks`. Running `make bootstrap` a second time changes
+  nothing and prints identical tool versions.
+- **`make preflight`**: runs `tools/repo preflight` directly (`--platform auto|darwin|linux`,
+  `--json` supported). It evaluates every required portable check (and Apple
+  checks on macOS) before printing any `OK` or `PASS` line; if any required
+  prerequisite is missing or incompatible, it prints every failure naming the
+  tool and expected version to `stderr` and exits `1` without reporting any
+  validation as passing.
+- **Stop conditions**: bootstrap and preflight never install full Xcode, never
+  run `xcode-select --switch`, never modify global Git configuration, and never
+  modify personal agent-harness configuration or credentials.
+
+## Local Equivalents for Current CI Checks
+
+Every job and command in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
+maps to an explicit local `make` target, a pinned shared check whose local
+equivalent is listed below, or the GitHub Actions-only `policy-gate` /
+`policy-approval` protected-path block (section 24.4):
+
+| CI Job / Step (`.github/workflows/ci.yml`) | CI Execution | Local Equivalent | Platform / Scope |
+|---|---|---|---|
+| `uv sync --frozen --no-install-project` (environment setup across jobs) | Pinned `astral-sh/setup-uv` (`0.11.7`, Python `3.12`) + frozen `uv sync` | `make bootstrap` (and `make preflight`) | Portable |
+| `plan` | `make plan EVENT_NAME=... REF_NAME=... BEFORE_SHA=... BASE_SHA=...` | `make plan EVENT_NAME=pull_request BASE_SHA=origin/main` | Portable |
+| `check-fast-portable` | `make check-fast-portable BASE_SHA=...` (runs `tools/repo preflight` first, then `GEN-01`, `OWN-01`, `SKL-01`, `DOCS-01`, `OSS-01`, `TEST-01`) | `make check-fast-portable` (or `make check-fast`) | Portable (+ Apple preflight on macOS) |
+| `check-changelog` | `make check-changelog BASE_SHA=...` | `make check-changelog` | Portable |
+| `check-behavioral-coverage` | `make check-behavioral-coverage BASE_SHA=... COMMIT=...` | `make check-behavioral-coverage` | Portable |
+| `hygiene` | Shared reusable workflow `bajor/github-workflows/.github/workflows/hygiene.yml@c8900ca9b264b6e2b0e16f14fa84e06e940b85b1` (`v1.0.0`) | `make check-hygiene` | Portable |
+| `policy-gate` | `make policy-gate BASE_SHA=...` (evaluates `tools/repo/protected-paths.yaml` and emits `needs_maintainer_approval` for GitHub Actions) | `make policy-gate BASE_SHA=origin/main` (approval block runs only in GitHub Actions, section 24.4) | Portable (gate evaluation) / GitHub Actions-only (approval upload) |
+| `policy-approval` | GitHub Environment `protected-paths` approval step | GitHub Actions-only (`protected-paths` environment gate, section 24.4) | GitHub Actions only |
+| `actionlint` | `make check-workflows` | `make check-workflows` | Portable |
+| `device-lab-floor-mobile` | `make check-device-lab DEVICE_CLASS=floor-mobile ...` (disabled until task `017b`) | `make check-device-lab DEVICE_CLASS=floor-mobile` (and `make device-lab-select DEVICE_CLASS=floor-mobile`) | Apple self-hosted `device-lab` (`floor-mobile`) |
+| `device-lab-floor-mac` | `make check-device-lab DEVICE_CLASS=floor-mac ...` (disabled until task `017b`) | `make check-device-lab DEVICE_CLASS=floor-mac` (and `make device-lab-select DEVICE_CLASS=floor-mac`) | Apple self-hosted `device-lab` (`floor-mac`) |
+| `ci-gate` | `make ci-gate` (aggregates GitHub Actions `needs` JSON) | `make check` (runs all local portable checks; `make ci-gate` evaluates `NEEDS_JSON`/`PLAN_JSON`/`POLICY_JSON`) | Portable / GitHub Actions aggregate |

@@ -7,21 +7,15 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import tomllib
 from pathlib import Path
 
-import yaml
-
 GITHUB_WORKFLOWS_URL = "https://github.com/bajor/github-workflows.git"
 GITHUB_WORKFLOWS_TAG = "v1.0.0"
 GITHUB_WORKFLOWS_SHA = "c8900ca9b264b6e2b0e16f14fa84e06e940b85b1"
-MIN_UV_VERSION = (0, 11, 7)
-MAX_UV_EXCLUSIVE = (0, 12, 0)
-MIN_MAKE_VERSION = (3, 81)
-SEMVER_RE = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?")
 APPROVED_YAML_PARSER = "pyyaml"
+PEP508_NAME_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 KNOWN_YAML_PARSERS = frozenset(
     {
         "pyyaml",
@@ -39,8 +33,28 @@ FORBIDDEN_OSS_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 
-def list_locked_yaml_parsers(root: Path) -> tuple[list[str], list[str]]:
-    """Return YAML parser package names declared in uv.lock."""
+def normalize_package_name(name: str) -> str:
+    """Normalize a Python package name per PEP 503."""
+    return re.sub(r"[-_.]+", "-", name.strip().lower())
+
+
+def read_python_version_pin(root: Path) -> tuple[str | None, str | None]:
+    """Read the pinned Python minor version from .python-version."""
+    pin_path = root / ".python-version"
+    if not pin_path.is_file():
+        return None, "BOOTSTRAP: .python-version is missing (expected pinned Python 3.12)"
+    pinned = pin_path.read_text(encoding="utf-8").strip()
+    if not pinned:
+        return None, "BOOTSTRAP: .python-version is empty (expected pinned Python 3.12)"
+    return pinned, None
+
+
+def list_locked_packages(
+    root: Path,
+    *,
+    include_virtual: bool = False,
+) -> tuple[list[tuple[str, str]], list[str]]:
+    """Return sorted (normalized_name, version) pairs locked in uv.lock."""
     lock_path = root / "uv.lock"
     if not lock_path.is_file():
         return [], ["OSS-01: uv.lock is missing at repository root"]
@@ -53,13 +67,69 @@ def list_locked_yaml_parsers(root: Path) -> tuple[list[str], list[str]]:
     if not isinstance(packages, list):
         return [], ["OSS-01: uv.lock 'package' table is malformed"]
 
-    found: list[str] = []
+    found: list[tuple[str, str]] = []
     for pkg in packages:
         if not isinstance(pkg, dict):
             continue
-        name = str(pkg.get("name", "")).strip().lower()
-        if name in KNOWN_YAML_PARSERS or ("yaml" in name and name != "unpolar-repo-tools"):
-            found.append(name)
+        source = pkg.get("source")
+        if not include_virtual and isinstance(source, dict) and "virtual" in source:
+            continue
+        raw_name = str(pkg.get("name", "")).strip()
+        if not raw_name:
+            continue
+        found.append((normalize_package_name(raw_name), str(pkg.get("version", "")).strip()))
+    return sorted(set(found)), []
+
+
+def _extract_dep_names(raw_items: object) -> list[str]:
+    if not isinstance(raw_items, list):
+        return []
+    names: list[str] = []
+    for item in raw_items:
+        if not isinstance(item, str):
+            continue
+        match = PEP508_NAME_RE.match(item)
+        if match is not None:
+            names.append(normalize_package_name(match.group(1)))
+    return names
+
+
+def list_declared_python_dependencies(root: Path) -> tuple[list[str], list[str]]:
+    """Return sorted normalized dependency names declared across pyproject.toml."""
+    pyproject_path = root / "pyproject.toml"
+    if not pyproject_path.is_file():
+        return [], ["BOOTSTRAP: pyproject.toml is missing at repository root"]
+    try:
+        data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+    except tomllib.TOMLDecodeError as exc:
+        return [], [f"BOOTSTRAP: pyproject.toml failed to parse ({exc})"]
+
+    project = data.get("project", {})
+    names: list[str] = []
+    if isinstance(project, dict):
+        names.extend(_extract_dep_names(project.get("dependencies")))
+        opt_deps = project.get("optional-dependencies", {})
+        if isinstance(opt_deps, dict):
+            for group_items in opt_deps.values():
+                names.extend(_extract_dep_names(group_items))
+    dep_groups = data.get("dependency-groups", {})
+    if isinstance(dep_groups, dict):
+        for group_items in dep_groups.values():
+            names.extend(_extract_dep_names(group_items))
+    return sorted(set(names)), []
+
+
+def list_locked_yaml_parsers(root: Path) -> tuple[list[str], list[str]]:
+    """Return YAML parser package names declared in uv.lock."""
+    packages, lock_errors = list_locked_packages(root)
+    if lock_errors:
+        return [], lock_errors
+
+    found = [
+        name
+        for name, _ in packages
+        if name in KNOWN_YAML_PARSERS or ("yaml" in name and name != "unpolar-repo-tools")
+    ]
     return sorted(set(found)), []
 
 
@@ -171,54 +241,12 @@ def resolve_github_workflows_dir() -> Path:
     return target_dir
 
 
-def _parse_version_tuple(text: str) -> tuple[int, ...] | None:
-    match = SEMVER_RE.search(text)
-    if not match:
-        return None
-    parts = [int(match.group(1)), int(match.group(2))]
-    if match.group(3) is not None:
-        parts.append(int(match.group(3)))
-    return tuple(parts)
-
-
-def _check_tool_version(cmd: list[str], label: str) -> tuple[tuple[int, ...] | None, str | None]:
-    proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-    if proc.returncode != 0:
-        return None, f"BOOTSTRAP: '{' '.join(cmd)}' failed for {label}"
-    parsed = _parse_version_tuple(proc.stdout.splitlines()[0] if proc.stdout else "")
-    if parsed is None:
-        return None, f"BOOTSTRAP: could not parse {label} version from '{proc.stdout.strip()}'"
-    return parsed, None
-
-
 def check_runtime_pins(root: Path) -> tuple[list[str], str]:
-    """Qualify pinned Python (.python-version), uv, GNU Make, and PyYAML boundary."""
-    errors: list[str] = []
-    pin_path = root / ".python-version"
-    if not pin_path.is_file():
-        return ["BOOTSTRAP: .python-version is missing"], ""
-    pinned_py = pin_path.read_text(encoding="utf-8").strip()
-    actual_py = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
-    if not actual_py.startswith(f"{pinned_py}."):
-        errors.append(f"BOOTSTRAP: Python {actual_py} does not match .python-version '{pinned_py}'")
+    """Qualify pinned runtime and platform toolchain prerequisites via tools/repo/toolchain.py."""
+    from .toolchain import run_preflight
 
-    uv_ver, uv_err = _check_tool_version(["uv", "--version"], "uv")
-    if uv_err:
-        errors.append(uv_err)
-    elif uv_ver is not None and not (MIN_UV_VERSION <= uv_ver < MAX_UV_EXCLUSIVE):
-        errors.append(f"BOOTSTRAP: uv {uv_ver} outside pinned range >=0.11.7,<0.12.0")
-
-    make_ver, make_err = _check_tool_version(["make", "--version"], "GNU Make")
-    if make_err:
-        errors.append(make_err)
-    elif make_ver is not None and make_ver < MIN_MAKE_VERSION:
-        errors.append(f"BOOTSTRAP: GNU Make {make_ver} is below pinned minimum 3.81")
-
-    if not hasattr(yaml, "safe_load"):
-        errors.append("BOOTSTRAP: PyYAML yaml.safe_load is unavailable")
-
-    summary = f"BOOTSTRAP: OK (python={actual_py}, uv={uv_ver}, make={make_ver}, pyyaml={yaml.__version__})"
-    return errors, summary
+    report = run_preflight(root)
+    return list(report.errors), report.summary_line
 
 
 def _has_local_entire_refs(root: Path) -> bool:

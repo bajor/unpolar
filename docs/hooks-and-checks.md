@@ -5,7 +5,9 @@ All repository checks run as single scripts under `tools/repo/` invoked through
 workflows (`.github/workflows/ci.yml`) call the same `make` targets (or the
 pinned `github.com/bajor/github-workflows` `HYG-01` reusable workflow whose
 local equivalent is `make check-hygiene`), keeping zero check logic in hook
-files or pipeline YAML (`GEN-01`).
+files or pipeline YAML (`GEN-01`). For pinned toolchain versions and the full
+CI-to-local equivalence table, see
+[toolchain-and-bootstrap.md](toolchain-and-bootstrap.md).
 
 ## Installed Hook Behavior
 
