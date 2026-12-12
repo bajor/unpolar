@@ -98,7 +98,11 @@ def _download_verified_actionlint(cache_dir: Path) -> tuple[Path | None, str | N
 
     with (cache_dir / ".download.lock").open("w", encoding="utf-8") as lock_fh:
         fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
-        if cached_bin.is_file() and os.access(cached_bin, os.X_OK):
+        if (
+            cached_bin.is_file()
+            and os.access(cached_bin, os.X_OK)
+            and _binary_matches_pinned_version(str(cached_bin))[0]
+        ):
             return cached_bin, None
         with tempfile.TemporaryDirectory(prefix="actionlint-", dir=cache_dir) as tmp:
             tmp_path = Path(tmp)
@@ -124,27 +128,61 @@ def _download_verified_actionlint(cache_dir: Path) -> tuple[Path | None, str | N
     return cached_bin, None
 
 
+def _binary_matches_pinned_version(binary: str) -> tuple[bool, str]:
+    try:
+        proc = subprocess.run(
+            [binary, "-version"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        return False, f"failed to run -version ({exc})"
+    output = (proc.stdout or proc.stderr or "").strip()
+    first_line = output.splitlines()[0].strip() if output else ""
+    if proc.returncode != 0 or not first_line:
+        return False, f"exited {proc.returncode} without reporting a version"
+    return first_line == ACTIONLINT_VERSION, first_line
+
+
 def _resolve_actionlint_binary(*, install_actionlint: bool) -> tuple[str | None, str | None]:
     env_bin = os.environ.get("UNPOLAR_ACTIONLINT_BIN", "").strip()
     if env_bin:
         candidate = Path(env_bin)
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return str(candidate), None
-        return None, f"WORKFLOW-ACTIONLINT: UNPOLAR_ACTIONLINT_BIN '{env_bin}' is not executable"
+        if not (candidate.is_file() and os.access(candidate, os.X_OK)):
+            return None, f"WORKFLOW-ACTIONLINT: UNPOLAR_ACTIONLINT_BIN '{env_bin}' is not executable"
+        ok, reported = _binary_matches_pinned_version(str(candidate))
+        if not ok:
+            msg = (
+                f"WORKFLOW-ACTIONLINT: UNPOLAR_ACTIONLINT_BIN '{env_bin}' reported version '{reported}', "
+                f"expected pinned v{ACTIONLINT_VERSION}"
+            )
+            return None, msg
+        return str(candidate), None
 
+    mismatched_path_note = ""
     path_bin = shutil.which("actionlint")
     if path_bin is not None:
-        return path_bin, None
+        ok, reported = _binary_matches_pinned_version(path_bin)
+        if ok:
+            return path_bin, None
+        mismatched_path_note = (
+            f" (found '{path_bin}' with version '{reported}', which does not match pinned v{ACTIONLINT_VERSION})"
+        )
 
     cache_dir = _actionlint_cache_dir()
     cached_bin = cache_dir / "actionlint"
     if cached_bin.is_file() and os.access(cached_bin, os.X_OK):
-        return str(cached_bin), None
+        ok, _ = _binary_matches_pinned_version(str(cached_bin))
+        if ok:
+            return str(cached_bin), None
 
     if not install_actionlint:
         msg = (
-            f"WORKFLOW-ACTIONLINT: missing required prerequisite 'actionlint' (v{ACTIONLINT_VERSION}). "
-            "Safe next step: install actionlint on PATH or run 'make check-workflows INSTALL_ACTIONLINT=1'."
+            f"WORKFLOW-ACTIONLINT: missing required prerequisite 'actionlint' (v{ACTIONLINT_VERSION})"
+            f"{mismatched_path_note}. "
+            "Safe next step: install pinned actionlint on PATH or run 'make check-workflows INSTALL_ACTIONLINT=1'."
         )
         return None, msg
 

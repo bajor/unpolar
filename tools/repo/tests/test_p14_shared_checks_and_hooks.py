@@ -613,6 +613,32 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             self.assertIn("WORKFLOW-ACTIONLINT", combined)
             self.assertIn("Safe next step", combined)
 
+            # A mismatched actionlint version on PATH must not be used in place of pinned v1.7.12.
+            fake_bin = tmp_path / "fake-path"
+            fake_bin.mkdir()
+            fake_al = fake_bin / "actionlint"
+            fake_al.write_text("#!/bin/sh\necho 1.6.0\n", encoding="utf-8")
+            fake_al.chmod(fake_al.stat().st_mode | stat.S_IXUSR)
+            mismatch_env = _clean_env(
+                {
+                    "PATH": f"{fake_bin}:/usr/bin:/bin",
+                    "UNPOLAR_ACTIONLINT_CACHE_DIR": str(empty_cache),
+                    "UNPOLAR_ACTIONLINT_BIN": "",
+                }
+            )
+            mismatch_proc = subprocess.run(
+                ["make", "check-workflows", "INSTALL_ACTIONLINT=0"],
+                cwd=fixture,
+                capture_output=True,
+                text=True,
+                env=mismatch_env,
+                check=False,
+            )
+            mismatch_out = f"{mismatch_proc.stdout}\n{mismatch_proc.stderr}"
+            self.assertNotEqual(mismatch_proc.returncode, 0, mismatch_out)
+            self.assertIn("1.6.0", mismatch_out)
+            self.assertIn("1.7.12", mismatch_out)
+
     def test_a1_hooks_and_workflows_delegate_to_make_targets_and_reject_inline_mermaid_check(
         self,
     ) -> None:
@@ -640,16 +666,39 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             )
             hook_path.write_text(orig_hook, encoding="utf-8")
 
-            # Seeded CI deviation: inline check logic injected into ci-gate must also fail A1.
+            # Seeded chained one-liner in hook must also fail A1 (cannot bypass via 'make <target> && ...').
+            hook_path.write_text(
+                orig_hook.replace(
+                    "make check-fast STAGED=1",
+                    'make check-fast STAGED=1 && ! grep -rn "mermaid" docs/',
+                ),
+                encoding="utf-8",
+            )
+            chained_hook_errors, _ = check_hooks_and_ci(fixture)
+            self.assertTrue(
+                any(".githooks/pre-commit" in err and "inline check logic" in err for err in chained_hook_errors),
+                chained_hook_errors,
+            )
+            hook_path.write_text(orig_hook, encoding="utf-8")
+
+            # Seeded CI deviation: inline check logic or chained one-liner in ci-gate / uv sync fails A1.
             wf_path = fixture / ".github/workflows/ci.yml"
             wf_text = wf_path.read_text(encoding="utf-8")
             wf_path.write_text(
-                wf_text.replace("run: make ci-gate", 'run: grep -rn "```mermaid" docs/ && exit 1'),
+                wf_text.replace("run: make ci-gate", 'run: make ci-gate && echo "inline"').replace(
+                    "run: uv sync --frozen --no-install-project",
+                    'run: uv sync --frozen --no-install-project; python3 -c "print(1)"',
+                    1,
+                ),
                 encoding="utf-8",
             )
             ci_errors, _ = check_hooks_and_ci(fixture)
             self.assertTrue(
                 any("ci-gate" in err and "inline check logic" in err for err in ci_errors),
+                ci_errors,
+            )
+            self.assertTrue(
+                any("uv sync" in err and "inline check logic" in err for err in ci_errors),
                 ci_errors,
             )
 
@@ -693,6 +742,24 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             self.assertTrue(
                 any("Preamble" in err and "unclassified rule" in err for err in preamble_errors),
                 preamble_errors,
+            )
+            root_agents.write_text(orig_agents, encoding="utf-8")
+
+            # Rule appended after the ## Commands table in root AGENTS.md must also fail closed.
+            root_agents.write_text(
+                orig_agents
+                + "\n## Commands\n\n| Command | Use |\n|---|---|\n| `make check` | Check |\n\n"
+                + "Never run `make check-all` on a laptop.\n\n- Always run `make impact` first.\n",
+                encoding="utf-8",
+            )
+            cmd_sec_errors, _ = check_agents_catalog(fixture)
+            self.assertTrue(
+                any("Commands" in err and "Never run `make check-all`" in err for err in cmd_sec_errors),
+                cmd_sec_errors,
+            )
+            self.assertTrue(
+                any("Commands" in err and "Always run `make impact`" in err for err in cmd_sec_errors),
+                cmd_sec_errors,
             )
             root_agents.write_text(orig_agents, encoding="utf-8")
 

@@ -40,7 +40,15 @@ SHELL_CONTROL_LINES: tuple[re.Pattern[str], ...] = (
     re.compile(r"^base_ref=\"\$\{PLAN_BASE_SHA:-origin/main\}\"$"),
 )
 POLICY_APPROVAL_LINE = 'echo "Protected-path change approved by maintainer."'
-MAKE_INVOKE_RE = re.compile(r"^make\s+([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\s+.*)?$")
+ALLOWED_UV_SYNC_LINES: frozenset[str] = frozenset(
+    {
+        "uv sync --frozen --no-install-project",
+        "uv sync --frozen --no-install-project --link-mode=copy",
+    }
+)
+SHELL_DISALLOWED_OPERATORS: frozenset[str] = frozenset({";", "&&", "||", "|", "&", ">", ">>", "<", "(", ")"})
+MAKE_TARGET_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+MAKE_VAR_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=.*$")
 
 
 def _load_makefile_targets(text: str) -> set[str]:
@@ -53,19 +61,27 @@ def _load_makefile_targets(text: str) -> set[str]:
 
 
 def _extract_make_target(stripped_line: str) -> str | None:
-    if MAKE_INVOKE_RE.match(stripped_line) is None:
+    if "$(" in stripped_line or "`" in stripped_line:
         return None
     try:
-        tokens = shlex.split(stripped_line)
+        lexer = shlex.shlex(stripped_line, posix=True, punctuation_chars=True)
+        lexer.whitespace_split = True
+        tokens = list(lexer)
     except ValueError:
         return None
     if len(tokens) < 2 or tokens[0] != "make":
         return None
+    if any(tok in SHELL_DISALLOWED_OPERATORS for tok in tokens):
+        return None
+    target: str | None = None
     for tok in tokens[1:]:
-        if tok.startswith("-") or "=" in tok:
+        if MAKE_VAR_ASSIGN_RE.match(tok):
             continue
-        return tok
-    return None
+        if target is None and MAKE_TARGET_TOKEN_RE.match(tok):
+            target = tok
+            continue
+        return None
+    return target
 
 
 def _is_allowed_hook_boilerplate(stripped: str) -> bool:
@@ -103,7 +119,7 @@ def _audit_single_hook(rel_path: str, text: str, make_targets: set[str]) -> list
 def _is_allowed_workflow_run_line(job_id: str, stripped: str, make_targets: set[str]) -> str | None:
     if any(pattern.match(stripped) is not None for pattern in SHELL_CONTROL_LINES):
         return None
-    if stripped.startswith("uv sync "):
+    if stripped in ALLOWED_UV_SYNC_LINES:
         return None
     if job_id == "policy-approval" and stripped == POLICY_APPROVAL_LINE:
         return None
