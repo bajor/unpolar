@@ -14,16 +14,20 @@ ARCH_REF ?= HEAD
 SKILLS_SOURCE ?=
 REF ?=
 
-.PHONY: help bootstrap sync-architecture skills-sync gen-skill-links changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-fast check test
+.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-fast check test
 
 help:
-	@echo "Targets: bootstrap, sync-architecture, skills-sync, gen-skill-links, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check, test"
+	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check, test"
+
+preflight:
+	@$(REPO_PY) tools/repo preflight
 
 bootstrap:
-	@command -v $(UV) >/dev/null 2>&1 || { echo "bootstrap: uv is required" >&2; exit 1; }
-	@command -v make >/dev/null 2>&1 || { echo "bootstrap: make is required" >&2; exit 1; }
-	@$(UV) sync --frozen --no-install-project --link-mode=copy
-	@.venv/bin/python tools/repo check-runtime
+	@command -v $(UV) >/dev/null 2>&1 || { echo "BOOTSTRAP: missing required tool 'uv' (expected >=0.11.7,<0.12.0). Safe next step: install uv 0.11.7 and re-run 'make bootstrap'." >&2; exit 1; }
+	@command -v make >/dev/null 2>&1 || { echo "BOOTSTRAP: missing required tool 'make' (expected >=3.81). Safe next step: install GNU Make >=3.81 and re-run 'make bootstrap'." >&2; exit 1; }
+	@command -v git >/dev/null 2>&1 || { echo "BOOTSTRAP: missing required tool 'git' (expected >=2.39.0). Safe next step: install git >=2.39.0 and re-run 'make bootstrap'." >&2; exit 1; }
+	@$(UV) sync --frozen --no-install-project --link-mode=copy --quiet
+	@.venv/bin/python tools/repo preflight
 	@.venv/bin/python tools/repo install-hooks
 
 sync-architecture:
@@ -91,6 +95,7 @@ check-hooks-and-ci:
 	fi
 
 check-fast-portable:
+	@$(REPO_PY) tools/repo preflight
 	@$(REPO_PY) tools/repo sync-architecture --check
 	@$(REPO_PY) tools/repo check-ownership
 	@$(REPO_PY) tools/repo check-skills

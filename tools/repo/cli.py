@@ -51,6 +51,7 @@ from .skills_sync import (
     sync_skill_links,
     sync_skills,
 )
+from .toolchain import PlatformKind, run_preflight
 from .workflows_check import check_workflows
 
 
@@ -201,6 +202,18 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Check open-source license, YAML parser pin, and zero private refs",
     )
     sub.add_parser("check-runtime", help="Qualify pinned Python, uv, GNU Make, and PyYAML")
+
+    p_pre = sub.add_parser(
+        "preflight",
+        help="Run reproducible toolchain preflight (portable + Apple-only platform checks, Task 007)",
+    )
+    p_pre.add_argument(
+        "--platform",
+        choices=["auto", *(p.value for p in PlatformKind)],
+        default="auto",
+        help="Target platform override (default: auto)",
+    )
+    p_pre.add_argument("--json", action="store_true", help="Emit machine-readable JSON report")
 
     p_hyg = sub.add_parser("check-hygiene", help="Run pinned bajor/github-workflows HYG-01 checks")
     p_hyg.add_argument("--staged", action="store_true")
@@ -575,6 +588,20 @@ def _cmd_check_runtime(root: Path, _args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_preflight(root: Path, args: argparse.Namespace) -> int:
+    report = run_preflight(root, target_platform=args.platform)
+    if not report.ok:
+        if args.json:
+            print(json.dumps(report.to_dict(), indent=2), file=sys.stderr)
+            return 1
+        return _print_errors(list(report.errors))
+    if args.json:
+        print(json.dumps(report.to_dict(), indent=2))
+    else:
+        print(report.render_text())
+    return 0
+
+
 def _cmd_hygiene(root: Path, args: argparse.Namespace) -> int:
     code, output = run_hygiene(root, staged=args.staged, base=args.base)
     if output:
@@ -694,6 +721,7 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "check-device-lab": _cmd_check_device_lab,
     "check-open-source": _cmd_open_source,
     "check-runtime": _cmd_check_runtime,
+    "preflight": _cmd_preflight,
     "check-hygiene": _cmd_hygiene,
     "release-cut": _cmd_release_cut,
     "release-manifest": _cmd_release_manifest,
