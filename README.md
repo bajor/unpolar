@@ -10,7 +10,7 @@ This initial foundation milestone delivers only the repository skeleton, read-on
 
 ## Runtime Pins and Approved Dependencies
 
-Authoritative toolchain pins (portable tooling, Apple/Xcode capabilities, and deferred TypeScript versions) and local equivalents for every CI step are documented in [docs/toolchain-and-bootstrap.md](docs/toolchain-and-bootstrap.md) and enforced from [tools/repo/toolchain.yaml](tools/repo/toolchain.yaml).
+Authoritative toolchain pins (portable tooling, Apple/Xcode capabilities, and deferred TypeScript versions) and local equivalents for every CI step are documented in [docs/toolchain-and-bootstrap.md](docs/toolchain-and-bootstrap.md) and enforced from [tools/repo/toolchain.json](tools/repo/toolchain.json).
 
 - Python: pinned to `3.12` via `.python-version` (`requires-python = ">=3.12,<3.15"`) and managed via `uv` (`>=0.11.7,<0.12`, `uv.lock` with `--frozen`)
 - YAML parser boundary (section 5.3, owner-approved in P01): `PyYAML` (`pyyaml>=6.0.2,<7`, MIT, zero transitive dependencies), invoked strictly via `yaml.safe_load`

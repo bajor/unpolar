@@ -8,6 +8,7 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,7 +23,7 @@ from tools.repo.governance import (
     list_locked_packages,
     list_locked_yaml_parsers,
 )
-from tools.repo.toolchain import load_toolchain_config
+from tools.repo.toolchain import TOOLCHAIN_CONFIG_REL, load_toolchain_config
 from tools.repo.workflows_check import ACTIONLINT_VERSION
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -72,8 +73,8 @@ def _run(
     )
 
 
-def _init_bootstrap_fixture(tmp_dir: Path, *, link_venv: bool = False) -> Path:
-    repo = tmp_dir / "fixture-007"
+def _init_bootstrap_fixture(tmp_dir: Path, *, name: str = "fixture-007", link_venv: bool = False) -> Path:
+    repo = tmp_dir / name
     repo.mkdir()
     _run(["git", "init", "-b", "main"], cwd=repo)
     _run(["git", "config", "user.name", "Fixture User"], cwd=repo)
@@ -137,7 +138,7 @@ def _build_isolated_bin(
     for name in include:
         if stubs and name in stubs:
             continue
-        resolved = shutil.which(name)
+        resolved = sys.executable if name == "python3" else shutil.which(name)
         if resolved is not None:
             target = bin_dir / name
             if not target.exists():
@@ -189,71 +190,99 @@ class ReproducibleBootstrapTests(unittest.TestCase):
         """@task-007 B2: given a missing required tool or an incompatible version, bootstrap preflight fails naming tool and expected version before any validation passes."""
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
-            fixture = _init_bootstrap_fixture(tmp_path, link_venv=True)
-            py_bin = str(fixture / ".venv/bin/python")
-            base_tools = ("sh", "env", "make", "git", "uv", "dirname", "basename", "grep")
+            clean_repo = _init_bootstrap_fixture(tmp_path, name="clean-007", link_venv=False)
+            linked_repo = _init_bootstrap_fixture(tmp_path, name="linked-007", link_venv=True)
+            py_bin = str(linked_repo / ".venv/bin/python")
 
-            # Case 1: missing required 'uv' on make bootstrap.
+            # Clean-checkout Case 1: missing 'uv' on make preflight and make bootstrap fails cleanly without creating .venv.
             no_uv_dir = tmp_path / "bin-no-uv"
-            _build_isolated_bin(no_uv_dir, include=("sh", "env", "make", "git"))
-            no_uv = _run(
-                ["make", "bootstrap"],
-                cwd=fixture,
-                env=_clean_env({"PATH": str(no_uv_dir)}),
-            )
-            self.assertNotEqual(no_uv.returncode, 0)
-            self.assertIn("uv", no_uv.stderr)
-            self.assertIn(">=0.11.7,<0.12.0", no_uv.stderr)
-            self.assertNotIn("OK", no_uv.stdout)
-            self.assertNotIn("PASS", no_uv.stdout)
+            _build_isolated_bin(no_uv_dir, include=("sh", "env", "make", "git", "python3"))
+            for target in ("preflight", "bootstrap"):
+                with self.subTest(clean_missing_uv=target):
+                    proc = _run(["make", target], cwd=clean_repo, env=_clean_env({"PATH": str(no_uv_dir)}))
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertIn("uv", proc.stderr)
+                    self.assertIn(">=0.11.7,<0.12.0", proc.stderr)
+                    self.assertEqual(proc.stdout.strip(), "")
+                    self.assertFalse((clean_repo / ".venv").exists())
 
-            # Case 2: missing required 'git' on tools/repo preflight.
-            no_git_dir = tmp_path / "bin-no-git"
-            _build_isolated_bin(no_git_dir, include=("sh", "make", "uv"))
-            no_git = _run(
-                [py_bin, "tools/repo", "preflight", "--platform", "linux"],
-                cwd=fixture,
-                env=_clean_env({"PATH": str(no_git_dir)}),
+            # Clean-checkout Case 2: incompatible 'uv' (0.9.0) and 'git' (2.30.0) on make bootstrap fail BEFORE uv sync creates .venv.
+            bad_uv_clean = tmp_path / "bin-bad-uv-clean"
+            _build_isolated_bin(
+                bad_uv_clean,
+                include=("sh", "env", "make", "git", "python3"),
+                stubs={"uv": "#!/bin/sh\necho 'uv 0.9.0'\n"},
             )
-            self.assertNotEqual(no_git.returncode, 0)
-            self.assertIn("git", no_git.stderr)
-            self.assertIn(">=2.39.0", no_git.stderr)
-            self.assertEqual(no_git.stdout.strip(), "")
+            uv_boot = _run(["make", "bootstrap"], cwd=clean_repo, env=_clean_env({"PATH": str(bad_uv_clean)}))
+            self.assertNotEqual(uv_boot.returncode, 0)
+            self.assertIn("uv", uv_boot.stderr)
+            self.assertIn("0.9.0", uv_boot.stderr)
+            self.assertIn(">=0.11.7,<0.12.0", uv_boot.stderr)
+            self.assertEqual(uv_boot.stdout.strip(), "")
+            self.assertFalse((clean_repo / ".venv").exists())
 
-            # Case 3: incompatible 'uv' version fails make check-fast-portable before GEN-01/OWN-01/TEST-01.
+            bad_git_clean = tmp_path / "bin-bad-git-clean"
+            _build_isolated_bin(
+                bad_git_clean,
+                include=("sh", "env", "make", "uv", "python3"),
+                stubs={"git": "#!/bin/sh\necho 'git version 2.30.0'\n"},
+            )
+            git_boot = _run(["make", "bootstrap"], cwd=clean_repo, env=_clean_env({"PATH": str(bad_git_clean)}))
+            self.assertNotEqual(git_boot.returncode, 0)
+            self.assertIn("git", git_boot.stderr)
+            self.assertIn("2.30.0", git_boot.stderr)
+            self.assertIn(">=2.39.0", git_boot.stderr)
+            self.assertEqual(git_boot.stdout.strip(), "")
+            self.assertFalse((clean_repo / ".venv").exists())
+
+            # Case 3: incompatible 'uv' fails make check-fast-portable with ZERO stdout before any validation passes.
             bad_uv_dir = tmp_path / "bin-bad-uv"
             _build_isolated_bin(
                 bad_uv_dir,
-                include=base_tools,
+                include=("sh", "env", "make", "git", "python3"),
                 stubs={"uv": "#!/bin/sh\necho 'uv 0.9.0'\n"},
             )
             bad_uv = _run(
                 ["make", "check-fast-portable"],
-                cwd=fixture,
+                cwd=linked_repo,
                 env=_clean_env({"PATH": f"{bad_uv_dir}:{os.environ.get('PATH', '')}"}),
             )
             self.assertNotEqual(bad_uv.returncode, 0)
             self.assertIn("uv", bad_uv.stderr)
             self.assertIn("0.9.0", bad_uv.stderr)
             self.assertIn(">=0.11.7,<0.12.0", bad_uv.stderr)
-            self.assertNotIn("GEN-01:", bad_uv.stdout)
-            self.assertNotIn("OWN-01:", bad_uv.stdout)
-            self.assertNotIn("BOOTSTRAP: OK", bad_uv.stdout)
+            self.assertEqual(bad_uv.stdout.strip(), "")
 
-            # Case 4: incompatible Apple 'xcodebuild' version on darwin fails naming tool and expected range.
-            bad_xcode_dir = tmp_path / "bin-bad-xcode"
+            # Case 4: non-GNU Make and prefix-less xcodebuild/swift outputs are rejected (no false positives).
+            bsd_make_dir = tmp_path / "bin-bsd-make"
             _build_isolated_bin(
-                bad_xcode_dir,
+                bsd_make_dir,
+                include=("sh", "git", "uv"),
+                stubs={"make": "#!/bin/sh\necho 'BSD Make 14.0'\n"},
+            )
+            bsd_proc = _run(
+                [py_bin, "tools/repo", "preflight", "--platform", "linux"],
+                cwd=linked_repo,
+                env=_clean_env({"PATH": str(bsd_make_dir)}),
+            )
+            self.assertNotEqual(bsd_proc.returncode, 0)
+            self.assertIn("make", bsd_proc.stderr)
+            self.assertIn("GNU Make >=3.81", bsd_proc.stderr)
+            self.assertEqual(bsd_proc.stdout.strip(), "")
+
+            bad_apple_dir = tmp_path / "bin-bad-apple"
+            _build_isolated_bin(
+                bad_apple_dir,
                 include=("sh", "make", "git", "uv"),
                 stubs={
                     "xcodebuild": (
                         "#!/bin/sh\n"
-                        'if [ "$1" = "-version" ]; then echo "Xcode 16.4"; echo "Build version 16F6"; exit 0; fi\n'
+                        'if [ "$1" = "-version" ]; then echo "Command Line Tools 26.5"; exit 0; fi\n'
                         'echo "iOS 26.5 -sdk iphoneos26.5"\n'
                         'echo "Simulator - iOS 26.5 -sdk iphonesimulator26.5"\n'
                         'echo "macOS 26.5 -sdk macosx26.5"\n'
                     ),
-                    "swift": "#!/bin/sh\necho 'Apple Swift version 6.3.3'\n",
+                    "swift": "#!/bin/sh\necho 'swift-driver version: 6.3.1 (no prefix)'\n",
                     "xcode-select": "#!/bin/sh\necho '/Applications/Xcode.app/Contents/Developer'\n",
                     "xcrun": (
                         "#!/bin/sh\n"
@@ -262,16 +291,39 @@ class ReproducibleBootstrapTests(unittest.TestCase):
                     ),
                 },
             )
-            bad_xcode = _run(
+            bad_apple = _run(
                 [py_bin, "tools/repo", "preflight", "--platform", "darwin"],
-                cwd=fixture,
-                env=_clean_env({"PATH": str(bad_xcode_dir)}),
+                cwd=linked_repo,
+                env=_clean_env({"PATH": str(bad_apple_dir)}),
             )
-            self.assertNotEqual(bad_xcode.returncode, 0)
-            self.assertIn("xcodebuild", bad_xcode.stderr)
-            self.assertIn("16.4.0", bad_xcode.stderr)
-            self.assertIn(">=26.0,<27.0", bad_xcode.stderr)
-            self.assertEqual(bad_xcode.stdout.strip(), "")
+            self.assertNotEqual(bad_apple.returncode, 0)
+            self.assertIn("xcodebuild", bad_apple.stderr)
+            self.assertIn("swift", bad_apple.stderr)
+            self.assertEqual(bad_apple.stdout.strip(), "")
+
+            # Case 5: exact X.Y.Z .python-version passes, drifted minor fails, unsupported OS reports true platform.
+            py_pin = linked_repo / ".python-version"
+            orig_pin = py_pin.read_text(encoding="utf-8")
+            actual_ver = f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+            py_pin.write_text(actual_ver + "\n", encoding="utf-8")
+            exact_ok = _run([py_bin, "tools/repo", "preflight", "--platform", "linux"], cwd=linked_repo)
+            self.assertEqual(exact_ok.returncode, 0, exact_ok.stderr)
+
+            py_pin.write_text("3.13\n", encoding="utf-8")
+            drift_fail = _run([py_bin, "tools/repo", "preflight", "--platform", "linux"], cwd=linked_repo)
+            self.assertNotEqual(drift_fail.returncode, 0)
+            self.assertIn("pinned_minor", drift_fail.stderr)
+            self.assertEqual(drift_fail.stdout.strip(), "")
+            py_pin.write_text(orig_pin, encoding="utf-8")
+
+            unsup = _run(
+                [py_bin, "-m", "tools.repo.toolchain", "--root", str(linked_repo), "--platform", "freebsd", "--json"],
+                cwd=linked_repo,
+            )
+            self.assertNotEqual(unsup.returncode, 0)
+            unsup_json = json.loads(unsup.stderr)
+            self.assertFalse(unsup_json["ok"])
+            self.assertEqual(unsup_json["platform"], "freebsd")
 
     def test_b3_linux_preflight_runs_portable_and_marks_apple_unavailable_never_passed(self) -> None:
         """@task-007 B3: given a Linux environment without Xcode, preflight runs portable checks and lists Apple-only checks as not available on this platform, never as passed."""
@@ -315,11 +367,19 @@ class ReproducibleBootstrapTests(unittest.TestCase):
                 self.assertEqual(item["status"], "not_available_on_platform")
                 self.assertIn("not available on this platform", item["detail"])
 
+            # Omitting optional max_exclusive on an Apple entry must not crash Linux preflight with KeyError.
+            cfg_path = fixture / TOOLCHAIN_CONFIG_REL
+            cfg_data = json.loads(cfg_path.read_text(encoding="utf-8"))
+            cfg_data["apple"]["xcodebuild"].pop("max_exclusive", None)
+            cfg_path.write_text(json.dumps(cfg_data, indent=2) + "\n", encoding="utf-8")
+            no_max = _run([py_bin, "tools/repo", "preflight", "--platform", "linux"], cwd=fixture, env=env)
+            self.assertEqual(no_max.returncode, 0, no_max.stderr)
+
     def test_b4_bootstrap_installs_no_r2_packages_and_preserves_host_configs(self) -> None:
         """@task-007 B4: given a clean environment, make bootstrap installs no training/conversion/Premium package (REL-01) and leaves global Git, selected Xcode, and personal harness config unchanged."""
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
-            fixture = _init_bootstrap_fixture(tmp_path, link_venv=False)
+            fixture = _init_bootstrap_fixture(tmp_path, name="clean-ok", link_venv=False)
 
             fake_home = tmp_path / "home"
             fake_home.mkdir()
@@ -382,8 +442,9 @@ class ReproducibleBootstrapTests(unittest.TestCase):
             if xcode_before is not None:
                 self.assertEqual(_run(["xcode-select", "--print-path"], cwd=fixture).stdout.strip(), xcode_before)
 
-            # Seeded deviation #2: pinning a model-conversion package must fail preflight with REL-01.
-            pyproject = fixture / "pyproject.toml"
+            # Seeded deviation #2: pinning a model-conversion package fails make bootstrap BEFORE .venv is created.
+            seeded_repo = _init_bootstrap_fixture(tmp_path, name="seeded-r2", link_venv=False)
+            pyproject = seeded_repo / "pyproject.toml"
             orig_pyproject = pyproject.read_text(encoding="utf-8")
             pyproject.write_text(
                 orig_pyproject.replace(
@@ -392,15 +453,12 @@ class ReproducibleBootstrapTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            seeded = _run(
-                [str(fixture / ".venv/bin/python"), "tools/repo", "preflight", "--platform", "linux"],
-                cwd=fixture,
-                env=env,
-            )
+            seeded = _run(["make", "bootstrap"], cwd=seeded_repo, env=env)
             self.assertNotEqual(seeded.returncode, 0)
             self.assertIn("REL-01", seeded.stderr)
             self.assertIn("coremltools", seeded.stderr)
             self.assertEqual(seeded.stdout.strip(), "")
+            self.assertFalse((seeded_repo / ".venv").exists())
 
     def test_a1_sole_approved_yaml_parser_and_second_parser_rejected(self) -> None:
         """@task-007 A1: tooling lock contains exactly one YAML parser (pyyaml from P01), and adding a second parser fails preflight and OSS-01."""
@@ -438,17 +496,18 @@ class ReproducibleBootstrapTests(unittest.TestCase):
         self.assertEqual(declared, [APPROVED_YAML_PARSER])
         self.assertEqual([name for name, _ in locked_pairs], [APPROVED_YAML_PARSER])
 
-        # Verify pyyaml is imported in current tools/repo sources.
+        # Verify pyyaml is imported in current tools/repo sources and locked version matches toolchain.json.
         repo_sources = "\n".join(
             path.read_text(encoding="utf-8")
             for path in sorted((REPO_ROOT / "tools/repo").glob("*.py"))
         )
         self.assertRegex(repo_sources, r"(?m)^import yaml\b")
 
-        # Verify active pinned check tools in tools/repo/toolchain.yaml match live code and Makefile targets.
         config, cfg_errs = load_toolchain_config(REPO_ROOT)
         self.assertEqual(cfg_errs, [])
         assert config is not None
+        self.assertEqual(locked_pairs[0][1], config["portable"]["pyyaml"]["locked"])
+
         makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
         make_targets = set(MAKEFILE_TARGET_RE.findall(makefile_text))
 
