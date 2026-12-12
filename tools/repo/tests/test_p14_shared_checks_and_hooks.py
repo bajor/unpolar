@@ -733,6 +733,27 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
                 bypass_errors,
             )
 
+            # Seeded env MAKEFLAGS injection and unquoted $VAR make argument must fail A1.
+            wf_path.write_text(
+                wf_text.replace(
+                    "  UNPOLAR_RELEASE: R1",
+                    "  UNPOLAR_RELEASE: R1\n  MAKEFLAGS: REPO_PY=true",
+                ).replace(
+                    'EVENT_NAME="$EVENT_NAME"',
+                    "EVENT_NAME=$EVENT_NAME",
+                ),
+                encoding="utf-8",
+            )
+            env_and_quote_errors, _ = check_hooks_and_ci(fixture)
+            self.assertTrue(
+                any("non-allowlisted env key 'MAKEFLAGS'" in err for err in env_and_quote_errors),
+                env_and_quote_errors,
+            )
+            self.assertTrue(
+                any("EVENT_NAME=$EVENT_NAME" in err and "inline check logic" in err for err in env_and_quote_errors),
+                env_and_quote_errors,
+            )
+
     def test_a2_every_agents_rule_classified_once_and_removal_fails_catalog_check(self) -> None:
         """@task-P14 A2: every root and nested AGENTS.md rule (including preamble/unstructured) classified once; missing fails."""
         errors, stats = check_agents_catalog(REPO_ROOT)
