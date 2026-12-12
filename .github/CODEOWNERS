@@ -1,6 +1,7 @@
 # Static defense-in-depth mirror of protected paths (section 20.4, POL-01, PKG-01).
 # Authoritative runtime policy lives in tools/repo/protected-paths.yaml.
 /.github/workflows/ @bajor
+/.github/actionlint.yaml @bajor
 /.github/CODEOWNERS @bajor
 /.githooks/ @bajor
 /tools/repo/ @bajor

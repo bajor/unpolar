@@ -3,17 +3,21 @@ UV ?= uv
 REPO_PY := $(if $(wildcard .venv/bin/python),.venv/bin/python,$(UV) run --frozen --no-install-project --link-mode=copy python)
 STAGED ?= 0
 BASE_SHA ?=
+BEFORE_SHA ?=
 EVENT_NAME ?=
+REF_NAME ?=
+COMMIT ?=
+DEVICE_CLASS ?=
 INSTALL_ACTIONLINT ?= 1
 ARCH_SOURCE ?= ../unpolar-architecture
 ARCH_REF ?= HEAD
 SKILLS_SOURCE ?=
 REF ?=
 
-.PHONY: help bootstrap sync-architecture skills-sync gen-skill-links changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows check-fast check test
+.PHONY: help bootstrap sync-architecture skills-sync gen-skill-links changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-fast check test
 
 help:
-	@echo "Targets: bootstrap, sync-architecture, skills-sync, gen-skill-links, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, check, test"
+	@echo "Targets: bootstrap, sync-architecture, skills-sync, gen-skill-links, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check, test"
 
 bootstrap:
 	@command -v $(UV) >/dev/null 2>&1 || { echo "bootstrap: uv is required" >&2; exit 1; }
@@ -47,9 +51,9 @@ changed-files:
 
 plan:
 	@if [ -n "$(GITHUB_OUTPUT)" ]; then \
-		$(REPO_PY) tools/repo plan --event "$(EVENT_NAME)" --base "$(BASE_SHA)" --github-output "$(GITHUB_OUTPUT)"; \
+		$(REPO_PY) tools/repo plan --event "$(EVENT_NAME)" --ref "$(REF_NAME)" --before "$(BEFORE_SHA)" --base "$(BASE_SHA)" --github-output "$(GITHUB_OUTPUT)"; \
 	else \
-		$(REPO_PY) tools/repo plan --event "$(EVENT_NAME)" --base "$(BASE_SHA)"; \
+		$(REPO_PY) tools/repo plan --event "$(EVENT_NAME)" --ref "$(REF_NAME)" --before "$(BEFORE_SHA)" --base "$(BASE_SHA)"; \
 	fi
 
 policy-gate:
@@ -122,11 +126,25 @@ check-changelog:
 	fi
 
 check-behavioral-coverage:
-	@if [ -n "$(BASE_SHA)" ]; then \
-		$(REPO_PY) tools/repo check-behavioral-coverage --base "$(BASE_SHA)"; \
-	else \
-		$(REPO_PY) tools/repo check-behavioral-coverage; \
-	fi
+	@set -- tools/repo check-behavioral-coverage; \
+	if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
+	if [ -n "$(COMMIT)" ]; then set -- "$$@" --commit "$(COMMIT)"; fi; \
+	$(REPO_PY) "$$@"
+
+device-lab-select:
+	@if [ -z "$(DEVICE_CLASS)" ]; then echo "device-lab-select: DEVICE_CLASS=<floor-mobile|floor-mac> is required" >&2; exit 1; fi
+	@set -- tools/repo device-lab-select --device "$(DEVICE_CLASS)"; \
+	if [ -n "$(EVENT_NAME)" ]; then set -- "$$@" --event "$(EVENT_NAME)"; fi; \
+	if [ -n "$(REF_NAME)" ]; then set -- "$$@" --ref "$(REF_NAME)"; fi; \
+	if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
+	$(REPO_PY) "$$@"
+
+check-device-lab:
+	@if [ -z "$(DEVICE_CLASS)" ]; then echo "check-device-lab: DEVICE_CLASS=<floor-mobile|floor-mac> is required" >&2; exit 1; fi
+	@set -- tools/repo check-device-lab --device "$(DEVICE_CLASS)"; \
+	if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
+	if [ -n "$(COMMIT)" ]; then set -- "$$@" --commit "$(COMMIT)"; fi; \
+	$(REPO_PY) "$$@"
 
 check-repo: check-changelog check-behavioral-coverage
 

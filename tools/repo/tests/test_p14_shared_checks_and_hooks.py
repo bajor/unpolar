@@ -151,6 +151,7 @@ root_set:
   - .entire/**
   - .githooks/**
   - .github/workflows/**
+  - .github/actionlint.yaml
   - tools/repo/**
 modules:
   - id: docs
@@ -267,6 +268,7 @@ def _init_p14_fixture(
     shutil.copytree(REPO_ROOT / ".githooks", repo / ".githooks")
     (repo / ".github/workflows").mkdir(parents=True)
     shutil.copy2(REPO_ROOT / ".github/workflows/ci.yml", repo / ".github/workflows/ci.yml")
+    shutil.copy2(REPO_ROOT / ".github/actionlint.yaml", repo / ".github/actionlint.yaml")
 
     _git(repo, "add", ".")
     commit = _git(repo, "commit", "-m", "chore: fixture baseline")

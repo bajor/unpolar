@@ -35,6 +35,7 @@ root_set:
   - licenses.yaml
   - tools/repo/**
   - .github/workflows/**
+  - .github/actionlint.yaml
   - .github/CODEOWNERS
   - .githooks/**
   - perf/budgets.yaml

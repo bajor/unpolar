@@ -2,6 +2,7 @@
 # No other tool, hook, or workflow file may duplicate these patterns.
 protected_paths:
   - .github/workflows/**
+  - .github/actionlint.yaml
   - .github/CODEOWNERS
   - .githooks/**
   - tools/repo/**

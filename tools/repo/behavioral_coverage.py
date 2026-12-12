@@ -230,7 +230,7 @@ def _validate_new_entry_links(
     return by_entry, errors
 
 
-def _compute_affected_closure(
+def compute_affected_closure(
     changed_files: list[str],
     registry: ModuleRegistry,
     new_entries: list[ChangelogEntry],
@@ -704,7 +704,7 @@ def check_behavioral_coverage(
         if (base is not None or head != "HEAD" or verify_results)
         else list_changed_files(root, include_deleted=True)
     )
-    affected_modules, include_root = _compute_affected_closure(changed, registry, new_entries)
+    affected_modules, include_root = compute_affected_closure(changed, registry, new_entries)
     selected = _select_required_tests(
         tests, registry, affected_modules, include_root, frozenset(e.entry_id for e in new_entries),
         mode=mode, tag_filter=tag_filter,
