@@ -1,11 +1,13 @@
 # Toolchain Pins, Reproducible Bootstrap, and Local CI Equivalents
 
 Authoritative machine-readable version pins live in
-[tools/repo/toolchain.yaml](../tools/repo/toolchain.yaml) (protected by
+[tools/repo/toolchain.json](../tools/repo/toolchain.json) (protected by
 `POL-01` and owned in `root_set` under `OWN-01`). Every pin records an
 actually verified capability rather than an invented target, and `tools/repo`
-reads the file strictly through the single P01-approved YAML parser
-(`PyYAML`, `yaml.safe_load`, section 5.3).
+reads the JSON pins via stdlib `json` so host pre-sync checks run before
+`.venv` exists without introducing a second YAML parser; YAML files across the
+repository continue to parse strictly through the single P01-approved YAML
+parser (`PyYAML`, `yaml.safe_load`, section 5.3).
 
 ## Approved Toolchain Versions
 
@@ -13,11 +15,11 @@ reads the file strictly through the single P01-approved YAML parser
 
 | Tool / Dependency | Approved Pin | Verified Version | Purpose |
 |---|---|---|---|
-| Python | `3.12` (`.python-version`, `>=3.12.0,<3.15.0`) | `3.12.13` | Repository tooling runtime (`tools/repo`) |
-| `uv` | `>=0.11.7,<0.12.0` (`pyproject.toml`) | `0.11.7` | Frozen `.venv` sync (`uv.lock`) |
-| GNU Make | `>=3.81` | `3.81` (macOS), `4.3` (Linux CI) | Maintained check and bootstrap entry points |
-| Git | `>=2.39.0` | `2.50.1` | Diff inspection, staged checks, and hook installation |
-| `PyYAML` | `>=6.0.2,<7.0.0` (locked `6.0.4`, MIT) | `6.0.4` | Single approved YAML parser (`yaml.safe_load`) |
+| Python | `3.12` (`.python-version`, `>=3.12.0,<3.15.0`) | `3.12.13` (macOS & Linux CI) | Repository tooling runtime (`tools/repo`) |
+| `uv` | `>=0.11.7,<0.12.0` (`pyproject.toml`) | `0.11.7` (macOS & Linux CI) | Frozen `.venv` sync (`uv.lock`) |
+| GNU Make | `>=3.81` | `3.81` (macOS), `4.4.1` (Linux CI) | Maintained check and bootstrap entry points |
+| Git | `>=2.39.0` | `2.50.1` (macOS), `2.56.1` (Linux CI) | Diff inspection, staged checks, and hook installation |
+| `PyYAML` | `>=6.0.2,<7.0.0` (locked `6.0.4`, MIT) | `6.0.4` (macOS & Linux CI) | Single approved YAML parser (`yaml.safe_load`) |
 | `actionlint` | `1.7.12` (SHA-256 verified) | `1.7.12` | Workflow validation (`make check-workflows`) |
 | `bajor/github-workflows` | `v1.0.0` (`c8900ca9b264b6e2b0e16f14fa84e06e940b85b1`) | `v1.0.0` | Shared `HYG-01` hygiene and secrets checks (`make check-hygiene`) |
 
@@ -46,28 +48,32 @@ language/runtime installation until its owning task activates it:
 |---|---|---|---|---|
 | `swiftlint` | Apple | `>=0.65.0,<1.0.0` | `0.65.1` | Task `010` |
 | `xcodegen` | Apple | `>=2.44.0,<3.0.0` | `2.44.1` | Task `018` |
-| `node` | Portable | `>=22.0.0,<26.0.0` | `25.8.2` | Task `019` |
-| `pnpm` | Portable | `>=10.0.0,<12.0.0` | `11.9.0` | Task `019` |
+| `node` | Portable | `>=22.0.0,<26.0.0` | `25.8.2` (macOS), `24.22.3` (Linux CI) | Task `019` |
+| `pnpm` | Portable | `>=10.0.0,<12.0.0` | `11.9.0` (macOS) | Task `019` |
 
 Training, model-conversion, and Premium packages (`REL-01`) are explicitly
 excluded by `excluded_r1_packages` in
-[tools/repo/toolchain.yaml](../tools/repo/toolchain.yaml) and rejected during
-preflight.
+[tools/repo/toolchain.json](../tools/repo/toolchain.json) and rejected during
+pre-sync preflight before `.venv` is created.
 
 ## Bootstrap and Preflight Entry Points
 
-- **`make bootstrap`**: verifies `uv`, `make`, and `git` availability with
-  actionable expected-version errors, runs
+- **`make bootstrap`**: runs `tools.repo.toolchain --pre-sync` first (verifying
+  `uv`, GNU `make`, `git`, `.python-version`, `uv.lock` sole `PyYAML` lock,
+  `REL-01` R1 dependency boundaries, and Apple capabilities on macOS before
+  creating `.venv`), then runs
   `uv sync --frozen --no-install-project --link-mode=copy --quiet`, executes
-  `tools/repo preflight`, and installs untracked hook wrappers via
-  `tools/repo install-hooks`. Running `make bootstrap` a second time changes
-  nothing and prints identical tool versions.
-- **`make preflight`**: runs `tools/repo preflight` directly (`--platform auto|darwin|linux`,
-  `--json` supported). It evaluates every required portable check (and Apple
-  checks on macOS) before printing any `OK` or `PASS` line; if any required
-  prerequisite is missing or incompatible, it prints every failure naming the
-  tool and expected version to `stderr` and exits `1` without reporting any
-  validation as passing.
+  the full `tools/repo preflight` inside `.venv`, and installs untracked hook
+  wrappers via `tools/repo install-hooks`. Running `make bootstrap` a second
+  time changes nothing and prints identical tool versions.
+- **`make preflight`**: runs `tools/repo preflight` (invoking `--pre-sync`
+  first on clean checkouts without `.venv` so missing or incompatible `uv`
+  fails with an actionable expected-version error before `uv run`; supports
+  `--platform auto|darwin|linux` and `--json`). It evaluates every required
+  portable check (and Apple checks on macOS) before printing any `OK` or `PASS`
+  line; if any required prerequisite is missing or incompatible, it prints
+  every failure naming the tool and expected version to `stderr` and exits `1`
+  without reporting any validation as passing.
 - **Stop conditions**: bootstrap and preflight never install full Xcode, never
   run `xcode-select --switch`, never modify global Git configuration, and never
   modify personal agent-harness configuration or credentials.

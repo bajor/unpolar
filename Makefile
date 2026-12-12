@@ -1,6 +1,8 @@
 SHELL := /bin/sh
 UV ?= uv
 REPO_PY := $(if $(wildcard .venv/bin/python),.venv/bin/python,$(UV) run --frozen --no-install-project --link-mode=copy python)
+HOST_PY ?= python3
+PRE_SYNC_PY := $(if $(wildcard .venv/bin/python),.venv/bin/python,$(HOST_PY))
 STAGED ?= 0
 BASE_SHA ?=
 BEFORE_SHA ?=
@@ -20,12 +22,17 @@ help:
 	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check, test"
 
 preflight:
-	@$(REPO_PY) tools/repo preflight
+	@if [ -x .venv/bin/python ]; then \
+		.venv/bin/python tools/repo preflight; \
+	else \
+		command -v $(HOST_PY) >/dev/null 2>&1 || { echo "BOOTSTRAP: missing required tool 'python3' (expected >=3.12.0,<3.15.0). Safe next step: install python3 and re-run 'make preflight'." >&2; exit 1; }; \
+		$(HOST_PY) -m tools.repo.toolchain --root . --pre-sync --quiet; \
+		$(UV) run --frozen --no-install-project --link-mode=copy python tools/repo preflight; \
+	fi
 
 bootstrap:
-	@command -v $(UV) >/dev/null 2>&1 || { echo "BOOTSTRAP: missing required tool 'uv' (expected >=0.11.7,<0.12.0). Safe next step: install uv 0.11.7 and re-run 'make bootstrap'." >&2; exit 1; }
-	@command -v make >/dev/null 2>&1 || { echo "BOOTSTRAP: missing required tool 'make' (expected >=3.81). Safe next step: install GNU Make >=3.81 and re-run 'make bootstrap'." >&2; exit 1; }
-	@command -v git >/dev/null 2>&1 || { echo "BOOTSTRAP: missing required tool 'git' (expected >=2.39.0). Safe next step: install git >=2.39.0 and re-run 'make bootstrap'." >&2; exit 1; }
+	@command -v $(PRE_SYNC_PY) >/dev/null 2>&1 || { echo "BOOTSTRAP: missing required tool 'python3' (expected >=3.12.0,<3.15.0). Safe next step: install python3 and re-run 'make bootstrap'." >&2; exit 1; }
+	@$(PRE_SYNC_PY) -m tools.repo.toolchain --root . --pre-sync --quiet
 	@$(UV) sync --frozen --no-install-project --link-mode=copy --quiet
 	@.venv/bin/python tools/repo preflight
 	@.venv/bin/python tools/repo install-hooks
