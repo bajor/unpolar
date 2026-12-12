@@ -185,6 +185,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_dev_run.add_argument("--base", default=None)
     p_dev_run.add_argument("--commit", default=None)
+    p_dev_run.add_argument("--workload", action="append", default=[])
+    p_dev_run.add_argument("--device-test", action="append", default=[])
     p_dev_run.add_argument("--locked", action="store_true")
 
     sub.add_parser(
@@ -501,6 +503,8 @@ def _cmd_check_device_lab(root: Path, args: argparse.Namespace) -> int:
         device=FloorDevice(args.device),
         base=args.base,
         commit=args.commit,
+        workloads=tuple(args.workload),
+        device_tests=tuple(args.device_test),
         locked=args.locked,
     )
     if errors:
