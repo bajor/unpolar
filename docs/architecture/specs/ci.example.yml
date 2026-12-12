@@ -53,7 +53,7 @@ jobs:
 
   # Stage 1 (fail-fast, ubuntu-latest, seconds): runs on changed files/commits on PRs, full on main/root_set.
   repo-checks-portable:
-    name: "make check-fast-portable (OWN-01 FMT-01 LINT-01 SIZE-01 GEN-01 SKL-01 HYG-01 DEP-01 PURE-01 PERF-03 PERF-04 PERF-05 BUDGET-03 LIC-01 FREE-01 OSS-01 SITE-01 FILTER-02 MODEL-08 REL-01)"
+    name: "make check-fast-portable (OWN-01 FMT-01 LINT-01 SIZE-01 GEN-01 DOCS-01 SKL-01 HYG-01 DEP-01 PURE-01 PERF-03 PERF-04 PERF-05 BUDGET-03 LIC-01 FREE-01 OSS-01 SITE-01 FILTER-02 MODEL-08 REL-01)"
     needs: [plan]
     runs-on: ubuntu-latest
     timeout-minutes: 10

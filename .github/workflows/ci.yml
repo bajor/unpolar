@@ -48,7 +48,7 @@ jobs:
 
   # Stage 1 (fail-fast, ubuntu-latest): diff-scoped on PRs unless protected files change.
   check-fast-portable:
-    name: "make check-fast-portable (GEN-01 OWN-01 SKL-01 DOCS OSS-01)"
+    name: "make check-fast-portable (GEN-01 OWN-01 SKL-01 DOCS-01 OSS-01)"
     needs: [plan]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -170,44 +170,22 @@ jobs:
         run: echo "Protected-path change approved by maintainer."
 
   actionlint:
-    name: "actionlint workflow check"
+    name: "make check-workflows (GEN-01 actionlint)"
     needs: [plan]
     if: needs.plan.outputs.run_actionlint == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Parse workflow YAML with Ruby Psych
-        run: |
-          ruby -ryaml -e '
-            files = Dir.glob(".github/workflows/*.yml") + Dir.glob(".github/workflows/*.yaml")
-            abort("No workflow files found") if files.empty?
-            files.each do |f|
-              YAML.safe_load(File.read(f), aliases: true)
-              puts "YAML OK: #{f}"
-            end
-          '
-      - name: Install SHA-256-verified actionlint and lint workflows
-        env:
-          ACTIONLINT_VERSION: "1.7.12"
-          ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
-        run: |
-          set -euo pipefail
-          tmp_dir="$(mktemp -d)"
-          trap 'rm -rf "$tmp_dir"' EXIT
-          tarball="$tmp_dir/actionlint.tar.gz"
-          curl -fsSL \
-            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" \
-            -o "$tarball"
-          echo "${ACTIONLINT_SHA256}  ${tarball}" | sha256sum -c -
-          tar -xzf "$tarball" -C "$tmp_dir" actionlint
-          shopt -s nullglob
-          files=(.github/workflows/*.yml .github/workflows/*.yaml)
-          if [ "${#files[@]}" -eq 0 ]; then
-            echo "No workflow files matched for actionlint" >&2
-            exit 1
-          fi
-          "$tmp_dir/actionlint" -color "${files[@]}"
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.7"
+          python-version: "3.12"
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Validate workflow YAML and actionlint via make target
+        run: make check-workflows REQUIRE_ACTIONLINT=1 INSTALL_ACTIONLINT=1
 
   ci-gate:
     name: "ci-gate"

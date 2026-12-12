@@ -430,9 +430,11 @@ class P01FoundationTests(unittest.TestCase):
 
         # Only files that legitimately open a specific config/lock as their own runtime input.
         allowed_direct_refs: dict[str, set[str]] = {
+            "tools/repo/agents_catalog.py": {"AGENTS.md"},
             "tools/repo/architecture_sync.py": {"architecture.lock.json"},
             "tools/repo/behavioral_coverage.py": {"Package.resolved"},
             "tools/repo/docs_check.py": {"docs/architecture/02-product-business-architecture.md"},
+            "tools/repo/hooks_audit.py": {"Makefile"},
             "tools/repo/ownership.py": {"modules.yaml"},
             "tools/repo/skills_sync.py": {"skills.lock.json"},
             "tools/repo/governance.py": {

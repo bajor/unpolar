@@ -8,6 +8,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
+from .agents_catalog import check_agents_catalog
 from .architecture_sync import (
     DEFAULT_REPOSITORY_URL,
     LOCK_FILENAME,
@@ -25,6 +26,7 @@ from .changelog import check_changelog
 from .docs_check import check_docs
 from .git_ops import list_changed_files
 from .governance import check_open_source, check_runtime_pins, run_hygiene
+from .hooks_audit import check_hooks_and_ci
 from .install_hooks import install_hooks
 from .ownership import check_ownership
 from .policy import run_plan, run_policy_gate
@@ -35,6 +37,7 @@ from .skills_sync import (
     sync_skill_links,
     sync_skills,
 )
+from .workflows_check import check_workflows
 
 
 def _repo_root() -> Path:
@@ -52,9 +55,26 @@ def _build_parser() -> argparse.ArgumentParser:
     p_sync.add_argument("--ref", default="HEAD", help="Git ref/SHA in source repo (default: HEAD)")
     p_sync.add_argument("--repository-url", default=DEFAULT_REPOSITORY_URL)
 
-    p_docs = sub.add_parser("check-docs", help="Check Markdown links, anchors, REQ IDs, and specs")
+    p_docs = sub.add_parser("check-docs", help="Check Markdown links, anchors, REQ IDs, diagrams, and specs")
     p_docs.add_argument("--staged", action="store_true", help="Check staged index content")
     p_docs.add_argument("--base", default=None, help="Diff-scope checks against base ref")
+
+    p_cat = sub.add_parser("check-agents-catalog", help="Verify agent guide rules catalog completeness (DOCS-01)")
+    p_cat.add_argument("--staged", action="store_true", help="Check staged git index blobs")
+
+    p_hooks_ci = sub.add_parser(
+        "check-hooks-and-ci",
+        help="Verify git hooks and CI workflows delegate checks to make targets (GEN-01)",
+    )
+    p_hooks_ci.add_argument("--staged", action="store_true", help="Check staged git index blobs")
+
+    p_wf = sub.add_parser("check-workflows", help="Parse workflow YAML and run actionlint (GEN-01)")
+    p_wf.add_argument("--require-actionlint", action="store_true", help="Fail if actionlint is unavailable")
+    p_wf.add_argument(
+        "--install-actionlint",
+        action="store_true",
+        help="Download SHA-256-verified actionlint if missing from PATH",
+    )
 
     p_chg = sub.add_parser("check-changelog", help="Check component changelogs and entries (CHG-01)")
     p_chg.add_argument("--base", default=None, help="Base ref for merge-base diff checks")
@@ -174,6 +194,41 @@ def _cmd_check_docs(root: Path, args: argparse.Namespace) -> int:
         f"DOCS: OK (md={stats['md_files_checked']}, specs={stats['spec_files_checked']}, "
         f"defined_reqs={stats['defined_reqs']})"
     )
+    return 0
+
+
+def _cmd_check_agents_catalog(root: Path, args: argparse.Namespace) -> int:
+    errors, stats = check_agents_catalog(root, staged=args.staged)
+    if errors:
+        return _print_errors(errors)
+    print(
+        f"DOCS-01: AGENTS catalog OK (files={stats['agents_files']}, "
+        f"rules={stats['rules_extracted']}, entries={stats['catalog_entries']})"
+    )
+    return 0
+
+
+def _cmd_check_hooks_and_ci(root: Path, args: argparse.Namespace) -> int:
+    errors, stats = check_hooks_and_ci(root, staged=args.staged)
+    if errors:
+        return _print_errors(errors)
+    print(
+        f"GEN-01: hooks and CI delegation OK (hooks={stats['hooks_checked']}, "
+        f"workflows={stats['workflows_checked']}, make_targets={stats['make_targets']})"
+    )
+    return 0
+
+
+def _cmd_check_workflows(root: Path, args: argparse.Namespace) -> int:
+    errors, notes = check_workflows(
+        root,
+        require_actionlint=args.require_actionlint,
+        install_actionlint=args.install_actionlint,
+    )
+    for note in notes:
+        print(note)
+    if errors:
+        return _print_errors(errors)
     return 0
 
 
@@ -403,6 +458,9 @@ def _cmd_install_hooks(root: Path, _args: argparse.Namespace) -> int:
 COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "sync-architecture": _cmd_sync,
     "check-docs": _cmd_check_docs,
+    "check-agents-catalog": _cmd_check_agents_catalog,
+    "check-hooks-and-ci": _cmd_check_hooks_and_ci,
+    "check-workflows": _cmd_check_workflows,
     "check-changelog": _cmd_check_changelog,
     "check-behavioral-coverage": _cmd_check_behavioral_coverage,
     "run-python-tests": _cmd_run_python_tests,

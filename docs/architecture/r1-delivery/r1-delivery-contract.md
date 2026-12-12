@@ -102,7 +102,7 @@ into three prerequisite tiers:
    `needs_real_target: false`, `needs_physical_canary: false`):** run from the earliest foundation cards
    (`P01`–`016`) on Python tooling, lock files, and repository metadata:
    `OWN-01`, `POL-01`, `PKG-01`, `SKL-01`, `SKL-02`, `CHG-01`, `BDD-01`,
-   `REL-01`, `OSS-01`, `FMT-01`, `LINT-01`, `SIZE-01`, `DEP-01`, `PURE-01`,
+   `DOCS-01`, `REL-01`, `OSS-01`, `FMT-01`, `LINT-01`, `SIZE-01`, `DEP-01`, `PURE-01`,
    `PERF-05`, `HYG-01`, `LIC-01`, `GEN-01`, `TRACE-01`, `TINV-01`, and nightly
    `FORM-01`.
 2. **Real-target checks (`prerequisites.kind: real_target`,

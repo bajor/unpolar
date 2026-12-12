@@ -3,7 +3,10 @@ id: "P08"
 trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["P07"]
-status: Planned
+status: Done
+completed_at: 2026-12-11
+completed_commit: "591be47351683e6cf57a3783a8114b744018ec88"
+completed_ref: "https://entire.com/gh/bajor/-/trails/43/changes/unpolar/8"
 ---
 # P08. Link each changelog entry to passing native behavioral tests
 

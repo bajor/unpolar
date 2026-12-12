@@ -3,15 +3,17 @@ UV ?= uv
 REPO_PY := $(if $(wildcard .venv/bin/python),.venv/bin/python,$(UV) run --frozen --no-install-project --link-mode=copy python)
 STAGED ?= 0
 BASE_SHA ?=
+REQUIRE_ACTIONLINT ?= 0
+INSTALL_ACTIONLINT ?= 0
 ARCH_SOURCE ?= ../unpolar-architecture
 ARCH_REF ?= HEAD
 SKILLS_SOURCE ?=
 REF ?=
 
-.PHONY: help bootstrap sync-architecture skills-sync gen-skill-links changed-files check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows check-fast check test
+.PHONY: help bootstrap sync-architecture skills-sync gen-skill-links changed-files check-docs check-agents-catalog check-hooks-and-ci check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows check-fast check test
 
 help:
-	@echo "Targets: bootstrap, sync-architecture, skills-sync, gen-skill-links, changed-files, check-fast, check-fast-portable, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, check, test"
+	@echo "Targets: bootstrap, sync-architecture, skills-sync, gen-skill-links, changed-files, check-docs, check-agents-catalog, check-hooks-and-ci, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, check, test"
 
 bootstrap:
 	@command -v $(UV) >/dev/null 2>&1 || { echo "bootstrap: uv is required" >&2; exit 1; }
@@ -43,6 +45,29 @@ changed-files:
 		$(REPO_PY) tools/repo changed-files; \
 	fi
 
+check-docs:
+	@if [ "$(STAGED)" = "1" ]; then \
+		$(REPO_PY) tools/repo check-docs --staged; \
+	elif [ -n "$(BASE_SHA)" ]; then \
+		$(REPO_PY) tools/repo check-docs --base "$(BASE_SHA)"; \
+	else \
+		$(REPO_PY) tools/repo check-docs; \
+	fi
+
+check-agents-catalog:
+	@if [ "$(STAGED)" = "1" ]; then \
+		$(REPO_PY) tools/repo check-agents-catalog --staged; \
+	else \
+		$(REPO_PY) tools/repo check-agents-catalog; \
+	fi
+
+check-hooks-and-ci:
+	@if [ "$(STAGED)" = "1" ]; then \
+		$(REPO_PY) tools/repo check-hooks-and-ci --staged; \
+	else \
+		$(REPO_PY) tools/repo check-hooks-and-ci; \
+	fi
+
 check-fast-portable:
 	@$(REPO_PY) tools/repo sync-architecture --check
 	@$(REPO_PY) tools/repo check-ownership
@@ -53,6 +78,8 @@ check-fast-portable:
 	else \
 		$(REPO_PY) tools/repo check-docs; \
 	fi
+	@$(REPO_PY) tools/repo check-agents-catalog
+	@$(REPO_PY) tools/repo check-hooks-and-ci
 	@$(REPO_PY) tools/repo check-open-source
 	@env -u BASE_SHA -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u STAGED \
 		-u GITHUB_EVENT_NAME -u GITHUB_REF -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT \
@@ -61,6 +88,8 @@ check-fast-portable:
 check-fast-staged:
 	@$(REPO_PY) tools/repo sync-architecture --check
 	@$(REPO_PY) tools/repo check-docs --staged
+	@$(REPO_PY) tools/repo check-agents-catalog --staged
+	@$(REPO_PY) tools/repo check-hooks-and-ci --staged
 	@$(REPO_PY) tools/repo check-ownership --staged
 	@$(REPO_PY) tools/repo check-skills --staged
 	@$(REPO_PY) tools/repo gen-skill-links --check --staged
@@ -93,14 +122,17 @@ check-hygiene:
 	fi
 
 check-workflows:
-	@ruby -ryaml -e 'files = Dir.glob(".github/workflows/*.yml") + Dir.glob(".github/workflows/*.yaml"); abort("No workflow files found") if files.empty?; files.each { |f| YAML.safe_load(File.read(f), aliases: true); puts "YAML OK: #{f}" }'
-	@if command -v actionlint >/dev/null 2>&1; then \
-		actionlint .github/workflows/*.yml; \
-	else \
-		echo "NOTE: local actionlint not installed; GitHub Actions enforces actionlint in CI."; \
-	fi
+	@$(REPO_PY) tools/repo check-workflows \
+		$(if $(filter 1,$(REQUIRE_ACTIONLINT)),--require-actionlint) \
+		$(if $(filter 1,$(INSTALL_ACTIONLINT)),--install-actionlint)
 
-check-fast: check-fast-portable check-hygiene
+check-fast:
+	@if [ "$(STAGED)" = "1" ]; then \
+		$(MAKE) check-fast-staged; \
+	else \
+		$(MAKE) check-fast-portable BASE_SHA="$(BASE_SHA)" && \
+		$(MAKE) check-hygiene BASE_SHA="$(BASE_SHA)"; \
+	fi
 
 check: check-fast-portable check-changelog
 	@if [ -n "$(BASE_SHA)" ]; then \

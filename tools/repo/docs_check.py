@@ -30,6 +30,8 @@ REQ_TABLE_RE = re.compile(r"^\|\s*`?(REQ-[A-Z0-9-]+)`?\s*\|")
 REQ_REF_RE = re.compile(r"\b(REQ-[A-Z0-9-]+)\b")
 HEADING_RE = re.compile(r"^#{1,6}\s+(.+?)\s*#*$")
 HTML_ANCHOR_RE = re.compile(r"""<a\s+[^>]*(?:id|name)=["']([^"']+)["']""")
+DIAGRAM_FENCE_RE = re.compile(r"^\s*(`{3,}|~{3,})\s*([^\s`~]*).*$")
+MAX_TEXT_DIAGRAM_COLUMNS = 80
 SPECS_PREFIX = f"{TARGET_DIR}/specs/"
 DOCS_02_REL = f"{TARGET_DIR}/02-product-business-architecture.md"
 
@@ -220,6 +222,44 @@ def _check_markdown_reqs(rel_path: str, text: str, defined_reqs: set[str]) -> li
     return errors
 
 
+def _check_markdown_diagrams(rel_path: str, text: str) -> list[str]:
+    """Enforce zero Mermaid fenced blocks and at most 80 columns in text diagram blocks."""
+    errors: list[str] = []
+    in_fence = False
+    fence_char = ""
+    fence_len = 0
+    fence_lang = ""
+
+    for lineno, line in enumerate(text.splitlines(), start=1):
+        match = DIAGRAM_FENCE_RE.match(line)
+        if not in_fence:
+            if match is not None:
+                marker, lang = match.group(1), match.group(2).lower()
+                in_fence, fence_char, fence_len, fence_lang = True, marker[0], len(marker), lang
+                if lang == "mermaid":
+                    errors.append(
+                        f"DOCS-MERMAID: {rel_path}:{lineno}: forbidden 'mermaid' diagram block "
+                        "(use fixed-width text blocks <= 80 columns)"
+                    )
+            continue
+
+        if (
+            match is not None
+            and match.group(1)[0] == fence_char
+            and len(match.group(1)) >= fence_len
+            and not match.group(2)
+        ):
+            in_fence, fence_char, fence_len, fence_lang = False, "", 0, ""
+            continue
+
+        if fence_lang == "text" and len(line) > MAX_TEXT_DIAGRAM_COLUMNS:
+            errors.append(
+                f"DOCS-DIAGRAM-WIDTH: {rel_path}:{lineno}: text diagram line exceeds "
+                f"{MAX_TEXT_DIAGRAM_COLUMNS} columns (len={len(line)})"
+            )
+    return errors
+
+
 def _check_spec_file(store: _ContentStore, rel_path: str) -> list[str]:
     text = store.read_text(rel_path)
     if text is None:
@@ -259,8 +299,8 @@ def _select_doc_targets(
     *,
     staged: bool,
     base: str | None,
-) -> tuple[list[str], list[str], list[str]]:
-    """Return (link_md_files, req_md_files, spec_files) without missing cross-file breakages."""
+) -> tuple[list[str], list[str], list[str], list[str]]:
+    """Return (link_md, req_md, diagram_md, spec_files) without missing cross-file breakages."""
     if staged:
         present = list_staged_paths(root, include_deleted=False)
         all_touched = list_staged_paths(root, include_deleted=True)
@@ -269,7 +309,7 @@ def _select_doc_targets(
         all_md = sorted(p for p in list_index_files(root) if p.lower().endswith(".md"))
         link_md = all_md if (has_deleted or changed_md) else []
         req_md = all_md if DOCS_02_REL in all_touched else changed_md
-        return link_md, req_md, _filter_spec_files(present)
+        return link_md, req_md, changed_md, _filter_spec_files(present)
 
     if base:
         present = list_diff_paths(root, base=base, include_deleted=False)
@@ -279,11 +319,11 @@ def _select_doc_targets(
         all_md = [p for p in _list_all_repo_files(root) if p.lower().endswith(".md")]
         link_md = all_md if (has_deleted or changed_md) else []
         req_md = all_md if DOCS_02_REL in all_touched else changed_md
-        return link_md, req_md, _filter_spec_files(present)
+        return link_md, req_md, changed_md, _filter_spec_files(present)
 
     all_files = _list_all_repo_files(root)
     all_md = [p for p in all_files if p.lower().endswith(".md")]
-    return all_md, all_md, _filter_spec_files(all_files)
+    return all_md, all_md, all_md, _filter_spec_files(all_files)
 
 
 def check_docs(
@@ -292,11 +332,12 @@ def check_docs(
     staged: bool = False,
     base: str | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
-    """Run Markdown link/anchor, REQ ID, and docs/architecture/specs JSON/YAML checks."""
-    link_md, req_md, spec_files = _select_doc_targets(root, staged=staged, base=base)
+    """Run Markdown link/anchor, REQ ID, diagram, and docs/architecture/specs JSON/YAML checks."""
+    link_md, req_md, diagram_md, spec_files = _select_doc_targets(root, staged=staged, base=base)
     link_md_set = set(link_md)
     req_md_set = set(req_md)
-    checked_md = sorted(link_md_set | req_md_set)
+    diagram_md_set = set(diagram_md)
+    checked_md = sorted(link_md_set | req_md_set | diagram_md_set)
 
     store = _ContentStore.create(
         root,
@@ -333,6 +374,8 @@ def check_docs(
             )
         if rel_path in req_md_set:
             errors.extend(_check_markdown_reqs(rel_path, text, defined_reqs))
+        if rel_path in diagram_md_set:
+            errors.extend(_check_markdown_diagrams(rel_path, text))
     for rel_path in spec_files:
         errors.extend(_check_spec_file(store, rel_path))
     return errors, {

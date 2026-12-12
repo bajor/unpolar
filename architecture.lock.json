@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "repository": "https://github.com/bajor/unpolar-architecture.git",
-  "commit": "71c88eb6d8e8996d6c43e9e9ed6f7504dabb68ea",
+  "commit": "17e83e15d255e7747094c08c81a2aea3d2f6300d",
   "source_dir": "docs",
   "target_dir": "docs/architecture",
   "file_count": 568,
-  "tree_sha256": "ab4b2d2a5739055a5346cec5261c6a6303a916186154b995688a3190c0570fd3",
+  "tree_sha256": "09be77eda26e5a0c1f9031cc8fb69923c3a4a8f922481c3159c83725f240518f",
   "upstream_external_targets": [
     ".agents/skills/verify-performance-sync/SKILL.md",
     "AGENTS.md",
@@ -82,7 +82,7 @@
     },
     {
       "path": "20-enforcement.md",
-      "sha256": "816ada8dd9b961687da92767e6ea34243069b8de8ad7261ddd2714cabbab663d"
+      "sha256": "93ab4e4ad1647b242d1c1b5a153102c431d184c85287e6980c4a2ad1c8075d8d"
     },
     {
       "path": "21-skills.md",
@@ -890,7 +890,7 @@
     },
     {
       "path": "r1-delivery/HANDOFF.md",
-      "sha256": "959a837241db14b8a765741fa89013d707b15b0fcbc9c48d5ecd22113977bca2"
+      "sha256": "2a4faaa7d642f971f489568e75995aa6de57c07cdbb58404555e81565a2a0b8d"
     },
     {
       "path": "r1-delivery/README.md",
@@ -910,7 +910,7 @@
     },
     {
       "path": "r1-delivery/r1-delivery-contract.md",
-      "sha256": "a440d147581f672c0e843344c1e0a382570a5c3ec42eb103c7a59356b1473ab1"
+      "sha256": "b83a65e65fec26dd0895ab671ec0dd665c95af5ce22b2776d5efbe4afb565f91"
     },
     {
       "path": "r1-delivery/tasks/001-bdd-r1-delivery-contract.md",
@@ -1986,7 +1986,7 @@
     },
     {
       "path": "r1-delivery/tasks/P08-changelog-scenario-coverage.md",
-      "sha256": "0d4a69227745cc35e9a761a4e97ca4a7ea11f2d6cc9c7adf136cfe6d8df22834"
+      "sha256": "182f1808497aae132f40da91372d2a02e690471ddb6e349c75865499f8e7f7b4"
     },
     {
       "path": "r1-delivery/tasks/P09-bdd-device-performance-history.md",
@@ -2222,7 +2222,7 @@
     },
     {
       "path": "specs/ci.example.yml",
-      "sha256": "58c4c3599c8b8f84f7d02598aaa67df53f96fa9ee4ff7354fdcb8d5220d427b2"
+      "sha256": "9e705f10494901ee44354bce9b5b501c60a3cac740d9c35c77f9cd9658661150"
     },
     {
       "path": "specs/decision-profiles.example.yaml",
@@ -2262,7 +2262,7 @@
     },
     {
       "path": "specs/r1-delivery-contract.yaml",
-      "sha256": "d972dcc72bf157dad97de470f25cb7c8a440c30d1bd72a854d3d60639f289adc"
+      "sha256": "ce2a72b6bc50e41e1c87454e312869523657950411eedfdc701e2e6a8c71cecc"
     },
     {
       "path": "specs/release.example.yml",
