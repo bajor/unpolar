@@ -107,3 +107,5 @@ Observed via the GitHub API on `2026-12-12`:
   mutual exclusion in `tools/repo/device_lab.py`, eligible only on `main`,
   `perf/*`, `bump/*`, `nightly`, and `release` with `docs-only` excluded, and
   kept disabled until task `017b` provisions the runners).
+
+<!-- P15 live docs-only CI verification probe -->
