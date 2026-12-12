@@ -18,7 +18,7 @@ VALID_CLASSIFICATIONS: frozenset[str] = frozenset({"automated", "later_task", "j
 IGNORED_TOP_DIRS: frozenset[str] = frozenset(
     {".git", ".venv", ".agents", ".claude", ".entire", "node_modules", "build", ".build", ".swiftpm"}
 )
-EXCLUDED_ROOT_SECTIONS: frozenset[str] = frozenset({"Commands"})
+TABLE_ONLY_ROOT_SECTIONS: frozenset[str] = frozenset({"Commands"})
 NESTED_METADATA_PREFIXES: tuple[str, ...] = (
     "- **Module / owned path:**",
     "- **Purpose:**",
@@ -67,10 +67,7 @@ def _extract_root_rules(rel_path: str, text: str) -> list[ExtractedRule]:
 
     def _flush() -> None:
         nonlocal in_list, list_has_sub_bullets
-        if section not in EXCLUDED_ROOT_SECTIONS:
-            _flush_rule(rules, rel_path, section, current_parts)
-        else:
-            current_parts.clear()
+        _flush_rule(rules, rel_path, section, current_parts)
         in_list = False
         list_has_sub_bullets = False
 
@@ -82,7 +79,8 @@ def _extract_root_rules(rel_path: str, text: str) -> list[ExtractedRule]:
             _flush()
             section = sec_match.group(1).strip()
             continue
-        if section in EXCLUDED_ROOT_SECTIONS:
+        if section in TABLE_ONLY_ROOT_SECTIONS and raw_line.lstrip().startswith("|"):
+            _flush()
             continue
         if not raw_line.strip():
             _flush()
