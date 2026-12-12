@@ -17,8 +17,8 @@ INFERENCE_REPO = "github.com/bajor/unpolar-inference"
 SITES_REPO = "github.com/bajor/unpolar-sites"
 SITES_PACKAGE = "@unpolar/sites"
 
-HEX_40_RE = re.compile(r"^[0-9a-f]{40}$")
-HEX_64_RE = re.compile(r"^[0-9a-f]{64}$")
+HEX_40_RE = re.compile(r"\A[0-9a-f]{40}\Z")
+HEX_64_RE = re.compile(r"\A[0-9a-f]{64}\Z")
 
 
 class ReleaseTarget(Enum):

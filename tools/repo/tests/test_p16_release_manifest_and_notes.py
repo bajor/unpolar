@@ -644,6 +644,20 @@ class P16ReleaseManifestAndNotesTests(unittest.TestCase):
             self.assertNotEqual(corrupt_proc.returncode, 0)
             self.assertIn("invalid previous manifest", corrupt_proc.stderr)
 
+            # 1b. load_release_manifest rejects non-bool pin changed, bool schema_version, invalid tier, and trailing newline sha.
+            for label, mutate in (
+                ("pin-changed-str", lambda d: d["pins"]["decision_kit"].update({"changed": "false"})),
+                ("bool-schema", lambda d: d.update({"schema_version": True})),
+                ("invalid-tier", lambda d: d.update({"target_tier": "Premium"})),
+                ("trailing-nl-sha", lambda d: d.update({"previous_manifest_sha256": SAMPLE_DIGEST_DK + "\n"})),
+            ):
+                bad_m = json.loads(m1_path.read_text(encoding="utf-8"))
+                mutate(bad_m)
+                bad_p = fixture / f"build/release/bad-{label}.json"
+                bad_p.write_text(json.dumps(bad_m), encoding="utf-8")
+                res = _run_repo_cli(fixture, "release-notes", "--manifest", str(bad_p))
+                self.assertNotEqual(res.returncode, 0, f"{label} unexpectedly succeeded")
+
             # 2. release-notes --manifest rejects conflicting --target or assembly flags.
             bad_target = _run_repo_cli(
                 fixture, "release-notes", "--manifest", str(m1_path), "--target", "macos"

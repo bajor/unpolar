@@ -9,7 +9,13 @@ from typing import Any
 
 from .changelog import ALLOWED_SUBSECTIONS, ParsedChangelog, load_all_changelogs
 from .git_ops import run_git
-from .ownership import ModuleEntry, ModuleRegistry, load_module_registry
+from .ownership import (
+    VALID_RELEASES,
+    VALID_TIERS,
+    ModuleEntry,
+    ModuleRegistry,
+    load_module_registry,
+)
 from .release_cut import (
     INITIAL_COMPONENT_VERSION,
     SemVer,
@@ -61,40 +67,57 @@ def _parse_manifest_pins(
     dk_raw, sites_raw = pins.get("decision_kit"), pins.get("sites")
     dk_pin, dk_errs = parse_decision_kit_pin(dk_raw, previous_tag=None)
     sites_pin, sites_errs = parse_sites_pin(sites_raw, previous_tag=None)
-    if dk_pin is not None and isinstance(dk_raw, dict) and isinstance(dk_raw.get("changed"), bool):
-        dk_pin = DecisionKitPin(
-            dk_pin.repository,
-            dk_pin.tag,
-            dk_pin.revision,
-            dk_pin.contract_version,
-            dk_raw["changed"],
-            dk_pin.changelog_entries if dk_raw["changed"] else (),
-        )
-    if sites_pin is not None and isinstance(sites_raw, dict) and isinstance(sites_raw.get("changed"), bool):
-        sites_pin = SitesPin(
-            sites_pin.package,
-            sites_pin.repository,
-            sites_pin.tag,
-            sites_pin.source_commit,
-            sites_pin.site_plugin_version,
-            sites_pin.tarball_sha256,
-            sites_raw["changed"],
-            sites_pin.changelog_entries if sites_raw["changed"] else (),
-        )
-    return dk_pin, sites_pin, [*dk_errs, *sites_errs]
+    errors = [*dk_errs, *sites_errs]
+    if isinstance(dk_raw, dict):
+        dk_changed = dk_raw.get("changed")
+        if not isinstance(dk_changed, bool):
+            errors.append("REL-01: pins.decision_kit field 'changed' must be a boolean")
+            dk_pin = None
+        elif dk_pin is not None:
+            dk_pin = DecisionKitPin(
+                dk_pin.repository,
+                dk_pin.tag,
+                dk_pin.revision,
+                dk_pin.contract_version,
+                dk_changed,
+                dk_pin.changelog_entries if dk_changed else (),
+            )
+    if isinstance(sites_raw, dict):
+        sites_changed = sites_raw.get("changed")
+        if not isinstance(sites_changed, bool):
+            errors.append("REL-01: pins.sites field 'changed' must be a boolean")
+            sites_pin = None
+        elif sites_pin is not None:
+            sites_pin = SitesPin(
+                sites_pin.package,
+                sites_pin.repository,
+                sites_pin.tag,
+                sites_pin.source_commit,
+                sites_pin.site_plugin_version,
+                sites_pin.tarball_sha256,
+                sites_changed,
+                sites_pin.changelog_entries if sites_changed else (),
+            )
+    return dk_pin, sites_pin, errors
 
 
 def _parse_manifest_header(
     doc: dict[str, Any],
 ) -> tuple[tuple[ReleaseTarget | None, str | None, str | None, str | None, str | None], list[str]]:
     errors: list[str] = []
-    if doc.get("schema_version") != MANIFEST_SCHEMA_VERSION:
+    schema_version = doc.get("schema_version")
+    if isinstance(schema_version, bool) or schema_version != MANIFEST_SCHEMA_VERSION:
         errors.append(f"REL-01: manifest has unsupported schema_version (expected {MANIFEST_SCHEMA_VERSION})")
     target_raw, t_err = require_non_empty_str(doc, "target", "manifest")
     target_release, tr_err = require_non_empty_str(doc, "target_release", "manifest")
     target_tier, tt_err = require_non_empty_str(doc, "target_tier", "manifest")
     src_commit, sc_err = require_hex(doc, "source_commit", "manifest", HEX_40_RE, "40-char hex SHA")
     errors.extend(e for e in (t_err, tr_err, tt_err, sc_err) if e is not None)
+
+    if target_release is not None and target_release not in VALID_RELEASES:
+        errors.append(f"REL-01: manifest has invalid target_release '{target_release}'")
+    if target_tier is not None and target_tier not in VALID_TIERS:
+        errors.append(f"REL-01: manifest has invalid target_tier '{target_tier}'")
 
     target: ReleaseTarget | None = None
     if target_raw is not None:
@@ -104,7 +127,7 @@ def _parse_manifest_header(
             errors.append(f"REL-01: manifest has invalid target '{target_raw}'")
 
     prev_sha = doc.get("previous_manifest_sha256")
-    if prev_sha is not None and (not isinstance(prev_sha, str) or HEX_64_RE.match(prev_sha) is None):
+    if prev_sha is not None and (not isinstance(prev_sha, str) or HEX_64_RE.fullmatch(prev_sha) is None):
         errors.append("REL-01: manifest has invalid 'previous_manifest_sha256'")
         prev_sha = None
     return (target, target_release, target_tier, src_commit, prev_sha), errors
