@@ -39,7 +39,7 @@ SHELL_CONTROL_LINES: tuple[re.Pattern[str], ...] = (
     re.compile(r"^fi$"),
     re.compile(r"^base_ref=\"\$\{PLAN_BASE_SHA:-origin/main\}\"$"),
 )
-ALLOWED_ORCHESTRATION_JOBS: frozenset[str] = frozenset({"ci-gate", "policy-approval"})
+POLICY_APPROVAL_LINE = 'echo "Protected-path change approved by maintainer."'
 MAKE_INVOKE_RE = re.compile(r"^make\s+([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\s+.*)?$")
 
 
@@ -53,8 +53,7 @@ def _load_makefile_targets(text: str) -> set[str]:
 
 
 def _extract_make_target(stripped_line: str) -> str | None:
-    match = MAKE_INVOKE_RE.match(stripped_line)
-    if match is None:
+    if MAKE_INVOKE_RE.match(stripped_line) is None:
         return None
     try:
         tokens = shlex.split(stripped_line)
@@ -78,9 +77,7 @@ def _audit_single_hook(rel_path: str, text: str, make_targets: set[str]) -> list
     saw_make_call = False
     for lineno, raw_line in enumerate(text.splitlines(), start=1):
         stripped = raw_line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        if _is_allowed_hook_boilerplate(stripped):
+        if not stripped or stripped.startswith("#") or _is_allowed_hook_boilerplate(stripped):
             continue
         target = _extract_make_target(stripped)
         if target is None:
@@ -108,9 +105,7 @@ def _is_allowed_workflow_run_line(job_id: str, stripped: str, make_targets: set[
         return None
     if stripped.startswith("uv sync "):
         return None
-    if job_id == "plan" and stripped.startswith(".venv/bin/python tools/repo plan "):
-        return None
-    if job_id == "policy-gate" and stripped.startswith(".venv/bin/python tools/repo policy-gate "):
+    if job_id == "policy-approval" and stripped == POLICY_APPROVAL_LINE:
         return None
     target = _extract_make_target(stripped)
     if target is not None:
@@ -136,7 +131,7 @@ def _audit_workflow_step(
             f"GEN-01: {rel_path}: job '{job_id}' step '{step_name}' uses unpinned action '{uses}'"
         )
     run_cmd = step.get("run")
-    if not isinstance(run_cmd, str) or job_id in ALLOWED_ORCHESTRATION_JOBS:
+    if not isinstance(run_cmd, str):
         return errors
     for raw_line in run_cmd.splitlines():
         stripped = raw_line.strip()
@@ -182,25 +177,22 @@ def _audit_single_workflow(rel_path: str, text: str, make_targets: set[str]) -> 
     return errors
 
 
-def _load_audit_inputs(
-    root: Path,
-    *,
-    staged: bool,
-) -> tuple[str | None, dict[str, str], dict[str, str]]:
-    if staged:
-        index_files = sorted(list_index_files(root))
-        hook_paths = [p for p in index_files if p.startswith(".githooks/") and not Path(p).name.startswith(".")]
-        wf_paths = [
-            p for p in index_files
-            if p.startswith(".github/workflows/") and p.lower().endswith((".yml", ".yaml"))
-        ]
-        blobs = read_staged_blobs_batch(root, ["Makefile", *hook_paths, *wf_paths])
-        makefile_raw = blobs.get("Makefile")
-        makefile_text = makefile_raw.decode("utf-8", errors="replace") if makefile_raw is not None else None
-        hooks = {p: blobs[p].decode("utf-8", errors="replace") for p in hook_paths if p in blobs}
-        workflows = {p: blobs[p].decode("utf-8", errors="replace") for p in wf_paths if p in blobs}
-        return makefile_text, hooks, workflows
+def _load_staged_audit_inputs(root: Path) -> tuple[str | None, dict[str, str], dict[str, str]]:
+    index_files = sorted(list_index_files(root))
+    hook_paths = [p for p in index_files if p.startswith(".githooks/") and not Path(p).name.startswith(".")]
+    wf_paths = [
+        p for p in index_files
+        if p.startswith(".github/workflows/") and p.lower().endswith((".yml", ".yaml"))
+    ]
+    blobs = read_staged_blobs_batch(root, ["Makefile", *hook_paths, *wf_paths])
+    makefile_raw = blobs.get("Makefile")
+    makefile_text = makefile_raw.decode("utf-8", errors="replace") if makefile_raw is not None else None
+    hooks = {p: blobs[p].decode("utf-8", errors="replace") for p in hook_paths if p in blobs}
+    workflows = {p: blobs[p].decode("utf-8", errors="replace") for p in wf_paths if p in blobs}
+    return makefile_text, hooks, workflows
 
+
+def _load_worktree_audit_inputs(root: Path) -> tuple[str | None, dict[str, str], dict[str, str]]:
     makefile_path = root / "Makefile"
     makefile_text = makefile_path.read_text(encoding="utf-8", errors="replace") if makefile_path.is_file() else None
     hooks_dir = root / ".githooks"
@@ -232,7 +224,9 @@ def check_hooks_and_ci(
     staged: bool = False,
 ) -> tuple[list[str], dict[str, int]]:
     """Verify hooks and CI workflows delegate all checks to Makefile targets or pinned shared checks."""
-    makefile_text, hooks, workflows = _load_audit_inputs(root, staged=staged)
+    makefile_text, hooks, workflows = (
+        _load_staged_audit_inputs(root) if staged else _load_worktree_audit_inputs(root)
+    )
     if makefile_text is None:
         return ["GEN-01: Makefile is missing at repository root"], {}
     make_targets = _load_makefile_targets(makefile_text)

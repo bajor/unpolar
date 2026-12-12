@@ -5,6 +5,22 @@
 #   - judgment: covered by a named verification/review skill
 schema: 1
 rules:
+- id: root-preamble-01
+  file: AGENTS.md
+  section: Preamble
+  rule: 'unpolar is a privacy-preserving Safari extension and Apple app that lets each user filter content
+    they find polarizing. Requirements: `docs/architecture/02-product-business-architecture.md`. The user
+    writes the filters (a question, the answers that hide an item and a threshold); only basal decision
+    models run, on the device, asked at run time; filtered content is always revealable. Release scope
+    is `docs/architecture/25-roadmap.md` section 25.4. Until the owner''s talk in June 2027, R1 is inference
+    only: it filters with local inference and the prebuilt defaults (ADR-0034, ADR-0055). Collection,
+    imported sites, model import, export and training are R2, the release after the talk; never build
+    them, nor run a `Deferred` or `Withdrawn` card. R1 has no iCloud sync, and no setting syncs in any
+    release; from R2 iCloud carries only Premium collected data (ADR-0063). Respect protected `modules.yaml`
+    `target_release` and REL-01; never import later-release modules to implement an earlier milestone.'
+  classification: later_task
+  task: 008
+  gate: REL-01
 - id: root-guardrails-01
   file: AGENTS.md
   section: Hard R1 Guardrails (NEVER IN R1)
@@ -345,37 +361,76 @@ rules:
   gate: TEST-01
   command: make check
   stage: P B
-- id: root-done-02
+- id: root-done-02a
   file: AGENTS.md
   section: Before you say you are done
-  rule: 'Before any push or trail, run every applicable verification skill: - `.agents/skills/verify-performance-sync/SKILL.md`
-    (active, mandatory before every push): run `python3 .agents/skills/verify-performance-sync/scripts/verify_performance_sync.py
-    all --branch-safe` on feature branches (`HEAD != main`) and strict `python3 .agents/skills/verify-performance-sync/scripts/verify_performance_sync.py
+  rule: '`.agents/skills/verify-performance-sync/SKILL.md` (active, mandatory before every push): run
+    `python3 .agents/skills/verify-performance-sync/scripts/verify_performance_sync.py all --branch-safe`
+    on feature branches (`HEAD != main`) and strict `python3 .agents/skills/verify-performance-sync/scripts/verify_performance_sync.py
     all` immediately after merging to `main` (before pushing `main`). Covers `perf/budgets.yaml`, `perf/memory-ledger.yaml`,
     `perf/bundled-models.lock.json`, `performance/measurements/`, `docs/architecture/29-*`/`30-*`/`33-*`/`34-*`,
     the `DecisionKit` pin in `Package.resolved`, the `@unpolar/sites` pin in `pnpm-lock.yaml`, and `device_perf:
     true` Swift/TypeScript hot paths mapped by `modules.yaml`. Never pin unmerged feature-branch SHAs
     into `github.com/bajor/unpolar-performance` — sync `unpolar-performance` via its `refresh-limits`
     skill post-merge when out of sync (`perf-report` / `PERF-12` remains advisory/post-push and never
-    blocks pre-push). - `.agents/skills/verify-r1-boundaries/SKILL.md` (active, mandatory before every
-    push, task `P03e`): run `python3 .agents/skills/verify-r1-boundaries/scripts/verify_r1_boundaries.py
-    all` — verifies R1 scope boundaries (zero R2/Premium APIs or `.appex` footguns, zero local `features/content-filtering/sites/`
+    blocks pre-push).'
+  classification: judgment
+  skill: verify-performance-sync
+- id: root-done-02b
+  file: AGENTS.md
+  section: Before you say you are done
+  rule: '`.agents/skills/verify-r1-boundaries/SKILL.md` (active, mandatory before every push, task `P03e`):
+    run `python3 .agents/skills/verify-r1-boundaries/scripts/verify_r1_boundaries.py all` — verifies R1
+    scope boundaries (zero R2/Premium APIs or `.appex` footguns, zero local `features/content-filtering/sites/`
     plugins, HTTPS-only `github.com/bajor/unpolar-sites` pin), read-only `docs/architecture/` parity against
-    `architecture.lock.json`, `FILTER-01`, `DEV-01`, and `LINT-01`. - `.agents/skills/changelog-entry/SKILL.md`
-    (active, mandatory before every trail, task `P07`): names the capability, finds every changed component
-    (and any behavior-affected dependent via `make impact` once task `009` provides it), writes `CHANGELOG.md`
-    entries (or records a `No-Behavior-Change: <module>: <reason>` commit trailer for pure internal refactors),
-    runs `tools/repo check-changelog` (`CHG-01`), and reports the entry IDs or declarations. - `.agents/skills/scenario-coverage/SKILL.md`
-    (active, mandatory before every trail, task `P08`): runs `tools/repo check-behavioral-coverage` (`BDD-01`)
-    and audits every linked changelog-entry test and `@task-<ID>` test to confirm assertions drive public
-    interfaces or external boundaries rather than mocks of internal collaborators. - `simplicity-and-reuse`
-    (tasks `P00`/`P03`): run before opening a trail. - `test-unit-review` (task `P03`): run whenever adding
-    or editing tests. - Once added by their cards: - `perf-check` (`P09`), `ios-app-ux`/`macos-app-ux`
-    (`P10`), `ios-app-visual`/`macos-app-visual` (`P12`), and `verify-unpolar` (`022`) whenever touching
-    UI, Safari, or model changes. - Advisory/post-push: `architecture-diagram` (`make check-arch-diagram`,
-    task `P03b`) and `perf-report` (`PERF-12`, task `P03c`).'
+    `architecture.lock.json`, `FILTER-01`, `DEV-01`, and `LINT-01`.'
+  classification: judgment
+  skill: verify-r1-boundaries
+- id: root-done-02c
+  file: AGENTS.md
+  section: Before you say you are done
+  rule: '`.agents/skills/changelog-entry/SKILL.md` (active, mandatory before every trail, task `P07`):
+    names the capability, finds every changed component (and any behavior-affected dependent via `make
+    impact` once task `009` provides it), writes `CHANGELOG.md` entries (or records a `No-Behavior-Change:
+    <module>: <reason>` commit trailer for pure internal refactors), runs `tools/repo check-changelog`
+    (`CHG-01`), and reports the entry IDs or declarations.'
+  classification: judgment
+  skill: changelog-entry
+- id: root-done-02d
+  file: AGENTS.md
+  section: Before you say you are done
+  rule: '`.agents/skills/scenario-coverage/SKILL.md` (active, mandatory before every trail, task `P08`):
+    runs `tools/repo check-behavioral-coverage` (`BDD-01`) and audits every linked changelog-entry test
+    and `@task-<ID>` test to confirm assertions drive public interfaces or external boundaries rather
+    than mocks of internal collaborators.'
+  classification: judgment
+  skill: scenario-coverage
+- id: root-done-02e
+  file: AGENTS.md
+  section: Before you say you are done
+  rule: '`simplicity-and-reuse` (tasks `P00`/`P03`): run before opening a trail.'
   classification: judgment
   skill: simplicity-and-reuse
+- id: root-done-02f
+  file: AGENTS.md
+  section: Before you say you are done
+  rule: '`test-unit-review` (task `P03`): run whenever adding or editing tests.'
+  classification: judgment
+  skill: test-unit-review
+- id: root-done-02g
+  file: AGENTS.md
+  section: Before you say you are done
+  rule: '`perf-check` (`P09`), `ios-app-ux`/`macos-app-ux` (`P10`), `ios-app-visual`/`macos-app-visual`
+    (`P12`), and `verify-unpolar` (`022`) whenever touching UI, Safari, or model changes.'
+  classification: later_task
+  task: P09
+- id: root-done-02h
+  file: AGENTS.md
+  section: Before you say you are done
+  rule: 'Advisory/post-push: `architecture-diagram` (`make check-arch-diagram`, task `P03b`) and `perf-report`
+    (`PERF-12`, task `P03c`).'
+  classification: later_task
+  task: P03b
 - id: root-done-03
   file: AGENTS.md
   section: Before you say you are done
