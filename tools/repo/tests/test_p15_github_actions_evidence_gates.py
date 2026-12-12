@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -14,12 +15,14 @@ import yaml
 
 from tools.repo.device_lab import (
     DEVICE_LAB_ENABLED,
+    DEVICE_LAB_PYTHON_BIN,
     DEVICE_LOCK_CLI,
     FloorDevice,
     WorkflowSurface,
     build_device_lab_lock_command,
     evaluate_device_lab_eligibility,
     generate_device_lab_jobs,
+    run_device_lab,
 )
 from tools.repo.hooks_audit import check_hooks_and_ci
 
@@ -397,19 +400,49 @@ class P15GitHubActionsEvidenceGatesTests(unittest.TestCase):
                     ["features/consent/test_consent_device.py::ConsentDeviceTests::test_consent_on_device"],
                 )
                 lock_cmd: str = payload["lock_command"]
-                self.assertTrue(
-                    lock_cmd.startswith(f"{DEVICE_LOCK_CLI} acquire --device {device.value} -- "),
-                    lock_cmd,
+                prefix = f"{DEVICE_LOCK_CLI} acquire --device {device.value} -- "
+                self.assertTrue(lock_cmd.startswith(prefix), lock_cmd)
+                inner_argv = shlex.split(lock_cmd[len(prefix) :])
+                self.assertEqual(inner_argv[:3], [DEVICE_LAB_PYTHON_BIN, "tools/repo", "check-device-lab"])
+                self.assertIn("--workload", inner_argv)
+                self.assertIn("x-scroll-30s", inner_argv)
+                self.assertIn("--device-test", inner_argv)
+                self.assertIn(
+                    "features/consent/test_consent_device.py::ConsentDeviceTests::test_consent_on_device",
+                    inner_argv,
                 )
-                self.assertIn("--workload x-scroll-30s", lock_cmd)
-                self.assertIn("--device-test", lock_cmd)
-                self.assertIn("test_consent_on_device", lock_cmd)
 
-            # Executing check-device-lab prior to 017b fails closed rather than falsely passing.
+                # Execute the generated inner command directly through the real CLI parser:
+                # it must parse cleanly (exit != 2 / no unrecognized arguments) and fail closed with PERF-09.
+                inner_proc = subprocess.run(
+                    inner_argv,
+                    cwd=fixture,
+                    capture_output=True,
+                    text=True,
+                    env=_clean_env(),
+                    check=False,
+                )
+                inner_out = inner_proc.stdout + inner_proc.stderr
+                self.assertEqual(inner_proc.returncode, 1, inner_out)
+                self.assertNotIn("unrecognized arguments", inner_out)
+                self.assertIn("PERF-09", inner_out)
+
+            # Executing check-device-lab via make and enabled+locked path both fail closed before 017b.
             run_proc = _run_make(fixture, "check-device-lab", "DEVICE_CLASS=floor-mobile")
             self.assertNotEqual(run_proc.returncode, 0)
             self.assertIn("PERF-09", run_proc.stdout + run_proc.stderr)
             self.assertIn("017b", run_proc.stdout + run_proc.stderr)
+
+            enabled_code, enabled_errs, _ = run_device_lab(
+                fixture,
+                device=FloorDevice.FLOOR_MOBILE,
+                workloads=("x-scroll-30s",),
+                device_tests=("features/consent/test_consent_device.py::ConsentDeviceTests::test_consent_on_device",),
+                locked=True,
+                enabled=True,
+            )
+            self.assertEqual(enabled_code, 1)
+            self.assertTrue(any("PERF-09" in e and "017b" in e for e in enabled_errs), enabled_errs)
 
     def test_b6_device_lab_selects_only_changed_module_device_tests_and_catches_workload_only_deviation(
         self,
@@ -465,15 +498,38 @@ class P15GitHubActionsEvidenceGatesTests(unittest.TestCase):
             self.assertEqual(filter_data["device_tests"], [])
             self.assertNotIn("--device-test", filter_data["lock_command"])
 
-            # Seeded deviation #3: workload-only command omitting @device tests fails B6 assertion.
-            workload_only_cmd = build_device_lab_lock_command(
-                FloorDevice.FLOOR_MOBILE,
-                workloads=tuple(consent_data["delivered_workloads"]),
-                device_tests=(),
+            # Seeded deviation #3: mutate the fixture's device-lab selector so it runs workload cases
+            # only and ignores @device tests, then verify the real CLI selection fails B6's assertion.
+            dev_mod = fixture / "tools/repo/device_lab.py"
+            orig_dev_mod = dev_mod.read_text(encoding="utf-8")
+            mutated = orig_dev_mod.replace(
+                "device_tests, test_errs = _select_affected_device_tests(root, registry, affected_modules, include_root)",
+                "device_tests, test_errs = (), []",
+                1,
             )
-            self.assertNotEqual(workload_only_cmd, consent_data["lock_command"])
-            self.assertNotIn("--device-test", workload_only_cmd)
-            self.assertIn("--device-test", consent_data["lock_command"])
+            self.assertNotEqual(mutated, orig_dev_mod)
+            dev_mod.write_text(mutated, encoding="utf-8")
+            deviated_sel = subprocess.run(
+                [
+                    str(fixture / ".venv/bin/python"),
+                    "tools/repo",
+                    "device-lab-select",
+                    "--device",
+                    "floor-mobile",
+                    "--changed-file",
+                    "features/consent/core.py",
+                ],
+                cwd=fixture,
+                capture_output=True,
+                text=True,
+                env=_clean_env(),
+                check=False,
+            )
+            self.assertEqual(deviated_sel.returncode, 0, deviated_sel.stderr)
+            deviated_data = json.loads(deviated_sel.stdout)
+            self.assertEqual(deviated_data["delivered_workloads"], ["x-scroll-30s"])
+            self.assertEqual(deviated_data["device_tests"], [])
+            self.assertNotIn("--device-test", deviated_data["lock_command"])
 
     def test_a1_ci_evidence_steps_delegate_to_make_and_reject_inline_changelog_check(self) -> None:
         """@task-P15 A1: each evidence/device-lab step calls one make target; inline changelog check fails A1."""

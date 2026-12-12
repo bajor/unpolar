@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import shlex
 from dataclasses import dataclass
 from enum import Enum
@@ -19,6 +18,7 @@ from .ownership import ModuleRegistry, OwnerKind, classify_path, load_module_reg
 # Activated by task 017b once owner-supplied self-hosted device-lab runners exist.
 DEVICE_LAB_ENABLED = False
 DEVICE_LOCK_CLI = "tools/device-lock"
+DEVICE_LAB_PYTHON_BIN = ".venv/bin/python"
 WORKLOADS_MANIFEST_REL = Path("perf/workloads.yaml")
 CHECKOUT_ACTION = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
 SETUP_UV_ACTION = "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951"
@@ -239,6 +239,7 @@ def build_device_lab_lock_command(
 ) -> str:
     """Build canonical tools/device-lock wrapped command for delivered workloads and @device tests."""
     inner_parts: list[str] = [
+        DEVICE_LAB_PYTHON_BIN,
         "tools/repo",
         "check-device-lab",
         "--locked",
@@ -449,6 +450,8 @@ def run_device_lab(
     device: FloorDevice,
     base: str | None = None,
     commit: str | None = None,
+    workloads: tuple[str, ...] = (),
+    device_tests: tuple[str, ...] = (),
     locked: bool = False,
     enabled: bool = DEVICE_LAB_ENABLED,
 ) -> tuple[int, list[str], str]:
@@ -475,9 +478,11 @@ def run_device_lab(
             f"required before running '{device.value}' checks (section 24.3)"
         )
         return 1, [missing_lock_msg], ""
-    summary = {
-        "device": device.value,
-        "commit": commit or "",
-        "lock_command": selection.lock_command,
-    }
-    return 0, [], json.dumps(summary, indent=2)
+    planned_workloads = workloads or selection.delivered_workloads
+    planned_tests = device_tests or selection.device_tests
+    not_impl_msg = (
+        f"PERF-09: physical device-lab execution for '{device.value}' "
+        f"(commit={commit or 'HEAD'}, workloads={len(planned_workloads)}, "
+        f"device_tests={len(planned_tests)}) is not activated until task 017b provisions runners"
+    )
+    return 1, [not_impl_msg], ""
