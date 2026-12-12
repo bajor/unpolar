@@ -19,10 +19,16 @@ IGNORED_TOP_DIRS: frozenset[str] = frozenset(
     {".git", ".venv", ".agents", ".claude", ".entire", "node_modules", "build", ".build", ".swiftpm"}
 )
 EXCLUDED_ROOT_SECTIONS: frozenset[str] = frozenset({"Commands"})
+NESTED_METADATA_PREFIXES: tuple[str, ...] = (
+    "- **Module / owned path:**",
+    "- **Purpose:**",
+    "- **Architecture:**",
+)
 GATE_ROW_RE = re.compile(r"^\|\s*([A-Z]+-\d+)\s*\|")
 TOP_LIST_ITEM_RE = re.compile(r"^(?:-\s+|\d+\.\s+)(.+)$")
-NESTED_BULLET_RE = re.compile(r"^\s{2,}-\s+(.+)$")
+INDENTED_BULLET_RE = re.compile(r"^(\s+)-\s+(.+)$")
 SECTION_RE = re.compile(r"^##\s+(.+?)\s*$")
+TITLE_RE = re.compile(r"^#\s+.+$")
 TASK_FRONTMATTER_ID_RE = re.compile(r'^id:\s*["\']?([A-Za-z0-9-]+)["\']?\s*$')
 MD_BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
 WHITESPACE_RE = re.compile(r"\s+")
@@ -43,70 +49,130 @@ def normalize_rule_text(raw: str) -> str:
     return WHITESPACE_RE.sub(" ", without_bold).strip()
 
 
+def _flush_rule(rules: list[ExtractedRule], rel_path: str, section: str, parts: list[str]) -> None:
+    if parts:
+        normalized = normalize_rule_text(" ".join(parts))
+        if normalized:
+            rules.append(ExtractedRule(rel_path=rel_path, section=section, text=normalized))
+        parts.clear()
+
+
 def _extract_root_rules(rel_path: str, text: str) -> list[ExtractedRule]:
+    """Extract every normative rule from root AGENTS.md, including preamble and nested sub-bullets."""
     rules: list[ExtractedRule] = []
-    section = ""
+    section = "Preamble"
     current_parts: list[str] = []
+    in_list = False
+    list_has_sub_bullets = False
 
     def _flush() -> None:
-        if section and section not in EXCLUDED_ROOT_SECTIONS and current_parts:
-            normalized = normalize_rule_text(" ".join(current_parts))
-            if normalized:
-                rules.append(ExtractedRule(rel_path=rel_path, section=section, text=normalized))
-        current_parts.clear()
+        nonlocal in_list, list_has_sub_bullets
+        if section not in EXCLUDED_ROOT_SECTIONS:
+            _flush_rule(rules, rel_path, section, current_parts)
+        else:
+            current_parts.clear()
+        in_list = False
+        list_has_sub_bullets = False
 
     for raw_line in text.splitlines():
+        if TITLE_RE.match(raw_line) and section == "Preamble":
+            continue
         sec_match = SECTION_RE.match(raw_line)
         if sec_match is not None:
             _flush()
             section = sec_match.group(1).strip()
             continue
-        if not section or section in EXCLUDED_ROOT_SECTIONS:
+        if section in EXCLUDED_ROOT_SECTIONS:
             continue
-        item_match = TOP_LIST_ITEM_RE.match(raw_line)
-        if item_match is not None:
+        if not raw_line.strip():
             _flush()
-            current_parts.append(item_match.group(1).strip())
-        elif current_parts and raw_line.startswith(" ") and raw_line.strip():
+            continue
+        top_match = TOP_LIST_ITEM_RE.match(raw_line)
+        if top_match is not None:
+            _flush()
+            in_list = True
+            current_parts.append(top_match.group(1).strip())
+            continue
+        sub_match = INDENTED_BULLET_RE.match(raw_line)
+        if sub_match is not None and in_list:
+            # Drop container lead-in ending with ':' when splitting into individual sub-rules.
+            lead = normalize_rule_text(" ".join(current_parts))
+            if lead.endswith(":"):
+                current_parts.clear()
+            else:
+                _flush_rule(rules, rel_path, section, current_parts)
+            list_has_sub_bullets = True
+            current_parts.append(sub_match.group(2).strip())
+            continue
+        if current_parts and (raw_line.startswith(" ") or not in_list):
+            if list_has_sub_bullets and normalize_rule_text(" ".join(current_parts)).endswith(":"):
+                current_parts.clear()
             current_parts.append(raw_line.strip())
-        elif not raw_line.strip():
-            _flush()
+            continue
+        _flush()
+        current_parts.append(raw_line.strip())
     _flush()
     return rules
 
 
 def _extract_nested_rules(rel_path: str, text: str) -> list[ExtractedRule]:
+    """Extract Layers & dependencies, Local red lines, and any unrecognized text (fail-closed)."""
     rules: list[ExtractedRule] = []
     in_red_lines = False
+    pending_prose: list[str] = []
+
+    def _flush_prose() -> None:
+        _flush_rule(rules, rel_path, "Unstructured", pending_prose)
+
     for raw_line in text.splitlines():
         stripped = raw_line.strip()
+        if not stripped:
+            _flush_prose()
+            continue
+        if TITLE_RE.match(raw_line):
+            _flush_prose()
+            continue
+        if any(stripped.startswith(prefix) for prefix in NESTED_METADATA_PREFIXES):
+            _flush_prose()
+            in_red_lines = False
+            continue
         if stripped.startswith("- **Layers & dependencies:**"):
+            _flush_prose()
             in_red_lines = False
             body = stripped.removeprefix("- **Layers & dependencies:**").strip()
             rules.append(
-                ExtractedRule(
-                    rel_path=rel_path,
-                    section="Layers & dependencies",
-                    text=normalize_rule_text(body),
-                )
+                ExtractedRule(rel_path=rel_path, section="Layers & dependencies", text=normalize_rule_text(body))
             )
             continue
         if stripped.startswith("- **Local red lines:**"):
+            _flush_prose()
             in_red_lines = True
             continue
-        if stripped.startswith("- **"):
-            in_red_lines = False
-            continue
-        if in_red_lines:
-            nested = NESTED_BULLET_RE.match(raw_line)
-            if nested is not None:
-                rules.append(
-                    ExtractedRule(
-                        rel_path=rel_path,
-                        section="Local red lines",
-                        text=normalize_rule_text(nested.group(1)),
-                    )
+        sub_match = INDENTED_BULLET_RE.match(raw_line)
+        if in_red_lines and sub_match is not None:
+            _flush_prose()
+            rules.append(
+                ExtractedRule(
+                    rel_path=rel_path,
+                    section="Local red lines",
+                    text=normalize_rule_text(sub_match.group(2)),
                 )
+            )
+            continue
+        in_red_lines = False
+        top_match = TOP_LIST_ITEM_RE.match(raw_line)
+        if top_match is not None:
+            _flush_prose()
+            rules.append(
+                ExtractedRule(
+                    rel_path=rel_path,
+                    section="Unstructured",
+                    text=normalize_rule_text(top_match.group(1)),
+                )
+            )
+            continue
+        pending_prose.append(stripped)
+    _flush_prose()
     return rules
 
 

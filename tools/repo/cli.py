@@ -23,6 +23,7 @@ from .behavioral_coverage import (
 from .behavioral_runners import execute_unittest_in_process
 from .behavioral_tags import BehavioralTest, TestLanguage, TestRunner
 from .changelog import check_changelog
+from .ci_gate import run_ci_gate_from_env
 from .docs_check import check_docs
 from .git_ops import list_changed_files
 from .governance import check_open_source, check_runtime_pins, run_hygiene
@@ -68,13 +69,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p_hooks_ci.add_argument("--staged", action="store_true", help="Check staged git index blobs")
 
-    p_wf = sub.add_parser("check-workflows", help="Parse workflow YAML and run actionlint (GEN-01)")
-    p_wf.add_argument("--require-actionlint", action="store_true", help="Fail if actionlint is unavailable")
+    p_wf = sub.add_parser("check-workflows", help="Parse workflow YAML and enforce actionlint (GEN-01)")
     p_wf.add_argument(
-        "--install-actionlint",
+        "--no-install-actionlint",
         action="store_true",
-        help="Download SHA-256-verified actionlint if missing from PATH",
+        help="Fail instead of downloading SHA-256-verified actionlint if missing from PATH/cache",
     )
+
+    sub.add_parser("ci-gate", help="Evaluate GitHub Actions ci-gate aggregate status from env JSON")
 
     p_chg = sub.add_parser("check-changelog", help="Check component changelogs and entries (CHG-01)")
     p_chg.add_argument("--base", default=None, help="Base ref for merge-base diff checks")
@@ -222,13 +224,20 @@ def _cmd_check_hooks_and_ci(root: Path, args: argparse.Namespace) -> int:
 def _cmd_check_workflows(root: Path, args: argparse.Namespace) -> int:
     errors, notes = check_workflows(
         root,
-        require_actionlint=args.require_actionlint,
-        install_actionlint=args.install_actionlint,
+        install_actionlint=not args.no_install_actionlint,
     )
     for note in notes:
         print(note)
     if errors:
         return _print_errors(errors)
+    return 0
+
+
+def _cmd_ci_gate(_root: Path, _args: argparse.Namespace) -> int:
+    errors = run_ci_gate_from_env()
+    if errors:
+        return _print_errors(errors)
+    print("ci-gate passed.")
     return 0
 
 
@@ -461,6 +470,7 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "check-agents-catalog": _cmd_check_agents_catalog,
     "check-hooks-and-ci": _cmd_check_hooks_and_ci,
     "check-workflows": _cmd_check_workflows,
+    "ci-gate": _cmd_ci_gate,
     "check-changelog": _cmd_check_changelog,
     "check-behavioral-coverage": _cmd_check_behavioral_coverage,
     "run-python-tests": _cmd_run_python_tests,

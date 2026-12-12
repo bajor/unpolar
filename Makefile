@@ -3,17 +3,17 @@ UV ?= uv
 REPO_PY := $(if $(wildcard .venv/bin/python),.venv/bin/python,$(UV) run --frozen --no-install-project --link-mode=copy python)
 STAGED ?= 0
 BASE_SHA ?=
-REQUIRE_ACTIONLINT ?= 0
-INSTALL_ACTIONLINT ?= 0
+EVENT_NAME ?=
+INSTALL_ACTIONLINT ?= 1
 ARCH_SOURCE ?= ../unpolar-architecture
 ARCH_REF ?= HEAD
 SKILLS_SOURCE ?=
 REF ?=
 
-.PHONY: help bootstrap sync-architecture skills-sync gen-skill-links changed-files check-docs check-agents-catalog check-hooks-and-ci check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows check-fast check test
+.PHONY: help bootstrap sync-architecture skills-sync gen-skill-links changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows check-fast check test
 
 help:
-	@echo "Targets: bootstrap, sync-architecture, skills-sync, gen-skill-links, changed-files, check-docs, check-agents-catalog, check-hooks-and-ci, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, check, test"
+	@echo "Targets: bootstrap, sync-architecture, skills-sync, gen-skill-links, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, check, test"
 
 bootstrap:
 	@command -v $(UV) >/dev/null 2>&1 || { echo "bootstrap: uv is required" >&2; exit 1; }
@@ -44,6 +44,24 @@ changed-files:
 	else \
 		$(REPO_PY) tools/repo changed-files; \
 	fi
+
+plan:
+	@if [ -n "$(GITHUB_OUTPUT)" ]; then \
+		$(REPO_PY) tools/repo plan --event "$(EVENT_NAME)" --base "$(BASE_SHA)" --github-output "$(GITHUB_OUTPUT)"; \
+	else \
+		$(REPO_PY) tools/repo plan --event "$(EVENT_NAME)" --base "$(BASE_SHA)"; \
+	fi
+
+policy-gate:
+	@base_ref="$${BASE_SHA:-origin/main}"; \
+	if [ -n "$(GITHUB_OUTPUT)" ]; then \
+		$(REPO_PY) tools/repo policy-gate --base "$$base_ref" --github-output "$(GITHUB_OUTPUT)"; \
+	else \
+		$(REPO_PY) tools/repo policy-gate --base "$$base_ref"; \
+	fi
+
+ci-gate:
+	@$(REPO_PY) tools/repo ci-gate
 
 check-docs:
 	@if [ "$(STAGED)" = "1" ]; then \
@@ -123,8 +141,7 @@ check-hygiene:
 
 check-workflows:
 	@$(REPO_PY) tools/repo check-workflows \
-		$(if $(filter 1,$(REQUIRE_ACTIONLINT)),--require-actionlint) \
-		$(if $(filter 1,$(INSTALL_ACTIONLINT)),--install-actionlint)
+		$(if $(filter 0,$(INSTALL_ACTIONLINT)),--no-install-actionlint)
 
 check-fast:
 	@if [ "$(STAGED)" = "1" ]; then \

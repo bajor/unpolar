@@ -1,10 +1,13 @@
-"""Workflow YAML parsing and SHA-256-verified actionlint runner (GEN-01, P14)."""
+"""Workflow YAML parsing and fail-closed SHA-256-verified actionlint runner (GEN-01, P14)."""
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
+import os
 import platform
 import shutil
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -74,7 +77,14 @@ def _parse_workflow_yaml(root: Path, files: list[Path]) -> tuple[list[str], list
     return errors, notes
 
 
-def _download_verified_actionlint(tmp_dir: Path) -> tuple[Path | None, str | None]:
+def _actionlint_cache_dir() -> Path:
+    override = os.environ.get("UNPOLAR_ACTIONLINT_CACHE_DIR", "").strip()
+    if override:
+        return Path(override)
+    return Path.home() / ".cache" / "unpolar" / "actionlint" / f"v{ACTIONLINT_VERSION}"
+
+
+def _download_verified_actionlint(cache_dir: Path) -> tuple[Path | None, str | None]:
     sys_name = platform.system().lower()
     machine = platform.machine().lower()
     spec = ACTIONLINT_SHA256_BY_PLATFORM.get((sys_name, machine))
@@ -82,28 +92,66 @@ def _download_verified_actionlint(tmp_dir: Path) -> tuple[Path | None, str | Non
         return None, f"WORKFLOW-ACTIONLINT: unsupported platform for auto-install ({sys_name}/{machine})"
 
     archive_name, expected_sha = spec
-    tarball = tmp_dir / archive_name
     url = f"{ACTIONLINT_RELEASE_BASE}/{archive_name}"
-    try:
-        urllib.request.urlretrieve(url, tarball)
-    except OSError as exc:
-        return None, f"WORKFLOW-ACTIONLINT: failed to download {url} ({exc})"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    cached_bin = cache_dir / "actionlint"
 
-    actual_sha = hashlib.sha256(tarball.read_bytes()).hexdigest()
-    if actual_sha != expected_sha:
+    with (cache_dir / ".download.lock").open("w", encoding="utf-8") as lock_fh:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        if cached_bin.is_file() and os.access(cached_bin, os.X_OK):
+            return cached_bin, None
+        with tempfile.TemporaryDirectory(prefix="actionlint-", dir=cache_dir) as tmp:
+            tmp_path = Path(tmp)
+            tarball = tmp_path / archive_name
+            try:
+                urllib.request.urlretrieve(url, tarball)
+            except OSError as exc:
+                return None, f"WORKFLOW-ACTIONLINT: failed to download {url} ({exc})"
+            actual_sha = hashlib.sha256(tarball.read_bytes()).hexdigest()
+            if actual_sha != expected_sha:
+                msg = (
+                    f"WORKFLOW-ACTIONLINT: SHA-256 mismatch for {archive_name} "
+                    f"(got {actual_sha}, expected {expected_sha})"
+                )
+                return None, msg
+            with tarfile.open(tarball, "r:gz") as tf:
+                tf.extract(tf.getmember("actionlint"), path=tmp_path, filter="data")
+            extracted = tmp_path / "actionlint"
+            if not extracted.is_file():
+                return None, "WORKFLOW-ACTIONLINT: actionlint binary missing after extraction"
+            extracted.chmod(extracted.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+            extracted.replace(cached_bin)
+    return cached_bin, None
+
+
+def _resolve_actionlint_binary(*, install_actionlint: bool) -> tuple[str | None, str | None]:
+    env_bin = os.environ.get("UNPOLAR_ACTIONLINT_BIN", "").strip()
+    if env_bin:
+        candidate = Path(env_bin)
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return str(candidate), None
+        return None, f"WORKFLOW-ACTIONLINT: UNPOLAR_ACTIONLINT_BIN '{env_bin}' is not executable"
+
+    path_bin = shutil.which("actionlint")
+    if path_bin is not None:
+        return path_bin, None
+
+    cache_dir = _actionlint_cache_dir()
+    cached_bin = cache_dir / "actionlint"
+    if cached_bin.is_file() and os.access(cached_bin, os.X_OK):
+        return str(cached_bin), None
+
+    if not install_actionlint:
         msg = (
-            f"WORKFLOW-ACTIONLINT: SHA-256 mismatch for {archive_name} "
-            f"(got {actual_sha}, expected {expected_sha})"
+            f"WORKFLOW-ACTIONLINT: missing required prerequisite 'actionlint' (v{ACTIONLINT_VERSION}). "
+            "Safe next step: install actionlint on PATH or run 'make check-workflows INSTALL_ACTIONLINT=1'."
         )
         return None, msg
 
-    with tarfile.open(tarball, "r:gz") as tf:
-        member = tf.getmember("actionlint")
-        tf.extract(member, path=tmp_dir, filter="data")
-    binary = tmp_dir / "actionlint"
-    if not binary.is_file():
-        return None, "WORKFLOW-ACTIONLINT: actionlint binary missing after extraction"
-    return binary, None
+    binary, dl_err = _download_verified_actionlint(cache_dir)
+    if dl_err is not None or binary is None:
+        return None, dl_err or "WORKFLOW-ACTIONLINT: failed to install actionlint"
+    return str(binary), None
 
 
 def _run_actionlint_binary(root: Path, binary: str, files: list[Path]) -> tuple[list[str], list[str]]:
@@ -115,9 +163,7 @@ def _run_actionlint_binary(root: Path, binary: str, files: list[Path]) -> tuple[
         text=True,
         check=False,
     )
-    output_lines = [
-        line for line in (proc.stdout.strip(), proc.stderr.strip()) if line
-    ]
+    output_lines = [line for line in (proc.stdout.strip(), proc.stderr.strip()) if line]
     if proc.returncode != 0:
         detail = "\n".join(output_lines) or f"actionlint exited with code {proc.returncode}"
         return [f"WORKFLOW-ACTIONLINT: {detail}"], []
@@ -127,10 +173,9 @@ def _run_actionlint_binary(root: Path, binary: str, files: list[Path]) -> tuple[
 def check_workflows(
     root: Path,
     *,
-    require_actionlint: bool = False,
-    install_actionlint: bool = False,
+    install_actionlint: bool = True,
 ) -> tuple[list[str], list[str]]:
-    """Validate workflow YAML files with PyYAML and run actionlint when installed or requested."""
+    """Validate workflow YAML files with PyYAML and enforce actionlint (fail-closed)."""
     files = _find_workflow_files(root)
     if not files:
         return ["WORKFLOW-YAML: no workflow files found under .github/workflows/"], []
@@ -139,25 +184,9 @@ def check_workflows(
     if errors:
         return errors, notes
 
-    existing_bin = shutil.which("actionlint")
-    if existing_bin is not None:
-        lint_errs, lint_notes = _run_actionlint_binary(root, existing_bin, files)
-        return lint_errs, [*notes, *lint_notes]
+    binary, resolve_err = _resolve_actionlint_binary(install_actionlint=install_actionlint)
+    if resolve_err is not None or binary is None:
+        return [resolve_err or "WORKFLOW-ACTIONLINT: actionlint unavailable"], notes
 
-    if install_actionlint:
-        with tempfile.TemporaryDirectory(prefix="unpolar-actionlint-") as tmp:
-            binary, dl_err = _download_verified_actionlint(Path(tmp))
-            if dl_err is not None or binary is None:
-                return [dl_err or "WORKFLOW-ACTIONLINT: failed to install actionlint"], notes
-            lint_errs, lint_notes = _run_actionlint_binary(root, str(binary), files)
-            return lint_errs, [*notes, *lint_notes]
-
-    if require_actionlint:
-        msg = (
-            "WORKFLOW-ACTIONLINT: actionlint is required but not installed in PATH "
-            "(pass --install-actionlint or install actionlint)"
-        )
-        return [msg], notes
-
-    notes.append("NOTE: local actionlint not installed; GitHub Actions enforces actionlint in CI.")
-    return [], notes
+    lint_errs, lint_notes = _run_actionlint_binary(root, binary, files)
+    return lint_errs, [*notes, *lint_notes]

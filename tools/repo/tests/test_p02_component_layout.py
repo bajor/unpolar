@@ -141,36 +141,53 @@ MAX_NESTED_AGENTS_LINES = 25
 
 
 def _seed_minimal_skills_lock(repo: Path) -> None:
-    """Seed one vendored skill and generated discovery links so make check-fast passes in fixtures."""
-    skill_name = "simplicity-and-reuse"
-    src_dir = REPO_ROOT / DEFAULT_DESTINATION / skill_name
-    dst_dir = repo / DEFAULT_DESTINATION / skill_name
-    shutil.copytree(src_dir, dst_dir)
-    files_meta = [
-        {
-            "path": p.relative_to(dst_dir).as_posix(),
-            "sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
-            "mode": EXEC_GIT_MODE if is_executable_file(p) else REGULAR_GIT_MODE,
+    """Seed minimal vendored/local skills referenced by AGENTS.md and generated discovery links."""
+    vendored_names = ("simplicity-and-reuse", "test-unit-review")
+    local_names = (
+        "verify-performance-sync",
+        "verify-r1-boundaries",
+        "changelog-entry",
+        "scenario-coverage",
+    )
+    skills_entries: dict[str, object] = {}
+    for skill_name in vendored_names:
+        src_dir = REPO_ROOT / DEFAULT_DESTINATION / skill_name
+        dst_dir = repo / DEFAULT_DESTINATION / skill_name
+        shutil.copytree(src_dir, dst_dir)
+        files_meta = [
+            {
+                "path": p.relative_to(dst_dir).as_posix(),
+                "sha256": hashlib.sha256(p.read_bytes()).hexdigest(),
+                "mode": EXEC_GIT_MODE if is_executable_file(p) else REGULAR_GIT_MODE,
+            }
+            for p in sorted(dst_dir.rglob("*"))
+            if p.is_file()
+        ]
+        blobs = {item["path"]: (dst_dir / item["path"]).read_bytes() for item in files_meta}
+        hashes = {item["path"]: item["sha256"] for item in files_meta}
+        skills_entries[skill_name] = {
+            "source_path": f"skills/{skill_name}",
+            "catalog_sha256": compute_grouped_catalog_sha256(blobs),
+            "tree_sha256": compute_tree_sha256(hashes),
+            "files": files_meta,
         }
-        for p in sorted(dst_dir.rglob("*"))
-        if p.is_file()
-    ]
-    blobs = {item["path"]: (dst_dir / item["path"]).read_bytes() for item in files_meta}
-    hashes = {item["path"]: item["sha256"] for item in files_meta}
+
+    local_skill_paths: list[str] = []
+    for local_name in local_names:
+        src_dir = REPO_ROOT / DEFAULT_DESTINATION / local_name
+        if not src_dir.is_dir():
+            continue
+        dst_dir = repo / DEFAULT_DESTINATION / local_name
+        shutil.copytree(src_dir, dst_dir)
+        local_skill_paths.append(f"{DEFAULT_DESTINATION}/{local_name}")
+
     lock = {
         "schema_version": 1,
         "source": {"repository": DEFAULT_SKILLS_REPOSITORY, "commit": "b" * 40},
         "destination": DEFAULT_DESTINATION,
         "harness_links": dict(DEFAULT_HARNESS_LINKS),
-        "skills": {
-            skill_name: {
-                "source_path": f"skills/{skill_name}",
-                "catalog_sha256": compute_grouped_catalog_sha256(blobs),
-                "tree_sha256": compute_tree_sha256(hashes),
-                "files": files_meta,
-            }
-        },
-        "local_skills": [],
+        "skills": skills_entries,
+        "local_skills": sorted(local_skill_paths),
     }
     (repo / SKILLS_LOCK_FILENAME).write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
     link_errors, _ = sync_skill_links(repo)

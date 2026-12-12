@@ -8,7 +8,6 @@ import os
 import shutil
 import stat
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -206,6 +205,7 @@ def _init_p14_fixture(
     *,
     with_remote: bool = False,
     passing_test: bool = True,
+    with_venv_symlink: bool = True,
 ) -> tuple[Path, Path | None]:
     repo = tmp_dir / "fixture-unpolar"
     repo.mkdir()
@@ -272,7 +272,9 @@ def _init_p14_fixture(
     commit = _git(repo, "commit", "-m", "chore: fixture baseline")
     assert commit.returncode == 0, commit.stderr
     (repo / ".git/info/exclude").write_text(".venv\nbuild/\n", encoding="utf-8")
-    os.symlink(REPO_ROOT / ".venv", repo / ".venv")
+    # Remove symlinked .venv when testing real make bootstrap; otherwise keep fast symlink.
+    if with_venv_symlink:
+        os.symlink(REPO_ROOT / ".venv", repo / ".venv")
 
     bare: Path | None = None
     if with_remote:
@@ -400,17 +402,17 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             self.assertIn("DOCS-DIAGRAM-WIDTH", out_wide)
 
     def test_b4_second_bootstrap_idempotent_preserves_entire_and_no_global_drift(self) -> None:
-        """@task-P14 B4: second bootstrap changes nothing, hooks run once, Entire capture runs, and global/upload config unchanged."""
+        """@task-P14 B4: make bootstrap run twice changes nothing, hooks run once, Entire capture runs, and global/upload config unchanged."""
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
-            fixture, _ = _init_p14_fixture(tmp_path, with_remote=True)
+            fixture, _ = _init_p14_fixture(tmp_path, with_remote=True, with_venv_symlink=False)
             hooks_dir = fixture / ".git/hooks"
             log_file = tmp_path / "hook-trace.log"
             global_git_cfg = tmp_path / "global.gitconfig"
             global_git_cfg.write_text("[user]\n\tname = Global Stable\n", encoding="utf-8")
             global_before = global_git_cfg.read_text(encoding="utf-8")
 
-            # Seed Entire checkpoint settings + Entire pre-push shim + post-commit capture hook.
+            # Seed Entire checkpoint settings + Entire chaining pre-push shim + post-commit capture hook.
             (fixture / ".entire").mkdir(exist_ok=True)
             entire_settings = fixture / ".entire/settings.json"
             entire_settings.write_text(
@@ -419,7 +421,6 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             )
             settings_before = entire_settings.read_text(encoding="utf-8")
 
-            # Fake entire binary on PATH recording invocations (real chaining happens in the shell shim below).
             fake_bin = tmp_path / "bin"
             fake_bin.mkdir()
             fake_entire = fake_bin / "entire"
@@ -458,13 +459,14 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             env = _clean_env(
                 {
                     "GIT_CONFIG_GLOBAL": str(global_git_cfg),
+                    "UV_OFFLINE": "1",
                     "PATH": f"{fake_bin}:{os.environ.get('PATH', '')}",
                 }
             )
 
-            # First install-hooks (bootstrap step).
+            # First full make bootstrap (uv sync + check-runtime + install-hooks).
             first = subprocess.run(
-                [sys.executable, "tools/repo", "install-hooks"],
+                ["make", "bootstrap"],
                 cwd=fixture,
                 capture_output=True,
                 text=True,
@@ -472,6 +474,7 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(first.returncode, 0, f"{first.stdout}\n{first.stderr}")
+            self.assertIn("BOOTSTRAP: OK", first.stdout)
             self.assertTrue((hooks_dir / "pre-commit").is_file())
             self.assertTrue((hooks_dir / "pre-push.pre-entire").is_file())
             self.assertIn(UNPOLAR_HOOK_MARKER, (hooks_dir / "pre-commit").read_text(encoding="utf-8"))
@@ -480,9 +483,9 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             pre_commit_mtime = (hooks_dir / "pre-commit").stat().st_mtime_ns
             pre_push_mtime = (hooks_dir / "pre-push.pre-entire").stat().st_mtime_ns
 
-            # Second install-hooks must be a strict no-op.
+            # Second full make bootstrap must be a strict no-op on installed hooks.
             second = subprocess.run(
-                [sys.executable, "tools/repo", "install-hooks"],
+                ["make", "bootstrap"],
                 cwd=fixture,
                 capture_output=True,
                 text=True,
@@ -583,10 +586,37 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             self.assertIn("core.hooksPath", hp_msg)
             self.assertIn("unset", hp_msg)
 
+    def test_stop_condition_missing_actionlint_fails_closed(self) -> None:
+        """@task-P14 Stop conditions: make check-workflows fails closed rather than silently skipping missing actionlint."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            fixture, _ = _init_p14_fixture(tmp_path)
+            empty_cache = tmp_path / "empty-actionlint-cache"
+            # Strip PATH to a minimal directory without actionlint and disable auto-download.
+            env = _clean_env(
+                {
+                    "PATH": "/usr/bin:/bin",
+                    "UNPOLAR_ACTIONLINT_CACHE_DIR": str(empty_cache),
+                    "UNPOLAR_ACTIONLINT_BIN": "",
+                }
+            )
+            proc = subprocess.run(
+                ["make", "check-workflows", "INSTALL_ACTIONLINT=0"],
+                cwd=fixture,
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
+            combined = f"{proc.stdout}\n{proc.stderr}"
+            self.assertNotEqual(proc.returncode, 0, f"check-workflows silently skipped missing actionlint: {combined}")
+            self.assertIn("WORKFLOW-ACTIONLINT", combined)
+            self.assertIn("Safe next step", combined)
+
     def test_a1_hooks_and_workflows_delegate_to_make_targets_and_reject_inline_mermaid_check(
         self,
     ) -> None:
-        """@task-P14 A1: hooks and CI workflows hold zero check logic; moving Mermaid check into hook fails A1."""
+        """@task-P14 A1: hooks and CI workflows hold zero check logic; inline logic in hook or ci-gate fails A1."""
         errors, stats = check_hooks_and_ci(REPO_ROOT)
         self.assertEqual(errors, [], errors)
         self.assertGreaterEqual(stats["hooks_checked"], 2)
@@ -598,9 +628,9 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
 
             # Seeded deviation #1: move Mermaid check directly into .githooks/pre-commit.
             hook_path = fixture / ".githooks/pre-commit"
+            orig_hook = hook_path.read_text(encoding="utf-8")
             hook_path.write_text(
-                hook_path.read_text(encoding="utf-8")
-                + '\ngrep -rn "```mermaid" docs/ && exit 1\n',
+                orig_hook + '\ngrep -rn "```mermaid" docs/ && exit 1\n',
                 encoding="utf-8",
             )
             deviated_errors, _ = check_hooks_and_ci(fixture)
@@ -608,14 +638,28 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
                 any(".githooks/pre-commit" in err and "inline check logic" in err for err in deviated_errors),
                 deviated_errors,
             )
+            hook_path.write_text(orig_hook, encoding="utf-8")
+
+            # Seeded CI deviation: inline check logic injected into ci-gate must also fail A1.
+            wf_path = fixture / ".github/workflows/ci.yml"
+            wf_text = wf_path.read_text(encoding="utf-8")
+            wf_path.write_text(
+                wf_text.replace("run: make ci-gate", 'run: grep -rn "```mermaid" docs/ && exit 1'),
+                encoding="utf-8",
+            )
+            ci_errors, _ = check_hooks_and_ci(fixture)
+            self.assertTrue(
+                any("ci-gate" in err and "inline check logic" in err for err in ci_errors),
+                ci_errors,
+            )
 
     def test_a2_every_agents_rule_classified_once_and_removal_fails_catalog_check(self) -> None:
-        """@task-P14 A2: every root and nested AGENTS.md rule appears once with one classification; removing one fails."""
+        """@task-P14 A2: every root and nested AGENTS.md rule (including preamble/unstructured) classified once; missing fails."""
         errors, stats = check_agents_catalog(REPO_ROOT)
         self.assertEqual(errors, [], errors)
         self.assertEqual(stats["agents_files"], 12)
         self.assertEqual(stats["rules_extracted"], stats["catalog_entries"])
-        self.assertGreater(stats["rules_extracted"], 0)
+        self.assertGreaterEqual(stats["rules_extracted"], 107)
 
         with tempfile.TemporaryDirectory() as tmp:
             fixture, _ = _init_p14_fixture(Path(tmp))
@@ -623,7 +667,8 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
 
             # Seeded deviation #2: remove one AGENTS.md rule from the catalog list.
             cat_path = fixture / CATALOG_REL_PATH
-            loaded = yaml.safe_load(cat_path.read_text(encoding="utf-8"))
+            orig_cat = cat_path.read_text(encoding="utf-8")
+            loaded = yaml.safe_load(orig_cat)
             loaded["rules"].pop()
             cat_path.write_text(yaml.safe_dump(loaded, sort_keys=False), encoding="utf-8")
 
@@ -631,6 +676,37 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             self.assertTrue(
                 any("DOCS-CATALOG" in err and "unclassified rule" in err for err in missing_errors),
                 missing_errors,
+            )
+            cat_path.write_text(orig_cat, encoding="utf-8")
+
+            # Preamble rule added before first ## heading in root AGENTS.md must fail closed.
+            root_agents = fixture / "AGENTS.md"
+            orig_agents = root_agents.read_text(encoding="utf-8")
+            root_agents.write_text(
+                orig_agents.replace(
+                    "## Rules",
+                    "Never push unverified changes on Fridays.\n\n## Rules",
+                ),
+                encoding="utf-8",
+            )
+            preamble_errors, _ = check_agents_catalog(fixture)
+            self.assertTrue(
+                any("Preamble" in err and "unclassified rule" in err for err in preamble_errors),
+                preamble_errors,
+            )
+            root_agents.write_text(orig_agents, encoding="utf-8")
+
+            # Unknown normative key added to a nested AGENTS.md must fail closed.
+            nested_agents = fixture / "docs/AGENTS.md"
+            nested_agents.write_text(
+                "# AGENTS.md: docs\n\n- **Module / owned path:** `docs`\n"
+                "- **Extra policy:** Never skip doc validation.\n",
+                encoding="utf-8",
+            )
+            nested_errors, _ = check_agents_catalog(fixture)
+            self.assertTrue(
+                any("docs/AGENTS.md" in err and "unclassified rule" in err for err in nested_errors),
+                nested_errors,
             )
 
     def test_a3_pre_commit_hook_and_make_target_report_same_failure(self) -> None:
@@ -668,6 +744,71 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             ]
             self.assertTrue(hook_errs, f"Missing DOCS-MERMAID in hook output: {hook_run.stderr}")
             self.assertEqual(hook_errs, make_errs)
+
+    def test_ci_gate_enforces_unconditional_and_selected_jobs(self) -> None:
+        """@task-P14 regression: make ci-gate passes when required+selected jobs succeed and fails otherwise."""
+        base_needs = {
+            "plan": {"result": "success"},
+            "check-fast-portable": {"result": "success"},
+            "check-changelog": {"result": "success"},
+            "check-behavioral-coverage": {"result": "success"},
+            "hygiene": {"result": "success"},
+            "policy-gate": {"result": "success"},
+            "policy-approval": {"result": "skipped"},
+            "actionlint": {"result": "skipped"},
+        }
+        base_env = _clean_env(
+            extra={
+                "NEEDS_JSON": json.dumps(base_needs),
+                "PLAN_JSON": json.dumps({"run_actionlint": "false"}),
+                "POLICY_JSON": json.dumps({"needs_maintainer_approval": "false"}),
+            }
+        )
+        ok_proc = subprocess.run(
+            ["make", "ci-gate"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            env=base_env,
+            check=False,
+        )
+        self.assertEqual(ok_proc.returncode, 0, ok_proc.stdout + ok_proc.stderr)
+
+        # Selected actionlint skipped must fail ci-gate.
+        bad_actionlint = subprocess.run(
+            ["make", "ci-gate"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            env=_clean_env(
+                extra={
+                    "NEEDS_JSON": json.dumps(base_needs),
+                    "PLAN_JSON": json.dumps({"run_actionlint": "true"}),
+                    "POLICY_JSON": json.dumps({"needs_maintainer_approval": "false"}),
+                }
+            ),
+            check=False,
+        )
+        self.assertNotEqual(bad_actionlint.returncode, 0)
+        self.assertIn("actionlint", bad_actionlint.stdout + bad_actionlint.stderr)
+
+        # Required policy-approval skipped must fail ci-gate.
+        bad_policy = subprocess.run(
+            ["make", "ci-gate"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            env=_clean_env(
+                extra={
+                    "NEEDS_JSON": json.dumps(base_needs),
+                    "PLAN_JSON": json.dumps({"run_actionlint": "false"}),
+                    "POLICY_JSON": json.dumps({"needs_maintainer_approval": "true"}),
+                }
+            ),
+            check=False,
+        )
+        self.assertNotEqual(bad_policy.returncode, 0)
+        self.assertIn("policy-approval", bad_policy.stdout + bad_policy.stderr)
 
 
 if __name__ == "__main__":
