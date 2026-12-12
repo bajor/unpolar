@@ -19,9 +19,16 @@ executable wrappers under `<git-common-dir>/hooks/` while keeping
 - **`pre-push`** calls `.githooks/pre-push`, which runs `make check` on the
   repository closure (`check-fast-portable` including `TEST-01`, `CHG-01`,
   `BDD-01`, `HYG-01`, and `check-workflows`). When `.git/hooks/pre-push` holds
-  Entire's `# Entire CLI hooks` shim, the wrapper installs as
-  `pre-push.pre-entire` and chains `entire hooks git pre-push "$1"` only when
-  `ENTIRE_CHAINING_PRE_PUSH` is unset so neither hook runs twice.
+  Entire's chaining shim (`# Entire CLI hooks` with `ENTIRE_CHAINING_PRE_PUSH`
+  invoking `pre-push.pre-entire`), the wrapper installs as `pre-push.pre-entire`
+  and chains `entire hooks git pre-push "$1"` only when
+  `ENTIRE_CHAINING_PRE_PUSH` is unset so neither hook runs twice. When
+  `.git/hooks/pre-push` holds Entire's 5-line non-chaining shim (generated when
+  `entire enable` ran on a repo without a prior `pre-push` hook), `install-hooks`
+  replaces it with the managed wrapper in `.git/hooks/pre-push` (which runs
+  `.githooks/pre-push` and then `entire hooks git pre-push "$1"`) and removes
+  any unreferenced managed `pre-push.pre-entire` backup so `pre-push` never
+  silently skips validation.
 - **ADR-0064 exclusions:** Neither `pre-commit` nor `pre-push` executes physical
   device benchmarks (`PERF-09` / `make check-r1-performance`), advisory visual
   checks (`STYLE-01` / `make visual-check`), or weekly report checks (`PERF-12`
@@ -47,8 +54,26 @@ of:
 - **Installed CLI:** `Entire CLI 0.12.2` (`darwin/arm64`)
 - **Installed help (`entire agent-help trail create`):** states *"In the current
   repository, publish the local branch first; no separate commit or push is
-  required"* and does not document whether Git `pre-push` hooks run.
-- **Observed run (2026-12-12 UTC):** pending observation on `github.com/bajor/unpolar`
-  trail publication (already observed executing `.git/hooks/pre-push` before
-  pushing `docs/p14-docs-gate-catalog` on `github.com/bajor/unpolar-architecture`
-  Trail `#45`; will be updated with the exact `unpolar` observation before merge).
+  required"* and does not document Git `pre-push` hook execution as a contract.
+- **Observed runs (2026-12-12 UTC):**
+  1. On `github.com/bajor/unpolar-architecture` (Trail `#45`, commit
+     `1421e6858e85afe1d18c3ca599f0107b2bd1cc2f`), where `.git/hooks/pre-push`
+     held Entire's chaining shim (`ENTIRE_CHAINING_PRE_PUSH` chaining to
+     `pre-push.pre-entire`), `entire trail create` invoked `git push` without
+     `--no-verify` and executed the full `pre-push` validation suite before
+     pushing objects to `origin`.
+  2. On `github.com/bajor/unpolar` (Trail `#46`, commit
+     `28d57f783563937219f68aa77f6c715cf2af4cc0`), where `entire enable` had
+     installed a 5-line non-chaining shim lacking `# Chain: run pre-existing hook`,
+     `entire trail create` executed only that 5-line shim and never invoked
+     `pre-push.pre-entire`, bypassing `make check`. P14 updated
+     `tools/repo/install_hooks.py` to detect non-chaining Entire shims and
+     install the managed wrapper directly in `.git/hooks/pre-push` (chaining
+     `entire hooks git pre-push "$1"` afterward), restoring `pre-push`
+     enforcement on both `git push` and `entire trail create`.
+- **Recorded gap and enforcement points:** `entire agent-help trail create` does
+  not guarantee Git `pre-push` execution across future CLI versions or remote-only
+  `--repo` / `--branch-action create` flows that do not run local `git push`.
+  Task `015`'s harness pre-tool safeguard (running `make check-fast` before
+  `entire trail create`) and task `P15`'s GitHub Actions `ci-gate` remain the
+  authoritative enforcement points.

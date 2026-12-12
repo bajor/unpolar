@@ -419,20 +419,14 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             )
             settings_before = entire_settings.read_text(encoding="utf-8")
 
-            # Fake entire binary on PATH that mimics Entire's pre-push chaining with ENTIRE_CHAINING_PRE_PUSH=1.
+            # Fake entire binary on PATH recording invocations (real chaining happens in the shell shim below).
             fake_bin = tmp_path / "bin"
             fake_bin.mkdir()
             fake_entire = fake_bin / "entire"
             fake_entire.write_text(
                 "#!/bin/sh\n"
                 "set -eu\n"
-                f'echo "ENTIRE:$*" >> "{log_file}"\n'
-                'if [ "${1:-}" = "hooks" ] && [ "${2:-}" = "git" ] && [ "${3:-}" = "pre-push" ]; then\n'
-                '  CHAIN="$(git rev-parse --git-common-dir)/hooks/pre-push.pre-entire"\n'
-                '  if [ -x "$CHAIN" ]; then\n'
-                '    ENTIRE_CHAINING_PRE_PUSH=1 "$CHAIN" "${4:-origin}"\n'
-                "  fi\n"
-                "fi\n",
+                f'echo "ENTIRE:$*" >> "{log_file}"\n',
                 encoding="utf-8",
             )
             fake_entire.chmod(fake_entire.stat().st_mode | stat.S_IXUSR)
@@ -440,7 +434,15 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             entire_pre_push = hooks_dir / "pre-push"
             entire_pre_push.write_text(
                 f"#!/bin/sh\n{ENTIRE_SHIM_MARKER}\n"
-                'if command -v entire >/dev/null 2>&1; then entire hooks git pre-push "$1"; fi\n',
+                'if command -v entire >/dev/null 2>&1; then entire hooks git pre-push "$1"; fi\n'
+                '_entire_hook_dir="$(dirname "$0")"\n'
+                'if [ -z "${ENTIRE_CHAINING_PRE_PUSH:-}" ]; then\n'
+                "  ENTIRE_CHAINING_PRE_PUSH=1\n"
+                "  export ENTIRE_CHAINING_PRE_PUSH\n"
+                '  if [ -x "$_entire_hook_dir/pre-push.pre-entire" ]; then\n'
+                '    "$_entire_hook_dir/pre-push.pre-entire" "$@"\n'
+                "  fi\n"
+                "fi\n",
                 encoding="utf-8",
             )
             entire_pre_push.chmod(entire_pre_push.stat().st_mode | stat.S_IXUSR)
@@ -512,6 +514,52 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             # Global Git config and Entire upload settings remain untouched.
             self.assertEqual(global_git_cfg.read_text(encoding="utf-8"), global_before)
             self.assertEqual(entire_settings.read_text(encoding="utf-8"), settings_before)
+
+    def test_b4_non_chaining_entire_shim_replaced_so_pre_push_runs_and_chains_entire_once(
+        self,
+    ) -> None:
+        """@task-P14 B4: 5-line non-chaining Entire pre-push shim is replaced so make check and entire both run once."""
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            fixture, _ = _init_p14_fixture(tmp_path, with_remote=True)
+            hooks_dir = fixture / ".git/hooks"
+            log_file = tmp_path / "entire-non-chain.log"
+
+            fake_bin = tmp_path / "bin"
+            fake_bin.mkdir()
+            fake_entire = fake_bin / "entire"
+            fake_entire.write_text(
+                f'#!/bin/sh\nset -eu\necho "ENTIRE:$*" >> "{log_file}"\n',
+                encoding="utf-8",
+            )
+            fake_entire.chmod(fake_entire.stat().st_mode | stat.S_IXUSR)
+
+            # Seed 5-line non-chaining Entire shim + stale managed pre-push.pre-entire backup.
+            non_chaining_shim = hooks_dir / "pre-push"
+            non_chaining_shim.write_text(
+                f"#!/bin/sh\n{ENTIRE_SHIM_MARKER}\n"
+                'if command -v entire >/dev/null 2>&1; then entire hooks git pre-push "$1"; else :; fi\n',
+                encoding="utf-8",
+            )
+            non_chaining_shim.chmod(non_chaining_shim.stat().st_mode | stat.S_IXUSR)
+            stale_backup = hooks_dir / "pre-push.pre-entire"
+            stale_backup.write_text(f"#!/bin/sh\n{UNPOLAR_HOOK_MARKER}\n", encoding="utf-8")
+
+            env = _clean_env({"PATH": f"{fake_bin}:{os.environ.get('PATH', '')}"})
+            code, msg = install_hooks(fixture)
+            self.assertEqual(code, 0, msg)
+            self.assertIn(UNPOLAR_HOOK_MARKER, non_chaining_shim.read_text(encoding="utf-8"))
+            self.assertFalse(stale_backup.exists())
+
+            (fixture / "docs/non-chain.md").write_text("# Non-chaining shim\n", encoding="utf-8")
+            _git(fixture, "add", "docs/non-chain.md", env=env)
+            self.assertEqual(_git(fixture, "commit", "-m", "docs: non-chain", env=env).returncode, 0)
+            push = _git(fixture, "push", "origin", "main", env=env)
+            push_out = f"{push.stdout}\n{push.stderr}"
+            self.assertEqual(push.returncode, 0, push_out)
+            self.assertEqual(push_out.count("TEST-01: OK"), 1, push_out)
+            events = log_file.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(events.count("ENTIRE:hooks git pre-push origin"), 1, events)
 
     def test_stop_conditions_refuse_unfamiliar_hook_and_configured_hooks_path(self) -> None:
         """@task-P14 Stop conditions: refuse unfamiliar existing hooks and non-empty core.hooksPath without overwriting."""
