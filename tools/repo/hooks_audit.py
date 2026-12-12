@@ -12,7 +12,10 @@ import yaml
 from .git_ops import list_index_files, read_staged_blobs_batch
 
 MAKEFILE_TARGET_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:")
-PINNED_USES_RE = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
+PINNED_USES_RE = re.compile(r"^([^@\s]+)@[0-9a-f]{40}$")
+ALLOWED_STEP_USES_REPOS: frozenset[str] = frozenset({"actions/checkout", "astral-sh/setup-uv"})
+ALLOWED_STEP_USES_PREFIX = "bajor/github-workflows/"
+ALLOWED_SHELLS: frozenset[str] = frozenset({"bash", "sh"})
 SHARED_HYGIENE_RE = re.compile(
     r"^bajor/github-workflows/\.github/workflows/hygiene\.yml@[0-9a-f]{40}$"
 )
@@ -48,7 +51,8 @@ ALLOWED_UV_SYNC_LINES: frozenset[str] = frozenset(
 )
 SHELL_DISALLOWED_OPERATORS: frozenset[str] = frozenset({";", "&&", "||", "|", "&", ">", ">>", "<", "(", ")"})
 MAKE_TARGET_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
-MAKE_VAR_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=.*$")
+ALLOWED_MAKE_VARS: frozenset[str] = frozenset({"STAGED", "BASE_SHA", "EVENT_NAME", "INSTALL_ACTIONLINT"})
+SAFE_MAKE_VALUE_RE = re.compile(r"^(?:[A-Za-z0-9_./:-]*|\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*\})$")
 
 
 def _load_makefile_targets(text: str) -> set[str]:
@@ -58,6 +62,13 @@ def _load_makefile_targets(text: str) -> set[str]:
         if match is not None and not match.group(1).startswith("."):
             targets.add(match.group(1))
     return targets
+
+
+def _is_allowed_make_assignment(tok: str) -> bool:
+    if "=" not in tok:
+        return False
+    name, value = tok.split("=", 1)
+    return name in ALLOWED_MAKE_VARS and SAFE_MAKE_VALUE_RE.match(value) is not None
 
 
 def _extract_make_target(stripped_line: str) -> str | None:
@@ -75,7 +86,9 @@ def _extract_make_target(stripped_line: str) -> str | None:
         return None
     target: str | None = None
     for tok in tokens[1:]:
-        if MAKE_VAR_ASSIGN_RE.match(tok):
+        if "=" in tok:
+            if not _is_allowed_make_assignment(tok):
+                return None
             continue
         if target is None and MAKE_TARGET_TOKEN_RE.match(tok):
             target = tok
@@ -131,6 +144,18 @@ def _is_allowed_workflow_run_line(job_id: str, stripped: str, make_targets: set[
     return f"contains inline check logic ('{stripped}'); delegate checks to a make target"
 
 
+def _check_shell_value(rel_path: str, scope: str, shell: Any) -> list[str]:
+    if shell is None:
+        return []
+    if not isinstance(shell, str) or shell.strip() not in ALLOWED_SHELLS:
+        msg = (
+            f"GEN-01: {rel_path}: {scope} uses disallowed shell '{shell}'; "
+            "only plain 'bash' or 'sh' is permitted"
+        )
+        return [msg]
+    return []
+
+
 def _audit_workflow_step(
     rel_path: str,
     job_id: str,
@@ -141,11 +166,20 @@ def _audit_workflow_step(
         return [f"GEN-01: {rel_path}: job '{job_id}' contains malformed step"]
     errors: list[str] = []
     step_name = str(step.get("name") or step.get("uses") or "unnamed")
+    errors.extend(_check_shell_value(rel_path, f"job '{job_id}' step '{step_name}'", step.get("shell")))
     uses = step.get("uses")
-    if isinstance(uses, str) and not PINNED_USES_RE.match(uses.strip()):
-        errors.append(
-            f"GEN-01: {rel_path}: job '{job_id}' step '{step_name}' uses unpinned action '{uses}'"
-        )
+    if isinstance(uses, str):
+        uses_match = PINNED_USES_RE.match(uses.strip())
+        if uses_match is None:
+            errors.append(
+                f"GEN-01: {rel_path}: job '{job_id}' step '{step_name}' uses unpinned action '{uses}'"
+            )
+        else:
+            repo = uses_match.group(1)
+            if repo not in ALLOWED_STEP_USES_REPOS and not repo.startswith(ALLOWED_STEP_USES_PREFIX):
+                errors.append(
+                    f"GEN-01: {rel_path}: job '{job_id}' step '{step_name}' uses non-allowlisted action '{uses}'"
+                )
     run_cmd = step.get("run")
     if not isinstance(run_cmd, str):
         return errors
@@ -171,9 +205,17 @@ def _audit_single_workflow(rel_path: str, text: str, make_targets: set[str]) -> 
         return [f"GEN-01: {rel_path}: workflow defines no jobs"]
 
     errors: list[str] = []
+    wf_defaults = doc.get("defaults")
+    if isinstance(wf_defaults, dict) and isinstance(wf_defaults.get("run"), dict):
+        errors.extend(_check_shell_value(rel_path, "workflow defaults.run", wf_defaults["run"].get("shell")))
     for job_id, job in jobs.items():
         if not isinstance(job, dict):
             continue
+        job_defaults = job.get("defaults")
+        if isinstance(job_defaults, dict) and isinstance(job_defaults.get("run"), dict):
+            errors.extend(
+                _check_shell_value(rel_path, f"job '{job_id}' defaults.run", job_defaults["run"].get("shell"))
+            )
         job_uses = job.get("uses")
         if isinstance(job_uses, str):
             if not SHARED_HYGIENE_RE.match(job_uses.strip()):
