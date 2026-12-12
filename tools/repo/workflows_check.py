@@ -218,7 +218,9 @@ def check_workflows(
     if not files:
         return ["WORKFLOW-YAML: no workflow files found under .github/workflows/"], []
 
-    errors, notes = _parse_workflow_yaml(root, files)
+    actionlint_cfg = root / ".github" / "actionlint.yaml"
+    yaml_targets = [*files, actionlint_cfg] if actionlint_cfg.is_file() else files
+    errors, notes = _parse_workflow_yaml(root, yaml_targets)
     if errors:
         return errors, notes
 

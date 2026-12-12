@@ -6,6 +6,8 @@ import json
 import os
 from typing import Any
 
+from .device_lab import REQUIRED_FLOOR_DEVICES, device_lab_job_id
+
 UNCONDITIONAL_JOBS: tuple[str, ...] = (
     "plan",
     "check-fast-portable",
@@ -14,6 +16,7 @@ UNCONDITIONAL_JOBS: tuple[str, ...] = (
     "hygiene",
     "policy-gate",
 )
+DEVICE_LAB_JOBS: tuple[str, ...] = tuple(device_lab_job_id(device) for device in REQUIRED_FLOOR_DEVICES)
 
 
 def _parse_json_object(name: str, raw: str | None) -> tuple[dict[str, Any] | None, str | None]:
@@ -26,6 +29,14 @@ def _parse_json_object(name: str, raw: str | None) -> tuple[dict[str, Any] | Non
     if not isinstance(parsed, dict):
         return None, f"ci-gate failed: {name} must decode to a JSON object"
     return parsed, None
+
+
+def _require_job_success(needs: dict[str, Any], job_id: str, reason: str) -> str | None:
+    info = needs.get(job_id)
+    result = info.get("result") if isinstance(info, dict) else None
+    if result == "success":
+        return None
+    return f"ci-gate failed: {reason} `{job_id}` had result `{result}`"
 
 
 def evaluate_ci_gate(
@@ -43,33 +54,19 @@ def evaluate_ci_gate(
     if bad:
         return [f"ci-gate failed: {bad}"]
 
-    errors: list[str] = []
-    for required_job in UNCONDITIONAL_JOBS:
-        info = needs.get(required_job)
-        result = info.get("result") if isinstance(info, dict) else None
-        if result != "success":
-            errors.append(
-                f"ci-gate failed: unconditional job `{required_job}` had result `{result}`"
-            )
-
+    required: list[tuple[str, str]] = [(job_id, "unconditional job") for job_id in UNCONDITIONAL_JOBS]
     if policy_outputs.get("needs_maintainer_approval") == "true":
-        approval = needs.get("policy-approval")
-        approval_result = approval.get("result") if isinstance(approval, dict) else None
-        if approval_result != "success":
-            errors.append(
-                "ci-gate failed: protected-path approval required but "
-                f"`policy-approval` had result `{approval_result}`"
-            )
-
+        required.append(("policy-approval", "protected-path approval required but"))
     if plan_outputs.get("run_actionlint") == "true":
-        lint_info = needs.get("actionlint")
-        lint_result = lint_info.get("result") if isinstance(lint_info, dict) else None
-        if lint_result != "success":
-            errors.append(
-                f"ci-gate failed: selected job `actionlint` had result `{lint_result}`"
-            )
+        required.append(("actionlint", "selected job"))
+    if plan_outputs.get("run_device_lab") == "true":
+        required.extend((job_id, "selected device-lab job") for job_id in DEVICE_LAB_JOBS)
 
-    return errors
+    return [
+        err
+        for job_id, reason in required
+        if (err := _require_job_success(needs, job_id, reason)) is not None
+    ]
 
 
 def run_ci_gate_from_env() -> list[str]:

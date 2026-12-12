@@ -28,6 +28,10 @@ jobs:
       base_sha: ${{ steps.scope.outputs.base_sha }}
       diff_scoped: ${{ steps.scope.outputs.diff_scoped }}
       run_actionlint: ${{ steps.scope.outputs.run_actionlint }}
+      docs_only: ${{ steps.scope.outputs.docs_only }}
+      device_lab_eligible: ${{ steps.scope.outputs.device_lab_eligible }}
+      device_lab_enabled: ${{ steps.scope.outputs.device_lab_enabled }}
+      run_device_lab: ${{ steps.scope.outputs.run_device_lab }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -43,8 +47,10 @@ jobs:
         name: Compute fail-fast and diff-scoped CI plan
         env:
           EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref }}
+          BEFORE_SHA: ${{ github.event.before }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: make plan EVENT_NAME="$EVENT_NAME" BASE_SHA="$BASE_SHA"
+        run: make plan EVENT_NAME="$EVENT_NAME" REF_NAME="$REF_NAME" BEFORE_SHA="$BEFORE_SHA" BASE_SHA="$BASE_SHA"
 
   # Stage 1 (fail-fast, ubuntu-latest): diff-scoped on PRs unless protected files change.
   check-fast-portable:
@@ -118,11 +124,12 @@ jobs:
       - name: Run changelog-to-behavioral-test coverage gate
         env:
           PLAN_BASE_SHA: ${{ needs.plan.outputs.base_sha }}
+          COMMIT: ${{ github.sha }}
         run: |
           if [ -n "$PLAN_BASE_SHA" ]; then
-            make check-behavioral-coverage BASE_SHA="$PLAN_BASE_SHA"
+            make check-behavioral-coverage BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT"
           else
-            make check-behavioral-coverage BASE_SHA=
+            make check-behavioral-coverage BASE_SHA= COMMIT="$COMMIT"
           fi
 
   hygiene:
@@ -187,6 +194,68 @@ jobs:
       - name: Validate workflow YAML and actionlint via make target
         run: make check-workflows
 
+  device-lab-floor-mobile:
+    name: "device-lab floor-mobile (disabled until 017b; PERF-09 BDD-01)"
+    needs: [plan, check-fast-portable, check-changelog, check-behavioral-coverage, hygiene]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_device_lab == 'true' }}
+    runs-on: [self-hosted, macOS, ARM64, device-lab, floor-mobile]
+    concurrency:
+      group: device-lab-floor-mobile
+      cancel-in-progress: false
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.7"
+          python-version: "3.12"
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Run floor-mobile device-lab checks (activated in 017b)
+        env:
+          PLAN_BASE_SHA: ${{ needs.plan.outputs.base_sha }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          if [ -n "$PLAN_BASE_SHA" ]; then
+            make check-device-lab DEVICE_CLASS=floor-mobile BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT"
+          else
+            make check-device-lab DEVICE_CLASS=floor-mobile BASE_SHA= COMMIT="$COMMIT"
+          fi
+
+  device-lab-floor-mac:
+    name: "device-lab floor-mac (disabled until 017b; PERF-09 BDD-01)"
+    needs: [plan, check-fast-portable, check-changelog, check-behavioral-coverage, hygiene]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_device_lab == 'true' }}
+    runs-on: [self-hosted, macOS, ARM64, device-lab, floor-mac]
+    concurrency:
+      group: device-lab-floor-mac
+      cancel-in-progress: false
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.7"
+          python-version: "3.12"
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Run floor-mac device-lab checks (activated in 017b)
+        env:
+          PLAN_BASE_SHA: ${{ needs.plan.outputs.base_sha }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          if [ -n "$PLAN_BASE_SHA" ]; then
+            make check-device-lab DEVICE_CLASS=floor-mac BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT"
+          else
+            make check-device-lab DEVICE_CLASS=floor-mac BASE_SHA= COMMIT="$COMMIT"
+          fi
+
   ci-gate:
     name: "ci-gate"
     if: always()
@@ -199,6 +268,8 @@ jobs:
       - policy-gate
       - policy-approval
       - actionlint
+      - device-lab-floor-mobile
+      - device-lab-floor-mac
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

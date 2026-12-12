@@ -10,6 +10,12 @@ from typing import Any
 
 import yaml
 
+from .device_lab import (
+    DEVICE_LAB_ENABLED,
+    WorkflowSurface,
+    evaluate_device_lab_eligibility,
+    is_docs_only_change,
+)
 from .git_ops import (
     list_diff_paths,
     list_index_files,
@@ -17,7 +23,11 @@ from .git_ops import (
     read_staged_blobs_batch,
     run_git,
 )
-from .ownership import REGISTRY_FILENAME, diff_protected_registry_fields
+from .ownership import (
+    REGISTRY_FILENAME,
+    diff_protected_registry_fields,
+    load_module_registry,
+)
 
 PROTECTED_PATHS_REL = Path("tools/repo/protected-paths.yaml")
 PROTECTED_PATHS_KEY = "protected_paths"
@@ -363,6 +373,9 @@ def _format_policy_summary(
     return summary_lines
 
 
+ZERO_SHA = "0" * 40
+
+
 def _touches_workflows(changed: list[str]) -> bool:
     for path in changed:
         parts = PurePosixPath(path).parts
@@ -371,30 +384,86 @@ def _touches_workflows(changed: list[str]) -> bool:
     return False
 
 
+def _resolve_push_changed_files(root: Path, *, before_sha: str, head: str) -> list[str]:
+    cleaned = before_sha.strip()
+    if not cleaned or cleaned == ZERO_SHA:
+        return []
+    verify = run_git(root, ["cat-file", "-e", f"{cleaned}^{{commit}}"], check=False)
+    if verify.returncode != 0:
+        return []
+    return list_diff_paths(root, base=cleaned, head=head, include_deleted=True)
+
+
+def _build_plan_outputs(
+    *,
+    base_sha: str,
+    diff_scoped: bool,
+    run_actionlint: bool,
+    docs_only: bool,
+    event_name: str,
+    ref_name: str,
+    device_lab_enabled: bool,
+) -> dict[str, str]:
+    eligibility = evaluate_device_lab_eligibility(
+        surface=WorkflowSurface.CI,
+        event_name=event_name,
+        ref_name=ref_name,
+        docs_only=docs_only,
+        enabled=device_lab_enabled,
+    )
+    return {
+        "base_sha": base_sha,
+        "diff_scoped": "true" if diff_scoped else "false",
+        "run_actionlint": "true" if run_actionlint else "false",
+        "docs_only": "true" if docs_only else "false",
+        "device_lab_eligible": "true" if eligibility.eligible else "false",
+        "device_lab_enabled": "true" if eligibility.enabled else "false",
+        "run_device_lab": "true" if eligibility.run_device_lab else "false",
+    }
+
+
 def _compute_plan_outputs(
     root: Path,
     *,
     event_name: str,
+    ref_name: str,
     normalized_base: str,
+    before_sha: str,
     head: str,
     patterns: list[str],
-) -> tuple[list[str], dict[str, str]]:
-    if event_name != "pull_request" or not normalized_base:
-        return [], {
-            "base_sha": normalized_base,
-            "diff_scoped": "false",
-            "run_actionlint": "true",
-        }
-    changed = list_diff_paths(root, base=normalized_base, head=head, include_deleted=True)
-    effective_patterns = list(
-        dict.fromkeys((*patterns, *_load_base_verification_skill_patterns(root, normalized_base)))
+    device_lab_enabled: bool = DEVICE_LAB_ENABLED,
+) -> tuple[list[str], dict[str, str], list[str]]:
+    registry, reg_errs = load_module_registry(root)
+    if reg_errs or registry is None:
+        return [], {}, reg_errs
+
+    is_pr = event_name == "pull_request" and bool(normalized_base)
+    changed = (
+        list_diff_paths(root, base=normalized_base, head=head, include_deleted=True)
+        if is_pr
+        else (
+            _resolve_push_changed_files(root, before_sha=before_sha, head=head)
+            if event_name == "push"
+            else []
+        )
+    )
+    effective_patterns = (
+        list(dict.fromkeys((*patterns, *_load_base_verification_skill_patterns(root, normalized_base))))
+        if is_pr
+        else patterns
     )
     touches_protected = bool(match_protected_paths(changed, effective_patterns))
-    return changed, {
-        "base_sha": normalized_base,
-        "diff_scoped": "false" if touches_protected else "true",
-        "run_actionlint": "true" if (touches_protected or _touches_workflows(changed)) else "false",
-    }
+    docs_only = (not touches_protected) and is_docs_only_change(changed, registry)
+    outputs = _build_plan_outputs(
+        base_sha=normalized_base,
+        diff_scoped=is_pr and not touches_protected,
+        run_actionlint=(not is_pr) or touches_protected or _touches_workflows(changed),
+        docs_only=docs_only,
+        event_name=event_name,
+        ref_name=ref_name,
+        device_lab_enabled=device_lab_enabled,
+    )
+    return changed, outputs, []
 
 
 def run_plan(
@@ -402,26 +471,35 @@ def run_plan(
     *,
     event_name: str,
     base_sha: str,
+    ref_name: str = "",
+    before_sha: str = "",
     head: str = "HEAD",
     github_output: str | None = None,
+    device_lab_enabled: bool = DEVICE_LAB_ENABLED,
 ) -> tuple[int, list[str], str]:
     """Compute fail-fast and diff-scoped CI outputs for GitHub Actions."""
     patterns, errors = load_protected_patterns(root)
     if errors:
         return 1, errors, ""
-    changed, outputs = _compute_plan_outputs(
+    changed, outputs, plan_errs = _compute_plan_outputs(
         root,
         event_name=event_name,
+        ref_name=ref_name,
         normalized_base=base_sha.strip(),
+        before_sha=before_sha.strip(),
         head=head,
         patterns=patterns,
+        device_lab_enabled=device_lab_enabled,
     )
+    if plan_errs:
+        return 1, plan_errs, ""
     _write_github_outputs(github_output, outputs)
     _append_step_summary(
         [
             "## CI Change Scope",
             "",
             f"- Event: `{event_name or 'local'}`",
+            f"- Ref: `{ref_name or 'local'}`",
             f"- Changed files: `{len(changed)}`",
             *(f"- `{key}`: `{val}`" for key, val in outputs.items()),
             "",

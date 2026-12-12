@@ -24,6 +24,12 @@ from .behavioral_runners import execute_unittest_in_process
 from .behavioral_tags import BehavioralTest, TestLanguage, TestRunner
 from .changelog import check_changelog
 from .ci_gate import run_ci_gate_from_env
+from .device_lab import (
+    FloorDevice,
+    WorkflowSurface,
+    run_device_lab,
+    select_device_lab_targets,
+)
 from .docs_check import check_docs
 from .git_ops import list_changed_files
 from .governance import check_open_source, check_runtime_pins, run_hygiene
@@ -142,9 +148,44 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_plan = sub.add_parser("plan", help="Compute fail-fast and diff-scoped CI outputs")
     p_plan.add_argument("--event", default="")
+    p_plan.add_argument("--ref", default="")
+    p_plan.add_argument("--before", default="")
     p_plan.add_argument("--base", default="")
     p_plan.add_argument("--head", default="HEAD")
     p_plan.add_argument("--github-output", default=None)
+
+    p_dev_sel = sub.add_parser(
+        "device-lab-select",
+        help="List delivered workloads, affected @device tests, and tools/device-lock command (P15)",
+    )
+    p_dev_sel.add_argument(
+        "--device",
+        choices=[d.value for d in FloorDevice],
+        required=True,
+    )
+    p_dev_sel.add_argument(
+        "--surface",
+        choices=[s.value for s in WorkflowSurface],
+        default=WorkflowSurface.CI.value,
+    )
+    p_dev_sel.add_argument("--event", default="push")
+    p_dev_sel.add_argument("--ref", default="refs/heads/main")
+    p_dev_sel.add_argument("--base", default=None)
+    p_dev_sel.add_argument("--head", default="HEAD")
+    p_dev_sel.add_argument("--changed-file", action="append", default=None)
+
+    p_dev_run = sub.add_parser(
+        "check-device-lab",
+        help="Run device-lab checks behind tools/device-lock (activated in 017b)",
+    )
+    p_dev_run.add_argument(
+        "--device",
+        choices=[d.value for d in FloorDevice],
+        required=True,
+    )
+    p_dev_run.add_argument("--base", default=None)
+    p_dev_run.add_argument("--commit", default=None)
+    p_dev_run.add_argument("--locked", action="store_true")
 
     sub.add_parser(
         "check-open-source",
@@ -424,9 +465,43 @@ def _cmd_plan(root: Path, args: argparse.Namespace) -> int:
     code, errors, output = run_plan(
         root,
         event_name=args.event,
+        ref_name=args.ref,
+        before_sha=args.before,
         base_sha=args.base,
         head=args.head,
         github_output=args.github_output,
+    )
+    if errors:
+        return _print_errors(errors)
+    if output:
+        print(output)
+    return code
+
+
+def _cmd_device_lab_select(root: Path, args: argparse.Namespace) -> int:
+    selection, errors = select_device_lab_targets(
+        root,
+        device=FloorDevice(args.device),
+        surface=WorkflowSurface(args.surface),
+        event_name=args.event,
+        ref_name=args.ref,
+        base=args.base,
+        head=args.head,
+        changed_files=args.changed_file,
+    )
+    if errors or selection is None:
+        return _print_errors(errors)
+    print(json.dumps(selection.to_dict(), indent=2))
+    return 0
+
+
+def _cmd_check_device_lab(root: Path, args: argparse.Namespace) -> int:
+    code, errors, output = run_device_lab(
+        root,
+        device=FloorDevice(args.device),
+        base=args.base,
+        commit=args.commit,
+        locked=args.locked,
     )
     if errors:
         return _print_errors(errors)
@@ -482,6 +557,8 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "changed-files": _cmd_changed_files,
     "policy-gate": _cmd_policy_gate,
     "plan": _cmd_plan,
+    "device-lab-select": _cmd_device_lab_select,
+    "check-device-lab": _cmd_check_device_lab,
     "check-open-source": _cmd_open_source,
     "check-runtime": _cmd_check_runtime,
     "check-hygiene": _cmd_hygiene,

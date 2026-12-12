@@ -1,0 +1,6 @@
+self-hosted-runner:
+  labels:
+    - device-lab
+    - floor-mobile
+    - floor-mac
+    - release-signing

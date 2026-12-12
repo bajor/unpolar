@@ -77,3 +77,33 @@ of:
   Task `015`'s harness pre-tool safeguard (running `make check-fast` before
   `entire trail create`) and task `P15`'s GitHub Actions `ci-gate` remain the
   authoritative enforcement points.
+
+## Observed GitHub Actions Setup (`github.com/bajor/unpolar`, Task P15)
+
+Observed via the GitHub API on `2026-12-12`:
+
+- **Repository merge policy:** public repository, default branch `main`,
+  `allow_rebase_merge: true`, `allow_merge_commit: false`,
+  `allow_squash_merge: false`, `delete_branch_on_merge: true`.
+- **Workflows:** 1 active workflow — `CI` (`.github/workflows/ci.yml`, ID
+  `450007228`).
+- **Branch Ruleset:** `#29292824` (`main-protection`, `active`, target
+  `~DEFAULT_BRANCH`), enforcing `deletion`, `non_fast_forward`,
+  `required_linear_history`, `pull_request` (`allowed_merge_methods: ["rebase"]`,
+  `require_extra_approval_for_unattributed_changes: true`), and
+  `required_status_checks` (`strict_required_status_checks_policy: true`,
+  required check `ci-gate`, GitHub Actions integration `15368`).
+- **Environments:** 1 environment — `protected-paths` (ID `30405190612`,
+  `protection_rules: []` during single-owner R1 delivery so `policy-gate` +
+  `policy-approval` run without manual pause while preserving the environment
+  gate boundary).
+- **Runners:** hosted GitHub Actions runners (`ubuntu-latest`, `macos-26`)
+  execute active PR evidence checks (`check-changelog` / `CHG-01` and exact-commit
+  `check-behavioral-coverage` / `BDD-01` with zero `continue-on-error: true`).
+  Self-hosted runners count is `0` (`device-lab-floor-mobile` and
+  `device-lab-floor-mac` job templates target `[self-hosted, macOS, ARM64,
+  device-lab, <floor-mobile|floor-mac>]` with per-device `concurrency` plus
+  canonical `tools/device-lock acquire --device <floor-mobile|floor-mac> -- ...`
+  mutual exclusion in `tools/repo/device_lab.py`, eligible only on `main`,
+  `perf/*`, `bump/*`, `nightly`, and `release` with `docs-only` excluded, and
+  kept disabled until task `017b` provisions the runners).

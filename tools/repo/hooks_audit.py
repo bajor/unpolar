@@ -8,6 +8,7 @@ from typing import Any
 
 import yaml
 
+from .device_lab import check_ci_device_lab_jobs
 from .git_ops import list_index_files, read_staged_blobs_batch
 
 MAKEFILE_TARGET_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:")
@@ -19,13 +20,18 @@ ALLOWED_WORKFLOW_ENV_KEYS: frozenset[str] = frozenset(
     {
         "UNPOLAR_RELEASE",
         "EVENT_NAME",
+        "REF_NAME",
+        "BEFORE_SHA",
         "BASE_SHA",
         "PLAN_BASE_SHA",
+        "COMMIT",
         "NEEDS_JSON",
         "PLAN_JSON",
         "POLICY_JSON",
     }
 )
+VERIFICATION_HISTORY_PREFIX = "verification/history/"
+CI_WORKFLOW_REL = ".github/workflows/ci.yml"
 SHARED_HYGIENE_RE = re.compile(
     r"^bajor/github-workflows/\.github/workflows/hygiene\.yml@[0-9a-f]{40}$"
 )
@@ -61,7 +67,7 @@ ALLOWED_UV_SYNC_LINES: frozenset[str] = frozenset(
 )
 STRICT_MAKE_LINE_RE = re.compile(
     r"^make\s+([A-Za-z0-9][A-Za-z0-9_.-]*)"
-    r'(?:\s+(?:STAGED|BASE_SHA|EVENT_NAME|INSTALL_ACTIONLINT)='
+    r'(?:\s+(?:STAGED|BASE_SHA|BEFORE_SHA|EVENT_NAME|REF_NAME|COMMIT|DEVICE_CLASS|INSTALL_ACTIONLINT)='
     r'(?:[A-Za-z0-9_./:-]*|"\$[A-Za-z_][A-Za-z0-9_]*"|"\$\{[A-Za-z_][A-Za-z0-9_]*\}"))*$'
 )
 
@@ -155,6 +161,14 @@ def _check_env_mapping(rel_path: str, scope: str, env_map: Any) -> list[str]:
     return errors
 
 
+def _check_continue_on_error(rel_path: str, scope: str, value: Any) -> list[str]:
+    if value is None or value is False:
+        return []
+    return [
+        f"GEN-01: {rel_path}: {scope} sets continue-on-error={value!r} on a blocking gate"
+    ]
+
+
 def _audit_workflow_step(
     rel_path: str,
     job_id: str,
@@ -165,8 +179,10 @@ def _audit_workflow_step(
         return [f"GEN-01: {rel_path}: job '{job_id}' contains malformed step"]
     errors: list[str] = []
     step_name = str(step.get("name") or step.get("uses") or "unnamed")
-    errors.extend(_check_shell_value(rel_path, f"job '{job_id}' step '{step_name}'", step.get("shell")))
-    errors.extend(_check_env_mapping(rel_path, f"job '{job_id}' step '{step_name}'", step.get("env")))
+    scope = f"job '{job_id}' step '{step_name}'"
+    errors.extend(_check_continue_on_error(rel_path, scope, step.get("continue-on-error")))
+    errors.extend(_check_shell_value(rel_path, scope, step.get("shell")))
+    errors.extend(_check_env_mapping(rel_path, scope, step.get("env")))
     uses = step.get("uses")
     if isinstance(uses, str):
         uses_match = PINNED_USES_RE.match(uses.strip())
@@ -193,6 +209,71 @@ def _audit_workflow_step(
     return errors
 
 
+def _job_run_lines(job: dict[str, Any]) -> list[str]:
+    lines: list[str] = []
+    steps = job.get("steps", [])
+    if not isinstance(steps, list):
+        return lines
+    for step in steps:
+        if isinstance(step, dict) and isinstance(step.get("run"), str):
+            lines.extend(line.strip() for line in step["run"].splitlines() if line.strip())
+    return lines
+
+
+def _has_exact_commit_env(job: dict[str, Any]) -> bool:
+    steps = job.get("steps", [])
+    return isinstance(steps, list) and any(
+        isinstance(step, dict)
+        and isinstance(step.get("env"), dict)
+        and step["env"].get("COMMIT") == "${{ github.sha }}"
+        for step in steps
+    )
+
+
+def _audit_evidence_job(rel_path: str, jobs: dict[str, Any], job_id: str, target_name: str) -> list[str]:
+    job = jobs.get(job_id)
+    if not isinstance(job, dict):
+        return [f"GEN-01: {rel_path}: missing required evidence job '{job_id}'"]
+    errors: list[str] = []
+    if job.get("if") is not None:
+        errors.append(f"GEN-01: {rel_path}: required evidence job '{job_id}' must run unconditionally")
+    run_lines = _job_run_lines(job)
+    if not any(_extract_make_target(line) == target_name for line in run_lines):
+        errors.append(f"GEN-01: {rel_path}: job '{job_id}' must invoke 'make {target_name}'")
+    if job_id == "check-behavioral-coverage" and not (
+        any('COMMIT="$COMMIT"' in line for line in run_lines) and _has_exact_commit_env(job)
+    ):
+        errors.append(
+            f"GEN-01: {rel_path}: job '{job_id}' must verify exact commit via "
+            'env COMMIT="${{ github.sha }}" and COMMIT="$COMMIT"'
+        )
+    return errors
+
+
+def _audit_ci_gate_needs(rel_path: str, jobs: dict[str, Any]) -> list[str]:
+    ci_gate_job = jobs.get("ci-gate")
+    if not isinstance(ci_gate_job, dict):
+        return [f"GEN-01: {rel_path}: missing required aggregate job 'ci-gate'"]
+    raw_needs = ci_gate_job.get("needs", [])
+    needs_set = set(raw_needs) if isinstance(raw_needs, list) else set()
+    expected_needs = {str(job_id) for job_id in jobs if str(job_id) != "ci-gate"}
+    missing = sorted(expected_needs - needs_set)
+    if not missing:
+        return []
+    return [f"GEN-01: {rel_path}: job 'ci-gate' is missing needs entries: {', '.join(missing)}"]
+
+
+def _audit_ci_evidence_requirements(rel_path: str, jobs: dict[str, Any]) -> list[str]:
+    if rel_path != CI_WORKFLOW_REL:
+        return []
+    return [
+        *_audit_evidence_job(rel_path, jobs, "check-changelog", "check-changelog"),
+        *_audit_evidence_job(rel_path, jobs, "check-behavioral-coverage", "check-behavioral-coverage"),
+        *check_ci_device_lab_jobs(rel_path, jobs),
+        *_audit_ci_gate_needs(rel_path, jobs),
+    ]
+
+
 def _audit_single_workflow(rel_path: str, text: str, make_targets: set[str]) -> list[str]:
     try:
         doc = yaml.safe_load(text)
@@ -212,6 +293,7 @@ def _audit_single_workflow(rel_path: str, text: str, make_targets: set[str]) -> 
     for job_id, job in jobs.items():
         if not isinstance(job, dict):
             continue
+        errors.extend(_check_continue_on_error(rel_path, f"job '{job_id}'", job.get("continue-on-error")))
         errors.extend(_check_env_mapping(rel_path, f"job '{job_id}'", job.get("env")))
         job_defaults = job.get("defaults")
         if isinstance(job_defaults, dict) and isinstance(job_defaults.get("run"), dict):
@@ -234,7 +316,21 @@ def _audit_single_workflow(rel_path: str, text: str, make_targets: set[str]) -> 
         if isinstance(steps, list):
             for step in steps:
                 errors.extend(_audit_workflow_step(rel_path, str(job_id), step, make_targets))
+    errors.extend(_audit_ci_evidence_requirements(rel_path, jobs))
     return errors
+
+
+def _find_verification_history_files(root: Path, *, staged: bool) -> list[str]:
+    if staged:
+        return sorted(
+            p for p in list_index_files(root) if p.startswith(VERIFICATION_HISTORY_PREFIX)
+        )
+    history_dir = root / "verification" / "history"
+    if not history_dir.is_dir():
+        return []
+    return sorted(
+        p.relative_to(root).as_posix() for p in history_dir.rglob("*") if p.is_file()
+    )
 
 
 def _load_staged_audit_inputs(root: Path) -> tuple[str | None, dict[str, str], dict[str, str]]:
@@ -296,6 +392,10 @@ def check_hooks_and_ci(
         return ["GEN-01: no workflow files found under .github/workflows/"], {}
 
     errors: list[str] = []
+    for history_rel in _find_verification_history_files(root, staged=staged):
+        errors.append(
+            f"GEN-01: {history_rel}: standalone verification-history files are forbidden (ADR-0064)"
+        )
     for rel_path, text in sorted(hooks.items()):
         errors.extend(_audit_single_hook(rel_path, text, make_targets))
     for rel_path, text in sorted(workflows.items()):
