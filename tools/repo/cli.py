@@ -624,9 +624,31 @@ def _cmd_release_manifest(root: Path, args: argparse.Namespace) -> int:
 
 def _cmd_release_notes(root: Path, args: argparse.Namespace) -> int:
     if args.manifest is not None:
+        forbidden = [
+            flag
+            for flag, active in (
+                ("--input", args.input is not None),
+                ("--previous-manifest", args.previous_manifest is not None),
+                ("--source-commit", args.source_commit is not None),
+                ("--breaking", bool(args.breaking)),
+            )
+            if active
+        ]
+        if forbidden:
+            joined = ", ".join(forbidden)
+            return _print_errors([f"REL-01: --manifest cannot be combined with {joined}"])
         manifest_path = _resolve_opt_path(root, args.manifest)
         assert manifest_path is not None
         manifest, errors = load_release_manifest(manifest_path)
+        if (
+            not errors
+            and manifest is not None
+            and args.target is not None
+            and manifest.target.value != args.target
+        ):
+            errors = [
+                f"REL-01: manifest target '{manifest.target.value}' does not match --target '{args.target}'"
+            ]
     else:
         if args.target is None:
             return _print_errors(["REL-01: release-notes requires either --manifest or --target"])

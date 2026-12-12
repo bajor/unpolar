@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from typing import Any
@@ -403,7 +404,7 @@ class P16ReleaseManifestAndNotesTests(unittest.TestCase):
                     self.assertIn(expected_field, proc.stderr, proc.stderr)
 
     def test_b4_same_inputs_give_byte_identical_manifest_and_notes(self) -> None:
-        """@task-P16 B4: running release-manifest and release-notes twice gives byte-identical files."""
+        """@task-P16 B4: running release-manifest and release-notes twice across a clock tick gives byte-identical files."""
         with tempfile.TemporaryDirectory() as tmp:
             fixture = Path(tmp) / "repo"
             fixture.mkdir()
@@ -415,18 +416,39 @@ class P16ReleaseManifestAndNotesTests(unittest.TestCase):
             n1 = fixture / "build/release/n1.md"
             n2 = fixture / "build/release/n2.md"
 
-            for out in (m1, m2):
-                proc = _run_repo_cli(fixture, "release-manifest", "--target", "ios", "--out", str(out))
-                self.assertEqual(proc.returncode, 0, proc.stderr)
-            for out in (n1, n2):
-                proc = _run_repo_cli(fixture, "release-notes", "--target", "ios", "--out", str(out))
-                self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(
+                _run_repo_cli(fixture, "release-manifest", "--target", "ios", "--out", str(m1)).returncode, 0
+            )
+            self.assertEqual(
+                _run_repo_cli(fixture, "release-notes", "--target", "ios", "--out", str(n1)).returncode, 0
+            )
+            # Cross a 1-second wall-clock boundary so RFC 3339 / 1-second timestamps cannot hide.
+            time.sleep(1.05)
+            self.assertEqual(
+                _run_repo_cli(fixture, "release-manifest", "--target", "ios", "--out", str(m2)).returncode, 0
+            )
+            self.assertEqual(
+                _run_repo_cli(fixture, "release-notes", "--target", "ios", "--out", str(n2)).returncode, 0
+            )
 
             self.assertEqual(m1.read_bytes(), m2.read_bytes())
             self.assertEqual(n1.read_bytes(), n2.read_bytes())
             parsed = json.loads(m1.read_text(encoding="utf-8"))
-            for forbidden_clock_key in ("generated_at", "timestamp", "created_at", "built_at"):
-                self.assertNotIn(forbidden_clock_key, parsed)
+            self.assertEqual(
+                set(parsed),
+                {
+                    "schema_version",
+                    "target_release",
+                    "target_tier",
+                    "target",
+                    "app",
+                    "source_commit",
+                    "previous_manifest_sha256",
+                    "pins",
+                    "components",
+                    "artifacts",
+                },
+            )
 
     def test_b5_derived_picot_and_stock_pico_model_sources(self) -> None:
         """@task-P16 B5: pico-t records unpolar-inference producing tag; stock pico records upstream repo/rev/digest."""
@@ -597,6 +619,116 @@ class P16ReleaseManifestAndNotesTests(unittest.TestCase):
             self.assertTrue(notes_out.is_file())
             self.assertEqual(os.path.getsize(manifest_out) > 0, True)
             self.assertEqual(os.path.getsize(notes_out) > 0, True)
+
+    def test_fail_closed_edge_guards_for_previous_manifest_scope_order_and_flags(self) -> None:
+        """@task-P16 fail-closed guards: corrupt prev manifest, R2 exclusion, out-of-order/duplicate changelogs, initial-app parity, and CLI flags."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = Path(tmp) / "repo"
+            fixture.mkdir()
+            _write_three_component_fixture(fixture)
+            _write_input(fixture, _base_release_input())
+
+            # 1. Corrupt --previous-manifest fails closed instead of silently dropping component.
+            m1_path = fixture / "build/release/m1.json"
+            self.assertEqual(
+                _run_repo_cli(fixture, "release-manifest", "--target", "ios", "--out", str(m1_path)).returncode,
+                0,
+            )
+            corrupt = json.loads(m1_path.read_text(encoding="utf-8"))
+            corrupt["components"][0]["version"] = "not-a-semver"
+            corrupt_path = fixture / "build/release/corrupt-prev.json"
+            corrupt_path.write_text(json.dumps(corrupt), encoding="utf-8")
+            corrupt_proc = _run_repo_cli(
+                fixture, "release-manifest", "--target", "ios", "--previous-manifest", str(corrupt_path)
+            )
+            self.assertNotEqual(corrupt_proc.returncode, 0)
+            self.assertIn("invalid previous manifest", corrupt_proc.stderr)
+
+            # 2. release-notes --manifest rejects conflicting --target or assembly flags.
+            bad_target = _run_repo_cli(
+                fixture, "release-notes", "--manifest", str(m1_path), "--target", "macos"
+            )
+            self.assertNotEqual(bad_target.returncode, 0)
+            self.assertIn("does not match --target", bad_target.stderr)
+            bad_combo = _run_repo_cli(
+                fixture, "release-notes", "--manifest", str(m1_path), "--input", str(m1_path)
+            )
+            self.assertNotEqual(bad_combo.returncode, 0)
+            self.assertIn("cannot be combined", bad_combo.stderr)
+
+            # 3. Initial app release with both released and Unreleased sections keeps all entries before & after cut.
+            consent_chg = fixture / "features/consent/CHANGELOG.md"
+            consent_chg.write_text(
+                "# Changelog: consent\n\n"
+                "## Unreleased\n\n### Fixed\n\n"
+                "- [consent-20261212-01] (cap-b) Fix reload.\n\n"
+                "## 0.1.0 - 2026-12-10\n\n### Added\n\n"
+                "- [consent-20261210-01] (cap-a) Initial gate.\n",
+                encoding="utf-8",
+            )
+            pre_cut = _run_repo_cli(fixture, "release-manifest", "--target", "ios")
+            self.assertEqual(pre_cut.returncode, 0, pre_cut.stderr)
+            pre_ids = [
+                e["entry_id"]
+                for c in json.loads(pre_cut.stdout)["components"]
+                if c["id"] == "consent"
+                for e in c["new_entries"]
+            ]
+            self.assertEqual(pre_ids, ["consent-20261212-01", "consent-20261210-01"])
+
+            # 4. REL-01: R2 module excluded from R1 manifest, and target_release mismatch fails.
+            mod_text = (fixture / "modules.yaml").read_text(encoding="utf-8")
+            (fixture / "modules.yaml").write_text(
+                mod_text
+                + "  - id: training-export\n    path: features/training-export\n    kind: feature\n"
+                + "    languages: []\n    depends_on: []\n    requirements: []\n"
+                + "    release: R2\n    device_perf: false\n",
+                encoding="utf-8",
+            )
+            (fixture / "features/training-export").mkdir(parents=True)
+            (fixture / "features/training-export/CHANGELOG.md").write_text(
+                "# Changelog: training-export\n\n## Unreleased\n\n### Added\n\n"
+                "- [training-export-20261212-01] (cap-r2) Deferred R2 export.\n",
+                encoding="utf-8",
+            )
+            r1_proc = _run_repo_cli(fixture, "release-manifest", "--target", "ios")
+            self.assertEqual(r1_proc.returncode, 0, r1_proc.stderr)
+            self.assertNotIn(
+                "training-export", [c["id"] for c in json.loads(r1_proc.stdout)["components"]]
+            )
+            r2_in_payload = _base_release_input()
+            r2_in_payload["target_release"] = "R2"
+            r2_in = _write_input(fixture, r2_in_payload, rel="build/release/r2-mismatch.json")
+            self.assertNotEqual(
+                _run_repo_cli(fixture, "release-manifest", "--target", "ios", "--input", str(r2_in)).returncode,
+                0,
+            )
+
+            # 5. Out-of-order released sections fail both release-cut and release-manifest.
+            consent_chg.write_text(
+                "# Changelog: consent\n\n"
+                "## Unreleased\n\n### Fixed\n\n- [consent-20261212-02] (cap-c) Next fix.\n\n"
+                "## 0.1.0 - 2026-12-10\n\n### Added\n\n- [consent-20261210-01] (cap-a) First.\n\n"
+                "## 0.2.0 - 2026-12-11\n\n### Added\n\n- [consent-20261211-01] (cap-b) Second.\n",
+                encoding="utf-8",
+            )
+            self.assertNotEqual(
+                _run_repo_cli(fixture, "release-cut", "--date", "2026-12-12", "--dry-run").returncode, 0
+            )
+            self.assertNotEqual(_run_repo_cli(fixture, "release-manifest", "--target", "ios").returncode, 0)
+
+            # 6. Duplicate entry_id fails both release-cut and release-manifest.
+            consent_chg.write_text(
+                "# Changelog: consent\n\n"
+                "## Unreleased\n\n### Fixed\n\n"
+                "- [consent-20261212-01] (cap-a) First.\n"
+                "- [consent-20261212-01] (cap-b) Duplicate.\n",
+                encoding="utf-8",
+            )
+            self.assertNotEqual(
+                _run_repo_cli(fixture, "release-cut", "--date", "2026-12-12", "--dry-run").returncode, 0
+            )
+            self.assertNotEqual(_run_repo_cli(fixture, "release-manifest", "--target", "ios").returncode, 0)
 
 
 if __name__ == "__main__":
