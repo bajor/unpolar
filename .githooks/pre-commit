@@ -8,4 +8,4 @@ if [ "$(git config --get core.hooksPath 2>/dev/null || true)" = ".githooks" ]; t
 fi
 
 cd "$REPO_ROOT"
-make check-fast-staged
+make check-fast STAGED=1

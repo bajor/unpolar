@@ -1,0 +1,254 @@
+"""Audit git hooks and GitHub Actions workflows for make-target delegation (GEN-01, P14)."""
+
+from __future__ import annotations
+
+import re
+import shlex
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from .git_ops import list_index_files, read_staged_blobs_batch
+
+MAKEFILE_TARGET_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:")
+PINNED_USES_RE = re.compile(r"^[^@\s]+@[0-9a-f]{40}$")
+SHARED_HYGIENE_RE = re.compile(
+    r"^bajor/github-workflows/\.github/workflows/hygiene\.yml@[0-9a-f]{40}$"
+)
+FORBIDDEN_HOOK_TARGETS: frozenset[str] = frozenset(
+    {"check-r1-performance", "visual-check", "check-perf-reports"}
+)
+HOOK_ALLOWED_BOILERPLATE: tuple[re.Pattern[str], ...] = (
+    re.compile(r"^set\s+-[euo]+(?:\s+pipefail)?$"),
+    re.compile(r'^REPO_ROOT="\$\(git rev-parse --show-toplevel\)"$'),
+    re.compile(r'^if \[ "\$\(git config --get core\.hooksPath 2>/dev/null \|\| true\)" = "\.githooks" \]; then$'),
+    re.compile(r'^echo "ERROR:.*core\.hooksPath.*" >&2$'),
+    re.compile(r"^exit 1$"),
+    re.compile(r"^fi$"),
+    re.compile(r'^cd "\$REPO_ROOT"$'),
+    re.compile(r'^if \[ "\$\{UNPOLAR_HOOK_NO_CHAIN:-0\}" != "1" \]; then$'),
+    re.compile(r'^GIT_COMMON_PATH="\$\(git rev-parse --git-common-dir\)"$'),
+    re.compile(r'^COMMON_HOOK="\$GIT_COMMON_PATH/hooks/pre-push"$'),
+    re.compile(r'^if \[ -x "\$COMMON_HOOK" \] && grep -q \'\^# Entire CLI hooks\' "\$COMMON_HOOK" 2>/dev/null; then$'),
+    re.compile(r'^exec "\$COMMON_HOOK" "\$@"$'),
+)
+SHELL_CONTROL_LINES: tuple[re.Pattern[str], ...] = (
+    re.compile(r"^if\s+\[\s+-[nz]\s+\"\$[A-Za-z_][A-Za-z0-9_]*\"\s+\];\s+then$"),
+    re.compile(r"^else$"),
+    re.compile(r"^fi$"),
+    re.compile(r"^base_ref=\"\$\{PLAN_BASE_SHA:-origin/main\}\"$"),
+)
+ALLOWED_ORCHESTRATION_JOBS: frozenset[str] = frozenset({"ci-gate", "policy-approval"})
+MAKE_INVOKE_RE = re.compile(r"^make\s+([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\s+.*)?$")
+
+
+def _load_makefile_targets(text: str) -> set[str]:
+    targets: set[str] = set()
+    for line in text.splitlines():
+        match = MAKEFILE_TARGET_RE.match(line)
+        if match is not None and not match.group(1).startswith("."):
+            targets.add(match.group(1))
+    return targets
+
+
+def _extract_make_target(stripped_line: str) -> str | None:
+    match = MAKE_INVOKE_RE.match(stripped_line)
+    if match is None:
+        return None
+    try:
+        tokens = shlex.split(stripped_line)
+    except ValueError:
+        return None
+    if len(tokens) < 2 or tokens[0] != "make":
+        return None
+    for tok in tokens[1:]:
+        if tok.startswith("-") or "=" in tok:
+            continue
+        return tok
+    return None
+
+
+def _is_allowed_hook_boilerplate(stripped: str) -> bool:
+    return any(pattern.match(stripped) is not None for pattern in HOOK_ALLOWED_BOILERPLATE)
+
+
+def _audit_single_hook(rel_path: str, text: str, make_targets: set[str]) -> list[str]:
+    errors: list[str] = []
+    saw_make_call = False
+    for lineno, raw_line in enumerate(text.splitlines(), start=1):
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if _is_allowed_hook_boilerplate(stripped):
+            continue
+        target = _extract_make_target(stripped)
+        if target is None:
+            errors.append(
+                f"GEN-01: {rel_path}:{lineno}: hook contains inline check logic ('{stripped}'); "
+                "delegate checks to a make target"
+            )
+            continue
+        saw_make_call = True
+        if target in FORBIDDEN_HOOK_TARGETS:
+            errors.append(
+                f"GEN-01: {rel_path}:{lineno}: hook invokes excluded ADR-0064 target 'make {target}'"
+            )
+        elif target not in make_targets:
+            errors.append(
+                f"GEN-01: {rel_path}:{lineno}: hook invokes undefined make target '{target}'"
+            )
+    if not saw_make_call:
+        errors.append(f"GEN-01: {rel_path}: hook invokes no make target")
+    return errors
+
+
+def _is_allowed_workflow_run_line(job_id: str, stripped: str, make_targets: set[str]) -> str | None:
+    if any(pattern.match(stripped) is not None for pattern in SHELL_CONTROL_LINES):
+        return None
+    if stripped.startswith("uv sync "):
+        return None
+    if job_id == "plan" and stripped.startswith(".venv/bin/python tools/repo plan "):
+        return None
+    if job_id == "policy-gate" and stripped.startswith(".venv/bin/python tools/repo policy-gate "):
+        return None
+    target = _extract_make_target(stripped)
+    if target is not None:
+        if target not in make_targets:
+            return f"invokes undefined make target '{target}'"
+        return None
+    return f"contains inline check logic ('{stripped}'); delegate checks to a make target"
+
+
+def _audit_workflow_step(
+    rel_path: str,
+    job_id: str,
+    step: Any,
+    make_targets: set[str],
+) -> list[str]:
+    if not isinstance(step, dict):
+        return [f"GEN-01: {rel_path}: job '{job_id}' contains malformed step"]
+    errors: list[str] = []
+    step_name = str(step.get("name") or step.get("uses") or "unnamed")
+    uses = step.get("uses")
+    if isinstance(uses, str) and not PINNED_USES_RE.match(uses.strip()):
+        errors.append(
+            f"GEN-01: {rel_path}: job '{job_id}' step '{step_name}' uses unpinned action '{uses}'"
+        )
+    run_cmd = step.get("run")
+    if not isinstance(run_cmd, str) or job_id in ALLOWED_ORCHESTRATION_JOBS:
+        return errors
+    for raw_line in run_cmd.splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        problem = _is_allowed_workflow_run_line(job_id, stripped, make_targets)
+        if problem is not None:
+            errors.append(f"GEN-01: {rel_path}: job '{job_id}' step '{step_name}' {problem}")
+    return errors
+
+
+def _audit_single_workflow(rel_path: str, text: str, make_targets: set[str]) -> list[str]:
+    try:
+        doc = yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        return [f"GEN-01: {rel_path}: invalid workflow YAML ({exc})"]
+    if not isinstance(doc, dict):
+        return [f"GEN-01: {rel_path}: workflow root must be a YAML mapping"]
+    jobs = doc.get("jobs")
+    if not isinstance(jobs, dict) or not jobs:
+        return [f"GEN-01: {rel_path}: workflow defines no jobs"]
+
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        job_uses = job.get("uses")
+        if isinstance(job_uses, str):
+            if not SHARED_HYGIENE_RE.match(job_uses.strip()):
+                errors.append(
+                    f"GEN-01: {rel_path}: job '{job_id}' reusable workflow '{job_uses}' is not the pinned "
+                    "bajor/github-workflows hygiene check"
+                )
+            elif "check-hygiene" not in make_targets:
+                errors.append(
+                    f"GEN-01: {rel_path}: job '{job_id}' lacks local make target 'check-hygiene'"
+                )
+            continue
+        steps = job.get("steps", [])
+        if isinstance(steps, list):
+            for step in steps:
+                errors.extend(_audit_workflow_step(rel_path, str(job_id), step, make_targets))
+    return errors
+
+
+def _load_audit_inputs(
+    root: Path,
+    *,
+    staged: bool,
+) -> tuple[str | None, dict[str, str], dict[str, str]]:
+    if staged:
+        index_files = sorted(list_index_files(root))
+        hook_paths = [p for p in index_files if p.startswith(".githooks/") and not Path(p).name.startswith(".")]
+        wf_paths = [
+            p for p in index_files
+            if p.startswith(".github/workflows/") and p.lower().endswith((".yml", ".yaml"))
+        ]
+        blobs = read_staged_blobs_batch(root, ["Makefile", *hook_paths, *wf_paths])
+        makefile_raw = blobs.get("Makefile")
+        makefile_text = makefile_raw.decode("utf-8", errors="replace") if makefile_raw is not None else None
+        hooks = {p: blobs[p].decode("utf-8", errors="replace") for p in hook_paths if p in blobs}
+        workflows = {p: blobs[p].decode("utf-8", errors="replace") for p in wf_paths if p in blobs}
+        return makefile_text, hooks, workflows
+
+    makefile_path = root / "Makefile"
+    makefile_text = makefile_path.read_text(encoding="utf-8", errors="replace") if makefile_path.is_file() else None
+    hooks_dir = root / ".githooks"
+    hooks = (
+        {
+            p.relative_to(root).as_posix(): p.read_text(encoding="utf-8", errors="replace")
+            for p in sorted(hooks_dir.iterdir())
+            if p.is_file() and not p.name.startswith(".")
+        }
+        if hooks_dir.is_dir()
+        else {}
+    )
+    wf_dir = root / ".github" / "workflows"
+    workflows = (
+        {
+            p.relative_to(root).as_posix(): p.read_text(encoding="utf-8", errors="replace")
+            for p in sorted(list(wf_dir.glob("*.yml")) + list(wf_dir.glob("*.yaml")))
+            if p.is_file()
+        }
+        if wf_dir.is_dir()
+        else {}
+    )
+    return makefile_text, hooks, workflows
+
+
+def check_hooks_and_ci(
+    root: Path,
+    *,
+    staged: bool = False,
+) -> tuple[list[str], dict[str, int]]:
+    """Verify hooks and CI workflows delegate all checks to Makefile targets or pinned shared checks."""
+    makefile_text, hooks, workflows = _load_audit_inputs(root, staged=staged)
+    if makefile_text is None:
+        return ["GEN-01: Makefile is missing at repository root"], {}
+    make_targets = _load_makefile_targets(makefile_text)
+    if not hooks:
+        return ["GEN-01: no hook scripts found under .githooks/"], {}
+    if not workflows:
+        return ["GEN-01: no workflow files found under .github/workflows/"], {}
+
+    errors: list[str] = []
+    for rel_path, text in sorted(hooks.items()):
+        errors.extend(_audit_single_hook(rel_path, text, make_targets))
+    for rel_path, text in sorted(workflows.items()):
+        errors.extend(_audit_single_workflow(rel_path, text, make_targets))
+
+    return errors, {
+        "hooks_checked": len(hooks),
+        "workflows_checked": len(workflows),
+        "make_targets": len(make_targets),
+    }

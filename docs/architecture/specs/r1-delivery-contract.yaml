@@ -424,6 +424,11 @@ bootstrap_gate_introduction:
     consuming_cards: [P14, "008", "012", "016", "063"]
     prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
     rationale: Native behavioral-test coverage and tag scanning run on host tooling and scale to Swift/TS targets as they land.
+  - gate_id: DOCS-01
+    introducing_card: P01
+    consuming_cards: [P14, P15, "015", "012", "063"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: P01 introduces Markdown links, anchors, REQ IDs, and docs/architecture/specs JSON/YAML checks in make check-fast; P14 extends DOCS-01 with zero Mermaid blocks (DOCS-MERMAID), <=80-col text diagrams (DOCS-DIAGRAM-WIDTH), and AGENTS.md rule catalog completeness.
   - gate_id: REL-01
     introducing_card: "008"
     consuming_cards: ["012", "016", "038", "063"]
@@ -475,10 +480,10 @@ bootstrap_gate_introduction:
     prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
     rationale: License register and Acknowledgements generation run on host files before model/site assets land.
   - gate_id: GEN-01
-    introducing_card: "012"
-    consuming_cards: ["013", "037", "063"]
+    introducing_card: P01
+    consuming_cards: [P03, P14, "012", "013", "037", "063"]
     prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
-    rationale: Generated .github/workflows/ci.yml, synced docs/architecture/, and later site catalogs fail on drift from 012 onward.
+    rationale: P01 introduces read-only docs/architecture/ lock verification (sync-architecture --check); P03 adds skill discovery links, P14 adds hook/CI delegation and workflow validation (check-hooks-and-ci, check-workflows), 012 adds generated .github/workflows/ci.yml drift checks, and 037 adds generated site catalogs.
   - gate_id: TRACE-01
     introducing_card: "016"
     consuming_cards: ["017", "019", "032", "038", "073", "063"]

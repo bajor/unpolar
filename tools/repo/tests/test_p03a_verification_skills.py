@@ -39,11 +39,13 @@ VENDORED_VERIFICATION_SKILL_NAMES: frozenset[str] = frozenset(
 
 
 def _install_fixture_hooks(repo: Path) -> str:
-    """Copy real .githooks into repo, commit them, install local hooks, and return HEAD SHA."""
-    shutil.copytree(REPO_ROOT / ".githooks", repo / ".githooks")
+    """Copy real .githooks into repo, commit them if changed, install local hooks, and return HEAD SHA."""
+    shutil.copytree(REPO_ROOT / ".githooks", repo / ".githooks", dirs_exist_ok=True)
     _git(repo, "add", ".githooks")
-    commit = _git(repo, "commit", "-m", "chore: add git hooks to fixture")
-    assert commit.returncode == 0, commit.stderr
+    diff = _git(repo, "diff", "--cached", "--quiet")
+    if diff.returncode != 0:
+        commit = _git(repo, "commit", "-m", "chore: add git hooks to fixture")
+        assert commit.returncode == 0, commit.stderr
     code, message = install_hooks(repo)
     assert code == 0, message
     return _git(repo, "rev-parse", "HEAD").stdout.strip()
