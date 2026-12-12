@@ -16,6 +16,17 @@ PINNED_USES_RE = re.compile(r"^([^@\s]+)@[0-9a-f]{40}$")
 ALLOWED_STEP_USES_REPOS: frozenset[str] = frozenset({"actions/checkout", "astral-sh/setup-uv"})
 ALLOWED_STEP_USES_PREFIX = "bajor/github-workflows/"
 ALLOWED_SHELLS: frozenset[str] = frozenset({"bash", "sh"})
+ALLOWED_WORKFLOW_ENV_KEYS: frozenset[str] = frozenset(
+    {
+        "UNPOLAR_RELEASE",
+        "EVENT_NAME",
+        "BASE_SHA",
+        "PLAN_BASE_SHA",
+        "NEEDS_JSON",
+        "PLAN_JSON",
+        "POLICY_JSON",
+    }
+)
 SHARED_HYGIENE_RE = re.compile(
     r"^bajor/github-workflows/\.github/workflows/hygiene\.yml@[0-9a-f]{40}$"
 )
@@ -52,7 +63,9 @@ ALLOWED_UV_SYNC_LINES: frozenset[str] = frozenset(
 SHELL_DISALLOWED_OPERATORS: frozenset[str] = frozenset({";", "&&", "||", "|", "&", ">", ">>", "<", "(", ")"})
 MAKE_TARGET_TOKEN_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 ALLOWED_MAKE_VARS: frozenset[str] = frozenset({"STAGED", "BASE_SHA", "EVENT_NAME", "INSTALL_ACTIONLINT"})
-SAFE_MAKE_VALUE_RE = re.compile(r"^(?:[A-Za-z0-9_./:-]*|\$[A-Za-z_][A-Za-z0-9_]*|\$\{[A-Za-z_][A-Za-z0-9_]*\})$")
+SAFE_MAKE_VALUE_RE = re.compile(
+    r'^(?:[A-Za-z0-9_./:-]*|"\$[A-Za-z_][A-Za-z0-9_]*"|"\$\{[A-Za-z_][A-Za-z0-9_]*\}")$'
+)
 
 
 def _load_makefile_targets(text: str) -> set[str]:
@@ -75,7 +88,8 @@ def _extract_make_target(stripped_line: str) -> str | None:
     if "$(" in stripped_line or "`" in stripped_line:
         return None
     try:
-        lexer = shlex.shlex(stripped_line, posix=True, punctuation_chars=True)
+        # posix=False preserves quotes so unquoted $VAR word-splitting is rejected.
+        lexer = shlex.shlex(stripped_line, posix=False, punctuation_chars=True)
         lexer.whitespace_split = True
         tokens = list(lexer)
     except ValueError:
@@ -156,6 +170,21 @@ def _check_shell_value(rel_path: str, scope: str, shell: Any) -> list[str]:
     return []
 
 
+def _check_env_mapping(rel_path: str, scope: str, env_map: Any) -> list[str]:
+    if env_map is None:
+        return []
+    if not isinstance(env_map, dict):
+        return [f"GEN-01: {rel_path}: {scope} env must be a mapping"]
+    errors: list[str] = []
+    for key in env_map:
+        key_str = str(key)
+        if key_str not in ALLOWED_WORKFLOW_ENV_KEYS:
+            errors.append(
+                f"GEN-01: {rel_path}: {scope} sets non-allowlisted env key '{key_str}'"
+            )
+    return errors
+
+
 def _audit_workflow_step(
     rel_path: str,
     job_id: str,
@@ -167,6 +196,7 @@ def _audit_workflow_step(
     errors: list[str] = []
     step_name = str(step.get("name") or step.get("uses") or "unnamed")
     errors.extend(_check_shell_value(rel_path, f"job '{job_id}' step '{step_name}'", step.get("shell")))
+    errors.extend(_check_env_mapping(rel_path, f"job '{job_id}' step '{step_name}'", step.get("env")))
     uses = step.get("uses")
     if isinstance(uses, str):
         uses_match = PINNED_USES_RE.match(uses.strip())
@@ -205,12 +235,14 @@ def _audit_single_workflow(rel_path: str, text: str, make_targets: set[str]) -> 
         return [f"GEN-01: {rel_path}: workflow defines no jobs"]
 
     errors: list[str] = []
+    errors.extend(_check_env_mapping(rel_path, "workflow", doc.get("env")))
     wf_defaults = doc.get("defaults")
     if isinstance(wf_defaults, dict) and isinstance(wf_defaults.get("run"), dict):
         errors.extend(_check_shell_value(rel_path, "workflow defaults.run", wf_defaults["run"].get("shell")))
     for job_id, job in jobs.items():
         if not isinstance(job, dict):
             continue
+        errors.extend(_check_env_mapping(rel_path, f"job '{job_id}'", job.get("env")))
         job_defaults = job.get("defaults")
         if isinstance(job_defaults, dict) and isinstance(job_defaults.get("run"), dict):
             errors.extend(
