@@ -1,6 +1,6 @@
 SHELL := /bin/sh
 UV ?= uv
-REPO_PY := $(if $(wildcard .venv/bin/python),.venv/bin/python,$(UV) run --frozen --no-install-project --link-mode=copy python)
+REPO_PY := $(if $(wildcard .venv/bin/python),.venv/bin/python,$(UV) run --isolated --frozen --link-mode=copy --quiet python)
 HOST_PY ?= python3
 PRE_SYNC_PY := $(if $(wildcard .venv/bin/python),.venv/bin/python,$(HOST_PY))
 STAGED ?= 0
@@ -25,9 +25,10 @@ preflight:
 	@if [ -x .venv/bin/python ]; then \
 		.venv/bin/python tools/repo preflight; \
 	else \
+		set -e; \
 		command -v $(HOST_PY) >/dev/null 2>&1 || { echo "BOOTSTRAP: missing required tool 'python3' (expected >=3.12.0,<3.15.0). Safe next step: install python3 and re-run 'make preflight'." >&2; exit 1; }; \
-		$(HOST_PY) -m tools.repo.toolchain --root . --pre-sync --quiet; \
-		$(UV) run --frozen --no-install-project --link-mode=copy python tools/repo preflight; \
+		$(HOST_PY) -m tools.repo.toolchain --root . --pre-sync --quiet && \
+		$(UV) run --isolated --frozen --link-mode=copy --quiet python tools/repo preflight; \
 	fi
 
 bootstrap:
@@ -101,8 +102,7 @@ check-hooks-and-ci:
 		$(REPO_PY) tools/repo check-hooks-and-ci; \
 	fi
 
-check-fast-portable:
-	@$(REPO_PY) tools/repo preflight
+check-fast-portable: preflight
 	@$(REPO_PY) tools/repo sync-architecture --check
 	@$(REPO_PY) tools/repo check-ownership
 	@$(REPO_PY) tools/repo check-skills

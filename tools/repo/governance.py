@@ -3,13 +3,22 @@
 from __future__ import annotations
 
 import fcntl
+import importlib
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
-import tomllib
 from pathlib import Path
+from typing import Any
+
+TOMLLIB: Any = importlib.import_module("tomllib") if sys.version_info >= (3, 11) else None
+TOML_SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]\s*$")
+TOML_STRING_RE = re.compile(r'"([^"]+)"|\'([^\']+)\'')
+LOCK_NAME_RE = re.compile(r'(?m)^\s*name\s*=\s*"([^"]+)"')
+LOCK_VER_RE = re.compile(r'(?m)^\s*version\s*=\s*"([^"]+)"')
+LOCK_VIRTUAL_RE = re.compile(r'(?m)^\s*source\s*=\s*\{[^}]*\bvirtual\s*=')
 
 GITHUB_WORKFLOWS_URL = "https://github.com/bajor/github-workflows.git"
 GITHUB_WORKFLOWS_TAG = "v1.0.0"
@@ -49,6 +58,48 @@ def read_python_version_pin(root: Path) -> tuple[str | None, str | None]:
     return pinned, None
 
 
+def _scan_lock_packages_pre311(text: str, *, include_virtual: bool) -> list[tuple[str, str]]:
+    found: list[tuple[str, str]] = []
+    for block in re.split(r"(?m)^\s*\[\[package\]\]\s*$", text)[1:]:
+        if not include_virtual and LOCK_VIRTUAL_RE.search(block):
+            continue
+        name_match = LOCK_NAME_RE.search(block)
+        if name_match is None:
+            continue
+        ver_match = LOCK_VER_RE.search(block)
+        found.append(
+            (normalize_package_name(name_match.group(1)), ver_match.group(1).strip() if ver_match else "")
+        )
+    return sorted(set(found))
+
+
+def _scan_pyproject_deps_pre311(text: str) -> list[str]:
+    section = ""
+    in_dep_array = False
+    raw_items: list[str] = []
+    for raw_line in text.splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        sec_match = TOML_SECTION_RE.match(line)
+        if sec_match is not None:
+            section = sec_match.group(1).strip()
+            in_dep_array = False
+            continue
+        if not in_dep_array:
+            starts_project_deps = section == "project" and bool(re.match(r"^dependencies\s*=\s*\[", line))
+            starts_group_deps = section in ("project.optional-dependencies", "dependency-groups") and "[" in line
+            if starts_project_deps or starts_group_deps:
+                in_dep_array = True
+        if in_dep_array:
+            bracket_slice = line.split("[", 1)[1] if "[" in line else line
+            body = bracket_slice.split("]", 1)[0]
+            raw_items.extend(m.group(1) or m.group(2) for m in TOML_STRING_RE.finditer(body))
+            if "]" in line:
+                in_dep_array = False
+    return sorted(set(_extract_dep_names(raw_items)))
+
+
 def list_locked_packages(
     root: Path,
     *,
@@ -58,9 +109,12 @@ def list_locked_packages(
     lock_path = root / "uv.lock"
     if not lock_path.is_file():
         return [], ["OSS-01: uv.lock is missing at repository root"]
+    text = lock_path.read_text(encoding="utf-8")
+    if TOMLLIB is None:
+        return _scan_lock_packages_pre311(text, include_virtual=include_virtual), []
     try:
-        data = tomllib.loads(lock_path.read_text(encoding="utf-8"))
-    except tomllib.TOMLDecodeError as exc:
+        data = TOMLLIB.loads(text)
+    except TOMLLIB.TOMLDecodeError as exc:
         return [], [f"OSS-01: uv.lock failed to parse ({exc})"]
 
     packages = data.get("package", [])
@@ -99,9 +153,12 @@ def list_declared_python_dependencies(root: Path) -> tuple[list[str], list[str]]
     pyproject_path = root / "pyproject.toml"
     if not pyproject_path.is_file():
         return [], ["BOOTSTRAP: pyproject.toml is missing at repository root"]
+    text = pyproject_path.read_text(encoding="utf-8")
+    if TOMLLIB is None:
+        return _scan_pyproject_deps_pre311(text), []
     try:
-        data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
-    except tomllib.TOMLDecodeError as exc:
+        data = TOMLLIB.loads(text)
+    except TOMLLIB.TOMLDecodeError as exc:
         return [], [f"BOOTSTRAP: pyproject.toml failed to parse ({exc})"]
 
     project = data.get("project", {})

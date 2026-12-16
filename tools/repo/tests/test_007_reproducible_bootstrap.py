@@ -194,7 +194,33 @@ class ReproducibleBootstrapTests(unittest.TestCase):
             linked_repo = _init_bootstrap_fixture(tmp_path, name="linked-007", link_venv=True)
             py_bin = str(linked_repo / ".venv/bin/python")
 
-            # Clean-checkout Case 1: missing 'uv' on make preflight and make bootstrap fails cleanly without creating .venv.
+            # Clean-checkout Case 1: healthy make preflight exits 0 without creating .venv (and works on stock /usr/bin/python3 if present).
+            clean_env = _clean_env({"UV_OFFLINE": "1", "UV_CACHE_DIR": _real_uv_cache_dir()})
+            healthy_pre = _run(["make", "preflight"], cwd=clean_repo, env=clean_env)
+            self.assertEqual(
+                healthy_pre.returncode,
+                0,
+                f"clean make preflight failed:\n{healthy_pre.stdout}\n{healthy_pre.stderr}",
+            )
+            self.assertIn("BOOTSTRAP: OK", healthy_pre.stdout)
+            self.assertFalse((clean_repo / ".venv").exists())
+
+            stock_py = Path("/usr/bin/python3")
+            if stock_py.is_file() and os.access(stock_py, os.X_OK):
+                stock_pre = _run(
+                    ["make", "preflight", f"HOST_PY={stock_py}"],
+                    cwd=clean_repo,
+                    env=clean_env,
+                )
+                self.assertEqual(
+                    stock_pre.returncode,
+                    0,
+                    f"stock python3 preflight failed:\n{stock_pre.stdout}\n{stock_pre.stderr}",
+                )
+                self.assertIn("BOOTSTRAP: OK", stock_pre.stdout)
+                self.assertFalse((clean_repo / ".venv").exists())
+
+            # Clean-checkout Case 2: missing 'uv' on make preflight and make bootstrap fails cleanly without invoking uv or creating .venv.
             no_uv_dir = tmp_path / "bin-no-uv"
             _build_isolated_bin(no_uv_dir, include=("sh", "env", "make", "git", "python3"))
             for target in ("preflight", "bootstrap"):
@@ -203,23 +229,27 @@ class ReproducibleBootstrapTests(unittest.TestCase):
                     self.assertNotEqual(proc.returncode, 0)
                     self.assertIn("uv", proc.stderr)
                     self.assertIn(">=0.11.7,<0.12.0", proc.stderr)
+                    self.assertNotIn("command not found", proc.stderr)
+                    self.assertNotIn("No such file or directory", proc.stderr)
                     self.assertEqual(proc.stdout.strip(), "")
                     self.assertFalse((clean_repo / ".venv").exists())
 
-            # Clean-checkout Case 2: incompatible 'uv' (0.9.0) and 'git' (2.30.0) on make bootstrap fail BEFORE uv sync creates .venv.
+            # Clean-checkout Case 3: incompatible 'uv' (0.9.0) and 'git' (2.30.0) fail preflight, bootstrap, and check-fast-portable BEFORE uv sync creates .venv.
             bad_uv_clean = tmp_path / "bin-bad-uv-clean"
             _build_isolated_bin(
                 bad_uv_clean,
                 include=("sh", "env", "make", "git", "python3"),
                 stubs={"uv": "#!/bin/sh\necho 'uv 0.9.0'\n"},
             )
-            uv_boot = _run(["make", "bootstrap"], cwd=clean_repo, env=_clean_env({"PATH": str(bad_uv_clean)}))
-            self.assertNotEqual(uv_boot.returncode, 0)
-            self.assertIn("uv", uv_boot.stderr)
-            self.assertIn("0.9.0", uv_boot.stderr)
-            self.assertIn(">=0.11.7,<0.12.0", uv_boot.stderr)
-            self.assertEqual(uv_boot.stdout.strip(), "")
-            self.assertFalse((clean_repo / ".venv").exists())
+            for target in ("preflight", "bootstrap", "check-fast-portable"):
+                with self.subTest(clean_bad_uv=target):
+                    uv_proc = _run(["make", target], cwd=clean_repo, env=_clean_env({"PATH": str(bad_uv_clean)}))
+                    self.assertNotEqual(uv_proc.returncode, 0)
+                    self.assertIn("uv", uv_proc.stderr)
+                    self.assertIn("0.9.0", uv_proc.stderr)
+                    self.assertIn(">=0.11.7,<0.12.0", uv_proc.stderr)
+                    self.assertEqual(uv_proc.stdout.strip(), "")
+                    self.assertFalse((clean_repo / ".venv").exists())
 
             bad_git_clean = tmp_path / "bin-bad-git-clean"
             _build_isolated_bin(
@@ -227,13 +257,15 @@ class ReproducibleBootstrapTests(unittest.TestCase):
                 include=("sh", "env", "make", "uv", "python3"),
                 stubs={"git": "#!/bin/sh\necho 'git version 2.30.0'\n"},
             )
-            git_boot = _run(["make", "bootstrap"], cwd=clean_repo, env=_clean_env({"PATH": str(bad_git_clean)}))
-            self.assertNotEqual(git_boot.returncode, 0)
-            self.assertIn("git", git_boot.stderr)
-            self.assertIn("2.30.0", git_boot.stderr)
-            self.assertIn(">=2.39.0", git_boot.stderr)
-            self.assertEqual(git_boot.stdout.strip(), "")
-            self.assertFalse((clean_repo / ".venv").exists())
+            for target in ("preflight", "bootstrap"):
+                with self.subTest(clean_bad_git=target):
+                    git_proc = _run(["make", target], cwd=clean_repo, env=_clean_env({"PATH": str(bad_git_clean)}))
+                    self.assertNotEqual(git_proc.returncode, 0)
+                    self.assertIn("git", git_proc.stderr)
+                    self.assertIn("2.30.0", git_proc.stderr)
+                    self.assertIn(">=2.39.0", git_proc.stderr)
+                    self.assertEqual(git_proc.stdout.strip(), "")
+                    self.assertFalse((clean_repo / ".venv").exists())
 
             # Case 3: incompatible 'uv' fails make check-fast-portable with ZERO stdout before any validation passes.
             bad_uv_dir = tmp_path / "bin-bad-uv"
@@ -459,6 +491,15 @@ class ReproducibleBootstrapTests(unittest.TestCase):
             self.assertIn("coremltools", seeded.stderr)
             self.assertEqual(seeded.stdout.strip(), "")
             self.assertFalse((seeded_repo / ".venv").exists())
+
+            stock_py = Path("/usr/bin/python3")
+            if stock_py.is_file() and os.access(stock_py, os.X_OK):
+                seeded_stock = _run(["make", "bootstrap", f"HOST_PY={stock_py}"], cwd=seeded_repo, env=env)
+                self.assertNotEqual(seeded_stock.returncode, 0)
+                self.assertIn("REL-01", seeded_stock.stderr)
+                self.assertIn("coremltools", seeded_stock.stderr)
+                self.assertEqual(seeded_stock.stdout.strip(), "")
+                self.assertFalse((seeded_repo / ".venv").exists())
 
     def test_a1_sole_approved_yaml_parser_and_second_parser_rejected(self) -> None:
         """@task-007 A1: tooling lock contains exactly one YAML parser (pyyaml from P01), and adding a second parser fails preflight and OSS-01."""
