@@ -37,6 +37,7 @@ from .hooks_audit import check_hooks_and_ci
 from .install_hooks import install_hooks
 from .ownership import check_ownership
 from .policy import run_plan, run_policy_gate
+from .r1_performance import check_r1_performance
 from .release_cut import run_release_cut
 from .release_manifest import (
     ReleaseTarget,
@@ -218,6 +219,33 @@ def _build_parser() -> argparse.ArgumentParser:
     p_hyg = sub.add_parser("check-hygiene", help="Run pinned bajor/github-workflows HYG-01 checks")
     p_hyg.add_argument("--staged", action="store_true")
     p_hyg.add_argument("--base", default=None)
+
+    p_perf = sub.add_parser(
+        "check-r1-performance",
+        help="Validate R1 budgets, memory ledger (PERF-03), and candidate device records (PERF-09)",
+    )
+    p_perf.add_argument(
+        "--records",
+        type=Path,
+        default=None,
+        help="Path to candidate record JSON/YAML file or directory",
+    )
+    p_perf.add_argument(
+        "--device",
+        default=None,
+        help="Optional single floor device class (floor-mobile or floor-mac)",
+    )
+    p_perf.add_argument(
+        "--payload",
+        type=Path,
+        default=None,
+        help="Optional sealed release payload path",
+    )
+    p_perf.add_argument(
+        "--require-records",
+        action="store_true",
+        help="Fail when no candidate records are supplied",
+    )
 
     p_cut = sub.add_parser(
         "release-cut",
@@ -609,6 +637,20 @@ def _cmd_hygiene(root: Path, args: argparse.Namespace) -> int:
     return code
 
 
+def _cmd_check_r1_performance(root: Path, args: argparse.Namespace) -> int:
+    result = check_r1_performance(
+        root,
+        records_path=_resolve_opt_path(root, args.records),
+        device_class=args.device,
+        payload_path=_resolve_opt_path(root, args.payload),
+        require_records=args.require_records,
+    )
+    if result.errors:
+        return _print_errors(list(result.errors))
+    print(result.summary)
+    return 0
+
+
 def _write_or_print(root: Path, out: Path | None, content: str) -> None:
     if out is None:
         sys.stdout.write(content)
@@ -723,6 +765,7 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "check-runtime": _cmd_check_runtime,
     "preflight": _cmd_preflight,
     "check-hygiene": _cmd_hygiene,
+    "check-r1-performance": _cmd_check_r1_performance,
     "release-cut": _cmd_release_cut,
     "release-manifest": _cmd_release_manifest,
     "release-notes": _cmd_release_notes,

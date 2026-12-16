@@ -622,8 +622,18 @@ def _check_question_cap_parity(budgets: dict[str, Any], perf_name: str, q_corpus
 
 def _check_memory_parity(budgets: dict[str, Any], perf_name: str, charts_data: dict[str, Any]) -> list[str]:
     b_root = budgets.get("budgets", {})
-    mob_mem = b_root.get("floor-mobile", {}).get("extension_peak_memory_mb", {}).get("max")
-    mac_mem = b_root.get("floor-mac", {}).get("extension_peak_memory_mb", {}).get("max")
+    mob_section = b_root.get("floor-mobile", {})
+    mac_section = b_root.get("floor-mac", {})
+    mob_mem = (
+        mob_section.get("extension_peak_memory_mib", {}).get("max")
+        if "extension_peak_memory_mib" in mob_section
+        else mob_section.get("extension_peak_memory_mb", {}).get("max")
+    )
+    mac_mem = (
+        mac_section.get("xpc_service_peak_memory_mib", {}).get("max")
+        if "xpc_service_peak_memory_mib" in mac_section
+        else mac_section.get("extension_peak_memory_mb", {}).get("max")
+    )
     mem_rows = charts_data.get("mem-budgets", {}).get("rows", [])
     pairs = (
         ("mobile peak memory cap", mob_mem, find_chart_row_limit(rows=mem_rows, token="iPad Air M3")),

@@ -10,16 +10,18 @@ EVENT_NAME ?=
 REF_NAME ?=
 COMMIT ?=
 DEVICE_CLASS ?=
+RECORDS ?=
+PAYLOAD ?=
 INSTALL_ACTIONLINT ?= 1
 ARCH_SOURCE ?= ../unpolar-architecture
 ARCH_REF ?= HEAD
 SKILLS_SOURCE ?=
 REF ?=
 
-.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-fast check test
+.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links generate-project changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-fast check test
 
 help:
-	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check, test"
+	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, generate-project, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check, test"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -51,6 +53,9 @@ skills-sync:
 
 gen-skill-links:
 	@$(REPO_PY) tools/repo gen-skill-links
+
+generate-project:
+	@xcodegen generate --spec project.yml
 
 changed-files:
 	@if [ "$(STAGED)" = "1" ]; then \
@@ -156,6 +161,13 @@ check-device-lab:
 	@set -- tools/repo check-device-lab --device "$(DEVICE_CLASS)"; \
 	if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
 	if [ -n "$(COMMIT)" ]; then set -- "$$@" --commit "$(COMMIT)"; fi; \
+	$(REPO_PY) "$$@"
+
+check-r1-performance:
+	@set -- tools/repo check-r1-performance; \
+	if [ -n "$(RECORDS)" ]; then set -- "$$@" --records "$(RECORDS)"; fi; \
+	if [ -n "$(DEVICE_CLASS)" ]; then set -- "$$@" --device "$(DEVICE_CLASS)"; fi; \
+	if [ -n "$(PAYLOAD)" ]; then set -- "$$@" --payload "$(PAYLOAD)"; fi; \
 	$(REPO_PY) "$$@"
 
 check-repo: check-changelog check-behavioral-coverage

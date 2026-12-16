@@ -252,7 +252,8 @@ class P02ComponentLayoutTests(unittest.TestCase):
 
     def _assert_module_folder_and_agents(self, mod: ModuleEntry) -> None:
         self.assertEqual(mod.release, "R1")
-        self.assertEqual((mod.depends_on, mod.requirements, mod.languages), ((), (), ()))
+        if not mod.languages:
+            self.assertEqual((mod.depends_on, mod.requirements), ((), ()))
         mod_dir = REPO_ROOT / mod.path
         agents_file = mod_dir / "AGENTS.md"
         self.assertTrue(mod_dir.is_dir(), f"Missing module dir {mod.path}")
