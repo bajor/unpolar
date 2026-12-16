@@ -14,8 +14,7 @@ from pathlib import Path
 from typing import Any
 
 TOMLLIB: Any = importlib.import_module("tomllib") if sys.version_info >= (3, 11) else None
-TOML_SECTION_RE = re.compile(r"^\s*\[([^\]]+)\]\s*$")
-TOML_STRING_RE = re.compile(r'"([^"]+)"|\'([^\']+)\'')
+TOML_SECTION_RE = re.compile(r"^\s*\[\[?([^\[\]]+)\]\]?\s*$")
 LOCK_NAME_RE = re.compile(r'(?m)^\s*name\s*=\s*"([^"]+)"')
 LOCK_VER_RE = re.compile(r'(?m)^\s*version\s*=\s*"([^"]+)"')
 LOCK_VIRTUAL_RE = re.compile(r'(?m)^\s*source\s*=\s*\{[^}]*\bvirtual\s*=')
@@ -73,30 +72,77 @@ def _scan_lock_packages_pre311(text: str, *, include_virtual: bool) -> list[tupl
     return sorted(set(found))
 
 
+def _strip_toml_comment(line: str) -> str:
+    quote: str | None = None
+    escaped = False
+    for idx, ch in enumerate(line):
+        if quote is None:
+            if ch == "#":
+                return line[:idx]
+            if ch in ('"', "'"):
+                quote = ch
+        elif quote == '"' and escaped:
+            escaped = False
+        elif quote == '"' and ch == "\\":
+            escaped = True
+        elif ch == quote:
+            quote = None
+    return line
+
+
+def _scan_toml_array_chunk(chunk: str, depth: int) -> tuple[list[str], int]:
+    strings: list[str] = []
+    quote: str | None = None
+    escaped = False
+    buf: list[str] = []
+    for ch in chunk:
+        if quote is None:
+            if ch == "[":
+                depth += 1
+            elif ch == "]":
+                depth = max(0, depth - 1)
+                if depth == 0:
+                    break
+            elif ch in ('"', "'"):
+                quote = ch
+                buf = []
+        elif quote == '"' and escaped:
+            buf.append(ch)
+            escaped = False
+        elif quote == '"' and ch == "\\":
+            escaped = True
+        elif ch == quote:
+            if depth >= 1:
+                strings.append("".join(buf))
+            quote = None
+        else:
+            buf.append(ch)
+    return strings, depth
+
+
 def _scan_pyproject_deps_pre311(text: str) -> list[str]:
     section = ""
-    in_dep_array = False
+    depth = 0
     raw_items: list[str] = []
     for raw_line in text.splitlines():
-        line = raw_line.split("#", 1)[0].strip()
+        line = _strip_toml_comment(raw_line).strip()
         if not line:
             continue
         sec_match = TOML_SECTION_RE.match(line)
-        if sec_match is not None:
+        if depth == 0 and sec_match is not None:
             section = sec_match.group(1).strip()
-            in_dep_array = False
             continue
-        if not in_dep_array:
+        chunk: str | None = line if depth > 0 else None
+        if depth == 0:
             starts_project_deps = section == "project" and bool(re.match(r"^dependencies\s*=\s*\[", line))
-            starts_group_deps = section in ("project.optional-dependencies", "dependency-groups") and "[" in line
+            starts_group_deps = section in ("project.optional-dependencies", "dependency-groups") and bool(
+                re.match(r"^[^=\[]+=\s*\[", line)
+            )
             if starts_project_deps or starts_group_deps:
-                in_dep_array = True
-        if in_dep_array:
-            bracket_slice = line.split("[", 1)[1] if "[" in line else line
-            body = bracket_slice.split("]", 1)[0]
-            raw_items.extend(m.group(1) or m.group(2) for m in TOML_STRING_RE.finditer(body))
-            if "]" in line:
-                in_dep_array = False
+                chunk = line.split("=", 1)[1]
+        if chunk is not None:
+            items, depth = _scan_toml_array_chunk(chunk, depth)
+            raw_items.extend(items)
     return sorted(set(_extract_dep_names(raw_items)))
 
 
