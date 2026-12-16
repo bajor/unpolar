@@ -32,6 +32,7 @@ GIT_VER_RE = re.compile(r"\bgit version\s+(\d+)\.(\d+)(?:\.(\d+))?")
 SWIFT_VER_RE = re.compile(r"\bSwift version\s+(\d+)\.(\d+)(?:\.(\d+))?", re.IGNORECASE)
 XCODE_VER_RE = re.compile(r"\bXcode\s+(\d+)\.(\d+)(?:\.(\d+))?")
 XCODE_BUILD_RE = re.compile(r"Build version\s+(\S+)")
+XCODEGEN_VER_RE = re.compile(r"\bVersion:\s+(\d+)\.(\d+)(?:\.(\d+))?")
 EXACT_LINE_VER_RE = re.compile(r"^\s*(\d+)\.(\d+)(?:\.(\d+))?\s*$", re.MULTILINE)
 SDK_RE = re.compile(r"-sdk\s+([a-z]+)(\d+\.\d+(?:\.\d+)?)")
 SUBPROCESS_TIMEOUT_SECS = 15
@@ -468,14 +469,15 @@ def _run_portable_checks(
 
 def _load_apple_ranges(
     apple_cfg: dict[str, Any],
-) -> tuple[tuple[VersionRange, VersionRange, VersionRange] | None, list[str]]:
+) -> tuple[tuple[VersionRange, VersionRange, VersionRange, VersionRange] | None, list[str]]:
     xcode_range, xr_err = _build_version_range(apple_cfg.get("xcodebuild", {}), "apple.xcodebuild")
     swift_range, sw_err = _build_version_range(apple_cfg.get("swift", {}), "apple.swift")
     fmt_range, fm_err = _build_version_range(apple_cfg.get("swift_format", {}), "apple.swift_format")
-    errors = [err for err in (xr_err, sw_err, fm_err) if err]
-    if errors or xcode_range is None or swift_range is None or fmt_range is None:
+    gen_range, xg_err = _build_version_range(apple_cfg.get("xcodegen", {}), "apple.xcodegen")
+    errors = [err for err in (xr_err, sw_err, fm_err, xg_err) if err]
+    if errors or xcode_range is None or swift_range is None or fmt_range is None or gen_range is None:
         return None, errors
-    return (xcode_range, swift_range, fmt_range), []
+    return (xcode_range, swift_range, fmt_range, gen_range), []
 
 
 def _apple_unavailable_results(
@@ -484,13 +486,14 @@ def _apple_unavailable_results(
     ranges, range_errors = _load_apple_ranges(apple_cfg)
     if range_errors or ranges is None:
         return [], range_errors
-    xcode_range, swift_range, fmt_range = ranges
+    xcode_range, swift_range, fmt_range, gen_range = ranges
     sdk_names = ", ".join(sorted(apple_cfg.get("required_sdks", {}).keys()))
     xcrun_names = ", ".join(str(t) for t in apple_cfg.get("required_xcrun_tools", []))
     specs = (
         ("xcodebuild", xcode_range.spec),
         ("swift", swift_range.spec),
         ("swift-format", fmt_range.spec),
+        ("xcodegen", gen_range.spec),
         ("xcode-select", "full Xcode developer directory"),
         ("apple-sdks", f"required SDKs: {sdk_names}"),
         ("xcrun-tools", f"required tools: {xcrun_names}"),
@@ -626,7 +629,7 @@ def _run_apple_checks(
     ranges, range_errors = _load_apple_ranges(apple_cfg)
     if range_errors or ranges is None:
         return [], range_errors
-    xcode_range, swift_range, fmt_range = ranges
+    xcode_range, swift_range, fmt_range, gen_range = ranges
 
     single_probes = (
         _check_xcodebuild(xcode_range),
@@ -643,6 +646,13 @@ def _run_apple_checks(
             expected=fmt_range,
             category="apple",
             version_pattern=EXACT_LINE_VER_RE,
+        ),
+        _probe_cli_tool(
+            tool="xcodegen",
+            cmd=["xcodegen", "--version"],
+            expected=gen_range,
+            category="apple",
+            version_pattern=XCODEGEN_VER_RE,
         ),
         _check_xcode_select(xcode_range),
     )

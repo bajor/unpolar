@@ -1,0 +1,221 @@
+schema: 1
+status: initial_r1_budgets_from_M-2026-11-11_and_ADR-0055_to_0072
+memory_unit: MiB  # ADR-0072: binary MiB (1 MiB = 1,048,576 bytes); cap_headroom_mib = cap_mib - peak_mib; jetsam_headroom_mib = kernel_limit_mib - peak_mib
+measurement: docs/architecture/measurements/2026-11-11-extension-model-load/index.md
+# ADR-0065 (2026-12-10): one physical mobile floor device (iPad OR iPhone,
+# not both) is required beside floor-mac. The lab routes it as floor-mobile.
+mobile_floor_policy: one_of_ios_devices
+devices:
+  floor-ipad:
+    model: iPad15,3
+    os_build: 23G90
+    role: mobile_floor_primary
+    required: true
+  floor-iphone:
+    model: iPhone18,4
+    os_build: 24B156
+    role: mobile_floor_optional_substitute
+    required: false
+  floor-mac:
+    model: Mac16,12
+    os_build: 25F84
+    role: desktop_floor
+    required: true
+distribution:
+  in_app_device_check: none
+  ios_required_device_capabilities: [iphone-performance-gaming-tier]
+  ios_capabilities_status: confirm_testflight_install_on_floor_ipad
+  macos_architectures: [arm64]
+  deployment_target: {ios: "26.0", ipados: "26.0", macos: "26.0"}
+# [design choice] Explicit bootstrap tolerances for task P09 launch/idle cold/warm
+# physical baselines on floor-mobile and floor-mac. Absolute max ceilings stay null
+# until P09 captures physical baselines (BUDGET-03).
+bootstrap_tolerances:
+  launch_idle:
+    warmup_iterations: 2
+    measured_iterations: 5
+    app_launch_cold_ms:
+      max: null
+      max_regression_pct: 15
+    app_launch_warm_ms:
+      max: null
+      max_regression_pct: 15
+    app_idle_memory_mib:
+      max: null
+      max_regression_pct: 10
+engine_benchmark:
+  warmup_iterations: 2
+  measured_iterations: 10
+  fresh_process_per_case: true
+  consecutive_completions_required: 3
+  peak_source: ledger_phys_footprint_peak
+  corpus: perf/fixtures/engine-corpus-v1.jsonl
+scroll_session:
+  duration_seconds: 300
+  scroll_interval_ms: 1500
+  fixture_pages:
+    x: perf/fixtures/pages/x-feed-v1.html
+    instagram: perf/fixtures/pages/instagram-feed-v1.html
+sustained_run:
+  duration_seconds: 300
+  window_seconds: 30
+  power: battery
+sustained_battery_run:
+  duration_seconds:
+    floor-mac: 2100
+    floor-mobile: 300
+  window_seconds: 60
+  power: battery
+  ios_energy_method: power_profiler_and_saturated_33_8
+  macos_energy_method: iops_power_sources_and_power_profiler_with_caffeinate
+classification_cap_per_minute: 60
+native_batch:
+  max_items: 8
+  max_bytes: 32768
+scheduler:
+  max_visible_items: 16
+  max_outstanding_per_activation: 2
+  max_outstanding_total: 4
+decision_wait:
+  timeout_ms: {default: 5000, min: 3000, max: 30000, step: 1000}
+  load_warmup_timeout_ms: 15000
+  window_items: {default: 10, min: 1, max: 10}
+  lookahead_items: 3
+  cache_entries: {default: 2000, min: 100, max: 10000}
+governor:
+  consecutive_slow_items_max: 3
+caps:
+  ios-decision:
+    limit_bytes_measured: 188743680
+    kernel_limit_mib: 180.0
+    peak_handler_footprint_mib: 124
+    real_load_qualification_peak_max_mib: 115
+  macos-decision:
+    limit_bytes_reported: 1048576000
+    kernel_limit_mib: 1000.0
+    limit_enforced: unknown
+    runtime_process: persistent_xpc_service
+    peak_service_footprint_mib: 730
+decision_engine:
+  package: DecisionKit
+  repository: github.com/bajor/unpolar-inference
+  pin: Package.resolved
+  profiles: contract/profiles.yaml at the pinned tag
+capture_profile:
+  version: 1
+  storage_char_limit: {value: 1200, cites: docs/architecture/measurements/2026-12-09-review-measurements/index.md}
+  item_text_byte_cap: {value: 2400, cites: docs/architecture/measurements/2026-12-09-review-measurements/index.md}
+decision_runtime:
+  definition: docs/architecture/30-inference-placement.md#305-filters-at-inference
+  spike: docs/architecture/30-inference-placement.md#3010-the-decision-runtime-spike
+  spike_status: feasibility_tier_run_2026-11-24_and_2026-12-09, mobile_floor_33_4_handler_passed_on_ipad_2026-12-10_ADR-0065
+  item_latency_p95_max_ms: {value: 5000, cites: docs/architecture/adr/0057-five-seconds-per-post.md}
+  item_latency_by_filter_count:
+    gate: PERF-10
+    filter_counts: [1, 3, 9]
+    history: performance/measurements
+  feasibility:
+    cites: [docs/architecture/measurements/2026-11-24-decision-runtime-spike/index.md, docs/architecture/measurements/2026-11-27-floor-iphone/index.md, docs/architecture/measurements/2026-12-09-review-measurements/index.md]
+    devices: [MacBook Air M4, iPad Air 11-inch M3, iPhone Air]
+    item_ms_ten_filters_ipad_app: 2817
+    item_ms_ten_filters_ipad_handler_33_4: 2924
+    peak_mib_ipad_handler_33_4: 107.89
+    item_ms_three_filters_mac_metal_u128: 337
+    peak_mib_mac_metal_u128: 224.9
+    per_question_ms_mac_metal: 47
+    per_question_ms_ipad_handler: 192.5
+    per_question_ms_floor_iphone: [225, 270]
+    cost_model: state_prefill(S) + N * per_question_ms
+filter_limits:
+  definition: docs/architecture/07-module-catalog-contracts.md#common-contract-vocabulary
+  source: design choice 2026-11-20 (ADR-0033); 2 to 5 answers 2026-11-29 (ADR-0042); one filter per registrable domain 2026-11-29 (ADR-0045); up to 3 questions on iOS/iPadOS and up to 9 on macOS 2026-12-10 (ADR-0066)
+  questions_max_ios: 3
+  questions_max_macos: 9
+  min_post_token_allowance: 600
+  question_chars_max: 300
+  answers_min: 2
+  answers_max: 5
+  answer_chars_max: 60
+  threshold_default: 0.8
+  threshold_min: 0.05
+  threshold_max: 0.95
+  threshold_step: 0.05
+budgets:
+  floor-mobile:
+    app_launch_cold_ms:
+      max: null
+      max_regression_pct: 15
+    app_launch_warm_ms:
+      max: null
+      max_regression_pct: 15
+    app_idle_memory_mib:
+      max: null
+      max_regression_pct: 10
+    item_latency_p95_ms:
+      max: 5000
+      workload: typical_60_80_tok
+      diagnostic_max_length_workload: max_length_313_tok_pl
+      max_regression_pct: null
+      filters: 3
+    model_load_ms:
+      max: null
+      max_regression_pct: null
+    extension_peak_memory_mib:
+      max: 124
+      real_load_max_mib: 115
+      max_regression_pct: null
+      measured_reference_mib: 107.89
+    handler_cold_loads_per_minute:
+      max: null
+      max_regression_pct: null
+    cpu_seconds_per_100_items:
+      max: null
+      max_regression_pct: null
+    session_energy_delta_pct:
+      max: not_applicable_uid_battery_step_floor_ipad
+      powerlog_human_signoff_required: true
+      max_regression_pct: null
+    frame_gaps_over_threshold_per_minute:
+      threshold_ms: null
+      max: null
+      max_regression_pct: null
+    max_thermal_state:
+      scroll_session_300s: fair
+  floor-mac:
+    app_launch_cold_ms:
+      max: null
+      max_regression_pct: 15
+    app_launch_warm_ms:
+      max: null
+      max_regression_pct: 15
+    app_idle_memory_mib:
+      max: null
+      max_regression_pct: 10
+    item_latency_p95_ms:
+      max: 5000
+      workload: typical_60_80_tok
+      diagnostic_max_length_workload: max_length_313_tok_pl
+      max_regression_pct: null
+      filters: 9
+    model_load_ms:
+      max: null
+      max_regression_pct: null
+    xpc_service_peak_memory_mib:
+      max: 730
+      max_regression_pct: null
+      measured_reference_mib: 224.9
+    handler_cold_loads_per_minute:
+      max: null
+      max_regression_pct: null
+    cpu_seconds_per_100_items:
+      max: null
+      max_regression_pct: null
+    session_energy_delta_pct:
+      max: null
+      max_regression_pct: null
+    frame_gaps_over_threshold_per_minute:
+      threshold_ms: null
+      max: null
+      max_regression_pct: null
+    max_thermal_state:
+      scroll_session_300s: fair

@@ -35,6 +35,7 @@ reported as passed.
 | `xcodebuild` | `>=26.0,<27.0` | `Xcode 26.6` (`Build 17F113`) |
 | `swift` | `>=6.3.0,<7.0.0` | `Apple Swift 6.3.3` |
 | `xcrun swift-format` | `>=6.3.0,<7.0.0` | `6.3.0` |
+| `xcodegen` | `>=2.44.0,<3.0.0` | `2.44.1` (activated in task `018`) |
 | `xcode-select` | Full Xcode developer directory (not CommandLineTools-only) | `/Applications/Xcode.app/Contents/Developer` |
 | Apple SDKs (`xcodebuild -showsdks`) | `macosx >= 26.0`, `iphoneos >= 26.0`, `iphonesimulator >= 26.0` | `macosx26.5`, `iphoneos26.5`, `iphonesimulator26.5` |
 | Official `xcrun` tools (`xcrun --find`) | `xcodebuild`, `simctl`, `devicectl`, `xcresulttool`, `xctrace`, `swift`, `swift-format`, `mcpbridge` | All 8 resolved under active Xcode |
@@ -47,7 +48,6 @@ language/runtime installation until its owning task activates it:
 | Tool | Platform | Approved Pin | Verified Version | Activated In |
 |---|---|---|---|---|
 | `swiftlint` | Apple | `>=0.65.0,<1.0.0` | `0.65.1` | Task `010` |
-| `xcodegen` | Apple | `>=2.44.0,<3.0.0` | `2.44.1` | Task `018` |
 | `node` | Portable | `>=22.0.0,<26.0.0` | `25.8.2` (macOS), `24.22.3` (Linux CI) | Task `019` |
 | `pnpm` | Portable | `>=10.0.0,<12.0.0` | `11.9.0` (macOS) | Task `019` |
 

@@ -1,0 +1,32 @@
+schema: 1
+# Initial R1 product memory ledger (task 018, ADR-0072 binary MiB).
+# handler-baseline max_bytes initially matches measured_standalone_bytes and is
+# zeroed in task 072a when decision-engine entries land so idle handler footprint
+# is not double-counted.
+status: initial_r1_skeleton_handler_baselines_binary_MiB_ADR-0072
+memory_unit: MiB  # 1 MiB = 1,048,576 bytes; cap_headroom_mib = peak_cap_mib - peak_mib
+rule: sum(product steady) + max(product transient) <= peak_cap_mib * 1048576; mapped_file_bytes is never summed
+profiles:
+  ios-decision:
+    peak_cap_mib: 124
+    kernel_limit_mib: 180.0
+    entries:
+      - id: handler-baseline
+        owner_module: platform-apple
+        kind: code
+        charge: steady
+        max_bytes: 4194304
+        measured_standalone_bytes: 4194304
+        source: measured M-2026-11-11 idle 2.2 to 3.0 MiB (M-2026-12-09 idle 2.77 MiB); max_bytes initially matches measured_standalone_bytes in task 018 and is zeroed in task 072a when decision-engine lands so idle handler footprint is not double-counted
+  macos-decision:
+    runtime_process: persistent_xpc_service  # ADR-0072 / 072m: app.unpolar.macos.inference-xpc
+    peak_cap_mib: 730
+    kernel_limit_mib: 1000.0
+    entries:
+      - id: handler-baseline
+        owner_module: platform-apple
+        kind: code
+        charge: steady
+        max_bytes: 3145728
+        measured_standalone_bytes: 3145728
+        source: measured M-2026-11-11 idle ~3.0 MiB; max_bytes initially matches measured_standalone_bytes in task 018 and is zeroed in task 072a when decision-engine lands on the persistent XPC service so idle footprint is not double-counted

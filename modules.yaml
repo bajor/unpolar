@@ -79,7 +79,7 @@ modules:
   - id: platform-apple
     path: platform/apple/shared
     kind: platform
-    languages: []
+    languages: [swift]
     depends_on: []
     requirements: []
     release: R1
@@ -87,16 +87,16 @@ modules:
   - id: platform-apple-ios
     path: platform/apple/ios
     kind: platform
-    languages: []
-    depends_on: []
+    languages: [swift]
+    depends_on: [platform-apple]
     requirements: []
     release: R1
     device_perf: true
   - id: platform-apple-macos
     path: platform/apple/macos
     kind: platform
-    languages: []
-    depends_on: []
+    languages: [swift]
+    depends_on: [platform-apple]
     requirements: []
     release: R1
     device_perf: true
@@ -119,7 +119,7 @@ modules:
   - id: perf
     path: perf
     kind: perf
-    languages: []
+    languages: [swift]
     depends_on: []
     requirements: []
     release: R1
