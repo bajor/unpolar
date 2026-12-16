@@ -494,10 +494,21 @@ class ReproducibleBootstrapTests(unittest.TestCase):
 
             stock_py = Path("/usr/bin/python3")
             if stock_py.is_file() and os.access(stock_py, os.X_OK):
+                pyproject.write_text(
+                    orig_pyproject.replace(
+                        '"pyyaml>=6.0.2,<7",',
+                        '"pyyaml>=6.0.2,<7",\n'
+                        '    "requests[socks]>=2.0",\n'
+                        '    "coremltools[all]>=8.0,<9",\n'
+                        '    "torch @ https://example.invalid/torch.whl#sha256=deadbeef",',
+                    ),
+                    encoding="utf-8",
+                )
                 seeded_stock = _run(["make", "bootstrap", f"HOST_PY={stock_py}"], cwd=seeded_repo, env=env)
                 self.assertNotEqual(seeded_stock.returncode, 0)
                 self.assertIn("REL-01", seeded_stock.stderr)
                 self.assertIn("coremltools", seeded_stock.stderr)
+                self.assertIn("torch", seeded_stock.stderr)
                 self.assertEqual(seeded_stock.stdout.strip(), "")
                 self.assertFalse((seeded_repo / ".venv").exists())
 
