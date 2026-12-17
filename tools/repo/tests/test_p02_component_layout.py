@@ -150,6 +150,7 @@ def _seed_minimal_skills_lock(repo: Path) -> None:
         "changelog-entry",
         "scenario-coverage",
         "perf-check",
+        "perf-report",
     )
     skills_entries: dict[str, object] = {}
     for skill_name in vendored_names:

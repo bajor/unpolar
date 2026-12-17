@@ -20,7 +20,7 @@ ARCH_SOURCE ?= ../unpolar-architecture
 ARCH_REF ?= HEAD
 SKILLS_SOURCE ?=
 REF ?=
-PERF_REPO ?= $(if $(UNPOLAR_PERFORMANCE_REPO),$(UNPOLAR_PERFORMANCE_REPO),../unpolar-performance)
+PERF_REPO ?= $(UNPOLAR_PERFORMANCE_REPO)
 REPORT_COMMIT ?= HEAD
 
 .PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links generate-project changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-apple check-fast check test
@@ -180,11 +180,21 @@ check-r1-performance:
 	$(REPO_PY) "$$@"
 
 check-perf-reports:
-	@if [ ! -f "$(PERF_REPO)/scripts/check_reports.py" ]; then \
-		echo "PERF-12: missing unpolar-performance checkout at '$(PERF_REPO)' (clone https://github.com/bajor/unpolar-performance or set UNPOLAR_PERFORMANCE_REPO / PERF_REPO)." >&2; \
+	@perf_repo="$(PERF_REPO)"; \
+	if [ -z "$$perf_repo" ]; then \
+		common_dir="$$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"; \
+		if [ -n "$$common_dir" ]; then \
+			perf_repo="$$(dirname "$$(dirname "$$common_dir")")/unpolar-performance"; \
+		else \
+			perf_repo="../unpolar-performance"; \
+		fi; \
+	fi; \
+	if [ ! -f "$$perf_repo/scripts/check_reports.py" ]; then \
+		echo "PERF-12: missing unpolar-performance checkout at '$$perf_repo' (clone https://github.com/bajor/unpolar-performance or set UNPOLAR_PERFORMANCE_REPO / PERF_REPO)." >&2; \
 		exit 1; \
-	fi
-	@$(HOST_PY) "$(PERF_REPO)/scripts/check_reports.py" --covers unpolar "$(REPORT_COMMIT)" --source .
+	fi; \
+	target_sha="$$(git rev-parse --verify "$(REPORT_COMMIT)^{commit}")"; \
+	$(HOST_PY) "$$perf_repo/scripts/check_reports.py" --covers unpolar "$$target_sha" --source .
 
 check-apple:
 	@$(REPO_PY) tools/repo check-apple

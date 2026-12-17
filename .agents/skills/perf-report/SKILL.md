@@ -18,81 +18,91 @@ or GitHub Actions PR builds.
 
 ## Launch
 
-Resolve `PERF_REPO` from `UNPOLAR_PERFORMANCE_REPO` or the sibling checkout
-`../unpolar-performance` (resolved relative to the main checkout via
-`git rev-parse --git-common-dir` when running from a linked worktree):
+Resolve `PERF_REPO` from `UNPOLAR_PERFORMANCE_REPO` or the single sibling
+checkout beside the main repository (using `git rev-parse --git-common-dir` so
+linked worktrees never clone a duplicate copy), cloning once if absent:
 
 ```sh
-PERF_REPO="${UNPOLAR_PERFORMANCE_REPO:-../unpolar-performance}"
+if [ -n "${UNPOLAR_PERFORMANCE_REPO:-}" ]; then
+  PERF_REPO="$UNPOLAR_PERFORMANCE_REPO"
+else
+  COMMON_DIR="$(git rev-parse --path-format=absolute --git-common-dir)"
+  PERF_REPO="$(dirname "$(dirname "$COMMON_DIR")")/unpolar-performance"
+fi
 if [ ! -d "$PERF_REPO/.git" ] && [ ! -f "$PERF_REPO/.git" ]; then
   git clone https://github.com/bajor/unpolar-performance.git "$PERF_REPO"
 fi
 ```
 
-Before writing anything, stop immediately if `"$PERF_REPO"` already has changes
-this skill did not make:
+Before writing anything, fetch `origin` and stop immediately if `"$PERF_REPO"`
+has uncommitted/untracked changes or unpushed local commits this skill did not
+make:
 
 ```sh
+git -C "$PERF_REPO" fetch origin
 if [ -n "$(git -C "$PERF_REPO" status --porcelain)" ]; then
   echo "PERF-12: STOP — $PERF_REPO has uncommitted or untracked changes" >&2
   exit 1
 fi
+if [ "$(git -C "$PERF_REPO" rev-list --count origin/main..HEAD)" -gt 0 ]; then
+  echo "PERF-12: STOP — $PERF_REPO has unpushed local commits ahead of origin/main" >&2
+  exit 1
+fi
 ```
 
-Run `unpolar-performance`'s own helpers directly with `--repo unpolar` — this
-repository carries no copy of those helpers:
-
-```sh
-python3 "$PERF_REPO/scripts/report_facts.py" --repo unpolar --source .
-python3 "$PERF_REPO/scripts/report_metrics.py" --repo unpolar --source .
-python3 "$PERF_REPO/scripts/report_charts.py" --repo unpolar
-make check-perf-reports PERF_REPO="$PERF_REPO"
-make -C "$PERF_REPO" build && make -C "$PERF_REPO" check
-```
-
-Commit in `"$PERF_REPO"` and push/merge that commit **only after `unpolar`'s own
-push to `origin` succeeds**, so a published report never names a commit the
-remote lacks.
+Execute the exact Drive sequence below using `unpolar-performance`'s own
+helpers with `--repo unpolar` (this repository carries no copy of those
+helpers). Commit in `"$PERF_REPO"` and push/merge that commit **only after
+`unpolar`'s own push to `origin` succeeds**, so a published report never names
+a commit the remote lacks.
 
 ## Doctor
 
 Run these read-only checks before recording a report:
 
 ```sh
-PERF_REPO="${UNPOLAR_PERFORMANCE_REPO:-../unpolar-performance}"
+if [ -n "${UNPOLAR_PERFORMANCE_REPO:-}" ]; then
+  PERF_REPO="$UNPOLAR_PERFORMANCE_REPO"
+else
+  COMMON_DIR="$(git rev-parse --path-format=absolute --git-common-dir)"
+  PERF_REPO="$(dirname "$(dirname "$COMMON_DIR")")/unpolar-performance"
+fi
 git remote get-url origin
 git -C "$PERF_REPO" remote get-url origin
+git -C "$PERF_REPO" fetch origin
 git -C "$PERF_REPO" status --short --branch
+git -C "$PERF_REPO" rev-list --count origin/main..HEAD
 git -C "$PERF_REPO" push --dry-run origin main
 LAST_END="$(python3 "$PERF_REPO/scripts/check_reports.py" --last-end unpolar)"
-HEAD_SHA="$(git rev-parse HEAD)"
-echo "next range: ${LAST_END}..${HEAD_SHA}"
+TARGET_SHA="$(git rev-parse --verify "${REPORT_COMMIT:-HEAD}^{commit}")"
+echo "next range: ${LAST_END}..${TARGET_SHA}"
 ```
 
 Doctor must verify all four items before proceeding:
 
 1. This repository's `origin` points to `github.com/bajor/unpolar`.
 2. `"$PERF_REPO"` exists, its `origin` points to
-   `github.com/bajor/unpolar-performance`, and its working tree is clean.
+   `github.com/bajor/unpolar-performance`, its working tree is clean, and it
+   has `0` unpushed local commits ahead of `origin/main`.
 3. Push access to `github.com/bajor/unpolar-performance` succeeds (`--dry-run`).
-4. Prints the exact next range `<last_end>..<HEAD>` (`root..<HEAD>` for the
-   first report) for `unpolar`.
+4. Prints the exact next range `<last_end>..<TARGET_SHA>` (`root..<TARGET_SHA>`
+   for the first report) for `unpolar`.
 
 If any check fails, stop and report the exact failure without editing either
 repository.
 
 ## Drive
 
-Follow these steps in exact order on every advisory reporting run:
+Follow these steps in exact order on every advisory reporting run (never run
+benchmarks or re-measure anything — cite only existing files under
+`performance/measurements/`):
 
-1. **Run Doctor and verify `unpolar` push order:**
-   Run the Doctor commands above. Confirm that the target commit (`HEAD`, or
-   explicit `--to <sha>`) is already pushed to `github.com/bajor/unpolar`
-   (or hold the `unpolar-performance` push until `unpolar`'s push succeeds).
-   Sync `"$PERF_REPO"` with `git -C "$PERF_REPO" fetch origin` before writing.
+1. **Run Doctor and fix `TARGET_SHA`:**
+   Run the Doctor commands above (`TARGET_SHA="$(git rev-parse --verify "${REPORT_COMMIT:-HEAD}^{commit}")"`).
+   Ensure `"$PERF_REPO"` is fast-forwarded to `origin/main` before writing.
 2. **Collect range facts (read-only):**
    ```sh
-   python3 "$PERF_REPO/scripts/report_facts.py" --repo unpolar --source .
+   python3 "$PERF_REPO/scripts/report_facts.py" --repo unpolar --source . --to "$TARGET_SHA"
    ```
    Inspect `range_from`, `range_to`, `author_date_utc`, `commits` (oldest first,
    with subjects, messages, changed paths, and `checkpoint_id`), `pin_moves`
@@ -103,7 +113,7 @@ Follow these steps in exact order on every advisory reporting run:
 3. **Write metrics rows with the shared helper (never by hand):**
    - If `added_records` is non-empty:
      ```sh
-     python3 "$PERF_REPO/scripts/report_metrics.py" --repo unpolar --source .
+     python3 "$PERF_REPO/scripts/report_metrics.py" --repo unpolar --source . --to "$TARGET_SHA"
      ```
      This records **every value of every record** added in the range under
      `performance/measurements/` (`PERF-09` and `PERF-10`, task `P09`),
@@ -113,11 +123,11 @@ Follow these steps in exact order on every advisory reporting run:
      delta, threshold, and outcome. Unmeasurable values emit `blocked: <reason>`.
    - If `added_records` is empty:
      ```sh
-     python3 "$PERF_REPO/scripts/report_metrics.py" --repo unpolar --source . \
+     python3 "$PERF_REPO/scripts/report_metrics.py" --repo unpolar --source . --to "$TARGET_SHA" \
        --no-record-reason "<concise factual reason, e.g. docs-only or tooling range with no device run>"
      ```
      This writes a single `no record: <reason>` row with verdict `none`.
-   - **Never run a benchmark or measure anything in this skill.**
+   - Do not execute any benchmark or device run in this skill.
 4. **Render SVG charts with the shared helper:**
    ```sh
    python3 "$PERF_REPO/scripts/report_charts.py" --repo unpolar
@@ -131,7 +141,9 @@ Follow these steps in exact order on every advisory reporting run:
      - `- Range: unpolar <from_sha_or_root>..<to_sha>`
      - `- Records: <N> records, <M> rows` (`N` = distinct cited record paths;
        `0` for a `no record` range)
-   - Exact six `##` sections in exact order, and **no other section**:
+   - Exact six `##` sections in exact order, and **no other section** (never
+     add token usage, agent cost, commit counts, code size, gate results, or
+     review findings):
      1. `## Path`: `None` or at most 8 tagged bullets in chronological order
         citing commits and row IDs. Name every `DecisionKit` tag move
         (`Package.resolved`) and every `@unpolar/sites` tag move
@@ -175,16 +187,15 @@ Follow these steps in exact order on every advisory reporting run:
      identifier).
 6. **Validate against this checkout and rebuild the site:**
    ```sh
-   make check-perf-reports PERF_REPO="$PERF_REPO"
+   make check-perf-reports PERF_REPO="$PERF_REPO" REPORT_COMMIT="$TARGET_SHA"
    make -C "$PERF_REPO" build && make -C "$PERF_REPO" check
    ```
    Both commands must exit `0` with zero errors.
 7. **Commit and push in `unpolar-performance` only after `unpolar` is pushed:**
-   Verify `git merge-base --is-ancestor "$(git rev-parse HEAD)" origin/main` (or
-   confirm the target ref exists on `origin`), then commit the new report,
-   updated `reports/metrics/unpolar.csv`, charts, and rebuilt `site/` in
-   `"$PERF_REPO"` and publish/merge to `github.com/bajor/unpolar-performance`
-   `main`.
+   Verify `git fetch origin && git branch -r --contains "$TARGET_SHA" | grep -q 'origin/'`,
+   then commit the new report, updated `reports/metrics/unpolar.csv`, charts,
+   and rebuilt `site/` in `"$PERF_REPO"` and publish/merge to
+   `github.com/bajor/unpolar-performance` `main`.
 
 ## Evidence
 
@@ -213,18 +224,19 @@ copied into `unpolar`):
 | Command | Purpose |
 |---|---|
 | `python3 "$PERF_REPO/scripts/check_reports.py" --last-end unpolar` | Print last covered `unpolar` commit SHA or `root` |
-| `python3 "$PERF_REPO/scripts/report_facts.py" --repo unpolar --source .` | Extract commits, checkpoint IDs, pin moves, added records, and budget-cited records |
-| `python3 "$PERF_REPO/scripts/report_metrics.py" --repo unpolar --source .` | Idempotently write fixed-column CSV rows for every value of every added record |
+| `python3 "$PERF_REPO/scripts/report_facts.py" --repo unpolar --source . --to "$TARGET_SHA"` | Extract commits, checkpoint IDs, pin moves, added records, and budget-cited records |
+| `python3 "$PERF_REPO/scripts/report_metrics.py" --repo unpolar --source . --to "$TARGET_SHA"` | Idempotently write fixed-column CSV rows for every value of every added record |
 | `python3 "$PERF_REPO/scripts/report_charts.py" --repo unpolar` | Render black-and-white SVG charts from `reports/metrics/unpolar.csv` |
-| `make check-perf-reports` | Advisory `PERF-12` check running `scripts/check_reports.py --covers unpolar HEAD --source .` |
+| `make check-perf-reports` | Advisory `PERF-12` check running `scripts/check_reports.py --covers unpolar <TARGET_SHA> --source .` |
 | `make -C "$PERF_REPO" build && make -C "$PERF_REPO" check` | Rebuild `raporty.html` and validate all report chains, tests, and site links |
 
 ## Stop Conditions
 
-- **Dirty `unpolar-performance` checkout:** stop immediately if `"$PERF_REPO"`
-  has uncommitted or untracked changes this skill did not make.
+- **Dirty or ahead `unpolar-performance` checkout:** stop immediately if
+  `"$PERF_REPO"` has uncommitted/untracked changes or unpushed local commits
+  this skill did not make.
 - **Unpushed `unpolar` commit:** never push a report to `unpolar-performance`
-  before the named commit is pushed to `github.com/bajor/unpolar`.
+  before `TARGET_SHA` is pushed to `github.com/bajor/unpolar`.
 - **No measurements here:** never run `perf-run`, `xcodebuild`, or any
   benchmark inside `perf-report`; cite only records already in
   `performance/measurements/`.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -30,6 +31,7 @@ FORBIDDEN_HELPER_FILENAMES: frozenset[str] = frozenset(
     }
 )
 EXCLUDED_WALK_DIRS: frozenset[str] = frozenset({".git", ".venv", "build", "node_modules", "__pycache__"})
+BENCHMARK_CMD_RE = re.compile(r"\b(?:perf-run|xcodebuild|check-r1-performance)\b")
 
 
 def _perf_repo_source() -> Path:
@@ -43,19 +45,32 @@ def _perf_repo_source() -> Path:
     return candidate
 
 
-def _copy_perf_helpers(tmp_path: Path) -> Path:
+def _copy_perf_helpers(tmp_path: Path, *, dirname: str = "unpolar-performance") -> Path:
     """Create an isolated disposable unpolar-performance copy with real scripts and empty reports/."""
     src = _perf_repo_source()
-    dst = tmp_path / "unpolar-performance"
+    dst = tmp_path / dirname
     shutil.copytree(src / "scripts", dst / "scripts")
     (dst / "reports/unpolar").mkdir(parents=True, exist_ok=True)
     (dst / "reports/metrics").mkdir(parents=True, exist_ok=True)
     return dst
 
 
-def _init_fixture_unpolar(tmp_path: Path) -> Path:
+def _parse_skill_sections(text: str) -> dict[str, str]:
+    sections: dict[str, list[str]] = {}
+    current = "_preamble"
+    sections[current] = []
+    for line in text.splitlines():
+        if line.startswith("## "):
+            current = line[3:].strip()
+            sections[current] = []
+        else:
+            sections[current].append(line)
+    return {name: "\n".join(lines) for name, lines in sections.items()}
+
+
+def _init_fixture_unpolar(tmp_path: Path, *, dirname: str = "unpolar-fixture") -> Path:
     """Create a disposable unpolar git checkout carrying the real Makefile."""
-    repo = tmp_path / "unpolar-fixture"
+    repo = tmp_path / dirname
     repo.mkdir(parents=True, exist_ok=True)
     _git(repo, "init", "-b", "main")
     _git(repo, "config", "user.name", "Fixture User")
@@ -86,33 +101,41 @@ def _commit_files(repo: Path, files: dict[str, str], message: str, date_iso: str
 
 
 def _run_make_check_perf_reports(
-    repo: Path, perf_repo: Path, *, commit: str = "HEAD"
+    repo: Path,
+    perf_repo: Path | None = None,
+    *,
+    commit: str | None = None,
+    extra_env: dict[str, str] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     env = _clean_env()
-    return subprocess.run(
-        [
-            "make",
-            "--no-print-directory",
-            "check-perf-reports",
-            f"PERF_REPO={perf_repo}",
-            f"HOST_PY={sys.executable}",
-            f"REPORT_COMMIT={commit}",
-        ],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        env=env,
-        check=False,
-    )
+    env.pop("UNPOLAR_PERFORMANCE_REPO", None)
+    if extra_env:
+        env.update(extra_env)
+    cmd = ["make", "--no-print-directory", "check-perf-reports", f"HOST_PY={sys.executable}"]
+    if perf_repo is not None:
+        cmd.append(f"PERF_REPO={perf_repo}")
+    if commit is not None:
+        cmd.append(f"REPORT_COMMIT={commit}")
+    return subprocess.run(cmd, cwd=repo, capture_output=True, text=True, env=env, check=False)
 
 
-def _run_perf_helper(perf_repo: Path, script: str, args: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
+def _run_perf_helper(
+    perf_repo: Path,
+    script: str,
+    args: list[str],
+    *,
+    cwd: Path,
+    extra_env: dict[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    env = _clean_env()
+    if extra_env:
+        env.update(extra_env)
     return subprocess.run(
         [sys.executable, str(perf_repo / "scripts" / script), *args],
         cwd=cwd,
         capture_output=True,
         text=True,
-        env=_clean_env(),
+        env=env,
         check=False,
     )
 
@@ -179,8 +202,30 @@ def _p09_record(
     return json.dumps(payload, indent=2) + "\n"
 
 
+def _extract_regression_writeup_fields(report_text: str) -> tuple[str, str]:
+    """Return (commits_line, why_line) from the first write-up under ## Regressions."""
+    sections = _parse_skill_sections(report_text)
+    reg_lines = sections.get("Regressions", "").splitlines()
+    commits_line = next((ln for ln in reg_lines if ln.startswith("- Commits:")), "")
+    why_line = next((ln for ln in reg_lines if ln.startswith("- Why:")), "")
+    return commits_line, why_line
+
+
+def _assert_writeup_matches_record_cause(report_text: str, record: dict[str, Any]) -> None:
+    """Verify B7 attribution: - Commits: names record cause commit and - Why: cites record cause summary."""
+    cause = record.get("cause")
+    assert isinstance(cause, dict), "record missing structured cause"
+    commits_line, why_line = _extract_regression_writeup_fields(report_text)
+    expected_commit = str(cause["attributed_commit"])[:7]
+    expected_summary = str(cause["summary"])
+    if expected_commit not in commits_line:
+        raise AssertionError(f"- Commits: {commits_line!r} does not name cause commit {expected_commit!r}")
+    if expected_summary not in why_line:
+        raise AssertionError(f"- Why: {why_line!r} does not cite cause summary {expected_summary!r}")
+
+
 class P03cArchitectureTests(unittest.TestCase):
-    """@task-P03c host-portable architecture and registration checks (A1, A2, SKL-01, SKL-02)."""
+    """@task-P03c host-portable architecture, contract, and registration checks (A1, A2, SKL-01, SKL-02)."""
 
     def test_a1_no_helper_copy_and_skill_calls_helpers_with_repo_unpolar(self) -> None:
         """@task-P03c A1: Tree holds zero copies of unpolar-performance helpers and skill calls them with --repo unpolar."""
@@ -195,6 +240,10 @@ class P03cArchitectureTests(unittest.TestCase):
         skill_path = REPO_ROOT / SKILL_MD_REL
         self.assertTrue(skill_path.is_file(), f"missing {SKILL_MD_REL}")
         text = skill_path.read_text(encoding="utf-8")
+        sections = _parse_skill_sections(text)
+        for heading in ("Launch", "Doctor", "Drive", "Evidence", "Cleanup", "Helpers", "Stop Conditions"):
+            self.assertIn(heading, sections, f"{SKILL_MD_REL} missing ## {heading}")
+
         for required in (
             "name: perf-report",
             "--repo unpolar",
@@ -203,17 +252,27 @@ class P03cArchitectureTests(unittest.TestCase):
             "report_charts.py",
             "check_reports.py",
             "--last-end unpolar",
+            "--git-common-dir",
+            "rev-list --count origin/main..HEAD",
             "make check-perf-reports",
             "DecisionKit",
             "@unpolar/sites",
-            "## Launch",
-            "## Doctor",
-            "## Drive",
-            "## Evidence",
-            "## Cleanup",
-            "## Helpers",
         ):
             self.assertIn(required, text, f"{SKILL_MD_REL} missing {required!r}")
+
+        # Seeded deviation guards on SKILL.md: zero benchmark invocations in executable sections,
+        # failing runs included, every commit named, and zero token/cost sections.
+        for exec_section in ("Launch", "Doctor", "Drive"):
+            self.assertIsNone(
+                BENCHMARK_CMD_RE.search(sections[exec_section]),
+                f"{SKILL_MD_REL} ## {exec_section} must never invoke benchmarks or perf-run",
+            )
+        drive_lower = sections["Drive"].lower()
+        self.assertIn("every value of every record", drive_lower)
+        self.assertIn("failing runs included", drive_lower)
+        self.assertIn("every commit of the range", drive_lower)
+        self.assertNotIn("## Cost", text)
+        self.assertIn("no other section", drive_lower)
 
     def test_a2_github_actions_and_hooks_never_run_check_perf_reports(self) -> None:
         """@task-P03c A2: No GitHub Actions workflow or git hook invokes check-perf-reports (ADR-0064 advisory)."""
@@ -230,6 +289,10 @@ class P03cArchitectureTests(unittest.TestCase):
             if hook.is_file():
                 content = hook.read_text(encoding="utf-8")
                 self.assertNotIn("check-perf-reports", content, f"{hook.name} must not run check-perf-reports")
+
+        makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("--covers unpolar", makefile_text)
+        self.assertIn("--source .", makefile_text)
 
     def test_skill_registered_in_verification_skills_and_local_skills(self) -> None:
         """@task-P03c Deliver #5: perf-report is registered in verification_skills (SKL-02) and skills.lock.json (SKL-01)."""
@@ -258,11 +321,11 @@ class P03cBehavioralAgentTests(unittest.TestCase):
     """@task-P03c @agent behavioral and seeded-deviation tests (B1-B7, A3) against real unpolar-performance helpers."""
 
     def test_b1_b2_uncovered_commit_fails_and_recorded_report_passes(self) -> None:
-        """@task-P03c @agent B1 B2: Uncovered commit fails PERF-12 naming repo and commit; recorded report passes and names range end."""
+        """@task-P03c @agent B1 B2: Default HEAD fails naming unpolar and commit SHA; recorded report passes, worktree discovery works, and ## Cost fails."""
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
-            repo = _init_fixture_unpolar(tmp_path)
-            perf = _copy_perf_helpers(tmp_path)
+            repo = _init_fixture_unpolar(tmp_path, dirname="unpolar")
+            perf = _copy_perf_helpers(tmp_path, dirname="unpolar-performance")
 
             c1 = _commit_files(
                 repo,
@@ -293,11 +356,11 @@ class P03cBehavioralAgentTests(unittest.TestCase):
                 date_iso="2026-12-17T09:00:00Z",
             )
 
-            # B1: before recording, make check-perf-reports fails naming unpolar and commit.
-            uncovered = _run_make_check_perf_reports(repo, perf, commit=c2)
+            # B1: default invocation (no REPORT_COMMIT or PERF_REPO override) must report unpolar: and the resolved SHA.
+            uncovered = _run_make_check_perf_reports(repo)
             self.assertNotEqual(uncovered.returncode, 0, uncovered.stdout + uncovered.stderr)
-            self.assertIn("unpolar", uncovered.stdout)
-            self.assertIn(c2[:7], uncovered.stdout)
+            self.assertIn("unpolar:", uncovered.stdout)
+            self.assertIn(c2, uncovered.stdout)
 
             # Record range via unpolar-performance helpers (--repo unpolar) and write compliant report.
             m_res = _run_perf_helper(
@@ -321,7 +384,7 @@ class P03cBehavioralAgentTests(unittest.TestCase):
 
             chart_files = sorted((perf / "reports/unpolar/charts").glob("*.svg"))
             self.assertEqual(len(chart_files), 1)
-            _write_report(
+            report_path = _write_report(
                 perf_repo=perf,
                 date_part="2026-12-17",
                 range_from="root",
@@ -336,19 +399,42 @@ class P03cBehavioralAgentTests(unittest.TestCase):
                 charts_body=f"![launch cold](charts/{chart_files[0].name})",
             )
 
-            # B2: after recording, make check-perf-reports passes.
-            covered = _run_make_check_perf_reports(repo, perf, commit=c2)
+            # B2: default invocation passes on both main checkout and a linked git worktree.
+            covered = _run_make_check_perf_reports(repo)
             self.assertEqual(covered.returncode, 0, covered.stdout + covered.stderr)
             self.assertIn("ok: unpolar covers", covered.stdout)
 
+            wt_path = tmp_path / "nested" / "wt-check"
+            wt_res = _git(repo, "worktree", "add", "--detach", str(wt_path), c2)
+            self.assertEqual(wt_res.returncode, 0, wt_res.stderr)
+            covered_wt = _run_make_check_perf_reports(wt_path)
+            self.assertEqual(covered_wt.returncode, 0, covered_wt.stdout + covered_wt.stderr)
+
+            # Seeded deviation (Write token usage as ## Cost): B2 fails naming Cost.
+            saved = report_path.read_text(encoding="utf-8")
+            report_path.write_text(saved + "\n## Cost\n\n- Tokens: 9000\n", encoding="utf-8")
+            cost_fail = _run_make_check_perf_reports(repo)
+            self.assertNotEqual(cost_fail.returncode, 0)
+            self.assertIn("Cost", cost_fail.stdout)
+            report_path.write_text(saved, encoding="utf-8")
+
     def test_b3_both_floor_devices_and_failing_run_before_fix_without_benchmarking(self) -> None:
-        """@task-P03c @agent B3: Records all values from floor-mobile + floor-mac including failing pre-fix run; seeded omission fails."""
+        """@task-P03c @agent B3: Records all values from floor-mobile + floor-mac including failing pre-fix run without running benchmarks; seeded omission fails."""
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             repo = _init_fixture_unpolar(tmp_path)
             perf = _copy_perf_helpers(tmp_path)
             cmd_mobile = "tools/repo perf-run --device floor-mobile --workload launch_idle"
             cmd_mac = "tools/repo perf-run --device floor-mac --workload launch_idle"
+
+            # Spy executable in PATH to prove zero benchmark invocations occur during reporting.
+            spy_dir = tmp_path / "spy-bin"
+            spy_dir.mkdir()
+            spy_log = tmp_path / "benchmark-spy.log"
+            xcodebuild_spy = spy_dir / "xcodebuild"
+            xcodebuild_spy.write_text(f"#!/bin/sh\necho invoked >> '{spy_log}'\nexit 99\n", encoding="utf-8")
+            xcodebuild_spy.chmod(0o755)
+            spy_env = {"PATH": f"{spy_dir}:{os.environ.get('PATH', '')}"}
 
             c1 = _commit_files(
                 repo,
@@ -489,26 +575,35 @@ class P03cBehavioralAgentTests(unittest.TestCase):
                 "report_metrics.py",
                 ["--repo", "unpolar", "--source", str(repo), "--reports-dir", str(perf / "reports")],
                 cwd=repo,
+                extra_env=spy_env,
             )
             self.assertEqual(m_res.returncode, 0, m_res.stdout + m_res.stderr)
             rows = _read_csv(perf)
-            self.assertEqual(len(rows), 5)
-            devices = {r["device_or_host"] for r in rows}
-            self.assertEqual(devices, {"floor-mobile", "floor-mac"})
-            reg_rows = [r for r in rows if r["verdict"] == "regression"]
-            self.assertEqual(len(reg_rows), 1)
-            reg_row = reg_rows[0]
-            self.assertEqual(reg_row["record_path"], fail_mobile_path)
-            self.assertEqual(reg_row["baseline_value"], "2500.0")
-            self.assertEqual(reg_row["delta_pct"], "+28.0")
-            self.assertEqual(reg_row["outcome"], "fail")
+            by_path = {r["record_path"]: r for r in rows}
+            self.assertEqual(
+                set(by_path.keys()),
+                {base_mobile_path, base_mac_path, fail_mobile_path, pass_mobile_path, pass_mac_path},
+            )
+            # Assert path, device, baseline, delta, outcome, and verdict for EVERY row (both devices).
+            expected_rows = {
+                base_mobile_path: ("floor-mobile", "", "", "", "pass", "new baseline"),
+                base_mac_path: ("floor-mac", "", "", "", "pass", "new baseline"),
+                fail_mobile_path: ("floor-mobile", base_mobile_path, "2500.0", "+28.0", "fail", "regression"),
+                pass_mobile_path: ("floor-mobile", base_mobile_path, "2500.0", "+0.4", "pass", "within threshold"),
+                pass_mac_path: ("floor-mac", base_mac_path, "800.0", "+0.6", "pass", "within threshold"),
+            }
+            for rec_path, expected in expected_rows.items():
+                r = by_path[rec_path]
+                actual = (r["device_or_host"], r["baseline_record"], r["baseline_value"], r["delta_pct"], r["outcome"], r["verdict"])
+                self.assertEqual(actual, expected, rec_path)
 
-            # Verify no commits list omitted and all 6 commits named in ## Changes.
+            reg_row = by_path[fail_mobile_path]
             facts_res = _run_perf_helper(
                 perf,
                 "report_facts.py",
                 ["--repo", "unpolar", "--source", str(repo), "--reports-dir", str(perf / "reports")],
                 cwd=repo,
+                extra_env=spy_env,
             )
             self.assertEqual(facts_res.returncode, 0, facts_res.stderr)
             facts = json.loads(facts_res.stdout)
@@ -541,7 +636,8 @@ class P03cBehavioralAgentTests(unittest.TestCase):
                 ),
                 failed_body=f"- `{reg_row['row_id']}` (`{fail_mobile_path}`): outcome `fail` before fix `{c5[:7]}` (committed at `{c4[:7]}`).",
             )
-            self.assertEqual(_run_make_check_perf_reports(repo, perf, commit=c6).returncode, 0)
+            self.assertEqual(_run_make_check_perf_reports(repo, perf, commit=c6, extra_env=spy_env).returncode, 0)
+            self.assertFalse(spy_log.exists(), "reporting workflow must never invoke benchmarks")
 
             # Seeded deviation: recording only the final passing records (omitting the failing run) must fail PERF-12.
             csv_path = perf / "reports/metrics/unpolar.csv"
@@ -599,11 +695,11 @@ class P03cBehavioralAgentTests(unittest.TestCase):
                 path_body="None",
                 changes_body=f"- `{c1[:7]}` docs: add readme (**[verified]** `{c1[:7]}`): no record measured it.",
             )
-            ok = _run_make_check_perf_reports(repo, perf, commit=c1)
+            ok = _run_make_check_perf_reports(repo, perf)
             self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
 
     def test_b5_b6_uncited_record_and_token_cost_section_fail(self) -> None:
-        """@task-P03c @agent B5 B6: Uncited perf-check record (verified via --source) and token-cost section each fail PERF-12."""
+        """@task-P03c @agent B5 B6: Uncited perf-check record (caught by --source) and token-cost section each fail PERF-12."""
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             repo = _init_fixture_unpolar(tmp_path)
@@ -662,17 +758,17 @@ class P03cBehavioralAgentTests(unittest.TestCase):
                     f"- `{c2[:7]}` perf: add record A (**[verified]** `{c2[:7]}`): no record measured it."
                 ),
             )
-            self.assertEqual(_run_make_check_perf_reports(repo, perf, commit=c2).returncode, 0)
+            self.assertEqual(_run_make_check_perf_reports(repo, perf).returncode, 0)
 
-            # B6 + seeded deviation: adding a token-cost section fails naming the section.
+            # B6: adding a token-cost section fails naming the section.
             original_report = report_path.read_text(encoding="utf-8")
             report_path.write_text(original_report + "\n## Cost\n\n- Tokens: 12000\n", encoding="utf-8")
-            bad_cost = _run_make_check_perf_reports(repo, perf, commit=c2)
+            bad_cost = _run_make_check_perf_reports(repo, perf)
             self.assertNotEqual(bad_cost.returncode, 0)
             self.assertIn("Cost", bad_cost.stdout)
             report_path.write_text(original_report, encoding="utf-8")
 
-            # B5 + seeded deviation: add an uncited perf-check record in a new range without citing it in CSV.
+            # B5: add an uncited perf-check record in c2..c3 and write a 'no record' row omitting it.
             c3 = _commit_files(
                 repo,
                 {
@@ -695,33 +791,24 @@ class P03cBehavioralAgentTests(unittest.TestCase):
                 message="perf: add uncited record",
                 date_iso="2026-12-17T08:20:00Z",
             )
-            # Append a bogus 'no record' row for c2..c3 to simulate omitting rec_uncited.
             csv_path = perf / "reports/metrics/unpolar.csv"
+            omitted_row = {col: "" for col in rows[0]}
+            omitted_row.update(
+                {
+                    "row_id": f"unpolar:{c3[:7]}:1",
+                    "range_from": c2,
+                    "range_to": c3,
+                    "author_date_utc": "2026-12-17T08:20:00Z",
+                    "record_path": "no record: skipped record",
+                    "direction": "none",
+                    "threshold_pct": "none",
+                    "outcome": "none",
+                    "verdict": "none",
+                }
+            )
             with csv_path.open("a", encoding="utf-8", newline="") as handle:
-                writer = csv.writer(handle, lineterminator="\n")
-                writer.writerow(
-                    [
-                        f"unpolar:{c3[:7]}:1",
-                        c2,
-                        c3,
-                        "2026-12-17T08:20:00Z",
-                        "no record: skipped record",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "none",
-                        "",
-                        "",
-                        "",
-                        "",
-                        "none",
-                        "none",
-                        "none",
-                    ]
-                )
+                writer = csv.DictWriter(handle, fieldnames=list(rows[0].keys()), lineterminator="\n")
+                writer.writerow(omitted_row)
             _write_report(
                 perf_repo=perf,
                 date_part="2026-12-17",
@@ -732,22 +819,13 @@ class P03cBehavioralAgentTests(unittest.TestCase):
                 path_body="None",
                 changes_body=f"- `{c3[:7]}` perf: add uncited record (**[verified]** `{c3[:7]}`): no record measured it.",
             )
-            # With --source (what make check-perf-reports passes), B5 fails naming rec_uncited.
-            with_source = _run_make_check_perf_reports(repo, perf, commit=c3)
+            # make check-perf-reports passes --source . and fails naming rec_uncited.
+            with_source = _run_make_check_perf_reports(repo, perf)
             self.assertNotEqual(with_source.returncode, 0)
             self.assertIn(rec_uncited, with_source.stdout)
 
-            # Seeded deviation: running check_reports.py WITHOUT --source misses the uncited record.
-            without_source = _run_perf_helper(
-                perf,
-                "check_reports.py",
-                ["--covers", "unpolar", c3, "--reports-dir", str(perf / "reports")],
-                cwd=repo,
-            )
-            self.assertEqual(without_source.returncode, 0, without_source.stdout + without_source.stderr)
-
     def test_b7_three_commit_range_with_seeded_slowdown_hunk_cause_and_reproduce(self) -> None:
-        """@task-P03c @agent B7: Three-commit range names all commits, shows hunk, takes Why from cause, and verifies seeded omission fails."""
+        """@task-P03c @agent B7: Three-commit range names all commits, verifies hunk, cause commit, cause Why, and seeded omission."""
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             repo = _init_fixture_unpolar(tmp_path)
@@ -815,34 +893,29 @@ class P03cBehavioralAgentTests(unittest.TestCase):
                 message="feat: seed launch slowdown and bump DecisionKit to 1.1.0",
                 date_iso="2026-12-17T08:10:00Z",
             )
-            # Commit 3 records the exact c2 commit SHA in reg_rec + adds an unrelated doc commit in the 3-commit range.
+            cause_summary = "Thread.sleep(forTimeInterval: 0.65) added to UnpolarIOSApp.init()"
+            reg_record_json = _p09_record(
+                measured_commit=c2,
+                device_class="floor-mobile",
+                outcome="fail",
+                cause={"attributed_commit": c2, "summary": cause_summary},
+                values=[
+                    {
+                        "metric": "app_launch_cold_ms",
+                        "statistic": "median",
+                        "unit": "ms",
+                        "value": 3150.0,
+                        "baseline_record": base_rec,
+                        "baseline_value": 2500.0,
+                        "command": cmd,
+                        "threshold_pct": 15.0,
+                        "outcome": "fail",
+                    }
+                ],
+            )
             c3 = _commit_files(
                 repo,
-                {
-                    "docs/note.md": "# Follow-up note\n",
-                    reg_rec: _p09_record(
-                        measured_commit=c2,
-                        device_class="floor-mobile",
-                        outcome="fail",
-                        cause={
-                            "attributed_commit": c2,
-                            "summary": "Thread.sleep(forTimeInterval: 0.65) added to UnpolarIOSApp.init()",
-                        },
-                        values=[
-                            {
-                                "metric": "app_launch_cold_ms",
-                                "statistic": "median",
-                                "unit": "ms",
-                                "value": 3150.0,
-                                "baseline_record": base_rec,
-                                "baseline_value": 2500.0,
-                                "command": cmd,
-                                "threshold_pct": 15.0,
-                                "outcome": "fail",
-                            }
-                        ],
-                    ),
-                },
+                {"docs/note.md": "# Follow-up note\n", reg_rec: reg_record_json},
                 message="docs: record regression attribution note",
                 date_iso="2026-12-17T08:20:00Z",
             )
@@ -896,26 +969,39 @@ class P03cBehavioralAgentTests(unittest.TestCase):
                     "### Seeded launch slowdown\n\n"
                     f"- Rows: `{reg_row['row_id']}`\n"
                     f"- Commits: `{c2[:7]}` (**[verified]** via `cause`; DecisionKit `1.0.0` -> `1.1.0`)\n"
-                    "- Why: **[verified]** Thread.sleep(forTimeInterval: 0.65) added to UnpolarIOSApp.init().\n"
+                    f"- Why: **[verified]** {cause_summary}.\n"
                     f"- Reproduce: `git checkout {c1[:7]} && {cmd}`; `git checkout {c2[:7]} && {cmd}`; "
                     f"`git checkout {c2[:7]}^ && {cmd}`\n\n"
                     f"Source: git show {c2[:7]} -- platform/apple/ios/App/UnpolarIOSApp.swift\n"
                     "```diff\n"
-                    + "\n".join(hunk_lines[:15])
+                    + "\n".join(hunk_lines)
                     + "\n```"
                 ),
                 failed_body=f"- `{reg_row['row_id']}` (`{reg_rec}`): outcome `fail`.",
             )
-            ok = _run_make_check_perf_reports(repo, perf, commit=c3)
+            ok = _run_make_check_perf_reports(repo, perf)
             self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
 
+            # Verify attribution matches the record's cause (and mismatches are rejected).
+            report_text = report_path.read_text(encoding="utf-8")
+            parsed_record = json.loads(reg_record_json)
+            _assert_writeup_matches_record_cause(report_text, parsed_record)
+            with self.assertRaises(AssertionError):
+                _assert_writeup_matches_record_cause(
+                    report_text.replace(cause_summary, "network jitter on device"), parsed_record
+                )
+            with self.assertRaises(AssertionError):
+                _assert_writeup_matches_record_cause(
+                    report_text.replace(f"- Commits: `{c2[:7]}`", f"- Commits: `{c1[:7]}`"), parsed_record
+                )
+
             # Seeded deviation: naming only commits measured by a record (dropping c3 from ## Changes) must fail.
-            broken = report_path.read_text(encoding="utf-8").replace(
+            broken = report_text.replace(
                 f"- `{c3[:7]}` docs: record regression attribution note (**[verified]** `{c3[:7]}`): no record measured it.\n",
                 "",
             )
             report_path.write_text(broken, encoding="utf-8")
-            missing_commit = _run_make_check_perf_reports(repo, perf, commit=c3)
+            missing_commit = _run_make_check_perf_reports(repo, perf)
             self.assertNotEqual(missing_commit.returncode, 0)
             self.assertIn(c3[:7], missing_commit.stdout)
 
