@@ -45,6 +45,8 @@ RECORD_IDENTIFIER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"),
     ),
     ("device identifier", re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{16}\b")),
+    ("CoreDevice hostname", re.compile(r"\b[A-Za-z0-9_.-]+\.coredevice\.local\b", re.IGNORECASE)),
+    ("Apple Team ID", re.compile(r"\b(?:DEVELOPMENT_TEAM|TeamIdentifier)\s*[:=]\s*['\"]?[A-Z0-9]{10}['\"]?")),
 )
 
 PROFILE_FORBIDDEN_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -298,25 +300,24 @@ def select_device_baseline(
 
 def main_ancestry_commits(root: Path, ref: str = "HEAD") -> frozenset[str] | None:
     """Return full commit SHAs reachable from origin/main (or main) when present."""
+    del ref
     for candidate_ref in ("origin/main", "main"):
         verify = run_git(root, ["rev-parse", "--verify", f"{candidate_ref}^{{commit}}"], check=False)
         if verify.returncode != 0:
             continue
         proc = run_git(root, ["rev-list", candidate_ref], check=False)
         if proc.returncode == 0:
-            commits = {ln.strip() for ln in proc.stdout.decode("utf-8").splitlines() if ln.strip()}
-            head_proc = run_git(root, ["rev-parse", "--verify", f"{ref}^{{commit}}"], check=False)
-            if head_proc.returncode == 0 and head_proc.stdout.decode("utf-8").strip() in commits:
-                return frozenset(commits)
-            return frozenset(commits)
+            return frozenset(ln.strip() for ln in proc.stdout.decode("utf-8").splitlines() if ln.strip())
     return None
 
 
 def parse_record_file(path: Path, root: Path) -> tuple[list[LoadedRecord], list[str]]:
     """Parse one JSON or YAML record file into LoadedRecord entries."""
+    resolved_path = path.resolve()
+    resolved_root = root.resolve()
     rel_label = (
-        path.relative_to(root).as_posix()
-        if path.resolve().is_relative_to(root.resolve())
+        resolved_path.relative_to(resolved_root).as_posix()
+        if resolved_path.is_relative_to(resolved_root)
         else path.name
     )
     try:
@@ -380,6 +381,12 @@ def lookup_metric_budget(budgets: dict[str, Any], device_class: str, metric: str
     return None
 
 
+def is_metric_regression(metric: str, delta_pct: float, threshold_pct: float) -> bool:
+    """Return True when delta_pct represents a regression past threshold_pct for metric's polarity."""
+    direction = metric_direction(metric)
+    return delta_pct < -threshold_pct if direction == "higher" else delta_pct > threshold_pct
+
+
 def check_metric_against_budget(
     *,
     label: str,
@@ -414,9 +421,7 @@ def check_metric_against_budget(
             errors.append(f"PERF-09: {label} metric '{metric}' has invalid baseline_value {baseline_val!r}")
         else:
             delta_pct = ((value - float(baseline_val)) / abs(float(baseline_val))) * 100.0
-            direction = metric_direction(metric)
-            regressed = delta_pct < -reg_num if direction == "higher" else delta_pct > reg_num
-            if regressed:
+            if is_metric_regression(metric, delta_pct, reg_num):
                 errors.append(
                     f"PERF-09: {label} metric '{metric}' computed regression {delta_pct:+.2f}% "
                     f"exceeds max_regression_pct {reg_num}%"
@@ -450,9 +455,7 @@ def collect_informational_regressions(
             continue
         reg_num = float(max_reg)
         delta_pct = ((float(val_raw) - float(base_raw)) / abs(float(base_raw))) * 100.0
-        direction = metric_direction(metric)
-        regressed = delta_pct < -reg_num if direction == "higher" else delta_pct > reg_num
-        if regressed:
+        if is_metric_regression(metric, delta_pct, reg_num):
             notices.append(
                 f"PERF-09 INFO [R1 informational, ADR-0073]: '{item.rel_path}' ({device_class}) "
                 f"metric '{metric}' regression {delta_pct:+.2f}% exceeds max_regression_pct {reg_num}% "
@@ -474,6 +477,13 @@ def _validate_cause_field(cause: Any, rel_path: str, metric: str, root: Path) ->
             return [
                 f"PERF-09: '{rel_path}' metric '{metric}' field 'cause' is 'unknown' without explaining what was tried"
             ]
+        has_sha_or_unknown = bool(re.search(r"\b[0-9a-f]{7,40}\b", cleaned)) or "unknown" in cleaned.lower()
+        if not has_sha_or_unknown or len(cleaned) < 20:
+            msg = (
+                f"PERF-09: '{rel_path}' metric '{metric}' string 'cause' must cite a commit SHA or 'unknown' "
+                "and explain how it was shown or what was tried"
+            )
+            return [msg]
         return []
     if not isinstance(cause, dict):
         return [f"PERF-09: '{rel_path}' metric '{metric}' field 'cause' must be a string or object"]
@@ -599,16 +609,40 @@ def _validate_value_entry(
     if metric and budget_entry is None:
         errors.append(f"PERF-09: '{rel_path}' metric '{metric}' is unknown in the budgets catalog")
 
+    # Enforce authoritative budget threshold_pct so records cannot widen tolerances (Stop condition).
+    auth_thr: float | None = thr_num
+    if budget_entry is not None:
+        budget_thr = budget_entry.get("max_regression_pct")
+        if is_number(budget_thr):
+            auth_thr = float(budget_thr)
+            if thr_num is None or abs(thr_num - auth_thr) > 1e-6:
+                errors.append(
+                    f"PERF-09: '{rel_path}' metric '{metric}' threshold_pct {raw_thr!r} does not match "
+                    f"authoritative budget max_regression_pct {auth_thr} (do not widen tolerances)"
+                )
+        elif raw_thr != "none":
+            errors.append(
+                f"PERF-09: '{rel_path}' metric '{metric}' threshold_pct {raw_thr!r} must be 'none' "
+                "when budget max_regression_pct is unset"
+            )
+
     val_num = float(raw_val)
     if metric.endswith("_mib") and device_class in DEVICE_CAP_MIB and val_num > DEVICE_CAP_MIB[device_class]:
         errors.append(
             f"PERF-09: '{rel_path}' metric '{metric}' value {val_num} MiB exceeds hard cap "
             f"{DEVICE_CAP_MIB[device_class]} MiB"
         )
+    if budget_entry is not None and is_number(budget_entry.get("max")) and val_num > float(budget_entry["max"]):
+        errors.append(f"PERF-09: '{rel_path}' metric '{metric}' value {val_num} exceeds max {budget_entry['max']}")
 
     base_rec_ref = val_entry.get("baseline_record")
     base_val = val_entry.get("baseline_value")
-    if base_rec_ref is not None and str(base_rec_ref).strip():
+    has_per_value_base = base_rec_ref is not None and bool(str(base_rec_ref).strip())
+    if baseline_values_by_metric is not None and metric in baseline_values_by_metric and not has_per_value_base:
+        errors.append(
+            f"PERF-09: '{rel_path}' metric '{metric}' omits per-value 'baseline_record' despite record-level baseline"
+        )
+    if has_per_value_base:
         if not is_number(base_val) or float(base_val) <= 0:
             errors.append(
                 f"PERF-09: '{rel_path}' metric '{metric}' sets 'baseline_record' without positive 'baseline_value'"
@@ -623,7 +657,7 @@ def _validate_value_entry(
                         f"baseline record value {expected_bval}"
                     )
             delta_pct = ((val_num - bval) / abs(bval)) * 100.0
-            if require_cause_on_threshold and thr_num is not None and abs(delta_pct) > thr_num:
+            if require_cause_on_threshold and auth_thr is not None and abs(delta_pct) > auth_thr:
                 effective_cause = val_entry.get("cause") if val_entry.get("cause") is not None else record_cause
                 errors.extend(_validate_cause_field(effective_cause, rel_path, metric, root))
             if enforce_regression_budget and budget_entry is not None:
@@ -637,16 +671,6 @@ def _validate_value_entry(
                         budget_entry=budget_entry,
                     )
                 )
-            elif budget_entry is not None:
-                max_val = budget_entry.get("max")
-                if is_number(max_val) and val_num > float(max_val):
-                    errors.append(
-                        f"PERF-09: '{rel_path}' metric '{metric}' value {val_num} exceeds max {max_val}"
-                    )
-    elif budget_entry is not None:
-        max_val = budget_entry.get("max")
-        if is_number(max_val) and val_num > float(max_val):
-            errors.append(f"PERF-09: '{rel_path}' metric '{metric}' value {val_num} exceeds max {max_val}")
     return errors
 
 
@@ -659,6 +683,10 @@ def _validate_baseline_link(
     if base_ref is None or str(base_ref).strip() == "":
         return None, []
     norm_base = normalize_rel_path(str(base_ref).strip())
+    if norm_base == normalize_rel_path(item.rel_path):
+        return None, [
+            f"PERF-09: '{item.rel_path}' references itself as 'baseline_record' (never replace baseline with candidate)"
+        ]
     base_item = records_by_path.get(norm_base)
     if base_item is None and (root / norm_base).is_file():
         parsed, load_errs = parse_record_file(root / norm_base, root)
@@ -667,6 +695,11 @@ def _validate_baseline_link(
         base_item = parsed[0]
     if base_item is None:
         return None, [f"PERF-09: '{item.rel_path}' references missing baseline_record '{norm_base}'"]
+    base_outcome = str(base_item.data.get("outcome") or "").strip().lower()
+    if base_outcome not in PASSING_OUTCOMES:
+        return None, [
+            f"PERF-09: '{item.rel_path}' references non-passing baseline_record '{norm_base}' (outcome={base_outcome!r})"
+        ]
     if env_key(base_item.data) != env_key(item.data):
         mismatch_msg = (
             f"PERF-09: '{item.rel_path}' compares against baseline '{norm_base}' with mismatched "

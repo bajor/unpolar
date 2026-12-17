@@ -10,7 +10,7 @@ import yaml
 
 from .changelog import resolve_merge_base
 from .device_lab import is_docs_only_change
-from .git_ops import list_changed_files, list_diff_paths
+from .git_ops import list_changed_files, list_diff_paths, normalize_rel_path
 from .ownership import load_module_registry
 from .perf_history import (
     DEVICE_CAP_MIB,
@@ -346,6 +346,8 @@ def _evaluate_live_ci_records(
     records_path: Path,
     required_devices: tuple[str, ...],
     enforce_regression_budget: bool = False,
+    head: str = "HEAD",
+    include_worktree: bool = True,
 ) -> tuple[list[str], list[str], int, set[str]]:
     loaded, load_errs = load_measurement_records(records_path, root)
     errors: list[str] = [*load_errs]
@@ -356,6 +358,11 @@ def _evaluate_live_ci_records(
     history_records, _ = load_measurement_records(history_dir, root) if history_dir.is_dir() else ([], [])
     records_by_path = {item.rel_path: item for item in history_records}
     allowed_main = main_ancestry_commits(root)
+    expected_tree_hash: str | None = None
+    if any("values" in item.data for item in loaded):
+        expected_tree_hash, tree_err = compute_code_tree_hash(root, ref=head, include_worktree=False)
+        if tree_err:
+            errors.append(tree_err)
 
     for idx, item in enumerate(loaded):
         if "values" in item.data:
@@ -371,6 +378,13 @@ def _evaluate_live_ci_records(
                 require_cause_on_threshold=False,
                 enforce_regression_budget=enforce_regression_budget,
             )
+            if expected_tree_hash is not None:
+                rec_tree = str(enriched.data.get("code_tree_hash") or "").strip()
+                if rec_tree != expected_tree_hash:
+                    rec_errs.append(
+                        f"PERF-09: live CI record '{item.rel_path}' code_tree_hash '{rec_tree}' "
+                        f"does not match current code_tree_hash '{expected_tree_hash}'"
+                    )
             outcome = str(enriched.data.get("outcome") or "").strip().lower()
             if outcome in ("blocked", "none"):
                 rec_errs.append(f"PERF-09: '{item.rel_path}' has blocked/none outcome '{outcome}'")
@@ -501,11 +515,18 @@ def _check_committed_history_mode(
                 allowed_commits=allowed_main,
             )
             declared_base = newest.data.get("baseline_record")
-            if expected_base is not None and (declared_base is None or not str(declared_base).strip()):
-                errors.append(
-                    f"PERF-09: newest record '{newest.rel_path}' for '{req_dev}' omits baseline_record "
-                    f"despite matching accepted baseline '{expected_base.rel_path}'"
-                )
+            if expected_base is not None:
+                norm_declared = normalize_rel_path(str(declared_base).strip()) if declared_base else ""
+                if not norm_declared:
+                    errors.append(
+                        f"PERF-09: newest record '{newest.rel_path}' for '{req_dev}' omits baseline_record "
+                        f"despite matching accepted baseline '{expected_base.rel_path}'"
+                    )
+                elif norm_declared != normalize_rel_path(expected_base.rel_path):
+                    errors.append(
+                        f"PERF-09: newest record '{newest.rel_path}' for '{req_dev}' compares against "
+                        f"'{norm_declared}' instead of expected accepted main baseline '{expected_base.rel_path}'"
+                    )
 
             # ADR-0073: R1 slowdown deltas past max_regression_pct are informational (non-blocking)
             # once cause is recorded; merge-blocking regression enforcement moves to R2 PERF-R2-01.
@@ -614,6 +635,8 @@ def check_r1_performance(
             records_path=target_records,
             required_devices=live_required,
             enforce_regression_budget=not live_ci,
+            head=head,
+            include_worktree=include_worktree,
         )
         if live_errs:
             return PerformanceCheckResult(tuple(live_errs), "", count, tuple(sorted(seen)), "fail")
