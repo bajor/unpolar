@@ -60,31 +60,34 @@ PLACEHOLDER_VALUES: frozenset[str] = frozenset({"", "tbd", "todo", "none", "n/a"
 SWIFT_VIEW_DECL_RE = re.compile(
     r"(?:^|\n)\s*(?:@[A-Za-z_][A-Za-z0-9_]*(?:\([^)]*\))?\s+)*"
     r"(?:(?:public|internal|private|fileprivate)\s+)?struct\s+([A-Za-z_][A-Za-z0-9_]*)"
-    r"(?:<[^>]+>)?\s*:\s*[^{]*\b(?:View|ToggleStyle|ButtonStyle)\b[^{]*\{"
+    r"(?:<[^>]+>)?\s*:\s*[^{]*\b(?:View|ToggleStyle|ButtonStyle|PrimitiveButtonStyle|ViewModifier|UIViewRepresentable|NSViewRepresentable)\b[^{]*\{"
 )
 SWIFT_EXTENSION_DECL_RE = re.compile(
     r"(?:^|\n)\s*(?:@[A-Za-z_][A-Za-z0-9_]*(?:\([^)]*\))?\s+)*"
     r"(?:(?:public|internal|private|fileprivate)\s+)?extension\s+([A-Za-z_][A-Za-z0-9_]*)[^{]*\{"
 )
-SWIFT_CUSTOM_STYLE_RE = re.compile(r":\s*[^{]*\b(?:ToggleStyle|ButtonStyle)\b")
+SWIFT_CUSTOM_STYLE_RE = re.compile(r":\s*[^{]*\b(?:ToggleStyle|ButtonStyle|PrimitiveButtonStyle)\b")
+SWIFT_REPRESENTABLE_RE = re.compile(r":\s*[^{]*\b(?:UIViewRepresentable|NSViewRepresentable)\b")
 ACCESSIBILITY_ID_RE = re.compile(r'\.accessibilityIdentifier\(\s*"([^"]+)"\s*\)')
 ACCESSIBILITY_LABEL_RE = re.compile(r'\.accessibilityLabel\(\s*(?:Text\()?"([^"]*)"')
 CUSTOM_SHAPE_PRIMITIVE_RE = re.compile(r"\b(?:Capsule|RoundedRectangle|Circle|Rectangle)\s*\(")
-CUSTOM_GESTURE_RE = re.compile(r"\.onTapGesture\b|\.gesture\(\s*(?:TapGesture|DragGesture)\b")
+CUSTOM_GESTURE_RE = re.compile(
+    r"\.onTapGesture\b|\.(?:gesture|simultaneousGesture|highPriorityGesture)\(\s*(?:TapGesture|DragGesture)\b"
+)
 TOGGLE_MUTATION_RE = re.compile(
     r"\.toggle\(\s*\)|\b[A-Za-z_][A-Za-z0-9_]*\s*=\s*!\s*[A-Za-z_][A-Za-z0-9_]*|\bisOn\s*=|\bselected\w*\s*=|\btoggle[A-Z]\w*\s*\("
 )
 BUTTON_HEAD_RE = re.compile(r"\bButton\s*(?:\(|\{)")
 ROW_MUTATION_RE = re.compile(
-    r"\.onDelete\b|\.remove\(\s*at(?:Offsets)?\s*:|\.removeAll\(\s*where\s*:|\.removeFirst\(|\.removeLast\(|"
+    r"\.onDelete\b|\.remove\(\s*at(?:Offsets)?\s*:|\.removeAll\s*(?:\(|\{)|\.removeFirst\(|\.removeLast\(|"
     r"\bdeleteRow\b|\bremoveFilter\b|\bdeleteFilter\b|\breveal\w*\s*\(|\brefresh\w*\s*\(|\bsaveFilter\w*\s*\(|\beditFilter\w*\s*\("
 )
-ON_DELETE_PERFORM_RE = re.compile(r"\.onDelete\(\s*perform\s*:\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)")
+ON_DELETE_PERFORM_RE = re.compile(r"\.onDelete\(\s*perform\s*:\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\)")
 FOCUS_STATE_DECL_RE = re.compile(
     r"@(?:Accessibility)?FocusState\b[^=\n]*\bvar\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([^\n=]+)"
 )
 FOCUS_NOTIFICATION_RE = re.compile(
-    r"AccessibilityNotification\.(?:LayoutChanged|ScreenChanged)\s*\([^)]+\)|"
+    r"AccessibilityNotification\.(?:LayoutChanged|ScreenChanged)\s*\(\s*(?!nil\s*\))[^)]+\)|"
     r"NSAccessibility\.post\([^)]*focusedUIElementChanged"
 )
 EXPLICIT_FOCUS_DROP_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:nil|false)\b")
@@ -93,8 +96,9 @@ CONTEXT_MENU_RE = re.compile(r"\.contextMenu\b")
 LONG_PRESS_RE = re.compile(r"\.onLongPressGesture\b")
 HOVER_ACTION_RE = re.compile(r"\.onHover\b")
 ACTION_BUTTON_LABEL_RE = re.compile(
-    r'Button\(\s*"([^"]+)"|Label\(\s*"([^"]+)"|Button\(\s*role\s*:\s*\.destructive\b'
+    r'Button\(\s*"([^"]+)"|Label\(\s*"([^"]+)"|Text\(\s*"([^"]+)"|Button\(\s*role\s*:\s*\.destructive\b'
 )
+ACTION_CALL_RE = re.compile(r"\b(?:[A-Za-z_][A-Za-z0-9_]*\.)?([a-z][A-Za-z0-9_]*)\s*\(")
 FIXED_FONT_RE = re.compile(r"\.font\(\s*\.system\(\s*size\s*:")
 SCALED_METRIC_RE = re.compile(r"@ScaledMetric\b|relativeTo\s*:")
 BLOCKING_DEFAULT_BUTTON_RE = re.compile(r'Button\(\s*"(?:Sign In|Log In|Subscribe|Buy|Upgrade)"', re.IGNORECASE)
@@ -136,10 +140,10 @@ NEED_MATCHERS: dict[str, re.Pattern[str]] = {
     ),
 }
 
-HTML_NON_NATIVE_TAG_RE = re.compile(r"<(?P<tag>div|span|a)\b(?P<attrs>[^>]*)>", re.IGNORECASE)
+HTML_NON_NATIVE_TAG_RE = re.compile(r"<(?P<tag>div|span|a|li|label)\b(?P<attrs>[^>]*)>", re.IGNORECASE)
 HTML_CUSTOM_ATTR_RE = re.compile(
-    r"(?:\bonclick\s*=|\brole\s*=\s*[\"'](?:switch|checkbox|button|slider|listbox)[\"']|"
-    r"\baria-(?:checked|pressed)\s*=|\btabindex\s*=\s*[\"']0[\"'])",
+    r"(?:\bonclick\s*=|\bonClick\s*=|\brole\s*=\s*[\"'](?:switch|checkbox|button|slider|listbox)[\"']|"
+    r"\baria-(?:checked|pressed)\s*=|\btabindex\s*=\s*[\"']0[\"']|\btabIndex\s*=\s*\{?\s*0\s*\}?)",
     re.IGNORECASE,
 )
 JS_DIRECT_LISTENER_RE = re.compile(
@@ -322,13 +326,13 @@ def _match_ux_decision(entries: list[UXDecisionEntry], screen: str, element: str
 
 
 def _strip_swift_comments(text: str) -> str:
-    """Strip Swift // and nested /* */ comments while preserving string literals (including URLs)."""
+    """Strip Swift // and nested /* */ comments while preserving string literals and \\(...) interpolations."""
     out: list[str] = []
     n = len(text)
     i = 0
     block_depth = 0
-    in_string = False
-    in_multiline = False
+    # Stack frames: ("str", False), ("mstr", False), or ("interp", paren_depth)
+    stack: list[list[Any]] = []
     escaped = False
 
     while i < n:
@@ -347,21 +351,21 @@ def _strip_swift_comments(text: str) -> str:
                 i += 1
             continue
 
-        if in_multiline:
-            if not escaped and text[i : i + 3] == '"""':
+        top = stack[-1] if stack else None
+        if top is not None and top[0] in ("str", "mstr"):
+            if not escaped and ch == "\\" and nxt == "(":
+                out.append("\\(")
+                stack.append(["interp", 1])
+                i += 2
+                continue
+            if top[0] == "mstr" and not escaped and text[i : i + 3] == '"""':
                 out.append('"""')
-                in_multiline = False
+                stack.pop()
                 i += 3
                 continue
-            escaped = (ch == "\\") and not escaped
-            out.append(ch)
-            i += 1
-            continue
-
-        if in_string:
-            if not escaped and ch == '"':
-                in_string = False
-                out.append(ch)
+            if top[0] == "str" and not escaped and ch == '"':
+                out.append('"')
+                stack.pop()
                 i += 1
                 continue
             escaped = (ch == "\\") and not escaped
@@ -369,15 +373,28 @@ def _strip_swift_comments(text: str) -> str:
             i += 1
             continue
 
+        # Code context (top-level or inside string interpolation)
+        if top is not None and top[0] == "interp":
+            if ch == "(":
+                top[1] += 1
+            elif ch == ")":
+                top[1] -= 1
+                if top[1] == 0:
+                    stack.pop()
+                    escaped = False
+                    out.append(ch)
+                    i += 1
+                    continue
+
         if text[i : i + 3] == '"""':
-            in_multiline = True
+            stack.append(["mstr", 0])
             escaped = False
             out.append('"""')
             i += 3
         elif ch == '"':
-            in_string = True
+            stack.append(["str", 0])
             escaped = False
-            out.append(ch)
+            out.append('"')
             i += 1
         elif ch == "/" and nxt == "/":
             i += 2
@@ -576,7 +593,9 @@ def _find_swift_custom_controls_in_view(view: SwiftViewBlock) -> list[tuple[str,
     used_spans: list[tuple[int, int]] = []
     counter = 0
 
-    if SWIFT_CUSTOM_STYLE_RE.search(view.header) and CUSTOM_SHAPE_PRIMITIVE_RE.search(view.body):
+    if SWIFT_REPRESENTABLE_RE.search(view.header) or (
+        SWIFT_CUSTOM_STYLE_RE.search(view.header) and CUSTOM_SHAPE_PRIMITIVE_RE.search(view.body)
+    ):
         counter += 1
         elem = _primary_element_id(view)
         has_lbl = bool(ACCESSIBILITY_LABEL_RE.search(view.body) or re.search(r"\b(?:Text|Label)\s*\(", view.body))
@@ -672,7 +691,7 @@ def _detect_custom_controls_in_views(
                 js_listener_ids.add(bound_id)
 
     for rel, content in ext_files:
-        if not rel.endswith((".html", ".htm")):
+        if not rel.endswith((".html", ".htm", ".tsx", ".jsx")):
             continue
         for match in HTML_NON_NATIVE_TAG_RE.finditer(content):
             attrs = match.group("attrs")
@@ -846,9 +865,12 @@ def _check_focus_preservation(views: list[SwiftViewBlock]) -> list[UXCheckResult
             if token == ".onDelete":
                 perf_match = ON_DELETE_PERFORM_RE.match(view.body[match.start() :])
                 if perf_match:
-                    fn_body = _extract_method_body(view.body, perf_match.group(1))
-                    if fn_body is not None:
-                        handler_block = fn_body
+                    target_expr = perf_match.group(1)
+                    if "." in target_expr:
+                        handler_block = perf_match.group(0)
+                    else:
+                        fn_body = _extract_method_body(view.body, target_expr)
+                        handler_block = fn_body if fn_body is not None else perf_match.group(0)
             if not _handler_restores_focus(handler_block, row_focus_vars):
                 unprotected.append(token)
         unprotected.extend(explicit_drops)
@@ -918,23 +940,33 @@ def _extract_modifier_blocks(body: str, modifier_re: re.Pattern[str]) -> tuple[l
 def _extract_action_keywords(block: str) -> set[str]:
     keywords: set[str] = set()
     for m in ACTION_BUTTON_LABEL_RE.finditer(block):
-        raw = m.group(1) or m.group(2)
+        raw = m.group(1) or m.group(2) or m.group(3)
         if raw:
             keywords.add(raw.strip().lower().split()[0])
         elif ".destructive" in m.group(0):
             keywords.add("delete")
-    if not keywords and ROW_MUTATION_RE.search(block):
-        keywords.add("delete")
+    if not keywords:
+        for call in ACTION_CALL_RE.findall(block):
+            if call not in ("withAnimation", "print", "if", "for", "guard"):
+                keywords.add(call.lower())
     return keywords
 
 
 def _has_visible_matching_action(visible_body: str, required_keywords: set[str]) -> bool:
     if not required_keywords:
-        return bool(re.search(r"\bButton\s*\(|\bMenu\s*\(", visible_body))
+        return False
     visible_keywords = _extract_action_keywords(visible_body)
     if re.search(r"\bEditButton\(\s*\)", visible_body):
         visible_keywords.update({"delete", "edit", "remove"})
     return required_keywords.issubset(visible_keywords)
+
+
+def _is_purely_visual_hover(blocks: list[str]) -> bool:
+    """Return True when .onHover only toggles hover visual state (P12 styling) without hiding an action."""
+    for blk in blocks:
+        if re.search(r"\bButton\s*(?:\(|\{)|\bMenu\s*(?:\(|\{)", blk) or ROW_MUTATION_RE.search(blk):
+            return False
+    return True
 
 
 def _check_discoverability(views: list[SwiftViewBlock]) -> list[UXCheckResult]:
@@ -950,6 +982,8 @@ def _check_discoverability(views: list[SwiftViewBlock]) -> list[UXCheckResult]:
         ):
             blocks, outside = _extract_modifier_blocks(view.body, mod_re)
             if not blocks:
+                continue
+            if rule_slug == "hover" and _is_purely_visual_hover(blocks):
                 continue
             hidden_keywords = set().union(*(_extract_action_keywords(b) for b in blocks))
             if not _has_visible_matching_action(outside, hidden_keywords):
@@ -1009,22 +1043,19 @@ def _check_discoverability(views: list[SwiftViewBlock]) -> list[UXCheckResult]:
     return results
 
 
-def _classify_app_interaction(
+def _classify_app_interactions(
     views: list[SwiftViewBlock],
     need_pattern: re.Pattern[str],
-) -> tuple[str | None, str | None]:
-    """Scope app interaction classification to the specific control matching `need_pattern`."""
+) -> tuple[set[str], list[str]]:
+    """Collect ALL interaction kinds matching `need_pattern` across app views (never stop at first match)."""
+    kinds: set[str] = set()
+    locs: list[str] = []
     for view in views:
         loc = f"{view.file_rel}:{view.start_line}"
         view_name_matches = bool(need_pattern.search(view.name))
+        view_kinds: set[str] = set()
 
-        # First check need-specific controls directly (by their arguments or chained modifiers).
-        control_specs: tuple[tuple[str, re.Pattern[str]], ...] = (
-            ("switch", re.compile(r"\bToggle\s*\(")),
-            ("picker", re.compile(r"\bPicker\s*\(")),
-        )
-        matched_kinds: list[str] = []
-        for kind, ctrl_re in control_specs:
+        for kind, ctrl_re in (("switch", re.compile(r"\bToggle\s*\(")), ("picker", re.compile(r"\bPicker\s*\("))):
             for m in ctrl_re.finditer(view.body):
                 paren = _extract_balanced_parens(view.body, m.end() - 1)
                 end = m.end() - 1 + len(paren)
@@ -1035,13 +1066,12 @@ def _classify_app_interaction(
                     block = _extract_balanced_block(view.body, b_start)
                     end = b_start + len(block)
                 mods = _chained_modifier_slice(view.body, end)
-                snippet = f"{paren}{block}{mods}"
-                if need_pattern.search(snippet):
-                    matched_kinds.append(kind)
+                if need_pattern.search(f"{paren}{block}{mods}"):
+                    view_kinds.add(kind)
 
         for _, ctrl_elem, _, _ in _find_swift_custom_controls_in_view(view):
             if need_pattern.search(ctrl_elem) or view_name_matches:
-                matched_kinds.append("custom-control")
+                view_kinds.add("custom-control")
 
         for m in BUTTON_HEAD_RE.finditer(view.body):
             parsed = _parse_button_call(view.body, m.start())
@@ -1049,47 +1079,53 @@ def _classify_app_interaction(
                 continue
             end_idx, action_text, label_text = parsed
             mods = _chained_modifier_slice(view.body, end_idx)
-            snippet = f"{action_text}{label_text}{mods}"
-            if need_pattern.search(snippet):
-                matched_kinds.append(
+            if need_pattern.search(f"{action_text}{label_text}{mods}"):
+                view_kinds.add(
                     "custom-control" if _is_custom_button_control(action_text, label_text) else "action-buttons"
                 )
 
-        if matched_kinds:
-            return matched_kinds[0], loc
-
-        if view_name_matches:
+        if not view_kinds and view_name_matches:
             if re.search(r"\bPicker\s*\(", view.body):
-                return "picker", loc
+                view_kinds.add("picker")
             if re.search(r"\bToggle\s*\(", view.body):
-                return "switch", loc
+                view_kinds.add("switch")
             if re.search(r"\bButton\s*(?:\(|\{)", view.body):
-                return "action-buttons", loc
-    return None, None
+                view_kinds.add("action-buttons")
+
+        if view_kinds:
+            kinds.update(view_kinds)
+            locs.append(loc)
+    return kinds, locs
 
 
-def _classify_extension_interaction(
+def _classify_extension_interactions(
     ext_files: list[tuple[str, str]],
     need_pattern: re.Pattern[str],
-) -> tuple[str | None, str | None]:
-    """Scope interaction classification strictly to the HTML/TS control matching `need_pattern`."""
+) -> tuple[set[str], list[str]]:
+    """Collect ALL interaction kinds matching `need_pattern` across extension UI markup (never stop at first match)."""
     tag_classifiers: tuple[tuple[str, re.Pattern[str]], ...] = (
         ("switch", HTML_CHECKBOX_RE),
         ("picker", HTML_SELECT_RE),
         ("radio-group", HTML_RADIO_RE),
         ("action-buttons", HTML_BUTTON_RE),
     )
+    kinds: set[str] = set()
+    locs: list[str] = []
     for rel, content in ext_files:
         if not rel.endswith((".html", ".htm", ".tsx", ".jsx")):
             continue
+        file_kinds: set[str] = set()
         for kind, tag_re in tag_classifiers:
             for match in tag_re.finditer(content):
                 if need_pattern.search(match.group(0)):
-                    return kind, rel
+                    file_kinds.add(kind)
         for match in HTML_NON_NATIVE_TAG_RE.finditer(content):
             if need_pattern.search(match.group(0)) and HTML_CUSTOM_ATTR_RE.search(match.group("attrs")):
-                return "custom-control", rel
-    return None, None
+                file_kinds.add("custom-control")
+        if file_kinds:
+            kinds.update(file_kinds)
+            locs.append(rel)
+    return kinds, locs
 
 
 def _check_shared_interaction_parity(
@@ -1098,11 +1134,15 @@ def _check_shared_interaction_parity(
 ) -> list[UXCheckResult]:
     results: list[UXCheckResult] = []
     for need_id, need_pattern in SHARED_APP_EXTENSION_NEEDS:
-        app_kind, app_loc = _classify_app_interaction(views, need_pattern)
-        ext_kind, ext_loc = _classify_extension_interaction(ext_files, need_pattern)
-        if app_kind is None and ext_kind is None:
+        app_kinds, app_locs = _classify_app_interactions(views, need_pattern)
+        ext_kinds, ext_locs = _classify_extension_interactions(ext_files, need_pattern)
+        if not app_kinds and not ext_kinds:
             continue
-        if app_kind is not None and ext_kind is not None and app_kind == ext_kind:
+        app_desc = "+".join(sorted(app_kinds)) or "missing"
+        ext_desc = "+".join(sorted(ext_kinds)) or "missing"
+        app_loc_str = ", ".join(app_locs) or "none"
+        ext_loc_str = ", ".join(ext_locs) or "none"
+        if len(app_kinds) == 1 and app_kinds == ext_kinds:
             results.append(
                 UXCheckResult(
                     check_id=f"shared-interaction-parity-{need_id}",
@@ -1111,8 +1151,8 @@ def _check_shared_interaction_parity(
                     element=need_id,
                     rule="shared-interaction-parity",
                     evidence=(
-                        f"App ({app_loc}) and Safari extension popup ({ext_loc}) share the same "
-                        f"'{app_kind}' interaction for '{need_id}'."
+                        f"App ({app_loc_str}) and Safari extension popup ({ext_loc_str}) share the same "
+                        f"'{app_desc}' interaction for '{need_id}'."
                     ),
                 )
             )
@@ -1125,8 +1165,8 @@ def _check_shared_interaction_parity(
                     element=need_id,
                     rule="shared-interaction-parity",
                     evidence=(
-                        f"Divergent '{need_id}' interaction across app ({app_kind or 'missing'} at {app_loc or 'none'}) "
-                        f"and Safari extension popup ({ext_kind or 'missing'} at {ext_loc or 'none'}); "
+                        f"Divergent '{need_id}' interaction across app ({app_desc} at {app_loc_str}) "
+                        f"and Safari extension popup ({ext_desc} at {ext_loc_str}); "
                         "one user need must use one consistent interaction."
                     ),
                 )
@@ -1245,9 +1285,9 @@ def _check_r1_screen_presence(
     views: list[SwiftViewBlock],
     ext_files: list[tuple[str, str]],
 ) -> list[UXCheckResult]:
-    corpus = "\n".join(
-        [*(f"{v.name}\n{v.body}" for v in views), *(content for _, content in ext_files)]
-    )
+    """Check presence only in UI sources (SwiftUI views and HTML/TSX/JSX markup, never non-UI TS/JS relay code)."""
+    ui_ext = [content for rel, content in ext_files if rel.endswith((".html", ".htm", ".tsx", ".jsx"))]
+    corpus = "\n".join([*(f"{v.name}\n{v.body}" for v in views), *ui_ext])
     results: list[UXCheckResult] = []
     for need_id, description, task_card in R1_INFERENCE_NEEDS:
         matcher = NEED_MATCHERS[need_id]
@@ -1298,6 +1338,25 @@ def _sanitize_capture_manifest(
     return node
 
 
+def _canonical_attachment_filename(suggested: str, suffix: str, index: int, used: set[str]) -> str:
+    """Return a stable, UUID-free filename for an exported xcresult attachment."""
+    stem = Path(suggested).stem if suggested else f"attachment-{index}"
+    stem = re.sub(
+        r"_\d+_[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$",
+        "",
+        stem,
+    )
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "-", stem).strip("-") or f"attachment-{index}"
+    ext = suffix.lower()
+    if "ux-accessibility-snapshot" in stem and ext == ".txt":
+        ext = ".json"
+    candidate = f"{stem}{ext}"
+    if candidate in used:
+        candidate = f"{stem}-{index}{ext}"
+    used.add(candidate)
+    return candidate
+
+
 def _evaluate_captured_accessibility(
     route_name: str,
     capture_dir: Path,
@@ -1326,13 +1385,43 @@ def _evaluate_captured_accessibility(
         )
 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    # Rename UUID-named xcresult exports to stable UUID-free filenames and sanitize contents
+    # BEFORE sanitizing/writing manifest.json so incomplete captures uploaded with `if: always()`
+    # never leak deviceId/deviceName/UUIDs/paths and complete captures resolve cleanly.
     exported_files: dict[str, Path] = {}
+    used_names: set[str] = set()
+    att_idx = 0
     for test_entry in manifest if isinstance(manifest, list) else []:
+        if not isinstance(test_entry, dict):
+            continue
         for att in test_entry.get("attachments", []):
+            if not isinstance(att, dict):
+                continue
+            att_idx += 1
             suggested = str(att.get("suggestedHumanReadableName", ""))
-            exported = str(att.get("exportedFileName", ""))
-            if exported and (capture_dir / exported).is_file():
-                exported_files[suggested] = capture_dir / exported
+            exported_name = Path(str(att.get("exportedFileName", ""))).name
+            exported_path = capture_dir / exported_name if exported_name else None
+            if exported_path is not None and exported_path.is_file():
+                canonical = _canonical_attachment_filename(suggested, exported_path.suffix, att_idx, used_names)
+                target_path = capture_dir / canonical
+                if exported_path != target_path:
+                    if target_path.exists():
+                        target_path.unlink()
+                    exported_path.rename(target_path)
+                    exported_path = target_path
+                if exported_path.suffix.lower() in (".txt", ".json"):
+                    raw_text = exported_path.read_text(encoding="utf-8", errors="replace")
+                    exported_path.write_text(
+                        sanitize_evidence_text(raw_text, extra_roots=extra_roots),
+                        encoding="utf-8",
+                    )
+                att["exportedFileName"] = canonical
+                att["suggestedHumanReadableName"] = canonical
+                exported_files[canonical] = exported_path
+
+    sanitized_manifest = _sanitize_capture_manifest(manifest, extra_roots=extra_roots)
+    manifest_path.write_text(json.dumps(sanitized_manifest, indent=2) + "\n", encoding="utf-8")
 
     tree_file = next((p for name, p in exported_files.items() if "ux-accessibility-tree" in name), None)
     snap_file = next((p for name, p in exported_files.items() if "ux-accessibility-snapshot" in name), None)
@@ -1356,15 +1445,7 @@ def _evaluate_captured_accessibility(
             [],
         )
 
-    sanitized_manifest = _sanitize_capture_manifest(manifest, extra_roots=extra_roots)
-    manifest_path.write_text(json.dumps(sanitized_manifest, indent=2) + "\n", encoding="utf-8")
-
-    snap_text = sanitize_evidence_text(
-        snap_file.read_text(encoding="utf-8", errors="replace"),
-        extra_roots=extra_roots,
-    )
-    snap_file.write_text(snap_text, encoding="utf-8")
-    snap_data = json.loads(snap_text)
+    snap_data = json.loads(snap_file.read_text(encoding="utf-8"))
     screen_name = str(snap_data.get("screen", "AppRoot"))
     elements = snap_data.get("elements", [])
     rel_png = png_file.relative_to(report_dir).as_posix()
@@ -1377,12 +1458,6 @@ def _evaluate_captured_accessibility(
             "accessibility_tree_file": rel_tree,
         }
     )
-
-    tree_text = sanitize_evidence_text(
-        tree_file.read_text(encoding="utf-8", errors="replace"),
-        extra_roots=extra_roots,
-    )
-    tree_file.write_text(tree_text, encoding="utf-8")
 
     unlabeled = [
         el
