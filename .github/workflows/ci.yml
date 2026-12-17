@@ -216,7 +216,7 @@ jobs:
         id: ux-reports
         run: make check-ux-reports
       - name: Upload per-app UX verification reports and captures (P10)
-        if: ${{ !cancelled() && steps.ux-reports.outcome != '' }}
+        if: ${{ !cancelled() && (steps.ux-reports.outcome == 'success' || steps.ux-reports.outcome == 'failure') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ux-verification-reports
