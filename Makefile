@@ -20,11 +20,13 @@ ARCH_SOURCE ?= ../unpolar-architecture
 ARCH_REF ?= HEAD
 SKILLS_SOURCE ?=
 REF ?=
+PERF_REPO ?= $(if $(UNPOLAR_PERFORMANCE_REPO),$(UNPOLAR_PERFORMANCE_REPO),../unpolar-performance)
+REPORT_COMMIT ?= HEAD
 
-.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links generate-project changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-apple check-fast check test
+.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links generate-project changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-apple check-fast check test
 
 help:
-	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, generate-project, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-apple, check, test"
+	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, generate-project, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-apple, check, test"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -176,6 +178,13 @@ check-r1-performance:
 	if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
 	if [ -n "$(HEAD_REF)" ]; then set -- "$$@" --head "$(HEAD_REF)"; fi; \
 	$(REPO_PY) "$$@"
+
+check-perf-reports:
+	@if [ ! -f "$(PERF_REPO)/scripts/check_reports.py" ]; then \
+		echo "PERF-12: missing unpolar-performance checkout at '$(PERF_REPO)' (clone https://github.com/bajor/unpolar-performance or set UNPOLAR_PERFORMANCE_REPO / PERF_REPO)." >&2; \
+		exit 1; \
+	fi
+	@$(HOST_PY) "$(PERF_REPO)/scripts/check_reports.py" --covers unpolar "$(REPORT_COMMIT)" --source .
 
 check-apple:
 	@$(REPO_PY) tools/repo check-apple

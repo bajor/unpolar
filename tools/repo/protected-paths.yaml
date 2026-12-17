@@ -45,6 +45,7 @@ protected_paths:
 verification_skills:
   - .agents/skills/changelog-entry/**
   - .agents/skills/perf-check/**
+  - .agents/skills/perf-report/**
   - .agents/skills/scenario-coverage/**
   - .agents/skills/simplicity-and-reuse/**
   - .agents/skills/test-unit-review/**
