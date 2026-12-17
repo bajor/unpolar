@@ -351,5 +351,6 @@ schemes:
       config: Debug
       targets:
         - UnpolarMacOSTests
+        - UnpolarMacOSUITests
     archive:
       config: Release

@@ -3,7 +3,7 @@ import Testing
 import UnpolarBundledModel
 @testable import UnpolarIOS
 
-@Suite("Unpolar iOS skeleton")
+@Suite("Unpolar iOS skeleton @task-018 @REQ-FREE @REQ-NO-COLLECTION @device")
 struct UnpolarIOSSkeletonTests {
     @Test("Inert composition resolves injected container without writing records")
     func inertCompositionDoesNotWriteToContainer() throws {
@@ -14,7 +14,7 @@ struct UnpolarIOSSkeletonTests {
 
         let snapshot = UnpolarAppComposition.makeInertSnapshot(appGroupOverride: tempDir)
         #expect(snapshot.appGroupStatus == .available(tempDir))
-        #expect(AppGroupContainerResolver.containerEntryCount(in: tempDir) == 0)
+        #expect(try AppGroupContainerResolver.containerEntryCount(in: tempDir) == 0)
     }
 
     @Test("UnpolarBundledModel framework exposes manifest and ships zero GGUF weights")

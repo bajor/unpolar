@@ -148,22 +148,35 @@ public enum AppGroupContainerResolver {
         #endif
     }
 
-    /// Counts files inside the container directory (zero after inert skeleton launch).
+    /// Recursively counts all files and subdirectories inside the container (including hidden files).
+    /// Throws on unreadable directories so callers never mistake a read failure for an empty container.
     public static func containerEntryCount(
         in containerURL: URL,
         fileManager: FileManager = .default
-    ) -> Int {
+    ) throws -> Int {
         guard fileManager.fileExists(atPath: containerURL.path) else {
             return 0
         }
-        guard let entries = try? fileManager.contentsOfDirectory(
+        var enumerationError: Error?
+        guard let enumerator = fileManager.enumerator(
             at: containerURL,
             includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles]
+            options: [],
+            errorHandler: { _, error in
+                enumerationError = error
+                return false
+            }
         ) else {
-            return 0
+            throw CocoaError(.fileReadUnknown)
         }
-        return entries.count
+        var count = 0
+        for _ in enumerator {
+            count += 1
+        }
+        if let enumerationError {
+            throw enumerationError
+        }
+        return count
     }
 
     #if DEBUG

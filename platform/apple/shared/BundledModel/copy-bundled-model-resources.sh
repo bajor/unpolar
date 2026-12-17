@@ -1,9 +1,9 @@
 #!/bin/sh
 set -eu
 
-# Cross-volume-safe APFS clonefile packaging for UnpolarBundledModel.framework (task 018 / 071a).
-# Always copies the tiny skeleton manifest; skips heavy .gguf weights when
-# UNPOLAR_SKIP_BUNDLED_WEIGHTS=1 (for example during swift test).
+# Cross-volume-safe APFS clonefile packaging for UnpolarBundledModel.framework (task 018).
+# Task 018 ships only the tiny skeleton manifest (zero GGUF weights).
+# Task 071a will append weight clonefile steps below the UNPOLAR_SKIP_BUNDLED_WEIGHTS=1 guard.
 SRC_DIR="${SRCROOT}/platform/apple/shared/BundledModel"
 DST_DIR="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
 

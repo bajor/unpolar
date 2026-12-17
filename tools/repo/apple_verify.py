@@ -2,13 +2,20 @@
 
 from __future__ import annotations
 
+import fcntl
+import hashlib
 import json
+import os
 import plistlib
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
+import time
+import urllib.request
+import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -16,6 +23,13 @@ from typing import Any
 PROJECT_SPEC_REL = Path("project.yml")
 XCODEPROJ_REL = Path("Unpolar.xcodeproj")
 PBXPROJ_REL = XCODEPROJ_REL / "project.pbxproj"
+
+XCODEGEN_VERSION = "2.44.1"
+XCODEGEN_ARCHIVE_URL = (
+    f"https://github.com/yonaskolb/XcodeGen/releases/download/{XCODEGEN_VERSION}/xcodegen.artifactbundle.zip"
+)
+XCODEGEN_ARCHIVE_SHA256 = "cfa4e1ee82fc4c95bf7bd8f7db1fda6bd073605c76a8d5cbce50c54a81867eb2"
+XCODEGEN_BUNDLE_BIN_REL = Path(f"xcodegen.artifactbundle/xcodegen-{XCODEGEN_VERSION}-macosx/bin/xcodegen")
 
 FORBIDDEN_SIGNING_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("concrete DEVELOPMENT_TEAM", re.compile(r'DEVELOPMENT_TEAM\s*[:=]\s*"?[A-Z0-9]{10}"?')),
@@ -69,6 +83,19 @@ MACOS_RELEASE_ALLOWED_ENTITLEMENTS: frozenset[str] = frozenset(
         "com.apple.security.get-task-allow",
     }
 )
+IOS_MACHO_ALLOWED_ENTITLEMENTS: frozenset[str] = frozenset(
+    {
+        "application-identifier",
+        "com.apple.security.application-groups",
+        "keychain-access-groups",
+        "get-task-allow",
+    }
+)
+MACOS_SOURCE_PLISTS: tuple[str, ...] = (
+    "platform/apple/macos/App/Info.plist",
+    "platform/apple/macos/Extension/Info.plist",
+    "platform/apple/macos/InferenceXPC/Info.plist",
+)
 
 
 @dataclass(frozen=True)
@@ -81,15 +108,25 @@ class AppleVerifyResult:
     derived_data: str
 
 
-def _run(cmd: list[str], *, cwd: Path, timeout: int = 600) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        cmd,
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-        check=False,
-    )
+def _run(cmd: list[str], *, cwd: Path, timeout: int = 360) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            cmd,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        out = exc.stdout if isinstance(exc.stdout, str) else (exc.stdout or b"").decode("utf-8", errors="replace")
+        err = exc.stderr if isinstance(exc.stderr, str) else (exc.stderr or b"").decode("utf-8", errors="replace")
+        return subprocess.CompletedProcess(
+            cmd,
+            124,
+            stdout=out,
+            stderr=f"{err}\ncommand timed out after {timeout}s".strip(),
+        )
 
 
 def scan_private_signing_identities(text: str) -> list[str]:
@@ -112,16 +149,78 @@ def resolve_apple_build_root(root: Path) -> Path:
     return root / "build" / "apple" / "check-apple-018"
 
 
-def check_xcodeproj_drift(root: Path) -> list[str]:
-    """Verify committed Unpolar.xcodeproj matches project.yml without drift when xcodegen is installed."""
+def _xcodegen_cache_dir() -> Path:
+    override = os.environ.get("UNPOLAR_XCODEGEN_CACHE_DIR", "").strip()
+    if override:
+        return Path(override)
+    return Path.home() / ".cache" / "unpolar" / "xcodegen" / f"v{XCODEGEN_VERSION}"
+
+
+def _resolve_xcodegen_bin(*, allow_download: bool) -> tuple[str | None, str | None]:
+    found = shutil.which("xcodegen")
+    if found is not None:
+        return found, None
+    if sys.platform != "darwin":
+        return None, f"APPLE-01: xcodegen (>={XCODEGEN_VERSION},<3.0.0) is not installed on this platform"
+
+    cache_dir = _xcodegen_cache_dir()
+    cached_bin = cache_dir / XCODEGEN_BUNDLE_BIN_REL
+    if cached_bin.is_file() and os.access(cached_bin, os.X_OK):
+        return str(cached_bin), None
+    if not allow_download:
+        return None, (
+            f"APPLE-01: xcodegen (>={XCODEGEN_VERSION},<3.0.0) is required for Unpolar.xcodeproj drift verification"
+        )
+
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    with (cache_dir / ".download.lock").open("w", encoding="utf-8") as lock_fh:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        if cached_bin.is_file() and os.access(cached_bin, os.X_OK):
+            return str(cached_bin), None
+        archive_path = cache_dir / f"xcodegen-{XCODEGEN_VERSION}.zip"
+        try:
+            urllib.request.urlretrieve(XCODEGEN_ARCHIVE_URL, archive_path)
+            digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+            if digest != XCODEGEN_ARCHIVE_SHA256:
+                archive_path.unlink(missing_ok=True)
+                return None, (
+                    f"APPLE-01: xcodegen {XCODEGEN_VERSION} archive SHA-256 mismatch "
+                    f"(got {digest}, expected {XCODEGEN_ARCHIVE_SHA256})"
+                )
+            with zipfile.ZipFile(archive_path) as zf:
+                for member in zf.infolist():
+                    dest = (cache_dir / member.filename).resolve()
+                    if not str(dest).startswith(str(cache_dir.resolve())):
+                        return None, f"APPLE-01: unsafe archive path in xcodegen bundle: {member.filename}"
+                zf.extractall(cache_dir)
+            archive_path.unlink(missing_ok=True)
+        except (OSError, zipfile.BadZipFile) as exc:
+            archive_path.unlink(missing_ok=True)
+            return None, f"APPLE-01: failed to fetch pinned xcodegen {XCODEGEN_VERSION}: {exc}"
+
+        if not cached_bin.is_file():
+            return None, f"APPLE-01: extracted xcodegen bundle missing {XCODEGEN_BUNDLE_BIN_REL}"
+        cached_bin.chmod(cached_bin.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        return str(cached_bin), None
+
+
+def check_xcodeproj_drift(
+    root: Path,
+    *,
+    require_tool: bool = False,
+    allow_download: bool = True,
+) -> list[str]:
+    """Verify committed Unpolar.xcodeproj matches project.yml without drift."""
     spec_path = root / PROJECT_SPEC_REL
     proj_path = root / XCODEPROJ_REL
     if not spec_path.is_file():
         return [f"APPLE-01: missing {PROJECT_SPEC_REL.as_posix()}"]
     if not (proj_path / "project.pbxproj").is_file():
         return [f"APPLE-01: missing {PBXPROJ_REL.as_posix()}"]
-    if shutil.which("xcodegen") is None:
-        return []
+
+    xcodegen_bin, tool_err = _resolve_xcodegen_bin(allow_download=allow_download)
+    if xcodegen_bin is None:
+        return [tool_err or "APPLE-01: xcodegen is required"] if require_tool else []
 
     with tempfile.TemporaryDirectory(prefix="unpolar-xcodegen-check-") as tmp:
         tmp_dir = Path(tmp)
@@ -132,7 +231,7 @@ def check_xcodeproj_drift(root: Path) -> list[str]:
             (tmp_dir / child.name).symlink_to(child)
 
         proc = _run(
-            ["xcodegen", "generate", "--spec", PROJECT_SPEC_REL.name],
+            [xcodegen_bin, "generate", "--spec", PROJECT_SPEC_REL.name],
             cwd=tmp_dir,
             timeout=60,
         )
@@ -209,6 +308,50 @@ def _select_ios_simulator_udid(root: Path) -> tuple[str | None, str, str | None]
     return udid, label, None
 
 
+def _macos_automation_mode_ready(root: Path) -> bool:
+    """Return True when macOS XCUITest can run non-interactively without a Touch ID / password prompt."""
+    if os.environ.get("CI", "").lower() == "true":
+        return True
+    if shutil.which("automationmodetool") is None:
+        return False
+    proc = _run(["automationmodetool"], cwd=root, timeout=10)
+    combined = f"{proc.stdout}\n{proc.stderr}".lower()
+    return "does not require user authentication" in combined or "automation mode is enabled" in combined
+
+
+def _run_direct_macos_launch_smoke(app_bundle: Path) -> list[str]:
+    """Launch built macOS Unpolar.app directly with Debug fixture override and verify inertness."""
+    exe = app_bundle / "Contents" / "MacOS" / "Unpolar"
+    if not exe.is_file():
+        return [f"APPLE-01: missing macOS executable for direct launch smoke: {exe}"]
+    with tempfile.TemporaryDirectory(prefix="unpolar-macos-smoke-") as tmp:
+        tmp_path = Path(tmp)
+        proc = subprocess.Popen(
+            [str(exe), "--unpolar-fixture-mode", "--unpolar-app-group-temp-dir", str(tmp_path)],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        try:
+            time.sleep(2.0)
+            if proc.poll() is not None:
+                _, err_bytes = proc.communicate(timeout=5)
+                err_txt = err_bytes.decode("utf-8", errors="replace").strip()
+                return [f"APPLE-01: macOS Unpolar.app exited unexpectedly ({proc.returncode}): {err_txt}"]
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=5)
+
+        leftover = [str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*")]
+        if leftover:
+            return [f"REL-01: macOS inert launch wrote files into App Group fixture container: {leftover}"]
+    return []
+
+
 def _inspect_binary_linkage_and_arch(
     binary: Path,
     *,
@@ -234,7 +377,7 @@ def _inspect_binary_linkage_and_arch(
 
         otool_proc = _run(["otool", "-L", str(item)], cwd=item.parent, timeout=15)
         if otool_proc.returncode != 0:
-            errors.append(f"APPLE-01: otool -L failed for {item.name}")
+            errors.append(f"APPLE-01: otool -L failed for {item.name}: {otool_proc.stderr.strip()}")
         else:
             combined_otool += f"\n{otool_proc.stdout}"
             for marker in FORBIDDEN_LINK_MARKERS:
@@ -242,16 +385,21 @@ def _inspect_binary_linkage_and_arch(
                     errors.append(f"REL-01: {item.name} links forbidden framework '{marker}'")
 
         nm_proc = _run(["nm", "-u", str(item)], cwd=item.parent, timeout=15)
-        if nm_proc.returncode == 0:
+        if nm_proc.returncode != 0:
+            errors.append(f"APPLE-01: nm -u failed for {item.name}: {nm_proc.stderr.strip()}")
+        else:
             for label, pat in FORBIDDEN_SYMBOL_PATTERNS:
                 if pat.search(nm_proc.stdout):
                     errors.append(f"REL-01: {item.name} references forbidden symbol ({label})")
 
         if forbid_debug_fixture_strings:
             str_proc = _run(["strings", str(item)], cwd=item.parent, timeout=15)
-            for token in ("--unpolar-fixture-mode", "--unpolar-app-group-temp-dir"):
-                if token in str_proc.stdout:
-                    errors.append(f"REL-01: Release binary {item.name} leaked Debug fixture token '{token}'")
+            if str_proc.returncode != 0:
+                errors.append(f"APPLE-01: strings failed for {item.name}: {str_proc.stderr.strip()}")
+            else:
+                for token in ("--unpolar-fixture-mode", "--unpolar-app-group-temp-dir"):
+                    if token in str_proc.stdout:
+                        errors.append(f"REL-01: Release binary {item.name} leaked Debug fixture token '{token}'")
 
     if expect_rpath_framework and "@rpath/UnpolarBundledModel.framework" not in combined_otool:
         errors.append(f"APPLE-01: {binary.name} does not link @rpath/UnpolarBundledModel.framework")
@@ -264,7 +412,7 @@ def _inspect_signed_entitlements(
     allowed_keys: frozenset[str],
     require_sandbox: bool,
 ) -> list[str]:
-    proc = _run(["codesign", "-d", "--entitlements", ":-", str(bundle)], cwd=bundle.parent, timeout=15)
+    proc = _run(["codesign", "-d", "--entitlements", "-", "--xml", str(bundle)], cwd=bundle.parent, timeout=15)
     if proc.returncode != 0 or not proc.stdout.strip():
         return [f"APPLE-01: codesign entitlement inspection failed for {bundle.name}: {proc.stderr.strip()}"]
     try:
@@ -290,13 +438,52 @@ def _inspect_signed_entitlements(
     return errors
 
 
-def _inspect_plist_values(plist_path: Path, expected: dict[str, Any], *, forbid_team_prefix: bool = False) -> list[str]:
+def _inspect_macho_entitlements(
+    binary: Path,
+    *,
+    allowed_keys: frozenset[str],
+    expected_groups: list[str],
+) -> list[str]:
+    """Parse iOS Simulator entitlements embedded in Mach-O __TEXT,__entitlements section."""
+    proc = _run(["otool", "-arch", "arm64", "-X", "-s", "__TEXT", "__entitlements", str(binary)], cwd=binary.parent, timeout=15)
+    if proc.returncode != 0:
+        return [f"APPLE-01: otool __TEXT,__entitlements failed for {binary.name}: {proc.stderr.strip()}"]
+    raw = bytearray()
+    for line in proc.stdout.splitlines():
+        parts = line.strip().split("\t", 1)
+        if len(parts) != 2:
+            continue
+        for tok in parts[1].split():
+            if len(tok) == 2:
+                raw.append(int(tok, 16))
+            elif len(tok) % 2 == 0:
+                raw.extend(bytes.fromhex(tok)[::-1])
+    data = bytes(raw).rstrip(b"\x00")
+    if not data:
+        return [f"APPLE-01: {binary.name} missing embedded __TEXT,__entitlements plist"]
+    try:
+        ent = plistlib.loads(data)
+    except (plistlib.InvalidFileException, ValueError) as exc:
+        return [f"APPLE-01: failed to parse Mach-O entitlements in {binary.name}: {exc}"]
+    if not isinstance(ent, dict):
+        return [f"APPLE-01: Mach-O entitlements in {binary.name} is not a dict"]
+
+    errors: list[str] = []
+    unexpected = sorted(set(ent.keys()) - allowed_keys)
+    if unexpected:
+        errors.append(f"REL-01: {binary.name} has disallowed embedded iOS entitlement keys: {unexpected}")
+    if ent.get("com.apple.security.application-groups") != expected_groups:
+        errors.append(
+            f"APPLE-01: {binary.name} embedded application-groups="
+            f"{ent.get('com.apple.security.application-groups')!r}, expected {expected_groups!r}"
+        )
+    return errors
+
+
+def _inspect_plist_values(plist_path: Path, expected: dict[str, Any]) -> list[str]:
     if not plist_path.is_file():
         return [f"APPLE-01: missing built Info.plist at {plist_path}"]
-    raw = plist_path.read_bytes()
-    if forbid_team_prefix and b"TeamIdentifierPrefix" in raw:
-        return [f"APPLE-01: {plist_path} contains forbidden TeamIdentifierPrefix"]
-    data = plistlib.loads(raw)
+    data = plistlib.loads(plist_path.read_bytes())
     errors: list[str] = []
     for key, exp_val in expected.items():
         if data.get(key) != exp_val:
@@ -369,7 +556,6 @@ def _inspect_macos_products(products_dir: Path, *, is_release: bool) -> list[str
                 "LSApplicationCategoryType": "public.app-category.utilities",
                 "LSMinimumSystemVersion": "26.0",
             },
-            forbid_team_prefix=True,
         )
     )
     errors.extend(
@@ -379,7 +565,6 @@ def _inspect_macos_products(products_dir: Path, *, is_release: bool) -> list[str
                 "CFBundleIdentifier": "app.unpolar.macos.safari",
                 "ITSAppUsesNonExemptEncryption": False,
             },
-            forbid_team_prefix=True,
         )
     )
     errors.extend(
@@ -390,7 +575,6 @@ def _inspect_macos_products(products_dir: Path, *, is_release: bool) -> list[str
                 "CFBundlePackageType": "XPC!",
                 "ITSAppUsesNonExemptEncryption": False,
             },
-            forbid_team_prefix=True,
         )
     )
     for priv in (
@@ -425,6 +609,15 @@ def _inspect_ios_products(products_dir: Path, *, is_release: bool) -> list[str]:
         errors.append("APPLE-01: iOS UnpolarBundledModel.framework missing BundledModelManifest.json")
     for gguf in app.rglob("*.gguf"):
         errors.append(f"REL-01: unscheduled model weight in iOS skeleton product: {gguf.name}")
+
+    for ios_bin in (app / "Unpolar", ext / "UnpolarSafariExtension"):
+        errors.extend(
+            _inspect_macho_entitlements(
+                ios_bin,
+                allowed_keys=IOS_MACHO_ALLOWED_ENTITLEMENTS,
+                expected_groups=["group.app.unpolar.shared"],
+            )
+        )
 
     errors.extend(
         _inspect_binary_linkage_and_arch(
@@ -488,6 +681,11 @@ def _scan_shared_settings_and_logs(root: Path, log_chunks: list[str]) -> list[st
         if hits:
             errors.append(f"APPLE-01 (A1): private signing identity in {path.relative_to(root).as_posix()}: {hits}")
 
+    for mac_plist_rel in MACOS_SOURCE_PLISTS:
+        plist_path = root / mac_plist_rel
+        if plist_path.is_file() and "TeamIdentifierPrefix" in plist_path.read_text(encoding="utf-8", errors="replace"):
+            errors.append(f"APPLE-01: source {mac_plist_rel} contains forbidden TeamIdentifierPrefix")
+
     for idx, chunk in enumerate(log_chunks, start=1):
         hits = scan_private_signing_identities(chunk)
         if hits:
@@ -505,7 +703,7 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
             derived_data="",
         )
 
-    errors = check_xcodeproj_drift(root)
+    errors = check_xcodeproj_drift(root, require_tool=True, allow_download=True)
     if errors:
         return AppleVerifyResult(tuple(errors), "", "", "")
 
@@ -517,15 +715,19 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
     if sim_err or sim_udid is None:
         return AppleVerifyResult((sim_err or "APPLE-01: no iOS Simulator available",), "", "", str(dd))
 
+    run_macos_xcuitest = _macos_automation_mode_ready(root)
+    macos_test_cmd = [
+        "xcodebuild", "-project", proj, "-scheme", "UnpolarMacOS",
+        "-configuration", "Debug", "-destination", "platform=macOS,arch=arm64",
+        "-derivedDataPath", str(dd),
+    ]
+    if run_macos_xcuitest:
+        macos_test_cmd.append("test")
+    else:
+        macos_test_cmd.extend(["build-for-testing", "test-without-building", "-only-testing:UnpolarMacOSTests"])
+
     commands: list[tuple[str, list[str]]] = [
-        (
-            "macOS Debug test",
-            [
-                "xcodebuild", "-project", proj, "-scheme", "UnpolarMacOS",
-                "-configuration", "Debug", "-destination", "platform=macOS,arch=arm64",
-                "-derivedDataPath", str(dd), "test",
-            ],
-        ),
+        ("macOS Debug test", macos_test_cmd),
         (
             "macOS Release build",
             [
@@ -554,7 +756,7 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
 
     log_chunks: list[str] = []
     for label, cmd in commands:
-        proc = _run(cmd, cwd=root, timeout=600)
+        proc = _run(cmd, cwd=root, timeout=360)
         combined = f"{proc.stdout}\n{proc.stderr}"
         log_chunks.append(combined)
         if proc.returncode != 0:
@@ -563,6 +765,9 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
             return AppleVerifyResult(tuple(errors), "", sim_label, str(dd))
 
     products = dd / "Build" / "Products"
+    if not run_macos_xcuitest:
+        errors.extend(_run_direct_macos_launch_smoke(products / "Debug" / "Unpolar.app"))
+
     errors.extend(_inspect_macos_products(products / "Debug", is_release=False))
     errors.extend(_inspect_macos_products(products / "Release", is_release=True))
     errors.extend(_inspect_ios_products(products / "Debug-iphonesimulator", is_release=False))
@@ -571,11 +776,18 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
 
     if errors:
         return AppleVerifyResult(tuple(errors), "", sim_label, str(dd))
+
+    macos_ui_note = (
+        "macOS Swift Testing + XCUITest passed"
+        if run_macos_xcuitest
+        else "macOS Swift Testing + direct Unpolar.app launch smoke passed (XCUITest built; skipped locally while Automation Mode requires interactive auth)"
+    )
     return AppleVerifyResult(
         errors=(),
         summary=(
             f"APPLE-01: OK (macOS Debug+Release & iOS Simulator Debug+Release [{sim_label}] built with "
-            "warnings as errors, Swift Testing + XCUITest passed, binaries/entitlements/logs verified)"
+            f"warnings as errors; iOS Swift Testing + XCUITest passed; {macos_ui_note}; "
+            "XcodeGen drift, binaries, Mach-O/codesign entitlements, and logs verified)"
         ),
         simulator_destination=sim_label,
         derived_data=str(dd),

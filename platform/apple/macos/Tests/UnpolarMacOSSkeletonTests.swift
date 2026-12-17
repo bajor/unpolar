@@ -3,7 +3,7 @@ import Testing
 import UnpolarBundledModel
 @testable import UnpolarMacOS
 
-@Suite("Unpolar macOS skeleton")
+@Suite("Unpolar macOS skeleton @task-018 @REQ-FREE @REQ-NO-COLLECTION @device")
 struct UnpolarMacOSSkeletonTests {
     @Test("Inert composition resolves injected container without writing records")
     func inertCompositionDoesNotWriteToContainer() throws {
@@ -14,10 +14,16 @@ struct UnpolarMacOSSkeletonTests {
 
         let snapshot = UnpolarAppComposition.makeInertSnapshot(appGroupOverride: tempDir)
         #expect(snapshot.appGroupStatus == .available(tempDir))
-        #expect(AppGroupContainerResolver.containerEntryCount(in: tempDir) == 0)
+        #expect(try AppGroupContainerResolver.containerEntryCount(in: tempDir) == 0)
     }
 
-    @Test("macOS App Group resolver fails closed on ad-hoc signed build without Team ID")
+    @Test(
+        "macOS App Group resolver fails closed on ad-hoc signed build without Team ID",
+        .enabled(
+            if: AppGroupContainerResolver.readLiveEntitlements().teamIdentifier == nil,
+            "Applies only to ad-hoc builds without a Team ID entitlement"
+        )
+    )
     func adHocSignedHostFailsClosed() {
         let resolution = AppGroupContainerResolver.resolve(
             overrideDirectory: nil,
