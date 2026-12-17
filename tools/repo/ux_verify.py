@@ -80,7 +80,8 @@ R1_INFERENCE_NEEDS: tuple[tuple[str, str, str], ...] = (
 
 ROW_MUTATION_RE = re.compile(
     r"\.onDelete\b|\.remove\(\s*at(?:Offsets)?\s*:|\.removeAll\s*(?:\(|\{)|\.removeFirst\(|\.removeLast\(|"
-    r"=\s*[A-Za-z_][A-Za-z0-9_.]*\.filter\s*\{|\.(?:delete|remove)\s*\(|"
+    r"(?:^|[;\n{])\s*(?!let\b|var\b)[A-Za-z_][A-Za-z0-9_.]*\s*=\s*[A-Za-z_][A-Za-z0-9_.]*\.filter\s*\{|"
+    r"\.(?:delete|remove)\s*\(|"
     r"\bdeleteRow\b|\bremoveFilter\b|\bdeleteFilter\b|\breveal\w*\s*\(|\brefresh\w*\s*\(|\bsaveFilter\w*\s*\(|\beditFilter\w*\s*\("
 )
 ON_DELETE_PERFORM_RE = re.compile(r"\.onDelete\(\s*perform\s*:\s*([A-Za-z_][A-Za-z0-9_.]*)\s*\)")
@@ -461,23 +462,30 @@ def _check_discoverability(views: list[SwiftViewBlock]) -> list[UXCheckResult]:
     for view in views:
         elem = _primary_element_id(view)
 
+        # Strip ALL hidden modifier blocks once so .swipeActions/.contextMenu/.onLongPressGesture/.onHover
+        # can never mask one another as "visible" controls.
+        hidden_entries: list[tuple[str, str, list[str]]] = []
+        visible_outside = view.body
         for rule_slug, mod_re, desc in (
             ("swipe", SWIPE_ACTIONS_RE, ".swipeActions"),
             ("contextmenu", CONTEXT_MENU_RE, ".contextMenu"),
             ("longpress", LONG_PRESS_RE, ".onLongPressGesture"),
             ("hover", HOVER_ACTION_RE, ".onHover"),
         ):
-            blocks, outside = _extract_modifier_blocks(view.body, mod_re)
+            blocks, visible_outside = _extract_modifier_blocks(visible_outside, mod_re)
             if not blocks:
                 continue
             if rule_slug == "hover" and _is_purely_visual_hover(blocks):
                 continue
+            hidden_entries.append((rule_slug, desc, blocks))
+
+        for rule_slug, desc, blocks in hidden_entries:
             hidden_sigs = [
                 sig
                 for blk in blocks
                 for sig in _extract_button_signatures(blk, include_bare_calls=True)
             ]
-            if not _has_visible_matching_action(outside, hidden_sigs):
+            if not _has_visible_matching_action(visible_outside, hidden_sigs):
                 described = sorted(
                     {lbl or ",".join(sorted(calls)) for lbl, calls in hidden_sigs if lbl or calls}
                 ) or ["gesture"]

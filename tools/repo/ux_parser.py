@@ -389,6 +389,12 @@ def _parse_button_call(body: str, start_idx: int) -> tuple[int, str, str] | None
                 else:
                     action_text = f"{paren_block} {t_block}"
                 end = t_start + len(t_block)
+                if not label_text:
+                    tail_lbl = re.match(r"\s*label\s*:\s*\{", body[end:])
+                    if tail_lbl:
+                        lbl_start = end + tail_lbl.end() - 1
+                        label_text = _extract_balanced_block(body, lbl_start)
+                        end = lbl_start + len(label_text)
         return end, action_text, label_text
     return None
 
