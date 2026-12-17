@@ -156,30 +156,38 @@ def _xcodegen_cache_dir() -> Path:
     return Path.home() / ".cache" / "unpolar" / "xcodegen" / f"v{XCODEGEN_VERSION}"
 
 
+def _xcodegen_matches_pinned_version(binary: str) -> bool:
+    proc = _run([binary, "--version"], cwd=Path("."), timeout=15)
+    if proc.returncode != 0:
+        return False
+    return XCODEGEN_VERSION in f"{proc.stdout}\n{proc.stderr}"
+
+
 def _resolve_xcodegen_bin(*, allow_download: bool) -> tuple[str | None, str | None]:
     found = shutil.which("xcodegen")
-    if found is not None:
+    if found is not None and _xcodegen_matches_pinned_version(found):
         return found, None
     if sys.platform != "darwin":
-        return None, f"APPLE-01: xcodegen (>={XCODEGEN_VERSION},<3.0.0) is not installed on this platform"
+        return None, f"APPLE-01: xcodegen {XCODEGEN_VERSION} is not installed on this platform"
 
     cache_dir = _xcodegen_cache_dir()
     cached_bin = cache_dir / XCODEGEN_BUNDLE_BIN_REL
-    if cached_bin.is_file() and os.access(cached_bin, os.X_OK):
+    if cached_bin.is_file() and os.access(cached_bin, os.X_OK) and _xcodegen_matches_pinned_version(str(cached_bin)):
         return str(cached_bin), None
     if not allow_download:
         return None, (
-            f"APPLE-01: xcodegen (>={XCODEGEN_VERSION},<3.0.0) is required for Unpolar.xcodeproj drift verification"
+            f"APPLE-01: xcodegen {XCODEGEN_VERSION} is required for Unpolar.xcodeproj drift verification"
         )
 
     cache_dir.mkdir(parents=True, exist_ok=True)
     with (cache_dir / ".download.lock").open("w", encoding="utf-8") as lock_fh:
         fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
-        if cached_bin.is_file() and os.access(cached_bin, os.X_OK):
+        if cached_bin.is_file() and os.access(cached_bin, os.X_OK) and _xcodegen_matches_pinned_version(str(cached_bin)):
             return str(cached_bin), None
         archive_path = cache_dir / f"xcodegen-{XCODEGEN_VERSION}.zip"
         try:
-            urllib.request.urlretrieve(XCODEGEN_ARCHIVE_URL, archive_path)
+            with urllib.request.urlopen(XCODEGEN_ARCHIVE_URL, timeout=60) as resp:
+                archive_path.write_bytes(resp.read())
             digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
             if digest != XCODEGEN_ARCHIVE_SHA256:
                 archive_path.unlink(missing_ok=True)
@@ -716,43 +724,68 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
         return AppleVerifyResult((sim_err or "APPLE-01: no iOS Simulator available",), "", "", str(dd))
 
     run_macos_xcuitest = _macos_automation_mode_ready(root)
-    macos_test_cmd = [
-        "xcodebuild", "-project", proj, "-scheme", "UnpolarMacOS",
-        "-configuration", "Debug", "-destination", "platform=macOS,arch=arm64",
-        "-derivedDataPath", str(dd),
-    ]
+    commands: list[tuple[str, list[str]]] = []
     if run_macos_xcuitest:
-        macos_test_cmd.append("test")
+        commands.append(
+            (
+                "macOS Debug test (unit + XCUITest)",
+                [
+                    "xcodebuild", "-project", proj, "-scheme", "UnpolarMacOS",
+                    "-configuration", "Debug", "-destination", "platform=macOS,arch=arm64",
+                    "-derivedDataPath", str(dd), "test",
+                ],
+            )
+        )
     else:
-        macos_test_cmd.extend(["build-for-testing", "test-without-building", "-only-testing:UnpolarMacOSTests"])
-
-    commands: list[tuple[str, list[str]]] = [
-        ("macOS Debug test", macos_test_cmd),
-        (
-            "macOS Release build",
-            [
-                "xcodebuild", "-project", proj, "-scheme", "UnpolarMacOS",
-                "-configuration", "Release", "-destination", "platform=macOS,arch=arm64",
-                "-derivedDataPath", str(dd), "build",
-            ],
-        ),
-        (
-            f"iOS Simulator Debug test ({sim_label})",
-            [
-                "xcodebuild", "-project", proj, "-scheme", "UnpolarIOS",
-                "-configuration", "Debug", "-destination", f"platform=iOS Simulator,id={sim_udid}",
-                "-derivedDataPath", str(dd), "test",
-            ],
-        ),
-        (
-            "iOS Simulator Release build",
-            [
-                "xcodebuild", "-project", proj, "-scheme", "UnpolarIOS",
-                "-configuration", "Release", "-destination", "generic/platform=iOS Simulator",
-                "-derivedDataPath", str(dd), "build",
-            ],
-        ),
-    ]
+        commands.append(
+            (
+                "macOS Debug build-for-testing (unit + XCUITest)",
+                [
+                    "xcodebuild", "-project", proj, "-scheme", "UnpolarMacOS",
+                    "-configuration", "Debug", "-destination", "platform=macOS,arch=arm64",
+                    "-derivedDataPath", str(dd), "build-for-testing",
+                ],
+            )
+        )
+        commands.append(
+            (
+                "macOS Debug unit tests (Swift Testing)",
+                [
+                    "xcodebuild", "-project", proj, "-scheme", "UnpolarMacOS",
+                    "-configuration", "Debug", "-destination", "platform=macOS,arch=arm64",
+                    "-derivedDataPath", str(dd), "test-without-building",
+                    "-only-testing:UnpolarMacOSTests",
+                ],
+            )
+        )
+    commands.extend(
+        [
+            (
+                "macOS Release build",
+                [
+                    "xcodebuild", "-project", proj, "-scheme", "UnpolarMacOS",
+                    "-configuration", "Release", "-destination", "platform=macOS,arch=arm64",
+                    "-derivedDataPath", str(dd), "build",
+                ],
+            ),
+            (
+                f"iOS Simulator Debug test ({sim_label})",
+                [
+                    "xcodebuild", "-project", proj, "-scheme", "UnpolarIOS",
+                    "-configuration", "Debug", "-destination", f"platform=iOS Simulator,id={sim_udid}",
+                    "-derivedDataPath", str(dd), "test",
+                ],
+            ),
+            (
+                "iOS Simulator Release build",
+                [
+                    "xcodebuild", "-project", proj, "-scheme", "UnpolarIOS",
+                    "-configuration", "Release", "-destination", "generic/platform=iOS Simulator",
+                    "-derivedDataPath", str(dd), "build",
+                ],
+            ),
+        ]
+    )
 
     log_chunks: list[str] = []
     for label, cmd in commands:
@@ -766,6 +799,9 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
 
     products = dd / "Build" / "Products"
     if not run_macos_xcuitest:
+        ui_runner = products / "Debug" / "UnpolarMacOSUITests-Runner.app"
+        if not ui_runner.is_dir():
+            errors.append(f"APPLE-01: expected macOS XCUITest runner bundle missing: {ui_runner.name}")
         errors.extend(_run_direct_macos_launch_smoke(products / "Debug" / "Unpolar.app"))
 
     errors.extend(_inspect_macos_products(products / "Debug", is_release=False))

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -287,7 +288,7 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         self.assertIn(".unavailable(.entitlementMissing)", resolver_src)
 
         # Verify perf smoke benchmark obeys perf/AGENTS.md DEP-01 (no @testable import of product targets),
-        # carries required @task-018/@REQ-FREE/@REQ-NO-COLLECTION/@device tags,
+        # carries scoped @task-018/@REQ-FREE/@REQ-NO-COLLECTION tags (with @device strictly on PERF-09 metrics),
         # and exercises real XCUIApplication + XCTApplicationLaunchMetric + XCTMemoryMetric.
         bench_src = (REPO_ROOT / "perf/benchmarks/LaunchIdleSmokeBenchmarks.swift").read_text(encoding="utf-8")
         self.assertNotIn("@testable import UnpolarIOS", bench_src)
@@ -298,7 +299,7 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         for req_tag in ("@task-018", "@REQ-FREE", "@REQ-NO-COLLECTION", "@device"):
             self.assertIn(req_tag, bench_src)
 
-        # Verify unit skeleton tests use Swift Testing (@Suite/@Test) with behavioral tags.
+        # Verify unit skeleton tests use Swift Testing (@Suite/@Test) with scoped behavioral tags (no @device).
         for unit_test_rel in (
             "platform/apple/ios/Tests/UnpolarIOSSkeletonTests.swift",
             "platform/apple/macos/Tests/UnpolarMacOSSkeletonTests.swift",
@@ -307,8 +308,9 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
             self.assertIn("import Testing", test_src)
             self.assertIn("@Suite", test_src)
             self.assertIn("@Test", test_src)
-            for req_tag in ("@task-018", "@REQ-FREE", "@REQ-NO-COLLECTION", "@device"):
-                self.assertIn(req_tag, test_src)
+            self.assertIn("@task-018", test_src)
+            self.assertIn("@REQ-NO-COLLECTION", test_src)
+            self.assertNotIn("@device", test_src)
 
         # Verify inert Safari Web Extension manifests request zero host or optional permissions.
         for manifest_rel in (
@@ -326,12 +328,12 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         """@task-018 @entry-platform-apple-ios-20261217-01 @entry-platform-apple-macos-20261217-01 B3: Info.plist, strict entitlement allowlists, XPC service, UnpolarBundledModel, AppIcon, Localizable.xcstrings, and PrivacyInfo.xcprivacy satisfy all R1 requirements and fail on seeded model weight, CloudKit, or iCloud ubiquity entitlement."""
         self.assertEqual(_inspect_packaging_tree(REPO_ROOT), [])
 
-        # Confirm CODE_SIGN_ENTITLEMENTS across ALL project.yml targets equals the exact 5 audited files (M2).
-        spec = yaml.safe_load(PROJECT_YML.read_text(encoding="utf-8"))
+        # Confirm EVERY CODE_SIGN_ENTITLEMENTS setting in project.pbxproj (all configs/targets) equals
+        # the exact 5 audited files (M2 / N4; project.pbxproj is locked to project.yml by drift check).
+        pbx_text = PBXPROJ.read_text(encoding="utf-8")
         declared_entitlements = {
-            str(target.get("settings", {}).get("base", {}).get("CODE_SIGN_ENTITLEMENTS"))
-            for target in spec["targets"].values()
-            if target.get("settings", {}).get("base", {}).get("CODE_SIGN_ENTITLEMENTS")
+            m.group(1).strip('"')
+            for m in re.finditer(r"CODE_SIGN_ENTITLEMENTS\s*=\s*([^;]+);", pbx_text)
         }
         self.assertEqual(
             declared_entitlements,
@@ -597,22 +599,26 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
             self.assertNotEqual(payload_run.returncode, 0, payload_run.stdout)
             self.assertIn("PAYLOAD", payload_run.stderr)
 
-            # Null YAML sections in budgets.yaml must produce clean PERF-09 errors, never AttributeError (L6).
-            null_repo = tmp_path / "null-yaml-repo"
-            (null_repo / "perf").mkdir(parents=True)
-            (null_repo / "perf/budgets.yaml").write_text(
-                "schema: 1\nbudgets: null\nbootstrap_tolerances: null\n",
-                encoding="utf-8",
-            )
-            (null_repo / "perf/memory-ledger.yaml").write_text("schema: 1\n", encoding="utf-8")
+            # Null YAML sections (including nested null metric mappings) must produce clean PERF errors, never AttributeError (L6 / N5).
             from tools.repo.r1_performance import check_r1_performance
 
-            null_yaml_res = check_r1_performance(null_repo, records_path=complete_records)
-            self.assertTrue(null_yaml_res.errors)
-            self.assertTrue(
-                all(e.startswith(("PERF-09:", "PERF-03:")) for e in null_yaml_res.errors),
-                null_yaml_res.errors,
-            )
+            for case_name, budgets_body in (
+                ("top-null", "schema: 1\nbudgets: null\nbootstrap_tolerances: null\n"),
+                (
+                    "nested-null",
+                    "schema: 1\nmemory_unit: MiB\nbudgets:\n  floor-mobile:\n    extension_peak_memory_mib: null\n  floor-mac:\n    xpc_service_peak_memory_mib: null\n",
+                ),
+            ):
+                null_repo = tmp_path / f"null-yaml-{case_name}"
+                (null_repo / "perf").mkdir(parents=True)
+                (null_repo / "perf/budgets.yaml").write_text(budgets_body, encoding="utf-8")
+                (null_repo / "perf/memory-ledger.yaml").write_text("schema: 1\n", encoding="utf-8")
+                null_yaml_res = check_r1_performance(null_repo, records_path=complete_records)
+                self.assertTrue(null_yaml_res.errors, case_name)
+                self.assertTrue(
+                    all(e.startswith(("PERF-09:", "PERF-03:")) for e in null_yaml_res.errors),
+                    null_yaml_res.errors,
+                )
 
     def test_a1_no_private_signing_identity_in_shared_settings_and_seeded_deviation(self) -> None:
         """@task-018 @entry-platform-apple-20261217-01 A1: shared project.yml, pbxproj, and xcschemes contain zero private signing identities, and YAML-only DEVELOPMENT_TEAM or certificate identity each fail A1."""
@@ -663,9 +669,13 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         self.assertIn("UnpolarIOS", spec["schemes"])
         self.assertIn("UnpolarMacOS", spec["schemes"])
 
-        # Confirm committed Unpolar.xcodeproj matches project.yml without drift (fail-closed on macOS).
+        # Confirm committed Unpolar.xcodeproj matches project.yml without drift (fail-closed on macOS, no network in unit tests).
         self.assertEqual(
-            check_xcodeproj_drift(REPO_ROOT, require_tool=(sys.platform == "darwin")),
+            check_xcodeproj_drift(
+                REPO_ROOT,
+                require_tool=(sys.platform == "darwin"),
+                allow_download=False,
+            ),
             [],
         )
         # Confirm check_xcodeproj_drift fails closed when require_tool=True and xcodegen is unavailable (M1).

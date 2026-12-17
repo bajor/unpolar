@@ -3,9 +3,9 @@ import Testing
 import UnpolarBundledModel
 @testable import UnpolarIOS
 
-@Suite("Unpolar iOS skeleton @task-018 @REQ-FREE @REQ-NO-COLLECTION @device")
+@Suite("Unpolar iOS skeleton @task-018")
 struct UnpolarIOSSkeletonTests {
-    @Test("Inert composition resolves injected container without writing records")
+    @Test("Inert composition resolves injected container without writing records @REQ-NO-COLLECTION")
     func inertCompositionDoesNotWriteToContainer() throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("unpolar-ios-skeleton-\(UUID().uuidString)", isDirectory: true)
@@ -23,7 +23,7 @@ struct UnpolarIOSSkeletonTests {
         #expect(BundledModelBundle.bundledWeightURLs().isEmpty)
     }
 
-    @Test("Extension handler reply stays inert with filtering off")
+    @Test("Extension handler reply stays inert with filtering off @REQ-FREE @REQ-NO-COLLECTION")
     func inertExtensionReplyPayloadDisablesFiltering() {
         let reply = UnpolarAppComposition.inertExtensionReplyPayload()
         #expect(reply["status"] == "inert")

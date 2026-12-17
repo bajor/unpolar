@@ -115,16 +115,13 @@ def _validate_caps_and_device_budgets(budgets: dict[str, Any]) -> list[str]:
         errors.append(f"PERF-09: {BUDGETS_REL.as_posix()} is missing 'budgets' mapping")
         return errors
 
-    mob_mem = (
-        dev_budgets.get("floor-mobile", {}).get("extension_peak_memory_mib", {}).get("max")
-        if isinstance(dev_budgets.get("floor-mobile"), dict)
-        else None
-    )
-    mac_mem = (
-        dev_budgets.get("floor-mac", {}).get("xpc_service_peak_memory_mib", {}).get("max")
-        if isinstance(dev_budgets.get("floor-mac"), dict)
-        else None
-    )
+    mob_section = dev_budgets.get("floor-mobile")
+    mob_mem_entry = mob_section.get("extension_peak_memory_mib") if isinstance(mob_section, dict) else None
+    mob_mem = mob_mem_entry.get("max") if isinstance(mob_mem_entry, dict) else None
+
+    mac_section = dev_budgets.get("floor-mac")
+    mac_mem_entry = mac_section.get("xpc_service_peak_memory_mib") if isinstance(mac_section, dict) else None
+    mac_mem = mac_mem_entry.get("max") if isinstance(mac_mem_entry, dict) else None
     if mob_mem != 124:
         errors.append(f"PERF-09: budgets.floor-mobile.extension_peak_memory_mib.max is {mob_mem!r}, expected 124")
     if mac_mem != 730:
