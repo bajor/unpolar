@@ -1,0 +1,40 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01MA28E2TC1BV56NPJ2KXDZZKP",
+  "strategy": "manual-commit",
+  "branch": "r1/p10-per-app-ux-verification",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "docs/toolchain-and-bootstrap.md"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 68,
+    "cache_creation_tokens": 288449,
+    "cache_read_tokens": 8675520,
+    "output_tokens": 30555,
+    "api_call_count": 34
+  },
+  "redaction": {
+    "replacements": 37,
+    "layers": {
+      "betterleaks": 15,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 25,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
