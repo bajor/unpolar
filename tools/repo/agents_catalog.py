@@ -229,14 +229,15 @@ def _load_installed_skills(root: Path, *, staged: bool) -> set[str]:
     if staged:
         for rel in list_index_files(root):
             parts = PurePosixPath(rel).parts
-            if len(parts) >= 4 and parts[:2] == (".agents", "skills") and parts[3] == "SKILL.md":
-                skills.add(parts[2])
+            for idx in range(len(parts) - 3):
+                if parts[idx : idx + 2] == (".agents", "skills") and parts[idx + 3] == "SKILL.md":
+                    skills.add(parts[idx + 2])
         return skills
-    skills_dir = root / ".agents" / "skills"
-    if skills_dir.is_dir():
-        for entry in skills_dir.iterdir():
-            if entry.is_dir() and (entry / "SKILL.md").is_file():
-                skills.add(entry.name)
+    for skill_md in root.rglob(".agents/skills/*/SKILL.md"):
+        if ".git" in skill_md.parts or ".venv" in skill_md.parts:
+            continue
+        if skill_md.is_file():
+            skills.add(skill_md.parent.name)
     return skills
 
 

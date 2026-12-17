@@ -6,3 +6,4 @@ Format: [Component changelogs and versions](../../../docs/architecture/11-versio
 
 ### Added
 - [platform-apple-ios-20261217-01] (ios-target-skeletons) Add inert iOS/iPadOS containing app (`app.unpolar.ios`), Safari Web Extension (`app.unpolar.ios.safari`), `group.app.unpolar.shared` entitlements, `26.0` deployment target, `iphone-performance-gaming-tier`, AppIcon/UILaunchScreen, Required Reason privacy manifests, and native Swift Testing skeleton suite with XCUITest launch/idle smoke target.
+- [platform-apple-ios-20261217-02] (ios-app-ux-verification) Add `ios-app-ux` verification skill (`platform/apple/ios/.agents/skills/ios-app-ux/`), `platform/apple/ios/UX-DECISIONS.md`, and native XCUITest accessibility capture (`UnpolarIOSUXAccessibilityTests`) verifying native-first controls, focus preservation, discoverability, app/extension interaction parity, and R1 screen presence on Simulator and physical `iPad Air M3`.

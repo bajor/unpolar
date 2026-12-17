@@ -184,6 +184,14 @@ def _seed_minimal_skills_lock(repo: Path) -> None:
         shutil.copytree(src_dir, dst_dir)
         local_skill_paths.append(f"{DEFAULT_DESTINATION}/{local_name}")
 
+    for component_skill in (
+        "platform/apple/ios/.agents/skills/ios-app-ux",
+        "platform/apple/macos/.agents/skills/macos-app-ux",
+    ):
+        src_dir = REPO_ROOT / component_skill
+        if src_dir.is_dir():
+            shutil.copytree(src_dir, repo / component_skill)
+
     lock = {
         "schema_version": 1,
         "source": {"repository": DEFAULT_SKILLS_REPOSITORY, "commit": "b" * 40},

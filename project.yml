@@ -176,6 +176,7 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: perf/benchmarks
+      - path: platform/apple/ios/UITests
     dependencies:
       - target: UnpolarIOS
     settings:
@@ -307,6 +308,7 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: perf/benchmarks
+      - path: platform/apple/macos/UITests
     dependencies:
       - target: UnpolarMacOS
     settings:
