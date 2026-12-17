@@ -1,0 +1,45 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01MA1TQJMY09KD7XBYDG7MWR4Q",
+  "strategy": "manual-commit",
+  "branch": "r1/p03c-perf-report-skill",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "AGENTS.md",
+    "Makefile",
+    "docs/agents-rules-catalog.yaml",
+    "skills.lock.json",
+    "tools/repo/protected-paths.yaml",
+    "tools/repo/tests/test_p03c_product_performance_report_skill.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 6,
+    "cache_creation_tokens": 172549,
+    "cache_read_tokens": 380483,
+    "output_tokens": 2027,
+    "api_call_count": 3
+  },
+  "redaction": {
+    "replacements": 33,
+    "layers": {
+      "betterleaks": 15,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 21,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

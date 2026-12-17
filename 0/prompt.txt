@@ -1,0 +1,1 @@
+List the exact skill names you discover in this repository's skills directories (especially check whether 'perf-report' is discovered and state its path). Reply concisely.
