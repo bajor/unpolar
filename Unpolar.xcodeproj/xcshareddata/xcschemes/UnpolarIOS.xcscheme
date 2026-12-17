@@ -63,6 +63,20 @@
                ReferencedContainer = "container:Unpolar.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "A37A6EFE919FD597DB6F2D07"
+               BuildableName = "UnpolarIOSUITests.xctest"
+               BlueprintName = "UnpolarIOSUITests"
+               ReferencedContainer = "container:Unpolar.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction
@@ -89,6 +103,17 @@
                BlueprintIdentifier = "2153DBE4BE1002C8D82857F2"
                BuildableName = "UnpolarIOSTests.xctest"
                BlueprintName = "UnpolarIOSTests"
+               ReferencedContainer = "container:Unpolar.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "A37A6EFE919FD597DB6F2D07"
+               BuildableName = "UnpolarIOSUITests.xctest"
+               BlueprintName = "UnpolarIOSUITests"
                ReferencedContainer = "container:Unpolar.xcodeproj">
             </BuildableReference>
          </TestableReference>

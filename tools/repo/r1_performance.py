@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
 import yaml
 
@@ -26,7 +26,7 @@ EXPECTED_DISTRIBUTION: dict[str, Any] = {
     "macos_architectures": ["arm64"],
     "deployment_target": {"ios": "26.0", "ipados": "26.0", "macos": "26.0"},
 }
-PASSING_OUTCOMES: frozenset[str] = frozenset({"pass", "passed", "ok", "baseline"})
+PASSING_OUTCOMES: frozenset[str] = frozenset({"pass", "baseline"})
 PROFILE_CAPS_MIB: dict[str, tuple[str, int]] = {
     "ios-decision": ("peak_handler_footprint_mib", 124),
     "macos-decision": ("peak_service_footprint_mib", 730),
@@ -45,6 +45,10 @@ class PerformanceCheckResult:
     summary: str
     records_validated: int
     devices_seen: tuple[str, ...]
+
+
+def _is_number(val: Any) -> TypeGuard[int | float]:
+    return isinstance(val, (int, float)) and not isinstance(val, bool)
 
 
 def _load_yaml_mapping(path: Path, label: str) -> tuple[dict[str, Any] | None, list[str]]:
@@ -85,7 +89,7 @@ def _validate_bootstrap_tolerances(budgets: dict[str, Any]) -> list[str]:
             errors.append(f"PERF-09: bootstrap_tolerances.launch_idle missing '{metric}'")
             continue
         reg = entry.get("max_regression_pct")
-        if not isinstance(reg, (int, float)) or isinstance(reg, bool) or reg <= 0:
+        if not _is_number(reg) or reg <= 0:
             errors.append(
                 f"PERF-09: bootstrap_tolerances.launch_idle.{metric}.max_regression_pct must be > 0"
             )
@@ -269,6 +273,60 @@ def _lookup_metric_budget(budgets: dict[str, Any], device_class: str, metric: st
     return None
 
 
+def _validate_metric_budget(
+    rec: dict[str, Any],
+    idx: int,
+    device_class: str,
+    metric: str,
+    value: float,
+    outcome: str,
+    budget_entry: dict[str, Any],
+) -> list[str]:
+    errors: list[str] = []
+    max_val = budget_entry.get("max")
+    max_reg = budget_entry.get("max_regression_pct")
+    max_num: float | None = float(max_val) if _is_number(max_val) else None
+    reg_num: float | None = float(max_reg) if _is_number(max_reg) else None
+
+    if max_num is None and reg_num is None:
+        null_msg = (
+            f"PERF-09: candidate record[{idx}] for '{device_class}' metric '{metric}' "
+            "references a null budget (section 29.8)"
+        )
+        return [null_msg]
+
+    if max_num is not None and value > max_num:
+        errors.append(
+            f"PERF-09: candidate record[{idx}] for '{device_class}' metric '{metric}' "
+            f"value {value} exceeds max {max_num}"
+        )
+
+    if outcome == "baseline":
+        return errors
+
+    baseline_val = rec.get("baseline_value")
+    if reg_num is not None:
+        if baseline_val is None:
+            if max_num is None:
+                errors.append(
+                    f"PERF-09: candidate record[{idx}] for '{device_class}' metric '{metric}' "
+                    "requires numeric 'baseline_value' to evaluate max_regression_pct against a null absolute max"
+                )
+        elif not _is_number(baseline_val) or float(baseline_val) <= 0:
+            errors.append(
+                f"PERF-09: candidate record[{idx}] for '{device_class}' metric '{metric}' "
+                f"has invalid baseline_value {baseline_val!r}"
+            )
+        else:
+            computed_reg_pct = ((value - float(baseline_val)) / float(baseline_val)) * 100.0
+            if computed_reg_pct > reg_num:
+                errors.append(
+                    f"PERF-09: candidate record[{idx}] for '{device_class}' metric '{metric}' "
+                    f"computed regression {computed_reg_pct:.2f}% exceeds max_regression_pct {reg_num}%"
+                )
+    return errors
+
+
 def _validate_single_record(
     rec: dict[str, Any],
     idx: int,
@@ -281,54 +339,51 @@ def _validate_single_record(
             f"(expected one of {', '.join(REQUIRED_FLOOR_DEVICE_NAMES)})"
         )
         return None, [msg]
+
     errors: list[str] = []
-    raw_outcome = str(rec.get("outcome", rec.get("status", "pass"))).strip().lower()
-    if raw_outcome not in PASSING_OUTCOMES:
+    raw_outcome = rec.get("outcome")
+    if not isinstance(raw_outcome, str) or not raw_outcome.strip():
+        errors.append(f"PERF-09: candidate record[{idx}] for '{raw_device}' is missing explicit 'outcome'")
+        outcome = ""
+    else:
+        outcome = raw_outcome.strip().lower()
+        if outcome not in PASSING_OUTCOMES:
+            errors.append(
+                f"PERF-09: candidate record[{idx}] for '{raw_device}' has non-passing outcome '{outcome}'"
+            )
+
+    metric = str(rec.get("metric") or "").strip()
+    if not metric:
+        errors.append(f"PERF-09: candidate record[{idx}] for '{raw_device}' is missing required 'metric'")
+        budget_entry = None
+    else:
+        budget_entry = _lookup_metric_budget(budgets, raw_device, metric)
+        if budget_entry is None:
+            errors.append(
+                f"PERF-09: candidate record[{idx}] for '{raw_device}' names unknown metric '{metric}'"
+            )
+
+    raw_value = rec.get("value")
+    if not _is_number(raw_value) or float(raw_value) < 0:
         errors.append(
-            f"PERF-09: candidate record[{idx}] for '{raw_device}' has non-passing outcome '{raw_outcome}'"
+            f"PERF-09: candidate record[{idx}] for '{raw_device}' requires non-negative numeric 'value'"
+        )
+    elif budget_entry is not None and outcome in PASSING_OUTCOMES:
+        errors.extend(
+            _validate_metric_budget(rec, idx, raw_device, metric, float(raw_value), outcome, budget_entry)
         )
 
     peak_mib = rec.get("peak_mib")
     if peak_mib is not None:
         cap_mib = DEVICE_CAP_MIB[raw_device]
-        if not isinstance(peak_mib, (int, float)) or isinstance(peak_mib, bool) or peak_mib < 0:
+        if not _is_number(peak_mib) or float(peak_mib) < 0:
             errors.append(f"PERF-09: candidate record[{idx}] for '{raw_device}' has invalid peak_mib {peak_mib!r}")
-        elif peak_mib > cap_mib:
+        elif float(peak_mib) > cap_mib:
             errors.append(
                 f"PERF-09: candidate record[{idx}] for '{raw_device}' peak_mib {peak_mib} exceeds hard cap {cap_mib} MiB"
             )
 
-    metric = str(rec.get("metric", "")).strip()
-    if metric:
-        budget_entry = _lookup_metric_budget(budgets, raw_device, metric)
-        if budget_entry is not None:
-            value = rec.get("value")
-            max_val = budget_entry.get("max")
-            if (
-                isinstance(value, (int, float))
-                and not isinstance(value, bool)
-                and isinstance(max_val, (int, float))
-                and not isinstance(max_val, bool)
-                and value > max_val
-            ):
-                errors.append(
-                    f"PERF-09: candidate record[{idx}] for '{raw_device}' metric '{metric}' "
-                    f"value {value} exceeds max {max_val}"
-                )
-            reg_pct = rec.get("regression_pct")
-            max_reg = budget_entry.get("max_regression_pct")
-            if (
-                isinstance(reg_pct, (int, float))
-                and not isinstance(reg_pct, bool)
-                and isinstance(max_reg, (int, float))
-                and not isinstance(max_reg, bool)
-                and reg_pct > max_reg
-            ):
-                errors.append(
-                    f"PERF-09: candidate record[{idx}] for '{raw_device}' metric '{metric}' "
-                    f"regression_pct {reg_pct}% exceeds max_regression_pct {max_reg}%"
-                )
-    return raw_device, errors
+    return (raw_device if not errors else None), errors
 
 
 def check_r1_performance(
@@ -349,8 +404,11 @@ def check_r1_performance(
             f"PERF-09: invalid DEVICE_CLASS '{device_class}' "
             f"(expected one of {', '.join(REQUIRED_FLOOR_DEVICE_NAMES)})"
         )
-    if payload_path is not None and not payload_path.exists():
-        errors.append(f"PERF-09: sealed release PAYLOAD path '{payload_path}' does not exist")
+    if payload_path is not None:
+        errors.append(
+            "PERF-09: sealed release PAYLOAD validation is activated in task P17/063 "
+            "(not implemented in task 018 skeleton)"
+        )
 
     required_devices = (
         (device_class,)

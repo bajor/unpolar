@@ -100,7 +100,7 @@ targets:
           - "Resources/**"
       - path: platform/apple/ios/Extension/Resources
         buildPhase: resources
-      - path: platform/apple/shared/Store
+      - path: platform/apple/shared/store
       - path: platform/apple/shared/Composition
     dependencies:
       - target: UnpolarBundledModeliOS
@@ -128,7 +128,7 @@ targets:
         excludes:
           - Info.plist
           - "*.entitlements"
-      - path: platform/apple/shared/Store
+      - path: platform/apple/shared/store
       - path: platform/apple/shared/Composition
       - path: platform/apple/shared/UI
       - path: platform/apple/shared/Resources
@@ -158,7 +158,6 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: platform/apple/ios/Tests
-      - path: perf/benchmarks
     dependencies:
       - target: UnpolarIOS
       - target: UnpolarBundledModeliOS
@@ -171,6 +170,21 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         TARGETED_DEVICE_FAMILY: "1,2"
 
+  UnpolarIOSUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: perf/benchmarks
+    dependencies:
+      - target: UnpolarIOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.unpolar.ios.uitests
+        TEST_TARGET_NAME: UnpolarIOS
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+
   UnpolarMacOSInferenceXPC:
     type: xpc-service
     platform: macOS
@@ -180,7 +194,7 @@ targets:
         excludes:
           - Info.plist
           - "*.entitlements"
-      - path: platform/apple/shared/Store
+      - path: platform/apple/shared/store
     dependencies:
       - target: UnpolarBundledModelmacOS
         embed: false
@@ -211,7 +225,7 @@ targets:
           - "Resources/**"
       - path: platform/apple/macos/Extension/Resources
         buildPhase: resources
-      - path: platform/apple/shared/Store
+      - path: platform/apple/shared/store
       - path: platform/apple/shared/Composition
     dependencies:
       - target: UnpolarBundledModelmacOS
@@ -240,7 +254,7 @@ targets:
         excludes:
           - Info.plist
           - "*.entitlements"
-      - path: platform/apple/shared/Store
+      - path: platform/apple/shared/store
       - path: platform/apple/shared/Composition
       - path: platform/apple/shared/UI
       - path: platform/apple/shared/Resources
@@ -274,7 +288,6 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: platform/apple/macos/Tests
-      - path: perf/benchmarks
     dependencies:
       - target: UnpolarMacOS
       - target: UnpolarBundledModelmacOS
@@ -288,6 +301,22 @@ targets:
         ARCHS: arm64
         EXCLUDED_ARCHS: x86_64
 
+  UnpolarMacOSUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: perf/benchmarks
+    dependencies:
+      - target: UnpolarMacOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.unpolar.macos.uitests
+        TEST_TARGET_NAME: UnpolarMacOS
+        GENERATE_INFOPLIST_FILE: YES
+        ARCHS: arm64
+        EXCLUDED_ARCHS: x86_64
+
 schemes:
   UnpolarIOS:
     build:
@@ -296,12 +325,14 @@ schemes:
         UnpolarIOSSafariExtension: all
         UnpolarIOS: all
         UnpolarIOSTests: [test]
+        UnpolarIOSUITests: [test]
     run:
       config: Debug
     test:
       config: Debug
       targets:
         - UnpolarIOSTests
+        - UnpolarIOSUITests
     archive:
       config: Release
 
@@ -313,6 +344,7 @@ schemes:
         UnpolarMacOSSafariExtension: all
         UnpolarMacOS: all
         UnpolarMacOSTests: [test]
+        UnpolarMacOSUITests: [test]
     run:
       config: Debug
     test:

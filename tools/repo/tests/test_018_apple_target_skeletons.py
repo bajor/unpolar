@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import plistlib
-import re
 import shutil
 import subprocess
 import sys
@@ -15,6 +14,11 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+
+from tools.repo.apple_verify import (
+    check_xcodeproj_drift,
+    scan_private_signing_identities,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PROJECT_YML = REPO_ROOT / "project.yml"
@@ -39,28 +43,12 @@ SENSITIVE_ENV_KEYS = (
     "PAYLOAD",
 )
 
-FORBIDDEN_SIGNING_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("concrete DEVELOPMENT_TEAM", re.compile(r'DEVELOPMENT_TEAM\s*=\s*"?[A-Z0-9]{10}"?')),
-    (
-        "private Apple signing identity",
-        re.compile(r"Apple (?:Development|Distribution):\s*[^\"'\n]+"),
-    ),
-    (
-        "private iPhone/Mac certificate",
-        re.compile(r"(?:iPhone|Mac|3rd Party Mac) (?:Developer|Distribution):\s*[^\"'\n]+"),
-    ),
-    (
-        "provisioning profile specifier",
-        re.compile(r'PROVISIONING_PROFILE_SPECIFIER\s*=\s*"?[A-Za-z0-9._-]+"?'),
-    ),
-)
-
-FORBIDDEN_ENTITLEMENT_SUBSTRINGS: tuple[str, ...] = (
-    "icloud",
-    "cloudkit",
-    "com.apple.security.network.client",
-    "com.apple.security.network.server",
-    "storekit",
+IOS_ALLOWED_ENTITLEMENT_KEYS: frozenset[str] = frozenset({"com.apple.security.application-groups"})
+MACOS_ALLOWED_ENTITLEMENT_KEYS: frozenset[str] = frozenset(
+    {
+        "com.apple.security.app-sandbox",
+        "com.apple.security.application-groups",
+    }
 )
 
 
@@ -95,16 +83,8 @@ def _load_plist(path: Path) -> dict[str, Any]:
     return loaded
 
 
-def _scan_for_private_signing(text: str) -> list[str]:
-    hits: list[str] = []
-    for label, pattern in FORBIDDEN_SIGNING_PATTERNS:
-        if pattern.search(text):
-            hits.append(label)
-    return hits
-
-
 def _inspect_packaging_tree(root: Path) -> list[str]:
-    """Validate task 018 packaging, entitlements, privacy manifests, and zero weights."""
+    """Validate task 018 packaging, strict entitlement allowlists, privacy manifests, and zero weights."""
     errors: list[str] = []
     entitlement_expectations = {
         "platform/apple/ios/App/UnpolarIOS.entitlements": ("ios", ["group.app.unpolar.shared"]),
@@ -130,11 +110,11 @@ def _inspect_packaging_tree(root: Path) -> list[str]:
         if not path.is_file():
             errors.append(f"missing entitlement file: {rel}")
             continue
-        raw_lower = path.read_text(encoding="utf-8").lower()
-        for bad in FORBIDDEN_ENTITLEMENT_SUBSTRINGS:
-            if bad in raw_lower:
-                errors.append(f"{rel}: forbidden entitlement '{bad}'")
         ent = _load_plist(path)
+        allowed_keys = IOS_ALLOWED_ENTITLEMENT_KEYS if plat == "ios" else MACOS_ALLOWED_ENTITLEMENT_KEYS
+        unexpected = sorted(set(ent.keys()) - allowed_keys)
+        if unexpected:
+            errors.append(f"{rel}: disallowed entitlement keys {unexpected}")
         if ent.get("com.apple.security.application-groups") != expected_groups:
             errors.append(f"{rel}: unexpected application-groups {ent.get('com.apple.security.application-groups')!r}")
         if plat == "macos" and ent.get("com.apple.security.app-sandbox") is not True:
@@ -176,7 +156,7 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
     """@task-018 behavioral (B1-B4) and architecture (A1-A2) verification."""
 
     def test_b1_clean_public_project_declares_all_targets_with_warnings_as_errors(self) -> None:
-        """@task-018 @REQ-OPEN-SOURCE @entry-platform-apple-20261217-01 @entry-platform-apple-ios-20261217-01 @entry-platform-apple-macos-20261217-01 B1: clean public project declares all app, extension, XPC, and bundled-model targets with warnings as errors and zero Premium secrets."""
+        """@task-018 @REQ-OPEN-SOURCE @entry-platform-apple-20261217-01 @entry-platform-apple-ios-20261217-01 @entry-platform-apple-macos-20261217-01 B1: clean public project declares all app, extension, XPC, UI test, and bundled-model targets with warnings as errors, wired into make check and macOS CI."""
         self.assertTrue(PROJECT_YML.is_file(), "Missing root project.yml")
         self.assertTrue(PBXPROJ.is_file(), "Missing generated Unpolar.xcodeproj/project.pbxproj")
 
@@ -194,9 +174,13 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
             "UnpolarBundledModelmacOS": ("framework", "macOS", "app.unpolar.bundled-model"),
             "UnpolarIOS": ("application", "iOS", "app.unpolar.ios"),
             "UnpolarIOSSafariExtension": ("app-extension", "iOS", "app.unpolar.ios.safari"),
+            "UnpolarIOSTests": ("bundle.unit-test", "iOS", "app.unpolar.ios.tests"),
+            "UnpolarIOSUITests": ("bundle.ui-testing", "iOS", "app.unpolar.ios.uitests"),
             "UnpolarMacOS": ("application", "macOS", "app.unpolar.macos"),
             "UnpolarMacOSSafariExtension": ("app-extension", "macOS", "app.unpolar.macos.safari"),
             "UnpolarMacOSInferenceXPC": ("xpc-service", "macOS", "app.unpolar.macos.inference-xpc"),
+            "UnpolarMacOSTests": ("bundle.unit-test", "macOS", "app.unpolar.macos.tests"),
+            "UnpolarMacOSUITests": ("bundle.ui-testing", "macOS", "app.unpolar.macos.uitests"),
         }
         for name, (kind, plat, bundle_id) in expected_targets.items():
             self.assertIn(name, targets, f"Missing target '{name}' in project.yml")
@@ -219,7 +203,8 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         copy_script = (
             REPO_ROOT / "platform/apple/shared/BundledModel/copy-bundled-model-resources.sh"
         ).read_text(encoding="utf-8")
-        self.assertIn('cp -c "${SRC}" "${DST}" 2>/dev/null || cp "${SRC}" "${DST}"', copy_script)
+        self.assertIn('cp -c "${src}" "${dst}" 2>/dev/null || cp "${src}" "${dst}"', copy_script)
+        self.assertIn("UNPOLAR_SKIP_BUNDLED_WEIGHTS", copy_script)
 
         # Verify Do Not Embed on extensions and XPC service (ITMS-90206 guard).
         for ext_name, expected_rpath in (
@@ -238,6 +223,14 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         combined = PROJECT_YML.read_text(encoding="utf-8") + "\n" + PBXPROJ.read_text(encoding="utf-8")
         self.assertNotIn("unpolar-premium", combined.lower())
 
+        # Confirm native Apple build/test check is wired into Makefile and CI workflow.
+        makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
+        self.assertIn("check-apple:", makefile_text)
+        self.assertIn("$(MAKE) check-apple", makefile_text)
+        ci_wf = yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+        self.assertIn("check-apple", ci_wf["jobs"])
+        self.assertEqual(ci_wf["jobs"]["check-apple"]["runs-on"], "macos-26")
+
         # On macOS, verify xcodebuild -list succeeds on the generated project.
         if sys.platform == "darwin" and shutil.which("xcodebuild"):
             listed = _run(["xcodebuild", "-project", str(XCODEPROJ), "-list", "-json"])
@@ -249,7 +242,7 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
             self.assertIn("UnpolarMacOS", info["schemes"])
 
     def test_b2_skeleton_launch_and_extension_are_inert_with_zero_network_or_collection(self) -> None:
-        """@task-018 @REQ-FREE @REQ-NO-COLLECTION @entry-platform-apple-20261217-01 @entry-platform-apple-ios-20261217-01 @entry-platform-apple-macos-20261217-01 B2: skeleton app and extension are inert, ask for no purchase or account, make no external request, and write no collected record."""
+        """@task-018 @REQ-FREE @REQ-NO-COLLECTION @entry-platform-apple-20261217-01 @entry-platform-apple-ios-20261217-01 @entry-platform-apple-macos-20261217-01 B2: skeleton app and extension are inert, enforce Team ID fail-closed App Group lookup, keep perf benchmarks decoupled (DEP-01), and request zero browser permissions."""
         swift_sources = sorted(
             p
             for p in (REPO_ROOT / "platform/apple").rglob("*.swift")
@@ -260,16 +253,37 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         for forbidden_api in ("URLSession", "StoreKit", "CloudKit", "CKContainer", "NLTagger", "NWConnection"):
             self.assertNotIn(forbidden_api, combined_swift)
 
-        # Verify macOS App Group runtime lookup uses SecTaskCopyValueForEntitlement and fail-closed semantics.
-        resolver_src = (
-            REPO_ROOT / "platform/apple/shared/Store/AppGroupContainerResolver.swift"
-        ).read_text(encoding="utf-8")
+        # Verify lowercase store/ path and macOS fail-closed Team ID + App Group entitlement checks.
+        resolver_path = REPO_ROOT / "platform/apple/shared/store/AppGroupContainerResolver.swift"
+        self.assertTrue(resolver_path.is_file(), "Expected lowercase platform/apple/shared/store/")
+        resolver_src = resolver_path.read_text(encoding="utf-8")
         self.assertIn("SecTaskCopyValueForEntitlement", resolver_src)
         self.assertIn('"com.apple.security.application-groups"', resolver_src)
+        self.assertIn('"com.apple.developer.team-identifier"', resolver_src)
         self.assertIn("group.app.unpolar.shared", resolver_src)
         self.assertIn("#if DEBUG", resolver_src)
         self.assertIn("--unpolar-fixture-mode", resolver_src)
-        self.assertIn("return .unavailable(", resolver_src)
+        self.assertIn(".unavailable(.fixtureOverrideInvalid)", resolver_src)
+        self.assertIn(".unavailable(.entitlementMissing)", resolver_src)
+
+        # Verify perf smoke benchmark obeys perf/AGENTS.md DEP-01 (no @testable import of product targets)
+        # and exercises real XCUIApplication + XCTApplicationLaunchMetric + XCTMemoryMetric.
+        bench_src = (REPO_ROOT / "perf/benchmarks/LaunchIdleSmokeBenchmarks.swift").read_text(encoding="utf-8")
+        self.assertNotIn("@testable import UnpolarIOS", bench_src)
+        self.assertNotIn("@testable import UnpolarMacOS", bench_src)
+        self.assertIn("XCUIApplication", bench_src)
+        self.assertIn("XCTApplicationLaunchMetric", bench_src)
+        self.assertIn("XCTMemoryMetric(application:", bench_src)
+
+        # Verify unit skeleton tests use Swift Testing (@Suite/@Test).
+        for unit_test_rel in (
+            "platform/apple/ios/Tests/UnpolarIOSSkeletonTests.swift",
+            "platform/apple/macos/Tests/UnpolarMacOSSkeletonTests.swift",
+        ):
+            test_src = (REPO_ROOT / unit_test_rel).read_text(encoding="utf-8")
+            self.assertIn("import Testing", test_src)
+            self.assertIn("@Suite", test_src)
+            self.assertIn("@Test", test_src)
 
         # Verify inert Safari Web Extension manifests request zero host or optional permissions.
         for manifest_rel in (
@@ -284,7 +298,7 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
             self.assertNotIn("content_scripts", manifest)
 
     def test_b3_packaging_metadata_entitlements_privacy_and_seeded_deviations(self) -> None:
-        """@task-018 @entry-platform-apple-ios-20261217-01 @entry-platform-apple-macos-20261217-01 B3: Info.plist, entitlements, XPC service, UnpolarBundledModel, AppIcon, Localizable.xcstrings, and PrivacyInfo.xcprivacy satisfy all R1 requirements and fail on seeded model weight or CloudKit entitlement."""
+        """@task-018 @entry-platform-apple-ios-20261217-01 @entry-platform-apple-macos-20261217-01 B3: Info.plist, strict entitlement allowlists, XPC service, UnpolarBundledModel, AppIcon, Localizable.xcstrings, and PrivacyInfo.xcprivacy satisfy all R1 requirements and fail on seeded model weight, CloudKit, or iCloud ubiquity entitlement."""
         self.assertEqual(_inspect_packaging_tree(REPO_ROOT), [])
 
         ios_info = _load_plist(REPO_ROOT / "platform/apple/ios/App/Info.plist")
@@ -297,11 +311,18 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         self.assertIs(mac_info.get("ITSAppUsesNonExemptEncryption"), False)
         self.assertTrue(str(mac_info.get("LSApplicationCategoryType", "")).startswith("public.app-category."))
         self.assertEqual(mac_info.get("CFBundleLocalizations"), ["en", "pl"])
-        # macOS Info.plist must never contain $(TeamIdentifierPrefix).
-        self.assertNotIn(
-            "TeamIdentifierPrefix",
-            (REPO_ROOT / "platform/apple/macos/App/Info.plist").read_text(encoding="utf-8"),
-        )
+
+        # None of the three macOS Info.plist files may contain $(TeamIdentifierPrefix).
+        for mac_plist_rel in (
+            "platform/apple/macos/App/Info.plist",
+            "platform/apple/macos/Extension/Info.plist",
+            "platform/apple/macos/InferenceXPC/Info.plist",
+        ):
+            self.assertNotIn(
+                "TeamIdentifierPrefix",
+                (REPO_ROOT / mac_plist_rel).read_text(encoding="utf-8"),
+                f"{mac_plist_rel} must never reference TeamIdentifierPrefix",
+            )
 
         for ext_plist_rel in (
             "platform/apple/ios/Extension/Info.plist",
@@ -346,7 +367,7 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
             errs = _inspect_packaging_tree(copy_root)
             self.assertTrue(any("rogue.gguf" in err for err in errs), errs)
 
-        # Seeded deviation #1b: adding a CloudKit entitlement to the extension target fails B3 inspection.
+        # Seeded deviation #1b: adding CloudKit entitlement fails strict allowlist inspection.
         with tempfile.TemporaryDirectory() as tmp:
             copy_root = Path(tmp) / "seeded-cloudkit"
             shutil.copytree(REPO_ROOT / "platform", copy_root / "platform")
@@ -356,10 +377,30 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
             with ext_ent.open("wb") as fh:
                 plistlib.dump(ent_data, fh)
             errs = _inspect_packaging_tree(copy_root)
-            self.assertTrue(any("icloud" in err or "cloudkit" in err for err in errs), errs)
+            self.assertTrue(any("com.apple.developer.icloud-services" in err for err in errs), errs)
 
-    def test_b4_check_r1_performance_rejects_missing_floor_mobile_row(self) -> None:
-        """@task-018 @entry-perf-20261217-01 B4: make check-r1-performance validates budgets and memory ledger cleanly and fails naming the missing floor-mobile row when a candidate record set omits floor-mobile."""
+        # Seeded deviation #1c: adding iCloud ubiquity KV-store entitlement (non-obvious name) also fails allowlist.
+        with tempfile.TemporaryDirectory() as tmp:
+            copy_root = Path(tmp) / "seeded-ubiquity"
+            shutil.copytree(REPO_ROOT / "platform", copy_root / "platform")
+            mac_ent = copy_root / "platform/apple/macos/App/UnpolarMacOS.entitlements"
+            ent_data = _load_plist(mac_ent)
+            ent_data["com.apple.developer.ubiquity-kvstore-identifier"] = "$(TeamIdentifierPrefix)app.unpolar.macos"
+            with mac_ent.open("wb") as fh:
+                plistlib.dump(ent_data, fh)
+            errs = _inspect_packaging_tree(copy_root)
+            self.assertTrue(any("ubiquity-kvstore-identifier" in err for err in errs), errs)
+
+    def test_b4_check_r1_performance_enforces_device_rows_schema_and_regressions(self) -> None:
+        """@task-018 @entry-perf-20261217-01 B4: make check-r1-performance validates single-source budgets/ledger and fails closed on missing floor-mobile, empty records, missing outcome, null budgets, excessive computed regression, or unsupported payload."""
+        # Confirm launch/idle tolerances live solely under bootstrap_tolerances.launch_idle (not duplicated).
+        budgets = yaml.safe_load((REPO_ROOT / "perf/budgets.yaml").read_text(encoding="utf-8"))
+        for dev_key in ("floor-mobile", "floor-mac"):
+            dev_section = budgets["budgets"][dev_key]
+            self.assertNotIn("app_launch_cold_ms", dev_section)
+            self.assertNotIn("app_launch_warm_ms", dev_section)
+            self.assertNotIn("app_idle_memory_mib", dev_section)
+
         # Baseline config/ledger validation succeeds.
         base_run = _run(["make", "check-r1-performance"])
         self.assertEqual(base_run.returncode, 0, f"{base_run.stdout}\n{base_run.stderr}")
@@ -379,7 +420,7 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
                                 "workload": "launch_idle",
                                 "metric": "app_launch_cold_ms",
                                 "value": 420.0,
-                                "regression_pct": 2.0,
+                                "baseline_value": 410.0,
                                 "peak_mib": 44.0,
                                 "outcome": "pass",
                             },
@@ -388,7 +429,7 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
                                 "workload": "launch_idle",
                                 "metric": "app_launch_cold_ms",
                                 "value": 280.0,
-                                "regression_pct": 1.5,
+                                "baseline_value": 275.0,
                                 "peak_mib": 46.0,
                                 "outcome": "pass",
                             },
@@ -412,7 +453,7 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
                                 "workload": "launch_idle",
                                 "metric": "app_launch_cold_ms",
                                 "value": 280.0,
-                                "regression_pct": 1.5,
+                                "baseline_value": 275.0,
                                 "peak_mib": 46.0,
                                 "outcome": "pass",
                             }
@@ -433,22 +474,119 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
             self.assertIn("floor-mobile", empty_run.stderr)
             self.assertIn("floor-mac", empty_run.stderr)
 
+            # Contentless record (only device_class) MUST FAIL and not count as valid coverage.
+            contentless = tmp_path / "contentless.json"
+            contentless.write_text(
+                json.dumps(
+                    {
+                        "records": [
+                            {"device_class": "floor-mobile"},
+                            {"device_class": "floor-mac"},
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            contentless_run = _run(["make", "check-r1-performance", f"RECORDS={contentless}"])
+            self.assertNotEqual(contentless_run.returncode, 0, contentless_run.stdout)
+            self.assertIn("outcome", contentless_run.stderr)
+
+            # Unknown metric and unset (null) budget metric must both fail closed.
+            null_budget = tmp_path / "null-budget.json"
+            null_budget.write_text(
+                json.dumps(
+                    {
+                        "records": [
+                            {
+                                "device_class": "floor-mobile",
+                                "metric": "model_load_ms",
+                                "value": 120.0,
+                                "outcome": "pass",
+                            },
+                            {
+                                "device_class": "floor-mac",
+                                "metric": "bogus_metric",
+                                "value": 10.0,
+                                "outcome": "pass",
+                            },
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            null_run = _run(["make", "check-r1-performance", f"RECORDS={null_budget}"])
+            self.assertNotEqual(null_run.returncode, 0, null_run.stdout)
+            self.assertIn("model_load_ms", null_run.stderr)
+            self.assertIn("bogus_metric", null_run.stderr)
+
+            # Computed regression exceeding 15% must fail even when reported regression_pct is understated.
+            regressed = tmp_path / "regressed.json"
+            regressed.write_text(
+                json.dumps(
+                    {
+                        "records": [
+                            {
+                                "device_class": "floor-mobile",
+                                "metric": "app_launch_cold_ms",
+                                "baseline_value": 100.0,
+                                "value": 120.0,
+                                "regression_pct": 1.0,
+                                "outcome": "pass",
+                            },
+                            {
+                                "device_class": "floor-mac",
+                                "metric": "app_launch_cold_ms",
+                                "baseline_value": 100.0,
+                                "value": 101.0,
+                                "outcome": "pass",
+                            },
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+            reg_run = _run(["make", "check-r1-performance", f"RECORDS={regressed}"])
+            self.assertNotEqual(reg_run.returncode, 0, reg_run.stdout)
+            self.assertIn("regression", reg_run.stderr)
+
+            # Unsupported --payload must fail closed in R1 skeleton.
+            payload_run = _run(["make", "check-r1-performance", "PAYLOAD=fixture.json"])
+            self.assertNotEqual(payload_run.returncode, 0, payload_run.stdout)
+            self.assertIn("PAYLOAD", payload_run.stderr)
+
     def test_a1_no_private_signing_identity_in_shared_settings_and_seeded_deviation(self) -> None:
-        """@task-018 @entry-platform-apple-20261217-01 A1: shared build settings contain zero private signing identities, and committing one fails the check."""
-        for rel in ("project.yml", "Unpolar.xcodeproj/project.pbxproj"):
-            text = (REPO_ROOT / rel).read_text(encoding="utf-8")
-            self.assertEqual(_scan_for_private_signing(text), [], f"Private signing found in {rel}")
+        """@task-018 @entry-platform-apple-20261217-01 A1: shared project.yml, pbxproj, and xcschemes contain zero private signing identities, and YAML-only DEVELOPMENT_TEAM or certificate identity each fail A1."""
+        schemes = sorted((XCODEPROJ / "xcshareddata" / "xcschemes").glob("*.xcscheme"))
+        self.assertGreaterEqual(len(schemes), 2, "Expected shared UnpolarIOS and UnpolarMacOS schemes")
 
-        # Seeded deviation #3: committing a signing identity / team ID to a shared build setting fails A1.
-        seeded_setting = PROJECT_YML.read_text(encoding="utf-8").replace(
+        for path in (PROJECT_YML, PBXPROJ, *schemes):
+            text = path.read_text(encoding="utf-8")
+            self.assertEqual(
+                scan_private_signing_identities(text),
+                [],
+                f"Private signing found in {path.relative_to(REPO_ROOT).as_posix()}",
+            )
+
+        # Seeded deviation #3a: YAML-only DEVELOPMENT_TEAM (without any Apple Development string) fails A1.
+        seeded_yaml_team = PROJECT_YML.read_text(encoding="utf-8").replace(
             'DEVELOPMENT_TEAM: ""',
-            'DEVELOPMENT_TEAM: "ABCDE12345"\n    CODE_SIGN_IDENTITY: "Apple Development: Private User (ABCDE12345)"',
+            'DEVELOPMENT_TEAM: "ABCDE12345"',
         )
-        hits = _scan_for_private_signing(seeded_setting)
-        self.assertTrue(hits, "Seeded private signing identity must fail A1")
+        team_hits = scan_private_signing_identities(seeded_yaml_team)
+        self.assertIn("concrete DEVELOPMENT_TEAM", team_hits)
 
-    def test_a2_own_01_classification_and_explicit_schemes(self) -> None:
-        """@task-018 @entry-perf-20261217-01 A2: OWN-01 classifies targets under platform/apple/{shared,ios,macos}, perf/budgets.yaml and perf/memory-ledger.yaml under root_set, and project.yml declares explicit schemes for each app."""
+        # Seeded deviation #3b: private Apple Development identity fails A1.
+        seeded_identity = 'CODE_SIGN_IDENTITY: "Apple Development: Private User (ABCDE12345)"\n'
+        id_hits = scan_private_signing_identities(seeded_identity)
+        self.assertIn("private Apple signing identity", id_hits)
+
+        # Seeded deviation #3c: provisioning profile specifier in YAML fails A1.
+        seeded_profile = 'PROVISIONING_PROFILE_SPECIFIER: "Unpolar_AppStore_Profile"\n'
+        prof_hits = scan_private_signing_identities(seeded_profile)
+        self.assertIn("provisioning profile specifier", prof_hits)
+
+    def test_a2_own_01_classification_explicit_schemes_and_zero_xcodeproj_drift(self) -> None:
+        """@task-018 @entry-perf-20261217-01 A2: OWN-01 classifies targets under platform/apple/{shared,ios,macos}, perf/budgets.yaml and perf/memory-ledger.yaml under root_set, project.yml declares explicit schemes, and committed Unpolar.xcodeproj matches project.yml."""
         own_run = _run([sys.executable, "tools/repo", "check-ownership"])
         self.assertEqual(own_run.returncode, 0, f"{own_run.stdout}\n{own_run.stderr}")
         self.assertIn("OWN-01: OK", own_run.stdout)
@@ -464,6 +602,9 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         spec = yaml.safe_load(PROJECT_YML.read_text(encoding="utf-8"))
         self.assertIn("UnpolarIOS", spec["schemes"])
         self.assertIn("UnpolarMacOS", spec["schemes"])
+
+        # Confirm committed Unpolar.xcodeproj matches project.yml without drift.
+        self.assertEqual(check_xcodeproj_drift(REPO_ROOT), [])
 
         # Confirm every source path in project.yml belongs strictly to platform/apple/{shared,ios,macos} or perf/.
         allowed_prefixes = (

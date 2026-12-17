@@ -1,44 +1,99 @@
 import Foundation
+import Testing
 import UnpolarBundledModel
-import XCTest
 @testable import UnpolarMacOS
 
-final class UnpolarMacOSSkeletonTests: XCTestCase {
-    func testInertLaunchRequiresNoAccountOrPurchaseAndWritesNoRecords() throws {
+@Suite("Unpolar macOS skeleton")
+struct UnpolarMacOSSkeletonTests {
+    @Test("Inert composition resolves injected container without writing records")
+    func inertCompositionDoesNotWriteToContainer() throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("unpolar-macos-skeleton-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let snapshot = UnpolarAppComposition.makeInertSnapshot(appGroupOverride: tempDir)
-        XCTAssertFalse(snapshot.requiresAccount)
-        XCTAssertFalse(snapshot.requiresPurchase)
-        XCTAssertFalse(snapshot.makesExternalRequests)
-        XCTAssertTrue(snapshot.isInert)
-        XCTAssertEqual(snapshot.appGroupStatus, .available(tempDir))
-        XCTAssertEqual(AppGroupContainerResolver.collectedRecordCount(in: tempDir), 0)
+        #expect(snapshot.appGroupStatus == .available(tempDir))
+        #expect(AppGroupContainerResolver.containerEntryCount(in: tempDir) == 0)
     }
 
-    func testProductionAppGroupResolverFailsClosedWithoutEntitlement() {
-        let resolution = AppGroupContainerResolver.resolve(overrideDirectory: nil, arguments: [])
-        switch resolution {
-        case .available:
-            break
-        case .unavailable(let failure):
-            XCTAssertTrue(
-                failure == .entitlementMissing || failure == .containerNotProvisioned
+    @Test("macOS App Group resolver fails closed on ad-hoc signed build without Team ID")
+    func adHocSignedHostFailsClosed() {
+        let resolution = AppGroupContainerResolver.resolve(
+            overrideDirectory: nil,
+            arguments: []
+        )
+        #expect(resolution == .unavailable(.entitlementMissing))
+    }
+
+    @Test("macOS App Group validation rejects missing, unprefixed, invalid, and mismatched Team IDs")
+    func macOSAppGroupValidationFailsClosedAcrossInvalidEntitlements() {
+        let rejectedCases: [AppGroupEntitlementSnapshot] = [
+            AppGroupEntitlementSnapshot(applicationGroups: [], teamIdentifier: nil),
+            AppGroupEntitlementSnapshot(
+                applicationGroups: ["app.unpolar.shared"],
+                teamIdentifier: nil
+            ),
+            AppGroupEntitlementSnapshot(
+                applicationGroups: ["app.unpolar.shared"],
+                teamIdentifier: "ABCDE12345"
+            ),
+            AppGroupEntitlementSnapshot(
+                applicationGroups: ["ABCDE12345.app.unpolar.shared"],
+                teamIdentifier: "ZZZZZ99999"
+            ),
+            AppGroupEntitlementSnapshot(
+                applicationGroups: ["SHORT.app.unpolar.shared"],
+                teamIdentifier: "SHORT"
+            ),
+            AppGroupEntitlementSnapshot(
+                applicationGroups: ["abcde12345.app.unpolar.shared"],
+                teamIdentifier: "abcde12345"
+            ),
+        ]
+
+        for snapshot in rejectedCases {
+            let resolution = AppGroupContainerResolver.resolve(
+                overrideDirectory: nil,
+                arguments: [],
+                entitlementsProvider: { snapshot },
+                containerURLProvider: { _ in URL(fileURLWithPath: "/nonexistent/should-not-resolve") }
             )
+            #expect(resolution == .unavailable(.entitlementMissing))
         }
     }
 
+    @Test("macOS App Group validation admits exact 10-character Team ID prefix match")
+    func macOSAppGroupValidationAcceptsExactTeamIDMatch() {
+        let expectedURL = URL(fileURLWithPath: "/tmp/simulated-group", isDirectory: true)
+        var requestedGroupID: String?
+        let resolution = AppGroupContainerResolver.resolve(
+            overrideDirectory: nil,
+            arguments: [],
+            entitlementsProvider: {
+                AppGroupEntitlementSnapshot(
+                    applicationGroups: ["A1B2C3D4E5.app.unpolar.shared"],
+                    teamIdentifier: "A1B2C3D4E5"
+                )
+            },
+            containerURLProvider: { groupID in
+                requestedGroupID = groupID
+                return expectedURL
+            }
+        )
+        #expect(requestedGroupID == "A1B2C3D4E5.app.unpolar.shared")
+        #expect(resolution == .available(expectedURL))
+    }
+
     #if DEBUG
-    func testDebugFixtureLaunchArgumentOverrideResolvesTemporaryDirectory() throws {
+    @Test("Debug fixture mode resolves explicit temp directory and fails closed when path is missing")
+    func debugFixtureLaunchArgumentBehavior() throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("unpolar-macos-fixture-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        let resolution = AppGroupContainerResolver.resolve(
+        let valid = AppGroupContainerResolver.resolve(
             overrideDirectory: nil,
             arguments: [
                 "Unpolar",
@@ -47,25 +102,41 @@ final class UnpolarMacOSSkeletonTests: XCTestCase {
                 tempDir.path,
             ]
         )
-        XCTAssertEqual(resolution, .available(tempDir))
+        #expect(valid == .available(tempDir))
+
+        let missingFlag = AppGroupContainerResolver.resolve(
+            overrideDirectory: nil,
+            arguments: ["Unpolar", AppGroupContainerResolver.fixtureModeArgument]
+        )
+        #expect(missingFlag == .unavailable(.fixtureOverrideInvalid))
+
+        let emptyPath = AppGroupContainerResolver.resolve(
+            overrideDirectory: nil,
+            arguments: [
+                "Unpolar",
+                AppGroupContainerResolver.fixtureModeArgument,
+                AppGroupContainerResolver.fixtureTempDirArgument,
+                "   ",
+            ]
+        )
+        #expect(emptyPath == .unavailable(.fixtureOverrideInvalid))
     }
     #endif
 
-    func testBundledModelFrameworkHasVersionedMacOSLayoutAndNoWeights() {
-        XCTAssertNotNil(BundledModelBundle.manifestURL)
-        XCTAssertTrue(BundledModelBundle.bundledWeightURLs().isEmpty)
+    @Test("UnpolarBundledModel framework has native macOS Versions/A layout and zero GGUF weights")
+    func bundledModelFrameworkHasVersionedMacOSLayoutAndNoWeights() {
+        #expect(BundledModelBundle.manifestURL != nil)
+        #expect(BundledModelBundle.bundledWeightURLs().isEmpty)
 
         let frameworkURL = BundledModelBundle.bundle.bundleURL
         let versionsA = frameworkURL.appendingPathComponent("Versions/A/Resources")
-        XCTAssertTrue(FileManager.default.fileExists(atPath: versionsA.path))
+        #expect(FileManager.default.fileExists(atPath: versionsA.path))
     }
 
-    func testEmbeddedXPCServiceBundleExistsInsideApp() {
+    @Test("Embedded persistent XPC service bundle exists under Contents/XPCServices")
+    func embeddedXPCServiceBundleExistsInsideApp() {
         let xpcURL = Bundle.main.bundleURL
             .appendingPathComponent("Contents/XPCServices/app.unpolar.macos.inference-xpc.xpc")
-        XCTAssertTrue(
-            FileManager.default.fileExists(atPath: xpcURL.path),
-            "Missing embedded persistent XPC service at \(xpcURL.path)"
-        )
+        #expect(FileManager.default.fileExists(atPath: xpcURL.path))
     }
 }

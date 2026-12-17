@@ -9,6 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from .agents_catalog import check_agents_catalog
+from .apple_verify import check_apple
 from .architecture_sync import (
     DEFAULT_REPOSITORY_URL,
     LOCK_FILENAME,
@@ -245,6 +246,17 @@ def _build_parser() -> argparse.ArgumentParser:
         "--require-records",
         action="store_true",
         help="Fail when no candidate records are supplied",
+    )
+
+    p_apple = sub.add_parser(
+        "check-apple",
+        help="Run native Apple project drift check, Debug/Release builds, tests, and product audits (Task 018)",
+    )
+    p_apple.add_argument(
+        "--derived-data",
+        type=Path,
+        default=None,
+        help="Optional DerivedData path override",
     )
 
     p_cut = sub.add_parser(
@@ -651,6 +663,14 @@ def _cmd_check_r1_performance(root: Path, args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_check_apple(root: Path, args: argparse.Namespace) -> int:
+    result = check_apple(root, derived_data=_resolve_opt_path(root, args.derived_data))
+    if result.errors:
+        return _print_errors(list(result.errors))
+    print(result.summary)
+    return 0
+
+
 def _write_or_print(root: Path, out: Path | None, content: str) -> None:
     if out is None:
         sys.stdout.write(content)
@@ -766,6 +786,7 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "preflight": _cmd_preflight,
     "check-hygiene": _cmd_hygiene,
     "check-r1-performance": _cmd_check_r1_performance,
+    "check-apple": _cmd_check_apple,
     "release-cut": _cmd_release_cut,
     "release-manifest": _cmd_release_manifest,
     "release-notes": _cmd_release_notes,

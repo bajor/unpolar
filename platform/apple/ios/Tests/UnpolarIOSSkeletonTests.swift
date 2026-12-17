@@ -1,39 +1,51 @@
 import Foundation
+import Testing
 import UnpolarBundledModel
-import XCTest
 @testable import UnpolarIOS
 
-final class UnpolarIOSSkeletonTests: XCTestCase {
-    func testInertLaunchRequiresNoAccountOrPurchaseAndWritesNoRecords() throws {
+@Suite("Unpolar iOS skeleton")
+struct UnpolarIOSSkeletonTests {
+    @Test("Inert composition resolves injected container without writing records")
+    func inertCompositionDoesNotWriteToContainer() throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("unpolar-ios-skeleton-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
         let snapshot = UnpolarAppComposition.makeInertSnapshot(appGroupOverride: tempDir)
-        XCTAssertFalse(snapshot.requiresAccount)
-        XCTAssertFalse(snapshot.requiresPurchase)
-        XCTAssertFalse(snapshot.makesExternalRequests)
-        XCTAssertTrue(snapshot.isInert)
-        XCTAssertEqual(snapshot.appGroupStatus, .available(tempDir))
-        XCTAssertEqual(AppGroupContainerResolver.collectedRecordCount(in: tempDir), 0)
+        #expect(snapshot.appGroupStatus == .available(tempDir))
+        #expect(AppGroupContainerResolver.containerEntryCount(in: tempDir) == 0)
     }
 
-    func testBundledModelFrameworkSkeletonHasManifestAndNoWeights() {
-        XCTAssertNotNil(BundledModelBundle.manifestURL)
-        XCTAssertTrue(BundledModelBundle.bundledWeightURLs().isEmpty)
+    @Test("UnpolarBundledModel framework exposes manifest and ships zero GGUF weights")
+    func bundledModelFrameworkHasManifestAndNoWeights() {
+        #expect(BundledModelBundle.manifestURL != nil)
+        #expect(BundledModelBundle.bundledWeightURLs().isEmpty)
     }
 
-    func testInertExtensionReplyPayloadDisablesFiltering() {
+    @Test("Extension handler reply stays inert with filtering off")
+    func inertExtensionReplyPayloadDisablesFiltering() {
         let reply = UnpolarAppComposition.inertExtensionReplyPayload()
-        XCTAssertEqual(reply["status"], "inert")
-        XCTAssertEqual(reply["filtering"], "off")
+        #expect(reply["status"] == "inert")
+        #expect(reply["filtering"] == "off")
     }
 
-    func testIOSAppGroupIdentifierIsLocked() {
-        XCTAssertEqual(
-            AppGroupContainerResolver.resolveEntitlementGroupIdentifier(),
-            "group.app.unpolar.shared"
+    @Test("iOS App Group identifier is locked to group.app.unpolar.shared")
+    func iosAppGroupIdentifierIsLocked() {
+        #expect(
+            AppGroupContainerResolver.resolveEntitlementGroupIdentifier()
+                == "group.app.unpolar.shared"
         )
     }
+
+    #if DEBUG
+    @Test("Debug fixture mode without temp directory fails closed")
+    func debugFixtureModeWithoutTempDirFailsClosed() {
+        let resolution = AppGroupContainerResolver.resolve(
+            overrideDirectory: nil,
+            arguments: ["Unpolar", AppGroupContainerResolver.fixtureModeArgument]
+        )
+        #expect(resolution == .unavailable(.fixtureOverrideInvalid))
+    }
+    #endif
 }

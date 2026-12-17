@@ -415,6 +415,7 @@ def _build_plan_outputs(
         "base_sha": base_sha,
         "diff_scoped": "true" if diff_scoped else "false",
         "run_actionlint": "true" if run_actionlint else "false",
+        "run_apple": "false" if docs_only else "true",
         "docs_only": "true" if docs_only else "false",
         "device_lab_eligible": "true" if eligibility.eligible else "false",
         "device_lab_enabled": "true" if eligibility.enabled else "false",
