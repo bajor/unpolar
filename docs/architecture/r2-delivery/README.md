@@ -20,8 +20,7 @@ Under [ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-ex
   optional private-iCloud CloudKit capture sync (collected records only,
   [ADR-0063](../adr/0063-icloud-syncs-only-collected-data.md)) and previewed,
   confirmed **local self-export** for every user.
-- **Track DTI (`DTI-01`..`DTI-03`):** deterministic free inference on each
-  device ([ADR-0061](../adr/0061-deterministic-inference-in-r2.md)).
+- **Track DTI (`DTI-01`..`DTI-03`) & Core ML / ANE (`MLState`) fallback (`ANE-01`):** deterministic free inference on each device ([ADR-0061](../adr/0061-deterministic-inference-in-r2.md)) and an optional Core ML / ANE (`MLState`) fallback backend behind unchanged `DecisionEngine` / `InferencePort` ([ADR-0072](../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)), both explicitly deferred to R2 (post-June 2027).
 - **Track D (`D-01`..`D-02`):** publishing bundled artifacts on Hugging Face
   and linking them from the website.
 - **Imported site documents** (`080`–`082a`) and the open-source training
@@ -185,6 +184,7 @@ product-side measurement records live under `performance/measurements/` (not
 
 | Loop | Tasks | Target repository |
 |---|---|---|
+| Perf Gate (Free R2, start) | PERF-R2-01 (merge-blocking performance regression gate) | `github.com/bajor/unpolar`; runs at the beginning of R2 immediately after `BYOM-01` (`ADR-0073`) |
 | BYOM (Free R2, blocker) | BYOM-01 (hard R2 blocker), BYOM-02 to BYOM-05 (+ 077) | `github.com/bajor/unpolar-architecture` (BYOM-01), `github.com/bajor/unpolar-inference` (BYOM-02/03), `github.com/bajor/unpolar` (BYOM-04/05, 077); free R2 work |
 | Collection (Free R2) | COL-01 to COL-03 and reconciled deferred collection cards | `github.com/bajor/unpolar` (Apache-2.0); free opt-in collection, private iCloud capture sync and local self-export |
 | Determinism (Free R2) | DTI-01 to DTI-03 | `github.com/bajor/unpolar-inference` for characterization and the engine; `github.com/bajor/unpolar` for product integration; free R2 work |
@@ -199,6 +199,9 @@ product-side measurement records live under `performance/measurements/` (not
 Legend: --> must merge before. Inline X-bdd specs run directly inside X PR.
 
 [065] (R1 released) --> [BYOM-01] (HARD R2 DESIGN BLOCKER, owner approval)
+                           |
+                           v
+                      [PERF-R2-01] (R2 blocking perf regression gate, ADR-0073)
                            |
      +---------------------+--------------------+---------------------+
      |                     |                    |                     |
@@ -219,6 +222,14 @@ Legend: --> must merge before. Inline X-bdd specs run directly inside X PR.
 Not drawn: L0-02 waits for reconciled 027; R2 imported sites (080..082a) wait
 for BYOM-01. Card 071 stays in R1 inference; it creates no training repo.
 ```
+
+### PERF-R2. Blocking performance regression gate (start of R2)
+
+**[user requirement, 2026-12-17 UTC]** Promotes R1's informational `PERF-09` /
+`perf-check` regression reporting into a hard merge-blocking gate at the start
+of R2 ([ADR-0073](../adr/0073-r1-informational-perf-regressions-and-ipad-only-perf-check.md)).
+
+- [PERF-R2-01 Enforce merge-blocking performance regressions in `PERF-09` and `perf-check`](tasks/PERF-R2-01-blocking-regression-gate.md)
 
 ### BYOM. Custom non-basal model verification and import (R2 Free — Blocker first)
 
@@ -261,6 +272,14 @@ matrix; DEC-03 owns enforcement. This track adds no R1 gate.
 - [DTI-02 Make the engine repeat exactly and gate it](tasks/DTI-02-deterministic-engine.md)
 - [DTI-03 Qualify repeatability through the product handler](tasks/DTI-03-qualify-deterministic-pipeline.md)
 
+### ANE. Core ML / ANE (`MLState`) fallback backend (R2 Free)
+
+**[design choice, Deferred to R2 — post-June 2027]** Pluggable Core ML / ANE
+(`MLState`) fallback engine behind `DecisionEngine` / `InferencePort`
+([ADR-0072](../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)).
+Adds no R1 gate and keeps `InferencePort` unchanged.
+
+- [ANE-01 Core ML / ANE (`MLState`) fallback backend behind `DecisionEngine`](tasks/ANE-01-coreml-ane-mlstate-backend.md)
 ### Premium prerequisites (R3 or later — managed cloud training)
 
 - [P2-01 Enforce the R3 Premium managed-training boundary](tasks/P2-01-premium-collection-boundary.md)

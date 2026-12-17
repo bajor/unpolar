@@ -7,12 +7,15 @@ status: Planned
 ---
 # P09. Record device performance history for perf-gated runs
 
-**[user requirement, 2026-11-18; amended 2026-12-09 by ADR-0064 and 2026-12-10 by ADR-0065]**
-A root `perf-check` skill records benchmarks on the two required physical floor
-devices (`floor-mobile` — iPad or iPhone — plus `floor-mac`), stores per-device
-baselines and regression deltas in `performance/measurements/`, ties each result
-to the tested commit, and runs on `main`, nightly, release and explicit
-perf/engine branches (never blocking local `pre-push` or docs-only commits).
+**[user requirement, 2026-11-18; amended 2026-12-09 by ADR-0064, 2026-12-10 by ADR-0065, and 2026-12-17 by [ADR-0073](../../adr/0073-r1-informational-perf-regressions-and-ipad-only-perf-check.md)]**
+A root `perf-check` skill records benchmarks on the required physical mobile
+floor device (`floor-mobile`, `iPad Air M3` / `iPad15,3`; `floor-mac` is
+optional in R1 per ADR-0073), stores per-device baselines and informational
+regression deltas in `performance/measurements/`, ties each result to the
+tested commit, and runs on `main`, nightly, release and explicit perf/engine
+branches (never blocking local `pre-push`, docs-only commits, or merges on R1
+slowdown deltas — merge-blocking slowdown enforcement moves to R2 card
+[PERF-R2-01](../../r2-delivery/tasks/PERF-R2-01-blocking-regression-gate.md)).
 
 ## Read first
 
@@ -40,8 +43,9 @@ perf/engine branches (never blocking local `pre-push` or docs-only commits).
    was compared with, and the tested code: full commit, tree hash excluding
    evidence directories, and build digest. Each value carries the record
    fields of [task P01a](P01a-performance-reports-for-every-repository.md#terms). Capture
-   and record the first physical baselines here on `floor-mobile` and
-   `floor-mac` using `018`'s runnable apps and `017a`'s approved device route
+   and record the first physical baseline here on `floor-mobile` (`iPad Air M3`,
+   `iPad15,3`; `floor-mac` is optional in R1 per ADR-0073) using `018`'s
+   runnable apps and `017a`'s approved device route
    (exporting `.appex` telemetry via `.xcresult` attachments or containing-app
    `Documents/export/` + `devicectl ... --domain-type appDataContainer`).
    Keep device identifiers out.
@@ -54,11 +58,13 @@ perf/engine branches (never blocking local `pre-push` or docs-only commits).
    OS, tools and workload. A changed OS or tool records a new baseline
    explicitly, never a comparison. Compute each metric's delta with the noise
    handling of section 29.8 and compare it with `max_regression_pct`.
-3. Rule **[amended 2026-12-09 by ADR-0064 and 2026-12-10 by ADR-0065]**:
-   physical 2-device runs (`floor-mobile` — iPad or iPhone — plus `floor-mac`)
-   of delivered workloads execute on `main`, nightly, release and explicit
-   perf/engine branches — never blocking local `pre-push` or docs-only /
-   non-app-closure commits. Preserve section 29.8.1's `docs-only` and
+3. Rule **[amended 2026-12-09 by ADR-0064, 2026-12-10 by ADR-0065, and 2026-12-17 by ADR-0073]**:
+   physical runs on `floor-mobile` (`iPad Air M3`, `iPad15,3`; `floor-mac`
+   optional in R1) of delivered workloads execute on `main`, nightly, release
+   and explicit perf/engine branches — never blocking local `pre-push`,
+   docs-only / non-app-closure commits, or merges on R1 slowdown deltas
+   (informational reporting in R1; blocking enforcement moves to R2
+   `PERF-R2-01`). Preserve section 29.8.1's `docs-only` and
    `pre-app` not-applicable outcomes (use `tools/repo affected` if task `009`
    is already merged, otherwise `docs/` path filtering until `009` and `026a`
    complete the wiring).
@@ -69,8 +75,10 @@ perf/engine branches (never blocking local `pre-push` or docs-only commits).
    `performance/measurements/` (without requiring a committed measurement file
    inside the same commit, avoiding `main`/`bump/*` deadlocks); in
    **`--check-committed-history` mode** (manual `perf/*` / `perf-check`), fail
-   on a missing committed device record, a record for other code, a missing
-   baseline or a regression past tolerance. It judges, per device and workload,
+   on a missing committed `floor-mobile` record, a record for other code, or a
+   missing baseline — while reporting slowdown deltas past `max_regression_pct`
+   informationally without blocking merges in R1 (ADR-0073; blocking deferred
+   to R2 `PERF-R2-01`). It judges, per device and workload,
    the newest record for the pushed code; earlier records are history. It also
    fails a change that deletes or rewrites a record under `performance/measurements/`, compared with the
    merge base; a record the change adds that lacks a record field of task
@@ -96,31 +104,35 @@ perf/engine branches (never blocking local `pre-push` or docs-only commits).
 
 ## Verification and evidence
 
-On the two required floor devices (`floor-mobile` + `floor-mac`, ADR-0065): run
-one commit twice; seed a launch slowdown and check that its record's `cause`
-names the seeding commit; delete one required device's record; change code after
-recording; add an evidence-only commit; make a docs-only change (verifying
+On the required physical mobile floor device (`floor-mobile`, `iPad Air M3` /
+`iPad15,3`, ADR-0073): run one commit twice; seed a launch slowdown, verify the
+regression delta is detected and reported informationally (without blocking
+merge once `cause` is recorded) and check that its record's `cause` names the
+seeding commit; delete `floor-mobile`'s record; change code after recording;
+add an evidence-only commit; make a docs-only change (verifying
 `not-applicable` without device runs). Qualify the skill in fresh sessions,
-including an unavailable required device.
+including an unavailable `floor-mobile` device.
 
 ## Stop conditions
 
 Do not widen tolerances, reuse a baseline across OS or tool versions, replace a
-baseline with the candidate or substitute a simulator. A missing required
-device blocks `main`/nightly/release/perf runs.
+baseline with the candidate or substitute a simulator or iPhone. A missing
+`floor-mobile` (`iPad Air M3`) device blocks `main`/nightly/release/perf runs.
 
 ## Acceptance
 
-- `performance/measurements/` holds this task's records for `floor-mobile` and
-  `floor-mac` (ADR-0065), each naming its code and its delta against the device
-  baseline.
-- The check fails on the seeded slowdown, the deleted required-device record,
-  the code change, an added record without `command` or with a past-threshold
-  value but no `cause`, and a profile file holding a file path, and passes
-  after the evidence-only commit.
+- `performance/measurements/` holds this task's records for `floor-mobile`
+  (`iPad Air M3`, ADR-0073), each naming its code and its delta against the
+  device baseline (`floor-mac` is optional in R1).
+- The check detects and reports the seeded slowdown informationally (exiting
+  `0` once `cause` is recorded, per ADR-0073, while R2 `PERF-R2-01` enables
+  blocking on slowdowns), fails on the deleted `floor-mobile` record, the code
+  change, an added record without `command` or with a past-threshold value but
+  no `cause`, and a profile file holding a file path, and passes after the
+  evidence-only commit.
 - The seeded slowdown's record names the seeding commit in `cause`, with how
   the skill showed it.
 - A docs-only change reports `not-applicable` and requires no device runs
   (ADR-0064).
-- In fresh sessions `perf-check` reports blocked when a required device is
+- In fresh sessions `perf-check` reports blocked when `floor-mobile` is
   unavailable on a perf-gated run.

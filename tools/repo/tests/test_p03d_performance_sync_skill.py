@@ -82,7 +82,7 @@ def _create_perf_fixture(
     tmp_dir: Path,
     *,
     unpolar_commit: str | None = None,
-    mobile_mem_limit: int = 130,
+    mobile_mem_limit: int = 124,
 ) -> Path:
     """Create a self-contained disposable github.com/bajor/unpolar-performance fixture."""
     perf = tmp_dir / "unpolar-performance"
@@ -200,7 +200,7 @@ class P03dPerformanceSyncSkillTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             repo = _create_product_fixture(tmp_path, with_budgets=True)
-            perf = _create_perf_fixture(tmp_path, unpolar_commit=None, mobile_mem_limit=130)
+            perf = _create_perf_fixture(tmp_path, unpolar_commit=None, mobile_mem_limit=124)
 
             res = _run_verifier("all", repo_root=repo, perf_root=perf)
             self.assertEqual(res.returncode, 0, f"{res.stdout}\n{res.stderr}")

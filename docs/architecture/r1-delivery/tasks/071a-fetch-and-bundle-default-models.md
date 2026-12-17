@@ -63,10 +63,10 @@ resource framework supply the exact platform default to both processes.
    external `DerivedData`) with explicit input/output file lists in the bundle
    copy phase (and skipping the 812 MB GGUF weights during `swift test`),
    populated strictly per target at build time:
-   - iOS/iPadOS archive carries **only** `pico-t` (<= 600 MB cap);
-   - macOS archive carries **only** `basal-omni-pico-Q8_0` (<= 900 MB cap).
-   Both the containing app (`ModelPreparation`, "Try it") and the sandboxed
-   `SafariExtension.appex` resolve the single read-only GGUF path via
+   - iOS/iPadOS archive carries **only** `pico-t` (`<= 572 MiB` cap, [ADR-0072](../../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md));
+   - macOS archive carries **only** `basal-omni-pico-Q8_0` (`<= 858 MiB` cap).
+   Both the containing app (`ModelPreparation`, "Try it"), the sandboxed iOS/iPadOS
+   `SafariExtension.appex`, and the sandboxed macOS persistent XPC service (`app.unpolar.macos.inference-xpc`, `072m`) resolve the single read-only GGUF path via
    `Bundle(for: BundledModelMarker.self)` and `mmap` it without copying weights
    to the App Group container. Run `tools/repo gen-acknowledgements` (from
    task `011`) to include the bundled default model and tokenizer notices in
@@ -76,7 +76,7 @@ resource framework supply the exact platform default to both processes.
    `release` pipelines once they exist): inspect the built `.app` and `.appex`
    archives, fail if any target embeds the wrong platform's model, duplicates
    weights, nests a framework inside `.appex/Frameworks` (`ITMS-90206` guard),
-   or exceeds the profile cap (600 MB iOS, 900 MB macOS).
+   or exceeds the profile cap (`572 MiB` iOS, `858 MiB` macOS).
 
 ## Verification and evidence
 
@@ -87,7 +87,7 @@ Native Swift Testing / shell checks (`@task-071a`, `@REQ-MODEL-ATOMIC`,
   tampered SHA-256 or unapproved model (`LIC-01`).
 - **B2.** `make model-size-built` passes on real iOS and macOS builds and fails
   when a seeded second copy, `.appex/Frameworks` nesting (`ITMS-90206`), wrong-platform
-  model, or `> 600 MB` (iOS) / `> 900 MB` (macOS) file is placed in the bundle.
+  model, or `> 572 MiB` (iOS) / `> 858 MiB` (macOS) file is placed in the bundle.
 - **B3.** On physical `floor-mobile` and `floor-mac`, both the containing app
   and the sandboxed `SafariWebExtensionHandler` open and `mmap` the exact same
   read-only GGUF from `UnpolarBundledModel.framework` with zero bytes copied

@@ -2,7 +2,7 @@
 id: "076"
 trail: I
 repository: github.com/bajor/unpolar
-depends_on: ["075"]
+depends_on: ["075", "072m"]
 status: Planned
 ---
 # 076. Guard memory and degrade without blocking
@@ -19,30 +19,33 @@ status: Planned
 
 ## Deliver
 
-1. Implement the load guard (first evicting the result cache if resident, then
-   checking available memory — `#if os(iOS)` `os_proc_available_memory()`,
-   `#if os(macOS)` `phys_footprint + incremental_load_reservation_bytes <= 730 MB`
+1. Implement the load guard strictly in binary **MiB** ([ADR-0072](../../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md):
+   first evicting the result cache if resident, then checking available memory —
+   `#if os(iOS)` `os_proc_available_memory()`,
+   `#if os(macOS)` enforced on the persistent XPC service `app.unpolar.macos.inference-xpc`
+   (`072m`): `phys_footprint + incremental_load_reservation_bytes <= 730 MiB`
    and `task_vm_info.limit_bytes_remaining`
    only when non-zero and not sentinel `UINT64_MAX`, since macOS without a hard
    Jetsam cap reports `0` and must never permanently pause ML on `0 < 1.3 * reservation` —
    using `DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue:)`
-   on **both** iOS/iPadOS `.appex` and macOS `.appex` since extensions have no
+   on **both** iOS/iPadOS `.appex` and the macOS XPC service since neither has
    `UIApplication`, and checking `current_footprint` against
    `incremental_load_reservation_bytes` from `perf/memory-ledger.yaml` and
    `engine_load_increment_bytes` from `078`, section 29.9, never double-counting
    `handler-baseline`, refusing unconditionally whenever
-   `incremental_load_reservation_bytes > cap`, requiring
-   `current_footprint + incremental_load_reservation_bytes <= cap` on first
+   `incremental_load_reservation_bytes > cap_bytes`, requiring
+   `current_footprint + incremental_load_reservation_bytes <= cap_bytes` (`124 MiB` iOS / `730 MiB` macOS XPC) on first
    load, and admitting reload after unload via `os_proc_available_memory() >= 1.3 * reservation`
    without manually terminating the `.appex` process only while post-unload
-   heap fragmentation keeps `current_footprint <= 20 MB` (rejecting real leaks
-   above `20 MB` per section 29.9)),
+   heap fragmentation keeps `current_footprint <= 20 MiB` (rejecting real leaks
+   above `20 MiB` per section 29.9)),
    the headroom-based between-items
    thresholds of [ADR-0064](../../adr/0064-architecture-review-hardening.md)
-   decision 2 (drop the result cache on `< 35 MB` available on iOS/iPadOS,
-   `DispatchSource` `.warning` pressure, or footprint `> cap - 4 MB`; unload the model
-   on `< 20 MB` available on iOS/iPadOS, footprint `>= cap`, or a `DispatchSource`
-   `.critical` memory pressure event — never flat 80%/90% of 130 MB), and the
+   decision 2 and [ADR-0072](../../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)
+   (drop the result cache on `< 34 MiB` available on iOS/iPadOS,
+   `DispatchSource` `.warning` pressure, or footprint `> cap_mib - 4 MiB`; unload the model
+   on `< 20 MiB` available on iOS/iPadOS, footprint `>= cap_mib`, or a `DispatchSource`
+   `.critical` memory pressure event — never flat 80%/90% of `124 MiB`), and the
    thermal and Low Power Mode pauses.
 2. Implement the atomic in-flight marker inside the App Group `RuntimeState/`
    subdirectory (with `NSFileProtectionCompleteUntilFirstUserAuthentication` so

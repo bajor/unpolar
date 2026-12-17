@@ -1,5 +1,6 @@
 schema: 1
-status: caps_from_M-2026-11-11_and_ADR-0055_inference_only_R1_hardened_by_ADR-0064_0065_and_0066
+status: caps_from_M-2026-11-11_and_ADR-0055_inference_only_R1_hardened_by_ADR-0064_to_0072
+memory_unit: MiB  # ADR-0072: binary MiB (1 MiB = 1,048,576 bytes); cap_headroom_mib = cap_mib - peak_mib; jetsam_headroom_mib = kernel_limit_mib - peak_mib
 measurement: docs/architecture/measurements/2026-11-11-extension-model-load/index.md
 # ADR-0065 (2026-12-10): one physical mobile floor device (iPad OR iPhone,
 # not both) is required beside floor-mac. The lab routes it as floor-mobile.
@@ -75,18 +76,23 @@ decision_wait:
 governor:
   consecutive_slow_items_max: 3  # slow-item trigger N before step-down in section 29.9 / task 076
 caps:
-  # Peak handler footprint caps: the product's own allocations plus the
-  # engine peak of the pinned contract (section 29.3, ADR-0037 decision 6).
+  # Peak footprint caps in binary MiB (1 MiB = 1,048,576 bytes; ADR-0072).
+  # Headroom formulas: cap_headroom_mib = cap_mib - peak_mib;
+  # jetsam_headroom_mib = kernel_limit_mib - peak_mib.
   # Model artifact caps, envelopes and the engine ledger live in
   # contract/profiles.yaml of github.com/bajor/unpolar-inference
   # (decision-profiles.example.yaml).
   ios-decision:
     limit_bytes_measured: 188743680
-    peak_handler_footprint_mb: 130
+    kernel_limit_mib: 180.0
+    peak_handler_footprint_mib: 124  # exact binary MiB equivalent of prior 130 MB (130,023,424 B; 68.9% of 180 MiB Jetsam limit)
+    real_load_qualification_peak_max_mib: 115  # ADR-0072 / 078p: 6 GB RAM iPhone, 12-15 Safari tabs, 20 posts x 3-5 filters, 0 Jetsam kills
   macos-decision:
     limit_bytes_reported: 1048576000
+    kernel_limit_mib: 1000.0
     limit_enforced: unknown
-    peak_handler_footprint_mb: 730
+    runtime_process: persistent_xpc_service  # ADR-0072 / 072m: SafariWebExtensionHandler -> app.unpolar.macos.inference-xpc
+    peak_service_footprint_mib: 730  # enforced directly on the persistent macOS XPC service (765,460,480 B)
 decision_engine:
   package: DecisionKit
   repository: github.com/bajor/unpolar-inference
@@ -124,9 +130,9 @@ decision_runtime:
     devices: [MacBook Air M4, iPad Air 11-inch M3, iPhone Air]
     item_ms_ten_filters_ipad_app: 2817
     item_ms_ten_filters_ipad_handler_33_4: 2924
-    peak_mb_ipad_handler_33_4: 113.13  # 107.89 MiB vs 180.00 MiB (188.74 MB) measured Jetsam limit
+    peak_mib_ipad_handler_33_4: 107.89  # 113.13 MB; cap_headroom_mib = 124.00 - 107.89 = 16.11 MiB; jetsam_headroom_mib = 180.00 - 107.89 = 72.11 MiB
     item_ms_three_filters_mac_metal_u128: 337
-    peak_mb_mac_metal_u128: 235.8  # 224.9 MiB
+    peak_mib_mac_metal_u128: 224.9  # 235.8 MB; cap_headroom_mib = 730.0 - 224.9 = 505.1 MiB
     per_question_ms_mac_metal: 47
     per_question_ms_ipad_handler: 192.5
     per_question_ms_floor_iphone: [225, 270]
@@ -160,10 +166,11 @@ budgets:
     model_load_ms:
       max: null
       max_regression_pct: null
-    extension_peak_memory_mb:
-      max: 130
+    extension_peak_memory_mib:
+      max: 124
+      real_load_max_mib: 115  # mandatory 6 GB RAM iPhone real-load gate (078p, ADR-0072)
       max_regression_pct: null
-      measured_reference_mb: 113.13  # M-2026-12-09 floor-ipad 33.4 handler (107.89 MiB)
+      measured_reference_mib: 107.89  # M-2026-12-09 floor-ipad 33.4 handler (cap_headroom_mib = 16.11, jetsam_headroom_mib = 72.11)
     handler_cold_loads_per_minute:
       max: null
       max_regression_pct: null
@@ -199,10 +206,10 @@ budgets:
     model_load_ms:
       max: null  # set in task 078/079 (M-2026-12-09: 4,665 ms first shader compile, 155-168 ms warm)
       max_regression_pct: null
-    extension_peak_memory_mb:
-      max: 730
+    xpc_service_peak_memory_mib:
+      max: 730  # enforced on persistent macOS XPC service app.unpolar.macos.inference-xpc (ADR-0072, 072m)
       max_regression_pct: null
-      measured_reference_mb: 235.8  # M-2026-12-09 floor-mac Metal u128 (224.9 MiB)
+      measured_reference_mib: 224.9  # M-2026-12-09 floor-mac Metal u128 (cap_headroom_mib = 505.1 MiB)
     handler_cold_loads_per_minute:
       max: null
       max_regression_pct: null

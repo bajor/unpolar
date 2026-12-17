@@ -36,8 +36,8 @@ unadoptable, whatever it gains; changing a limit is the owner's decision.
 
 | Limit | Value | Owner | What it rules out |
 |---|---|---|---|
-| Peak handler footprint, iOS | 130 MB, under the kernel's 188.7 MB | [29.3](29-device-performance.md#293-budgets-and-hard-caps), PERF-01 | Any saving of time paid for with memory the margin does not hold |
-| Model artifact, iOS | 600 MB | 29.3, MODEL-01 to 03 | A larger vocabulary or model |
+| Peak handler footprint, iOS | 124 MiB (`< 115 MiB` real-load gate `078p`), under the kernel's 180.00 MiB ([ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)) | [29.3](29-device-performance.md#293-budgets-and-hard-caps), PERF-01 | Any saving of time paid for with memory the margin does not hold |
+| Model artifact, iOS | 572 MiB | 29.3, MODEL-01 to 03 | A larger vocabulary or model |
 | Numerical drift | Every fixture probability within 0.01 of the stock engine (or PyTorch/CPU reference for non-BLAS Q8_0 kernels per M-2026-12-09) on the same device, gate decisions unchanged except within 0.01 of a threshold | MODEL-05 | Arithmetic that moves readouts further |
 | Repeatability, from R2 | Zero probability-bit or decision changes for the same input/model/configuration on one qualified device; [section 35](35-deterministic-inference.md) | DEC-03, [ADR-0061](adr/0061-deterministic-inference-in-r2.md) | Session-history-dependent readouts; using MODEL-05's tolerance for repeated-run variation |
 | Weights | Q8_0, mapped read-only, never repacked or copied | PERF-08, MODEL-04 | Lower-bit quantization, repacked layouts |
@@ -56,7 +56,7 @@ compared and charted.
 | ID | Metric | Unit | How |
 |---|---|---|---|
 | M1 | Item latency, p50 and p95, 1 and 3 questions on `floor-mobile` (1, 3 and 9 on `floor-mac`, [ADR-0066](adr/0066-three-ios-nine-macos-questions.md)), state at 256 tokens and at the state window | ms | Engine benchmark of [section 29.7](29-device-performance.md#297-metrics-and-benchmarks): three fresh processes, then a warm loop |
-| M2 | Peak handler footprint and the margin under the cap | MB | Kernel `ledger_phys_footprint_peak`, highest of three fresh processes (29.8) |
+| M2 | Peak footprint and headroom (`cap_headroom_mib = cap_mib - peak_mib`, `jetsam_headroom_mib = kernel_limit_mib - peak_mib`) plus major page faults (`ru_majflt`) | MiB, count | Kernel `ledger_phys_footprint_peak` (highest of three fresh processes, 29.8) and `getrusage`/`task_events_info.pageins` |
 | M3 | Largest probability difference from the stock engine on the same device (or PyTorch/CPU reference for non-BLAS Q8_0 kernels per M-2026-12-09), and changed gate decisions | absolute | MODEL-05 fixtures through `decisions check` |
 | M4 | State prefill rate and per-question cost `c` | tokens/s, ms | From M1 at several state lengths, with the cost model of [30.5](30-inference-placement.md#305-filters-at-inference) item 10 |
 | M5 | Energy and thermal state of a sustained run | battery points per hour / Power Profiler + `powerlog` | `floor-mac`: 2,100 s (35-min) `caffeinate -dimsu` + unprivileged `IOPSCopyPowerSourcesInfo` 1% steps + Power Profiler (no `sudo` / `powermetrics`); `floor-ipad`: 300 s saturated-duty capture + human Power Profiler / `powerlog` review (29.7) |
@@ -76,8 +76,8 @@ the last adopted state when that is named, and M3 against the stock
 engine (or PyTorch/CPU FP32 reference for `O07` non-BLAS checks).
 
 Until card 078 runs, the references are the active required `floor-ipad` (`iPad Air M3`) handler and `floor-mac` (`Mac16,12`) Metal runs from [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md) alongside the earlier optional `floor-iphone` app-process rows ([M-2026-11-27](measurements/2026-11-27-floor-iphone/index.md)) **[measured]**:
-- Active `floor-ipad` (`33.4` real Safari handler, `pico-t` `n_ubatch=64`, `s256`): `113.13 MB` (`107.89 MiB`) peak, `967.1 ms` prefill, `192.5 ms` median per question, `~1,545 ms` for 3 questions.
-- Active `floor-mac` (`Mac16,12` M4 Metal `n_gpu_layers=-1`, `u128`, `s256`): `235.8 MB` (`224.9 MiB`) peak, `337.1 ms` for 3 questions (`~47 ms` marginal per question, `~620–720 ms` for 9 questions).
+- Active `floor-ipad` (`33.4` real Safari handler, `pico-t` `n_ubatch=64`, `s256`): `107.89 MiB` peak (`cap_headroom_mib = 16.11 MiB`, `jetsam_headroom_mib = 72.11 MiB`), `967.1 ms` prefill, `192.5 ms` median per question, `~1,545 ms` for 3 questions.
+- Active `floor-mac` (`Mac16,12` M4 Metal `n_gpu_layers=-1`, `u128`, `s256`): `224.9 MiB` peak (`cap_headroom_mib = 505.1 MiB` under `730 MiB` XPC service cap), `337.1 ms` for 3 questions (`~47 ms` marginal per question, `~620–720 ms` for 9 questions).
 - Optional `floor-iphone` app-process rows (qualify nothing):
 
 | Shape on the floor iPhone (`pico-t`, `n_ctx` 1,024) | Item time | Peak |

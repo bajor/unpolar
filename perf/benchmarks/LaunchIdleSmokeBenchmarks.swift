@@ -1,9 +1,8 @@
 import Foundation
 import XCTest
 
-/// Maintained native XCUITest launch/idle smoke verification and benchmarks (task 018 / PERF-09).
+/// Maintained native XCUITest launch/idle smoke verification and benchmarks (task 018 / task P09 / PERF-09).
 /// Drives the built application externally with zero module imports (`perf/AGENTS.md` DEP-01).
-/// Physical floor-mobile (iPad Air M3) and floor-mac baselines are captured and locked in task P09.
 /// @task-018
 final class LaunchIdleSmokeBenchmarks: XCTestCase {
     override func setUpWithError() throws {
@@ -41,17 +40,56 @@ final class LaunchIdleSmokeBenchmarks: XCTestCase {
         XCTAssertTrue(entries.isEmpty, "Expected empty App Group container after inert launch, found: \(entries)")
     }
 
-    /// @device
+    /// @task-P09 @REQ-EFFICIENCY @entry-perf-20261217-02 @device
     @MainActor func testApplicationLaunchSmokeMetric() throws {
         defer { XCUIApplication().terminate() }
         let options = XCTMeasureOptions()
         options.iterationCount = 5
+        #if os(iOS)
+        // iPadOS 27.2.1 drops XCTApplicationLaunchMetric signposts over local_network;
+        // measure launch-to-first-responsive-UI duration via XCTClockMetric excluding teardown.
+        options.invocationOptions = [.manuallyStart, .manuallyStop]
+        measure(metrics: [XCTClockMetric()], options: options) {
+            let app = XCUIApplication()
+            app.terminate()
+            startMeasuring()
+            app.launch()
+            let statusContainer = app.descendants(matching: .any)["unpolar.inert.status"].firstMatch
+            XCTAssertTrue(statusContainer.waitForExistence(timeout: 10))
+            stopMeasuring()
+        }
+        #else
         measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true)], options: options) {
             XCUIApplication().launch()
         }
+        #endif
     }
 
-    /// @device
+    /// @task-P09 @REQ-EFFICIENCY @entry-perf-20261217-02 @device
+    @MainActor func testApplicationWarmLaunchSmokeMetric() throws {
+        let warmupApp = XCUIApplication()
+        defer { warmupApp.terminate() }
+        for _ in 0..<2 {
+            warmupApp.launch()
+            _ = warmupApp.descendants(matching: .any)["unpolar.inert.status"].firstMatch.waitForExistence(timeout: 10)
+            warmupApp.terminate()
+        }
+
+        let options = XCTMeasureOptions()
+        options.iterationCount = 5
+        options.invocationOptions = [.manuallyStart, .manuallyStop]
+        measure(metrics: [XCTClockMetric()], options: options) {
+            let app = XCUIApplication()
+            startMeasuring()
+            app.launch()
+            let statusContainer = app.descendants(matching: .any)["unpolar.inert.status"].firstMatch
+            XCTAssertTrue(statusContainer.waitForExistence(timeout: 10))
+            stopMeasuring()
+            app.terminate()
+        }
+    }
+
+    /// @task-P09 @REQ-EFFICIENCY @entry-perf-20261217-02 @device
     @MainActor func testApplicationIdleMemorySmokeMetric() throws {
         let app = XCUIApplication()
         app.launch()

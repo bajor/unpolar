@@ -3,7 +3,10 @@ id: "018"
 trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["007"]
-status: Planned
+status: Done
+completed_at: 2026-12-17
+completed_commit: "6978a8e631d5ab7b88c56fb03e778d20252a54ab"
+completed_ref: "https://entire.com/gh/bajor/-/trails/61/changes/unpolar/14"
 ---
 # 018. Create the app and native extension skeletons
 
@@ -31,7 +34,9 @@ status: Planned
    and composition entry points. Task 017 adds the root Swift package
    later and integrates it with these targets.
 2. Lock concrete bundle IDs (`app.unpolar.ios`, `app.unpolar.ios.safari`,
-   `app.unpolar.macos`, `app.unpolar.macos.safari`), platform-specific App
+   `app.unpolar.macos`, `app.unpolar.macos.safari`, and the sandboxed macOS
+   persistent XPC service `app.unpolar.macos.inference-xpc` embedded under
+   `Unpolar.app/Contents/XPCServices/` for [ADR-0072](../../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md) / card `072m`), platform-specific App
    Group IDs (`group.app.unpolar.shared` on iOS/iPadOS;
    `$(TeamIdentifierPrefix)app.unpolar.shared` in macOS `.entitlements` only —
    never via `Info.plist`, where `$(TeamIdentifierPrefix)` expands empty — read
@@ -46,7 +51,8 @@ status: Planned
    smoke runs on hosted `macos-26` succeed without `$(TeamIdentifierPrefix)`
    or TCC prompts),
    `com.apple.security.app-sandbox = true` with zero
-   `com.apple.security.network.client` on macOS (`SEC-01`), Required Reason API
+   `com.apple.security.network.client` on macOS app, extension, and XPC service
+   (`SEC-01`), Required Reason API
    `PrivacyInfo.xcprivacy` manifests (`NSPrivacyAccessedAPICategoryFileTimestamp`
    `C617.1`, `NSPrivacyAccessedAPICategorySystemBootTime` `35F9.1`,
    `NSPrivacyTracking = false`) on app, extension, and

@@ -2,7 +2,7 @@
 id: "078"
 trail: I
 repository: github.com/bajor/unpolar-inference
-depends_on: ["071"]
+depends_on: ["071b"]
 status: Planned
 ---
 # 078. Run the qualifying tier of the decision-runtime spike
@@ -30,16 +30,22 @@ status: Planned
    per shape. On the floor Mac run every case on the Metal build and on the CPU
    reference build, with the GPU-execution, peak and wired-memory, latency and
    agreement checks of [section 30.4](../../30-inference-placement.md#the-metal-build-in-the-safari-handler),
-   and explicitly verify inside the **sandboxed macOS `.appex`**
-   (`com.apple.security.app-sandbox = true`) that `MTLCreateSystemDefaultDevice()`
-   `+ newLibraryWithSource:` succeeds and warm shader-cache restarts stay
-   `< 500 ms` inside the shipped XCFramework (applying `069p`'s Plan B
-   `newLibraryWithData:`, `MTLResidencySet` opt-out, and/or
-   `MTLCommandBuffer.GPUStartTime`/`GPUEndTime` `PERF-08` fallback as baked in
-   `069`). Verify the production Swift
-   `SafariWebExtensionHandler` kernel peak footprint (`ledger_phys_footprint_peak`)
-   across 3 fresh PIDs per shape (measuring the handler PID directly under
-   section 29.8, not external Safari/WebKit helper PIDs). Export `.appex`
+   and explicitly verify inside the **sandboxed macOS persistent XPC service**
+   invoked from `.appex` (`com.apple.security.app-sandbox = true`,
+   [ADR-0072](../../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md))
+   that `MTLCreateSystemDefaultDevice()`
+   `+ newLibraryWithSource:` succeeds, `.appex` recycling avoids cold reloads,
+   and warm shader-cache restarts stay `< 500 ms` inside the shipped XCFramework
+   (applying `069p`'s Plan B `newLibraryWithData:`, `MTLResidencySet` opt-out,
+   and/or `MTLCommandBuffer.GPUStartTime`/`GPUEndTime` `PERF-08` fallback as
+   baked in `069`). Verify the production Swift
+   `SafariWebExtensionHandler` (iOS) / persistent XPC service (macOS) kernel peak
+   footprint (`ledger_phys_footprint_peak` in **binary MiB**, reporting
+   `cap_headroom_mib = cap_mib - peak_mib` and `jetsam_headroom_mib = kernel_limit_mib - peak_mib`),
+   major page faults (`ru_majflt` / `task_events_info.pageins`), prefill `p50`/`p95`,
+   and per-question latency after `llama_memory_seq_cp` across 3 fresh PIDs per
+   shape (card [078p](078p-ios-real-load-jetsam-mmap-qualification.md) extends
+   this suite with the mandatory 6 GB RAM iPhone real-load gate `< 115 MiB`). Export `.appex`
    telemetry via `.xcresult` attachments or
    containing-app `Documents/export/` + `devicectl ... --domain-type
    appDataContainer` (never `appGroupDataContainer`).

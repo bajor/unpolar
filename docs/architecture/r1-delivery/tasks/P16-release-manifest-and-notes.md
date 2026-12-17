@@ -3,7 +3,10 @@ id: "P16"
 trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["P15"]
-status: Planned
+status: Done
+completed_at: 2026-12-12
+completed_commit: "884ca967865fc649d64f3571e4484e4cbbe05c46"
+completed_ref: "https://entire.com/gh/bajor/-/trails/51/changes/unpolar/12"
 ---
 # P16. Assemble each release from component versions and changelogs
 

@@ -81,7 +81,7 @@ alternative for iPhone and iPad.
 | ID | Question | What it decides | Devices | Result, 2026-11-26 unless dated |
 |---|---|---|---|---|
 | 33.3 | Does `pico-t` fit and how slow is it on the floor iPhone? | iPhone inference in R1 | iPhone Air | **[pass](measurements/2026-11-27-floor-iphone/index.md)**: 118.88 to 118.93 MB over three fresh processes on the floor iPhone, the slowest of the three devices (2026-11-27) |
-| 33.4 | Is a Safari handler process heavier than the app process? | The ledger and the cap | `floor-mobile` (`iPad Air M3`, [ADR-0065](adr/0065-single-mobile-floor-device.md)) | **[pass (feasibility, 1 valid PID; 3-fresh-process protocol runs in card 078)](measurements/2026-12-09-review-measurements/index.md)**: `107.89 MiB` (`113.13 MB`) peak vs `180.00 MiB` (`188.74 MB`) Jetsam cap (`72.11 MiB` headroom), `0.00` diff vs app, clean `5.70 MiB` release post-free (2026-12-10) |
+| 33.4 | Is a Safari handler process heavier than the app process, and does `mmap` thrash under Safari tab pressure? | The ledger, cap, and 6 GB iPhone real-load gate (`078p`) | `floor-mobile` (`iPad Air M3`, [ADR-0065](adr/0065-single-mobile-floor-device.md)) + mandatory 6 GB RAM iPhone real-load gate ([ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)) | **[pass (feasibility, 1 valid PID; 3-fresh-process runs in `078` + 6 GB iPhone real-load `ru_majflt` / `< 115 MiB` gate in `078p`)](measurements/2026-12-09-review-measurements/index.md)**: `107.89 MiB` peak vs `124 MiB` cap (`cap_headroom_mib = 16.11 MiB`) and `180.00 MiB` Jetsam limit (`jetsam_headroom_mib = 72.11 MiB`), `0.00` diff vs app, clean `5.70 MiB` release post-free (2026-12-10) |
 | 33.5 | Can capture tokenize beside the engine? | The capture window's unit | Retired ([ADR-0064](adr/0064-architecture-review-hardening.md) decision 7) | Retired: model-independent UTF-8/char window needs no standalone capture tokenizer; historical `M-2026-11-26`/`27` archived |
 | 33.6 | How fast do items arrive while scrolling? | Prefetch, and how many posts the timeout and window let through (ADR-0057) | `floor-mobile` | [blocked](measurements/2026-11-26-section-33-not-run/index.md) (owner-run real-feed calibration / post-R1 `O13` refinement; R1 `079` qualifies on synthetic X/Instagram fixtures) |
 | 33.7 | Which window and filter limits fit `n_ctx` 1,024? | Task 026c's bound, filter limits | Mac host | **[measured](measurements/2026-12-09-review-measurements/index.md)**: real Polish 5-answer max fits `1,200` chars at `901/1,024` tokens (`123` headroom); adversarial diacritics overflow (`1,081`), proving exact active-tokenizer fit check at save is mandatory ([ADR-0064](adr/0064-architecture-review-hardening.md)) |
@@ -138,25 +138,26 @@ alternative for iPhone and iPad.
   `iPhone Air`, [ADR-0065](adr/0065-single-mobile-floor-device.md)). Idle
   footprint and `limit_bytes_remaining` first, then the 33.3 shapes, three
   fresh processes each, and the cold load time of the first item.
-- **Record.** As 33.3, plus the idle handler footprint and the cold load.
-- **Pass.** The handler's kernel peak is at most 130 MB, and at most the
-  app-process peak plus the idle handler footprint within the sampling noise of
-  section 29.2.
+- **Record.** As 33.3, plus idle handler footprint, cold load, major page
+  faults (`ru_majflt` / `task_events_info.pageins`), prefill `p50`/`p95`, and
+  per-question latency after `llama_memory_seq_cp` (all memory in **MiB**,
+  [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)).
+- **Pass.** The handler's kernel peak is at most `124 MiB` on `floor-mobile`
+  (`078`), and under the mandatory R1 6 GB RAM iPhone real-load gate (`078p`:
+  12–15 active Safari tabs, 20 sequential posts x 3–5 filters) completes with
+  **0 Jetsam kills** and **peak `phys_footprint < 115 MiB`**.
 - **If it fails.** The difference becomes a ledger entry; if it pushes the
-  total over the cap, 33.3's failure branch applies. This harness is the seed of
-  the inference repository's `bench/` (ADR-0037).
-- **Where it stands [measured, 2026-12-10].** **PASSED on the required mobile
-  floor (iPad Air M3, [ADR-0065](adr/0065-single-mobile-floor-device.md))**
-  ([M-2026-12-09](measurements/2026-12-09-review-measurements/index.md)). Inside
-  the real `SafariWebExtensionHandler` (`pid = 2401`, `entry_point = content-script`,
-  `GGML_METAL=OFF, GGML_BLAS=ON`), `pico-t-Q8_0.gguf` (`s256`, 10 filters,
-  `n_ubatch = 64`) peaked at **`107.89 MiB` (`113.13 MB`)** against the
-  measured `180.00 MiB` (`188.74 MB`) Jetsam cap (`72.11 MiB` headroom;
-  `16.87 MB` under the 130 MB cap; `5.5 MiB` lower than the app process),
-  finished in `2,924.2 ms`, matched the app process bit-for-bit (`0.00e+00`),
-  and returned to `5.70 MiB` (`5.98 MB`) after freeing the context and model.
-  Running `33.4` on `iPhone Air` is optional under ADR-0065 and no longer
-  blocks `ios-decision` qualification.
+  total over the cap or triggers Jetsam/`mmap` thrashing, 33.3's failure branch
+  applies (R1 TestFlight ships macOS-only until resolved). This harness is the
+  seed of the inference repository's `bench/` (ADR-0037).
+- **Where it stands [measured, 2026-12-10].** **Feasibility PASSED on `iPad Air M3`
+  ([ADR-0065](adr/0065-single-mobile-floor-device.md))**
+  ([M-2026-12-09](measurements/2026-12-09-review-measurements/index.md)):
+  `107.89 MiB` peak vs `124 MiB` cap (`cap_headroom_mib = 16.11 MiB`) and
+  `180.00 MiB` Jetsam limit (`jetsam_headroom_mib = 72.11 MiB`), `2,924.2 ms`
+  for 10 filters, `0.00e+00` diff vs app, and `5.70 MiB` post-free. Production
+  3-fresh-process qualification (`078`) and the mandatory 6 GB RAM iPhone
+  real-load Jetsam/`mmap` gate (`078p`, `ADR-0072`) remain open for R1 iOS.
 
 ## 33.5 The capture tokenizer beside the engine (Retired by ADR-0064)
 
@@ -362,16 +363,26 @@ remain archived for context.
 
 ## 33.13 macOS limit enforcement under memory pressure
 
-- **Question.** Does macOS kill the extension handler at its reported
-  1,000 MiB limit when the system is under memory pressure?
-- **Why.** M-2026-11-11 ramped to 2,152 MB without a kill, but without
-  pressure; the 730 MB Mac cap assumes the limit can be enforced (29.3).
-- **Method.** pico loaded in the Mac handler, another process creating memory
-  pressure, and the handler ramped past 1,000 MiB; kernel records collected.
-- **Record.** The footprint at any kill, or none.
-- **If it is enforced below what the profile needs.** The design needs an
-  `SMAppService` helper over XPC, which needs user consent under App Review
-  2.4.5 (30.4); that is a larger Mac change the owner decides.
+**[amended by [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)]**
+Persistent macOS XPC service (`app.unpolar.macos.inference-xpc`) qualification:
+
+- **Question.** Does the persistent macOS XPC service
+  (`app.unpolar.macos.inference-xpc`, [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md))
+  stay within its enforced `730 MiB` `phys_footprint` budget and survive
+  Safari `.appex` recycling under system memory pressure?
+- **Why.** M-2026-11-11 ramped an `.appex` to `2,052 MiB` without a kill in an
+  idle system, and Safari recycling an `.appex` drops Metal pipelines and KV
+  state. Hosting `BasalRuntime` in the persistent XPC service decouples it from
+  `.appex` recycling while enforcing the `730 MiB` cap directly on the service.
+- **Method.** `pico` loaded in the persistent macOS XPC service invoked by
+  `SafariWebExtensionHandler`, another process creating memory pressure
+  (`memory_pressure` / `DispatchSource` `.warning`/`.critical`), plus forced
+  `.appex` recycle confirming warm XPC reuse; kernel records collected.
+- **Record.** Service `phys_footprint` peak (MiB), wired-page delta, cold vs.
+  post-recycle latency, pressure-callback unload, and any termination record.
+- **Pass.** Peak stays `<= 730 MiB`, wired pages stay within steady engine
+  ledger, `.appex` recycle incurs zero Metal/KV cold start, and `.critical`
+  pressure unloads cleanly and fails open.
 
 ## 33.14 The documents page without an Entire account
 
@@ -400,24 +411,19 @@ remain archived for context.
 
 ## 33.16 Julia-1 on Core ML in the handler
 
-- **Question.** Can Julia-1 run as a Core ML engine in the extension handler
-  within the iOS cap, and at what cost?
-- **Why.** It is the owner's alternative for iPhone and iPad
-  ([section 30.3](30-inference-placement.md#303-ios-and-ipados-profile-ios-decision)),
-  and the measurements of 30.9 item 10 come before the owner's decision on
-  REQ-BASAL-MODELS.
-- **Method.** Read its `provenance.json` and record the register status it
-  supports. Convert the encoder and decision head to Core ML with an int8 or
-  palettized variant, and compare its outputs with the published PyTorch
-  runtime on fixture requests. In the 33.4 handler, on the CPU, measure the footprint, the load time and the per-item latency with no filter and
-  with one filter, the resident cost of its 256,000-token tokenizer and its Polish
-  tokens per character, and whether the longest allowed answers of 33.7 fit its
-  48-token option limit.
-- **Record.** As 33.3, plus conversion parity and the tokenizer rows.
+**Deferred to R2 as Core ML / ANE (`MLState`) fallback backend ([ADR-0055](adr/0055-inference-only-until-dss-2027.md),
+[ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md),
+[ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)):**
+evaluating a Core ML / Apple Neural Engine (`MLState`) fallback backend (or
+alternative encoder such as Julia-1) behind `DecisionEngine` / `InferencePort`
+is scoped to R2 ([ANE-01](r2-delivery/tasks/ANE-01-coreml-ane-mlstate-backend.md),
+gated by `BYOM-01`). R1 uses `llama.cpp` exclusively (`pico-t` CPU on
+iOS/iPadOS; stock `pico` Metal in persistent XPC service on macOS). Historical
+experiment notes remain below for R2 reference.
+
 - **Pass.** Outputs within MODEL-05's 0.01 of the reference, and a kernel peak
-  at most 130 MB in three fresh processes. No answer is compared with
+  at most `124 MiB` in three fresh processes. No answer is compared with
   `pico-t`'s.
-- **If it fails.** Julia-1 stays out, and `pico-t` remains the default.
 
 ## 33.17 Beta review of the paste-import screen (Deferred to R2)
 

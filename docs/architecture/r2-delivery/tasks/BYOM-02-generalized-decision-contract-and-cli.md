@@ -36,8 +36,8 @@ using the owner-approved specification from
    bundles.
 2. Implement `StaticAdmissionValidator` in `DecisionKit` checking all static
    criteria without allocating model weights: SHA-256 digests, archive bounds
-   (no path traversal, zip-bomb or executable files), file caps (`<= 600 MB`
-   iOS / `<= 900 MB` macOS), `mmap`/no-`mlock`/no-repack envelope flags,
+   (no path traversal, zip-bomb or executable files), file caps (`<= 572 MiB`
+   iOS / `<= 858 MiB` macOS, `ADR-0072`), `mmap`/no-`mlock`/no-repack envelope flags,
    declarative prompt schema and single-token option codes, `PromptFitPort`
    context fit, optional calibration schema, and provenance tier
    (*Project-signed* vs *User-imported*).

@@ -3,7 +3,10 @@ id: "P14"
 trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["P08", "P03d", "P03e"]
-status: Planned
+status: Done
+completed_at: 2026-12-12
+completed_commit: "bb5f823a251caac439699243ec5b81fedba0b677"
+completed_ref: "https://entire.com/gh/bajor/-/trails/46/changes/unpolar/9"
 ---
 # P14. Share check scripts and install pre-commit and pre-push hooks
 

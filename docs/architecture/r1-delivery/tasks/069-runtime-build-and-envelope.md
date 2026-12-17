@@ -51,8 +51,8 @@ status: Planned
    `swift test` iteration before release upload — `xcodebuild` always resolves
    the committed `.binaryTarget` URL/checksum,
    [ADR-0067](../../adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md)).
-   If `069p`'s sandboxed macOS `.appex` probe showed `MTLResidencySet` wired
-   memory exceeds the `285.5 MB` steady ledger budget, `newLibraryWithSource:`
+   If `069p`'s sandboxed macOS XPC / `.appex` probe showed `MTLResidencySet` wired
+   memory exceeds the `272.29 MiB` steady ledger budget, `newLibraryWithSource:`
    fails/exceeds `< 500 ms` warm restart inside the sandbox, or
    `TASK_POWER_INFO_V2` reads `0` inside `.appex` requiring the
    `MTLCommandBuffer.GPUStartTime`/`GPUEndTime` fallback, bake the
@@ -97,7 +97,7 @@ PERF-08 rejects Metal linkage or a registered GPU backend on iOS, a Mac `Runtime
 
 ## Stop conditions
 
-Do not use a prebuilt XCFramework for an extension target: **[measured]** on iOS its Metal backend charges 74 to 76 MB of the 130 MB cap and no run-time setting removes it, and on the Mac it runs only part of the graph on Metal and has no digest of this repository's flags. Do not let the Mac fall back to the CPU reference when the Metal device is missing: fail the load.
+Do not use a prebuilt XCFramework for an extension target: **[measured]** on iOS its Metal backend charges `70.6–72.5 MiB` of the `124 MiB` cap and no run-time setting removes it, and on the Mac it runs only part of the graph on Metal and has no digest of this repository's flags. Do not let the Mac fall back to the CPU reference when the Metal device is missing: fail the load.
 
 ## Acceptance
 

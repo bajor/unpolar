@@ -12,6 +12,9 @@ COMMIT ?=
 DEVICE_CLASS ?=
 RECORDS ?=
 PAYLOAD ?=
+LIVE_CI ?=
+CHECK_COMMITTED_HISTORY ?=
+HEAD_REF ?=
 INSTALL_ACTIONLINT ?= 1
 ARCH_SOURCE ?= ../unpolar-architecture
 ARCH_REF ?= HEAD
@@ -168,6 +171,10 @@ check-r1-performance:
 	if [ -n "$(RECORDS)" ]; then set -- "$$@" --records "$(RECORDS)"; fi; \
 	if [ -n "$(DEVICE_CLASS)" ]; then set -- "$$@" --device "$(DEVICE_CLASS)"; fi; \
 	if [ -n "$(PAYLOAD)" ]; then set -- "$$@" --payload "$(PAYLOAD)"; fi; \
+	if [ "$(LIVE_CI)" = "1" ]; then set -- "$$@" --live-ci; fi; \
+	if [ "$(CHECK_COMMITTED_HISTORY)" = "1" ]; then set -- "$$@" --check-committed-history; fi; \
+	if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
+	if [ -n "$(HEAD_REF)" ]; then set -- "$$@" --head "$(HEAD_REF)"; fi; \
 	$(REPO_PY) "$$@"
 
 check-apple:

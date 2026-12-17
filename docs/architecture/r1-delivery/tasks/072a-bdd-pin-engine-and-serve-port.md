@@ -42,7 +42,7 @@ and A5 covers `gen-acknowledgements`.
   stays unchanged, nothing is dimmed and the status/toolbar badge asks the user
   to open the app, resuming after launch (SMK-01, MODEL-03, ADR-0064 decision 11).
 - **B4.** Given the bounded LRU probability cache (`PERF-06`), when filled past
-  its entry cap or `2.0 MB` byte cap, then a cache hit promotes the entry to
+  its entry cap or `2.0 MiB` byte cap, then a cache hit promotes the entry to
   most-recently-used, least-recently-used entries evict first, lowering the
   entry limit in settings trims excess entries at once, and keys differ across
   `siteId`, `contextRevision`, `normalizationRevision`, `questionDigest`,

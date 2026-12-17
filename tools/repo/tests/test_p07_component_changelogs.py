@@ -63,24 +63,27 @@ def _init_p07_fixture_repo(tmp_dir: Path, *, with_hooks: bool = False) -> tuple[
 def _add_p09_performance_docs_module(fixture: Path) -> str:
     reg_path = fixture / REGISTRY_FILENAME
     reg_doc = yaml.safe_load(reg_path.read_text(encoding="utf-8"))
-    reg_doc["modules"].append(
-        {
-            "id": "performance",
-            "path": "performance",
-            "kind": "docs",
-            "languages": [],
-            "depends_on": [],
-            "requirements": [],
-            "release": "R1",
-            "device_perf": False,
-        }
-    )
-    reg_path.write_text(yaml.safe_dump(reg_doc, sort_keys=False), encoding="utf-8")
+    existing_ids = {mod["id"] for mod in reg_doc["modules"]}
+    if "performance" not in existing_ids:
+        reg_doc["modules"].append(
+            {
+                "id": "performance",
+                "path": "performance",
+                "kind": "docs",
+                "languages": [],
+                "depends_on": [],
+                "requirements": [],
+                "release": "R1",
+                "device_perf": False,
+            }
+        )
+        reg_path.write_text(yaml.safe_dump(reg_doc, sort_keys=False), encoding="utf-8")
     (fixture / "performance").mkdir(exist_ok=True)
     (fixture / "performance/README.md").write_text("# Performance evidence\n", encoding="utf-8")
     _git(fixture, "add", REGISTRY_FILENAME, "performance/README.md")
-    commit = _git(fixture, "commit", "-m", "chore: add P09 docs module")
-    assert commit.returncode == 0, commit.stderr
+    if _git(fixture, "diff", "--cached", "--quiet").returncode != 0:
+        commit = _git(fixture, "commit", "-m", "chore: add P09 docs module")
+        assert commit.returncode == 0, commit.stderr
     return _git(fixture, "rev-parse", "HEAD").stdout.strip()
 
 
