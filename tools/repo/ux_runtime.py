@@ -37,8 +37,8 @@ DEVICE_NAME_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         re.compile(r'\bPreparing\s+[^)\n"]*(?:iPad|iPhone|MacBook|iMac|Mac\b|Apple\s+Watch)[^)\n"]*'),
     ),
     ("Device is busy (<redacted-device>)", re.compile(r'\bDevice is busy\s*\([^)\n"]+\)')),
-    ("team '<redacted-team>'", re.compile(r"\bteam\s+'[^'\n]+'", re.IGNORECASE)),
-    ('team "<redacted-team>"', re.compile(r'\bteam\s+"[^"\n]+"', re.IGNORECASE)),
+    ("team '<redacted-team>'", re.compile(r"\bteam\s+(?:id\s+)?'[^'\n]+'", re.IGNORECASE)),
+    ('team "<redacted-team>"', re.compile(r'\bteam\s+(?:id\s+)?"[^"\n]+"', re.IGNORECASE)),
 )
 PRIVACY_PATH_RE = re.compile(r"/(?:Users|home|Volumes|private|var|tmp)/[^\s\"')]+")
 REDACTED_MANIFEST_KEYS: frozenset[str] = frozenset({"deviceId", "deviceName", "deviceUDID"})
