@@ -11,8 +11,7 @@ final class LaunchIdleSmokeBenchmarks: XCTestCase {
     }
 
     /// @REQ-FREE @REQ-NO-COLLECTION
-    @MainActor
-    func testInertLaunchShowsStatusWithoutAccountOrPurchaseAndLeavesContainerEmpty() throws {
+    @MainActor func testInertLaunchShowsStatusWithoutAccountOrPurchaseAndLeavesContainerEmpty() throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("unpolar-xcuitest-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
@@ -41,8 +40,7 @@ final class LaunchIdleSmokeBenchmarks: XCTestCase {
     }
 
     /// @device
-    @MainActor
-    func testApplicationLaunchSmokeMetric() throws {
+    @MainActor func testApplicationLaunchSmokeMetric() throws {
         let options = XCTMeasureOptions()
         options.iterationCount = 5
         measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true)], options: options) {
@@ -53,8 +51,7 @@ final class LaunchIdleSmokeBenchmarks: XCTestCase {
     }
 
     /// @device
-    @MainActor
-    func testApplicationIdleMemorySmokeMetric() throws {
+    @MainActor func testApplicationIdleMemorySmokeMetric() throws {
         let app = XCUIApplication()
         app.launch()
         defer { app.terminate() }

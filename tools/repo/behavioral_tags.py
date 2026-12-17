@@ -561,6 +561,7 @@ def classify_test_file_language(rel_path: str) -> TestLanguage | None:
         "Tests" in posix.parts
         or "UITests" in posix.parts
         or name.endswith(("Tests.swift", "Test.swift"))
+        or (len(posix.parts) >= 2 and posix.parts[0] == "perf" and posix.parts[1] == "benchmarks")
     ):
         return TestLanguage.SWIFT
     return None

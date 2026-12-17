@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
+import http.client
 import json
 import os
 import plistlib
@@ -19,6 +20,13 @@ import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from .toolchain import (
+    XCODEGEN_VER_RE,
+    VersionRange,
+    load_toolchain_config,
+    parse_version,
+)
 
 PROJECT_SPEC_REL = Path("project.yml")
 XCODEPROJ_REL = Path("Unpolar.xcodeproj")
@@ -156,33 +164,59 @@ def _xcodegen_cache_dir() -> Path:
     return Path.home() / ".cache" / "unpolar" / "xcodegen" / f"v{XCODEGEN_VERSION}"
 
 
-def _xcodegen_matches_pinned_version(binary: str) -> bool:
+def _load_xcodegen_version_range(root: Path) -> tuple[VersionRange | None, str | None]:
+    cfg, errs = load_toolchain_config(root)
+    if errs or cfg is None:
+        return None, "; ".join(errs) if errs else "APPLE-01: failed to load toolchain.json"
+    apple_cfg = cfg.get("apple")
+    xg_spec = apple_cfg.get("xcodegen") if isinstance(apple_cfg, dict) else None
+    if not isinstance(xg_spec, dict):
+        return None, "APPLE-01: toolchain.json missing apple.xcodegen pin"
+    raw_min = xg_spec.get("min")
+    raw_max = xg_spec.get("max_exclusive")
+    min_ver = parse_version(raw_min) if isinstance(raw_min, str) else None
+    max_ver = parse_version(raw_max) if isinstance(raw_max, str) else None
+    if min_ver is None:
+        return None, "APPLE-01: toolchain.json apple.xcodegen has invalid min version"
+    spec = f">={raw_min},<{raw_max}" if isinstance(raw_max, str) else f">={raw_min}"
+    return VersionRange(min_version=min_ver, max_exclusive=max_ver, spec=spec), None
+
+
+def _xcodegen_matches_range(binary: str, ver_range: VersionRange) -> bool:
     proc = _run([binary, "--version"], cwd=Path("."), timeout=15)
     if proc.returncode != 0:
         return False
-    return XCODEGEN_VERSION in f"{proc.stdout}\n{proc.stderr}"
+    match = XCODEGEN_VER_RE.search(f"{proc.stdout}\n{proc.stderr}")
+    if match is None:
+        return False
+    patch = int(match.group(3)) if match.group(3) is not None else 0
+    return ver_range.contains((int(match.group(1)), int(match.group(2)), patch))
 
 
-def _resolve_xcodegen_bin(*, allow_download: bool) -> tuple[str | None, str | None]:
+def _resolve_xcodegen_bin(root: Path, *, allow_download: bool) -> tuple[str | None, str | None]:
+    ver_range, range_err = _load_xcodegen_version_range(root)
+    if range_err or ver_range is None:
+        return None, range_err
+
     found = shutil.which("xcodegen")
-    if found is not None and _xcodegen_matches_pinned_version(found):
+    if found is not None and _xcodegen_matches_range(found, ver_range):
         return found, None
     if sys.platform != "darwin":
-        return None, f"APPLE-01: xcodegen {XCODEGEN_VERSION} is not installed on this platform"
+        return None, f"APPLE-01: xcodegen ({ver_range.spec}) is not installed on this platform"
 
     cache_dir = _xcodegen_cache_dir()
     cached_bin = cache_dir / XCODEGEN_BUNDLE_BIN_REL
-    if cached_bin.is_file() and os.access(cached_bin, os.X_OK) and _xcodegen_matches_pinned_version(str(cached_bin)):
+    if cached_bin.is_file() and os.access(cached_bin, os.X_OK) and _xcodegen_matches_range(str(cached_bin), ver_range):
         return str(cached_bin), None
     if not allow_download:
         return None, (
-            f"APPLE-01: xcodegen {XCODEGEN_VERSION} is required for Unpolar.xcodeproj drift verification"
+            f"APPLE-01: xcodegen ({ver_range.spec}) is required for Unpolar.xcodeproj drift verification"
         )
 
     cache_dir.mkdir(parents=True, exist_ok=True)
     with (cache_dir / ".download.lock").open("w", encoding="utf-8") as lock_fh:
         fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
-        if cached_bin.is_file() and os.access(cached_bin, os.X_OK) and _xcodegen_matches_pinned_version(str(cached_bin)):
+        if cached_bin.is_file() and os.access(cached_bin, os.X_OK) and _xcodegen_matches_range(str(cached_bin), ver_range):
             return str(cached_bin), None
         archive_path = cache_dir / f"xcodegen-{XCODEGEN_VERSION}.zip"
         try:
@@ -202,7 +236,7 @@ def _resolve_xcodegen_bin(*, allow_download: bool) -> tuple[str | None, str | No
                         return None, f"APPLE-01: unsafe archive path in xcodegen bundle: {member.filename}"
                 zf.extractall(cache_dir)
             archive_path.unlink(missing_ok=True)
-        except (OSError, zipfile.BadZipFile) as exc:
+        except (OSError, http.client.HTTPException, zipfile.BadZipFile) as exc:
             archive_path.unlink(missing_ok=True)
             return None, f"APPLE-01: failed to fetch pinned xcodegen {XCODEGEN_VERSION}: {exc}"
 
@@ -226,7 +260,7 @@ def check_xcodeproj_drift(
     if not (proj_path / "project.pbxproj").is_file():
         return [f"APPLE-01: missing {PBXPROJ_REL.as_posix()}"]
 
-    xcodegen_bin, tool_err = _resolve_xcodegen_bin(allow_download=allow_download)
+    xcodegen_bin, tool_err = _resolve_xcodegen_bin(root, allow_download=allow_download)
     if xcodegen_bin is None:
         return [tool_err or "APPLE-01: xcodegen is required"] if require_tool else []
 
@@ -273,6 +307,44 @@ def check_xcodeproj_drift(
         return errors
 
 
+def _select_ios_simulator_from_simctl(root: Path) -> tuple[str | None, str]:
+    proc = _run(["xcrun", "simctl", "list", "devices", "available", "-j"], cwd=root, timeout=30)
+    if proc.returncode != 0:
+        return None, ""
+    try:
+        payload = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        return None, ""
+
+    gaming_tier_tokens = ("iPad Air", "iPad Pro", "iPad mini", "iPhone 16", "iPhone 17", "iPhone Air")
+    candidates: list[tuple[tuple[int, int, int, int, int], str, str]] = []
+    for runtime_id, devices in payload.get("devices", {}).items():
+        if "SimRuntime.iOS-" not in runtime_id:
+            continue
+        ver_match = re.search(r"iOS-(\d+)-(\d+)(?:-(\d+))?", runtime_id)
+        major = int(ver_match.group(1)) if ver_match else 0
+        minor = int(ver_match.group(2)) if ver_match else 0
+        patch = int(ver_match.group(3)) if (ver_match and ver_match.group(3)) else 0
+        if major < 26:
+            continue
+        for dev in devices:
+            if not dev.get("isAvailable", False):
+                continue
+            name = str(dev.get("name", ""))
+            udid = str(dev.get("udid", ""))
+            if not udid or not any(tok in name for tok in gaming_tier_tokens):
+                continue
+            is_ipad_air = 1 if "iPad Air" in name else 0
+            is_ipad = 1 if "iPad" in name else 0
+            ver_label = f"{major}.{minor}.{patch}" if patch else f"{major}.{minor}"
+            candidates.append(((major, minor, patch, is_ipad_air, is_ipad), udid, f"{name} (iOS {ver_label})"))
+    if not candidates:
+        return None, ""
+    candidates.sort(reverse=True)
+    _, udid, label = candidates[0]
+    return udid, label
+
+
 def _select_ios_simulator_udid(root: Path) -> tuple[str | None, str, str | None]:
     proc = _run(
         [
@@ -290,10 +362,11 @@ def _select_ios_simulator_udid(root: Path) -> tuple[str | None, str, str | None]
         return None, "", f"APPLE-01: xcodebuild -showdestinations failed: {proc.stderr.strip()}"
 
     dest_re = re.compile(
-        r"\{\s*platform:iOS Simulator,\s*arch:[^,]+,\s*id:([^,]+),\s*OS:(\d+)\.(\d+),\s*name:([^}]+?)\s*\}"
+        r"\{\s*platform:iOS Simulator,(?:\s*arch:[^,]+,)?\s*id:([^,]+),\s*OS:(\d+)\.(\d+)(?:\.(\d+))?,\s*name:([^}]+?)\s*\}"
     )
-    candidates: list[tuple[tuple[int, int, int, int], str, str]] = []
-    for line in f"{proc.stdout}\n{proc.stderr}".splitlines():
+    candidates: list[tuple[tuple[int, int, int, int, int], str, str]] = []
+    combined = f"{proc.stdout}\n{proc.stderr}"
+    for line in combined.splitlines():
         match = dest_re.search(line)
         if not match:
             continue
@@ -302,18 +375,30 @@ def _select_ios_simulator_udid(root: Path) -> tuple[str | None, str, str | None]
             continue
         major = int(match.group(2))
         minor = int(match.group(3))
-        name = match.group(4).strip()
+        patch = int(match.group(4)) if match.group(4) is not None else 0
+        name = match.group(5).strip()
         if major < 26:
             continue
         is_ipad_air = 1 if "iPad Air" in name else 0
         is_ipad = 1 if "iPad" in name else 0
-        candidates.append(((major, minor, is_ipad_air, is_ipad), udid, f"{name} (iOS {major}.{minor})"))
+        ver_label = f"{major}.{minor}.{patch}" if patch else f"{major}.{minor}"
+        candidates.append(((major, minor, patch, is_ipad_air, is_ipad), udid, f"{name} (iOS {ver_label})"))
 
-    if not candidates:
-        return None, "", "APPLE-01: no eligible iOS 26+ simulator found via xcodebuild -showdestinations"
-    candidates.sort(reverse=True)
-    _, udid, label = candidates[0]
-    return udid, label, None
+    if candidates:
+        candidates.sort(reverse=True)
+        _, udid, label = candidates[0]
+        return udid, label, None
+
+    fallback_udid, fallback_label = _select_ios_simulator_from_simctl(root)
+    if fallback_udid is not None:
+        return fallback_udid, fallback_label, None
+
+    tail = "\n".join(combined.strip().splitlines()[-15:])
+    return (
+        None,
+        "",
+        f"APPLE-01: no eligible iOS 26+ simulator found via xcodebuild -showdestinations or simctl:\n{tail}",
+    )
 
 
 def _macos_automation_mode_ready(root: Path) -> bool:
