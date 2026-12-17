@@ -420,6 +420,15 @@ rules:
     `floor-mobile` is unavailable.'
   classification: judgment
   skill: perf-check
+- id: root-done-02e2
+  file: AGENTS.md
+  section: Before you say you are done
+  rule: '`.agents/skills/perf-report/SKILL.md` (active, advisory/post-push, task `P03c`, `PERF-12`):
+    records advisory/weekly performance reports in `github.com/bajor/unpolar-performance` via its shared
+    helpers (`--repo unpolar`), validated by `make check-perf-reports` (never blocking local `pre-push`
+    or GitHub Actions PR builds).'
+  classification: judgment
+  skill: perf-report
 - id: root-done-02f
   file: AGENTS.md
   section: Before you say you are done
@@ -442,8 +451,7 @@ rules:
 - id: root-done-02i
   file: AGENTS.md
   section: Before you say you are done
-  rule: 'Advisory/post-push: `architecture-diagram` (`make check-arch-diagram`, task `P03b`) and `perf-report`
-    (`PERF-12`, task `P03c`).'
+  rule: 'Advisory/post-push: `architecture-diagram` (`make check-arch-diagram`, task `P03b`).'
   classification: later_task
   task: P03b
 - id: root-done-03

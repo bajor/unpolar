@@ -200,6 +200,11 @@ REL-01; never import later-release modules to implement an earlier milestone.
      past-threshold deltas (`cause` + sanitized call-path profiles under
      `performance/profiles/`), runs bounded indirect-risk exploration, and
      fails closed when `floor-mobile` is unavailable.
+   - `.agents/skills/perf-report/SKILL.md` (**active, advisory/post-push**,
+     task `P03c`, `PERF-12`): records advisory/weekly performance reports in
+     `github.com/bajor/unpolar-performance` via its shared helpers
+     (`--repo unpolar`), validated by `make check-perf-reports` (never blocking
+     local `pre-push` or GitHub Actions PR builds).
    - `simplicity-and-reuse` (tasks `P00`/`P03`): run before opening a trail.
    - `test-unit-review` (task `P03`): run whenever adding or editing tests.
    - Once added by their cards:
@@ -207,7 +212,7 @@ REL-01; never import later-release modules to implement an earlier milestone.
        `ios-app-visual`/`macos-app-visual` (`P12`), and `verify-unpolar` (`022`)
        whenever touching UI, Safari, or model changes.
      - Advisory/post-push: `architecture-diagram` (`make check-arch-diagram`, task
-       `P03b`) and `perf-report` (`PERF-12`, task `P03c`).
+       `P03b`).
 3. You ran the behavior you changed using native Swift Testing (`@Test`),
    Vitest, or XCUITest acceptance tests (never skipping `@task-*`/`REQ-*` tags).
 4. Obtain an independent code review against `<ID>-bdd` scenarios and stop
@@ -223,6 +228,7 @@ REL-01; never import later-release modules to implement an earlier milestone.
 | `make check-fast` | Pre-commit checks (seconds) |
 | `make check` | Pre-push checks for the affected closure |
 | `make check-r1-performance` | PERF-09 physical comparisons and scoped exploration before R1 publication |
+| `make check-perf-reports` | Advisory/weekly PERF-12 check verifying `unpolar-performance` reports cover `HEAD` |
 | `make check-all` | Everything, as on `main`; on Linux the Apple-only tasks are listed as left out and run on macOS |
 | `make check-all-portable` | Tasks that need no Apple framework (Linux nightly) |
 | `make skills-sync REF=<commit>` | Update vendored generic skills |
