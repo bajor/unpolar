@@ -40,6 +40,11 @@ XCODEGEN_ARCHIVE_SHA256 = "cfa4e1ee82fc4c95bf7bd8f7db1fda6bd073605c76a8d5cbce50c
 XCODEGEN_BUNDLE_BIN_REL = Path(f"xcodegen.artifactbundle/xcodegen-{XCODEGEN_VERSION}-macosx/bin/xcodegen")
 SIMULATOR_DISCOVERY_ATTEMPTS = 4
 IOS_SIMULATOR_TEST_TIMEOUT_SECS = 600
+DEVICE_ONLY_PERF_BENCHMARKS: tuple[str, ...] = (
+    "LaunchIdleSmokeBenchmarks/testApplicationLaunchSmokeMetric",
+    "LaunchIdleSmokeBenchmarks/testApplicationWarmLaunchSmokeMetric",
+    "LaunchIdleSmokeBenchmarks/testApplicationIdleMemorySmokeMetric",
+)
 
 FORBIDDEN_SIGNING_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("concrete DEVELOPMENT_TEAM", re.compile(r'DEVELOPMENT_TEAM\s*[:=]\s*"?[A-Z0-9]{10}"?')),
@@ -836,13 +841,16 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
     run_macos_xcuitest = _macos_automation_mode_ready(root)
     macos_commands: list[tuple[str, list[str]]] = []
     if run_macos_xcuitest:
+        macos_skip_flags = [
+            f"-skip-testing:UnpolarMacOSUITests/{bench}" for bench in DEVICE_ONLY_PERF_BENCHMARKS
+        ]
         macos_commands.append(
             (
                 "macOS Debug test (unit + XCUITest)",
                 [
                     "xcodebuild", "-project", proj, "-scheme", "UnpolarMacOS",
                     "-configuration", "Debug", "-destination", "platform=macOS,arch=arm64",
-                    "-derivedDataPath", str(dd), "test",
+                    "-derivedDataPath", str(dd), *macos_skip_flags, "test",
                 ],
             )
         )
@@ -894,13 +902,16 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
     if sim_err or sim_udid is None:
         return AppleVerifyResult((sim_err or "APPLE-01: no iOS Simulator available",), "", "", str(dd))
 
+    ios_skip_flags = [
+        f"-skip-testing:UnpolarIOSUITests/{bench}" for bench in DEVICE_ONLY_PERF_BENCHMARKS
+    ]
     ios_commands: list[tuple[str, list[str], int]] = [
         (
             f"iOS Simulator Debug test ({sim_label})",
             [
                 "xcodebuild", "-project", proj, "-scheme", "UnpolarIOS",
                 "-configuration", "Debug", "-destination", f"platform=iOS Simulator,id={sim_udid}",
-                "-derivedDataPath", str(dd), "test",
+                "-derivedDataPath", str(dd), *ios_skip_flags, "test",
             ],
             IOS_SIMULATOR_TEST_TIMEOUT_SECS,
         ),

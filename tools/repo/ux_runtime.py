@@ -448,10 +448,12 @@ def run_runtime_capture(
             {"route": route, "status": "unavailable", "detail": err},
         )
 
-    build_root = resolve_apple_build_root(root).parent / f"ux-verify-{app}"
-    extra_roots = (root, build_root.parent)
-    dd = build_root / "DerivedData"
+    shared_dd = resolve_apple_build_root(root)
+    build_root = shared_dd.parent / f"ux-verify-{app}"
+    extra_roots = (root, shared_dd.parent)
+    dd = shared_dd
     xcresult = build_root / f"{app}-{route}.xcresult"
+    dd.mkdir(parents=True, exist_ok=True)
     build_root.mkdir(parents=True, exist_ok=True)
     if xcresult.exists():
         shutil.rmtree(xcresult)
