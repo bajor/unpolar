@@ -120,6 +120,17 @@
                ReferencedContainer = "container:Unpolar.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "746C500E76805B677EB68CEE"
+               BuildableName = "UnpolarMacOSUITests.xctest"
+               BlueprintName = "UnpolarMacOSUITests"
+               ReferencedContainer = "container:Unpolar.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
       <CommandLineArguments>
       </CommandLineArguments>

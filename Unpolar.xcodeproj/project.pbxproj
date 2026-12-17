@@ -926,7 +926,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "#!/bin/sh\nset -eu\n\n# Cross-volume-safe APFS clonefile packaging for UnpolarBundledModel.framework (task 018 / 071a).\n# Always copies the tiny skeleton manifest; skips heavy .gguf weights when\n# UNPOLAR_SKIP_BUNDLED_WEIGHTS=1 (for example during swift test).\nSRC_DIR=\"${SRCROOT}/platform/apple/shared/BundledModel\"\nDST_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\ncopy_clonefile() {\n    src=\"$1\"\n    dst=\"$2\"\n    rm -f \"${dst}\"\n    cp -c \"${src}\" \"${dst}\" 2>/dev/null || cp \"${src}\" \"${dst}\"\n}\n\nmkdir -p \"${DST_DIR}\"\ncopy_clonefile \"${SRC_DIR}/BundledModelManifest.json\" \"${DST_DIR}/BundledModelManifest.json\"\n\nif [ \"${UNPOLAR_SKIP_BUNDLED_WEIGHTS:-0}\" = \"1\" ]; then\n    exit 0\nfi\n";
+			shellScript = "#!/bin/sh\nset -eu\n\n# Cross-volume-safe APFS clonefile packaging for UnpolarBundledModel.framework (task 018).\n# Task 018 ships only the tiny skeleton manifest (zero GGUF weights).\n# Task 071a will append weight clonefile steps below the UNPOLAR_SKIP_BUNDLED_WEIGHTS=1 guard.\nSRC_DIR=\"${SRCROOT}/platform/apple/shared/BundledModel\"\nDST_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\ncopy_clonefile() {\n    src=\"$1\"\n    dst=\"$2\"\n    rm -f \"${dst}\"\n    cp -c \"${src}\" \"${dst}\" 2>/dev/null || cp \"${src}\" \"${dst}\"\n}\n\nmkdir -p \"${DST_DIR}\"\ncopy_clonefile \"${SRC_DIR}/BundledModelManifest.json\" \"${DST_DIR}/BundledModelManifest.json\"\n\nif [ \"${UNPOLAR_SKIP_BUNDLED_WEIGHTS:-0}\" = \"1\" ]; then\n    exit 0\nfi\n";
 		};
 		A1C30D39033F3DD880B538A5 /* Copy Bundled Model Resources */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -946,7 +946,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "#!/bin/sh\nset -eu\n\n# Cross-volume-safe APFS clonefile packaging for UnpolarBundledModel.framework (task 018 / 071a).\n# Always copies the tiny skeleton manifest; skips heavy .gguf weights when\n# UNPOLAR_SKIP_BUNDLED_WEIGHTS=1 (for example during swift test).\nSRC_DIR=\"${SRCROOT}/platform/apple/shared/BundledModel\"\nDST_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\ncopy_clonefile() {\n    src=\"$1\"\n    dst=\"$2\"\n    rm -f \"${dst}\"\n    cp -c \"${src}\" \"${dst}\" 2>/dev/null || cp \"${src}\" \"${dst}\"\n}\n\nmkdir -p \"${DST_DIR}\"\ncopy_clonefile \"${SRC_DIR}/BundledModelManifest.json\" \"${DST_DIR}/BundledModelManifest.json\"\n\nif [ \"${UNPOLAR_SKIP_BUNDLED_WEIGHTS:-0}\" = \"1\" ]; then\n    exit 0\nfi\n";
+			shellScript = "#!/bin/sh\nset -eu\n\n# Cross-volume-safe APFS clonefile packaging for UnpolarBundledModel.framework (task 018).\n# Task 018 ships only the tiny skeleton manifest (zero GGUF weights).\n# Task 071a will append weight clonefile steps below the UNPOLAR_SKIP_BUNDLED_WEIGHTS=1 guard.\nSRC_DIR=\"${SRCROOT}/platform/apple/shared/BundledModel\"\nDST_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\ncopy_clonefile() {\n    src=\"$1\"\n    dst=\"$2\"\n    rm -f \"${dst}\"\n    cp -c \"${src}\" \"${dst}\" 2>/dev/null || cp \"${src}\" \"${dst}\"\n}\n\nmkdir -p \"${DST_DIR}\"\ncopy_clonefile \"${SRC_DIR}/BundledModelManifest.json\" \"${DST_DIR}/BundledModelManifest.json\"\n\nif [ \"${UNPOLAR_SKIP_BUNDLED_WEIGHTS:-0}\" = \"1\" ]; then\n    exit 0\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

@@ -264,12 +264,16 @@ def _load_candidate_records(records_path: Path) -> tuple[list[dict[str, Any]], l
 
 
 def _lookup_metric_budget(budgets: dict[str, Any], device_class: str, metric: str) -> dict[str, Any] | None:
-    dev_map = budgets.get("budgets", {}).get(device_class)
-    if isinstance(dev_map, dict) and isinstance(dev_map.get(metric), dict):
-        return dev_map[metric]
-    bt_map = budgets.get("bootstrap_tolerances", {}).get("launch_idle")
-    if isinstance(bt_map, dict) and isinstance(bt_map.get(metric), dict):
-        return bt_map[metric]
+    budgets_map = budgets.get("budgets")
+    if isinstance(budgets_map, dict):
+        dev_map = budgets_map.get(device_class)
+        if isinstance(dev_map, dict) and isinstance(dev_map.get(metric), dict):
+            return dev_map[metric]
+    bt = budgets.get("bootstrap_tolerances")
+    if isinstance(bt, dict):
+        bt_map = bt.get("launch_idle")
+        if isinstance(bt_map, dict) and isinstance(bt_map.get(metric), dict):
+            return bt_map[metric]
     return None
 
 

@@ -200,11 +200,31 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
             self.assertTrue(scripts[0].get("inputFileLists"))
             self.assertTrue(scripts[0].get("outputFileLists"))
 
-        copy_script = (
-            REPO_ROOT / "platform/apple/shared/BundledModel/copy-bundled-model-resources.sh"
-        ).read_text(encoding="utf-8")
+        copy_script_path = REPO_ROOT / "platform/apple/shared/BundledModel/copy-bundled-model-resources.sh"
+        copy_script = copy_script_path.read_text(encoding="utf-8")
         self.assertIn('cp -c "${src}" "${dst}" 2>/dev/null || cp "${src}" "${dst}"', copy_script)
         self.assertIn("UNPOLAR_SKIP_BUNDLED_WEIGHTS", copy_script)
+
+        # Behaviorally execute copy-bundled-model-resources.sh in default and skip-weights modes (L7).
+        for skip_flag in ("0", "1"):
+            with tempfile.TemporaryDirectory() as tmp:
+                dst_root = Path(tmp) / "out"
+                script_env = _clean_env(
+                    {
+                        "SRCROOT": str(REPO_ROOT),
+                        "TARGET_BUILD_DIR": str(dst_root),
+                        "UNLOCALIZED_RESOURCES_FOLDER_PATH": "Resources",
+                        "UNPOLAR_SKIP_BUNDLED_WEIGHTS": skip_flag,
+                    }
+                )
+                run_copy = _run(["sh", str(copy_script_path)], env=script_env)
+                self.assertEqual(run_copy.returncode, 0, f"copy script failed (skip={skip_flag}): {run_copy.stderr}")
+                copied_manifest = dst_root / "Resources" / "BundledModelManifest.json"
+                self.assertTrue(copied_manifest.is_file(), f"manifest not copied (skip={skip_flag})")
+                self.assertEqual(
+                    copied_manifest.read_bytes(),
+                    (REPO_ROOT / "platform/apple/shared/BundledModel/BundledModelManifest.json").read_bytes(),
+                )
 
         # Verify Do Not Embed on extensions and XPC service (ITMS-90206 guard).
         for ext_name, expected_rpath in (
@@ -266,7 +286,8 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         self.assertIn(".unavailable(.fixtureOverrideInvalid)", resolver_src)
         self.assertIn(".unavailable(.entitlementMissing)", resolver_src)
 
-        # Verify perf smoke benchmark obeys perf/AGENTS.md DEP-01 (no @testable import of product targets)
+        # Verify perf smoke benchmark obeys perf/AGENTS.md DEP-01 (no @testable import of product targets),
+        # carries required @task-018/@REQ-FREE/@REQ-NO-COLLECTION/@device tags,
         # and exercises real XCUIApplication + XCTApplicationLaunchMetric + XCTMemoryMetric.
         bench_src = (REPO_ROOT / "perf/benchmarks/LaunchIdleSmokeBenchmarks.swift").read_text(encoding="utf-8")
         self.assertNotIn("@testable import UnpolarIOS", bench_src)
@@ -274,8 +295,10 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         self.assertIn("XCUIApplication", bench_src)
         self.assertIn("XCTApplicationLaunchMetric", bench_src)
         self.assertIn("XCTMemoryMetric(application:", bench_src)
+        for req_tag in ("@task-018", "@REQ-FREE", "@REQ-NO-COLLECTION", "@device"):
+            self.assertIn(req_tag, bench_src)
 
-        # Verify unit skeleton tests use Swift Testing (@Suite/@Test).
+        # Verify unit skeleton tests use Swift Testing (@Suite/@Test) with behavioral tags.
         for unit_test_rel in (
             "platform/apple/ios/Tests/UnpolarIOSSkeletonTests.swift",
             "platform/apple/macos/Tests/UnpolarMacOSSkeletonTests.swift",
@@ -284,6 +307,8 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
             self.assertIn("import Testing", test_src)
             self.assertIn("@Suite", test_src)
             self.assertIn("@Test", test_src)
+            for req_tag in ("@task-018", "@REQ-FREE", "@REQ-NO-COLLECTION", "@device"):
+                self.assertIn(req_tag, test_src)
 
         # Verify inert Safari Web Extension manifests request zero host or optional permissions.
         for manifest_rel in (
@@ -300,6 +325,24 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
     def test_b3_packaging_metadata_entitlements_privacy_and_seeded_deviations(self) -> None:
         """@task-018 @entry-platform-apple-ios-20261217-01 @entry-platform-apple-macos-20261217-01 B3: Info.plist, strict entitlement allowlists, XPC service, UnpolarBundledModel, AppIcon, Localizable.xcstrings, and PrivacyInfo.xcprivacy satisfy all R1 requirements and fail on seeded model weight, CloudKit, or iCloud ubiquity entitlement."""
         self.assertEqual(_inspect_packaging_tree(REPO_ROOT), [])
+
+        # Confirm CODE_SIGN_ENTITLEMENTS across ALL project.yml targets equals the exact 5 audited files (M2).
+        spec = yaml.safe_load(PROJECT_YML.read_text(encoding="utf-8"))
+        declared_entitlements = {
+            str(target.get("settings", {}).get("base", {}).get("CODE_SIGN_ENTITLEMENTS"))
+            for target in spec["targets"].values()
+            if target.get("settings", {}).get("base", {}).get("CODE_SIGN_ENTITLEMENTS")
+        }
+        self.assertEqual(
+            declared_entitlements,
+            {
+                "platform/apple/ios/App/UnpolarIOS.entitlements",
+                "platform/apple/ios/Extension/UnpolarIOSSafariExtension.entitlements",
+                "platform/apple/macos/App/UnpolarMacOS.entitlements",
+                "platform/apple/macos/Extension/UnpolarMacOSSafariExtension.entitlements",
+                "platform/apple/macos/InferenceXPC/UnpolarMacOSInferenceXPC.entitlements",
+            },
+        )
 
         ios_info = _load_plist(REPO_ROOT / "platform/apple/ios/App/Info.plist")
         self.assertEqual(ios_info.get("UIRequiredDeviceCapabilities"), ["iphone-performance-gaming-tier"])
@@ -554,6 +597,23 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
             self.assertNotEqual(payload_run.returncode, 0, payload_run.stdout)
             self.assertIn("PAYLOAD", payload_run.stderr)
 
+            # Null YAML sections in budgets.yaml must produce clean PERF-09 errors, never AttributeError (L6).
+            null_repo = tmp_path / "null-yaml-repo"
+            (null_repo / "perf").mkdir(parents=True)
+            (null_repo / "perf/budgets.yaml").write_text(
+                "schema: 1\nbudgets: null\nbootstrap_tolerances: null\n",
+                encoding="utf-8",
+            )
+            (null_repo / "perf/memory-ledger.yaml").write_text("schema: 1\n", encoding="utf-8")
+            from tools.repo.r1_performance import check_r1_performance
+
+            null_yaml_res = check_r1_performance(null_repo, records_path=complete_records)
+            self.assertTrue(null_yaml_res.errors)
+            self.assertTrue(
+                all(e.startswith(("PERF-09:", "PERF-03:")) for e in null_yaml_res.errors),
+                null_yaml_res.errors,
+            )
+
     def test_a1_no_private_signing_identity_in_shared_settings_and_seeded_deviation(self) -> None:
         """@task-018 @entry-platform-apple-20261217-01 A1: shared project.yml, pbxproj, and xcschemes contain zero private signing identities, and YAML-only DEVELOPMENT_TEAM or certificate identity each fail A1."""
         schemes = sorted((XCODEPROJ / "xcshareddata" / "xcschemes").glob("*.xcscheme"))
@@ -603,8 +663,29 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         self.assertIn("UnpolarIOS", spec["schemes"])
         self.assertIn("UnpolarMacOS", spec["schemes"])
 
-        # Confirm committed Unpolar.xcodeproj matches project.yml without drift.
-        self.assertEqual(check_xcodeproj_drift(REPO_ROOT), [])
+        # Confirm committed Unpolar.xcodeproj matches project.yml without drift (fail-closed on macOS).
+        self.assertEqual(
+            check_xcodeproj_drift(REPO_ROOT, require_tool=(sys.platform == "darwin")),
+            [],
+        )
+        # Confirm check_xcodeproj_drift fails closed when require_tool=True and xcodegen is unavailable (M1).
+        orig_path = os.environ.get("PATH")
+        orig_cache = os.environ.get("UNPOLAR_XCODEGEN_CACHE_DIR")
+        with tempfile.TemporaryDirectory() as empty_tmp:
+            try:
+                os.environ["PATH"] = empty_tmp
+                os.environ["UNPOLAR_XCODEGEN_CACHE_DIR"] = str(Path(empty_tmp) / "no-cache")
+                missing_errs = check_xcodeproj_drift(REPO_ROOT, require_tool=True, allow_download=False)
+                self.assertTrue(any("xcodegen" in err.lower() for err in missing_errs), missing_errs)
+            finally:
+                if orig_path is None:
+                    os.environ.pop("PATH", None)
+                else:
+                    os.environ["PATH"] = orig_path
+                if orig_cache is None:
+                    os.environ.pop("UNPOLAR_XCODEGEN_CACHE_DIR", None)
+                else:
+                    os.environ["UNPOLAR_XCODEGEN_CACHE_DIR"] = orig_cache
 
         # Confirm every source path in project.yml belongs strictly to platform/apple/{shared,ios,macos} or perf/.
         allowed_prefixes = (
