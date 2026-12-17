@@ -450,8 +450,9 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
                     element="unpolar.seeded.custom.toggle",
                 )
 
+        # Verify B2 docstring has no Swift @attribute tokens that BDD-01 parses as behavioral tags.
     def test_b2_lost_focus_and_swipe_only_delete_fail_right_app(self) -> None:
-        """@task-P10 @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 B2 A2: Row removal losing focus (even with unrelated @FocusState) and swipe-only delete fail only the affected app."""
+        """@task-P10 @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 B2 A2: Row removal losing focus (even with unrelated FocusState) and swipe/context-menu-only delete fail only the affected app."""
         with tempfile.TemporaryDirectory() as tmp:
             for app in ("ios", "macos"):
                 other = "macos" if app == "ios" else "ios"
@@ -608,13 +609,23 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
                 _assert_b5_unbuilt_needs_not_present(self, dev_report)
 
         raw_log = (
-            "xcodebuild -destination id=00008132-001638A62663801C "
+            "xcodebuild -destination id=00008132-001638A62663801C,name:Owner's iPad "
+            "Device is busy (Preparing Owner's iPad) "
+            "Signing for target requires team 'Jane Doe (Personal Team)' "
             "DEVELOPMENT_TEAM=A1B2C3D4E5 "
             "'Apple Development: Jane Doe (A1B2C3D4E5)' "
             "iPad-2.coredevice.local /Users/alice/work/file.txt"
         )
         sanitized = sanitize_evidence_text(raw_log)
-        for leaked in ("00008132-001638A62663801C", "A1B2C3D4E5", "Jane Doe", "coredevice.local", "/Users/alice"):
+        for leaked in (
+            "00008132-001638A62663801C",
+            "Owner's iPad",
+            "Personal Team",
+            "A1B2C3D4E5",
+            "Jane Doe",
+            "coredevice.local",
+            "/Users/alice",
+        ):
             self.assertNotIn(leaked, sanitized)
 
         # Verify manifest.json and snapshot sanitization strips deviceId/deviceName before CI upload.
@@ -670,6 +681,142 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
             manifest_after = (cap_dir / "manifest.json").read_text(encoding="utf-8")
             for forbidden in ("deviceId", "deviceName", "D338960B", "Owner iPad"):
                 self.assertNotIn(forbidden, manifest_after)
+
+    def test_scanner_edge_cases_urls_multi_controls_app_parity_and_focus_variants(self) -> None:
+        """@task-P10 @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 Regression: URL string literals, multi-control views, generic/MainActor/extension views, app-side parity scoping, contextMenu discoverability, and onDelete/deleteFilter focus handling."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = _copy_ux_fixture(Path(tmp), "edge-cases")
+            # 1. URL with // inside native AgreementView followed by custom control in next struct.
+            (fixture / "platform/apple/ios/App/AgreementAndMultiControl.swift").write_text(
+                'import SwiftUI\n'
+                '@MainActor struct AgreementView<C: View>: View {\n'
+                '    var body: some View {\n'
+                '        VStack {\n'
+                '            Link("Privacy", destination: URL(string: "https://unpolar.app/privacy")!)\n'
+                '            Button { showInfo.toggle() } label: { HStack { Image(systemName: "info"); Text("Info") } }\n'
+                '        }\n'
+                '        .accessibilityIdentifier("unpolar.agreement")\n'
+                '    }\n'
+                '    @State private var showInfo = false\n'
+                '}\n'
+                'struct MultiCustomView: View {\n'
+                '    @State private var a = false\n'
+                '    @State private var b = false\n'
+                '    var body: some View {\n'
+                '        VStack {\n'
+                '            Text("Header").accessibilityIdentifier("hdr.title")\n'
+                '            Button { a = !a } label: { Capsule() }.accessibilityIdentifier("custom.first")\n'
+                '            Button(action: { b.toggle() }, label: { Circle() }).accessibilityIdentifier("custom.second")\n'
+                '        }\n'
+                '    }\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            # 2. App-side unrelated Toggle + Picker for X site switch vs popup checkbox -> must fail parity.
+            (fixture / "platform/apple/ios/App/AppParityPickerView.swift").write_text(
+                'import SwiftUI\n'
+                'struct SiteSwitchesView: View {\n'
+                '    @State private var compact = false\n'
+                '    @State private var mode = "on"\n'
+                '    var body: some View {\n'
+                '        VStack {\n'
+                '            Toggle("Compact mode", isOn: $compact)\n'
+                '            Picker("Filter X", selection: $mode) { Text("On").tag("on") }\n'
+                '                .accessibilityIdentifier("unpolar.sites.switch.x")\n'
+                '        }\n'
+                '    }\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            (fixture / "platform/apple/ios/Extension/Resources/popup.html").write_text(
+                SEEDED_MATCHING_POPUP_HTML,
+                encoding="utf-8",
+            )
+            # 3. Unrelated searchFocused = true on deleteFilter + contextMenu-only delete -> both fail;
+            #    proper onDelete(perform: delete) restoring row focus -> passes focus.
+            (fixture / "platform/apple/ios/App/FocusAndContextMenuView.swift").write_text(
+                'import SwiftUI\n'
+                'struct UnrelatedFocusDeleteView: View {\n'
+                '    @FocusState private var searchFocused: Bool\n'
+                '    var body: some View {\n'
+                '        VStack {\n'
+                '            TextField("Search", text: .constant("")).focused($searchFocused)\n'
+                '            Button("Delete") { deleteFilter(id: "x"); searchFocused = true }\n'
+                '            Text("Row").contextMenu { Button("Archive") { } }\n'
+                '        }\n'
+                '    }\n'
+                '}\n'
+                'struct ProperOnDeleteView: View {\n'
+                '    @State private var items = ["A", "B"]\n'
+                '    @AccessibilityFocusState private var focusedItem: String?\n'
+                '    var body: some View {\n'
+                '        List {\n'
+                '            ForEach(items, id: \\.self) { item in\n'
+                '                Text(item).accessibilityFocused($focusedItem, equals: item)\n'
+                '            }\n'
+                '            .onDelete(perform: deleteItems)\n'
+                '        }\n'
+                '    }\n'
+                '    func deleteItems(at offsets: IndexSet) {\n'
+                '        items.remove(atOffsets: offsets)\n'
+                '        focusedItem = items.first\n'
+                '    }\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            _, report = _run_skill_helper(fixture, "ios", Path(tmp) / "out-edge")
+            checks = report["checks"]
+            # AgreementView (with https:// URL and native HStack Button) must NOT fail native-first.
+            self.assertFalse(
+                any(c["screen"] == "AgreementView" and c["status"] == "fail" for c in checks),
+                checks,
+            )
+            # Both custom controls in MultiCustomView must be reported under their own IDs, not hdr.title.
+            custom_fails = {
+                c["element"]
+                for c in checks
+                if c["screen"] == "MultiCustomView" and c["rule"] == "native-first-justification" and c["status"] == "fail"
+            }
+            self.assertEqual(custom_fails, {"custom.first", "custom.second"}, checks)
+            # App-side Picker vs popup checkbox must fail shared-interaction-parity despite unrelated Toggle.
+            self.assertTrue(
+                any(
+                    c["rule"] == "shared-interaction-parity"
+                    and c["status"] == "fail"
+                    and "app (picker at" in c["evidence"]
+                    for c in checks
+                ),
+                checks,
+            )
+            # Unrelated searchFocused = true on deleteFilter must fail focus; ProperOnDeleteView must pass focus.
+            self.assertTrue(
+                any(
+                    c["screen"] == "UnrelatedFocusDeleteView"
+                    and c["rule"] == "focus-preservation"
+                    and c["status"] == "fail"
+                    for c in checks
+                ),
+                checks,
+            )
+            self.assertTrue(
+                any(
+                    c["screen"] == "ProperOnDeleteView"
+                    and c["rule"] == "focus-preservation"
+                    and c["status"] == "pass"
+                    for c in checks
+                ),
+                checks,
+            )
+            # Context-menu-only Archive must fail discoverability.
+            self.assertTrue(
+                any(
+                    c["screen"] == "UnrelatedFocusDeleteView"
+                    and c["rule"] == "discoverable-labeled-controls"
+                    and c["status"] == "fail"
+                    for c in checks
+                ),
+                checks,
+            )
 
 
 if __name__ == "__main__":
