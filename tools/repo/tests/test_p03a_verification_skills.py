@@ -175,7 +175,7 @@ class P03aVerificationSkillsProtectionTests(unittest.TestCase):
         """@task-P03a B1: editing an existing verification skill with a product file passes pre-commit and blocks POL-01."""
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p03a_fixture_repo(Path(tmp), with_hooks=False)
-            skill_rel, _ = _seed_component_verification_skill(fixture, "platform/apple/ios", "ios-app-ux")
+            skill_rel, _ = _seed_component_verification_skill(fixture, "platform/apple/ios", "fixture-ios-ux")
             base_sha = _install_fixture_hooks(fixture)
 
             skill_path = fixture / skill_rel
@@ -209,7 +209,7 @@ class P03aVerificationSkillsProtectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p03a_fixture_repo(Path(tmp))
             skill_rel, base_sha = _seed_component_verification_skill(
-                fixture, "platform/apple/ios", "ios-app-ux"
+                fixture, "platform/apple/ios", "fixture-ios-ux"
             )
             target = fixture / skill_rel
             target.write_text(target.read_text(encoding="utf-8") + "\nChange.\n", encoding="utf-8")
@@ -226,7 +226,7 @@ class P03aVerificationSkillsProtectionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p03a_fixture_repo(Path(tmp))
             skill_rel, base_sha = _seed_component_verification_skill(
-                fixture, "platform/apple/macos", "macos-app-ux"
+                fixture, "platform/apple/macos", "fixture-macos-ux"
             )
 
             for case in ("delete-alone", "delete-with-product", "rename-with-product"):
@@ -265,8 +265,8 @@ class P03aVerificationSkillsProtectionTests(unittest.TestCase):
 
     def test_b4_new_skill_with_pattern_and_product_file_blocks_once_without_skill_only_pr(self) -> None:
         """@task-P03a B4: adding a new component skill with its verification_skills pattern passes pre-commit and blocks POL-01 once."""
-        skill_rel = "platform/apple/ios/.agents/skills/ios-app-ux/SKILL.md"
-        pattern = "platform/apple/ios/.agents/skills/ios-app-ux/**"
+        skill_rel = "platform/apple/ios/.agents/skills/fixture-ios-ux/SKILL.md"
+        pattern = "platform/apple/ios/.agents/skills/fixture-ios-ux/**"
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p03a_fixture_repo(Path(tmp), with_hooks=True)
             base_sha = _git(fixture, "rev-parse", "HEAD").stdout.strip()
@@ -353,7 +353,7 @@ class P03aVerificationSkillsProtectionTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p03a_fixture_repo(Path(tmp))
-            unregistered = fixture / "platform/apple/ios/.agents/skills/ios-app-ux/SKILL.md"
+            unregistered = fixture / "platform/apple/ios/.agents/skills/fixture-unregistered-ux/SKILL.md"
             unregistered.parent.mkdir(parents=True)
             unregistered.write_text("# Unregistered\n", encoding="utf-8")
             fixture_discovered = _discover_active_verification_skill_files(fixture)

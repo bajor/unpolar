@@ -207,9 +207,15 @@ REL-01; never import later-release modules to implement an earlier milestone.
      local `pre-push` or GitHub Actions PR builds).
    - `simplicity-and-reuse` (tasks `P00`/`P03`): run before opening a trail.
    - `test-unit-review` (task `P03`): run whenever adding or editing tests.
+   - `platform/apple/ios/.agents/skills/ios-app-ux/SKILL.md` and
+     `platform/apple/macos/.agents/skills/macos-app-ux/SKILL.md` (**active**,
+     task `P10`): run whenever touching `platform/apple/ios`,
+     `platform/apple/macos`, `platform/apple/shared/UI`, or Safari extension
+     UI to verify native-first controls against `UX-DECISIONS.md`, focus
+     preservation, discoverability, shared app/extension interaction parity,
+     and R1 screen presence (`not_present` for unbuilt screens).
    - Once added by their cards:
-     - `ios-app-ux`/`macos-app-ux` (`P10`),
-       `ios-app-visual`/`macos-app-visual` (`P12`), and `verify-unpolar` (`022`)
+     - `ios-app-visual`/`macos-app-visual` (`P12`), and `verify-unpolar` (`022`)
        whenever touching UI, Safari, or model changes.
      - Advisory/post-push: `architecture-diagram` (`make check-arch-diagram`, task
        `P03b`).

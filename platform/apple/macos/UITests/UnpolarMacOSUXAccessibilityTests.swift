@@ -1,0 +1,146 @@
+import Foundation
+import XCTest
+
+/// Native macOS UX accessibility-tree verification and screen capture (Task P10, macos-app-ux).
+/// Drives the built macOS app externally through XCTest accessibility APIs.
+/// @task-P10 @entry-platform-apple-macos-20261217-02
+final class UnpolarMacOSUXAccessibilityTests: XCTestCase {
+    private struct CapturedElement: Codable {
+        let type: String
+        let identifier: String
+        let label: String
+        let interactive: Bool
+        let enabled: Bool
+        let hittable: Bool
+    }
+
+    private struct AccessibilitySnapshot: Codable {
+        let platform: String
+        let screen: String
+        let elements: [CapturedElement]
+    }
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    /// @task-P10 @entry-platform-apple-macos-20261217-02
+    @MainActor func testCaptureMacOSAccessibilityTreeAndUsableDefaults() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("unpolar-macos-ux-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--unpolar-fixture-mode",
+            "--unpolar-app-group-temp-dir=\(tempDir.path)",
+        ]
+        app.launch()
+        defer { app.terminate() }
+        app.activate()
+
+        let statusContainer = app.descendants(matching: .any)["unpolar.inert.status"].firstMatch
+        XCTAssertTrue(
+            statusContainer.waitForExistence(timeout: 15),
+            "Expected inert status container in macOS accessibility tree. Hierarchy:\n\(app.debugDescription)"
+        )
+
+        for blockedLabel in ["Sign In", "Log In", "Subscribe", "Buy", "Upgrade"] {
+            XCTAssertFalse(
+                app.buttons[blockedLabel].exists,
+                "Usable defaults violation: unexpected blocking '\(blockedLabel)' button on launch"
+            )
+        }
+
+        var captured: [CapturedElement] = [
+            CapturedElement(
+                type: "container",
+                identifier: "unpolar.inert.status",
+                label: statusContainer.label,
+                interactive: false,
+                enabled: statusContainer.isEnabled,
+                hittable: statusContainer.isHittable
+            )
+        ]
+
+        let staticTexts = app.staticTexts.allElementsBoundByIndex
+        XCTAssertGreaterThanOrEqual(
+            staticTexts.count,
+            3,
+            "Expected localized title, status, and privacy static texts in macOS accessibility tree"
+        )
+        for textEl in staticTexts {
+            let trimmed = (textEl.value as? String ?? textEl.label)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            XCTAssertFalse(trimmed.isEmpty, "Static text in macOS accessibility tree must carry readable copy")
+            captured.append(
+                CapturedElement(
+                    type: "staticText",
+                    identifier: textEl.identifier,
+                    label: trimmed,
+                    interactive: false,
+                    enabled: textEl.isEnabled,
+                    hittable: textEl.isHittable
+                )
+            )
+        }
+
+        let mainWindow = app.windows.firstMatch
+        let interactiveQueries: [(String, XCUIElementQuery)] = [
+            ("button", mainWindow.buttons),
+            ("checkBox", mainWindow.checkBoxes),
+            ("switch", mainWindow.switches),
+            ("popUpButton", mainWindow.popUpButtons),
+            ("slider", mainWindow.sliders),
+            ("textField", mainWindow.textFields),
+        ]
+        for (kind, query) in interactiveQueries {
+            for element in query.allElementsBoundByIndex where element.exists {
+                let candidateLabel = element.label.isEmpty ? element.title : element.label
+                let label = candidateLabel.trimmingCharacters(in: .whitespacesAndNewlines)
+                if element.identifier.hasPrefix("_XCUI:") || element.identifier.hasPrefix("_NS:") {
+                    continue
+                }
+                XCTAssertFalse(
+                    label.isEmpty,
+                    "Discoverability violation: interactive macOS \(kind) '\(element.identifier)' lacks an accessibility label"
+                )
+                captured.append(
+                    CapturedElement(
+                        type: kind,
+                        identifier: element.identifier,
+                        label: label,
+                        interactive: true,
+                        enabled: element.isEnabled,
+                        hittable: element.isHittable
+                    )
+                )
+            }
+        }
+
+        let treeAttachment = XCTAttachment(string: app.debugDescription)
+        treeAttachment.name = "ux-accessibility-tree.txt"
+        treeAttachment.lifetime = .keepAlways
+        add(treeAttachment)
+
+        let snapshot = AccessibilitySnapshot(
+            platform: "macos",
+            screen: "UnpolarInertStatusView",
+            elements: captured
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let snapshotData = try encoder.encode(snapshot)
+        let snapshotText = String(decoding: snapshotData, as: UTF8.self)
+        let snapshotAttachment = XCTAttachment(string: snapshotText)
+        snapshotAttachment.name = "ux-accessibility-snapshot.json"
+        snapshotAttachment.lifetime = .keepAlways
+        add(snapshotAttachment)
+
+        let screenAttachment = XCTAttachment(screenshot: app.screenshot())
+        screenAttachment.name = "ux-screen-inert-status.png"
+        screenAttachment.lifetime = .keepAlways
+        add(screenAttachment)
+    }
+}
