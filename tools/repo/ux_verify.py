@@ -80,7 +80,7 @@ R1_INFERENCE_NEEDS: tuple[tuple[str, str, str], ...] = (
 
 ROW_MUTATION_RE = re.compile(
     r"\.onDelete\b|\.remove\(\s*at(?:Offsets)?\s*:|\.removeAll\s*(?:\(|\{)|\.removeFirst\(|\.removeLast\(|"
-    r"(?:^|[;\n{])\s*(?!let\b|var\b)[A-Za-z_][A-Za-z0-9_.]*\s*=\s*[A-Za-z_][A-Za-z0-9_.]*\.filter\s*\{|"
+    r"(?:^|(?<=[;\n{])|(?<=\bin))\s*(?!let\b|var\b)[A-Za-z_][A-Za-z0-9_.]*\s*=\s*[A-Za-z_][A-Za-z0-9_.]*\.filter\s*\{|"
     r"\.(?:delete|remove)\s*\(|"
     r"\bdeleteRow\b|\bremoveFilter\b|\bdeleteFilter\b|\breveal\w*\s*\(|\brefresh\w*\s*\(|\bsaveFilter\w*\s*\(|\beditFilter\w*\s*\("
 )

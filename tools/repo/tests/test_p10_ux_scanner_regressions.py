@@ -303,7 +303,9 @@ class P10UXScannerRegressionTests(unittest.TestCase):
                 encoding="utf-8",
             )
             ok_checks, ok_screens = _evaluate_captured_accessibility("simulator", ok_cap, ok_dir)
+            self.assertEqual(len(ok_checks), 1)
             self.assertEqual(ok_checks[0].status, "pass", ok_checks)
+            self.assertEqual(len(ok_screens), 1)
             self.assertEqual(ok_screens[0]["screenshot_file"], "captures/simulator/ux-screen-inert-status.png")
             self.assertEqual(ok_screens[0]["accessibility_tree_file"], "captures/simulator/ux-accessibility-tree.txt")
             ok_manifest_text = (ok_cap / "manifest.json").read_text(encoding="utf-8")
@@ -362,13 +364,43 @@ class P10UXScannerRegressionTests(unittest.TestCase):
                 '}\n'
                 'struct BadFilterMutationView: View {\n'
                 '    @State private var items = ["a", "b"]\n'
+                '    @AccessibilityFocusState private var focused: String?\n'
                 '    var body: some View {\n'
-                '        Button("Delete") { items = items.filter { $0 != "a" } }\n'
+                '        VStack {\n'
+                '            Button("Delete") { items = items.filter { $0 != "a" } }\n'
+                '            Button("Focus first") { focused = items.first }\n'
+                '        }\n'
+                '        .accessibilityFocused($focused, equals: "a")\n'
+                '    }\n'
+                '}\n'
+                'struct BadClosureParamFilterView: View {\n'
+                '    @State private var items = ["a", "b"]\n'
+                '    @AccessibilityFocusState private var focused: String?\n'
+                '    var body: some View {\n'
+                '        VStack {\n'
+                '            Text("Items").onChange(of: items.count) { _, row in items = items.filter { $0.count != row } }\n'
+                '            Button("Focus first") { focused = items.first }\n'
+                '        }\n'
+                '        .accessibilityFocused($focused, equals: "a")\n'
                 '    }\n'
                 '}\n'
                 'struct BadStoreDeleteView: View {\n'
                 '    var body: some View {\n'
                 '        Button("Delete") { store.delete(item) }\n'
+                '    }\n'
+                '}\n'
+                'struct SwipeMaskedByDeleteAllView: View {\n'
+                '    @State private var rows = ["a", "b"]\n'
+                '    var body: some View {\n'
+                '        VStack {\n'
+                '            Button("Delete all") { clearAll() }\n'
+                '            Text("Delete")\n'
+                '            List(rows, id: \\.self) { row in\n'
+                '                Text(row).swipeActions {\n'
+                '                    Button("Delete") { deleteRow(row) }\n'
+                '                }\n'
+                '            }\n'
+                '        }\n'
                 '    }\n'
                 '}\n'
                 'struct DestructiveDeleteAllBypassView: View {\n'
@@ -420,7 +452,15 @@ class P10UXScannerRegressionTests(unittest.TestCase):
                 c_r6,
             )
             self.assertTrue(
+                any(c["screen"] == "BadClosureParamFilterView" and c["rule"] == "focus-preservation" and c["status"] == "fail" for c in c_r6),
+                c_r6,
+            )
+            self.assertTrue(
                 any(c["screen"] == "BadStoreDeleteView" and c["rule"] == "focus-preservation" and c["status"] == "fail" for c in c_r6),
+                c_r6,
+            )
+            self.assertTrue(
+                any(c["screen"] == "SwipeMaskedByDeleteAllView" and c["rule"] == "discoverable-labeled-controls" and c["status"] == "fail" for c in c_r6),
                 c_r6,
             )
             self.assertTrue(
