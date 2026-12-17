@@ -1,42 +1,67 @@
 import Foundation
-import UnpolarBundledModel
 import XCTest
-#if os(iOS)
-@testable import UnpolarIOS
-#elseif os(macOS)
-@testable import UnpolarMacOS
-#endif
 
-/// Maintained native launch/idle smoke benchmarks (task 018 / PERF-09).
+/// Maintained native XCUITest launch/idle smoke verification and benchmarks (task 018 / PERF-09).
+/// Drives the built application externally with zero module imports (`perf/AGENTS.md` DEP-01).
 /// Physical floor-mobile (iPad Air M3) and floor-mac baselines are captured and locked in task P09.
 final class LaunchIdleSmokeBenchmarks: XCTestCase {
-    func testInertCompositionColdWarmSmokeLatency() throws {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+    }
+
+    @MainActor
+    func testInertLaunchShowsStatusWithoutAccountOrPurchaseAndLeavesContainerEmpty() throws {
         let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("unpolar-bench-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("unpolar-xcuitest-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
+        let app = XCUIApplication()
+        app.launchArguments = [
+            "--unpolar-fixture-mode",
+            "--unpolar-app-group-temp-dir",
+            tempDir.path,
+        ]
+        app.launch()
+
+        let statusContainer = app.otherElements["unpolar.inert.status"]
+        XCTAssertTrue(
+            statusContainer.waitForExistence(timeout: 10),
+            "Expected inert status container after app launch"
+        )
+        XCTAssertFalse(app.buttons["Sign In"].exists)
+        XCTAssertFalse(app.buttons["Subscribe"].exists)
+        XCTAssertFalse(app.buttons["Buy"].exists)
+
+        let entries = try FileManager.default.contentsOfDirectory(atPath: tempDir.path)
+        XCTAssertTrue(entries.isEmpty, "Expected empty App Group container after inert launch, found: \(entries)")
+        app.terminate()
+    }
+
+    @MainActor
+    func testApplicationLaunchSmokeMetric() throws {
         let options = XCTMeasureOptions()
         options.iterationCount = 5
-        measure(metrics: [XCTClockMetric()], options: options) {
-            let snapshot = UnpolarAppComposition.makeInertSnapshot(appGroupOverride: tempDir)
-            XCTAssertTrue(snapshot.isInert)
-            XCTAssertNotNil(BundledModelBundle.manifestURL)
+        measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true)], options: options) {
+            let app = XCUIApplication()
+            app.launch()
+            app.terminate()
         }
     }
 
-    func testIdleFootprintSmokeMeasurement() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("unpolar-idle-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
+    @MainActor
+    func testApplicationIdleMemorySmokeMetric() throws {
+        let app = XCUIApplication()
+        app.launch()
+        defer { app.terminate() }
+
+        let statusContainer = app.otherElements["unpolar.inert.status"]
+        XCTAssertTrue(statusContainer.waitForExistence(timeout: 10))
 
         let options = XCTMeasureOptions()
-        options.iterationCount = 3
-        measure(metrics: [XCTMemoryMetric()], options: options) {
-            let snapshot = UnpolarAppComposition.makeInertSnapshot(appGroupOverride: tempDir)
-            XCTAssertEqual(AppGroupContainerResolver.collectedRecordCount(in: tempDir), 0)
-            XCTAssertFalse(snapshot.makesExternalRequests)
+        options.iterationCount = 5
+        measure(metrics: [XCTMemoryMetric(application: app)], options: options) {
+            XCTAssertTrue(statusContainer.exists)
         }
     }
 }

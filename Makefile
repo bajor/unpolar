@@ -18,10 +18,10 @@ ARCH_REF ?= HEAD
 SKILLS_SOURCE ?=
 REF ?=
 
-.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links generate-project changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-fast check test
+.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links generate-project changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-apple check-fast check test
 
 help:
-	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, generate-project, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check, test"
+	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, generate-project, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-apple, check, test"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -170,6 +170,9 @@ check-r1-performance:
 	if [ -n "$(PAYLOAD)" ]; then set -- "$$@" --payload "$(PAYLOAD)"; fi; \
 	$(REPO_PY) "$$@"
 
+check-apple:
+	@$(REPO_PY) tools/repo check-apple
+
 check-repo: check-changelog check-behavioral-coverage
 
 check-hygiene:
@@ -201,5 +204,8 @@ check: check-fast-portable check-changelog
 	fi
 	@$(MAKE) check-hygiene BASE_SHA="$(BASE_SHA)"
 	@$(MAKE) check-workflows
+	@if [ "$$(uname -s)" = "Darwin" ] && [ -f project.yml ]; then \
+		$(MAKE) check-apple; \
+	fi
 
 test: check

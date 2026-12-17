@@ -252,8 +252,19 @@ class P02ComponentLayoutTests(unittest.TestCase):
 
     def _assert_module_folder_and_agents(self, mod: ModuleEntry) -> None:
         self.assertEqual(mod.release, "R1")
-        if not mod.languages:
-            self.assertEqual((mod.depends_on, mod.requirements), ((), ()))
+        expected_populated: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {
+            "platform-apple": ((), (), ("swift",)),
+            "platform-apple-ios": (("platform-apple",), (), ("swift",)),
+            "platform-apple-macos": (("platform-apple",), (), ("swift",)),
+            "perf": ((), (), ("swift",)),
+        }
+        if mod.id in expected_populated:
+            self.assertEqual(
+                (mod.depends_on, mod.requirements, mod.languages),
+                expected_populated[mod.id],
+            )
+        else:
+            self.assertEqual((mod.depends_on, mod.requirements, mod.languages), ((), (), ()))
         mod_dir = REPO_ROOT / mod.path
         agents_file = mod_dir / "AGENTS.md"
         self.assertTrue(mod_dir.is_dir(), f"Missing module dir {mod.path}")

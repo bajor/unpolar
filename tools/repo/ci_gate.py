@@ -59,6 +59,8 @@ def evaluate_ci_gate(
         required.append(("policy-approval", "protected-path approval required but"))
     if plan_outputs.get("run_actionlint") == "true":
         required.append(("actionlint", "selected job"))
+    if plan_outputs.get("run_apple") == "true":
+        required.append(("check-apple", "selected Apple job"))
     if plan_outputs.get("run_device_lab") == "true":
         required.extend((job_id, "selected device-lab job") for job_id in DEVICE_LAB_JOBS)
 

@@ -1,27 +1,11 @@
 import Foundation
 
-/// Immutable inert launch snapshot for task 018 app and extension skeletons.
-///
-/// Carries zero network sessions, zero purchase/account gates, zero collection stores,
-/// and zero model weights.
+/// Runtime launch state assembled by shared Apple composition for task 018 skeletons.
+/// Performs zero App Group writes, zero network calls, and zero account/purchase prompts.
 public struct UnpolarAppSnapshot: Equatable, Sendable {
-    public let requiresAccount: Bool
-    public let requiresPurchase: Bool
-    public let makesExternalRequests: Bool
-    public let isInert: Bool
     public let appGroupStatus: AppGroupResolution
 
-    public init(
-        requiresAccount: Bool,
-        requiresPurchase: Bool,
-        makesExternalRequests: Bool,
-        isInert: Bool,
-        appGroupStatus: AppGroupResolution
-    ) {
-        self.requiresAccount = requiresAccount
-        self.requiresPurchase = requiresPurchase
-        self.makesExternalRequests = makesExternalRequests
-        self.isInert = isInert
+    public init(appGroupStatus: AppGroupResolution) {
         self.appGroupStatus = appGroupStatus
     }
 }
@@ -36,13 +20,7 @@ public enum UnpolarAppComposition {
             overrideDirectory: appGroupOverride,
             arguments: arguments
         )
-        return UnpolarAppSnapshot(
-            requiresAccount: false,
-            requiresPurchase: false,
-            makesExternalRequests: false,
-            isInert: true,
-            appGroupStatus: resolution
-        )
+        return UnpolarAppSnapshot(appGroupStatus: resolution)
     }
 
     public static func inertExtensionReplyPayload() -> [String: String] {

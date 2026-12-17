@@ -77,6 +77,20 @@
                ReferencedContainer = "container:Unpolar.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "NO"
+            buildForProfiling = "NO"
+            buildForArchiving = "NO"
+            buildForAnalyzing = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "746C500E76805B677EB68CEE"
+               BuildableName = "UnpolarMacOSUITests.xctest"
+               BlueprintName = "UnpolarMacOSUITests"
+               ReferencedContainer = "container:Unpolar.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
       </BuildActionEntries>
    </BuildAction>
    <TestAction

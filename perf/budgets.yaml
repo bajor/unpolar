@@ -142,15 +142,6 @@ filter_limits:
   threshold_step: 0.05
 budgets:
   floor-mobile:
-    app_launch_cold_ms:
-      max: null
-      max_regression_pct: 15
-    app_launch_warm_ms:
-      max: null
-      max_regression_pct: 15
-    app_idle_memory_mib:
-      max: null
-      max_regression_pct: 10
     item_latency_p95_ms:
       max: 5000
       workload: typical_60_80_tok
@@ -182,15 +173,6 @@ budgets:
     max_thermal_state:
       scroll_session_300s: fair
   floor-mac:
-    app_launch_cold_ms:
-      max: null
-      max_regression_pct: 15
-    app_launch_warm_ms:
-      max: null
-      max_regression_pct: 15
-    app_idle_memory_mib:
-      max: null
-      max_regression_pct: 10
     item_latency_p95_ms:
       max: 5000
       workload: typical_60_80_tok

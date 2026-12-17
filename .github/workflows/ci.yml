@@ -28,6 +28,7 @@ jobs:
       base_sha: ${{ steps.scope.outputs.base_sha }}
       diff_scoped: ${{ steps.scope.outputs.diff_scoped }}
       run_actionlint: ${{ steps.scope.outputs.run_actionlint }}
+      run_apple: ${{ steps.scope.outputs.run_apple }}
       docs_only: ${{ steps.scope.outputs.docs_only }}
       device_lab_eligible: ${{ steps.scope.outputs.device_lab_eligible }}
       device_lab_enabled: ${{ steps.scope.outputs.device_lab_enabled }}
@@ -194,6 +195,24 @@ jobs:
       - name: Validate workflow YAML and actionlint via make target
         run: make check-workflows
 
+  check-apple:
+    name: "make check-apple (iOS Simulator + macOS build, tests, binary & entitlement audit)"
+    needs: [plan]
+    if: needs.plan.outputs.run_apple == 'true'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.7"
+          python-version: "3.12"
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Build and verify Apple target skeletons (warnings as errors)
+        run: make check-apple
+
   device-lab-floor-mobile:
     name: "device-lab floor-mobile (disabled until 017b; PERF-09 BDD-01)"
     needs: [plan, check-fast-portable, check-changelog, check-behavioral-coverage, hygiene]
@@ -268,6 +287,7 @@ jobs:
       - policy-gate
       - policy-approval
       - actionlint
+      - check-apple
       - device-lab-floor-mobile
       - device-lab-floor-mac
     runs-on: ubuntu-latest
