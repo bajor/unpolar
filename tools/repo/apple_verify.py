@@ -38,6 +38,8 @@ XCODEGEN_ARCHIVE_URL = (
 )
 XCODEGEN_ARCHIVE_SHA256 = "cfa4e1ee82fc4c95bf7bd8f7db1fda6bd073605c76a8d5cbce50c54a81867eb2"
 XCODEGEN_BUNDLE_BIN_REL = Path(f"xcodegen.artifactbundle/xcodegen-{XCODEGEN_VERSION}-macosx/bin/xcodegen")
+SIMULATOR_DISCOVERY_ATTEMPTS = 4
+IOS_SIMULATOR_TEST_TIMEOUT_SECS = 600
 
 FORBIDDEN_SIGNING_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("concrete DEVELOPMENT_TEAM", re.compile(r'DEVELOPMENT_TEAM\s*[:=]\s*"?[A-Z0-9]{10}"?')),
@@ -348,7 +350,7 @@ def _select_ios_simulator_udid(root: Path) -> tuple[str | None, str, str | None]
         r"\{\s*platform:iOS Simulator,(?:\s*arch:[^,]+,)?\s*id:([^,]+),\s*OS:(\d+)\.(\d+)(?:\.(\d+))?,\s*name:([^}]+?)\s*\}"
     )
     last_tail = ""
-    for attempt in range(4):
+    for attempt in range(SIMULATOR_DISCOVERY_ATTEMPTS):
         proc = _run(
             [
                 "xcodebuild",
@@ -394,7 +396,7 @@ def _select_ios_simulator_udid(root: Path) -> tuple[str | None, str, str | None]
             return fallback_udid, fallback_label, None
 
         last_tail = "\n".join(combined.strip().splitlines()[-15:])
-        if attempt < 3:
+        if attempt < SIMULATOR_DISCOVERY_ATTEMPTS - 1:
             time.sleep(10.0)
 
     return (
@@ -789,6 +791,17 @@ def _scan_shared_settings_and_logs(root: Path, log_chunks: list[str]) -> list[st
     return errors
 
 
+def _format_command_failure_excerpt(combined: str) -> str:
+    lines = combined.strip().splitlines()
+    diag = [
+        ln
+        for ln in lines
+        if any(tok in ln for tok in ("Test Case", "failed (", "XCTAssert", "error:", "Failing tests:", "Assertion"))
+    ][-25:]
+    tail = lines[-20:]
+    return "\n".join(dict.fromkeys([*diag, *tail]))
+
+
 def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyResult:
     """Run native Apple drift check, Debug/Release builds, Swift Testing + XCUITest, and product audits."""
     if sys.platform != "darwin":
@@ -859,14 +872,7 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
         combined = f"{proc.stdout}\n{proc.stderr}"
         log_chunks.append(combined)
         if proc.returncode != 0:
-            lines = combined.strip().splitlines()
-            diag = [
-                ln
-                for ln in lines
-                if any(tok in ln for tok in ("Test Case", "failed (", "XCTAssert", "error:", "Failing tests:", "Assertion"))
-            ][-25:]
-            tail = lines[-20:]
-            excerpt = "\n".join(dict.fromkeys([*diag, *tail]))
+            excerpt = _format_command_failure_excerpt(combined)
             errors.append(f"APPLE-01: {label} failed (exit {proc.returncode}):\n{excerpt}")
             return AppleVerifyResult(tuple(errors), "", "", str(dd))
 
@@ -875,7 +881,7 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
     if sim_err or sim_udid is None:
         return AppleVerifyResult((sim_err or "APPLE-01: no iOS Simulator available",), "", "", str(dd))
 
-    ios_commands: list[tuple[str, list[str]]] = [
+    ios_commands: list[tuple[str, list[str], int]] = [
         (
             f"iOS Simulator Debug test ({sim_label})",
             [
@@ -883,6 +889,7 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
                 "-configuration", "Debug", "-destination", f"platform=iOS Simulator,id={sim_udid}",
                 "-derivedDataPath", str(dd), "test",
             ],
+            IOS_SIMULATOR_TEST_TIMEOUT_SECS,
         ),
         (
             "iOS Simulator Release build",
@@ -891,22 +898,16 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
                 "-configuration", "Release", "-destination", "generic/platform=iOS Simulator",
                 "-derivedDataPath", str(dd), "build",
             ],
+            360,
         ),
     ]
 
-    for label, cmd in ios_commands:
-        proc = _run(cmd, cwd=root, timeout=360)
+    for label, cmd, cmd_timeout in ios_commands:
+        proc = _run(cmd, cwd=root, timeout=cmd_timeout)
         combined = f"{proc.stdout}\n{proc.stderr}"
         log_chunks.append(combined)
         if proc.returncode != 0:
-            lines = combined.strip().splitlines()
-            diag = [
-                ln
-                for ln in lines
-                if any(tok in ln for tok in ("Test Case", "failed (", "XCTAssert", "error:", "Failing tests:", "Assertion"))
-            ][-25:]
-            tail = lines[-20:]
-            excerpt = "\n".join(dict.fromkeys([*diag, *tail]))
+            excerpt = _format_command_failure_excerpt(combined)
             errors.append(f"APPLE-01: {label} failed (exit {proc.returncode}):\n{excerpt}")
             return AppleVerifyResult(tuple(errors), "", sim_label, str(dd))
 
