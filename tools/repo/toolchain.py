@@ -154,7 +154,8 @@ def format_version(version: tuple[int, int, int]) -> str:
     return f"{version[0]}.{version[1]}.{version[2]}"
 
 
-def _build_version_range(spec: dict[str, Any], label: str) -> tuple[VersionRange | None, str | None]:
+def build_version_range(spec: dict[str, Any], label: str) -> tuple[VersionRange | None, str | None]:
+    """Parse a min/max_exclusive version range entry from toolchain.json."""
     raw_min = spec.get("min")
     if not isinstance(raw_min, str):
         return None, f"BOOTSTRAP: toolchain config '{label}' is missing string 'min'"
@@ -171,6 +172,9 @@ def _build_version_range(spec: dict[str, Any], label: str) -> tuple[VersionRange
             return None, f"BOOTSTRAP: toolchain config '{label}' has invalid max_exclusive '{raw_max}'"
     display = f">={raw_min},<{raw_max}" if raw_max is not None else f">={raw_min}"
     return VersionRange(min_version=min_ver, max_exclusive=max_ver, spec=display), None
+
+
+_build_version_range = build_version_range
 
 
 def resolve_platform(target_platform: str = "auto") -> tuple[PlatformKind | None, str, str | None]:
