@@ -197,17 +197,19 @@ check-perf-reports:
 	$(HOST_PY) "$$perf_repo/scripts/check_reports.py" --covers unpolar "$$target_sha" --source .
 
 check-ux-reports:
-	@if [ "$$(uname -s)" = "Darwin" ] && [ -d Unpolar.xcodeproj ]; then \
-		$(REPO_PY) platform/apple/ios/.agents/skills/ios-app-ux/scripts/ux_verify.py --routes simulator --output-dir build/ux-verification/ios && \
+	@ios_rc=0; macos_rc=0; \
+	if [ "$$(uname -s)" = "Darwin" ] && [ -d Unpolar.xcodeproj ]; then \
+		$(REPO_PY) platform/apple/ios/.agents/skills/ios-app-ux/scripts/ux_verify.py --routes simulator --output-dir build/ux-verification/ios || ios_rc=$$?; \
 		if $(REPO_PY) -c "from pathlib import Path; from tools.repo.apple_verify import _macos_automation_mode_ready; raise SystemExit(0 if _macos_automation_mode_ready(Path('.')) else 1)"; then \
-			$(REPO_PY) platform/apple/macos/.agents/skills/macos-app-ux/scripts/ux_verify.py --routes macos --output-dir build/ux-verification/macos; \
+			$(REPO_PY) platform/apple/macos/.agents/skills/macos-app-ux/scripts/ux_verify.py --routes macos --output-dir build/ux-verification/macos || macos_rc=$$?; \
 		else \
-			$(REPO_PY) platform/apple/macos/.agents/skills/macos-app-ux/scripts/ux_verify.py --routes static --output-dir build/ux-verification/macos; \
+			$(REPO_PY) platform/apple/macos/.agents/skills/macos-app-ux/scripts/ux_verify.py --routes static --output-dir build/ux-verification/macos || macos_rc=$$?; \
 		fi; \
 	else \
-		$(REPO_PY) platform/apple/ios/.agents/skills/ios-app-ux/scripts/ux_verify.py --routes static --output-dir build/ux-verification/ios && \
-		$(REPO_PY) platform/apple/macos/.agents/skills/macos-app-ux/scripts/ux_verify.py --routes static --output-dir build/ux-verification/macos; \
-	fi
+		$(REPO_PY) platform/apple/ios/.agents/skills/ios-app-ux/scripts/ux_verify.py --routes static --output-dir build/ux-verification/ios || ios_rc=$$?; \
+		$(REPO_PY) platform/apple/macos/.agents/skills/macos-app-ux/scripts/ux_verify.py --routes static --output-dir build/ux-verification/macos || macos_rc=$$?; \
+	fi; \
+	test "$$ios_rc" -eq 0 && test "$$macos_rc" -eq 0
 
 check-apple:
 	@$(REPO_PY) tools/repo check-apple

@@ -818,6 +818,152 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
                 checks,
             )
 
+        # Round 4 regressions: interpolated URL, multi-site mixed popup parity, trailing-Text swipeActions,
+        # visual-only onHover, LayoutChanged(nil), non-UI TS relay string, and incomplete capture sanitization.
+        with tempfile.TemporaryDirectory() as tmp2:
+            fixture2 = _copy_ux_fixture(Path(tmp2), "edge-r4")
+            (fixture2 / "platform/apple/ios/App/Round4Views.swift").write_text(
+                'import SwiftUI\n'
+                'struct InterpCustomView: View {\n'
+                '    @State private var on = false\n'
+                '    let link: String? = nil\n'
+                '    var body: some View {\n'
+                '        Text("\\(link ?? "https://unpolar.app")").onTapGesture { on.toggle() }\n'
+                '            .accessibilityIdentifier("interp.toggle")\n'
+                '    }\n'
+                '}\n'
+                'struct HoverVisualOnlyView: View {\n'
+                '    @State private var hovering = false\n'
+                '    var body: some View {\n'
+                '        Text("Card").onHover { hovering = $0 }\n'
+                '    }\n'
+                '}\n'
+                'struct SwipeTrailingTextView: View {\n'
+                '    @State private var rows = ["a"]\n'
+                '    var body: some View {\n'
+                '        VStack {\n'
+                '            Button("Add filter") { }\n'
+                '            List(rows, id: \\.self) { f in\n'
+                '                Text(f).swipeActions { Button(action: { rows.removeAll { $0 == f } }) { Text("Delete") } }\n'
+                '            }\n'
+                '        }\n'
+                '    }\n'
+                '}\n'
+                'struct NilNotificationFocusView: View {\n'
+                '    @State private var items = ["a"]\n'
+                '    var body: some View {\n'
+                '        Button("Delete") {\n'
+                '            items.removeAll { $0 == "a" }\n'
+                '            AccessibilityNotification.LayoutChanged(nil).post()\n'
+                '        }\n'
+                '    }\n'
+                '}\n'
+                'struct SiteSwitchesView: View {\n'
+                '    @State private var xOn = true\n'
+                '    @State private var igOn = true\n'
+                '    var body: some View {\n'
+                '        VStack {\n'
+                '            Toggle("Filter X", isOn: $xOn)\n'
+                '            Toggle("Filter Instagram", isOn: $igOn)\n'
+                '        }\n'
+                '    }\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            (fixture2 / "platform/apple/ios/Extension/Resources/popup.html").write_text(
+                '<!DOCTYPE html><html><body>\n'
+                '  <input id="site-switch-x" type="checkbox" />\n'
+                '  <select id="site-switch-instagram"><option>on</option></select>\n'
+                '</body></html>\n',
+                encoding="utf-8",
+            )
+            (fixture2 / "platform/apple/macos/Extension/Resources/relay.ts").write_text(
+                'export const TOPIC = "site-switch";\n',
+                encoding="utf-8",
+            )
+            _, rep_ios = _run_skill_helper(fixture2, "ios", Path(tmp2) / "out-r4-ios")
+            c_ios = rep_ios["checks"]
+            self.assertTrue(any(c["screen"] == "InterpCustomView" and c["status"] == "fail" for c in c_ios), c_ios)
+            self.assertFalse(any(c["screen"] == "HoverVisualOnlyView" and c["status"] == "fail" for c in c_ios), c_ios)
+            self.assertTrue(
+                any(c["screen"] == "SwipeTrailingTextView" and c["rule"] == "discoverable-labeled-controls" and c["status"] == "fail" for c in c_ios),
+                c_ios,
+            )
+            self.assertTrue(
+                any(c["screen"] == "NilNotificationFocusView" and c["rule"] == "focus-preservation" and c["status"] == "fail" for c in c_ios),
+                c_ios,
+            )
+            self.assertTrue(
+                any(c["rule"] == "shared-interaction-parity" and c["status"] == "fail" and "picker+switch" in c["evidence"] for c in c_ios),
+                c_ios,
+            )
+            # Non-UI relay.ts mentioning "site-switch" must not mark macos r1-need-site-switches as pass.
+            _, rep_mac = _run_skill_helper(fixture2, "macos", Path(tmp2) / "out-r4-mac")
+            mac_site = next(c for c in rep_mac["checks"] if c["id"] == "r1-need-site-switches")
+            self.assertEqual(mac_site["status"], "not_present")
+
+            # Incomplete capture must still sanitize manifest.json before returning.
+            inc_dir = Path(tmp2) / "inc"
+            inc_cap = inc_dir / "captures/device"
+            inc_cap.mkdir(parents=True)
+            (inc_cap / "manifest.json").write_text(
+                json.dumps([{"attachments": [{"deviceId": "D338960B-1111-2222-3333-444455556666", "deviceName": "Owner iPad"}]}]),
+                encoding="utf-8",
+            )
+            inc_checks, _ = _evaluate_captured_accessibility("device", inc_cap, inc_dir)
+            self.assertEqual(inc_checks[0].status, "fail")
+            inc_text = (inc_cap / "manifest.json").read_text(encoding="utf-8")
+            self.assertNotIn("deviceId", inc_text)
+            self.assertNotIn("Owner iPad", inc_text)
+
+            # Complete UUID-named xcresult export resolves cleanly, renames to UUID-free files, and sanitizes manifest.
+            ok_dir = Path(tmp2) / "ok-cap"
+            ok_cap = ok_dir / "captures/simulator"
+            ok_cap.mkdir(parents=True)
+            (ok_cap / "1262C7D7-1502-40D8-8BA6-4C64BA48F2AF.txt").write_text("Application 'unpolar'", encoding="utf-8")
+            (ok_cap / "CDFF0D49-7567-4331-911C-E145966749EE.txt").write_text(
+                json.dumps({
+                    "platform": "ios",
+                    "screen": "UnpolarInertStatusView",
+                    "elements": [
+                        {"type": "container", "identifier": "unpolar.inert.status", "label": "", "interactive": False},
+                        {"type": "staticText", "identifier": "", "label": "unpolar", "interactive": False},
+                    ],
+                }),
+                encoding="utf-8",
+            )
+            (ok_cap / "723CE96D-78AE-4C4F-BE81-35E384A4CABE.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+            (ok_cap / "manifest.json").write_text(
+                json.dumps([{
+                    "attachments": [
+                        {
+                            "exportedFileName": "1262C7D7-1502-40D8-8BA6-4C64BA48F2AF.txt",
+                            "suggestedHumanReadableName": "ux-accessibility-tree_0_5D4C7EC8-AAD2-4EDB-A215-04AF0C14FFE4.txt",
+                            "deviceId": "D338960B-1111-2222-3333-444455556666",
+                        },
+                        {
+                            "exportedFileName": "CDFF0D49-7567-4331-911C-E145966749EE.txt",
+                            "suggestedHumanReadableName": "ux-accessibility-snapshot_0_3D8B113C-8597-4FA2-8376-4444F6BACBD1.json",
+                        },
+                        {
+                            "exportedFileName": "723CE96D-78AE-4C4F-BE81-35E384A4CABE.png",
+                            "suggestedHumanReadableName": "ux-screen-inert-status_0_E94C4A84-6A8D-438F-A5E5-5EE74EADEDDC.png",
+                        },
+                    ]
+                }]),
+                encoding="utf-8",
+            )
+            ok_checks, ok_screens = _evaluate_captured_accessibility("simulator", ok_cap, ok_dir)
+            self.assertEqual(len(ok_checks), 1)
+            self.assertEqual(ok_checks[0].status, "pass", ok_checks)
+            self.assertEqual(len(ok_screens), 1)
+            self.assertEqual(ok_screens[0]["screenshot_file"], "captures/simulator/ux-screen-inert-status.png")
+            self.assertEqual(ok_screens[0]["accessibility_tree_file"], "captures/simulator/ux-accessibility-tree.txt")
+            ok_manifest_text = (ok_cap / "manifest.json").read_text(encoding="utf-8")
+            self.assertNotIn("deviceId", ok_manifest_text)
+            self.assertNotIn("1262C7D7", ok_manifest_text)
+            self.assertNotIn("5D4C7EC8", ok_manifest_text)
+
 
 if __name__ == "__main__":
     unittest.main()
