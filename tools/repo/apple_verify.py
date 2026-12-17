@@ -878,8 +878,15 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
         combined = f"{proc.stdout}\n{proc.stderr}"
         log_chunks.append(combined)
         if proc.returncode != 0:
-            tail = "\n".join(combined.strip().splitlines()[-20:])
-            errors.append(f"APPLE-01: {label} failed (exit {proc.returncode}):\n{tail}")
+            lines = combined.strip().splitlines()
+            diag = [
+                ln
+                for ln in lines
+                if any(tok in ln for tok in ("Test Case", "failed (", "XCTAssert", "error:", "Failing tests:", "Assertion"))
+            ][-25:]
+            tail = lines[-20:]
+            excerpt = "\n".join(dict.fromkeys([*diag, *tail]))
+            errors.append(f"APPLE-01: {label} failed (exit {proc.returncode}):\n{excerpt}")
             return AppleVerifyResult(tuple(errors), "", sim_label, str(dd))
 
     products = dd / "Build" / "Products"
