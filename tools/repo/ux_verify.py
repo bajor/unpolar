@@ -12,11 +12,13 @@ from pathlib import Path
 from typing import Any, Literal
 
 from .apple_verify import (
+    FORBIDDEN_SIGNING_PATTERNS,
     _macos_automation_mode_ready,
     _select_ios_simulator_udid,
     resolve_apple_build_root,
 )
 from .device_lab import FloorDevice
+from .perf_history import RECORD_IDENTIFIER_PATTERNS
 from .perf_runner import (
     REQUIRED_MOBILE_PRODUCT_TYPE,
     _resolve_development_team,
@@ -56,19 +58,24 @@ REQUIRED_DECISION_FIELDS: tuple[str, ...] = (
 PLACEHOLDER_VALUES: frozenset[str] = frozenset({"", "tbd", "todo", "none", "n/a", "placeholder", "-"})
 
 SWIFT_VIEW_STRUCT_RE = re.compile(
-    r"(?:^|\n)\s*(?:(?:public|internal|private|fileprivate)\s+)?struct\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*[^{]*\bView\b[^{]*\{"
+    r"(?:^|\n)\s*(?:(?:public|internal|private|fileprivate)\s+)?struct\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*[^{]*\b(?:View|ToggleStyle|ButtonStyle)\b[^{]*\{"
 )
+SWIFT_CUSTOM_STYLE_RE = re.compile(r":\s*[^{]*\b(?:ToggleStyle|ButtonStyle)\b")
 ACCESSIBILITY_ID_RE = re.compile(r'\.accessibilityIdentifier\(\s*"([^"]+)"\s*\)')
 ACCESSIBILITY_LABEL_RE = re.compile(r'\.accessibilityLabel\(\s*(?:Text\()?"([^"]*)"')
 CUSTOM_PRIMITIVE_RE = re.compile(r"\b(?:Capsule|RoundedRectangle|Circle|Rectangle|ZStack|HStack|Color)\s*\(")
 CUSTOM_GESTURE_RE = re.compile(r"\.onTapGesture\b|\.gesture\(\s*(?:TapGesture|DragGesture)\b")
 TOGGLE_MUTATION_RE = re.compile(r"\.toggle\(\s*\)|\bisOn\s*=|\bselected\w*\s*=")
+BUTTON_CALL_RE = re.compile(r"\bButton\s*(?:\([^)]*\))?\s*\{")
 ROW_MUTATION_RE = re.compile(
     r"\.onDelete\b|\.remove\(\s*at(?:Offsets)?\s*:|\.removeAll\(\s*where\s*:|\.removeFirst\(|\.removeLast\(|"
-    r"\bdeleteRow\b|\bremoveFilter\b"
+    r"\bdeleteRow\b|\bremoveFilter\b|\breveal\w*\s*\(|\brefresh\w*\s*\("
 )
-FOCUS_RESTORE_RE = re.compile(
-    r"@AccessibilityFocusState\b|@FocusState\b|AccessibilityNotification\.(?:LayoutChanged|ScreenChanged)|"
+FOCUS_STATE_DECL_RE = re.compile(
+    r"@(?:Accessibility)?FocusState\b[^=\n]*\bvar\s+([A-Za-z_][A-Za-z0-9_]*)\b"
+)
+FOCUS_NOTIFICATION_RE = re.compile(
+    r"AccessibilityNotification\.(?:LayoutChanged|ScreenChanged)\s*\([^)]+\)|"
     r"NSAccessibility\.post\([^)]*focusedUIElementChanged"
 )
 SWIPE_ACTIONS_RE = re.compile(r"\.swipeActions\b")
@@ -81,41 +88,64 @@ VISIBLE_DELETE_BUTTON_RE = re.compile(
 FIXED_FONT_RE = re.compile(r"\.font\(\s*\.system\(\s*size\s*:")
 SCALED_METRIC_RE = re.compile(r"@ScaledMetric\b|relativeTo\s*:")
 BLOCKING_DEFAULT_BUTTON_RE = re.compile(r'Button\(\s*"(?:Sign In|Log In|Subscribe|Buy|Upgrade)"', re.IGNORECASE)
-SITE_SWITCH_HINT_RE = re.compile(
-    r"(?:sites?[._\-\s]?(?:switch|toggle)|SiteSwitch(?:es)?|siteEnabled|sites?Filter)",
+TEXT_KEY_RE = re.compile(r'\bText\(\s*"([a-z][a-z0-9]*(?:\.[a-z0-9_-]+)+)"\s*\)')
+
+SHARED_APP_EXTENSION_NEEDS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "site-switches",
+        re.compile(
+            r"(?:sites?[._\-\s]?(?:switch|toggle)|SiteSwitch(?:es)?|siteEnabled|sites?Filter)",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "global-filtering",
+        re.compile(r"(?:global[._\-\s]?filter|filteringEnabled|allFilteringSwitch)", re.IGNORECASE),
+    ),
+    (
+        "dim-reveal-controls",
+        re.compile(r"(?:dim[._\-\s]?reveal|DimReveal|revealControl|revealButton)", re.IGNORECASE),
+    ),
+)
+
+NEED_MATCHERS: dict[str, re.Pattern[str]] = {
+    "agreement": re.compile(r"ux-screen:\s*agreement\b|unpolar\.agreement\b|\b(?:Consent)?Agreement\w*View\b"),
+    "site-switches": re.compile(
+        r"ux-screen:\s*site-switches\b|unpolar\.sites?\.(?:switch|toggle|list)\b|\bSiteSwitch(?:es)?\w*View\b|\bsite-switch\b"
+    ),
+    "filter-editor": re.compile(r"ux-screen:\s*filter-editor\b|unpolar\.filter\.editor\b|\bFilterEditor\w*View\b"),
+    "starter-library": re.compile(
+        r"ux-screen:\s*starter-library\b|unpolar\.starter\.library\b|\bStarterLibrary\w*View\b"
+    ),
+    "try-it": re.compile(r"ux-screen:\s*try-it\b|unpolar\.filter\.tryit\b|\bTryIt\w*View\b"),
+    "decision-wait-settings": re.compile(
+        r"ux-screen:\s*decision-wait-settings\b|unpolar\.settings\.decisionWait\b|\bDecisionWait\w*View\b"
+    ),
+    "dim-reveal-controls": re.compile(
+        r"ux-screen:\s*dim-reveal-controls\b|unpolar\.dim\.reveal\b|\bDimReveal\w*View\b"
+    ),
+}
+
+HTML_NON_NATIVE_TAG_RE = re.compile(r"<(?P<tag>div|span|a)\b(?P<attrs>[^>]*)>", re.IGNORECASE)
+HTML_CUSTOM_ATTR_RE = re.compile(
+    r"(?:\bonclick\s*=|\brole\s*=\s*[\"'](?:switch|checkbox|button|slider|listbox)[\"']|"
+    r"\baria-(?:checked|pressed)\s*=|\btabindex\s*=\s*[\"']0[\"'])",
     re.IGNORECASE,
 )
-NEED_MATCHERS: dict[str, re.Pattern[str]] = {
-    "agreement": re.compile(r"unpolar\.agreement\b|\bAgreementView\b|\bConsentAgreementView\b"),
-    "site-switches": re.compile(r"unpolar\.sites?\.(?:switch|toggle|list)\b|\bSiteSwitch(?:es)?View\b|\bsite-switch\b"),
-    "filter-editor": re.compile(r"unpolar\.filter\.editor\b|\bFilterEditorView\b"),
-    "starter-library": re.compile(r"unpolar\.starter\.library\b|\bStarterLibraryView\b"),
-    "try-it": re.compile(r"unpolar\.filter\.tryit\b|\bTryItView\b"),
-    "decision-wait-settings": re.compile(r"unpolar\.settings\.decisionWait\b|\bDecisionWaitSettingsView\b"),
-    "dim-reveal-controls": re.compile(r"unpolar\.dim\.reveal\b|\bDimRevealControlsView\b"),
-}
-HTML_CUSTOM_CONTROL_RE = re.compile(
-    r"<(?P<tag>div|span)\b(?P<attrs>[^>]*(?:onclick=|role=[\"'](?:switch|checkbox|button)[\"'])[^>]*)>",
+JS_LISTENER_TARGET_RE = re.compile(
+    r"(?:getElementById\(\s*['\"]([^'\"]+)['\"]\s*\)|querySelector\(\s*['\"]#([A-Za-z0-9_-]+)['\"]\s*\))"
+    r"\s*(?:\?\.)?addEventListener\(\s*['\"](?:click|keydown|keyup)['\"]",
     re.IGNORECASE,
 )
 HTML_ID_RE = re.compile(r'\bid\s*=\s*["\']([^"\']+)["\']', re.IGNORECASE)
-HTML_SELECT_SITE_RE = re.compile(r"<select\b[^>]*(?:site|filter)[^>]*>", re.IGNORECASE)
-HTML_RADIO_SITE_RE = re.compile(
-    r'<input\b(?=[^>]*type=["\']radio["\'])(?=[^>]*(?:site|filter|switch))[^>]*>',
-    re.IGNORECASE,
-)
-HTML_CHECKBOX_SITE_RE = re.compile(
-    r'<input\b(?=[^>]*type=["\']checkbox["\'])(?=[^>]*(?:site|filter|switch))[^>]*>',
-    re.IGNORECASE,
-)
-HTML_BUTTON_SITE_RE = re.compile(
-    r"<button\b[^>]*(?:site|enable|disable)[^>]*>",
-    re.IGNORECASE,
-)
+HTML_SELECT_RE = re.compile(r"<select\b[^>]*>", re.IGNORECASE)
+HTML_RADIO_RE = re.compile(r'<input\b(?=[^>]*type=["\']radio["\'])[^>]*>', re.IGNORECASE)
+HTML_CHECKBOX_RE = re.compile(r'<input\b(?=[^>]*type=["\']checkbox["\'])[^>]*>', re.IGNORECASE)
+HTML_BUTTON_RE = re.compile(r"<button\b[^>]*>", re.IGNORECASE)
 DECISION_HEADING_RE = re.compile(r"^###\s+(.+?)\s*$")
 DECISION_FIELD_RE = re.compile(r"^-\s+\*\*([^*:]+?):\*\*\s*(.+?)\s*$")
+DEVICE_UDID_RE = re.compile(r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}\b")
 PRIVACY_PATH_RE = re.compile(r"/(?:Users|home|Volumes|private|var|tmp)/[^\s\"')]+")
-UUID_RE = re.compile(r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\b")
 
 
 @dataclass(frozen=True)
@@ -133,11 +163,12 @@ class UXDecisionEntry:
 
 @dataclass(frozen=True)
 class SwiftViewBlock:
-    """Extracted SwiftUI View struct from an app or shared UI source file."""
+    """Extracted SwiftUI View/Style struct from an app or shared UI source file."""
 
     name: str
     file_rel: str
     start_line: int
+    header: str
     body: str
 
 
@@ -165,20 +196,23 @@ class UXCheckResult:
 
 @dataclass(frozen=True)
 class UXAuditPolicy:
-    """Per-skill audit configuration supplied by ios-app-ux or macos-app-ux."""
+    """Target app identity for non-bypassable UX verification."""
 
     app: AppPlatform
     skill_name: str
-    enforce_ux_decisions: bool = True
-    unbuilt_need_status: CheckStatus = "not_present"
 
 
-def _sanitize_text(text: str, *, extra_roots: tuple[Path, ...] = ()) -> str:
+def sanitize_evidence_text(text: str, *, extra_roots: tuple[Path, ...] = ()) -> str:
+    """Redact local paths, device IDs, CoreDevice hosts, Team IDs, signing identities, and UUIDs."""
     cleaned = text
     for path in (Path.home(), *extra_roots):
         cleaned = cleaned.replace(str(path), "<redacted-path>")
-    cleaned = PRIVACY_PATH_RE.sub("<redacted-path>", cleaned)
-    return UUID_RE.sub("<redacted-id>", cleaned)
+    for _, pattern in FORBIDDEN_SIGNING_PATTERNS:
+        cleaned = pattern.sub("<redacted-signing>", cleaned)
+    for _, pattern in RECORD_IDENTIFIER_PATTERNS:
+        cleaned = pattern.sub("<redacted-id>", cleaned)
+    cleaned = DEVICE_UDID_RE.sub("<redacted-id>", cleaned)
+    return PRIVACY_PATH_RE.sub("<redacted-path>", cleaned)
 
 
 def _normalize_field_key(raw: str) -> str:
@@ -192,10 +226,10 @@ def _strip_backticks(value: str) -> str:
     return stripped
 
 
-def parse_ux_decisions(decisions_path: Path) -> tuple[dict[str, UXDecisionEntry], list[str]]:
-    """Parse platform/apple/<app>/UX-DECISIONS.md into validated entries keyed by control/element."""
+def parse_ux_decisions(decisions_path: Path) -> tuple[list[UXDecisionEntry], list[str]]:
+    """Parse platform/apple/<app>/UX-DECISIONS.md into validated entries."""
     if not decisions_path.is_file():
-        return {}, [f"Missing required {decisions_path.name}"]
+        return [], [f"Missing required {decisions_path.name}"]
 
     text = decisions_path.read_text(encoding="utf-8")
     sections: list[tuple[str, dict[str, str]]] = []
@@ -220,7 +254,7 @@ def parse_ux_decisions(decisions_path: Path) -> tuple[dict[str, UXDecisionEntry]
     if current_name is not None:
         sections.append((current_name, current_fields))
 
-    entries: dict[str, UXDecisionEntry] = {}
+    entries: list[UXDecisionEntry] = []
     errors: list[str] = []
     for name, fields in sections:
         missing = [
@@ -233,18 +267,30 @@ def parse_ux_decisions(decisions_path: Path) -> tuple[dict[str, UXDecisionEntry]
                 f"UX-DECISIONS.md entry '{name}' is missing required non-empty fields: {', '.join(missing)}"
             )
             continue
-        entry = UXDecisionEntry(
-            control=name,
-            screen=fields["screen"],
-            element=fields["element"],
-            need=fields["need"],
-            native_option_tried=fields["native_option_tried"],
-            concrete_shortfall=fields["concrete_shortfall"],
-            evidence=fields["evidence"],
+        entries.append(
+            UXDecisionEntry(
+                control=name,
+                screen=fields["screen"],
+                element=fields["element"],
+                need=fields["need"],
+                native_option_tried=fields["native_option_tried"],
+                concrete_shortfall=fields["concrete_shortfall"],
+                evidence=fields["evidence"],
+            )
         )
-        entries[name.lower()] = entry
-        entries[entry.element.lower()] = entry
     return entries, errors
+
+
+def _match_ux_decision(entries: list[UXDecisionEntry], screen: str, element: str) -> UXDecisionEntry | None:
+    """Require an exact screen match AND matching element/control name."""
+    screen_l = screen.lower()
+    elem_l = element.lower()
+    for entry in entries:
+        if entry.screen.lower() != screen_l:
+            continue
+        if entry.element.lower() == elem_l or entry.control.lower() == elem_l:
+            return entry
+    return None
 
 
 def _extract_balanced_block(text: str, open_brace_idx: int) -> str:
@@ -278,7 +324,7 @@ def _strip_swift_comments(text: str) -> str:
 
 
 def discover_swift_views(root: Path, app: AppPlatform) -> list[SwiftViewBlock]:
-    """Extract SwiftUI View structs belonging to the target app and shared Apple UI."""
+    """Extract SwiftUI View/Style structs belonging to the target app and shared Apple UI."""
     dirs = [
         root / "platform/apple" / app / "App",
         root / "platform/apple/shared/UI",
@@ -300,6 +346,7 @@ def discover_swift_views(root: Path, app: AppPlatform) -> list[SwiftViewBlock]:
                         name=match.group(1),
                         file_rel=rel,
                         start_line=start_line,
+                        header=match.group(0),
                         body=body,
                     )
                 )
@@ -322,6 +369,22 @@ def _primary_element_id(view: SwiftViewBlock) -> str:
     return match.group(1) if match else view.name
 
 
+def _has_button_wrapped_custom_control(body: str) -> bool:
+    """Detect Button { state.toggle() } label: { Capsule() / RoundedRectangle() ... }."""
+    for match in BUTTON_CALL_RE.finditer(body):
+        action_brace = match.end() - 1
+        action_block = _extract_balanced_block(body, action_brace)
+        if not TOGGLE_MUTATION_RE.search(action_block):
+            continue
+        tail = body[action_brace + len(action_block) : action_brace + len(action_block) + 400]
+        label_match = re.match(r"\s*label\s*:\s*\{", tail)
+        if label_match:
+            label_block = _extract_balanced_block(tail, label_match.end() - 1)
+            if CUSTOM_PRIMITIVE_RE.search(label_block):
+                return True
+    return False
+
+
 def _detect_custom_controls_in_views(
     views: list[SwiftViewBlock],
     ext_files: list[tuple[str, str]],
@@ -332,18 +395,34 @@ def _detect_custom_controls_in_views(
         has_gesture = bool(CUSTOM_GESTURE_RE.search(view.body))
         has_primitive = bool(CUSTOM_PRIMITIVE_RE.search(view.body))
         has_toggle_mutation = bool(TOGGLE_MUTATION_RE.search(view.body))
-        looks_custom_control = has_gesture and (has_primitive or has_toggle_mutation)
-        if looks_custom_control:
+        is_custom_style = bool(SWIFT_CUSTOM_STYLE_RE.search(view.header)) and has_primitive
+        is_button_custom = _has_button_wrapped_custom_control(view.body)
+        if (has_gesture and (has_primitive or has_toggle_mutation)) or is_custom_style or is_button_custom:
             elem = _primary_element_id(view)
             detected.append((view.name, elem, f"{view.file_rel}:{view.start_line}"))
 
+    js_listener_ids: set[str] = set()
     for rel, content in ext_files:
-        for match in HTML_CUSTOM_CONTROL_RE.finditer(content):
-            line_no = content[: match.start()].count("\n") + 1
+        if rel.endswith((".js", ".ts", ".tsx", ".jsx")):
+            for match in JS_LISTENER_TARGET_RE.finditer(content):
+                target = match.group(1) or match.group(2)
+                if target:
+                    js_listener_ids.add(target)
+
+    for rel, content in ext_files:
+        if not rel.endswith((".html", ".htm")):
+            continue
+        for match in HTML_NON_NATIVE_TAG_RE.finditer(content):
             attrs = match.group("attrs")
             id_match = HTML_ID_RE.search(attrs)
-            elem = id_match.group(1) if id_match else f"<{match.group('tag')}>"
-            detected.append(("SafariExtensionPopup", elem, f"{rel}:{line_no}"))
+            elem_id = id_match.group(1) if id_match else None
+            is_custom_html = bool(HTML_CUSTOM_ATTR_RE.search(attrs)) or (
+                elem_id is not None and elem_id in js_listener_ids
+            )
+            if is_custom_html:
+                line_no = content[: match.start()].count("\n") + 1
+                elem = elem_id or f"<{match.group('tag')}>"
+                detected.append(("SafariExtensionPopup", elem, f"{rel}:{line_no}"))
     return detected
 
 
@@ -354,32 +433,29 @@ def _check_native_first(
     ext_files: list[tuple[str, str]],
 ) -> list[UXCheckResult]:
     decisions_rel = f"platform/apple/{policy.app}/UX-DECISIONS.md"
-    decisions_path = root / decisions_rel
-    entries, parse_errors = parse_ux_decisions(decisions_path)
-    results: list[UXCheckResult] = []
-
-    if policy.enforce_ux_decisions:
-        for idx, err in enumerate(parse_errors, start=1):
-            results.append(
-                UXCheckResult(
-                    check_id=f"native-decisions-schema-{idx}",
-                    status="fail",
-                    screen="UX-DECISIONS.md",
-                    element=decisions_rel,
-                    rule="native-first-justification",
-                    evidence=err,
-                )
-            )
+    entries, parse_errors = parse_ux_decisions(root / decisions_rel)
+    results: list[UXCheckResult] = [
+        UXCheckResult(
+            check_id=f"native-decisions-schema-{idx}",
+            status="fail",
+            screen="UX-DECISIONS.md",
+            element=decisions_rel,
+            rule="native-first-justification",
+            evidence=err,
+        )
+        for idx, err in enumerate(parse_errors, start=1)
+    ]
 
     custom_controls = _detect_custom_controls_in_views(views, ext_files)
     if not custom_controls:
         if not results:
+            launch_view = _find_launch_view(views)
             results.append(
                 UXCheckResult(
                     check_id="native-first-shell",
                     status="pass",
-                    screen=views[0].name if views else "AppShell",
-                    element=_primary_element_id(views[0]) if views else "app.root",
+                    screen=launch_view.name if launch_view else "AppShell",
+                    element=_primary_element_id(launch_view) if launch_view else "app.root",
                     rule="native-first-justification",
                     evidence=(
                         f"All inspected views ({len(views)} SwiftUI views, {len(ext_files)} extension UI files) "
@@ -390,19 +466,7 @@ def _check_native_first(
         return results
 
     for idx, (screen, element, loc) in enumerate(custom_controls, start=1):
-        if not policy.enforce_ux_decisions:
-            results.append(
-                UXCheckResult(
-                    check_id=f"native-first-custom-{idx}",
-                    status="pass",
-                    screen=screen,
-                    element=element,
-                    rule="native-first-justification",
-                    evidence=f"UX-DECISIONS.md enforcement disabled by skill config for {loc}",
-                )
-            )
-            continue
-        matched = entries.get(screen.lower()) or entries.get(element.lower())
+        matched = _match_ux_decision(entries, screen, element)
         if matched is not None:
             results.append(
                 UXCheckResult(
@@ -413,8 +477,8 @@ def _check_native_first(
                     rule="native-first-justification",
                     evidence=(
                         f"Justified custom control at {loc} via {decisions_rel} entry '{matched.control}' "
-                        f"(native tried: {matched.native_option_tried}; shortfall: {matched.concrete_shortfall}; "
-                        f"evidence: {matched.evidence})."
+                        f"(screen: {matched.screen}; native tried: {matched.native_option_tried}; "
+                        f"shortfall: {matched.concrete_shortfall}; evidence: {matched.evidence})."
                     ),
                 )
             )
@@ -428,24 +492,66 @@ def _check_native_first(
                     rule="native-first-justification",
                     evidence=(
                         f"Custom control '{element}' on screen '{screen}' ({loc}) replaces a native Apple control "
-                        f"without a complete justification entry in {decisions_rel}."
+                        f"without a matching (screen + element) justification entry in {decisions_rel}."
                     ),
                 )
             )
     return results
 
 
+def _enclosing_closure_for_offset(body: str, offset: int) -> str:
+    """Return the innermost `{ ... }` closure surrounding `offset` inside `body`."""
+    stack: list[int] = []
+    in_string = False
+    escaped = False
+    for idx in range(offset):
+        ch = body[idx]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+        elif ch == "{":
+            stack.append(idx)
+        elif ch == "}" and stack:
+            stack.pop()
+    if not stack:
+        return body
+    return _extract_balanced_block(body, stack[-1])
+
+
+def _handler_restores_focus(handler_block: str, declared_focus_vars: list[str]) -> bool:
+    """Confirm the mutating handler explicitly assigns a non-nil focus target or posts a focus notification."""
+    if FOCUS_NOTIFICATION_RE.search(handler_block):
+        return True
+    for var_name in declared_focus_vars:
+        assigns = re.findall(rf"\b{re.escape(var_name)}\s*=\s*([^\n;}}]+)", handler_block)
+        if assigns and all(val.strip() != "nil" for val in assigns):
+            return True
+    return False
+
+
 def _check_focus_preservation(views: list[SwiftViewBlock]) -> list[UXCheckResult]:
     results: list[UXCheckResult] = []
     mutating_found = False
     for view in views:
-        if not ROW_MUTATION_RE.search(view.body):
+        mutations = list(ROW_MUTATION_RE.finditer(view.body))
+        if not mutations:
             continue
         mutating_found = True
         elem = _primary_element_id(view)
-        has_focus_restore = bool(FOCUS_RESTORE_RE.search(view.body))
-        explicitly_clears_focus = bool(re.search(r"focus\w*\s*=\s*nil\b", view.body, re.IGNORECASE))
-        if has_focus_restore and not explicitly_clears_focus:
+        declared_focus_vars = FOCUS_STATE_DECL_RE.findall(view.body)
+        unprotected = [
+            m.group(0)
+            for m in mutations
+            if not _handler_restores_focus(_enclosing_closure_for_offset(view.body, m.start()), declared_focus_vars)
+        ]
+        if not unprotected:
             results.append(
                 UXCheckResult(
                     check_id=f"focus-preservation-{view.name}",
@@ -454,17 +560,12 @@ def _check_focus_preservation(views: list[SwiftViewBlock]) -> list[UXCheckResult
                     element=elem,
                     rule="focus-preservation",
                     evidence=(
-                        f"{view.file_rel}:{view.start_line} preserves VoiceOver/keyboard focus via explicit "
-                        "focus restoration after row/item mutation."
+                        f"{view.file_rel}:{view.start_line} updates declared focus state or posts a focus "
+                        "notification inside every mutating handler."
                     ),
                 )
             )
         else:
-            reason = (
-                "clears focus to nil after row removal"
-                if explicitly_clears_focus
-                else "removes/mutates rows without restoring @AccessibilityFocusState / @FocusState or posting a focus target"
-            )
             results.append(
                 UXCheckResult(
                     check_id=f"focus-preservation-{view.name}",
@@ -472,19 +573,24 @@ def _check_focus_preservation(views: list[SwiftViewBlock]) -> list[UXCheckResult
                     screen=view.name,
                     element=elem,
                     rule="focus-preservation",
-                    evidence=f"{view.file_rel}:{view.start_line} {reason}.",
+                    evidence=(
+                        f"{view.file_rel}:{view.start_line} performs {', '.join(dict.fromkeys(unprotected))} "
+                        "without updating a declared @AccessibilityFocusState/@FocusState variable to a non-nil "
+                        "target or posting a focus notification inside that handler."
+                    ),
                 )
             )
 
     if not mutating_found:
+        launch_view = _find_launch_view(views)
         results.append(
             UXCheckResult(
                 check_id="focus-preservation-shell",
                 status="pass",
-                screen=views[0].name if views else "AppShell",
-                element=_primary_element_id(views[0]) if views else "app.root",
+                screen=launch_view.name if launch_view else "AppShell",
+                element=_primary_element_id(launch_view) if launch_view else "app.root",
                 rule="focus-preservation",
-                evidence="No mutating list/toggle/reveal views drop VoiceOver or keyboard focus in the current shell.",
+                evidence="No mutating list/toggle/reveal/refresh views drop VoiceOver or keyboard focus in the current shell.",
             )
         )
     return results
@@ -551,7 +657,7 @@ def _check_discoverability(views: list[SwiftViewBlock]) -> list[UXCheckResult]:
             )
         empty_label = re.search(r'\bButton\(\s*""\s*,|\bToggle\(\s*""\s*,', view.body)
         unlabeled_custom = (
-            bool(CUSTOM_GESTURE_RE.search(view.body))
+            bool(CUSTOM_GESTURE_RE.search(view.body) or _has_button_wrapped_custom_control(view.body))
             and not ACCESSIBILITY_LABEL_RE.search(view.body)
             and not re.search(r"\b(?:Text|Label)\s*\(", view.body)
         )
@@ -568,12 +674,13 @@ def _check_discoverability(views: list[SwiftViewBlock]) -> list[UXCheckResult]:
             )
 
     if not results:
+        launch_view = _find_launch_view(views)
         results.append(
             UXCheckResult(
                 check_id="discoverability-shell",
                 status="pass",
-                screen=views[0].name if views else "AppShell",
-                element=_primary_element_id(views[0]) if views else "app.root",
+                screen=launch_view.name if launch_view else "AppShell",
+                element=_primary_element_id(launch_view) if launch_view else "app.root",
                 rule="discoverable-labeled-controls",
                 evidence="All inspected actions are exposed through visible, labeled controls (zero swipe-only, long-press-only, or unlabeled controls).",
             )
@@ -581,36 +688,45 @@ def _check_discoverability(views: list[SwiftViewBlock]) -> list[UXCheckResult]:
     return results
 
 
-def _classify_app_site_switch(views: list[SwiftViewBlock]) -> tuple[str | None, str | None]:
+def _classify_app_interaction(
+    views: list[SwiftViewBlock],
+    need_pattern: re.Pattern[str],
+) -> tuple[str | None, str | None]:
     for view in views:
-        if not SITE_SWITCH_HINT_RE.search(f"{view.name}\n{view.body}"):
+        if not need_pattern.search(f"{view.name}\n{view.body}"):
             continue
         loc = f"{view.file_rel}:{view.start_line}"
         if re.search(r"\bToggle\s*\(", view.body):
             return "switch", loc
         if re.search(r"\bPicker\s*\(", view.body):
             return "picker", loc
-        if re.search(r"\bButton\s*\(", view.body):
-            return "action-buttons", loc
-        if CUSTOM_GESTURE_RE.search(view.body):
+        if _has_button_wrapped_custom_control(view.body) or CUSTOM_GESTURE_RE.search(view.body):
             return "custom-control", loc
+        if re.search(r"\bButton\s*(?:\(|\{)", view.body):
+            return "action-buttons", loc
     return None, None
 
 
-def _classify_extension_site_switch(ext_files: list[tuple[str, str]]) -> tuple[str | None, str | None]:
+def _classify_extension_interaction(
+    ext_files: list[tuple[str, str]],
+    need_pattern: re.Pattern[str],
+) -> tuple[str | None, str | None]:
     for rel, content in ext_files:
-        if not SITE_SWITCH_HINT_RE.search(content) and not re.search(r"popup", rel, re.IGNORECASE):
+        if not rel.endswith((".html", ".htm")):
             continue
-        if HTML_CHECKBOX_SITE_RE.search(content):
+        if not need_pattern.search(content):
+            continue
+        if HTML_CHECKBOX_RE.search(content):
             return "switch", rel
-        if HTML_SELECT_SITE_RE.search(content):
+        if HTML_SELECT_RE.search(content):
             return "picker", rel
-        if HTML_RADIO_SITE_RE.search(content):
+        if HTML_RADIO_RE.search(content):
             return "radio-group", rel
-        if HTML_BUTTON_SITE_RE.search(content):
+        if HTML_BUTTON_RE.search(content):
             return "action-buttons", rel
-        if HTML_CUSTOM_CONTROL_RE.search(content):
-            return "custom-control", rel
+        for match in HTML_NON_NATIVE_TAG_RE.finditer(content):
+            if HTML_CUSTOM_ATTR_RE.search(match.group("attrs")):
+                return "custom-control", rel
     return None, None
 
 
@@ -618,44 +734,58 @@ def _check_shared_interaction_parity(
     views: list[SwiftViewBlock],
     ext_files: list[tuple[str, str]],
 ) -> list[UXCheckResult]:
-    app_kind, app_loc = _classify_app_site_switch(views)
-    ext_kind, ext_loc = _classify_extension_site_switch(ext_files)
-    if app_kind is None and ext_kind is None:
-        return [
+    results: list[UXCheckResult] = []
+    for need_id, need_pattern in SHARED_APP_EXTENSION_NEEDS:
+        app_kind, app_loc = _classify_app_interaction(views, need_pattern)
+        ext_kind, ext_loc = _classify_extension_interaction(ext_files, need_pattern)
+        if app_kind is None and ext_kind is None:
+            continue
+        if app_kind is not None and ext_kind is not None and app_kind == ext_kind:
+            results.append(
+                UXCheckResult(
+                    check_id=f"shared-interaction-parity-{need_id}",
+                    status="pass",
+                    screen="App + SafariExtensionPopup",
+                    element=need_id,
+                    rule="shared-interaction-parity",
+                    evidence=(
+                        f"App ({app_loc}) and Safari extension popup ({ext_loc}) share the same "
+                        f"'{app_kind}' interaction for '{need_id}'."
+                    ),
+                )
+            )
+        else:
+            results.append(
+                UXCheckResult(
+                    check_id=f"shared-interaction-parity-{need_id}",
+                    status="fail",
+                    screen="App + SafariExtensionPopup",
+                    element=need_id,
+                    rule="shared-interaction-parity",
+                    evidence=(
+                        f"Divergent '{need_id}' interaction across app ({app_kind or 'missing'} at {app_loc or 'none'}) "
+                        f"and Safari extension popup ({ext_kind or 'missing'} at {ext_loc or 'none'}); "
+                        "one user need must use one consistent interaction."
+                    ),
+                )
+            )
+
+    if not results:
+        results.append(
             UXCheckResult(
                 check_id="shared-interaction-parity",
                 status="pass",
                 screen="App + SafariExtension",
-                element="site-switches",
+                element="shared-needs",
                 rule="shared-interaction-parity",
                 evidence="App and Safari extension are both in matching inert skeleton state with zero divergent interactions.",
             )
-        ]
-    if app_kind is not None and ext_kind is not None and app_kind == ext_kind:
-        return [
-            UXCheckResult(
-                check_id="shared-interaction-parity",
-                status="pass",
-                screen="App + SafariExtensionPopup",
-                element="site-switches",
-                rule="shared-interaction-parity",
-                evidence=f"App ({app_loc}) and Safari extension popup ({ext_loc}) share the same '{app_kind}' interaction for site switches.",
-            )
-        ]
-    return [
-        UXCheckResult(
-            check_id="shared-interaction-parity",
-            status="fail",
-            screen="App + SafariExtensionPopup",
-            element="site-switches",
-            rule="shared-interaction-parity",
-            evidence=(
-                f"Divergent site-switch interaction across app ({app_kind or 'missing'} at {app_loc or 'none'}) "
-                f"and Safari extension popup ({ext_kind or 'missing'} at {ext_loc or 'none'}); "
-                "one user need must use one consistent interaction."
-            ),
         )
-    ]
+    return results
+
+
+def _find_launch_view(views: list[SwiftViewBlock]) -> SwiftViewBlock | None:
+    return next((v for v in views if v.name == "UnpolarInertStatusView"), views[0] if views else None)
 
 
 def _check_platform_conventions_and_defaults(
@@ -711,21 +841,26 @@ def _check_platform_conventions_and_defaults(
     )
 
     default_issues: list[str] = []
+    referenced_keys: set[str] = set()
     for view in views:
         if BLOCKING_DEFAULT_BUTTON_RE.search(view.body):
-            default_issues.append(f"{view.file_rel}:{view.start_line} adds blocking account/purchase control to default launch")
+            default_issues.append(
+                f"{view.file_rel}:{view.start_line} adds blocking account/purchase control to default launch"
+            )
+        referenced_keys.update(TEXT_KEY_RE.findall(view.body))
+
     xcstrings = root / "platform/apple/shared/Resources/Localizable.xcstrings"
     if not xcstrings.is_file():
         default_issues.append("Missing Localizable.xcstrings localization catalog")
     else:
         catalog = json.loads(xcstrings.read_text(encoding="utf-8"))
         strings_map = catalog.get("strings", {})
-        for key in ("app.title", "app.skeleton.status", "app.skeleton.privacy"):
+        for key in sorted(referenced_keys):
             locs = strings_map.get(key, {}).get("localizations", {})
             if "en" not in locs or "pl" not in locs:
                 default_issues.append(f"Localizable.xcstrings missing EN/PL localization for '{key}'")
 
-    launch_view = next((v for v in views if v.name == "UnpolarInertStatusView"), views[0] if views else None)
+    launch_view = _find_launch_view(views)
     results.append(
         UXCheckResult(
             check_id="usable-defaults",
@@ -735,14 +870,16 @@ def _check_platform_conventions_and_defaults(
             rule="usable-defaults",
             evidence="; ".join(default_issues)
             if default_issues
-            else "App launches into usable inert status with localized EN/PL copy and zero blocking sign-in, purchase, or setup prompts.",
+            else (
+                f"App launches into usable default state with EN/PL localizations "
+                f"({len(referenced_keys)} keys verified) and zero blocking sign-in, purchase, or setup prompts."
+            ),
         )
     )
     return results
 
 
 def _check_r1_screen_presence(
-    policy: UXAuditPolicy,
     views: list[SwiftViewBlock],
     ext_files: list[tuple[str, str]],
 ) -> list[UXCheckResult]:
@@ -767,13 +904,13 @@ def _check_r1_screen_presence(
             results.append(
                 UXCheckResult(
                     check_id=f"r1-need-{need_id}",
-                    status=policy.unbuilt_need_status,
+                    status="not_present",
                     screen="not_present",
                     element="none",
                     rule="r1-screen-presence",
                     evidence=(
                         f"R1 screen need '{need_id}' ({description}) has no screen yet in the current shell "
-                        f"(awaiting task {task_card}); reported as {policy.unbuilt_need_status}."
+                        f"(awaiting task {task_card}); reported as not_present."
                     ),
                 )
             )
@@ -784,6 +921,8 @@ def _evaluate_captured_accessibility(
     route_name: str,
     capture_dir: Path,
     report_dir: Path,
+    *,
+    extra_roots: tuple[Path, ...] = (),
 ) -> tuple[list[UXCheckResult], list[dict[str, str]]]:
     """Validate exported XCUITest accessibility tree & screenshot attachments."""
     results: list[UXCheckResult] = []
@@ -837,7 +976,7 @@ def _evaluate_captured_accessibility(
         )
 
     snap_data = json.loads(snap_file.read_text(encoding="utf-8"))
-    screen_name = str(snap_data.get("screen", "UnpolarInertStatusView"))
+    screen_name = str(snap_data.get("screen", "AppRoot"))
     elements = snap_data.get("elements", [])
     rel_png = png_file.relative_to(report_dir).as_posix()
     rel_tree = tree_file.relative_to(report_dir).as_posix()
@@ -850,8 +989,10 @@ def _evaluate_captured_accessibility(
         }
     )
 
-    # Sanitize exported accessibility tree in place so no local paths or UDIDs leak into evidence.
-    tree_text = _sanitize_text(tree_file.read_text(encoding="utf-8", errors="replace"))
+    tree_text = sanitize_evidence_text(
+        tree_file.read_text(encoding="utf-8", errors="replace"),
+        extra_roots=extra_roots,
+    )
     tree_file.write_text(tree_text, encoding="utf-8")
 
     unlabeled = [
@@ -859,16 +1000,25 @@ def _evaluate_captured_accessibility(
         for el in elements
         if el.get("interactive") is True and not str(el.get("label", "")).strip()
     ]
-    has_status = any(el.get("identifier") == "unpolar.inert.status" for el in elements)
-    if not has_status:
+    unpolar_root = next(
+        (str(el.get("identifier")) for el in elements if str(el.get("identifier", "")).startswith("unpolar.")),
+        None,
+    )
+    has_readable_text = any(
+        el.get("type") == "staticText" and str(el.get("label", "")).strip() for el in elements
+    )
+    if unpolar_root is None or not has_readable_text:
         results.append(
             UXCheckResult(
                 check_id=f"runtime-capture-{route_name}",
                 status="fail",
                 screen=screen_name,
-                element="unpolar.inert.status",
+                element=unpolar_root or "app.root",
                 rule="runtime-accessibility-capture",
-                evidence=f"Live accessibility snapshot on '{route_name}' did not contain 'unpolar.inert.status' ({rel_tree}).",
+                evidence=(
+                    f"Live accessibility snapshot on '{route_name}' lacked an identifiable unpolar.* root "
+                    f"or readable text ({rel_tree})."
+                ),
             )
         )
     elif unlabeled:
@@ -888,7 +1038,7 @@ def _evaluate_captured_accessibility(
                 check_id=f"runtime-capture-{route_name}",
                 status="pass",
                 screen=screen_name,
-                element="unpolar.inert.status",
+                element=unpolar_root,
                 rule="runtime-accessibility-capture",
                 evidence=(
                     f"Captured live accessibility tree ({len(elements)} elements) and screen capture "
@@ -1104,7 +1254,7 @@ def run_runtime_capture(
                     screen="AppLaunch",
                     element=route,
                     rule="runtime-accessibility-capture",
-                    evidence=_sanitize_text(
+                    evidence=sanitize_evidence_text(
                         f"xcodebuild UX accessibility test failed (exit {proc.returncode}): {tail}",
                         extra_roots=(root, build_root.parent),
                     ),
@@ -1126,14 +1276,22 @@ def run_runtime_capture(
                     screen="AppLaunch",
                     element=route,
                     rule="runtime-accessibility-capture",
-                    evidence=_sanitize_text(f"xcresulttool attachment export failed: {export_err}"),
+                    evidence=sanitize_evidence_text(
+                        f"xcresulttool attachment export failed: {export_err}",
+                        extra_roots=(root, build_root.parent),
+                    ),
                 )
             ],
             [],
             route_meta,
         )
 
-    checks, screens = _evaluate_captured_accessibility(route, capture_dir, output_dir)
+    checks, screens = _evaluate_captured_accessibility(
+        route,
+        capture_dir,
+        output_dir,
+        extra_roots=(root, build_root.parent),
+    )
     route_meta["status"] = "passed" if all(c.status == "pass" for c in checks) else "failed"
     return checks, screens, route_meta
 
@@ -1186,7 +1344,7 @@ def run_ux_audit(
         *_check_discoverability(views),
         *_check_shared_interaction_parity(views, ext_files),
         *_check_platform_conventions_and_defaults(root, policy.app, views),
-        *_check_r1_screen_presence(policy, views, ext_files),
+        *_check_r1_screen_presence(views, ext_files),
     ]
 
     screens_captured: list[dict[str, str]] = []
@@ -1235,9 +1393,9 @@ def run_ux_doctor(root: Path, app: AppPlatform) -> tuple[int, dict[str, Any]]:
     if sys.platform == "darwin":
         if app == "ios":
             sim_udid, sim_name = _select_ios_simulator(root)
-            dev_udid, dev_label, dev_err = _select_ipad_air_m3_device(root)
+            dev_dest, dev_label, dev_err = _select_ipad_air_m3_device(root)
             info["simulator"] = sim_name if sim_udid else "unavailable"
-            info["floor_mobile_device"] = dev_label if dev_udid else f"unavailable ({dev_err})"
+            info["floor_mobile_device"] = dev_label if dev_dest else f"unavailable ({dev_err})"
         else:
             info["macos_automation_ready"] = _macos_automation_mode_ready(root)
     ok = not decision_errors and bool(info["xcodeproj_present"])

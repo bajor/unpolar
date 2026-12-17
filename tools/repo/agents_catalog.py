@@ -11,6 +11,7 @@ import yaml
 
 from .architecture_sync import TARGET_DIR
 from .git_ops import list_index_files, read_staged_blobs_batch
+from .ownership import load_module_registry
 
 CATALOG_REL_PATH = "docs/agents-rules-catalog.yaml"
 ENFORCEMENT_REL_PATH = f"{TARGET_DIR}/20-enforcement.md"
@@ -226,18 +227,25 @@ def _load_known_task_ids(root: Path, *, staged: bool) -> set[str]:
 
 def _load_installed_skills(root: Path, *, staged: bool) -> set[str]:
     skills: set[str] = set()
+    registry, reg_errors = load_module_registry(root, staged=staged)
+    bases = ("", *(mod.path for mod in registry.modules)) if not reg_errors and registry is not None else ("",)
+    allowed_prefixes = tuple(f"{base}/.agents/skills/" if base else ".agents/skills/" for base in bases)
     if staged:
         for rel in list_index_files(root):
-            parts = PurePosixPath(rel).parts
-            for idx in range(len(parts) - 3):
-                if parts[idx : idx + 2] == (".agents", "skills") and parts[idx + 3] == "SKILL.md":
-                    skills.add(parts[idx + 2])
+            for prefix in allowed_prefixes:
+                if not rel.startswith(prefix):
+                    continue
+                tail = PurePosixPath(rel[len(prefix) :]).parts
+                if len(tail) == 2 and tail[1] == "SKILL.md":
+                    skills.add(tail[0])
         return skills
-    for skill_md in root.rglob(".agents/skills/*/SKILL.md"):
-        if ".git" in skill_md.parts or ".venv" in skill_md.parts:
+    for base in bases:
+        skills_dir = root / base / ".agents" / "skills" if base else root / ".agents" / "skills"
+        if not skills_dir.is_dir():
             continue
-        if skill_md.is_file():
-            skills.add(skill_md.parent.name)
+        for entry in skills_dir.iterdir():
+            if entry.is_dir() and (entry / "SKILL.md").is_file():
+                skills.add(entry.name)
     return skills
 
 

@@ -444,13 +444,21 @@ rules:
 - id: root-done-02g2
   file: AGENTS.md
   section: Before you say you are done
-  rule: '`platform/apple/ios/.agents/skills/ios-app-ux/SKILL.md` and `platform/apple/macos/.agents/skills/macos-app-ux/SKILL.md`
-    (active, task `P10`): run whenever touching `platform/apple/ios`, `platform/apple/macos`, `platform/apple/shared/UI`,
-    or Safari extension UI to verify native-first controls against `UX-DECISIONS.md`, focus preservation,
-    discoverability, shared app/extension interaction parity, and R1 screen presence (`not_present` for
-    unbuilt screens).'
+  rule: '`platform/apple/ios/.agents/skills/ios-app-ux/SKILL.md` (active, task `P10`): run whenever touching
+    `platform/apple/ios`, `platform/apple/shared/UI`, or iOS Safari extension UI to verify native-first
+    controls against `platform/apple/ios/UX-DECISIONS.md`, focus preservation, discoverability, shared
+    app/extension interaction parity, and R1 screen presence (`not_present` for unbuilt screens).'
   classification: judgment
   skill: ios-app-ux
+- id: root-done-02g3
+  file: AGENTS.md
+  section: Before you say you are done
+  rule: '`platform/apple/macos/.agents/skills/macos-app-ux/SKILL.md` (active, task `P10`): run whenever
+    touching `platform/apple/macos`, `platform/apple/shared/UI`, or macOS Safari extension UI to verify
+    native-first controls against `platform/apple/macos/UX-DECISIONS.md`, focus preservation, discoverability,
+    shared app/extension interaction parity, and R1 screen presence (`not_present` for unbuilt screens).'
+  classification: judgment
+  skill: macos-app-ux
 - id: root-done-02h
   file: AGENTS.md
   section: Before you say you are done

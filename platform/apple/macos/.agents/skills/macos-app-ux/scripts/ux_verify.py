@@ -13,11 +13,7 @@ REPO_ROOT = Path(__file__).resolve().parents[7]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from tools.repo.ux_verify import CheckStatus, UXAuditPolicy, run_ux_audit, run_ux_doctor
-
-# Skill-owned UX enforcement switches (protected under SKL-02).
-ENFORCE_UX_DECISIONS: bool = True
-UNBUILT_NEED_STATUS: CheckStatus = "not_present"
+from tools.repo.ux_verify import UXAuditPolicy, run_ux_audit, run_ux_doctor
 
 VALID_ROUTES: dict[str, Literal["macos"]] = {
     "macos": "macos",
@@ -63,12 +59,7 @@ def main(argv: list[str] | None = None) -> int:
 
     routes = _parse_routes(args.routes)
     output_dir = (args.output_dir or (root / "build/ux-verification/macos")).resolve()
-    policy = UXAuditPolicy(
-        app="macos",
-        skill_name="macos-app-ux",
-        enforce_ux_decisions=ENFORCE_UX_DECISIONS,
-        unbuilt_need_status=UNBUILT_NEED_STATUS,
-    )
+    policy = UXAuditPolicy(app="macos", skill_name="macos-app-ux")
     code, report = run_ux_audit(root, policy, output_dir=output_dir, routes=routes)
     print(
         json.dumps(
