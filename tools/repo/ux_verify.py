@@ -57,35 +57,43 @@ REQUIRED_DECISION_FIELDS: tuple[str, ...] = (
 )
 PLACEHOLDER_VALUES: frozenset[str] = frozenset({"", "tbd", "todo", "none", "n/a", "placeholder", "-"})
 
-SWIFT_VIEW_STRUCT_RE = re.compile(
-    r"(?:^|\n)\s*(?:(?:public|internal|private|fileprivate)\s+)?struct\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*[^{]*\b(?:View|ToggleStyle|ButtonStyle)\b[^{]*\{"
+SWIFT_VIEW_DECL_RE = re.compile(
+    r"(?:^|\n)\s*(?:@[A-Za-z_][A-Za-z0-9_]*(?:\([^)]*\))?\s+)*"
+    r"(?:(?:public|internal|private|fileprivate)\s+)?struct\s+([A-Za-z_][A-Za-z0-9_]*)"
+    r"(?:<[^>]+>)?\s*:\s*[^{]*\b(?:View|ToggleStyle|ButtonStyle)\b[^{]*\{"
+)
+SWIFT_EXTENSION_DECL_RE = re.compile(
+    r"(?:^|\n)\s*(?:@[A-Za-z_][A-Za-z0-9_]*(?:\([^)]*\))?\s+)*"
+    r"(?:(?:public|internal|private|fileprivate)\s+)?extension\s+([A-Za-z_][A-Za-z0-9_]*)[^{]*\{"
 )
 SWIFT_CUSTOM_STYLE_RE = re.compile(r":\s*[^{]*\b(?:ToggleStyle|ButtonStyle)\b")
 ACCESSIBILITY_ID_RE = re.compile(r'\.accessibilityIdentifier\(\s*"([^"]+)"\s*\)')
 ACCESSIBILITY_LABEL_RE = re.compile(r'\.accessibilityLabel\(\s*(?:Text\()?"([^"]*)"')
-CUSTOM_PRIMITIVE_RE = re.compile(r"\b(?:Capsule|RoundedRectangle|Circle|Rectangle|ZStack|HStack|Color)\s*\(")
+CUSTOM_SHAPE_PRIMITIVE_RE = re.compile(r"\b(?:Capsule|RoundedRectangle|Circle|Rectangle)\s*\(")
 CUSTOM_GESTURE_RE = re.compile(r"\.onTapGesture\b|\.gesture\(\s*(?:TapGesture|DragGesture)\b")
-TOGGLE_MUTATION_RE = re.compile(r"\.toggle\(\s*\)|\bisOn\s*=|\bselected\w*\s*=")
-BUTTON_CALL_RE = re.compile(r"\bButton\s*(?:\([^)]*\))?\s*\{")
-BUTTON_ACTION_ARG_RE = re.compile(r"\bButton\s*\(\s*action\s*:")
+TOGGLE_MUTATION_RE = re.compile(
+    r"\.toggle\(\s*\)|\b[A-Za-z_][A-Za-z0-9_]*\s*=\s*!\s*[A-Za-z_][A-Za-z0-9_]*|\bisOn\s*=|\bselected\w*\s*=|\btoggle[A-Z]\w*\s*\("
+)
+BUTTON_HEAD_RE = re.compile(r"\bButton\s*(?:\(|\{)")
 ROW_MUTATION_RE = re.compile(
     r"\.onDelete\b|\.remove\(\s*at(?:Offsets)?\s*:|\.removeAll\(\s*where\s*:|\.removeFirst\(|\.removeLast\(|"
-    r"\bdeleteRow\b|\bremoveFilter\b|\breveal\w*\s*\(|\brefresh\w*\s*\(|\bsaveFilter\w*\s*\(|\beditFilter\w*\s*\("
+    r"\bdeleteRow\b|\bremoveFilter\b|\bdeleteFilter\b|\breveal\w*\s*\(|\brefresh\w*\s*\(|\bsaveFilter\w*\s*\(|\beditFilter\w*\s*\("
 )
-EXPLICIT_FOCUS_DROP_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:nil|false)\b")
+ON_DELETE_PERFORM_RE = re.compile(r"\.onDelete\(\s*perform\s*:\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)")
 FOCUS_STATE_DECL_RE = re.compile(
-    r"@(?:Accessibility)?FocusState\b[^=\n]*\bvar\s+([A-Za-z_][A-Za-z0-9_]*)\b"
+    r"@(?:Accessibility)?FocusState\b[^=\n]*\bvar\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*([^\n=]+)"
 )
 FOCUS_NOTIFICATION_RE = re.compile(
     r"AccessibilityNotification\.(?:LayoutChanged|ScreenChanged)\s*\([^)]+\)|"
     r"NSAccessibility\.post\([^)]*focusedUIElementChanged"
 )
+EXPLICIT_FOCUS_DROP_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:nil|false)\b")
 SWIPE_ACTIONS_RE = re.compile(r"\.swipeActions\b")
+CONTEXT_MENU_RE = re.compile(r"\.contextMenu\b")
 LONG_PRESS_RE = re.compile(r"\.onLongPressGesture\b")
 HOVER_ACTION_RE = re.compile(r"\.onHover\b")
-VISIBLE_DELETE_BUTTON_RE = re.compile(
-    r'Button\(\s*(?:"[^"]*(?:Delete|Remove|Usuń)[^"]*"|role:\s*\.destructive)|'
-    r'Label\(\s*"[^"]*(?:Delete|Remove|Usuń)[^"]*"|\bEditButton\(\s*\)'
+ACTION_BUTTON_LABEL_RE = re.compile(
+    r'Button\(\s*"([^"]+)"|Label\(\s*"([^"]+)"|Button\(\s*role\s*:\s*\.destructive\b'
 )
 FIXED_FONT_RE = re.compile(r"\.font\(\s*\.system\(\s*size\s*:")
 SCALED_METRIC_RE = re.compile(r"@ScaledMetric\b|relativeTo\s*:")
@@ -96,7 +104,7 @@ SHARED_APP_EXTENSION_NEEDS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "site-switches",
         re.compile(
-            r"(?:sites?[._\-\s]?(?:switch|toggle)|SiteSwitch(?:es)?|siteEnabled|sites?Filter)",
+            r"(?:sites?[._\-\s]?(?:switch|toggle)|SiteSwitch(?:es)?|siteEnabled|sites?Filter|Filter\s+X\b|Filter\s+Instagram\b)",
             re.IGNORECASE,
         ),
     ),
@@ -136,7 +144,7 @@ HTML_CUSTOM_ATTR_RE = re.compile(
 )
 JS_DIRECT_LISTENER_RE = re.compile(
     r"(?:getElementById\(\s*['\"]([^'\"]+)['\"]\s*\)|querySelector\(\s*['\"]#([A-Za-z0-9_-]+)['\"]\s*\))"
-    r"\s*\??\.addEventListener\(\s*['\"](?:click|keydown|keyup)['\"]",
+    r"(?:\s*(?:as\s+[A-Za-z0-9_<>| ]+|!))*\s*\??\.(?:addEventListener\(\s*['\"](?:click|keydown|keyup)['\"]|onclick\s*=)",
     re.IGNORECASE,
 )
 JS_VAR_BIND_RE = re.compile(
@@ -145,7 +153,7 @@ JS_VAR_BIND_RE = re.compile(
     re.IGNORECASE,
 )
 JS_VAR_LISTENER_RE = re.compile(
-    r"\b([A-Za-z_$][A-Za-z0-9_$]*)\s*\??\.addEventListener\(\s*['\"](?:click|keydown|keyup)['\"]",
+    r"\b([A-Za-z_$][A-Za-z0-9_$]*)(?:\s*!)?\s*\??\.(?:addEventListener\(\s*['\"](?:click|keydown|keyup)['\"]|onclick\s*=)",
     re.IGNORECASE,
 )
 HTML_ID_RE = re.compile(r'\bid\s*=\s*["\']([^"\']+)["\']', re.IGNORECASE)
@@ -156,7 +164,14 @@ HTML_BUTTON_RE = re.compile(r"<button\b[^>]*>", re.IGNORECASE)
 DECISION_HEADING_RE = re.compile(r"^###\s+(.+?)\s*$")
 DECISION_FIELD_RE = re.compile(r"^-\s+\*\*([^*:]+?):\*\*\s*(.+?)\s*$")
 DEVICE_UDID_RE = re.compile(r"\b[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}\b")
+DEVICE_NAME_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("name:<redacted-device>", re.compile(r"\bname:[^,}\n]+")),
+    ("Preparing <redacted-device>", re.compile(r"\bPreparing\s+[^)\n]+")),
+    ("Device is busy (<redacted-device>)", re.compile(r"\bDevice is busy\s*\([^)\n]+\)")),
+    ("team '<redacted-team>'", re.compile(r"\bteam\s+'[^'\n]+'")),
+)
 PRIVACY_PATH_RE = re.compile(r"/(?:Users|home|Volumes|private|var|tmp)/[^\s\"')]+")
+REDACTED_MANIFEST_KEYS: frozenset[str] = frozenset({"deviceId", "deviceName", "deviceUDID"})
 
 
 @dataclass(frozen=True)
@@ -174,7 +189,7 @@ class UXDecisionEntry:
 
 @dataclass(frozen=True)
 class SwiftViewBlock:
-    """Extracted SwiftUI View/Style struct from an app or shared UI source file."""
+    """Extracted SwiftUI View/Style struct or View-returning extension."""
 
     name: str
     file_rel: str
@@ -214,7 +229,7 @@ class UXAuditPolicy:
 
 
 def sanitize_evidence_text(text: str, *, extra_roots: tuple[Path, ...] = ()) -> str:
-    """Redact local paths, device IDs, CoreDevice hosts, Team IDs, signing identities, and UUIDs."""
+    """Redact local paths, device IDs, device names, CoreDevice hosts, Team IDs, signing identities, and UUIDs."""
     cleaned = text
     for path in (Path.home(), *extra_roots):
         cleaned = cleaned.replace(str(path), "<redacted-path>")
@@ -223,6 +238,8 @@ def sanitize_evidence_text(text: str, *, extra_roots: tuple[Path, ...] = ()) -> 
     for _, pattern in RECORD_IDENTIFIER_PATTERNS:
         cleaned = pattern.sub("<redacted-id>", cleaned)
     cleaned = DEVICE_UDID_RE.sub("<redacted-id>", cleaned)
+    for replacement, pattern in DEVICE_NAME_PATTERNS:
+        cleaned = pattern.sub(replacement, cleaned)
     return PRIVACY_PATH_RE.sub("<redacted-path>", cleaned)
 
 
@@ -304,11 +321,82 @@ def _match_ux_decision(entries: list[UXDecisionEntry], screen: str, element: str
     return None
 
 
-def _extract_balanced_block(text: str, open_brace_idx: int) -> str:
+def _strip_swift_comments(text: str) -> str:
+    """Strip Swift // and nested /* */ comments while preserving string literals (including URLs)."""
+    out: list[str] = []
+    n = len(text)
+    i = 0
+    block_depth = 0
+    in_string = False
+    in_multiline = False
+    escaped = False
+
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if block_depth > 0:
+            if ch == "/" and nxt == "*":
+                block_depth += 1
+                i += 2
+            elif ch == "*" and nxt == "/":
+                block_depth -= 1
+                i += 2
+            else:
+                if ch == "\n":
+                    out.append("\n")
+                i += 1
+            continue
+
+        if in_multiline:
+            if not escaped and text[i : i + 3] == '"""':
+                out.append('"""')
+                in_multiline = False
+                i += 3
+                continue
+            escaped = (ch == "\\") and not escaped
+            out.append(ch)
+            i += 1
+            continue
+
+        if in_string:
+            if not escaped and ch == '"':
+                in_string = False
+                out.append(ch)
+                i += 1
+                continue
+            escaped = (ch == "\\") and not escaped
+            out.append(ch)
+            i += 1
+            continue
+
+        if text[i : i + 3] == '"""':
+            in_multiline = True
+            escaped = False
+            out.append('"""')
+            i += 3
+        elif ch == '"':
+            in_string = True
+            escaped = False
+            out.append(ch)
+            i += 1
+        elif ch == "/" and nxt == "/":
+            i += 2
+            while i < n and text[i] != "\n":
+                i += 1
+        elif ch == "/" and nxt == "*":
+            block_depth = 1
+            i += 2
+        else:
+            out.append(ch)
+            i += 1
+    return "".join(out)
+
+
+def _extract_balanced_delim(text: str, open_idx: int, open_ch: str, close_ch: str) -> str:
     depth = 0
     in_string = False
     escaped = False
-    for idx in range(open_brace_idx, len(text)):
+    for idx in range(open_idx, len(text)):
         ch = text[idx]
         if in_string:
             if escaped:
@@ -320,22 +408,25 @@ def _extract_balanced_block(text: str, open_brace_idx: int) -> str:
             continue
         if ch == '"':
             in_string = True
-        elif ch == "{":
+        elif ch == open_ch:
             depth += 1
-        elif ch == "}":
+        elif ch == close_ch:
             depth -= 1
             if depth == 0:
-                return text[open_brace_idx : idx + 1]
-    return text[open_brace_idx:]
+                return text[open_idx : idx + 1]
+    return text[open_idx:]
 
 
-def _strip_swift_comments(text: str) -> str:
-    no_block = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.DOTALL)
-    return re.sub(r"//[^\n]*", "", no_block)
+def _extract_balanced_block(text: str, open_brace_idx: int) -> str:
+    return _extract_balanced_delim(text, open_brace_idx, "{", "}")
+
+
+def _extract_balanced_parens(text: str, open_paren_idx: int) -> str:
+    return _extract_balanced_delim(text, open_paren_idx, "(", ")")
 
 
 def discover_swift_views(root: Path, app: AppPlatform) -> list[SwiftViewBlock]:
-    """Extract SwiftUI View/Style structs belonging to the target app, shared Apple UI, and feature UI."""
+    """Extract SwiftUI View/Style structs and View-returning extensions for app, shared UI, and features."""
     dirs = [
         root / "platform/apple" / app / "App",
         root / "platform/apple/shared/UI",
@@ -349,10 +440,25 @@ def discover_swift_views(root: Path, app: AppPlatform) -> list[SwiftViewBlock]:
             raw = swift_file.read_text(encoding="utf-8")
             clean = _strip_swift_comments(raw)
             rel = swift_file.relative_to(root).as_posix()
-            for match in SWIFT_VIEW_STRUCT_RE.finditer(clean):
+            for match in SWIFT_VIEW_DECL_RE.finditer(clean):
                 brace_idx = match.end() - 1
                 start_line = clean[: match.start()].count("\n") + 1
                 body = _extract_balanced_block(clean, brace_idx)
+                views.append(
+                    SwiftViewBlock(
+                        name=match.group(1),
+                        file_rel=rel,
+                        start_line=start_line,
+                        header=match.group(0),
+                        body=body,
+                    )
+                )
+            for match in SWIFT_EXTENSION_DECL_RE.finditer(clean):
+                brace_idx = match.end() - 1
+                body = _extract_balanced_block(clean, brace_idx)
+                if "some View" not in body:
+                    continue
+                start_line = clean[: match.start()].count("\n") + 1
                 views.append(
                     SwiftViewBlock(
                         name=match.group(1),
@@ -386,77 +492,165 @@ def _primary_element_id(view: SwiftViewBlock) -> str:
     return match.group(1) if match else view.name
 
 
-def _extract_balanced_parens(text: str, open_paren_idx: int) -> str:
-    depth = 0
-    in_string = False
-    escaped = False
-    for idx in range(open_paren_idx, len(text)):
-        ch = text[idx]
-        if in_string:
-            if escaped:
-                escaped = False
-            elif ch == "\\":
-                escaped = True
-            elif ch == '"':
-                in_string = False
-            continue
-        if ch == '"':
-            in_string = True
-        elif ch == "(":
-            depth += 1
-        elif ch == ")":
-            depth -= 1
-            if depth == 0:
-                return text[open_paren_idx : idx + 1]
-    return text[open_paren_idx:]
+def _chained_modifier_slice(body: str, expr_end: int) -> str:
+    """Return modifier chain text immediately following an expression (stopping before the next sibling)."""
+    pos = expr_end
+    n = len(body)
+    while pos < n:
+        ws = re.match(r"\s*", body[pos:])
+        next_pos = pos + (len(ws.group(0)) if ws else 0)
+        if next_pos >= n or body[next_pos] != ".":
+            break
+        dot_head = re.match(r"\.[A-Za-z_][A-Za-z0-9_]*", body[next_pos:])
+        if not dot_head:
+            break
+        cursor = next_pos + len(dot_head.group(0))
+        while cursor < n and body[cursor] in " \t":
+            cursor += 1
+        if cursor < n and body[cursor] == "(":
+            cursor += len(_extract_balanced_parens(body, cursor))
+            while cursor < n and body[cursor] in " \t":
+                cursor += 1
+        if cursor < n and body[cursor] == "{":
+            cursor += len(_extract_balanced_block(body, cursor))
+        pos = cursor
+    return body[expr_end:pos]
 
 
-def _has_button_wrapped_custom_control(body: str) -> bool:
-    """Detect Button { state.toggle() } label: { Capsule() } and Button(action: ...) { Capsule() }."""
-    for match in BUTTON_CALL_RE.finditer(body):
-        action_brace = match.end() - 1
-        action_block = _extract_balanced_block(body, action_brace)
-        if not TOGGLE_MUTATION_RE.search(action_block):
-            continue
-        tail = body[action_brace + len(action_block) : action_brace + len(action_block) + 400]
-        label_match = re.match(r"\s*label\s*:\s*\{", tail)
-        if label_match:
-            label_block = _extract_balanced_block(tail, label_match.end() - 1)
-            if CUSTOM_PRIMITIVE_RE.search(label_block):
-                return True
+def _parse_button_call(body: str, start_idx: int) -> tuple[int, str, str] | None:
+    """Parse any SwiftUI Button form into (end_idx, action_text, label_text)."""
+    idx = start_idx + len("Button")
+    while idx < len(body) and body[idx].isspace():
+        idx += 1
+    if idx >= len(body):
+        return None
 
-    for match in BUTTON_ACTION_ARG_RE.finditer(body):
-        open_paren = body.find("(", match.start())
-        if open_paren == -1:
+    action_text = ""
+    label_text = ""
+    if body[idx] == "{":
+        action_block = _extract_balanced_block(body, idx)
+        action_text = action_block
+        end = idx + len(action_block)
+        tail_match = re.match(r"\s*label\s*:\s*\{", body[end:])
+        if tail_match:
+            lbl_start = end + tail_match.end() - 1
+            label_block = _extract_balanced_block(body, lbl_start)
+            label_text = label_block
+            end = lbl_start + len(label_block)
+        return end, action_text, label_text
+
+    if body[idx] == "(":
+        paren_block = _extract_balanced_parens(body, idx)
+        end = idx + len(paren_block)
+        action_text = paren_block
+        lbl_in_paren = re.search(r"\blabel\s*:\s*\{", paren_block)
+        if lbl_in_paren:
+            label_text = _extract_balanced_block(paren_block, lbl_in_paren.end() - 1)
+        else:
+            trailing = re.match(r"\s*(?:label\s*:\s*)?\{", body[end:])
+            if trailing:
+                t_start = end + trailing.end() - 1
+                t_block = _extract_balanced_block(body, t_start)
+                if "action:" in paren_block:
+                    label_text = t_block
+                else:
+                    action_text = f"{paren_block} {t_block}"
+                end = t_start + len(t_block)
+        return end, action_text, label_text
+    return None
+
+
+def _is_custom_button_control(action_text: str, label_text: str) -> bool:
+    """Return True when Button draws custom toggle/control shapes instead of native Toggle/Label."""
+    if not label_text or not CUSTOM_SHAPE_PRIMITIVE_RE.search(label_text):
+        return False
+    has_text_or_label = bool(re.search(r"\b(?:Text|Label)\s*\(", label_text))
+    if not has_text_or_label:
+        return True
+    return bool(TOGGLE_MUTATION_RE.search(action_text))
+
+
+def _find_swift_custom_controls_in_view(view: SwiftViewBlock) -> list[tuple[str, str, str, bool]]:
+    """Return list of (screen, element, location, has_label) for every custom control inside `view`."""
+    found: list[tuple[str, str, str, bool]] = []
+    used_spans: list[tuple[int, int]] = []
+    counter = 0
+
+    if SWIFT_CUSTOM_STYLE_RE.search(view.header) and CUSTOM_SHAPE_PRIMITIVE_RE.search(view.body):
+        counter += 1
+        elem = _primary_element_id(view)
+        has_lbl = bool(ACCESSIBILITY_LABEL_RE.search(view.body) or re.search(r"\b(?:Text|Label)\s*\(", view.body))
+        found.append((view.name, elem, f"{view.file_rel}:{view.start_line}", has_lbl))
+        return found
+
+    # 1. Custom Button-wrapped controls (all SwiftUI Button syntactic forms).
+    for match in BUTTON_HEAD_RE.finditer(view.body):
+        parsed = _parse_button_call(view.body, match.start())
+        if parsed is None:
             continue
-        paren_block = _extract_balanced_parens(body, open_paren)
-        after_paren = open_paren + len(paren_block)
-        tail = body[after_paren : after_paren + 400]
-        label_match = re.match(r"\s*(?:label\s*:\s*)?\{", tail)
-        if label_match:
-            label_block = _extract_balanced_block(tail, label_match.end() - 1)
-            if CUSTOM_PRIMITIVE_RE.search(label_block) and not re.search(r"\b(?:Text|Label)\s*\(", label_block):
-                return True
-            if CUSTOM_PRIMITIVE_RE.search(label_block) and TOGGLE_MUTATION_RE.search(paren_block):
-                return True
-    return False
+        end_idx, action_text, label_text = parsed
+        if not _is_custom_button_control(action_text, label_text):
+            continue
+        mod_slice = _chained_modifier_slice(view.body, end_idx)
+        full_slice = view.body[match.start() : end_idx] + mod_slice
+        used_spans.append((match.start(), end_idx + len(mod_slice)))
+        counter += 1
+        id_match = ACCESSIBILITY_ID_RE.search(full_slice)
+        elem = id_match.group(1) if id_match else f"{view.name}.customButton#{counter}"
+        line_no = view.start_line + view.body[: match.start()].count("\n")
+        has_lbl = bool(ACCESSIBILITY_LABEL_RE.search(full_slice) or re.search(r"\b(?:Text|Label)\s*\(", label_text))
+        found.append((view.name, elem, f"{view.file_rel}:{line_no}", has_lbl))
+
+    # 2. Gesture-driven custom controls (.onTapGesture / .gesture(TapGesture|DragGesture)).
+    for match in CUSTOM_GESTURE_RE.finditer(view.body):
+        if any(s <= match.start() < e for s, e in used_spans):
+            continue
+        g_end = match.end()
+        tail = view.body[g_end:]
+        if tail.startswith("("):
+            g_end += len(_extract_balanced_parens(view.body, g_end))
+        ws = re.match(r"\s*", view.body[g_end:])
+        brace_pos = g_end + (len(ws.group(0)) if ws else 0)
+        handler_block = ""
+        if brace_pos < len(view.body) and view.body[brace_pos] == "{":
+            handler_block = _extract_balanced_block(view.body, brace_pos)
+            g_end = brace_pos + len(handler_block)
+
+        preceding = view.body[max(0, match.start() - 320) : match.start()]
+        has_shape = bool(CUSTOM_SHAPE_PRIMITIVE_RE.search(preceding))
+        has_toggle = bool(TOGGLE_MUTATION_RE.search(handler_block))
+        if not (has_shape or has_toggle):
+            continue
+
+        mod_slice = _chained_modifier_slice(view.body, g_end)
+        local_slice = preceding + view.body[match.start() : g_end] + mod_slice
+        counter += 1
+        id_match = ACCESSIBILITY_ID_RE.search(mod_slice) or ACCESSIBILITY_ID_RE.search(view.body[match.start() : g_end])
+        if id_match is None:
+            # Fallback to identifier immediately attached to the same view only when the view has one control.
+            all_ids = ACCESSIBILITY_ID_RE.findall(view.body)
+            elem = all_ids[0] if len(all_ids) == 1 and counter == 1 else f"{view.name}.customControl#{counter}"
+        else:
+            elem = id_match.group(1)
+        line_no = view.start_line + view.body[: match.start()].count("\n")
+        has_lbl = bool(
+            ACCESSIBILITY_LABEL_RE.search(mod_slice)
+            or ACCESSIBILITY_LABEL_RE.search(preceding)
+            or re.search(r"\b(?:Text|Label)\s*\(", local_slice)
+        )
+        found.append((view.name, elem, f"{view.file_rel}:{line_no}", has_lbl))
+    return found
 
 
 def _detect_custom_controls_in_views(
     views: list[SwiftViewBlock],
     ext_files: list[tuple[str, str]],
 ) -> list[tuple[str, str, str]]:
-    """Return list of (screen, element, location) for custom interactive controls."""
+    """Return list of (screen, element, location) for every custom interactive control."""
     detected: list[tuple[str, str, str]] = []
     for view in views:
-        has_gesture = bool(CUSTOM_GESTURE_RE.search(view.body))
-        has_primitive = bool(CUSTOM_PRIMITIVE_RE.search(view.body))
-        has_toggle_mutation = bool(TOGGLE_MUTATION_RE.search(view.body))
-        is_custom_style = bool(SWIFT_CUSTOM_STYLE_RE.search(view.header)) and has_primitive
-        is_button_custom = _has_button_wrapped_custom_control(view.body)
-        if (has_gesture and (has_primitive or has_toggle_mutation)) or is_custom_style or is_button_custom:
-            elem = _primary_element_id(view)
-            detected.append((view.name, elem, f"{view.file_rel}:{view.start_line}"))
+        for screen, elem, loc, _ in _find_swift_custom_controls_in_view(view):
+            detected.append((screen, elem, loc))
 
     js_listener_ids: set[str] = set()
     for rel, content in ext_files:
@@ -593,11 +787,36 @@ def _enclosing_closure_for_offset(body: str, offset: int) -> str:
     return _extract_balanced_block(body, stack[-1])
 
 
-def _handler_restores_focus(handler_block: str, declared_focus_vars: list[str]) -> bool:
-    """Confirm the mutating handler assigns a non-nil/non-false focus target or posts a focus notification."""
+def _extract_method_body(view_body: str, method_name: str) -> str | None:
+    match = re.search(rf"\bfunc\s+{re.escape(method_name)}\s*\([^)]*\)[^{{]*\{{", view_body)
+    if match is None:
+        return None
+    return _extract_balanced_block(view_body, match.end() - 1)
+
+
+def _row_focus_variables(view_body: str) -> tuple[list[str], list[str]]:
+    """Return (all_focus_vars, row_scoped_focus_vars) rejecting unrelated Bool search/input focus vars."""
+    all_vars: list[str] = []
+    row_vars: list[str] = []
+    for var_name, type_expr in FOCUS_STATE_DECL_RE.findall(view_body):
+        all_vars.append(var_name)
+        is_bool_only = type_expr.strip().startswith("Bool")
+        bound_on_textfield = bool(
+            re.search(rf"TextField\([^)]*\)[^\n]*\n?\s*\.focused\(\s*\${re.escape(var_name)}\b", view_body)
+        )
+        bound_with_equals = bool(
+            re.search(rf"\.(?:accessibilityFocused|focused)\(\s*\${re.escape(var_name)}\s*,\s*equals\s*:", view_body)
+        )
+        if bound_with_equals or (not is_bool_only and not bound_on_textfield):
+            row_vars.append(var_name)
+    return all_vars, row_vars
+
+
+def _handler_restores_focus(handler_block: str, row_focus_vars: list[str]) -> bool:
+    """Confirm the mutating handler assigns a row-scoped non-nil/non-false focus target or posts a focus notification."""
     if FOCUS_NOTIFICATION_RE.search(handler_block):
         return True
-    for var_name in declared_focus_vars:
+    for var_name in row_focus_vars:
         assigns = re.findall(rf"\b{re.escape(var_name)}\s*=\s*([^\n;}}]+)", handler_block)
         if assigns and all(val.strip() not in ("nil", "false") for val in assigns):
             return True
@@ -609,22 +828,31 @@ def _check_focus_preservation(views: list[SwiftViewBlock]) -> list[UXCheckResult
     mutating_found = False
     for view in views:
         elem = _primary_element_id(view)
-        declared_focus_vars = FOCUS_STATE_DECL_RE.findall(view.body)
+        all_focus_vars, row_focus_vars = _row_focus_variables(view.body)
         mutations = list(ROW_MUTATION_RE.finditer(view.body))
         explicit_drops = [
             m.group(0)
             for m in EXPLICIT_FOCUS_DROP_RE.finditer(view.body)
-            if m.group(1) in declared_focus_vars and TOGGLE_MUTATION_RE.search(_enclosing_closure_for_offset(view.body, m.start()))
+            if m.group(1) in all_focus_vars
+            and TOGGLE_MUTATION_RE.search(_enclosing_closure_for_offset(view.body, m.start()))
         ]
         if not mutations and not explicit_drops:
             continue
         mutating_found = True
-        unprotected = [
-            m.group(0)
-            for m in mutations
-            if not _handler_restores_focus(_enclosing_closure_for_offset(view.body, m.start()), declared_focus_vars)
-        ]
+        unprotected: list[str] = []
+        for match in mutations:
+            token = match.group(0)
+            handler_block = _enclosing_closure_for_offset(view.body, match.start())
+            if token == ".onDelete":
+                perf_match = ON_DELETE_PERFORM_RE.match(view.body[match.start() :])
+                if perf_match:
+                    fn_body = _extract_method_body(view.body, perf_match.group(1))
+                    if fn_body is not None:
+                        handler_block = fn_body
+            if not _handler_restores_focus(handler_block, row_focus_vars):
+                unprotected.append(token)
         unprotected.extend(explicit_drops)
+
         if not unprotected:
             results.append(
                 UXCheckResult(
@@ -634,7 +862,7 @@ def _check_focus_preservation(views: list[SwiftViewBlock]) -> list[UXCheckResult
                     element=elem,
                     rule="focus-preservation",
                     evidence=(
-                        f"{view.file_rel}:{view.start_line} updates declared focus state to a non-nil/non-false "
+                        f"{view.file_rel}:{view.start_line} updates row/item focus state to an adjacent/valid "
                         "target or posts a focus notification inside every mutating handler."
                     ),
                 )
@@ -649,8 +877,7 @@ def _check_focus_preservation(views: list[SwiftViewBlock]) -> list[UXCheckResult
                     rule="focus-preservation",
                     evidence=(
                         f"{view.file_rel}:{view.start_line} performs {', '.join(dict.fromkeys(unprotected))} "
-                        "without preserving a declared @AccessibilityFocusState/@FocusState target on or next "
-                        "to the acted-on element."
+                        "without preserving VoiceOver/keyboard focus on or next to the acted-on element."
                     ),
                 )
             )
@@ -670,72 +897,79 @@ def _check_focus_preservation(views: list[SwiftViewBlock]) -> list[UXCheckResult
     return results
 
 
-def _strip_swipe_action_blocks(body: str) -> str:
+def _extract_modifier_blocks(body: str, modifier_re: re.Pattern[str]) -> tuple[list[str], str]:
+    """Extract all `{ ... }` blocks belonging to `modifier_re` and return (blocks, remaining_body)."""
+    blocks: list[str] = []
     out: list[str] = []
     pos = 0
-    for match in SWIPE_ACTIONS_RE.finditer(body):
+    for match in modifier_re.finditer(body):
         out.append(body[pos : match.start()])
         brace = body.find("{", match.end())
         if brace == -1:
             pos = match.end()
             continue
         block = _extract_balanced_block(body, brace)
+        blocks.append(block)
         pos = brace + len(block)
     out.append(body[pos:])
-    return "".join(out)
+    return blocks, "".join(out)
+
+
+def _extract_action_keywords(block: str) -> set[str]:
+    keywords: set[str] = set()
+    for m in ACTION_BUTTON_LABEL_RE.finditer(block):
+        raw = m.group(1) or m.group(2)
+        if raw:
+            keywords.add(raw.strip().lower().split()[0])
+        elif ".destructive" in m.group(0):
+            keywords.add("delete")
+    if not keywords and ROW_MUTATION_RE.search(block):
+        keywords.add("delete")
+    return keywords
+
+
+def _has_visible_matching_action(visible_body: str, required_keywords: set[str]) -> bool:
+    if not required_keywords:
+        return bool(re.search(r"\bButton\s*\(|\bMenu\s*\(", visible_body))
+    visible_keywords = _extract_action_keywords(visible_body)
+    if re.search(r"\bEditButton\(\s*\)", visible_body):
+        visible_keywords.update({"delete", "edit", "remove"})
+    return required_keywords.issubset(visible_keywords)
 
 
 def _check_discoverability(views: list[SwiftViewBlock]) -> list[UXCheckResult]:
     results: list[UXCheckResult] = []
     for view in views:
         elem = _primary_element_id(view)
-        if SWIPE_ACTIONS_RE.search(view.body):
-            without_swipe = _strip_swipe_action_blocks(view.body)
-            if not VISIBLE_DELETE_BUTTON_RE.search(without_swipe):
+
+        for rule_slug, mod_re, desc in (
+            ("swipe", SWIPE_ACTIONS_RE, ".swipeActions"),
+            ("contextmenu", CONTEXT_MENU_RE, ".contextMenu"),
+            ("longpress", LONG_PRESS_RE, ".onLongPressGesture"),
+            ("hover", HOVER_ACTION_RE, ".onHover"),
+        ):
+            blocks, outside = _extract_modifier_blocks(view.body, mod_re)
+            if not blocks:
+                continue
+            hidden_keywords = set().union(*(_extract_action_keywords(b) for b in blocks))
+            if not _has_visible_matching_action(outside, hidden_keywords):
                 results.append(
                     UXCheckResult(
-                        check_id=f"discoverability-swipe-{view.name}",
+                        check_id=f"discoverability-{rule_slug}-{view.name}",
                         status="fail",
                         screen=view.name,
                         element=elem,
                         rule="discoverable-labeled-controls",
                         evidence=(
-                            f"{view.file_rel}:{view.start_line} defines swipe-only action (.swipeActions) "
-                            "without a visible, labeled control on screen."
+                            f"{view.file_rel}:{view.start_line} hides action(s) "
+                            f"{sorted(hidden_keywords) or ['gesture']} inside {desc} without a matching "
+                            "visible, labeled control on screen."
                         ),
                     )
                 )
-        if LONG_PRESS_RE.search(view.body) and not re.search(r"\bButton\s*\(|\bMenu\s*\(", view.body):
-            results.append(
-                UXCheckResult(
-                    check_id=f"discoverability-longpress-{view.name}",
-                    status="fail",
-                    screen=view.name,
-                    element=elem,
-                    rule="discoverable-labeled-controls",
-                    evidence=(
-                        f"{view.file_rel}:{view.start_line} relies on .onLongPressGesture without a visible, labeled control."
-                    ),
-                )
-            )
-        if HOVER_ACTION_RE.search(view.body) and not re.search(r"\bButton\s*\(|\bMenu\s*\(", view.body):
-            results.append(
-                UXCheckResult(
-                    check_id=f"discoverability-hover-{view.name}",
-                    status="fail",
-                    screen=view.name,
-                    element=elem,
-                    rule="discoverable-labeled-controls",
-                    evidence=f"{view.file_rel}:{view.start_line} gates actions behind .onHover without a visible control.",
-                )
-            )
+
         empty_label = re.search(r'\bButton\(\s*""\s*,|\bToggle\(\s*""\s*,', view.body)
-        unlabeled_custom = (
-            bool(CUSTOM_GESTURE_RE.search(view.body) or _has_button_wrapped_custom_control(view.body))
-            and not ACCESSIBILITY_LABEL_RE.search(view.body)
-            and not re.search(r"\b(?:Text|Label)\s*\(", view.body)
-        )
-        if (empty_label and not ACCESSIBILITY_LABEL_RE.search(view.body)) or unlabeled_custom:
+        if empty_label and not ACCESSIBILITY_LABEL_RE.search(view.body):
             results.append(
                 UXCheckResult(
                     check_id=f"discoverability-label-{view.name}",
@@ -747,6 +981,19 @@ def _check_discoverability(views: list[SwiftViewBlock]) -> list[UXCheckResult]:
                 )
             )
 
+        for screen, ctrl_elem, loc, has_label in _find_swift_custom_controls_in_view(view):
+            if not has_label:
+                results.append(
+                    UXCheckResult(
+                        check_id=f"discoverability-custom-label-{ctrl_elem}",
+                        status="fail",
+                        screen=screen,
+                        element=ctrl_elem,
+                        rule="discoverable-labeled-controls",
+                        evidence=f"{loc} renders custom interactive control '{ctrl_elem}' without a visible or accessibility label.",
+                    )
+                )
+
     if not results:
         launch_view = _find_launch_view(views)
         results.append(
@@ -756,7 +1003,7 @@ def _check_discoverability(views: list[SwiftViewBlock]) -> list[UXCheckResult]:
                 screen=launch_view.name if launch_view else "AppShell",
                 element=_primary_element_id(launch_view) if launch_view else "app.root",
                 rule="discoverable-labeled-controls",
-                evidence="All inspected actions are exposed through visible, labeled controls (zero swipe-only, long-press-only, or unlabeled controls).",
+                evidence="All inspected actions are exposed through visible, labeled controls (zero swipe-only, context-menu-only, long-press-only, or unlabeled controls).",
             )
         )
     return results
@@ -766,18 +1013,58 @@ def _classify_app_interaction(
     views: list[SwiftViewBlock],
     need_pattern: re.Pattern[str],
 ) -> tuple[str | None, str | None]:
+    """Scope app interaction classification to the specific control matching `need_pattern`."""
     for view in views:
-        if not need_pattern.search(f"{view.name}\n{view.body}"):
-            continue
         loc = f"{view.file_rel}:{view.start_line}"
-        if _has_button_wrapped_custom_control(view.body) or CUSTOM_GESTURE_RE.search(view.body):
-            return "custom-control", loc
-        if re.search(r"\bToggle\s*\(", view.body):
-            return "switch", loc
-        if re.search(r"\bPicker\s*\(", view.body):
-            return "picker", loc
-        if re.search(r"\bButton\s*(?:\(|\{)", view.body):
-            return "action-buttons", loc
+        view_name_matches = bool(need_pattern.search(view.name))
+
+        # First check need-specific controls directly (by their arguments or chained modifiers).
+        control_specs: tuple[tuple[str, re.Pattern[str]], ...] = (
+            ("switch", re.compile(r"\bToggle\s*\(")),
+            ("picker", re.compile(r"\bPicker\s*\(")),
+        )
+        matched_kinds: list[str] = []
+        for kind, ctrl_re in control_specs:
+            for m in ctrl_re.finditer(view.body):
+                paren = _extract_balanced_parens(view.body, m.end() - 1)
+                end = m.end() - 1 + len(paren)
+                tail_brace = re.match(r"\s*\{", view.body[end:])
+                block = ""
+                if tail_brace:
+                    b_start = end + tail_brace.end() - 1
+                    block = _extract_balanced_block(view.body, b_start)
+                    end = b_start + len(block)
+                mods = _chained_modifier_slice(view.body, end)
+                snippet = f"{paren}{block}{mods}"
+                if need_pattern.search(snippet):
+                    matched_kinds.append(kind)
+
+        for _, ctrl_elem, _, _ in _find_swift_custom_controls_in_view(view):
+            if need_pattern.search(ctrl_elem) or view_name_matches:
+                matched_kinds.append("custom-control")
+
+        for m in BUTTON_HEAD_RE.finditer(view.body):
+            parsed = _parse_button_call(view.body, m.start())
+            if parsed is None:
+                continue
+            end_idx, action_text, label_text = parsed
+            mods = _chained_modifier_slice(view.body, end_idx)
+            snippet = f"{action_text}{label_text}{mods}"
+            if need_pattern.search(snippet):
+                matched_kinds.append(
+                    "custom-control" if _is_custom_button_control(action_text, label_text) else "action-buttons"
+                )
+
+        if matched_kinds:
+            return matched_kinds[0], loc
+
+        if view_name_matches:
+            if re.search(r"\bPicker\s*\(", view.body):
+                return "picker", loc
+            if re.search(r"\bToggle\s*\(", view.body):
+                return "switch", loc
+            if re.search(r"\bButton\s*(?:\(|\{)", view.body):
+                return "action-buttons", loc
     return None, None
 
 
@@ -992,9 +1279,6 @@ def _check_r1_screen_presence(
     return results
 
 
-REDACTED_MANIFEST_KEYS: frozenset[str] = frozenset({"deviceId", "deviceName", "deviceUDID"})
-
-
 def _sanitize_capture_manifest(
     node: Any,
     *,
@@ -1072,8 +1356,6 @@ def _evaluate_captured_accessibility(
             [],
         )
 
-    # Sanitize manifest.json, accessibility snapshot, and accessibility tree in place so no
-    # deviceId/deviceName/UDIDs/local paths ever enter uploaded CI or trail artifacts.
     sanitized_manifest = _sanitize_capture_manifest(manifest, extra_roots=extra_roots)
     manifest_path.write_text(json.dumps(sanitized_manifest, indent=2) + "\n", encoding="utf-8")
 
