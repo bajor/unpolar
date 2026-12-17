@@ -174,9 +174,6 @@ def build_version_range(spec: dict[str, Any], label: str) -> tuple[VersionRange 
     return VersionRange(min_version=min_ver, max_exclusive=max_ver, spec=display), None
 
 
-_build_version_range = build_version_range
-
-
 def resolve_platform(target_platform: str = "auto") -> tuple[PlatformKind | None, str, str | None]:
     """Resolve target platform name into a PlatformKind enum plus raw platform label."""
     raw = platform.system().lower() if target_platform == "auto" else target_platform.strip().lower()
@@ -293,7 +290,7 @@ def _check_python_pin(
     pre_sync: bool,
 ) -> tuple[ToolCheckResult, str | None]:
     py_cfg = portable_cfg.get("python", {})
-    vrange, range_err = _build_version_range(py_cfg, "portable.python")
+    vrange, range_err = build_version_range(py_cfg, "portable.python")
     if range_err or vrange is None:
         err = range_err or "BOOTSTRAP: invalid portable.python range"
         return ToolCheckResult("python", "portable", CheckStatus.FAIL, "error", "unknown", err), err
@@ -357,7 +354,7 @@ def _check_pyyaml_pin(
     pre_sync: bool,
 ) -> tuple[ToolCheckResult, list[str]]:
     yaml_cfg = portable_cfg.get("pyyaml", {})
-    vrange, range_err = _build_version_range(yaml_cfg, "portable.pyyaml")
+    vrange, range_err = build_version_range(yaml_cfg, "portable.pyyaml")
     expected_locked = str(yaml_cfg.get("locked", "")).strip()
     if range_err or vrange is None or not expected_locked:
         err = range_err or "BOOTSTRAP: toolchain config 'portable.pyyaml' is missing 'locked' version"
@@ -442,7 +439,7 @@ def _run_portable_checks(
         ("git", ["git", "--version"], GIT_VER_RE, None),
     )
     for tool, cmd, pattern, label_prefix in cli_specs:
-        vrange, range_err = _build_version_range(portable_cfg.get(tool, {}), f"portable.{tool}")
+        vrange, range_err = build_version_range(portable_cfg.get(tool, {}), f"portable.{tool}")
         if range_err or vrange is None:
             err = range_err or f"BOOTSTRAP: invalid range for {tool}"
             results.append(ToolCheckResult(tool, "portable", CheckStatus.FAIL, "error", "unknown", err))
@@ -474,10 +471,10 @@ def _run_portable_checks(
 def _load_apple_ranges(
     apple_cfg: dict[str, Any],
 ) -> tuple[tuple[VersionRange, VersionRange, VersionRange, VersionRange] | None, list[str]]:
-    xcode_range, xr_err = _build_version_range(apple_cfg.get("xcodebuild", {}), "apple.xcodebuild")
-    swift_range, sw_err = _build_version_range(apple_cfg.get("swift", {}), "apple.swift")
-    fmt_range, fm_err = _build_version_range(apple_cfg.get("swift_format", {}), "apple.swift_format")
-    gen_range, xg_err = _build_version_range(apple_cfg.get("xcodegen", {}), "apple.xcodegen")
+    xcode_range, xr_err = build_version_range(apple_cfg.get("xcodebuild", {}), "apple.xcodebuild")
+    swift_range, sw_err = build_version_range(apple_cfg.get("swift", {}), "apple.swift")
+    fmt_range, fm_err = build_version_range(apple_cfg.get("swift_format", {}), "apple.swift_format")
+    gen_range, xg_err = build_version_range(apple_cfg.get("xcodegen", {}), "apple.xcodegen")
     errors = [err for err in (xr_err, sw_err, fm_err, xg_err) if err]
     if errors or xcode_range is None or swift_range is None or fmt_range is None or gen_range is None:
         return None, errors
@@ -553,7 +550,7 @@ def _check_apple_sdks(sdks_cfg: dict[str, Any]) -> tuple[ToolCheckResult, list[s
     errors: list[str] = []
     observed_parts: list[str] = []
     for req_name, req_spec in sorted(sdks_cfg.items()):
-        vrange, range_err = _build_version_range(req_spec, f"apple.required_sdks.{req_name}")
+        vrange, range_err = build_version_range(req_spec, f"apple.required_sdks.{req_name}")
         if range_err or vrange is None:
             errors.append(range_err or f"BOOTSTRAP: invalid SDK pin for {req_name}")
             continue
@@ -679,7 +676,7 @@ def _probe_single_deferred_tool(
 ) -> ToolCheckResult:
     tool_plat = str(spec.get("platform", "portable"))
     task_id = str(spec.get("activated_in", ""))
-    vrange, _ = _build_version_range(spec, f"deferred.{name}")
+    vrange, _ = build_version_range(spec, f"deferred.{name}")
     expected = vrange.spec if vrange is not None else "recorded"
     if tool_plat == "apple" and target_platform is not PlatformKind.DARWIN:
         detail = f"not available on this platform (requires macOS; deferred until task {task_id}; pinned {expected})"
