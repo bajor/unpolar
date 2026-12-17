@@ -24,8 +24,8 @@ from typing import Any
 from .toolchain import (
     XCODEGEN_VER_RE,
     VersionRange,
+    build_version_range,
     load_toolchain_config,
-    parse_version,
 )
 
 PROJECT_SPEC_REL = Path("project.yml")
@@ -172,14 +172,7 @@ def _load_xcodegen_version_range(root: Path) -> tuple[VersionRange | None, str |
     xg_spec = apple_cfg.get("xcodegen") if isinstance(apple_cfg, dict) else None
     if not isinstance(xg_spec, dict):
         return None, "APPLE-01: toolchain.json missing apple.xcodegen pin"
-    raw_min = xg_spec.get("min")
-    raw_max = xg_spec.get("max_exclusive")
-    min_ver = parse_version(raw_min) if isinstance(raw_min, str) else None
-    max_ver = parse_version(raw_max) if isinstance(raw_max, str) else None
-    if min_ver is None:
-        return None, "APPLE-01: toolchain.json apple.xcodegen has invalid min version"
-    spec = f">={raw_min},<{raw_max}" if isinstance(raw_max, str) else f">={raw_min}"
-    return VersionRange(min_version=min_ver, max_exclusive=max_ver, spec=spec), None
+    return build_version_range(xg_spec, "apple.xcodegen")
 
 
 def _xcodegen_matches_range(binary: str, ver_range: VersionRange) -> bool:
@@ -243,6 +236,11 @@ def _resolve_xcodegen_bin(root: Path, *, allow_download: bool) -> tuple[str | No
         if not cached_bin.is_file():
             return None, f"APPLE-01: extracted xcodegen bundle missing {XCODEGEN_BUNDLE_BIN_REL}"
         cached_bin.chmod(cached_bin.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        if not _xcodegen_matches_range(str(cached_bin), ver_range):
+            return None, (
+                f"APPLE-01: downloaded xcodegen {XCODEGEN_VERSION} does not satisfy "
+                f"toolchain.json range ({ver_range.spec})"
+            )
         return str(cached_bin), None
 
 

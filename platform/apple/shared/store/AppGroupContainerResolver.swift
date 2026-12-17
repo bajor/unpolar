@@ -184,6 +184,15 @@ public enum AppGroupContainerResolver {
         guard arguments.contains(fixtureModeArgument) else {
             return nil
         }
+        let equalsPrefix = "\(fixtureTempDirArgument)="
+        if let combined = arguments.first(where: { $0.hasPrefix(equalsPrefix) }) {
+            let rawPath = String(combined.dropFirst(equalsPrefix.count))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !rawPath.isEmpty else {
+                return .unavailable(.fixtureOverrideInvalid)
+            }
+            return .available(URL(fileURLWithPath: rawPath, isDirectory: true))
+        }
         guard let flagIndex = arguments.firstIndex(of: fixtureTempDirArgument) else {
             return .unavailable(.fixtureOverrideInvalid)
         }

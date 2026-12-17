@@ -20,8 +20,7 @@ final class LaunchIdleSmokeBenchmarks: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = [
             "--unpolar-fixture-mode",
-            "--unpolar-app-group-temp-dir",
-            tempDir.path,
+            "--unpolar-app-group-temp-dir=\(tempDir.path)",
         ]
         app.launch()
         defer { app.terminate() }
@@ -32,7 +31,7 @@ final class LaunchIdleSmokeBenchmarks: XCTestCase {
         let statusContainer = app.descendants(matching: .any)["unpolar.inert.status"].firstMatch
         XCTAssertTrue(
             statusContainer.waitForExistence(timeout: 15),
-            "Expected inert status container after app launch"
+            "Expected inert status container after app launch. Hierarchy:\n\(app.debugDescription)"
         )
         XCTAssertFalse(app.buttons["Sign In"].exists)
         XCTAssertFalse(app.buttons["Subscribe"].exists)
@@ -44,6 +43,7 @@ final class LaunchIdleSmokeBenchmarks: XCTestCase {
 
     /// @device
     @MainActor func testApplicationLaunchSmokeMetric() throws {
+        defer { XCUIApplication().terminate() }
         let options = XCTMeasureOptions()
         options.iterationCount = 5
         measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true)], options: options) {
