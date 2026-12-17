@@ -964,6 +964,138 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
             self.assertNotIn("1262C7D7", ok_manifest_text)
             self.assertNotIn("5D4C7EC8", ok_manifest_text)
 
+            # Round 5 regressions:
+            # 1) Snapshot containing "Preparing ..." or "name:..." stays valid JSON; malformed snapshot fails cleanly without crashing.
+            prep_dir = Path(tmp2) / "prep-cap"
+            prep_cap = prep_dir / "captures/simulator"
+            prep_cap.mkdir(parents=True)
+            (prep_cap / "tree.txt").write_text("Application 'unpolar'", encoding="utf-8")
+            (prep_cap / "snap.txt").write_text(
+                json.dumps({
+                    "platform": "ios",
+                    "screen": "ModelPrepView",
+                    "elements": [
+                        {"type": "container", "identifier": "unpolar.model.prep", "label": "", "interactive": False},
+                        {"type": "staticText", "identifier": "", "label": "Preparing on-device model (name:local)", "interactive": False},
+                    ],
+                }),
+                encoding="utf-8",
+            )
+            (prep_cap / "screen.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+            (prep_cap / "manifest.json").write_text(
+                json.dumps([{
+                    "attachments": [
+                        {"exportedFileName": "tree.txt", "suggestedHumanReadableName": "ux-accessibility-tree.txt"},
+                        {"exportedFileName": "snap.txt", "suggestedHumanReadableName": "ux-accessibility-snapshot.json"},
+                        {"exportedFileName": "screen.png", "suggestedHumanReadableName": "ux-screen-prep.png"},
+                    ]
+                }]),
+                encoding="utf-8",
+            )
+            prep_checks, _ = _evaluate_captured_accessibility("simulator", prep_cap, prep_dir)
+            self.assertEqual(prep_checks[0].status, "pass", prep_checks)
+
+            bad_json_dir = Path(tmp2) / "bad-json-cap"
+            bad_json_cap = bad_json_dir / "captures/simulator"
+            bad_json_cap.mkdir(parents=True)
+            (bad_json_cap / "tree.txt").write_text("Application 'unpolar'", encoding="utf-8")
+            (bad_json_cap / "snap.txt").write_text("{not valid json", encoding="utf-8")
+            (bad_json_cap / "screen.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+            (bad_json_cap / "manifest.json").write_text(
+                json.dumps([{
+                    "attachments": [
+                        {"exportedFileName": "tree.txt", "suggestedHumanReadableName": "ux-accessibility-tree.txt"},
+                        {"exportedFileName": "snap.txt", "suggestedHumanReadableName": "ux-accessibility-snapshot.json"},
+                        {"exportedFileName": "screen.png", "suggestedHumanReadableName": "ux-screen-bad.png"},
+                    ]
+                }]),
+                encoding="utf-8",
+            )
+            bad_json_checks, _ = _evaluate_captured_accessibility("simulator", bad_json_cap, bad_json_dir)
+            self.assertEqual(bad_json_checks[0].status, "fail", bad_json_checks)
+
+            # 2-5) withAnimation focus restore passes; filter/store.delete/model.remove fail without focus;
+            #      swipe "Delete" not masked by "Delete all" or bare Text("Delete"); TapGesture().onEnded without shape detected.
+            fixture3 = _copy_ux_fixture(Path(tmp2), "r5-regressions")
+            (fixture3 / "platform/apple/ios/App/Round5EdgeCasesView.swift").write_text(
+                'import SwiftUI\n'
+                'struct GoodWithAnimationFocusView: View {\n'
+                '    @State private var items = ["a", "b"]\n'
+                '    @AccessibilityFocusState private var focused: String?\n'
+                '    var body: some View {\n'
+                '        Button("Delete") {\n'
+                '            withAnimation(.easeInOut(duration: 0.2)) {\n'
+                '                items.removeAll { $0 == "a" }\n'
+                '            }\n'
+                '            focused = items.first\n'
+                '        }\n'
+                '        .accessibilityFocused($focused, equals: "a")\n'
+                '    }\n'
+                '}\n'
+                'struct BadFilterMutationView: View {\n'
+                '    @State private var items = ["a", "b"]\n'
+                '    var body: some View {\n'
+                '        Button("Delete") { items = items.filter { $0 != "a" } }\n'
+                '    }\n'
+                '}\n'
+                'struct BadStoreDeleteView: View {\n'
+                '    var body: some View {\n'
+                '        Button("Delete") { store.delete(item) }\n'
+                '    }\n'
+                '}\n'
+                'struct SwipeMaskedByDeleteAllView: View {\n'
+                '    @State private var rows = ["a", "b"]\n'
+                '    var body: some View {\n'
+                '        VStack {\n'
+                '            Button("Delete all") { clearAll() }\n'
+                '            Text("Delete")\n'
+                '            List(rows, id: \\.self) { row in\n'
+                '                Text(row).swipeActions {\n'
+                '                    Button("Delete") { deleteRow(row) }\n'
+                '                }\n'
+                '            }\n'
+                '        }\n'
+                '    }\n'
+                '}\n'
+                'struct TapGestureImageToggleView: View {\n'
+                '    @State private var on = false\n'
+                '    var body: some View {\n'
+                '        Image(systemName: "star")\n'
+                '            .gesture(TapGesture().onEnded { on.toggle() })\n'
+                '            .accessibilityIdentifier("img.tap.toggle")\n'
+                '    }\n'
+                '}\n',
+                encoding="utf-8",
+            )
+            _, rep_r5 = _run_skill_helper(fixture3, "ios", Path(tmp2) / "out-r5-ios")
+            c_r5 = rep_r5["checks"]
+            self.assertTrue(
+                any(c["screen"] == "GoodWithAnimationFocusView" and c["rule"] == "focus-preservation" and c["status"] == "pass" for c in c_r5),
+                c_r5,
+            )
+            self.assertTrue(
+                any(c["screen"] == "BadFilterMutationView" and c["rule"] == "focus-preservation" and c["status"] == "fail" for c in c_r5),
+                c_r5,
+            )
+            self.assertTrue(
+                any(c["screen"] == "BadStoreDeleteView" and c["rule"] == "focus-preservation" and c["status"] == "fail" for c in c_r5),
+                c_r5,
+            )
+            self.assertTrue(
+                any(c["screen"] == "SwipeMaskedByDeleteAllView" and c["rule"] == "discoverable-labeled-controls" and c["status"] == "fail" for c in c_r5),
+                c_r5,
+            )
+            self.assertTrue(
+                any(c["screen"] == "TapGestureImageToggleView" and c["rule"] == "native-first-justification" and c["status"] == "fail" for c in c_r5),
+                c_r5,
+            )
+
+            # 6) Sanitizer strips Xcode double-quoted Team ID error.
+            xcode_team_err = 'error: No Account for Team "A1B2C3D4E5". Add a new account in Accounts settings.'
+            sanitized_team = sanitize_evidence_text(xcode_team_err)
+            self.assertNotIn("A1B2C3D4E5", sanitized_team)
+            self.assertIn('<redacted-team>', sanitized_team)
+
 
 if __name__ == "__main__":
     unittest.main()
