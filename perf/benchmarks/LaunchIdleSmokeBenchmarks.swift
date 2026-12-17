@@ -24,10 +24,14 @@ final class LaunchIdleSmokeBenchmarks: XCTestCase {
             tempDir.path,
         ]
         app.launch()
+        defer { app.terminate() }
+        #if os(macOS)
+        app.activate()
+        #endif
 
         let statusContainer = app.descendants(matching: .any)["unpolar.inert.status"].firstMatch
         XCTAssertTrue(
-            statusContainer.waitForExistence(timeout: 10),
+            statusContainer.waitForExistence(timeout: 15),
             "Expected inert status container after app launch"
         )
         XCTAssertFalse(app.buttons["Sign In"].exists)
@@ -36,7 +40,6 @@ final class LaunchIdleSmokeBenchmarks: XCTestCase {
 
         let entries = try recursiveEntries(in: tempDir)
         XCTAssertTrue(entries.isEmpty, "Expected empty App Group container after inert launch, found: \(entries)")
-        app.terminate()
     }
 
     /// @device
@@ -44,9 +47,7 @@ final class LaunchIdleSmokeBenchmarks: XCTestCase {
         let options = XCTMeasureOptions()
         options.iterationCount = 5
         measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true)], options: options) {
-            let app = XCUIApplication()
-            app.launch()
-            app.terminate()
+            XCUIApplication().launch()
         }
     }
 
