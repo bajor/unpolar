@@ -28,11 +28,14 @@ from .perf_history import (
     DEVICE_CAP_MIB,
     MEASUREMENTS_DIR_REL,
     PROFILES_DIR_REL,
+    RECORD_IDENTIFIER_PATTERNS,
     compute_code_tree_hash,
     find_profile_violations,
     find_record_identifiers,
+    is_metric_regression,
     load_measurement_records,
     lookup_metric_budget,
+    main_ancestry_commits,
     metric_direction,
     select_device_baseline,
 )
@@ -42,9 +45,9 @@ LOCK_DIR = Path("/tmp/unpolar-device-locks")
 REQUIRED_MOBILE_PRODUCT_TYPE = "iPad15,3"
 LAUNCH_IDLE_WORKLOAD = "launch_idle"
 
-# Matches `sample(1)` indented call-tree lines like: `    42 MyFunc (in Unpolar) + 16  [0x104a1bc00]  Foo.swift:42`
+# Matches `sample(1)` indented call-tree lines preserving leading prefix for stack depth reconstruction.
 SAMPLE_TREE_LINE_RE = re.compile(
-    r"^[\s|+!:]*(?P<count>\d+)\s+(?P<symbol>.+?)(?:\s+\(in\s+(?P<binary>[^)]+)\))?"
+    r"^(?P<prefix>[\s|+!:]*)(?P<count>\d+)\s+(?P<symbol>.+?)(?:\s+\(in\s+(?P<binary>[^)]+)\))?"
     r"(?:\s+\+\s+\d+)?(?:\s+\[0x[0-9a-fA-F]+\])?(?:\s+\S+\.\w+:\d+)?\s*$"
 )
 HEX_ADDR_RE = re.compile(r"\b0x[0-9a-fA-F]+\b")
@@ -52,9 +55,6 @@ PATH_FRAGMENT_RE = re.compile(
     r"(?:/Users/|/home/|/Applications/|/System/|/Library/|/Volumes/|/private/|/var/|/tmp/|/opt/|~/)[^\s)\]'\"`]+"
 )
 SOURCE_LOC_RE = re.compile(r"\b[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.(?:swift|mm|m|cpp|cc|c|h|py|ts)(?::\d+)?\b")
-UUID_RE = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b")
-DEVICE_ID_RE = re.compile(r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{16}\b")
-EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
 
 @dataclass(frozen=True)
@@ -96,6 +96,8 @@ def _run_cmd(
             start_new_session=detach_tty,
             check=False,
         )
+    except FileNotFoundError as exc:
+        return subprocess.CompletedProcess(cmd, 127, stdout="", stderr=f"executable not found: {exc}")
     except subprocess.TimeoutExpired as exc:
         out = exc.stdout if isinstance(exc.stdout, str) else (exc.stdout or b"").decode("utf-8", errors="replace")
         err = exc.stderr if isinstance(exc.stderr, str) else (exc.stderr or b"").decode("utf-8", errors="replace")
@@ -251,11 +253,14 @@ def _detect_floor_mobile(
     else:
         xcode_dest = "platform=iOS,id=fixture"
 
+    if not os_ver or not os_build:
+        return None, "PERF-09: BLOCKED — failed to read iPad Air M3 OS version/build from devicectl"
+
     return (
         DeviceDescriptor(
             device_class=FloorDevice.FLOOR_MOBILE.value,
             device_model=REQUIRED_MOBILE_PRODUCT_TYPE,
-            os_version={"name": "iPadOS", "version": os_ver or "unknown", "build": os_build or "unknown"},
+            os_version={"name": "iPadOS", "version": os_ver, "build": os_build},
             transport="local_network" if transport == "localNetwork" else transport,
             xcode_destination=xcode_dest,
         ),
@@ -323,22 +328,27 @@ def compute_samples_statistics(samples: list[float]) -> dict[str, Any]:
 
 
 def compute_bundle_digest(app_bundle: Path) -> str:
-    """Compute SHA-256 build digest over the built Unpolar.app executable and Info.plist."""
+    """Compute SHA-256 build digest over the built app, embedded .appex plugins, and frameworks."""
     hasher = hashlib.sha256()
-    candidates = [
-        app_bundle / "Contents" / "MacOS" / "Unpolar",
-        app_bundle / "Contents" / "Info.plist",
-        app_bundle / "Unpolar",
-        app_bundle / "Info.plist",
-    ]
-    hashed_any = False
-    for path in candidates:
-        if path.is_file():
-            hasher.update(path.name.encode("utf-8"))
-            hasher.update(b"\0")
-            hasher.update(path.read_bytes())
-            hashed_any = True
-    if not hashed_any:
+    candidate_files: list[Path] = []
+    for sub in sorted(app_bundle.rglob("*")):
+        if not sub.is_file():
+            continue
+        rel = sub.relative_to(app_bundle).as_posix()
+        is_plist = sub.name == "Info.plist"
+        is_macho = (
+            "/MacOS/" in f"/{rel}"
+            or sub.name == app_bundle.stem
+            or sub.parent.suffix in (".app", ".appex", ".framework")
+        )
+        if is_plist or (is_macho and os.access(sub, os.X_OK)):
+            candidate_files.append(sub)
+    for path in sorted(set(candidate_files)):
+        rel = path.relative_to(app_bundle).as_posix()
+        hasher.update(rel.encode("utf-8"))
+        hasher.update(b"\0")
+        hasher.update(path.read_bytes())
+    if not candidate_files:
         raise FileNotFoundError(f"Built app executable missing under {app_bundle}")
     return f"sha256:{hasher.hexdigest()}"
 
@@ -412,13 +422,25 @@ def build_measurement_record(
     if history_dir.is_dir():
         existing_records, _ = load_measurement_records(history_dir, root)
 
+    allowed_main = main_ancestry_commits(root)
     baseline = select_device_baseline(
         existing_records,
         device_class=descriptor.device_class,
         os_version=descriptor.os_version,
         tool_versions=tool_versions,
         workload=workload,
+        allowed_commits=allowed_main,
     )
+    if baseline is None and allowed_main is not None:
+        # Initial bootstrap before origin/main holds any matching baseline: allow repeat-run comparison.
+        baseline = select_device_baseline(
+            existing_records,
+            device_class=descriptor.device_class,
+            os_version=descriptor.os_version,
+            tool_versions=tool_versions,
+            workload=workload,
+            allowed_commits=None,
+        )
     has_other_env_baseline = any(
         str(r.data.get("device_class") or "") == descriptor.device_class
         and str(r.data.get("workload") or "") == workload
@@ -458,18 +480,12 @@ def build_measurement_record(
             delta_pct = round(((median_val - base_val) / abs(base_val)) * 100.0, 2)
             direction = metric_direction(metric_name)
             if isinstance(threshold_field, float) and direction in ("lower", "higher"):
-                if direction == "lower":
-                    verdict = (
-                        "regression"
-                        if delta_pct > threshold_field
-                        else ("improvement" if delta_pct < -threshold_field else "within threshold")
-                    )
+                if is_metric_regression(metric_name, delta_pct, threshold_field):
+                    verdict = "regression"
+                elif abs(delta_pct) > threshold_field:
+                    verdict = "improvement"
                 else:
-                    verdict = (
-                        "regression"
-                        if delta_pct < -threshold_field
-                        else ("improvement" if delta_pct > threshold_field else "within threshold")
-                    )
+                    verdict = "within threshold"
             else:
                 verdict = "unclassified"
             if verdict == "regression":
@@ -516,7 +532,7 @@ def build_measurement_record(
         "tool_versions": tool_versions,
         "environment": {
             "transport": descriptor.transport,
-            "thermal_state": "nominal",
+            "thermal_state": "unmeasured",
         },
         "workload": workload,
         "measured_commit": measured_commit,
@@ -680,9 +696,11 @@ def run_physical_benchmark(
             f"  - {v['metric']}: {v['value']} {v['unit']} (verdict={v['verdict']}, delta={v['delta_pct']})"
             for v in record["values"]
         ]
+        resolved_rec = record_path.resolve()
+        resolved_root = root.resolve()
         rel_out = (
-            record_path.relative_to(root).as_posix()
-            if record_path.resolve().is_relative_to(root.resolve())
+            resolved_rec.relative_to(resolved_root).as_posix()
+            if resolved_rec.is_relative_to(resolved_root)
             else str(record_path)
         )
         msg = (
@@ -700,36 +718,59 @@ def run_physical_benchmark(
 def _strip_sensitive_tokens(text: str) -> str:
     cleaned = PATH_FRAGMENT_RE.sub("", text)
     cleaned = SOURCE_LOC_RE.sub("", cleaned)
-    cleaned = UUID_RE.sub("", cleaned)
-    cleaned = DEVICE_ID_RE.sub("", cleaned)
-    cleaned = EMAIL_RE.sub("", cleaned)
+    for _, pattern in RECORD_IDENTIFIER_PATTERNS:
+        cleaned = pattern.sub("", cleaned)
     cleaned = HEX_ADDR_RE.sub("", cleaned)
     return " ".join(cleaned.split()).strip()
 
 
 def sanitize_profile_text(raw_text: str, *, max_paths: int = 20) -> str:
-    """Convert raw sample/xctrace call-tree text into sanitized heaviest-call-path lines."""
-    entries: list[tuple[int, str, str]] = []
+    """Convert raw sample/xctrace call-tree text into sanitized heaviest leaf call-path lines."""
+    stack: list[tuple[int, int, str, str]] = []
+    leaf_paths: list[tuple[int, str, str]] = []
+
+    def _flush_leaf(node: tuple[int, int, str, str], chain: list[tuple[int, int, str, str]]) -> None:
+        _, weight, _, leaf_binary = node
+        symbols = " -> ".join(item[2] for item in chain)
+        binaries = ", ".join(dict.fromkeys(item[3] for item in chain)) or leaf_binary
+        leaf_paths.append((weight, symbols, binaries))
+
+    has_child: list[bool] = []
     for raw_line in raw_text.splitlines():
         match = SAMPLE_TREE_LINE_RE.match(raw_line)
         if not match:
             continue
+        depth = len(match.group("prefix") or "")
         weight = int(match.group("count"))
         symbol = _strip_sensitive_tokens(match.group("symbol") or "")
         binary = _strip_sensitive_tokens(match.group("binary") or "unknown") or "unknown"
         if not symbol or weight <= 0:
             continue
-        entries.append((weight, symbol, binary))
+        while stack and stack[-1][0] >= depth:
+            popped = stack.pop()
+            popped_had_child = has_child.pop()
+            if not popped_had_child:
+                _flush_leaf(popped, [*stack, popped])
+        if has_child:
+            has_child[-1] = True
+        stack.append((depth, weight, symbol, binary))
+        has_child.append(False)
 
-    entries.sort(key=lambda item: (-item[0], item[2], item[1]))
+    while stack:
+        popped = stack.pop()
+        popped_had_child = has_child.pop()
+        if not popped_had_child:
+            _flush_leaf(popped, [*stack, popped])
+
+    leaf_paths.sort(key=lambda item: (-item[0], item[2], item[1]))
     deduped: list[str] = []
     seen: set[tuple[str, str]] = set()
-    for weight, symbol, binary in entries:
-        key = (symbol, binary)
+    for weight, path_symbols, binaries in leaf_paths:
+        key = (path_symbols, binaries)
         if key in seen:
             continue
         seen.add(key)
-        deduped.append(f"weight={weight} | {symbol} | {binary}")
+        deduped.append(f"weight={weight} | {path_symbols} | {binaries}")
         if len(deduped) >= max_paths:
             break
     return ("\n".join(deduped) + "\n") if deduped else ""

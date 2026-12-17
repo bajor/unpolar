@@ -302,6 +302,13 @@ class P09DevicePerformanceHistoryTests(unittest.TestCase):
             self.assertIn("mode=live-ci", live_proc.stdout)
             self.assertIn("floor-mobile", live_proc.stdout)
 
+            # Live CI rejects stale code_tree_hash (Finding #6).
+            stale_live = dict(mob_cand, code_tree_hash="sha256:" + "0" * 64)
+            (live_dir / "floor-mobile.json").write_text(json.dumps(stale_live), encoding="utf-8")
+            stale_live_proc = _run_cli(repo, "check-r1-performance", "--live-ci")
+            self.assertNotEqual(stale_live_proc.returncode, 0)
+            self.assertIn("code_tree_hash", stale_live_proc.stderr)
+
             # Committed-history mode validates floor-mobile without requiring floor-mac (ADR-0073),
             # while still accepting optional floor-mac records when present.
             shutil.rmtree(live_dir)
@@ -424,8 +431,8 @@ class P09DevicePerformanceHistoryTests(unittest.TestCase):
             self.assertNotEqual(omit_proc.returncode, 0)
             self.assertIn("omits baseline_record", omit_proc.stderr)
 
-    def test_b3_seeded_slowdown_fails_fix_passes_keeping_failing_record_and_deletion_fails(self) -> None:
-        """@task-P09 @REQ-EFFICIENCY @entry-perf-20261217-02 B3: seeded slowdown fails; after fix and re-measure check passes with failing record retained (Seeded deviation #2); deleting failing record fails (Seeded deviation #3)."""
+    def test_b3_seeded_slowdown_informational_in_r1_and_append_only_enforced(self) -> None:
+        """@task-P09 @REQ-EFFICIENCY @entry-perf-20261217-02 B3: seeded slowdown with valid cause reports ADR-0073 informational notice (exit 0 in R1); recovery retains earlier record; deleting it fails (Seeded deviation #3); tolerance widening & self-baseline fail."""
         with tempfile.TemporaryDirectory() as tmp:
             repo, base_sha = _init_p09_fixture_repo(Path(tmp))
             base_tree, _ = compute_code_tree_hash(repo, ref="HEAD")
@@ -510,6 +517,45 @@ class P09DevicePerformanceHistoryTests(unittest.TestCase):
             self.assertEqual(info_proc.returncode, 0, f"{info_proc.stdout}\n{info_proc.stderr}")
             self.assertIn("PERF-09 INFO [R1 informational, ADR-0073]", info_proc.stdout)
             self.assertIn("regression", info_proc.stdout)
+
+            # Negative guards (Stop conditions): widened threshold_pct, self-baseline, and missing per-value baseline_record must all fail.
+            bad_widen = _make_record(
+                device_class="floor-mobile",
+                measured_commit=slow_sha,
+                code_tree_hash=slow_tree,
+                recorded_at_utc="2026-12-17T02:02:00Z",
+                cold_ms=500.0,
+                baseline_record=mob_base,
+                baseline_values=base_vals,
+                outcome="fail",
+            )
+            bad_widen["values"][0]["threshold_pct"] = 1000
+            bad_widen["values"][1]["baseline_record"] = None
+            widen_rel = _write_record(repo, "2026-12-17-020200Z-floor-mobile-launch_idle-widen.json", bad_widen)
+            widen_proc = _run_cli(repo, "check-r1-performance", "--check-committed-history", "--base", main_sha)
+            self.assertNotEqual(widen_proc.returncode, 0)
+            self.assertIn("widen", widen_proc.stderr)
+            self.assertIn("per-value 'baseline_record'", widen_proc.stderr)
+            (repo / widen_rel).unlink()
+
+            self_ref_rel = "performance/measurements/2026-12-17-020300Z-floor-mobile-launch_idle-self.json"
+            _write_record(
+                repo,
+                "2026-12-17-020300Z-floor-mobile-launch_idle-self.json",
+                _make_record(
+                    device_class="floor-mobile",
+                    measured_commit=slow_sha,
+                    code_tree_hash=slow_tree,
+                    recorded_at_utc="2026-12-17T02:03:00Z",
+                    cold_ms=500.0,
+                    baseline_record=self_ref_rel,
+                    baseline_values={"app_launch_cold_ms": 500.0, "app_launch_warm_ms": 250.0, "app_idle_memory_mib": 24.0},
+                ),
+            )
+            self_proc = _run_cli(repo, "check-r1-performance", "--check-committed-history", "--base", main_sha)
+            self.assertNotEqual(self_proc.returncode, 0)
+            self.assertIn("references itself", self_proc.stderr)
+            (repo / self_ref_rel).unlink()
 
             # Fix slowdown, add new passing records while keeping failing records in history.
             (repo / "platform/apple/shared/AppMarker.swift").write_text("public let marker = 2\n", encoding="utf-8")
@@ -693,22 +739,24 @@ class P09DevicePerformanceHistoryTests(unittest.TestCase):
             self.assertIn("mismatched", bad_proc.stderr)
 
     def test_b6_unavailable_required_device_reports_blocked_and_fails(self) -> None:
-        """@task-P09 @entry-perf-20261217-02 B6: unavailable floor-mobile device reports BLOCKED and fails non-zero (never pass, never simulator)."""
+        """@task-P09 @entry-perf-20261217-02 B6: unavailable floor-mobile device (or missing xcodebuild on non-macOS host) reports BLOCKED with exit 2 (never traceback, never pass, never simulator)."""
         with tempfile.TemporaryDirectory() as tmp:
             empty_devices = Path(tmp) / "devicectl-empty.json"
             empty_devices.write_text(json.dumps({"result": {"devices": []}}), encoding="utf-8")
-            proc = _run_cli(
-                REPO_ROOT,
-                "perf-run",
-                "--device",
-                "floor-mobile",
-                "--doctor",
-                "--devicectl-json",
-                str(empty_devices),
-            )
-            self.assertNotEqual(proc.returncode, 0)
+            proc = _run_cli(REPO_ROOT, "perf-run", "--device", "floor-mobile", "--doctor", "--devicectl-json", str(empty_devices))
+            self.assertEqual(proc.returncode, 2)
             self.assertIn("BLOCKED", proc.stderr)
             self.assertNotIn("OK", proc.stdout)
+            # Also verify missing xcodebuild fails closed with BLOCKED (exit 2) rather than FileNotFoundError.
+            env = _clean_env()
+            env["PATH"] = str(Path(tmp))
+            no_xc = subprocess.run(
+                [sys.executable, "-m", "tools.repo", "--root", str(REPO_ROOT), "perf-run", "--device", "floor-mobile", "--doctor"],
+                cwd=REPO_ROOT, env=env, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(no_xc.returncode, 2)
+            self.assertIn("BLOCKED", no_xc.stderr)
+            self.assertNotIn("Traceback", no_xc.stderr)
 
     def test_b7_past_threshold_cause_missing_command_and_profile_sanitization(self) -> None:
         """@task-P09 @entry-perf-20261217-02 B7: past-threshold (slower and faster) without cause (Seeded deviation #4), missing command, and profile holding /Users/<name>/ each fail naming file and field; fixing them passes."""
@@ -848,21 +896,16 @@ class P09DevicePerformanceHistoryTests(unittest.TestCase):
             raw_sample = Path(tmp) / "raw-sample.txt"
             raw_sample.write_text(
                 "Analysis of sampling Unpolar (pid 1234) /Users/alice/Unpolar.app\n"
+                "  105 main (in Unpolar) + 0  [0x104a1b000]\n"
                 "    84 UnpolarApp.body (in Unpolar) + 32  [0x104a1bc00]  App.swift:42\n"
+                "      84 slowSeededWork (in Unpolar) + 8  [0x104a1bd00]\n"
                 "    21 swift_allocObject (in libswiftCore.dylib) + 12  [0x199a01200]\n",
                 encoding="utf-8",
             )
-            san_proc = _run_cli(
-                repo,
-                "perf-sanitize-profile",
-                "--input",
-                str(raw_sample),
-                "--output",
-                dirty_prof_rel,
-            )
+            san_proc = _run_cli(repo, "perf-sanitize-profile", "--input", str(raw_sample), "--output", dirty_prof_rel)
             self.assertEqual(san_proc.returncode, 0, f"{san_proc.stdout}\n{san_proc.stderr}")
             cleaned_prof = (repo / dirty_prof_rel).read_text(encoding="utf-8")
-            self.assertIn("weight=84 | UnpolarApp.body | Unpolar", cleaned_prof)
+            self.assertIn("weight=84 | main -> UnpolarApp.body -> slowSeededWork | Unpolar", cleaned_prof)
             self.assertEqual(find_profile_violations(cleaned_prof), [])
 
             ok_proc = _run_cli(repo, "check-r1-performance", "--check-committed-history", "--base", main_sha)
