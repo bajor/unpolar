@@ -67,10 +67,12 @@ CUSTOM_PRIMITIVE_RE = re.compile(r"\b(?:Capsule|RoundedRectangle|Circle|Rectangl
 CUSTOM_GESTURE_RE = re.compile(r"\.onTapGesture\b|\.gesture\(\s*(?:TapGesture|DragGesture)\b")
 TOGGLE_MUTATION_RE = re.compile(r"\.toggle\(\s*\)|\bisOn\s*=|\bselected\w*\s*=")
 BUTTON_CALL_RE = re.compile(r"\bButton\s*(?:\([^)]*\))?\s*\{")
+BUTTON_ACTION_ARG_RE = re.compile(r"\bButton\s*\(\s*action\s*:")
 ROW_MUTATION_RE = re.compile(
     r"\.onDelete\b|\.remove\(\s*at(?:Offsets)?\s*:|\.removeAll\(\s*where\s*:|\.removeFirst\(|\.removeLast\(|"
-    r"\bdeleteRow\b|\bremoveFilter\b|\breveal\w*\s*\(|\brefresh\w*\s*\("
+    r"\bdeleteRow\b|\bremoveFilter\b|\breveal\w*\s*\(|\brefresh\w*\s*\(|\bsaveFilter\w*\s*\(|\beditFilter\w*\s*\("
 )
+EXPLICIT_FOCUS_DROP_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?:nil|false)\b")
 FOCUS_STATE_DECL_RE = re.compile(
     r"@(?:Accessibility)?FocusState\b[^=\n]*\bvar\s+([A-Za-z_][A-Za-z0-9_]*)\b"
 )
@@ -132,9 +134,18 @@ HTML_CUSTOM_ATTR_RE = re.compile(
     r"\baria-(?:checked|pressed)\s*=|\btabindex\s*=\s*[\"']0[\"'])",
     re.IGNORECASE,
 )
-JS_LISTENER_TARGET_RE = re.compile(
+JS_DIRECT_LISTENER_RE = re.compile(
     r"(?:getElementById\(\s*['\"]([^'\"]+)['\"]\s*\)|querySelector\(\s*['\"]#([A-Za-z0-9_-]+)['\"]\s*\))"
-    r"\s*(?:\?\.)?addEventListener\(\s*['\"](?:click|keydown|keyup)['\"]",
+    r"\s*\??\.addEventListener\(\s*['\"](?:click|keydown|keyup)['\"]",
+    re.IGNORECASE,
+)
+JS_VAR_BIND_RE = re.compile(
+    r"\b(?:const|let|var)\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*"
+    r"document\.(?:getElementById\(\s*['\"]([^'\"]+)['\"]\s*\)|querySelector\(\s*['\"]#([A-Za-z0-9_-]+)['\"]\s*\))",
+    re.IGNORECASE,
+)
+JS_VAR_LISTENER_RE = re.compile(
+    r"\b([A-Za-z_$][A-Za-z0-9_$]*)\s*\??\.addEventListener\(\s*['\"](?:click|keydown|keyup)['\"]",
     re.IGNORECASE,
 )
 HTML_ID_RE = re.compile(r'\bid\s*=\s*["\']([^"\']+)["\']', re.IGNORECASE)
@@ -324,10 +335,11 @@ def _strip_swift_comments(text: str) -> str:
 
 
 def discover_swift_views(root: Path, app: AppPlatform) -> list[SwiftViewBlock]:
-    """Extract SwiftUI View/Style structs belonging to the target app and shared Apple UI."""
+    """Extract SwiftUI View/Style structs belonging to the target app, shared Apple UI, and feature UI."""
     dirs = [
         root / "platform/apple" / app / "App",
         root / "platform/apple/shared/UI",
+        *(sorted((root / "features").glob("*/swift/UI")) if (root / "features").is_dir() else ()),
     ]
     views: list[SwiftViewBlock] = []
     for base in dirs:
@@ -354,13 +366,18 @@ def discover_swift_views(root: Path, app: AppPlatform) -> list[SwiftViewBlock]:
 
 
 def _discover_extension_ui_files(root: Path, app: AppPlatform) -> list[tuple[str, str]]:
-    res_dir = root / "platform/apple" / app / "Extension/Resources"
-    if not res_dir.is_dir():
-        return []
+    dirs = [
+        root / "platform/apple" / app / "Extension/Resources",
+        root / "platform/web-extension",
+        *(sorted((root / "features").glob("*/ts/src")) if (root / "features").is_dir() else ()),
+    ]
     found: list[tuple[str, str]] = []
-    for ext in ("*.html", "*.htm", "*.js", "*.ts", "*.tsx", "*.jsx"):
-        for path in sorted(res_dir.rglob(ext)):
-            found.append((path.relative_to(root).as_posix(), path.read_text(encoding="utf-8")))
+    for base in dirs:
+        if not base.is_dir():
+            continue
+        for ext in ("*.html", "*.htm", "*.js", "*.ts", "*.tsx", "*.jsx"):
+            for path in sorted(base.rglob(ext)):
+                found.append((path.relative_to(root).as_posix(), path.read_text(encoding="utf-8")))
     return found
 
 
@@ -369,8 +386,33 @@ def _primary_element_id(view: SwiftViewBlock) -> str:
     return match.group(1) if match else view.name
 
 
+def _extract_balanced_parens(text: str, open_paren_idx: int) -> str:
+    depth = 0
+    in_string = False
+    escaped = False
+    for idx in range(open_paren_idx, len(text)):
+        ch = text[idx]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return text[open_paren_idx : idx + 1]
+    return text[open_paren_idx:]
+
+
 def _has_button_wrapped_custom_control(body: str) -> bool:
-    """Detect Button { state.toggle() } label: { Capsule() / RoundedRectangle() ... }."""
+    """Detect Button { state.toggle() } label: { Capsule() } and Button(action: ...) { Capsule() }."""
     for match in BUTTON_CALL_RE.finditer(body):
         action_brace = match.end() - 1
         action_block = _extract_balanced_block(body, action_brace)
@@ -381,6 +423,21 @@ def _has_button_wrapped_custom_control(body: str) -> bool:
         if label_match:
             label_block = _extract_balanced_block(tail, label_match.end() - 1)
             if CUSTOM_PRIMITIVE_RE.search(label_block):
+                return True
+
+    for match in BUTTON_ACTION_ARG_RE.finditer(body):
+        open_paren = body.find("(", match.start())
+        if open_paren == -1:
+            continue
+        paren_block = _extract_balanced_parens(body, open_paren)
+        after_paren = open_paren + len(paren_block)
+        tail = body[after_paren : after_paren + 400]
+        label_match = re.match(r"\s*(?:label\s*:\s*)?\{", tail)
+        if label_match:
+            label_block = _extract_balanced_block(tail, label_match.end() - 1)
+            if CUSTOM_PRIMITIVE_RE.search(label_block) and not re.search(r"\b(?:Text|Label)\s*\(", label_block):
+                return True
+            if CUSTOM_PRIMITIVE_RE.search(label_block) and TOGGLE_MUTATION_RE.search(paren_block):
                 return True
     return False
 
@@ -403,11 +460,22 @@ def _detect_custom_controls_in_views(
 
     js_listener_ids: set[str] = set()
     for rel, content in ext_files:
-        if rel.endswith((".js", ".ts", ".tsx", ".jsx")):
-            for match in JS_LISTENER_TARGET_RE.finditer(content):
-                target = match.group(1) or match.group(2)
-                if target:
-                    js_listener_ids.add(target)
+        if not rel.endswith((".js", ".ts", ".tsx", ".jsx")):
+            continue
+        for match in JS_DIRECT_LISTENER_RE.finditer(content):
+            target = match.group(1) or match.group(2)
+            if target:
+                js_listener_ids.add(target)
+        var_to_id: dict[str, str] = {}
+        for match in JS_VAR_BIND_RE.finditer(content):
+            var_name = match.group(1)
+            elem_id = match.group(2) or match.group(3)
+            if var_name and elem_id:
+                var_to_id[var_name] = elem_id
+        for match in JS_VAR_LISTENER_RE.finditer(content):
+            bound_id = var_to_id.get(match.group(1))
+            if bound_id:
+                js_listener_ids.add(bound_id)
 
     for rel, content in ext_files:
         if not rel.endswith((".html", ".htm")):
@@ -526,12 +594,12 @@ def _enclosing_closure_for_offset(body: str, offset: int) -> str:
 
 
 def _handler_restores_focus(handler_block: str, declared_focus_vars: list[str]) -> bool:
-    """Confirm the mutating handler explicitly assigns a non-nil focus target or posts a focus notification."""
+    """Confirm the mutating handler assigns a non-nil/non-false focus target or posts a focus notification."""
     if FOCUS_NOTIFICATION_RE.search(handler_block):
         return True
     for var_name in declared_focus_vars:
         assigns = re.findall(rf"\b{re.escape(var_name)}\s*=\s*([^\n;}}]+)", handler_block)
-        if assigns and all(val.strip() != "nil" for val in assigns):
+        if assigns and all(val.strip() not in ("nil", "false") for val in assigns):
             return True
     return False
 
@@ -540,17 +608,23 @@ def _check_focus_preservation(views: list[SwiftViewBlock]) -> list[UXCheckResult
     results: list[UXCheckResult] = []
     mutating_found = False
     for view in views:
-        mutations = list(ROW_MUTATION_RE.finditer(view.body))
-        if not mutations:
-            continue
-        mutating_found = True
         elem = _primary_element_id(view)
         declared_focus_vars = FOCUS_STATE_DECL_RE.findall(view.body)
+        mutations = list(ROW_MUTATION_RE.finditer(view.body))
+        explicit_drops = [
+            m.group(0)
+            for m in EXPLICIT_FOCUS_DROP_RE.finditer(view.body)
+            if m.group(1) in declared_focus_vars and TOGGLE_MUTATION_RE.search(_enclosing_closure_for_offset(view.body, m.start()))
+        ]
+        if not mutations and not explicit_drops:
+            continue
+        mutating_found = True
         unprotected = [
             m.group(0)
             for m in mutations
             if not _handler_restores_focus(_enclosing_closure_for_offset(view.body, m.start()), declared_focus_vars)
         ]
+        unprotected.extend(explicit_drops)
         if not unprotected:
             results.append(
                 UXCheckResult(
@@ -560,8 +634,8 @@ def _check_focus_preservation(views: list[SwiftViewBlock]) -> list[UXCheckResult
                     element=elem,
                     rule="focus-preservation",
                     evidence=(
-                        f"{view.file_rel}:{view.start_line} updates declared focus state or posts a focus "
-                        "notification inside every mutating handler."
+                        f"{view.file_rel}:{view.start_line} updates declared focus state to a non-nil/non-false "
+                        "target or posts a focus notification inside every mutating handler."
                     ),
                 )
             )
@@ -575,8 +649,8 @@ def _check_focus_preservation(views: list[SwiftViewBlock]) -> list[UXCheckResult
                     rule="focus-preservation",
                     evidence=(
                         f"{view.file_rel}:{view.start_line} performs {', '.join(dict.fromkeys(unprotected))} "
-                        "without updating a declared @AccessibilityFocusState/@FocusState variable to a non-nil "
-                        "target or posting a focus notification inside that handler."
+                        "without preserving a declared @AccessibilityFocusState/@FocusState target on or next "
+                        "to the acted-on element."
                     ),
                 )
             )
@@ -696,12 +770,12 @@ def _classify_app_interaction(
         if not need_pattern.search(f"{view.name}\n{view.body}"):
             continue
         loc = f"{view.file_rel}:{view.start_line}"
+        if _has_button_wrapped_custom_control(view.body) or CUSTOM_GESTURE_RE.search(view.body):
+            return "custom-control", loc
         if re.search(r"\bToggle\s*\(", view.body):
             return "switch", loc
         if re.search(r"\bPicker\s*\(", view.body):
             return "picker", loc
-        if _has_button_wrapped_custom_control(view.body) or CUSTOM_GESTURE_RE.search(view.body):
-            return "custom-control", loc
         if re.search(r"\bButton\s*(?:\(|\{)", view.body):
             return "action-buttons", loc
     return None, None
@@ -711,21 +785,22 @@ def _classify_extension_interaction(
     ext_files: list[tuple[str, str]],
     need_pattern: re.Pattern[str],
 ) -> tuple[str | None, str | None]:
+    """Scope interaction classification strictly to the HTML/TS control matching `need_pattern`."""
+    tag_classifiers: tuple[tuple[str, re.Pattern[str]], ...] = (
+        ("switch", HTML_CHECKBOX_RE),
+        ("picker", HTML_SELECT_RE),
+        ("radio-group", HTML_RADIO_RE),
+        ("action-buttons", HTML_BUTTON_RE),
+    )
     for rel, content in ext_files:
-        if not rel.endswith((".html", ".htm")):
+        if not rel.endswith((".html", ".htm", ".tsx", ".jsx")):
             continue
-        if not need_pattern.search(content):
-            continue
-        if HTML_CHECKBOX_RE.search(content):
-            return "switch", rel
-        if HTML_SELECT_RE.search(content):
-            return "picker", rel
-        if HTML_RADIO_RE.search(content):
-            return "radio-group", rel
-        if HTML_BUTTON_RE.search(content):
-            return "action-buttons", rel
+        for kind, tag_re in tag_classifiers:
+            for match in tag_re.finditer(content):
+                if need_pattern.search(match.group(0)):
+                    return kind, rel
         for match in HTML_NON_NATIVE_TAG_RE.finditer(content):
-            if HTML_CUSTOM_ATTR_RE.search(match.group("attrs")):
+            if need_pattern.search(match.group(0)) and HTML_CUSTOM_ATTR_RE.search(match.group("attrs")):
                 return "custom-control", rel
     return None, None
 
@@ -917,6 +992,28 @@ def _check_r1_screen_presence(
     return results
 
 
+REDACTED_MANIFEST_KEYS: frozenset[str] = frozenset({"deviceId", "deviceName", "deviceUDID"})
+
+
+def _sanitize_capture_manifest(
+    node: Any,
+    *,
+    extra_roots: tuple[Path, ...] = (),
+) -> Any:
+    """Recursively strip deviceId/deviceName keys and redact sensitive strings from xcresult manifest."""
+    if isinstance(node, dict):
+        return {
+            key: _sanitize_capture_manifest(val, extra_roots=extra_roots)
+            for key, val in node.items()
+            if key not in REDACTED_MANIFEST_KEYS
+        }
+    if isinstance(node, list):
+        return [_sanitize_capture_manifest(item, extra_roots=extra_roots) for item in node]
+    if isinstance(node, str):
+        return sanitize_evidence_text(node, extra_roots=extra_roots)
+    return node
+
+
 def _evaluate_captured_accessibility(
     route_name: str,
     capture_dir: Path,
@@ -975,7 +1072,17 @@ def _evaluate_captured_accessibility(
             [],
         )
 
-    snap_data = json.loads(snap_file.read_text(encoding="utf-8"))
+    # Sanitize manifest.json, accessibility snapshot, and accessibility tree in place so no
+    # deviceId/deviceName/UDIDs/local paths ever enter uploaded CI or trail artifacts.
+    sanitized_manifest = _sanitize_capture_manifest(manifest, extra_roots=extra_roots)
+    manifest_path.write_text(json.dumps(sanitized_manifest, indent=2) + "\n", encoding="utf-8")
+
+    snap_text = sanitize_evidence_text(
+        snap_file.read_text(encoding="utf-8", errors="replace"),
+        extra_roots=extra_roots,
+    )
+    snap_file.write_text(snap_text, encoding="utf-8")
+    snap_data = json.loads(snap_text)
     screen_name = str(snap_data.get("screen", "AppRoot"))
     elements = snap_data.get("elements", [])
     rel_png = png_file.relative_to(report_dir).as_posix()

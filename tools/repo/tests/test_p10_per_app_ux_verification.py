@@ -22,7 +22,11 @@ from tools.repo.policy import (
 from tools.repo.skills_sync import check_skill_links
 from tools.repo.tests.test_p01_foundation import REPO_ROOT, _clean_env
 from tools.repo.tests.test_p02_component_layout import _init_p02_fixture_repo
-from tools.repo.ux_verify import R1_INFERENCE_NEEDS, sanitize_evidence_text
+from tools.repo.ux_verify import (
+    R1_INFERENCE_NEEDS,
+    _evaluate_captured_accessibility,
+    sanitize_evidence_text,
+)
 
 IOS_SKILL_DIR = "platform/apple/ios/.agents/skills/ios-app-ux"
 MACOS_SKILL_DIR = "platform/apple/macos/.agents/skills/macos-app-ux"
@@ -54,9 +58,7 @@ struct SeededButtonToggleView: View {
     @State private var on = false
 
     var body: some View {
-        Button {
-            on.toggle()
-        } label: {
+        Button(action: { on.toggle() }) {
             Capsule()
                 .frame(width: 48, height: 28)
         }
@@ -70,9 +72,14 @@ SEEDED_MV3_DIV_TOGGLE_HTML = """\
 <!DOCTYPE html>
 <html lang="en">
 <body>
-  <div id="x-toggle" class="toggle" tabindex="0" aria-checked="true">Filter X</div>
+  <div id="x-toggle" class="toggle">Filter X</div>
+  <script src="popup.js"></script>
 </body>
 </html>
+"""
+
+SEEDED_MV3_DIV_TOGGLE_JS = """\
+document.getElementById("x-toggle").addEventListener("click", () => {});
 """
 
 SEEDED_JUSTIFIED_CONTROL_SWIFT = """\
@@ -133,6 +140,7 @@ struct SeededLostFocusListView: View {
                     Text(item)
                     Button("Delete \\(item)", role: .destructive) {
                         filters.removeAll(where: { $0 == item })
+                        unrelatedSearchFocused = false
                     }
                 }
             }
@@ -184,6 +192,7 @@ SEEDED_DIVERGENT_POPUP_HTML = """\
 <!DOCTYPE html>
 <html lang="en">
 <body>
+  <label for="unrelated-pref"><input id="unrelated-pref" type="checkbox" /> Compact mode</label>
   <label for="site-switch-x">X filtering</label>
   <select id="site-switch-x" name="siteSwitchX">
     <option value="on">On</option>
@@ -385,17 +394,18 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
     def test_b1_unjustified_custom_controls_fail_right_app_and_seeded_ignore_breaks_b1(self) -> None:
         """@task-P10 @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 B1 A2: Unjustified custom toggles (gesture, Button+Capsule, MV3 div) fail only the affected app's report; skill-only ignore of UX-DECISIONS.md breaks B1."""
         cases = (
-            ("gesture", "App/SeededCustomToggleView.swift", SEEDED_CUSTOM_TOGGLE_SWIFT, "SeededCustomToggleView", "unpolar.seeded.custom.toggle"),
-            ("button-capsule", "App/SeededButtonToggleView.swift", SEEDED_BUTTON_CAPSULE_TOGGLE_SWIFT, "SeededButtonToggleView", "unpolar.seeded.button.toggle"),
-            ("mv3-div", "Extension/Resources/popup.html", SEEDED_MV3_DIV_TOGGLE_HTML, "SafariExtensionPopup", "x-toggle"),
+            ("gesture", {"App/SeededCustomToggleView.swift": SEEDED_CUSTOM_TOGGLE_SWIFT}, "SeededCustomToggleView", "unpolar.seeded.custom.toggle"),
+            ("button-action-capsule", {"App/SeededButtonToggleView.swift": SEEDED_BUTTON_CAPSULE_TOGGLE_SWIFT}, "SeededButtonToggleView", "unpolar.seeded.button.toggle"),
+            ("mv3-js-listener-div", {"Extension/Resources/popup.html": SEEDED_MV3_DIV_TOGGLE_HTML, "Extension/Resources/popup.js": SEEDED_MV3_DIV_TOGGLE_JS}, "SafariExtensionPopup", "x-toggle"),
         )
         with tempfile.TemporaryDirectory() as tmp:
             for app in ("ios", "macos"):
                 other = "macos" if app == "ios" else "ios"
-                for case_name, rel_subpath, content, screen, element in cases:
+                for case_name, files_map, screen, element in cases:
                     with self.subTest(app=app, case=case_name):
                         fixture = _copy_ux_fixture(Path(tmp), f"b1-{app}-{case_name}")
-                        (fixture / f"platform/apple/{app}/{rel_subpath}").write_text(content, encoding="utf-8")
+                        for rel_subpath, content in files_map.items():
+                            (fixture / f"platform/apple/{app}/{rel_subpath}").write_text(content, encoding="utf-8")
 
                         out_app = Path(tmp) / f"out-{app}-{case_name}"
                         proc, report = _run_skill_helper(fixture, app, out_app)
@@ -606,6 +616,60 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
         sanitized = sanitize_evidence_text(raw_log)
         for leaked in ("00008132-001638A62663801C", "A1B2C3D4E5", "Jane Doe", "coredevice.local", "/Users/alice"):
             self.assertNotIn(leaked, sanitized)
+
+        # Verify manifest.json and snapshot sanitization strips deviceId/deviceName before CI upload.
+        with tempfile.TemporaryDirectory() as cap_tmp:
+            report_dir = Path(cap_tmp)
+            cap_dir = report_dir / "captures/device"
+            cap_dir.mkdir(parents=True)
+            (cap_dir / "tree.txt").write_text("Application iPad-2.coredevice.local /Users/alice/app\n", encoding="utf-8")
+            (cap_dir / "snap.json").write_text(
+                json.dumps(
+                    {
+                        "screen": "UnpolarInertStatusView",
+                        "elements": [
+                            {"identifier": "unpolar.inert.status", "type": "container", "label": "ok", "interactive": False},
+                            {"identifier": "", "type": "staticText", "label": "unpolar", "interactive": False},
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            (cap_dir / "screen.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+            (cap_dir / "manifest.json").write_text(
+                json.dumps(
+                    [
+                        {
+                            "attachments": [
+                                {
+                                    "deviceId": "D338960B-1111-2222-3333-444455556666",
+                                    "deviceName": "Owner iPad",
+                                    "suggestedHumanReadableName": "ux-accessibility-tree.txt",
+                                    "exportedFileName": "tree.txt",
+                                },
+                                {
+                                    "deviceId": "D338960B-1111-2222-3333-444455556666",
+                                    "deviceName": "Owner iPad",
+                                    "suggestedHumanReadableName": "ux-accessibility-snapshot.json",
+                                    "exportedFileName": "snap.json",
+                                },
+                                {
+                                    "deviceId": "D338960B-1111-2222-3333-444455556666",
+                                    "deviceName": "Owner iPad",
+                                    "suggestedHumanReadableName": "ux-screen-inert-status.png",
+                                    "exportedFileName": "screen.png",
+                                },
+                            ]
+                        }
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            checks, _ = _evaluate_captured_accessibility("device", cap_dir, report_dir)
+            self.assertEqual([c.status for c in checks], ["pass"])
+            manifest_after = (cap_dir / "manifest.json").read_text(encoding="utf-8")
+            for forbidden in ("deviceId", "deviceName", "D338960B", "Owner iPad"):
+                self.assertNotIn(forbidden, manifest_after)
 
 
 if __name__ == "__main__":
