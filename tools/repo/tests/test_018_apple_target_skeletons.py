@@ -312,6 +312,57 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
             self.assertIn("@REQ-NO-COLLECTION", test_src)
             self.assertNotIn("@device", test_src)
 
+        # Verify BDD-01 discovers perf/benchmarks/LaunchIdleSmokeBenchmarks.swift with exact @task/@REQ/@device scoping (F1).
+        from tools.repo.behavioral_tags import ScopeTag, discover_tests_in_tree
+
+        discovered, parse_errs = discover_tests_in_tree(REPO_ROOT)
+        self.assertEqual(parse_errs, [])
+        bench_tests = {
+            t.name: t
+            for t in discovered
+            if t.file_path == "perf/benchmarks/LaunchIdleSmokeBenchmarks.swift"
+        }
+        self.assertIn("testInertLaunchShowsStatusWithoutAccountOrPurchaseAndLeavesContainerEmpty", bench_tests)
+        inert_ui = bench_tests["testInertLaunchShowsStatusWithoutAccountOrPurchaseAndLeavesContainerEmpty"]
+        self.assertIn("018", inert_ui.task_ids)
+        self.assertIn("REQ-FREE", inert_ui.req_ids)
+        self.assertIn("REQ-NO-COLLECTION", inert_ui.req_ids)
+        self.assertNotIn(ScopeTag.DEVICE, inert_ui.scope_tags)
+        for metric_name in ("testApplicationLaunchSmokeMetric", "testApplicationIdleMemorySmokeMetric"):
+            self.assertIn(metric_name, bench_tests)
+            self.assertIn("018", bench_tests[metric_name].task_ids)
+            self.assertIn(ScopeTag.DEVICE, bench_tests[metric_name].scope_tags)
+
+        # Verify BDD-01 Xcode deferral branch still rejects statically skipped Swift tests (F1).
+        from tools.repo.behavioral_coverage import check_behavioral_coverage
+        from tools.repo.tests.test_p08_behavioral_coverage import _init_p08_fixture_repo
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture, base_sha = _init_p08_fixture_repo(Path(tmp))
+            (fixture / "Unpolar.xcodeproj").mkdir()
+            apple_tests_dir = fixture / "platform/apple/ios/Tests"
+            apple_tests_dir.mkdir(parents=True)
+            swift_test = apple_tests_dir / "DeferredSkeletonTests.swift"
+            swift_test.write_text(
+                'import Testing\n@Suite("@task-P08")\nstruct DeferredSkeletonTests {\n'
+                '    @Test("plain apple test")\n    func plainAppleTest() {}\n}\n',
+                encoding="utf-8",
+            )
+            ok_cov = check_behavioral_coverage(fixture, base=base_sha)
+            self.assertEqual(ok_cov.errors, [], ok_cov.errors)
+            self.assertEqual(ok_cov.stats.get("apple_xcode_via_check_apple"), 1)
+
+            swift_test.write_text(
+                'import Testing\n@Suite("@task-P08")\nstruct DeferredSkeletonTests {\n'
+                '    @Test("skipped apple test", .disabled("nope"))\n    func skippedAppleTest() {}\n}\n',
+                encoding="utf-8",
+            )
+            skip_cov = check_behavioral_coverage(fixture, base=base_sha)
+            self.assertTrue(
+                any("skippedAppleTest" in err and "state=skipped" in err for err in skip_cov.errors),
+                skip_cov.errors,
+            )
+
         # Verify inert Safari Web Extension manifests request zero host or optional permissions.
         for manifest_rel in (
             "platform/apple/ios/Extension/Resources/manifest.json",
