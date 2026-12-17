@@ -2,7 +2,7 @@
 id: "069a"
 trail: I
 repository: github.com/bajor/unpolar-inference
-depends_on: ["078"]
+depends_on: ["078p"]
 status: Planned
 ---
 # 069a. Record inference metrics with time and commit for perf-gated runs

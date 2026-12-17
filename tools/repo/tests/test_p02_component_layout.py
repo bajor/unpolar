@@ -46,6 +46,7 @@ EXPECTED_P02_MODULES: tuple[tuple[str, str, str], ...] = (
     ("platform-web-extension", "platform/web-extension", "platform"),
     ("shared-contracts", "shared/contracts", "shared"),
     ("perf", "perf", "perf"),
+    ("performance", "performance", "docs"),
     ("docs", "docs", "docs"),
 )
 
@@ -148,6 +149,7 @@ def _seed_minimal_skills_lock(repo: Path) -> None:
         "verify-r1-boundaries",
         "changelog-entry",
         "scenario-coverage",
+        "perf-check",
     )
     skills_entries: dict[str, object] = {}
     for skill_name in vendored_names:

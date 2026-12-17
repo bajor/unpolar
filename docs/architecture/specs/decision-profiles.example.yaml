@@ -7,16 +7,17 @@ schema: 1
 # and 30.3 to 30.4 of the architecture; a change here raises contract/VERSION
 # (MODEL-08).
 contract_version: null
-status: ios-decision engine entries measured M-2026-11-24 (floor iPad), M-2026-11-27 (floor iPhone, 119.16 MB at n_ubatch 64; BLAS scratch is retained steady, ADR-0064) and M-2026-12-09 (floor iPad 33.4 Safari handler PASSED at 113.13 MB / 107.89 MiB peak vs 188.74 MB / 180 MiB Jetsam cap, satisfying the single mobile floor requirement of ADR-0065; BLAS ON vs OFF measured -25.6 MiB vs 1.99x Q8_0 slowdown; floor Mac Metal n_gpu_layers -1 measured 2.5x-3.1x faster than CPU+BLAS with MODEL-05 max diff 0.0017 and recommended n_ubatch 128 at 235.8 MB / 224.9 MiB peak); production Swift BasalRuntime qualification run on the required mobile floor + floor Mac sets engine_peak_mb; binary digests null until task 069 builds the runtimes
-rule: sum(engine steady) + max(engine transient) <= engine_peak_mb; engine_peak_mb is a declared bound, and main, perf/*, bump/*, nightly, and release device-lab runs' measured engine peak on each floor device stay at or under it (PERF-11, ADR-0052, ADR-0064); mapped_file_bytes is never summed; until engine_peak_mb is measured, consumers check the ledger sum in its place and a release fails on the null
+memory_unit: MiB  # ADR-0072: binary MiB (1 MiB = 1,048,576 bytes); cap_headroom_mib = cap_mib - peak_mib; jetsam_headroom_mib = kernel_limit_mib - peak_mib
+status: ios-decision engine entries measured M-2026-11-24 (floor iPad), M-2026-11-27 (floor iPhone, 113.64 MiB at n_ubatch 64; BLAS scratch is retained steady, ADR-0064) and M-2026-12-09 (floor iPad 33.4 Safari handler PASSED at 107.89 MiB peak vs 124 MiB cap [cap_headroom_mib = 16.11 MiB] and 180.00 MiB Jetsam limit [jetsam_headroom_mib = 72.11 MiB], ADR-0065/0072; BLAS ON vs OFF measured -25.6 MiB vs 1.99x Q8_0 slowdown; floor Mac Metal n_gpu_layers -1 measured 2.5x-3.1x faster than CPU+BLAS with MODEL-05 max diff 0.0017 and recommended n_ubatch 128 at 224.9 MiB peak vs 730 MiB XPC service cap [cap_headroom_mib = 505.1 MiB]); production Swift BasalRuntime qualification run on the required mobile floor + 6 GB iPhone real-load gate (078p) + floor Mac XPC service (078/072m) sets engine_peak_mib; binary digests null until task 069 builds the runtimes
+rule: sum(engine steady) + max(engine transient) <= engine_peak_mib; engine_peak_mib is a declared bound in binary MiB (1 MiB = 1,048,576 bytes), and main, perf/*, bump/*, nightly, and release device-lab runs' measured engine peak on each floor device stay at or under it (PERF-11, ADR-0052, ADR-0064, ADR-0072); mapped_file_bytes is never summed; until engine_peak_mib is measured, consumers check the ledger sum in its place and a release fails on the null
 profiles:
   ios-decision:
-    model_artifact_mb: 600
+    model_artifact_mib: 572  # 599,785,472 B (binary MiB equivalent of prior 600 MB; pico-t is 548.95 MiB, headroom 23.05 MiB)
     min_post_token_allowance: 600           # minimum state-token budget guaranteed for standalone decisions check/bench/ (mirrors product perf/budgets.yaml)
     max_empty_state_prompt_tokens: 424      # exact PromptFitPort cap = n_ctx (1024) - min_post_token_allowance (600) for rendered template + filter + prefill
-    artifact_cap_basis: design choice 2026-11-20, holds pico-t at Q8_0 (575619136 bytes measured, M-2026-11-24); also bounds the trim cut-off from above, since a 100,000-token trim is 643051712 bytes; lowered by the spike if a student is chosen
-    engine_peak_mb: {value: null, cites: null, ledger_sum_mb: 119.2}
-    engine_load_increment_bytes: {value: null, preliminary: 110230000, cites: docs/measurements/2026-12-09-review-measurements/index.md}  # bare engine delta (bench_peak - idle_baseline) finalized in task 078; product finalizes incremental_load_reservation_bytes in task 072a
+    artifact_cap_basis: design choice 2026-11-20 standardized in binary MiB by ADR-0072, holds pico-t at Q8_0 (575,619,136 bytes = 548.95 MiB measured, M-2026-11-24); also bounds the trim cut-off from above, since a 100,000-token trim is 643,051,712 bytes (613.26 MiB); lowered by the spike if a student or smaller quant (Q5_K_M/Q4_K_M) is chosen after 071b
+    engine_peak_mib: {value: null, cites: null, ledger_sum_mib: 113.66}
+    engine_load_increment_bytes: {value: null, preliminary: 110226309, preliminary_mib: 105.12, cites: docs/measurements/2026-12-09-review-measurements/index.md}  # bare engine delta (107.89 MiB peak - 2.77 MiB idle handler baseline) finalized in task 078; product finalizes incremental_load_reservation_bytes in task 072a
     envelope:
       runtime: llama.cpp
       runtime_version: b12110
@@ -57,7 +58,7 @@ profiles:
         n_seq_max: 2
         n_threads: 4
         state_reuse: sequence_copy
-        peak_mb_ipad: 118.3
+        peak_mib_ipad: 112.82  # 118.3 MB in app process; 107.89 MiB in 33.4 Safari handler (M-2026-12-09)
       contract: basal-format-2
       option_orders: from_calibration_file
     model: {value: null, cites: null, candidates: [pico-t, distilled_student]}
@@ -117,20 +118,20 @@ profiles:
         charge: steady
         load: pico-t
         max_bytes: 26900000
-        source: measured M-2026-11-24 and directly reproduced M-2026-12-09 on the floor iPad with GGML_BLAS=ON vs OFF (113.4 against 87.8 MiB peak, -25.6 MiB / -26.8 MB, at 1.99x Q8_0 slowdown without BLAS) and confirmed steady between items by M-2026-11-27 (iphone-candidate-d-1.jsonl); M-2026-12-09 33.4 confirmed ggml-blas releases this buffer cleanly on context/model free (5.70 MiB post-free) and the required mobile floor (floor iPad, ADR-0065) passes at 107.89 MiB (113.13 MB) peak with 72.11 MiB headroom; O07 replaces it only if production Swift handler qualification leaves < 6 MB headroom
+        source: measured M-2026-11-24 and directly reproduced M-2026-12-09 on the floor iPad with GGML_BLAS=ON vs OFF (113.4 against 87.8 MiB peak, -25.6 MiB, at 1.99x Q8_0 slowdown without BLAS) and confirmed steady between items by M-2026-11-27 (iphone-candidate-d-1.jsonl); M-2026-12-09 33.4 confirmed ggml-blas releases this buffer cleanly on context/model free (5.70 MiB post-free) and the required mobile floor (floor iPad, ADR-0065) passes at 107.89 MiB peak (cap_headroom_mib = 16.11 MiB under 124 MiB cap; jetsam_headroom_mib = 72.11 MiB under 180.00 MiB Jetsam limit); O07 replaces it only if production Swift handler qualification leaves < 6 MiB headroom
       - id: allocator-overhead-not-attributed
         owner: BasalRuntime
         kind: runtime
         charge: steady
         load: pico-t
         max_bytes: 13400000
-        source: measured M-2026-11-27 as the gap between the declared entries (105.78 MB) and the 119.16 MB peak on the floor iPhone at s512 n_ubatch 64 in an app process (ADR-0064); n_ubatch 128 (127.68 MB) is dropped as an R1 candidate; M-2026-12-09 33.4 measured the real Safari handler on the required mobile floor (floor iPad, ADR-0065) at 113.13 MB (107.89 MiB) peak (5.5 MiB lower than the iPad app process); re-measured through production Swift BasalRuntime in the qualifying tier
+        source: measured M-2026-11-27 as the gap between the declared entries (100.88 MiB) and the 113.64 MiB peak on the floor iPhone at s512 n_ubatch 64 in an app process (ADR-0064); n_ubatch 128 (121.77 MiB) is dropped as an R1 candidate; M-2026-12-09 33.4 measured the real Safari handler on the required mobile floor (floor iPad, ADR-0065) at 107.89 MiB peak (5.5 MiB lower than the iPad app process); re-measured through production Swift BasalRuntime in the qualifying tier (078) and 6 GB iPhone real-load gate (078p)
   macos-decision:
-    model_artifact_mb: 900
+    model_artifact_mib: 858  # 899,678,208 B (binary MiB equivalent of prior 900 MB; stock pico is 774.23 MiB, headroom 83.77 MiB)
     min_post_token_allowance: 600           # minimum state-token budget guaranteed for standalone decisions check/bench/
     max_empty_state_prompt_tokens: 1448     # exact PromptFitPort cap = n_ctx (2048) - min_post_token_allowance (600) for rendered template + filter + prefill
-    engine_peak_mb: {value: null, cites: null, ledger_sum_mb: 323.6}
-    engine_load_increment_bytes: {value: null, preliminary: 323624632, cites: docs/measurements/2026-11-11-extension-model-load/index.md}  # preliminary ledger sum until task 078 measures handler_peak - idle_handler_baseline on floor-mac
+    engine_peak_mib: {value: null, cites: null, ledger_sum_mib: 308.63}
+    engine_load_increment_bytes: {value: null, preliminary: 323624632, preliminary_mib: 308.63, cites: docs/measurements/2026-11-11-extension-model-load/index.md}  # preliminary ledger sum until task 078 measures XPC service peak - idle baseline on floor-mac
     envelope:
       runtime: llama.cpp
       runtime_version: b12110
@@ -173,9 +174,9 @@ profiles:
         model: basal-omni-pico-Q8_0
         model_sha256: f8ef7349c730fca055c01255cdaa5c7b94848285d634b61996bbde5835437354
         metal_speedup_vs_cpu_build: {min: 2.49, max: 3.12}
-        metal_backend_mb: {min: 74, max: 76}
+        metal_backend_mib: {min: 70.6, max: 72.5}
         recommended_n_ubatch: 128
-        peak_mb_mac_3filters_u128: 235.8
+        peak_mib_mac_3filters_u128: 224.9
         item_ms_mac_3filters_u128: 337.1
         model05_max_abs_diff_vs_cpu: 0.001704
       load_mode: mmap
@@ -259,4 +260,4 @@ profiles:
         charge: steady
         load: pico
         max_bytes: 67000000
-        source: conservative residual from M-2026-11-11 (139 MB minus 72 MB vocabulary broken out above); M-2026-12-09 measured full Metal u128 peak at 235.8 MB (224.9 MiB), re-qualified inside the Safari handler in task 078
+        source: conservative residual from M-2026-11-11 (132.6 MiB minus 68.7 MiB vocabulary broken out above); M-2026-12-09 measured full Metal u128 peak at 224.9 MiB, re-qualified inside the persistent macOS XPC service in tasks 078 and 072m

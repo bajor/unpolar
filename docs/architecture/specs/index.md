@@ -61,7 +61,10 @@ examples unchanged into R1.
   artifact caps, runtime envelopes, engine ledger and engine peaks
   ([ADR-0037](../adr/0037-inference-repository.md)).
 - [Memory ledger](memory-ledger.example.yaml): section 29.4; the product's
-  entries plus the pinned engine's, at most each profile's cap.
+  entries plus the pinned engine's, at most each profile's cap in MiB ([ADR-0072](../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)).
+- [`pico-t` quantization and Polish vocabulary benchmark schema](picot-benchmark-golden.schema.json):
+  card `071b` bilingual PL/EN golden evaluation record and exported JSON/Markdown
+  report contract (`Q8_0` vs `Q5_K_M` vs `Q4_K_M`, [ADR-0072](../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)).
 - [License register entries](licenses.example.yaml): section 14; read by LIC-01.
 - [Batch, snapshot index and signed release JSON Schema](secure-delivery.schema.json):
   normative version 1 wire shapes; protocol and semantic checks in [section 32](../32-secure-training-model-delivery.md).

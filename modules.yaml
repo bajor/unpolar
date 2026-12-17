@@ -124,6 +124,14 @@ modules:
     requirements: []
     release: R1
     device_perf: true
+  - id: performance
+    path: performance
+    kind: docs
+    languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: false
   - id: docs
     path: docs
     kind: docs

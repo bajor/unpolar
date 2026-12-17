@@ -326,7 +326,7 @@ hardware or in Premium:
    the same for an adapter that arrives alone), and basal's GGUF engines
    refuse an unfused adapter (8.1). `basal-export-gguf --outtype q8_0` writes
    the Mac GGUF from those merged weights; its default F16 output would be
-   about 1.5 GB **[computed: 811.8 MB / 1.0625 x 2 bytes]**, over the 900 MB
+   about `1.4 GiB` **[computed: 774.23 MiB / 1.0625 x 2 bytes]**, over the `858 MiB`
    Mac cap. `fused_adapter_sha256` records the adapter that was merged. `basal-calibrate` then refits the temperatures on the held-out
    quarter against that GGUF served by `basal-serve --mode gguf`, and the
    release ships that file. Its accuracy and threshold reports are not the
@@ -680,7 +680,7 @@ a gold answer. The spike (30.10) chooses one of two kinds once:
   with `LIC-01`, which excludes available Polish web corpora). `pico-t` keeps
   all 256 byte tokens, 33 control tokens, 255 format-2 codes, and a
   deterministic, corpus-free, BPE-merge-closed Polish+English balanced Latin
-  subset up to 40,000 total tokens (`<= 600 MB` cap): select tokens containing Polish diacritics (`ąćęłńóśźżĄĆĘŁŃÓŚŹŻ`) whose letters belong strictly to the EN/PL alphabet ([ADR-0053](adr/0053-english-and-polish-filters.md), bounded by an explicit cap so foreign `ó` tokens from Spanish/Vietnamese do not crowd out Polish/English ASCII subwords) from `pico`'s BPE vocabulary plus its parent BPE merge closure, then fill the remaining budget up to 40,000 tokens in merge-rank order with ASCII/Latin English subwords and parent merges (exact quota rule confirmed in task `026c`, and the owner's corpus divergence acceptance threshold set in task `071` after measuring the balanced EN/PL `pico-t` trim — run via `decisions derive` wrapping versioned `trim_vocab.py` with typed `DerivationRecord` checked by `TYPE-01`). Because the kept subset differs from raw global merge rank, the exact merge count and GGUF header byte length differ from the global-rank baseline (`39,433` merges, `575,619,136` bytes in `M-2026-11-24`), so card 071 records the new exact merge count, digest and byte size (`<= 600 MB`) and re-runs the `33.7` Polish/English token-fit check on the balanced tokenizer; the already-measured global-rank `pico-t` remains the fallback baseline if balanced trim ever degrades corpus divergence. Q8_0 slices whole rows of `token_embd.weight` without requantizing (bit-identical on identical token pieces). Runs once per primary; no iOS training.
+  subset up to 40,000 total tokens (`<= 572 MiB` cap, [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)): select tokens containing Polish diacritics (`ąćęłńóśźżĄĆĘŁŃÓŚŹŻ`) whose letters belong strictly to the EN/PL alphabet ([ADR-0053](adr/0053-english-and-polish-filters.md), bounded by an explicit cap so foreign `ó` tokens from Spanish/Vietnamese do not crowd out Polish/English ASCII subwords) from `pico`'s BPE vocabulary plus its parent BPE merge closure, then fill the remaining budget up to 40,000 tokens in merge-rank order with ASCII/Latin English subwords and parent merges (exact quota rule confirmed in task `026c`, and balanced EN/PL `pico-t` verified in tasks `071` and `071b` via `decisions derive` + `decisions benchmark-quant`). Card `071b` benchmarks `pico-t` quantized variants (`Q8_0`, `Q5_K_M`, `Q4_K_M`) against macOS `basal-omni-pico` (`Q8_0`) on a bilingual PL/EN golden set ([picot-benchmark-golden.schema.json](specs/picot-benchmark-golden.schema.json); real 200–300 post drop-in at `bench/fixtures/picot-golden-pl-en.jsonl`), enforcing in code: `FilterGate.covers` Flip Rate `<= 2.0%` at `0.7` (reported at `0.5`, `0.7`, `0.85` plus p95 abs drift), `Delta ECE <= 0.02` (10-bin ECE + Brier), Polish Token Inflation `<= 1.15x`, and Polish UTF-8 Byte-Fallback `<= 5%`. Q8_0 slices whole rows of `token_embd.weight` without requantizing (bit-identical on identical token pieces). Runs once per primary; no iOS training.
 - **Distill (fallback).** When `pico-t` misses the required mobile floor (`floor-mobile`) budgets: a student
   with fewer layers of pico's architecture (keeping the 3:1 ratio of
   linear-attention to attention layers), initialized from pico's layers and
@@ -817,8 +817,8 @@ Rules:
      duplicate or a link fails the import. An iPhone never stores the Mac
      weights. Model files the apps already ship (stock pico on Mac, `pico-t`
      on iPhone and iPad) are listed by digest and not repeated. A personal or
-     dataset-tuned release holds full fused files: a Mac GGUF of about 812 MB
-     and an iPhone and iPad GGUF of about 576 MB **[computed from the measured
+     dataset-tuned release holds full fused files: a Mac GGUF of about `774 MiB`
+     and an iPhone and iPad GGUF of about `549 MiB` **[computed from the measured
      `pico-t` file, 575,619,136 bytes, M-2026-11-24]**, and each device keeps its active
      and previous models.
    - *Model choices.* Each device records the active release digest, tuple

@@ -6,3 +6,4 @@ Format: [Component changelogs and versions](../docs/architecture/11-versioning-a
 
 ### Added
 - [perf-20261217-01] (r1-perf-budgets-ledger-gate) Add initial R1 `perf/budgets.yaml` (binary MiB caps, locked distribution settings, and P09 launch/idle bootstrap tolerances), initial `perf/memory-ledger.yaml` with `handler-baseline` entries, native launch/idle smoke benchmarks, and `make check-r1-performance` (`PERF-09`).
+- [perf-20261217-02] (r1-device-perf-history) Add warm-launch benchmark coverage, `performance/` append-only device history and sanitized profile storage, two-mode `make check-r1-performance` (live CI and `--check-committed-history`), `tools/repo perf-run` / `perf-sanitize-profile`, and the root `perf-check` verification skill (`P09`, `PERF-09`).

@@ -27,12 +27,12 @@ no step-down changes what is asked, under the [inline test protocol](../bdd-foll
 Every behavioral check carries `@task-076`; B1 to B4 also carry
 `@REQ-LOCAL-INFERENCE`, and B5 and B6 carry `@REQ-RUNTIME-PROMPTS`.
 
-- **B1.** Given a fake memory reading with `< 35 MB` available (`os_proc_available_memory()` on iOS/iPadOS),
-  footprint above `cap - 4 MB`, or a `DispatchSource` `.warning` event (on
-  either iOS/iPadOS or macOS `.appex`), when the governor runs between items, then
-  it drops the probability cache (and does not drop at flat 80% / 104 MB when
-  headroom is ample, ADR-0064 decision 2); with `< 20 MB` available on iOS/iPadOS,
-  footprint at or above `cap`, or a `DispatchSource` `.critical` pressure event, it
+- **B1.** Given a fake memory reading with `< 34 MiB` available (`os_proc_available_memory()` on iOS/iPadOS),
+  footprint above `cap_mib - 4 MiB`, or a `DispatchSource` `.warning` event (on
+  either iOS/iPadOS `.appex` or macOS persistent XPC service `072m`), when the governor runs between items, then
+  it drops the probability cache (and does not drop at flat 80% / `99.2 MiB` when
+  headroom is ample, ADR-0064 decision 2, ADR-0072); with `< 20 MiB` available on iOS/iPadOS,
+  footprint at or above `cap_mib` (`124 MiB` iOS / `730 MiB` macOS XPC), or a `DispatchSource` `.critical` pressure event, it
   unloads the model and content stays visible; and on `NSFileReadNoPermissionError`
   (257) while locked, status is `Paused(locked)` with zero OOM step-down.
 - **B2.** Given thermal state serious or critical, and separately Low Power

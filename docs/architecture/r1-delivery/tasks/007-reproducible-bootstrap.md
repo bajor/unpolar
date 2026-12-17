@@ -3,7 +3,10 @@ id: "007"
 trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["P08", "P03d", "P03e"]
-status: Planned
+status: Done
+completed_at: 2026-12-16
+completed_commit: "4745aee00124d68be56818be683235e787ced6b2"
+completed_ref: "https://entire.com/gh/bajor/-/trails/53/changes/unpolar/13"
 ---
 # 007. Pin the toolchain and reproducible bootstrap
 

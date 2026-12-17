@@ -14,7 +14,7 @@ merged_into: "071"
 **[user requirement, 2026-11-29 UTC]** Verify with behavioral tests that
 [071](071-ios-default-derivation.md) derives `pico-t` reproducibly from
 published weights using the corpus-free Polish+English balanced BPE trim
-(`<= 600 MB`, 40,000 tokens), ships both `MODEL-05` numbers without labeling
+(`<= 572 MiB`, 40,000 tokens, [ADR-0072](../../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)), ships both `MODEL-05` numbers without labeling
 corpus divergence within tolerance, and publishes `pico-t` + derivation record
 to GitHub Releases (`github.com/bajor/unpolar-inference`, with zero
 Hugging Face upload in R1) alongside `fetch-model`, under the
@@ -80,7 +80,7 @@ On disposable branches:
 
 The [protocol's acceptance](../bdd-follow-ups.md#acceptance) holds for B1 to
 B6, A1, A2 and the deviations above. Deriving and publishing real `pico-t`
-uses stock `pico` weights (`<= 600 MB`, 40,000 balanced EN/PL tokens,
+uses stock `pico` weights (`<= 572 MiB`, 40,000 balanced EN/PL tokens,
 intentionally differing in merge count and GGUF header byte length from the
 global-rank `M-2026-11-24` 39,433-merge baseline); its digests, `33.7` fit
 re-check, `TOK-01` parity, both `MODEL-05` numbers, and GitHub Release

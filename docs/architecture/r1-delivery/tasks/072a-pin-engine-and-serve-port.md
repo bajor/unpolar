@@ -35,14 +35,14 @@ status: Planned
    `071a` (`@REQ-MODEL-CHOICE` for R1 stock defaults, `@REQ-MODEL-ATOMIC`,
    `@REQ-ONE-TRAINING`, plus `BUDGET-04` bounds in `perf/budgets.yaml`), and measure the full
    production Swift `SafariWebExtensionHandler` peak across 3 fresh PIDs on
-   `floor-ipad` with a filled 2.0 MB result cache (verifying `>= 6 MB` headroom
-   under the 130 MB cap; pulling `O07` into R1 if headroom falls below 6 MB,
+   `floor-ipad` with a filled `2.0 MiB` result cache (verifying `>= 6 MiB` headroom
+   under the `124 MiB` cap per [ADR-0072](../../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md); pulling `O07` into R1 if headroom falls below `6 MiB`,
    consuming `engine_load_increment_bytes` from task `078` and finalizing
    product `incremental_load_reservation_bytes` in `perf/memory-ledger.yaml`
    against the measured post-unload Swift handler footprint).
    Add the `decision-engine` entries to `perf/memory-ledger.yaml` and set
    `handler-baseline.max_bytes` to `0` (preserving `measured_standalone_bytes`,
-   since `engine_peak_mb` includes the handler peak) so PERF-03 checks the
+   since `engine_peak_mib` includes the runtime peak) so PERF-03 checks the
    pinned engine peak without double-counting, and implement `PromptFitPort`
    over `DecisionKit`'s lightweight tokenizer counter API (task 068, zero GGUF
    and zero Metal shaders) for `filter-settings` (tasks 073 and 074).
@@ -61,15 +61,17 @@ status: Planned
    while reusing the prefilled state and asking at most 3 questions per item on
    iOS/iPadOS and 9 on macOS ([ADR-0066](../../adr/0066-three-ios-nine-macos-questions.md)))
    on a process-wide `static let shared`
-   singleton in `SafariWebExtensionHandler` (`DecisionEngine`, LRU cache,
+   singleton in `SafariWebExtensionHandler` on iOS/iPadOS (`DecisionEngine`, LRU cache,
    serial executor, `latestActivationToken`) so new `beginRequest(with:)`
-   instances share resident state.
+   instances share resident state (on macOS, card [072m](072m-macos-persistent-xpc-inference-service.md)
+   mounts `BasalRuntime` in the persistent XPC service `app.unpolar.macos.inference-xpc`
+   behind this exact unchanged `InferencePort` / `DecisionEngine` contract).
    In the containing app ("Try it", task 074), serialize `ModelPreparation` and
    "Try it" inference on one serial actor (blocking "Try it" until a valid
    `PreparationStamp` exists), and unload the preview `DecisionEngine` on both
    `scenePhase == .background` (iOS/iPadOS) **and** idle timeout (iOS/iPadOS
    Split View / Stage Manager as well as macOS) so two processes never hold
-   duplicate contexts concurrently. Key the LRU probability cache (bounded by entries and 2.0 MB) by
+   duplicate contexts concurrently. Key the LRU probability cache (bounded by entries and `2.0 MiB`) by
    `(siteId, itemDigest, contextRevision, normalizationRevision, questionDigest, language, modelTupleHash)`
    ([section 9](../../09-data-architecture.md#cache-identity-and-lifetime)),
    never the cover decision.

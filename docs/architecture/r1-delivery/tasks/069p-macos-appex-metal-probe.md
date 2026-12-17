@@ -6,14 +6,16 @@ depends_on: ["017a", "066k", "066i"]
 owner_gate: true
 status: Planned
 ---
-# 069p. Sandboxed macOS `.appex` Metal residency-set and GPU-signal probe
+# 069p. Sandboxed macOS XPC / `.appex` Metal residency-set and GPU-signal probe
 
 **[design choice]** Measure `MTLResidencySet` wired-memory behavior,
-`TASK_POWER_INFO_V2` GPU utilization reporting, and `newLibraryWithSource:`
-shader compilation inside a real sandboxed macOS `.appex` on `floor-mac`
-(`Mac16,12`) before building `069` and qualifying `078`, eliminating the two
-unmeasured macOS `[assumption]` walls in
-[section 30.4](../../30-inference-placement.md#the-metal-build-in-the-safari-handler).
+`TASK_POWER_INFO_V2` GPU utilization reporting, `NSXPCConnection` App Sandbox
+wiring, and `newLibraryWithSource:` shader compilation inside a real sandboxed
+macOS XPC service invoked by `.appex` on `floor-mac` (`Mac16,12`) before
+building `069` and qualifying `078` / `072m`, eliminating the macOS
+`[assumption]` walls in
+[section 30.4](../../30-inference-placement.md#the-metal-build-in-the-safari-handler)
+and [ADR-0072](../../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md).
 
 ## Read first
 
@@ -26,11 +28,11 @@ unmeasured macOS `[assumption]` walls in
 
 ## Deliver
 
-1. Build a minimal sandboxed macOS Safari extension probe (`com.apple.security.app-sandbox = true`)
+1. Build a minimal sandboxed macOS Safari extension + persistent XPC service probe (`com.apple.security.app-sandbox = true`)
    signed with the owner's `Mac Development` provisioning profile and manually
    enabled in Safari on `floor-mac` (`Mac16,12`, prerequisite matching `017a` /
    `M-2026-11-26-section-33-not-run`), linking `llama.cpp b12110` (`GGML_METAL=ON`,
-   `GGML_METAL_EMBED_LIBRARY=ON`) against digest-pinned stock `pico` (`812 MB`)
+   `GGML_METAL_EMBED_LIBRARY=ON`) against digest-pinned stock `pico` (`774.23 MiB`)
    on `floor-mac`, including a minimal `fetch-model` helper for digest-pinned stock `pico`
    (`Remek/basal-omni-pico` `f5984597` + `Remek/basal-omni-pico-GGUF`
    `f13a8cd5`, reused by `069`) and an isolated probe build toggle
@@ -47,7 +49,7 @@ unmeasured macOS `[assumption]` walls in
      and 200 s after last decode comparing default `MTLResidencySet` vs.
      disabled residency-set pinning (choosing whether `069` applies the
      deterministic `ggml-metal-device.m` residency-set opt-out patch/flag if
-     wired delta exceeds the `285.5 MB` steady ledger budget).
+     wired delta exceeds the `272.29 MiB` steady ledger budget).
    - **Per-process GPU execution signal (`PERF-08`)** comparing
      `task_info(TASK_POWER_INFO_V2)` (`gpu_energy.task_gpu_utilisation`) during
      decode vs. idle, and falling back deterministically to
@@ -80,7 +82,7 @@ unmeasured macOS `[assumption]` walls in
 
 ## Stop conditions
 
-Never raise the `730 MB` Mac cap or bypass `PERF-08`. If local `floor-mac`
+Never raise the `730 MiB` Mac XPC service cap or bypass `PERF-08`. If local `floor-mac`
 is offline, stop and record the blocker.
 
 ## Acceptance

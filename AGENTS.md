@@ -144,11 +144,12 @@ REL-01; never import later-release modules to implement an earlier milestone.
   `boundingClientRect.top`, visible items first, and only from the active tab
   under its activation token (section 29.9.1, 30.2, ADR-0064). Never one native
   message per visible item, never `scroll` listeners.
-- Run physical 2-device benchmarks (`PERF-09`: one mobile iOS/iPadOS floor
-  device — `floor-ipad` or `floor-iphone`, ADR-0065 — plus `floor-mac`) on
-  `main`, nightly and perf-affecting branches (never on docs-only changes or
-  local pre-push; ADR-0064). A cap or budget that blocks you is a finding to
-  report, not a number to change.
+- Run physical benchmarks (`PERF-09`: required `floor-mobile` — `iPad Air M3` / `iPad15,3`, with
+  `floor-mac` optional in R1 per ADR-0073) on `main`, `nightly`, `release`, `perf/*`, and `bump/*`
+  branches (never on `docs-only` changes or local pre-push; ADR-0064). R1 slowdown deltas past
+  `max_regression_pct` are informational (record `cause`, never block merge; blocking enforcement
+  moves to R2 `PERF-R2-01`). A cap or budget that blocks you is a finding to report, not a number
+  to change.
 
 ## Before you say you are done
 
@@ -190,10 +191,19 @@ REL-01; never import later-release modules to implement an earlier milestone.
      (`BDD-01`) and audits every linked changelog-entry test and `@task-<ID>`
      test to confirm assertions drive public interfaces or external boundaries
      rather than mocks of internal collaborators.
+   - `.agents/skills/perf-check/SKILL.md` (**active, mandatory before
+     perf-gated runs**, task `P09`, ADR-0073): runs physical benchmarks on
+     `floor-mobile` (`iPad Air M3`; `floor-mac` optional in R1), writes
+     append-only records under `performance/measurements/`, compares against
+     matching device baselines, reports R1 slowdown deltas informationally
+     without blocking merge (blocking moves to R2 `PERF-R2-01`), investigates
+     past-threshold deltas (`cause` + sanitized call-path profiles under
+     `performance/profiles/`), runs bounded indirect-risk exploration, and
+     fails closed when `floor-mobile` is unavailable.
    - `simplicity-and-reuse` (tasks `P00`/`P03`): run before opening a trail.
    - `test-unit-review` (task `P03`): run whenever adding or editing tests.
    - Once added by their cards:
-     - `perf-check` (`P09`), `ios-app-ux`/`macos-app-ux` (`P10`),
+     - `ios-app-ux`/`macos-app-ux` (`P10`),
        `ios-app-visual`/`macos-app-visual` (`P12`), and `verify-unpolar` (`022`)
        whenever touching UI, Safari, or model changes.
      - Advisory/post-push: `architecture-diagram` (`make check-arch-diagram`, task

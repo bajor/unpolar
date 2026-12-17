@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/bajor/unpolar-architecture/blob/main/docs/specs/picot-benchmark-golden.schema.json",
+  "title": "DecisionKit pico-t Quantization and Polish Vocabulary Benchmark Schema",
+  "description": "Schema for bilingual PL/EN golden evaluation records and exported benchmark reports comparing pico-t quantized variants (Q8_0, Q5_K_M, Q4_K_M) against macOS basal-omni-pico (Q8_0) in DecisionKit (ADR-0072, card 071b). CI uses a deterministic synthetic fixture scaffold; drop the real 200-300 post PL+EN evaluation set at bench/fixtures/picot-golden-pl-en.jsonl in github.com/bajor/unpolar-inference.",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "goldenRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "language",
+        "site_id",
+        "state_text",
+        "question",
+        "answers",
+        "hiding_answer_indices"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Stable deterministic record identifier (e.g. pl-001, en-001)."
+        },
+        "language": {
+          "type": "string",
+          "enum": ["pl", "en"]
+        },
+        "site_id": {
+          "type": "string",
+          "enum": ["x", "instagram", "synthetic"]
+        },
+        "state_text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1200,
+          "description": "Post text bounded by R1 storage_char_limit (1200 chars / 2400 UTF-8 bytes)."
+        },
+        "question": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "answers": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 5,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60
+          }
+        },
+        "hiding_answer_indices": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4
+          }
+        },
+        "reference_label": {
+          "type": "boolean",
+          "description": "Optional binary ground-truth cover label when present; when omitted, macOS basal-omni-pico Q8_0 reference cover decisions anchor calibration/Brier comparison."
+        },
+        "tags": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "gateThresholds": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_flip_rate_at_0_7",
+        "max_delta_ece",
+        "max_pl_token_inflation_ratio",
+        "max_pl_byte_fallback_rate"
+      ],
+      "properties": {
+        "max_flip_rate_at_0_7": { "const": 0.02 },
+        "max_delta_ece": { "const": 0.02 },
+        "max_pl_token_inflation_ratio": { "const": 1.15 },
+        "max_pl_byte_fallback_rate": { "const": 0.05 }
+      }
+    },
+    "variantReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "variant",
+        "quantization",
+        "artifact_mib",
+        "sample_count",
+        "pl_sample_count",
+        "en_sample_count",
+        "ece_10_bin",
+        "delta_ece",
+        "brier_score",
+        "flip_rate_0_5",
+        "flip_rate_0_7",
+        "flip_rate_0_85",
+        "p95_abs_prob_drift",
+        "pl_token_inflation_ratio",
+        "pl_byte_fallback_rate",
+        "gates_passed"
+      ],
+      "properties": {
+        "variant": { "type": "string", "minLength": 1 },
+        "quantization": { "type": "string", "enum": ["Q8_0", "Q5_K_M", "Q4_K_M"] },
+        "artifact_mib": { "type": "number", "exclusiveMinimum": 0 },
+        "sample_count": { "type": "integer", "minimum": 1 },
+        "pl_sample_count": { "type": "integer", "minimum": 1 },
+        "en_sample_count": { "type": "integer", "minimum": 1 },
+        "ece_10_bin": { "type": "number", "minimum": 0, "maximum": 1 },
+        "delta_ece": { "type": "number", "minimum": 0, "maximum": 1 },
+        "brier_score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "flip_rate_0_5": { "type": "number", "minimum": 0, "maximum": 1 },
+        "flip_rate_0_7": { "type": "number", "minimum": 0, "maximum": 1 },
+        "flip_rate_0_85": { "type": "number", "minimum": 0, "maximum": 1 },
+        "p95_abs_prob_drift": { "type": "number", "minimum": 0, "maximum": 1 },
+        "pl_token_inflation_ratio": { "type": "number", "minimum": 0.5 },
+        "pl_byte_fallback_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "gates_passed": { "type": "boolean" }
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "dataset_kind",
+    "dataset_sha256",
+    "reference_model",
+    "thresholds",
+    "variants"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "dataset_kind": { "type": "string", "enum": ["synthetic-scaffold", "real-golden-200-300"] },
+    "dataset_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "reference_model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "quantization", "sha256", "ece_10_bin", "brier_score"],
+      "properties": {
+        "name": { "const": "basal-omni-pico" },
+        "quantization": { "const": "Q8_0" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "ece_10_bin": { "type": "number", "minimum": 0, "maximum": 1 },
+        "brier_score": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "thresholds": { "$ref": "#/$defs/gateThresholds" },
+    "variants": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/variantReport" }
+    }
+  }
+}

@@ -1,39 +1,52 @@
-"""R1 performance budget, memory ledger (PERF-03), and candidate record validation (PERF-09, Task 018)."""
+"""R1 performance budgets, memory ledger (PERF-03), and live/committed candidate checks (PERF-09, Task 018 / P09)."""
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, TypeGuard
+from typing import Any
 
 import yaml
 
-from .device_lab import FloorDevice
+from .changelog import resolve_merge_base
+from .device_lab import is_docs_only_change
+from .git_ops import list_changed_files, list_diff_paths
+from .ownership import load_module_registry
+from .perf_history import (
+    DEVICE_CAP_MIB,
+    MEASUREMENTS_DIR_REL,
+    PASSING_OUTCOMES,
+    R1_REQUIRED_PERF_DEVICES,
+    REQUIRED_FLOOR_DEVICE_NAMES,
+    LoadedRecord,
+    check_append_only_evidence,
+    check_metric_against_budget,
+    collect_informational_regressions,
+    compute_code_tree_hash,
+    is_number,
+    load_measurement_records,
+    lookup_metric_budget,
+    main_ancestry_commits,
+    record_sort_key,
+    select_device_baseline,
+    validate_profiles_dir,
+    validate_structured_record,
+)
 
 MIB_BYTES = 1_048_576
 PERF_DIR = Path("perf")
 BUDGETS_REL = PERF_DIR / "budgets.yaml"
 LEDGER_REL = PERF_DIR / "memory-ledger.yaml"
-MEASUREMENTS_DIR_REL = Path("performance/measurements")
-REQUIRED_FLOOR_DEVICE_NAMES: tuple[str, ...] = (
-    FloorDevice.FLOOR_MOBILE.value,
-    FloorDevice.FLOOR_MAC.value,
-)
+LIVE_CI_DEFAULT_DIR_REL = Path("build/perf")
 EXPECTED_DISTRIBUTION: dict[str, Any] = {
     "in_app_device_check": "none",
     "ios_required_device_capabilities": ["iphone-performance-gaming-tier"],
     "macos_architectures": ["arm64"],
     "deployment_target": {"ios": "26.0", "ipados": "26.0", "macos": "26.0"},
 }
-PASSING_OUTCOMES: frozenset[str] = frozenset({"pass", "baseline"})
 PROFILE_CAPS_MIB: dict[str, tuple[str, int]] = {
     "ios-decision": ("peak_handler_footprint_mib", 124),
     "macos-decision": ("peak_service_footprint_mib", 730),
-}
-DEVICE_CAP_MIB: dict[str, int] = {
-    FloorDevice.FLOOR_MOBILE.value: 124,
-    FloorDevice.FLOOR_MAC.value: 730,
 }
 
 
@@ -45,10 +58,7 @@ class PerformanceCheckResult:
     summary: str
     records_validated: int
     devices_seen: tuple[str, ...]
-
-
-def _is_number(val: Any) -> TypeGuard[int | float]:
-    return isinstance(val, (int, float)) and not isinstance(val, bool)
+    status: str = "pass"
 
 
 def _load_yaml_mapping(path: Path, label: str) -> tuple[dict[str, Any] | None, list[str]]:
@@ -89,7 +99,7 @@ def _validate_bootstrap_tolerances(budgets: dict[str, Any]) -> list[str]:
             errors.append(f"PERF-09: bootstrap_tolerances.launch_idle missing '{metric}'")
             continue
         reg = entry.get("max_regression_pct")
-        if not _is_number(reg) or reg <= 0:
+        if not is_number(reg) or reg <= 0:
             errors.append(
                 f"PERF-09: bootstrap_tolerances.launch_idle.{metric}.max_regression_pct must be > 0"
             )
@@ -214,125 +224,12 @@ def validate_memory_ledger(root: Path) -> list[str]:
     return errors
 
 
-def _parse_record_payload(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
-    try:
-        raw_text = path.read_text(encoding="utf-8")
-        loaded: Any = json.loads(raw_text) if path.suffix.lower() == ".json" else yaml.safe_load(raw_text)
-    except (OSError, json.JSONDecodeError, yaml.YAMLError) as exc:
-        return [], [f"PERF-09: failed to parse candidate record file '{path.name}': {exc}"]
-    if isinstance(loaded, list):
-        items = loaded
-    elif isinstance(loaded, dict) and isinstance(loaded.get("records"), list):
-        items = loaded["records"]
-    elif isinstance(loaded, dict):
-        items = [loaded]
-    else:
-        return [], [f"PERF-09: candidate record file '{path.name}' must contain a record object or list"]
-
-    records: list[dict[str, Any]] = []
-    errors: list[str] = []
-    for idx, item in enumerate(items):
-        if isinstance(item, dict):
-            records.append(item)
-        else:
-            errors.append(f"PERF-09: '{path.name}' record[{idx}] must be an object")
-    return records, errors
-
-
-def _load_candidate_records(records_path: Path) -> tuple[list[dict[str, Any]], list[str]]:
-    if not records_path.exists():
-        return [], [f"PERF-09: candidate records path '{records_path}' does not exist"]
-    files: list[Path]
-    if records_path.is_file():
-        files = [records_path]
-    else:
-        files = sorted(
-            p
-            for p in records_path.rglob("*")
-            if p.is_file() and p.suffix.lower() in (".json", ".yaml", ".yml")
-        )
-    records: list[dict[str, Any]] = []
-    errors: list[str] = []
-    for file_path in files:
-        parsed, file_errs = _parse_record_payload(file_path)
-        records.extend(parsed)
-        errors.extend(file_errs)
-    return records, errors
-
-
-def _lookup_metric_budget(budgets: dict[str, Any], device_class: str, metric: str) -> dict[str, Any] | None:
-    budgets_map = budgets.get("budgets")
-    if isinstance(budgets_map, dict):
-        dev_map = budgets_map.get(device_class)
-        if isinstance(dev_map, dict) and isinstance(dev_map.get(metric), dict):
-            return dev_map[metric]
-    bt = budgets.get("bootstrap_tolerances")
-    if isinstance(bt, dict):
-        bt_map = bt.get("launch_idle")
-        if isinstance(bt_map, dict) and isinstance(bt_map.get(metric), dict):
-            return bt_map[metric]
-    return None
-
-
-def _validate_metric_budget(
-    rec: dict[str, Any],
-    idx: int,
-    device_class: str,
-    metric: str,
-    value: float,
-    outcome: str,
-    budget_entry: dict[str, Any],
-) -> list[str]:
-    errors: list[str] = []
-    max_val = budget_entry.get("max")
-    max_reg = budget_entry.get("max_regression_pct")
-    max_num: float | None = float(max_val) if _is_number(max_val) else None
-    reg_num: float | None = float(max_reg) if _is_number(max_reg) else None
-
-    if max_num is None and reg_num is None:
-        null_msg = (
-            f"PERF-09: candidate record[{idx}] for '{device_class}' metric '{metric}' "
-            "references a null budget (section 29.8)"
-        )
-        return [null_msg]
-
-    if max_num is not None and value > max_num:
-        errors.append(
-            f"PERF-09: candidate record[{idx}] for '{device_class}' metric '{metric}' "
-            f"value {value} exceeds max {max_num}"
-        )
-
-    if outcome == "baseline":
-        return errors
-
-    baseline_val = rec.get("baseline_value")
-    if reg_num is not None:
-        if baseline_val is None:
-            if max_num is None:
-                errors.append(
-                    f"PERF-09: candidate record[{idx}] for '{device_class}' metric '{metric}' "
-                    "requires numeric 'baseline_value' to evaluate max_regression_pct against a null absolute max"
-                )
-        elif not _is_number(baseline_val) or float(baseline_val) <= 0:
-            errors.append(
-                f"PERF-09: candidate record[{idx}] for '{device_class}' metric '{metric}' "
-                f"has invalid baseline_value {baseline_val!r}"
-            )
-        else:
-            computed_reg_pct = ((value - float(baseline_val)) / float(baseline_val)) * 100.0
-            if computed_reg_pct > reg_num:
-                errors.append(
-                    f"PERF-09: candidate record[{idx}] for '{device_class}' metric '{metric}' "
-                    f"computed regression {computed_reg_pct:.2f}% exceeds max_regression_pct {reg_num}%"
-                )
-    return errors
-
-
-def _validate_single_record(
+def _validate_legacy_flat_record(
     rec: dict[str, Any],
     idx: int,
     budgets: dict[str, Any],
 ) -> tuple[str | None, list[str]]:
+    """Preserve Task 018 flat candidate record schema validation for backward compatibility."""
     raw_device = str(rec.get("device_class") or rec.get("device") or "").strip()
     if raw_device not in REQUIRED_FLOOR_DEVICE_NAMES:
         msg = (
@@ -358,33 +255,290 @@ def _validate_single_record(
         errors.append(f"PERF-09: candidate record[{idx}] for '{raw_device}' is missing required 'metric'")
         budget_entry = None
     else:
-        budget_entry = _lookup_metric_budget(budgets, raw_device, metric)
+        budget_entry = lookup_metric_budget(budgets, raw_device, metric)
         if budget_entry is None:
-            errors.append(
-                f"PERF-09: candidate record[{idx}] for '{raw_device}' names unknown metric '{metric}'"
-            )
+            errors.append(f"PERF-09: candidate record[{idx}] for '{raw_device}' names unknown metric '{metric}'")
 
     raw_value = rec.get("value")
-    if not _is_number(raw_value) or float(raw_value) < 0:
-        errors.append(
-            f"PERF-09: candidate record[{idx}] for '{raw_device}' requires non-negative numeric 'value'"
-        )
+    if not is_number(raw_value) or float(raw_value) < 0:
+        errors.append(f"PERF-09: candidate record[{idx}] for '{raw_device}' requires non-negative numeric 'value'")
     elif budget_entry is not None and outcome in PASSING_OUTCOMES:
         errors.extend(
-            _validate_metric_budget(rec, idx, raw_device, metric, float(raw_value), outcome, budget_entry)
+            check_metric_against_budget(
+                label=f"candidate record[{idx}] for '{raw_device}'",
+                metric=metric,
+                value=float(raw_value),
+                baseline_val=rec.get("baseline_value"),
+                outcome=outcome,
+                budget_entry=budget_entry,
+            )
         )
 
     peak_mib = rec.get("peak_mib")
     if peak_mib is not None:
         cap_mib = DEVICE_CAP_MIB[raw_device]
-        if not _is_number(peak_mib) or float(peak_mib) < 0:
+        if not is_number(peak_mib) or float(peak_mib) < 0:
             errors.append(f"PERF-09: candidate record[{idx}] for '{raw_device}' has invalid peak_mib {peak_mib!r}")
         elif float(peak_mib) > cap_mib:
             errors.append(
                 f"PERF-09: candidate record[{idx}] for '{raw_device}' peak_mib {peak_mib} exceeds hard cap {cap_mib} MiB"
             )
-
     return (raw_device if not errors else None), errors
+
+
+def _is_diff_docs_only(root: Path, *, base: str | None, head: str) -> bool:
+    registry, errs = load_module_registry(root)
+    if errs or registry is None:
+        return False
+    if base is not None:
+        changed = list_diff_paths(root, base=base, head=head, include_deleted=True)
+    elif head != "HEAD":
+        mb, mb_err = resolve_merge_base(root, base=None, head=head, gate_id="PERF-09")
+        if mb_err or mb is None:
+            return False
+        changed = list_diff_paths(root, base=mb, head=head, include_deleted=True)
+    else:
+        changed = list_changed_files(root, include_deleted=True)
+    return is_docs_only_change(changed, registry)
+
+
+def _attach_live_baseline(
+    data: dict[str, Any],
+    history_records: list[LoadedRecord],
+    allowed_main: frozenset[str] | None,
+) -> dict[str, Any]:
+    dev = str(data.get("device_class") or "").strip()
+    if data.get("baseline_record") is not None or dev not in REQUIRED_FLOOR_DEVICE_NAMES:
+        return data
+    matched_base = select_device_baseline(
+        history_records,
+        device_class=dev,
+        os_version=data.get("os_version"),
+        tool_versions=data.get("tool_versions"),
+        workload=str(data.get("workload") or "").strip(),
+        allowed_commits=allowed_main,
+    )
+    if matched_base is None:
+        return data
+    base_map = {
+        str(v.get("metric")).strip(): float(v["value"])
+        for v in matched_base.data.get("values", [])
+        if isinstance(v, dict) and is_number(v.get("value"))
+    }
+    enriched_vals: list[Any] = []
+    for val_item in data.get("values", []):
+        if isinstance(val_item, dict):
+            copy_val = dict(val_item)
+            m_name = str(copy_val.get("metric") or "").strip()
+            if m_name in base_map and copy_val.get("baseline_record") is None:
+                copy_val["baseline_record"] = matched_base.rel_path
+                copy_val["baseline_value"] = base_map[m_name]
+            enriched_vals.append(copy_val)
+        else:
+            enriched_vals.append(val_item)
+    return {**data, "baseline_record": matched_base.rel_path, "values": enriched_vals}
+
+
+def _evaluate_live_ci_records(
+    root: Path,
+    *,
+    budgets: dict[str, Any],
+    records_path: Path,
+    required_devices: tuple[str, ...],
+    enforce_regression_budget: bool = False,
+) -> tuple[list[str], list[str], int, set[str]]:
+    loaded, load_errs = load_measurement_records(records_path, root)
+    errors: list[str] = [*load_errs]
+    notices: list[str] = []
+    seen_devices: set[str] = set()
+
+    history_dir = root / MEASUREMENTS_DIR_REL
+    history_records, _ = load_measurement_records(history_dir, root) if history_dir.is_dir() else ([], [])
+    records_by_path = {item.rel_path: item for item in history_records}
+    allowed_main = main_ancestry_commits(root)
+
+    for idx, item in enumerate(loaded):
+        if "values" in item.data:
+            enriched = LoadedRecord(
+                rel_path=item.rel_path,
+                data=_attach_live_baseline(item.data, history_records, allowed_main),
+            )
+            parsed_dev, rec_errs = validate_structured_record(
+                enriched,
+                budgets=budgets,
+                records_by_path=records_by_path,
+                root=root,
+                require_cause_on_threshold=False,
+                enforce_regression_budget=enforce_regression_budget,
+            )
+            outcome = str(enriched.data.get("outcome") or "").strip().lower()
+            if outcome in ("blocked", "none"):
+                rec_errs.append(f"PERF-09: '{item.rel_path}' has blocked/none outcome '{outcome}'")
+            elif enforce_regression_budget and outcome not in PASSING_OUTCOMES:
+                rec_errs.append(f"PERF-09: '{item.rel_path}' has non-passing outcome '{outcome}'")
+            if not enforce_regression_budget:
+                notices.extend(collect_informational_regressions(enriched, budgets))
+            errors.extend(rec_errs)
+            if parsed_dev is not None and not rec_errs:
+                seen_devices.add(parsed_dev)
+        else:
+            parsed_dev, rec_errs = _validate_legacy_flat_record(item.data, idx, budgets)
+            errors.extend(rec_errs)
+            if parsed_dev is not None:
+                seen_devices.add(parsed_dev)
+
+    for req_dev in required_devices:
+        if req_dev not in seen_devices:
+            errors.append(
+                f"PERF-09: missing required device row '{req_dev}' in candidate record set '{records_path.name}'"
+            )
+    return errors, notices, len(loaded), seen_devices
+
+
+def _check_committed_history_mode(
+    root: Path,
+    *,
+    budgets: dict[str, Any],
+    required_devices: tuple[str, ...],
+    base: str | None,
+    head: str,
+    include_worktree: bool,
+) -> PerformanceCheckResult:
+    if _is_diff_docs_only(root, base=base, head=head):
+        return PerformanceCheckResult(
+            errors=(),
+            summary="PERF-09: not-applicable (docs-only change; no device runs required, ADR-0064)",
+            records_validated=0,
+            devices_seen=(),
+            status="not-applicable",
+        )
+
+    errors: list[str] = []
+    added_records: set[str] | None = None
+    merge_base, mb_err = resolve_merge_base(root, base=base, head=head, gate_id="PERF-09")
+    if base is not None and (mb_err or merge_base is None):
+        return PerformanceCheckResult((mb_err or "PERF-09: failed to resolve --base",), "", 0, (), "fail")
+    if merge_base is not None:
+        added_records, append_errs = check_append_only_evidence(
+            root, merge_base=merge_base, head=head, include_worktree=include_worktree
+        )
+        errors.extend(append_errs)
+
+    errors.extend(validate_profiles_dir(root))
+    measurements_dir = root / MEASUREMENTS_DIR_REL
+    if not measurements_dir.is_dir():
+        for req_dev in required_devices:
+            errors.append(
+                f"PERF-09: missing required device '{req_dev}' (directory '{MEASUREMENTS_DIR_REL.as_posix()}' missing)"
+            )
+        return PerformanceCheckResult(tuple(errors), "", 0, (), "fail")
+
+    loaded, load_errs = load_measurement_records(measurements_dir, root)
+    errors.extend(load_errs)
+    records_by_path = {item.rel_path: item for item in loaded}
+
+    for item in loaded:
+        require_cause = added_records is None or item.rel_path in added_records
+        _, rec_errs = validate_structured_record(
+            item,
+            budgets=budgets,
+            records_by_path=records_by_path,
+            root=root,
+            require_cause_on_threshold=require_cause,
+            enforce_regression_budget=False,
+        )
+        errors.extend(rec_errs)
+
+    expected_tree_hash, tree_err = compute_code_tree_hash(root, ref=head, include_worktree=include_worktree)
+    if tree_err or expected_tree_hash is None:
+        errors.append(tree_err or "PERF-09: failed to compute code tree hash")
+        return PerformanceCheckResult(tuple(errors), "", len(loaded), (), "fail")
+
+    allowed_main = main_ancestry_commits(root, ref=head)
+    seen_devices: set[str] = set()
+    informational_notices: list[str] = []
+    for req_dev in required_devices:
+        dev_records = [item for item in loaded if str(item.data.get("device_class") or "").strip() == req_dev]
+        if not dev_records:
+            errors.append(
+                f"PERF-09: missing required committed measurement record for device '{req_dev}' in "
+                f"'{MEASUREMENTS_DIR_REL.as_posix()}/'"
+            )
+            continue
+
+        workloads = sorted(
+            {str(item.data.get("workload") or "").strip() for item in dev_records if item.data.get("workload")}
+        )
+        for workload in workloads:
+            wl_records = [r for r in dev_records if str(r.data.get("workload") or "").strip() == workload]
+            exact_records = [
+                r for r in wl_records if str(r.data.get("code_tree_hash") or "").strip() == expected_tree_hash
+            ]
+            if not exact_records:
+                errors.append(
+                    f"PERF-09: device '{req_dev}' workload '{workload}' has no committed record matching "
+                    f"current code_tree_hash '{expected_tree_hash}' (existing records are for other code)"
+                )
+                continue
+
+            exact_records.sort(key=record_sort_key)
+            newest = exact_records[-1]
+            newest_outcome = str(newest.data.get("outcome") or "").strip().lower()
+            if newest_outcome in ("blocked", "none"):
+                errors.append(
+                    f"PERF-09: newest record '{newest.rel_path}' for device '{req_dev}' workload '{workload}' "
+                    f"has blocked/none outcome '{newest_outcome}'"
+                )
+
+            earlier_pool = [r for r in loaded if record_sort_key(r) < record_sort_key(newest)]
+            expected_base = select_device_baseline(
+                earlier_pool,
+                device_class=req_dev,
+                os_version=newest.data.get("os_version"),
+                tool_versions=newest.data.get("tool_versions"),
+                workload=workload,
+                exclude_rel_path=newest.rel_path,
+                allowed_commits=allowed_main,
+            )
+            declared_base = newest.data.get("baseline_record")
+            if expected_base is not None and (declared_base is None or not str(declared_base).strip()):
+                errors.append(
+                    f"PERF-09: newest record '{newest.rel_path}' for '{req_dev}' omits baseline_record "
+                    f"despite matching accepted baseline '{expected_base.rel_path}'"
+                )
+
+            # ADR-0073: R1 slowdown deltas past max_regression_pct are informational (non-blocking)
+            # once cause is recorded; merge-blocking regression enforcement moves to R2 PERF-R2-01.
+            _, newest_budget_errs = validate_structured_record(
+                newest,
+                budgets=budgets,
+                records_by_path=records_by_path,
+                root=root,
+                require_cause_on_threshold=True,
+                enforce_regression_budget=False,
+            )
+            informational_notices.extend(collect_informational_regressions(newest, budgets))
+            for err in newest_budget_errs:
+                if err not in errors:
+                    errors.append(err)
+            if not newest_budget_errs and newest_outcome not in ("blocked", "none"):
+                seen_devices.add(req_dev)
+
+    if errors:
+        return PerformanceCheckResult(tuple(errors), "", len(loaded), tuple(sorted(seen_devices)), "fail")
+    summary = (
+        f"PERF-09: OK (mode=committed-history, records={len(loaded)}, "
+        f"devices={','.join(sorted(seen_devices))}, code_tree_hash={expected_tree_hash[:19]}...)"
+    )
+    if informational_notices:
+        summary = summary + "\n" + "\n".join(informational_notices)
+    return PerformanceCheckResult(
+        errors=(),
+        summary=summary,
+        records_validated=len(loaded),
+        devices_seen=tuple(sorted(seen_devices)),
+        status="pass",
+    )
 
 
 def check_r1_performance(
@@ -394,8 +548,21 @@ def check_r1_performance(
     device_class: str | None = None,
     payload_path: Path | None = None,
     require_records: bool = False,
+    live_ci: bool = False,
+    check_committed_history: bool = False,
+    base: str | None = None,
+    head: str = "HEAD",
+    include_worktree: bool = True,
 ) -> PerformanceCheckResult:
-    """Validate R1 budgets, memory ledger, and candidate device records (PERF-03, PERF-09)."""
+    """Validate R1 budgets, memory ledger (PERF-03), and live/committed device history (PERF-09)."""
+    if live_ci and check_committed_history:
+        return PerformanceCheckResult(
+            ("PERF-09: --live-ci and --check-committed-history are mutually exclusive modes",),
+            "",
+            0,
+            (),
+            "fail",
+        )
     budgets, budget_errs = validate_budgets(root)
     ledger_errs = validate_memory_ledger(root)
     errors: list[str] = [*budget_errs, *ledger_errs]
@@ -408,62 +575,101 @@ def check_r1_performance(
     if payload_path is not None:
         errors.append(
             "PERF-09: sealed release PAYLOAD validation is activated in task P17/063 "
-            "(not implemented in task 018 skeleton)"
+            "(not implemented in R1 bootstrap)"
         )
 
-    required_devices = (
-        (device_class,)
-        if device_class in REQUIRED_FLOOR_DEVICE_NAMES
-        else REQUIRED_FLOOR_DEVICE_NAMES
+    r1_required_devices = (
+        (device_class,) if device_class in REQUIRED_FLOOR_DEVICE_NAMES else R1_REQUIRED_PERF_DEVICES
     )
+    legacy_required_devices = (
+        (device_class,) if device_class in REQUIRED_FLOOR_DEVICE_NAMES else REQUIRED_FLOOR_DEVICE_NAMES
+    )
+    if errors or budgets is None:
+        return PerformanceCheckResult(tuple(errors), "", 0, (), "fail")
 
-    effective_records_path = records_path
-    if effective_records_path is None:
-        default_measurements = root / MEASUREMENTS_DIR_REL
-        if default_measurements.is_dir():
-            effective_records_path = default_measurements
+    if check_committed_history:
+        return _check_committed_history_mode(
+            root,
+            budgets=budgets,
+            required_devices=r1_required_devices,
+            base=base,
+            head=head,
+            include_worktree=include_worktree,
+        )
 
-    if effective_records_path is None:
-        if require_records:
-            for req_dev in required_devices:
-                errors.append(f"PERF-09: missing required device row '{req_dev}' (no candidate record set provided)")
-        if errors:
-            return PerformanceCheckResult(tuple(errors), "", 0, ())
+    if live_ci or records_path is not None:
+        if base is not None and _is_diff_docs_only(root, base=base, head=head):
+            return PerformanceCheckResult(
+                errors=(),
+                summary="PERF-09: not-applicable (docs-only change; no device runs required, ADR-0064)",
+                records_validated=0,
+                devices_seen=(),
+                status="not-applicable",
+            )
+        target_records = records_path or (root / LIVE_CI_DEFAULT_DIR_REL)
+        live_required = r1_required_devices if live_ci else legacy_required_devices
+        live_errs, live_notices, count, seen = _evaluate_live_ci_records(
+            root,
+            budgets=budgets,
+            records_path=target_records,
+            required_devices=live_required,
+            enforce_regression_budget=not live_ci,
+        )
+        if live_errs:
+            return PerformanceCheckResult(tuple(live_errs), "", count, tuple(sorted(seen)), "fail")
+        live_summary = (
+            f"PERF-09: OK (mode=live-ci, records={count}, devices={','.join(sorted(seen))}, "
+            "budgets+ledger+distribution verified)"
+        )
+        if live_notices:
+            live_summary = live_summary + "\n" + "\n".join(live_notices)
         return PerformanceCheckResult(
             errors=(),
-            summary=(
-                "PERF-09: budgets, memory ledger (PERF-03), and distribution settings (DEV-01) OK "
-                "(no candidate record set supplied; physical floor-mobile + floor-mac baselines captured in P09)"
-            ),
-            records_validated=0,
-            devices_seen=(),
+            summary=live_summary,
+            records_validated=count,
+            devices_seen=tuple(sorted(seen)),
+            status="pass",
         )
 
-    records, load_errs = _load_candidate_records(effective_records_path)
-    errors.extend(load_errs)
+    hygiene_errs = validate_profiles_dir(root)
+    measurements_dir = root / MEASUREMENTS_DIR_REL
+    loaded: list[LoadedRecord] = []
     seen_devices: set[str] = set()
-    budget_map = budgets or {}
-    for idx, rec in enumerate(records):
-        dev, rec_errs = _validate_single_record(rec, idx, budget_map)
-        errors.extend(rec_errs)
-        if dev is not None:
-            seen_devices.add(dev)
-
-    for req_dev in required_devices:
-        if req_dev not in seen_devices:
-            errors.append(
-                f"PERF-09: missing required device row '{req_dev}' in candidate record set "
-                f"'{effective_records_path.name}'"
+    if measurements_dir.is_dir():
+        loaded, load_errs = load_measurement_records(measurements_dir, root)
+        hygiene_errs.extend(load_errs)
+        records_by_path = {item.rel_path: item for item in loaded}
+        for item in loaded:
+            dev, rec_errs = validate_structured_record(
+                item,
+                budgets=budgets,
+                records_by_path=records_by_path,
+                root=root,
+                require_cause_on_threshold=True,
+                enforce_regression_budget=False,
             )
+            hygiene_errs.extend(rec_errs)
+            if dev is not None:
+                seen_devices.add(dev)
+        if require_records or loaded:
+            for req_dev in r1_required_devices:
+                if req_dev not in seen_devices:
+                    hygiene_errs.append(
+                        f"PERF-09: missing required device row '{req_dev}' in '{MEASUREMENTS_DIR_REL.as_posix()}/'"
+                    )
+    elif require_records:
+        for req_dev in r1_required_devices:
+            hygiene_errs.append(f"PERF-09: missing required device row '{req_dev}' (no candidate record set provided)")
 
-    if errors:
-        return PerformanceCheckResult(tuple(errors), "", len(records), tuple(sorted(seen_devices)))
+    if hygiene_errs:
+        return PerformanceCheckResult(tuple(hygiene_errs), "", len(loaded), tuple(sorted(seen_devices)), "fail")
     return PerformanceCheckResult(
         errors=(),
         summary=(
-            f"PERF-09: OK (records={len(records)}, devices={','.join(sorted(seen_devices))}, "
-            "budgets+ledger+distribution verified)"
+            f"PERF-09: OK (records={len(loaded)}, devices={','.join(sorted(seen_devices)) or 'none'}, "
+            "budgets+ledger+distribution+history-hygiene verified)"
         ),
-        records_validated=len(records),
+        records_validated=len(loaded),
         devices_seen=tuple(sorted(seen_devices)),
+        status="pass",
     )

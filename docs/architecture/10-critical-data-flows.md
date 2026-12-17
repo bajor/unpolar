@@ -64,8 +64,13 @@ Legend: --> device-local flow; ==> authorized external transfer
    cover decision.
 3. For a miss, the background script sends eligible items in the order of
    [section 29.9.1](29-device-performance.md#2991-per-post-wait-deadline-window-and-decision-cache): visible items first, in bounded native batches,
-   then the posts below the viewport one at a time; the extension handler runs the platform's prepared profile model
-   ([section 30](30-inference-placement.md)). For each item the runtime reads
+   then the posts below the viewport one at a time; the runtime executes the
+   platform's prepared profile model behind `InferencePort` (in-process inside
+   `SafariWebExtensionHandler` on iOS/iPadOS; inside the persistent macOS XPC
+   service `app.unpolar.macos.inference-xpc` hosting `BasalRuntime` + Metal on
+   macOS so `.appex` recycling avoids Metal/KV cold starts,
+   [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md),
+   [section 30](30-inference-placement.md)). For each item the runtime reads
    the state (the item text cut to the model-independent storage window) once
    using sequence-copy state reuse (`llama_memory_seq_cp`, within `MODEL-05`'s
    `0.01` tolerance, [ADR-0064](adr/0064-architecture-review-hardening.md)),

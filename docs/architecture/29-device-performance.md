@@ -110,53 +110,67 @@ R2+ redactor wait for R2 Free opt-in collection ([ADR-0071](adr/0071-r2-custom-m
 and no standalone capture tokenizer runs beside the engine ([ADR-0064](adr/0064-architecture-review-hardening.md)
 decision 7). Historical `M-2026-11-27` mapped-vocabulary rows remain archived.
 
-| Profile | Limit basis | Peak handler footprint cap | Model artifact cap | Measured candidate |
+| Profile | Limit basis | Peak footprint cap | Model artifact cap | Measured candidate |
 |---|---|---:|---:|---|
-| iOS and iPadOS (`ios-decision`) | 188.7 MB, enforced | **130 MB** | **600 MB** | `pico-t`, 575,619,136 bytes, peak 118.3 MB on the floor iPad and 118.88–118.93 MB on the floor iPhone in app processes (`[M-2026-11-24]`, `[M-2026-11-27]`); **passed `33.4` inside the real `SafariWebExtensionHandler` on the required mobile floor (`iPad Air M3`, [ADR-0065](adr/0065-single-mobile-floor-device.md))** at `107.89 MiB` (`113.13 MB`) peak (`72.11 MiB` headroom under `180 MiB` Jetsam cap, [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md)). `n_ubatch` 128 on iPhone (`127.68 MB`) is dropped for R1 ([ADR-0064](adr/0064-architecture-review-hardening.md)) |
-| macOS (`macos-decision`) | 1,048.6 MB, reported, enforcement unknown | **730 MB** | **900 MB** | pico 811.8 MB; peak 248 MB with 1 sequence, 414 MB with 8 |
+| iOS and iPadOS (`ios-decision`, `.appex`) | 180.00 MiB (188,743,680 B), enforced | **124 MiB** (`< 115 MiB` real-load gate `078p`) | **572 MiB** | `pico-t`, 575,619,136 bytes (`548.95 MiB`), peak `112.82 MiB` on the floor iPad and `113.37–113.42 MiB` on the floor iPhone in app processes (`[M-2026-11-24]`, `[M-2026-11-27]`); **passed `33.4` inside the real `SafariWebExtensionHandler` on the required mobile floor (`iPad Air M3`, [ADR-0065](adr/0065-single-mobile-floor-device.md))** at **`107.89 MiB`** peak (`cap_headroom_mib = 124.00 - 107.89 = 16.11 MiB`; `jetsam_headroom_mib = 180.00 - 107.89 = 72.11 MiB`, [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md), [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)). `n_ubatch` 128 on iPhone (`121.77 MiB`) is dropped for R1 ([ADR-0064](adr/0064-architecture-review-hardening.md)) |
+| macOS (`macos-decision`, persistent XPC service) | 1,000.00 MiB (1,048,576,000 B), reported, enforcement unknown | **730 MiB** (enforced on XPC service) | **858 MiB** | pico `774.23 MiB` (811,843,104 B); Metal `n_gpu_layers = -1`, `n_ubatch = 128` feasibility peak **`224.9 MiB`** (`cap_headroom_mib = 730.0 - 224.9 = 505.1 MiB`, [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md)) |
 
-**[computed]** Both peak caps use one rule: 70% of the per-process limit the
-kernel reports, rounded down to 10 MB.
+**[computed, standardized on binary MiB by [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)]**
+All memory metrics, caps, ledgers, and test assertions use binary **MiB**
+(`1 MiB = 1,048,576 bytes`) from kernel `phys_footprint` /
+`ledger_phys_footprint_peak`, with explicit headroom formulas:
+`cap_headroom_mib = cap_mib - peak_mib` and
+`jetsam_headroom_mib = kernel_limit_mib - peak_mib` (never subtracting a MiB
+peak from a decimal MB cap, and never reporting `jetsam_headroom_mib` without
+naming `kernel_limit_mib`).
 
-- iOS: 0.70 × 188.74 = 132.1, so 130 MB. The 30% margin is needed because
-  sampled peaks missed up to about 30 MB of transient growth and the admitted
-  devices below the floor are not measured (29.5).
-- macOS: 0.70 × 1,048.58 = 734.0, so 730 MB. **[assumption]** macOS may
-  enforce that limit under memory pressure; the 2 GiB ramp ran without
-  pressure. The measured pico peak with 8 sequences (413.8 MB) fits with about
-  300 MB to spare, and the 2-sequence envelope of 30.4 needs less. Those peaks
-  come from the short synthetic prompts of M-2026-11-11; the peak with a state
-  at the storage window and the page's filter is unmeasured until the
-  decision-runtime spike
+- iOS: `124 MiB` (`130,023,424 B`, exact binary MiB equivalent of prior `130 MB`
+  = `123.98 MiB`, `68.9%` of the measured `180.00 MiB` Jetsam limit). The
+  ~31% margin protects sampling lag and untested admitted devices (29.5);
+  real-load R1 qualification (`078p`) enforces `< 115 MiB` (`cap_headroom_mib > 9.00 MiB`,
+  `jetsam_headroom_mib > 65.00 MiB`).
+- macOS: `730 MiB` (`765,460,480 B`, enforced directly on the persistent macOS
+  XPC service `app.unpolar.macos.inference-xpc`, [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)).
+  **[assumption]** macOS may enforce its reported `1,000.00 MiB` limit under
+  memory pressure; the 2 GiB ramp ran without pressure. The measured Metal
+  `u128` peak (`224.9 MiB`) fits with `505.1 MiB` to spare. Those peaks come
+  from feasibility runs; the persistent XPC service peak at the storage window
+  and page filter is qualified in the decision-runtime spike
   ([section 30.10](30-inference-placement.md#3010-the-decision-runtime-spike)).
 
-**Artifact caps.** Mapped weights barely count against the limit: mapping
-the 812 MB pico file and touching every page charged 0.39 to 0.48 MB
+**Artifact caps.** Mapped weights barely count against `phys_footprint`: mapping
+the `774.23 MiB` pico file and touching every page charged `0.37 to 0.46 MiB`
 **[measured]**. The peak cap therefore protects memory; the artifact caps
 bound download and storage size, page-cache pressure and per-user Premium
-models. **[design choice, 2026-11-20]** The iOS cap is 600 MB, the size that
-holds `pico-t` at Q8_0: 575,619,136 bytes for 40,000 kept tokens
-**[measured, M-2026-11-24]**; the earlier 32 MB cap belonged to the Core ML
-encoder. The spike (30.10) may lower it, for example when a distilled student
-is chosen; the mapping now runs on the floor iPhone, 14 engine cases
-with a peak of 118.9 MB and 3.4 GB of reported headroom
-([M-2026-11-27](measurements/2026-11-27-floor-iphone/index.md))
-**[measured]**; how those pages behave under a memory warning is still
-unmeasured **[assumption]**. The macOS cap holds pico at 811.8 MB.
+models. **[design choice, 2026-11-20; MiB standardized by ADR-0072]** The iOS
+cap is **`572 MiB`** (`599,785,472 B`, binary equivalent of prior `600 MB`),
+holding `pico-t` at Q8_0: `575,619,136` bytes (`548.95 MiB`, `23.05 MiB`
+headroom) for 40,000 kept tokens **[measured, M-2026-11-24]**; the earlier
+32 MB cap belonged to the Core ML encoder. The spike (`071b` / `078`) may lower
+it if a smaller quantization (`Q5_K_M`/`Q4_K_M`) or distilled student is chosen;
+mapping ran on the floor iPhone across 14 engine cases with a peak of
+`113.4 MiB` and `3.2 GiB` reported headroom
+([M-2026-11-27](measurements/2026-11-27-floor-iphone/index.md)) **[measured]**;
+real-load page-cache eviction (`ru_majflt`) under Safari tab pressure is
+qualified by card `078p` (`ADR-0072`). The macOS cap is **`858 MiB`**
+(`899,678,208 B`, binary equivalent of prior `900 MB`), holding stock pico at
+`774.23 MiB` (`83.77 MiB` headroom).
 
 **[measured, M-2026-11-24]** The artifact cap also bounds the vocabulary trim
 from above. A 100,000-token trim, which would cut the Polish token inflation
 from 1.40 to 1.16 times and reduce how far the derived model's answers move
 ([section 8.10](08-ml-architecture.md#810-one-training-derived-ios-model)), is
-643,051,712 bytes, over this cap, and peaked at 138.3 MB, over the peak cap.
-The two caps together fix the cut-off at roughly 40,000 to 60,000 kept tokens.
+`643,051,712` bytes (`613.26 MiB`), over the `572 MiB` cap, and peaked at
+`131.9 MiB`, over the `124 MiB` peak cap. The two caps together fix the cut-off
+at roughly 40,000 to 60,000 kept tokens.
 
-**[measured, M-2026-11-24]** The peak cap's own margin and the measured
-margin inside it are different things and are not added. The cap is 70% of
-the reported limit; the measured iPad peak of the 30.3 envelope is 118.3 MB,
-which leaves 11.7 MB, about 9% of the cap, for an admitted device that is not
-measured. The recurrent state for two sequences is 38.5 MiB of that total and
-is fixed by the model's architecture.
+**[measured, M-2026-11-24 & M-2026-12-09]** `cap_headroom_mib` and
+`jetsam_headroom_mib` are distinct quantities and are never added. On the
+required mobile floor (`iPad Air M3`), `33.4` peaked at `107.89 MiB`, giving
+`cap_headroom_mib = 124.00 - 107.89 = 16.11 MiB` (`14.11 MiB` with `2.0 MiB`
+result cache) and `jetsam_headroom_mib = 180.00 - 107.89 = 72.11 MiB`. The
+recurrent state for two sequences is `38.54 MiB` of that total and is fixed by
+the model's architecture.
 
 Each cap is checked by: MODEL-01 (declared artifact size, pre-commit), MODEL-02
 (actual bytes in the built product, GitHub Actions), MODEL-03 (the app's
@@ -224,10 +238,10 @@ task `078` and still block release until qualified).
 The engine part is the inference contract's; the product part is this
 repository's **[computed from the example files]**:
 
-| Profile | Engine part (inference contract) | Product part | Total | Cap |
+| Profile | Engine part (inference contract, MiB) | Product part (MiB) | Total (MiB) | Cap (MiB) |
 |---|---|---|---:|---:|
-| `ios-decision`, `pico-t` with 2 sequences at `n_ctx` 1,024 and `n_ubatch` 64 | **113.13 MB** real `SafariWebExtensionHandler` peak on the active required mobile floor (`floor-ipad` Air M3, `107.89 MiB`, `33.4` PASSED, **[measured, M-2026-12-09]**; includes handler baseline) / **119.18 MB** steady engine ledger anchored to the optional `floor-iphone` app-process peak (recurrent state 40.4, retained BLAS scratch 26.9, vocabulary 14.7, allocator/baseline overhead 13.4, KV cache 12.6, compute buffer 9.9, mapped weights 1.0, output 0.3 **[measured, M-2026-11-27 & M-2026-12-09, ADR-0064]**) | 2.0 MB result cache **[estimate]** (4.0 MB `handler-baseline` is already inside the 113.13 MB handler peak and 119.18 MB app peak; never double-counted) | **115.1 MB** (`floor-ipad` handler) / **121.2 MB** (`floor-iphone` reference) | 130 MB |
-| `macos-decision`, pico with 2 sequences on the Metal build (`n_ubatch` 128) | **235.8 MB** (`224.9 MiB`) measured Metal peak at `n_ubatch` 128 (`3` filters `s256`, **[measured, M-2026-12-09]**); conservative pre-qualification ledger sum **323.6 MB** (steady 285.5 including Metal backend 76.0, vocabulary ~72.0, recurrent state 40.4, KV cache 25.2, compute/runtime, mapped weights 1.0, output 2.0, plus 38.1 Metal first-use transient) | 2.0 MB result cache **[estimate]** (`3.1 MB` standalone `handler-baseline` is already inside the engine/handler peak, `max_bytes = 0`; never double-counted) | **237.8 MB** (measured `u128` + product) / **325.6 MB** (ledger cap) | 730 MB |
+| `ios-decision`, `pico-t` with 2 sequences at `n_ctx` 1,024 and `n_ubatch` 64 | **`107.89 MiB`** real `SafariWebExtensionHandler` peak on the active required mobile floor (`floor-ipad` Air M3, `33.4` PASSED, **[measured, M-2026-12-09]**; includes handler baseline) / **`113.66 MiB`** steady engine ledger anchored to the optional `floor-iphone` app-process peak (recurrent state `38.54`, retained BLAS scratch `25.65`, vocabulary `14.02`, allocator/baseline overhead `12.78`, KV cache `12.00`, compute buffer `9.40`, mapped weights `0.95`, output `0.31` **[measured, M-2026-11-27 & M-2026-12-09, ADR-0064, ADR-0072]**) | `2.0 MiB` result cache **[estimate]** (`handler-baseline` `max_bytes = 0`; already inside the `107.89 MiB` handler peak and `113.66 MiB` app ledger; never double-counted) | **`109.89 MiB`** (`floor-ipad`, `cap_headroom_mib = 14.11`) / **`115.66 MiB`** (`floor-iphone` ledger, `cap_headroom_mib = 8.34`) | **124 MiB** (`< 115 MiB` real-load gate `078p`) |
+| `macos-decision`, pico with 2 sequences on the Metal build (`n_ubatch` 128, persistent XPC service) | **`224.9 MiB`** measured Metal peak at `n_ubatch` 128 (`3` filters `s256`, **[measured, M-2026-12-09]**); conservative pre-qualification ledger sum **`308.63 MiB`** (steady `272.29` including Metal backend `72.48`, vocabulary `68.66`, recurrent state `38.54`, KV cache `24.00`, compute/runtime `63.90`, mapped weights `0.95`, Metal resident `1.86`, output `1.89`, plus `36.34` Metal first-use transient) | `2.0 MiB` result cache **[estimate]** (`3.0 MiB` standalone baseline is already inside the XPC service peak, `max_bytes = 0`; never double-counted) | **`226.9 MiB`** (measured `u128` + product) / **`310.63 MiB`** (ledger sum) | **730 MiB** (XPC service) |
 
 ## 29.5 Device coverage
 
@@ -380,12 +394,17 @@ charging state recorded with every result.
 
 Lessons from M-2026-11-11 are rules here **[design choice]**:
 
-1. **Fresh process per case.** Each case starts a new handler process; PID and
-   kernel start time are recorded so a result is never attributed to the
-   wrong process.
-2. **Kernel peak, not samples.** Peak footprint is `ledger_phys_footprint_peak`
-   at the end of the case. A case that ends in a termination fails, with the
-   matched kernel record attached.
+1. **Fresh process per case.** Each case starts a new runtime process (the
+   Safari `.appex` handler on iOS/iPadOS; the persistent macOS XPC service
+   `app.unpolar.macos.inference-xpc` on macOS,
+   [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md));
+   PID and kernel start time are recorded so a result is never attributed to
+   the wrong process.
+2. **Kernel peak in MiB, not samples.** Peak footprint is
+   `ledger_phys_footprint_peak` in **binary MiB** (`1 MiB = 1,048,576 B`) at
+   the end of the case, reporting `cap_headroom_mib = cap_mib - peak_mib` and
+   `jetsam_headroom_mib = kernel_limit_mib - peak_mib`. A case that ends in a
+   termination fails, with the matched kernel record attached.
 3. **Repeatable or failing.** A configuration passes only after 3 consecutive
    fresh-process completions on each required device. One completed iPad pico
    run that did not repeat is not a pass.
@@ -399,6 +418,15 @@ Lessons from M-2026-11-11 are rules here **[design choice]**:
    complete format-2 prompts rendered by the production `BasalRuntime` from
    fixture filter sets and read from the option codes, never bare text or
    another template.
+7. **iOS real-load Jetsam & `mmap` thrashing telemetry (`078p`,
+   [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)).**
+   The iOS feasibility/qualification suite logs per item and per session:
+   `phys_footprint` (peak MiB), major page faults (`ru_majflt` via `getrusage`
+   and `task_events_info.pageins`), prefill latency (`p50`/`p95` ms), and
+   per-question latency (`p50`/`p95` ms) after `llama_memory_seq_cp`. Mandatory
+   R1 iOS release gate: **6 GB RAM iPhone** under realistic Safari memory
+   pressure (**12–15 active Safari tabs**), **20 sequential posts x 3–5
+   filters**, **0 Jetsam kills**, and **peak `phys_footprint < 115 MiB`**.
 
 A step fails when the candidate exceeds a hard cap, a budget's absolute `max`, or
 the baseline by more than its measured `max_regression_pct`. There is no automatic
@@ -409,13 +437,13 @@ publication under 29.8.1). A missing required device row blocks its tier.
 
 | Tier | Trigger | Devices | Checks |
 |---|---|---|---|
-| PR | Applicable product/perf closure ([section 24.2](24-github-actions-automation.md#242-how-selection-works)) | Required floor devices (`floor-mobile` + `floor-mac`, [ADR-0065](adr/0065-single-mobile-floor-device.md)) on `main`, nightly, release and perf/engine branches ([ADR-0064](adr/0064-architecture-review-hardening.md)) | PERF-09; applicable PERF-01 |
+| PR | Applicable product/perf closure ([section 24.2](24-github-actions-automation.md#242-how-selection-works)) | Required physical mobile floor (`floor-mobile`, `iPad Air M3`; `floor-mac` optional for `PERF-09` per [ADR-0073](adr/0073-r1-informational-perf-regressions-and-ipad-only-perf-check.md)) on `main`, nightly, release and perf/engine branches ([ADR-0064](adr/0064-architecture-review-hardening.md)) | PERF-09 (informational deltas in R1); applicable PERF-01 |
 | Nightly | Schedule | Required rows (29.5) | PERF-09; applicable PERF-01, PERF-02, MODEL-05 |
 | Release | Release pipeline | Required rows | PERF-09; applicable PERF-01, PERF-02, MODEL-05, sustained run, human Power Profiler review |
 
 ### 29.8.1 R1 pre-publication regression check
 
-**[user requirement, 2026-11-18; amended 2026-12-09 by ADR-0064 and 2026-12-10 by ADR-0065]** Physical 2-device checks (`floor-mobile` — iPad or iPhone — plus `floor-mac`) run on `main`, nightly, release and explicit perf/engine branches rather than blocking local `pre-push` or docs-only commits. Every change gets a scope decision: app-affecting code, resources, dependencies or build/policy inputs require physical checks on the two required floor devices (`floor-mobile` + `floor-mac`). A docs-only or pre-app foundation change records `not-applicable` with its actual affected-path evidence; missing tools or results for an app-affecting change are blocked, not not applicable.
+**[user requirement, 2026-11-18; amended 2026-12-09 by ADR-0064, 2026-12-10 by ADR-0065, and 2026-12-17 by [ADR-0073](adr/0073-r1-informational-perf-regressions-and-ipad-only-perf-check.md)]** Physical `PERF-09` / `perf-check` runs execute on the required physical mobile floor device (`floor-mobile`, `iPad Air M3` / `iPad15,3`; `floor-mac` is optional in R1) on `main`, nightly, release and explicit perf/engine branches rather than blocking local `pre-push` or docs-only commits. In R1, slowdown deltas past `max_regression_pct` are recorded and reported informationally (requiring `cause` attribution) without blocking merges; merge-blocking regression enforcement moves to R2 card [PERF-R2-01](r2-delivery/tasks/PERF-R2-01-blocking-regression-gate.md). Every change gets a scope decision: app-affecting code, resources, dependencies or build/policy inputs require physical `floor-mobile` checks. A docs-only or pre-app foundation change records `not-applicable` with its actual affected-path evidence; missing tools or results for an app-affecting change on `floor-mobile` are blocked, not not applicable.
 
 **[design choice]** Use the existing native Apple measurement tools, performance
 JSON/artifacts and `make check-r1-performance`, not a new evidence service:
@@ -471,9 +499,9 @@ and from the product ledger.
 
 | Signal | Action |
 |---|---|
-| Before a model load: first evict the result cache if resident, then refuse unconditionally when `incremental_load_reservation_bytes > cap`; on first load require both `current_footprint + incremental_load_reservation_bytes <= cap` and available memory (`os_proc_available_memory()` on iOS/iPadOS; on macOS `DispatchSource.makeMemoryPressureSource` and `task_vm_info.limit_bytes_remaining` when non-zero and not `UINT64_MAX`) `>= 1.3 * incremental_load_reservation_bytes`; on reload after unload in the same PID, `os_proc_available_memory() >= 1.3 * incremental_load_reservation_bytes` admits reload only while `current_footprint <= 20 MB` (post-unload fragmentation ceiling vs measured `5.98 MB` in `33.4`, rejecting real leaks above `20 MB`) | Skip ML for this request; report `ModelUnavailable(memory)` ("Paused: on-device model unavailable (memory). Nothing is dimmed.") |
-| Between items: `os_proc_available_memory() < 35 MB` (iOS/iPadOS), `DispatchSource.makeMemoryPressureSource` `.warning` (iOS/iPadOS and macOS `.appex`), or footprint above `cap - 4 MB` | Drop the result cache ([ADR-0064](adr/0064-architecture-review-hardening.md)) |
-| Between items: `os_proc_available_memory() < 20 MB` (iOS/iPadOS), footprint at or above the profile cap, or a `DispatchSource.makeMemoryPressureSource` `.critical` event (iOS/iPadOS and macOS `.appex`; `.appex` lacks `UIApplication`) | Unload the model ([ADR-0064](adr/0064-architecture-review-hardening.md)) |
+| Before a model load: first evict the result cache if resident, then refuse unconditionally when `incremental_load_reservation_bytes > cap_bytes`; on first load require both `current_footprint + incremental_load_reservation_bytes <= cap_bytes` (`124 MiB` iOS `.appex`, `730 MiB` macOS XPC service) and available memory (`os_proc_available_memory()` on iOS/iPadOS; on macOS XPC service `DispatchSource.makeMemoryPressureSource` and `task_vm_info.limit_bytes_remaining` when non-zero and not `UINT64_MAX`) `>= 1.3 * incremental_load_reservation_bytes`; on reload after unload in the same PID, `os_proc_available_memory() >= 1.3 * incremental_load_reservation_bytes` admits reload only while `current_footprint <= 20 MiB` (post-unload fragmentation ceiling vs measured `5.70 MiB` in `33.4`, rejecting real leaks above `20 MiB`) | Skip ML for this request; report `ModelUnavailable(memory)` ("Paused: on-device model unavailable (memory). Nothing is dimmed.") |
+| Between items: `os_proc_available_memory() < 34 MiB` (iOS/iPadOS), `DispatchSource.makeMemoryPressureSource` `.warning` (iOS/iPadOS `.appex` and macOS XPC service), or footprint above `cap_mib - 4 MiB` | Drop the result cache ([ADR-0064](adr/0064-architecture-review-hardening.md), [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)) |
+| Between items: `os_proc_available_memory() < 20 MiB` (iOS/iPadOS), footprint at or above `cap_mib`, or a `DispatchSource.makeMemoryPressureSource` `.critical` event (iOS/iPadOS `.appex` and macOS XPC service; neither has `UIApplication`) | Unload the model ([ADR-0064](adr/0064-architecture-review-hardening.md), [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)) |
 | A new process finds an in-flight OOM/crash marker of a process that died during inference (excluding lock-screen/suspension kills, 30.6) | Step down one level: to the visible items and the lookahead (29.9.1), then to visible items only, then one item per native message; two such deaths within 60 s pause ML for the page |
 | Per-item latency above budget for `governor.consecutive_slow_items_max` (`3` consecutive items in `perf/budgets.yaml`) | Step down one level as above; then pause. Never skip a filter, shorten a question or cut the state (30.5) |
 | Thermal state serious or critical; Low Power Mode on | Pause inference (no Low Power Mode opt-in override in R1) |
@@ -486,22 +514,23 @@ build pair on the floor iPad ([M-2026-12-09](measurements/2026-12-09-review-meas
 `113.4` vs `87.8 MiB` peak, `-25.6 MiB` / `-26.8 MB` at `1.99x` Q8_0 slowdown)
 prove `ggml-blas` retains its ~26.8 MB work buffer between items until context
 destruction (and releases it cleanly on unload: `5.70 MiB` post-free in `33.4`).
-With the product's `2.0 MB` steady `result-cache` entry (29.4; `handler-baseline`
+With the product's `2.0 MiB` steady `result-cache` entry (29.4; `handler-baseline`
 is `0` so idle handler footprint is not double-counted), steady between-items
-footprint on iOS can exceed 80% (`104 MB`) or 90% (`117 MB`) under realistic
-allocations (e.g., iPhone `112.71 + 2.0 + margin`), so flat cap percentages
+footprint on iOS can exceed 80% (`99.2 MiB`) or 90% (`111.6 MiB`) under realistic
+allocations (e.g., iPhone `107.49 + 2.0 + margin`), so flat cap percentages
 would clear the cache and unload the model too aggressively. Thresholds are
-anchored instead to available headroom (`os_proc_available_memory()` / `cap - 4 MB`),
-and `n_ubatch = 128` (`127.68 MB` engine peak on floor iPhone leaves `< 3 MB`
-under `130 MB`) is dropped for R1
+anchored instead to available headroom (`os_proc_available_memory()` / `cap_mib - 4 MiB`),
+and `n_ubatch = 128` (`121.77 MiB` engine peak on floor iPhone leaves `< 3 MiB`
+under `124 MiB`) is dropped for R1
 ([ADR-0064](adr/0064-architecture-review-hardening.md)). Experiment `33.4` in
 the real `SafariWebExtensionHandler` on the floor iPad Air M3 **passed** at
-`107.89 MiB` (`113.13 MB`) peak against the measured `180.00 MiB` (`188.74 MB`)
-Jetsam limit (`72.11 MiB` headroom, `16.87 MB` under the 130 MB cap),
+`107.89 MiB` peak against the `124 MiB` product cap (`cap_headroom_mib = 16.11 MiB`)
+and measured `180.00 MiB` Jetsam limit (`jetsam_headroom_mib = 72.11 MiB`),
 satisfying the single mobile floor device requirement of
 [ADR-0065](adr/0065-single-mobile-floor-device.md); if production Swift
-handler qualification leaves less than `6 MB` headroom under 130 MB, card `O07`
-pulls into R1.
+handler qualification leaves less than `6 MiB` headroom under `124 MiB`, card `O07`
+pulls into R1, and mandatory 6 GB RAM iPhone real-load qualification (`078p`)
+requires peak `phys_footprint < 115 MiB` (`ADR-0072`).
 
 **[measured, 2026-11-27] The latency trigger is the right one, and its
 budget must be the sustained figure.** On the floor iPhone a continuous
@@ -535,12 +564,33 @@ nothing should wait for it.
 (excluding `handler-baseline`), plus the largest `transient` entry that can be
 live during the load. Steady entries count because a load allocates them; a
 guard that counted only transients would reserve nothing for pico. Example
-**[computed from the example ledgers]**: loading pico reserves 323.6 MB (eight
-steady entries and the 38.1 MB first use of the weight mapping by the GPU),
-so the load needs at least 420.7 MB available and a current footprint of at
-most 406.4 MB. That transient is charged at the first decode, not inside the
-load call, and the guard still counts it, because the first decode follows
-the load in the same request. Loading `pico-t` splits engine and product reservations cleanly: `unpolar-inference` (`078`) records the bare engine delta `engine_load_increment_bytes` in `contract/profiles.yaml`, while the product (`072a`) finalizes `incremental_load_reservation_bytes` (`~110.23 MB` preliminary on `floor-ipad`, `113.13 MB` peak minus `2.90 MB` idle handler baseline in `M-2026-12-09`; `macos-decision` uses `323.6 MB` preliminary) in `perf/memory-ledger.yaml` against the measured post-unload Swift handler footprint. Before loading, the guard evicts the result cache and checks `incremental_load_reservation_bytes <= cap` (refusing unconditionally otherwise), `os_proc_available_memory() >= 1.3 * incremental_load_reservation_bytes` (`~143.30 MB`; `33.4` verified `72.11 MiB` headroom under the 180 MiB Jetsam cap), and on first load `current_footprint + incremental_load_reservation_bytes <= 130 MB`. If post-unload heap fragmentation in a long-lived PID pushes `current_footprint + incremental_load_reservation_bytes > 130 MB` while `current_footprint <= 20 MB` (explicit fragmentation ceiling vs measured `5.98 MB` in `33.4`, catching real memory leaks above `20 MB`) and `os_proc_available_memory() >= 1.3 * incremental_load_reservation_bytes`, the handler admits reload via `os_proc_available_memory()` without manually terminating the `.appex` process (avoiding XPC reply truncation in `NSExtensionContext.completeRequest`).
+**[computed from the example ledgers, MiB per ADR-0072]**: loading pico in the
+macOS persistent XPC service reserves `308.63 MiB` (`323,624,632 B`, eight
+steady entries and the `36.34 MiB` first use of the weight mapping by the GPU),
+so the load needs at least `401.22 MiB` available and a current footprint of at
+most `421.37 MiB` under the `730 MiB` cap. That transient is charged at the
+first decode, not inside the load call, and the guard still counts it, because
+the first decode follows the load in the same request. Loading `pico-t` splits
+engine and product reservations cleanly: `unpolar-inference` (`078`) records
+the bare engine delta `engine_load_increment_bytes` in `contract/profiles.yaml`,
+while the product (`072a`) finalizes `incremental_load_reservation_bytes`
+(`~105.12 MiB` preliminary on `floor-ipad`, `107.89 MiB` peak minus `2.77 MiB`
+idle handler baseline in `M-2026-12-09`; `macos-decision` uses `308.63 MiB`
+preliminary) in `perf/memory-ledger.yaml` against the measured post-unload
+Swift runtime footprint. Before loading, the guard evicts the result cache and
+checks `incremental_load_reservation_bytes <= cap_bytes` (refusing
+unconditionally otherwise), `os_proc_available_memory() >= 1.3 * incremental_load_reservation_bytes`
+(`~136.66 MiB`; `33.4` verified `jetsam_headroom_mib = 72.11 MiB` under the
+`180.00 MiB` Jetsam limit), and on first load
+`current_footprint + incremental_load_reservation_bytes <= 124 MiB`. If
+post-unload heap fragmentation in a long-lived PID pushes
+`current_footprint + incremental_load_reservation_bytes > 124 MiB` while
+`current_footprint <= 20 MiB` (explicit fragmentation ceiling vs measured
+`5.70 MiB` in `33.4`, catching real memory leaks above `20 MiB`) and
+`os_proc_available_memory() >= 1.3 * incremental_load_reservation_bytes`, the
+handler admits reload via `os_proc_available_memory()` without manually
+terminating the `.appex` process (avoiding XPC reply truncation in
+`NSExtensionContext.completeRequest`).
 
 Visible-first classification (29.9.1), batching of at most 8 items per native message,
 the active-tab queue bounds
@@ -733,7 +783,7 @@ one byte over a cap fails MODEL-01 locally,
 MODEL-02 in GitHub Actions and MODEL-03 in a unit test; a ledger over the cap fails
 PERF-03; the load guard refuses the pico load when available memory is below
 1.3 times its load reservation, including the Metal first-use transient, and
-when footprint plus reservation exceeds 730 MB; repacking, Metal on iOS, a
+when footprint plus reservation exceeds `730 MiB` on the macOS XPC service; repacking, Metal on iOS, a
 Mac item without GPU execution evidence or two sequences in one
 `llama_decode` fail PERF-08; a NaN readout fails MODEL-05; a per-item native message
 or a decode failure never unloads the model; a seeded slowdown fails PERF-01 on a required

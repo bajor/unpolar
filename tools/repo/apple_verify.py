@@ -406,11 +406,24 @@ def _select_ios_simulator_udid(root: Path) -> tuple[str | None, str, str | None]
     )
 
 
+def _macos_screen_is_locked(root: Path) -> bool:
+    """Return True when the local macOS GUI console session is screen-locked."""
+    proc = _run(["ioreg", "-n", "Root", "-d1", "-a"], cwd=root, timeout=10)
+    if proc.returncode != 0 or not proc.stdout:
+        return False
+    try:
+        data = plistlib.loads(proc.stdout.encode("utf-8", errors="ignore"))
+    except (plistlib.InvalidFileException, ValueError):
+        return False
+    entries = data.get("IOConsoleUsers", []) if isinstance(data, dict) else []
+    return any(isinstance(entry, dict) and entry.get("CGSSessionScreenIsLocked") is True for entry in entries)
+
+
 def _macos_automation_mode_ready(root: Path) -> bool:
     """Return True when macOS XCUITest can run non-interactively without a Touch ID / password prompt."""
     if os.environ.get("CI", "").lower() == "true":
         return True
-    if shutil.which("automationmodetool") is None:
+    if shutil.which("automationmodetool") is None or _macos_screen_is_locked(root):
         return False
     proc = _run(["automationmodetool"], cwd=root, timeout=10)
     combined = f"{proc.stdout}\n{proc.stderr}".lower()
@@ -930,7 +943,7 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
     macos_ui_note = (
         "macOS Swift Testing + XCUITest passed"
         if run_macos_xcuitest
-        else "macOS Swift Testing + direct Unpolar.app launch smoke passed (XCUITest built; skipped locally while Automation Mode requires interactive auth)"
+        else "macOS Swift Testing + direct Unpolar.app launch smoke passed (XCUITest built; skipped locally while screen is locked or Automation Mode requires interactive auth)"
     )
     return AppleVerifyResult(
         errors=(),

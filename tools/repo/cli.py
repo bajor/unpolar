@@ -7,6 +7,7 @@ import json
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from .agents_catalog import check_agents_catalog
 from .apple_verify import check_apple
@@ -37,6 +38,7 @@ from .governance import check_open_source, check_runtime_pins, run_hygiene
 from .hooks_audit import check_hooks_and_ci
 from .install_hooks import install_hooks
 from .ownership import check_ownership
+from .perf_runner import run_physical_benchmark, write_sanitized_profile
 from .policy import run_plan, run_policy_gate
 from .r1_performance import check_r1_performance
 from .release_cut import run_release_cut
@@ -247,6 +249,59 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Fail when no candidate records are supplied",
     )
+    p_perf.add_argument(
+        "--live-ci",
+        action="store_true",
+        help="Live CI mode: evaluate fresh build/perf/<device>/ outputs against newest accepted main baseline",
+    )
+    p_perf.add_argument(
+        "--check-committed-history",
+        action="store_true",
+        help="Committed history mode (perf/* / perf-check): enforce append-only records, exact code_tree_hash, P01a fields, cause, and profile hygiene",
+    )
+    p_perf.add_argument(
+        "--base",
+        default=None,
+        help="Base git ref for docs-only scope and append-only merge-base checks",
+    )
+    p_perf.add_argument(
+        "--head",
+        default="HEAD",
+        help="Head git ref for committed history checks (default: HEAD)",
+    )
+    p_perf.add_argument(
+        "--no-worktree",
+        action="store_true",
+        help="Evaluate strictly committed git tree at --head without uncommitted working-tree edits",
+    )
+
+    p_prun = sub.add_parser(
+        "perf-run",
+        help="Run physical floor-device benchmarks (floor-mobile / floor-mac) under per-device OS lock (P09)",
+    )
+    p_prun.add_argument(
+        "--device",
+        choices=[d.value for d in FloorDevice],
+        required=True,
+        help="Physical floor device class (floor-mobile or floor-mac)",
+    )
+    p_prun.add_argument("--workload", default="launch_idle", help="Delivered workload ID (default: launch_idle)")
+    p_prun.add_argument("--output-dir", type=Path, default=None, help="Output directory (default: performance/measurements)")
+    p_prun.add_argument("--team-id", default=None, help="Optional local Apple Development Team ID override")
+    p_prun.add_argument("--doctor", action="store_true", help="Check physical device and tool readiness without running tests")
+    p_prun.add_argument("--devicectl-json", type=Path, default=None, help="Optional devicectl JSON fixture path for doctor tests")
+    p_prun.add_argument("--cause-commit", default=None, help="Attributed commit SHA (or 'unknown') for past-threshold delta")
+    p_prun.add_argument("--cause-evidence", default=None, help="How the cause was shown (or what was tried when unknown)")
+    p_prun.add_argument("--cause-summary", default=None, help="Concise explanation of the regression or improvement")
+    p_prun.add_argument("--cause-profile", default=None, help="Optional sanitized profile path under performance/profiles/")
+
+    p_psan = sub.add_parser(
+        "perf-sanitize-profile",
+        help="Extract sanitized heaviest call paths from a raw profile export into performance/profiles/ (P09)",
+    )
+    p_psan.add_argument("--input", type=Path, required=True, help="Raw sample/xctrace profile text file")
+    p_psan.add_argument("--output", type=Path, required=True, help="Destination text file under performance/profiles/")
+    p_psan.add_argument("--max-paths", type=int, default=20, help="Maximum call paths to retain (default: 20)")
 
     p_apple = sub.add_parser(
         "check-apple",
@@ -656,10 +711,54 @@ def _cmd_check_r1_performance(root: Path, args: argparse.Namespace) -> int:
         device_class=args.device,
         payload_path=_resolve_opt_path(root, args.payload),
         require_records=args.require_records,
+        live_ci=args.live_ci,
+        check_committed_history=args.check_committed_history,
+        base=args.base,
+        head=args.head,
+        include_worktree=not args.no_worktree,
     )
     if result.errors:
         return _print_errors(list(result.errors))
     print(result.summary)
+    return 0
+
+
+def _cmd_perf_run(root: Path, args: argparse.Namespace) -> int:
+    cause: dict[str, Any] | None = None
+    if any((args.cause_commit, args.cause_evidence, args.cause_summary, args.cause_profile)):
+        cause = {
+            "attributed_commit": (args.cause_commit or "").strip(),
+            "evidence": (args.cause_evidence or "").strip(),
+            "summary": (args.cause_summary or "").strip(),
+            "profile_file": args.cause_profile,
+        }
+    result = run_physical_benchmark(
+        root,
+        device=FloorDevice(args.device),
+        workload=args.workload,
+        output_dir=_resolve_opt_path(root, args.output_dir),
+        team_id=args.team_id,
+        doctor_only=args.doctor,
+        devicectl_json=_resolve_opt_path(root, args.devicectl_json),
+        cause=cause,
+    )
+    print(result.message, file=sys.stderr if result.exit_code != 0 else sys.stdout)
+    return result.exit_code
+
+
+def _cmd_perf_sanitize_profile(root: Path, args: argparse.Namespace) -> int:
+    out_path = _resolve_opt_path(root, args.output)
+    in_path = _resolve_opt_path(root, args.input)
+    assert out_path is not None and in_path is not None
+    written, errors = write_sanitized_profile(
+        root,
+        input_path=in_path,
+        output_path=out_path,
+        max_paths=args.max_paths,
+    )
+    if errors or written is None:
+        return _print_errors(errors)
+    print(f"PERF-09: sanitized profile written to {written.relative_to(root).as_posix()}")
     return 0
 
 
@@ -786,6 +885,8 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "preflight": _cmd_preflight,
     "check-hygiene": _cmd_hygiene,
     "check-r1-performance": _cmd_check_r1_performance,
+    "perf-run": _cmd_perf_run,
+    "perf-sanitize-profile": _cmd_perf_sanitize_profile,
     "check-apple": _cmd_check_apple,
     "release-cut": _cmd_release_cut,
     "release-manifest": _cmd_release_manifest,

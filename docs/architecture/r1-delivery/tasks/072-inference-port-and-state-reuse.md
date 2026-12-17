@@ -51,7 +51,7 @@ MODEL-05's state-reuse case: a reused state's probabilities are within 0.01 of t
 
 ## Stop conditions
 
-Do not use a saved sequence state on iOS: **[measured]** its 25.2 MB buffer takes the floor iPad over the 130 MB cap. Do not set `n_rs_seq`.
+Do not use a saved sequence state on iOS: **[measured]** its `24.0 MiB` (`25.2 MB`) buffer takes the floor iPad over the `124 MiB` cap ([ADR-0072](../../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)). Do not set `n_rs_seq`.
 
 ## Acceptance
 

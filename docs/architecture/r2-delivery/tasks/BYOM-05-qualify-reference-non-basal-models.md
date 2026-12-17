@@ -40,6 +40,6 @@ budgets and rejects non-compliant models without harming Safari filtering.
 ## Verification and acceptance
 
 - Physical floor-device records exist for both `floor-mobile` and `floor-mac`
-  with zero unhandled Jetsam kills, passing peak memory (`<= 130 MB` /
-  `<= 730 MB`) and passing rollback journeys.
+  with zero unhandled Jetsam kills, passing peak memory (`<= 124 MiB` /
+  `<= 730 MiB`, `ADR-0072`) and passing rollback journeys.
 - Every seeded negative candidate fails admission with its expected reason code.

@@ -3,7 +3,10 @@ id: "P15"
 trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["P14"]
-status: Planned
+status: Done
+completed_at: 2026-12-12
+completed_commit: "213ba57105c519e9107ff699a729f7187f342e0d"
+completed_ref: "https://entire.com/gh/bajor/-/trails/48/changes/unpolar/10"
 ---
 # P15. Enforce changelog, scenario, and device evidence in GitHub Actions
 

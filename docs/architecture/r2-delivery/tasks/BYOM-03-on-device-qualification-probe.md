@@ -32,8 +32,8 @@ before atomic activation, without risking the working active model.
      the next launch detects the marker, permanently rejects that candidate
      digest for exceeding memory and preserves the previously active tuple.
    - Measures real `ledger_phys_footprint_peak` during `mmap` load, context
-     allocation and fixture decode against the profile cap (`<= 130 MB` iOS /
-     `<= 730 MB` macOS, accounting for the approved BYOM-01 app-vs-handler
+     allocation and fixture decode against the profile cap (`<= 124 MiB` iOS /
+     `<= 730 MiB` macOS XPC service, `ADR-0072`, accounting for the approved BYOM-01 app-vs-handler
      parity rule and governor headroom).
    - Verifies numerical validity (`MODEL-05`: finite logits, probabilities sum
      to `1.0` across 2–5 options), cold-load time (`< 15,000 ms`), per-item

@@ -2,7 +2,7 @@
 id: "066a"
 trail: I
 repository: github.com/bajor/unpolar-inference
-depends_on: ["066"]
+depends_on: ["066m"]
 status: Planned
 ---
 # 066a. Publish and tag the model import contract
@@ -27,10 +27,10 @@ status: Planned
    `ios-decision` `min_os_versions` requiring `["ios", "ipados"]`),
    the allowed derivations, the basal register, the pointers to the
    format-2 conformance fixtures and `profiles.yaml` with each profile's model
-   artifact cap and, still `null`, its envelope values (`flash_attn_type: disabled`,
+   artifact cap in binary MiB (`572 MiB` iOS / `858 MiB` macOS, `ADR-0072`) and, still `null`, its envelope values (`flash_attn_type: disabled`,
    `lazy_mode: "off"` fixed alongside `load_mode`/`use_extra_bufts`/`kv_unified`;
    measured shape/model values `null` until `078`), engine ledger and
-   engine peak, with a `VERSION` file.
+   `engine_peak_mib`, with a `VERSION` file.
 2. Implement `check-contract-version`, which fails a change under `contract/`
    or to a format-2 rule that does not raise `VERSION`, and protect those
    paths.

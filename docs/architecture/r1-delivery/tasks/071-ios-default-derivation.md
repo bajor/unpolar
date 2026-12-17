@@ -35,9 +35,11 @@ status: Planned
    divergence — so foreign `ó` tokens from Spanish/Vietnamese do not crowd out
    Polish/English ASCII subwords) plus parent BPE merge closure,
    and fill the remaining budget up to 40,000 tokens in merge-rank order with
-   ASCII/Latin English subwords and parent merges (`<= 600 MB` cap, zero
+   ASCII/Latin English subwords and parent merges (`<= 572 MiB` cap, [ADR-0072](../../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md), zero
    external corpus needed under `LIC-01`), slice Q8_0 embedding rows, and write
-   the trimmed tokenizer, and derivation record for `pico-t` (PyTorch/CPU FP32
+   the trimmed tokenizer, and derivation record for `pico-t` (card [071b](071b-picot-quantization-and-vocab-benchmark.md)
+   then benchmarks `pico-t` `Q8_0`/`Q5_K_M`/`Q4_K_M` against macOS `basal-omni-pico` `Q8_0`
+   on the PL/EN golden set; PyTorch/CPU FP32
    reference fixture generation for `O07` non-BLAS validation stays deferred to
    post-R1 `O07` / `unpolar-training`, keeping PyTorch/safetensors out of R1
    `unpolar-inference`; R1 `MODEL-05` verifies `pico-t` directly against GGUF
@@ -45,7 +47,7 @@ status: Planned
    `pico-t` carries its primary's stock calibration temperatures (no refit
    corpus in R1).
 2. Produce `pico-t` from stock pico, record its exact digests, kept-token count
-   (40,000), merge-closed merge count and byte size (`<= 600 MB`; note that the
+   (40,000), merge-closed merge count and byte size (`<= 572 MiB`; note that the
    balanced subset intentionally differs in merge count and GGUF header byte
    length from the global-rank `M-2026-11-24` baseline of 39,433 merges /
    575,619,136 bytes), re-run the `33.7` Polish/English token-fit check on the

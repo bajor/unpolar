@@ -37,6 +37,7 @@ B2 carries `@REQ-FREE` and `@REQ-NO-COLLECTION`.
   container holds no collected record, and the app makes no external
   request.
 - **B3.** Given the archive's products, when membership, nested extensions,
+  the macOS XPC service (`app.unpolar.macos.inference-xpc`, `ADR-0072`),
   `UnpolarBundledModel.framework`, `Info.plist`, and entitlements are inspected,
   then they hold the approved platform App Group IDs (`group.app.unpolar.shared`
   on iOS/iPadOS; `$(TeamIdentifierPrefix)app.unpolar.shared` on macOS),

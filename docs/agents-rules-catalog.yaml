@@ -345,13 +345,16 @@ rules:
 - id: root-perf-05
   file: AGENTS.md
   section: Performance is correctness
-  rule: 'Run physical 2-device benchmarks (`PERF-09`: one mobile iOS/iPadOS floor device — `floor-ipad`
-    or `floor-iphone`, ADR-0065 — plus `floor-mac`) on `main`, nightly and perf-affecting branches (never
-    on docs-only changes or local pre-push; ADR-0064). A cap or budget that blocks you is a finding to
-    report, not a number to change.'
-  classification: later_task
-  task: P09
+  rule: 'Run physical benchmarks (`PERF-09`: required `floor-mobile` — `iPad Air M3` / `iPad15,3`, with
+    `floor-mac` optional in R1 per ADR-0073) on `main`, `nightly`, `release`, `perf/*`, and `bump/*`
+    branches (never on `docs-only` changes or local pre-push; ADR-0064). R1 slowdown deltas past
+    `max_regression_pct` are informational (record `cause`, never block merge; blocking enforcement
+    moves to R2 `PERF-R2-01`). A cap or budget that blocks you is a finding to report, not a number
+    to change.'
+  classification: automated
   gate: PERF-09
+  command: make check-r1-performance
+  stage: B (`main`/`perf/*`/`bump/*`) N R
 - id: root-done-01
   file: AGENTS.md
   section: Before you say you are done
@@ -408,23 +411,35 @@ rules:
 - id: root-done-02e
   file: AGENTS.md
   section: Before you say you are done
+  rule: '`.agents/skills/perf-check/SKILL.md` (active, mandatory before perf-gated runs, task `P09`,
+    ADR-0073): runs physical benchmarks on `floor-mobile` (`iPad Air M3`; `floor-mac` optional in R1),
+    writes append-only records under `performance/measurements/`, compares against matching device
+    baselines, reports R1 slowdown deltas informationally without blocking merge (blocking moves to R2
+    `PERF-R2-01`), investigates past-threshold deltas (`cause` + sanitized call-path profiles under
+    `performance/profiles/`), runs bounded indirect-risk exploration, and fails closed when
+    `floor-mobile` is unavailable.'
+  classification: judgment
+  skill: perf-check
+- id: root-done-02f
+  file: AGENTS.md
+  section: Before you say you are done
   rule: '`simplicity-and-reuse` (tasks `P00`/`P03`): run before opening a trail.'
   classification: judgment
   skill: simplicity-and-reuse
-- id: root-done-02f
+- id: root-done-02g
   file: AGENTS.md
   section: Before you say you are done
   rule: '`test-unit-review` (task `P03`): run whenever adding or editing tests.'
   classification: judgment
   skill: test-unit-review
-- id: root-done-02g
+- id: root-done-02h
   file: AGENTS.md
   section: Before you say you are done
-  rule: '`perf-check` (`P09`), `ios-app-ux`/`macos-app-ux` (`P10`), `ios-app-visual`/`macos-app-visual`
-    (`P12`), and `verify-unpolar` (`022`) whenever touching UI, Safari, or model changes.'
+  rule: '`ios-app-ux`/`macos-app-ux` (`P10`), `ios-app-visual`/`macos-app-visual` (`P12`), and `verify-unpolar`
+    (`022`) whenever touching UI, Safari, or model changes.'
   classification: later_task
-  task: P09
-- id: root-done-02h
+  task: P10
+- id: root-done-02i
   file: AGENTS.md
   section: Before you say you are done
   rule: 'Advisory/post-push: `architecture-diagram` (`make check-arch-diagram`, task `P03b`) and `perf-report`
@@ -668,9 +683,10 @@ rules:
   section: Local red lines
   rule: Run device benchmarks on physical floor hardware (`iPad Air M3`, `floor-mac`); simulator numbers
     never prove latency, memory, energy, or thermal behavior.
-  classification: later_task
-  task: P09
+  classification: automated
   gate: PERF-09
+  command: make check-r1-performance
+  stage: B (`main`/`perf/*`/`bump/*`) N R
 - id: perf-04
   file: perf/AGENTS.md
   section: Local red lines
@@ -920,3 +936,37 @@ rules:
   classification: later_task
   task: 008
   gate: REL-01
+- id: performance-01
+  file: performance/AGENTS.md
+  section: Layers & dependencies
+  rule: 'Evidence documentation only (`languages: []`, `depends_on: []`); zero code imports and never imported
+    by code modules.'
+  classification: later_task
+  task: '010'
+  gate: DEP-01
+- id: performance-02
+  file: performance/AGENTS.md
+  section: Local red lines
+  rule: Never delete or rewrite committed `performance/measurements/` or `performance/profiles/` files
+    (`PERF-09`).
+  classification: automated
+  gate: PERF-09
+  command: make check-r1-performance CHECK_COMMITTED_HISTORY=1
+  stage: B (`main`/`perf/*`/`bump/*`)
+- id: performance-03
+  file: performance/AGENTS.md
+  section: Local red lines
+  rule: Keep every measurement record and profile free of device UDIDs, serial numbers, hostnames, emails,
+    Team IDs, and local filesystem paths (`PERF-09`).
+  classification: automated
+  gate: PERF-09
+  command: make check-r1-performance
+  stage: B
+- id: performance-04
+  file: performance/AGENTS.md
+  section: Local red lines
+  rule: Record `cause` for every metric value past threshold in either direction, slower or faster (`PERF-09`).
+  classification: automated
+  gate: PERF-09
+  command: make check-r1-performance CHECK_COMMITTED_HISTORY=1
+  stage: B (`main`/`perf/*`/`bump/*`)

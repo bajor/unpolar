@@ -2,7 +2,7 @@
 type: ADR
 status: Accepted
 amends: "0023, 0050, 0052 and 0064 (single required mobile floor device)"
-amended_by: "0067 (split local device-lab readiness 017a from Buildkite device-lab workers 017b)"
+amended_by: "0067 (split local device-lab readiness 017a from Buildkite device-lab workers 017b), 0073 (iPad-only floor-mobile for R1 PERF-09 / perf-check and informational R1 regression deltas)"
 ---
 # ADR-0065: One required mobile floor device (iPad or iPhone, not both)
 

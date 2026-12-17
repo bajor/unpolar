@@ -22,7 +22,11 @@ status: Planned
 
 1. Verify the owner's `item_latency_p95_max_ms`, 5,000 ms per item at p95
    in step 2's scroll session after its first three minutes, on every
-   required device ([ADR-0057](../../adr/0057-five-seconds-per-post.md); a page asks up to three questions
+   required device ([ADR-0057](../../adr/0057-five-seconds-per-post.md),
+   [ADR-0072](../../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md):
+   all memory reported in binary **MiB** against `124 MiB` iOS `.appex` cap,
+   `078p`'s mandatory 6 GB RAM iPhone `< 115 MiB` / `ru_majflt` real-load gate,
+   and `730 MiB` macOS persistent XPC service cap `072m`; a page asks up to three questions
    on iPhone and iPad and up to nine on the Mac, [ADR-0066](../../adr/0066-three-ios-nine-macos-questions.md)):
    run PERF-01 (`make perf-engine`) and PERF-10 in this product's handler with
    the pinned engine on the required devices (`make perf-engine ...` generating
