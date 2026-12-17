@@ -268,6 +268,15 @@ def compute_affected_closure(
     return frozenset(closure), False
 
 
+def _is_xcode_target_swift_test(root: Path, test: BehavioralTest) -> bool:
+    """Return True for Swift Testing/XCUITest targets owned by Unpolar.xcodeproj (executed by make check-apple)."""
+    return (
+        test.language is TestLanguage.SWIFT
+        and test.file_path.startswith(("platform/apple/", "perf/benchmarks/"))
+        and (root / "Unpolar.xcodeproj").is_dir()
+    )
+
+
 def _select_required_tests(
     tests: list[BehavioralTest],
     registry: ModuleRegistry,
@@ -709,17 +718,32 @@ def check_behavioral_coverage(
         tests, registry, affected_modules, include_root, frozenset(e.entry_id for e in new_entries),
         mode=mode, tag_filter=tag_filter,
     )
+    xcode_deferred: list[BehavioralTest] = []
+    executable_selected = selected
+    if not verify_results and mode is CoverageMode.HOST and tag_filter is None:
+        xcode_deferred = [t for t in selected if _is_xcode_target_swift_test(root, t)]
+        if xcode_deferred:
+            executable_selected = [t for t in selected if not _is_xcode_target_swift_test(root, t)]
+
     outcomes, results_file, runner_errs = _collect_execution_outcomes(
-        root, selected,
+        root, executable_selected,
         resolved_results_dir=results_dir if results_dir is not None else (root / DEFAULT_RESULTS_DIR),
         expected_commit=expected_commit, verify_results=verify_results,
         reuse_results=reuse_results, mode=mode,
     )
-    outcome_errs = _evaluate_outcomes(selected, outcomes)
+    outcome_errs = _evaluate_outcomes(executable_selected, outcomes)
+    for xtest in xcode_deferred:
+        if xtest.statically_skipped:
+            prefix = _format_entry_prefix(xtest)
+            outcome_errs.append(
+                f"BDD-01: {prefix}test '{xtest.test_id}' ({xtest.file_path}:{xtest.line}): "
+                "state=skipped (skipped native behavioral tests are forbidden)"
+            )
     all_errors = [*chg_errs, *parse_errs, *tag_errs, *link_errs, *pin_errs, *runner_errs, *outcome_errs]
     stats = {
         "discovered": len(tests),
-        "selected": len(selected),
+        "selected": len(executable_selected),
+        "apple_xcode_via_check_apple": len(xcode_deferred),
         "new_entries": len(new_entries),
         "pinned_repos": pinned_count,
     }

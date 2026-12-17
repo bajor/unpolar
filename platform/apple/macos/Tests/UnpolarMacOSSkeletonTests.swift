@@ -3,9 +3,9 @@ import Testing
 import UnpolarBundledModel
 @testable import UnpolarMacOS
 
-@Suite("Unpolar macOS skeleton @task-018 @REQ-FREE @REQ-NO-COLLECTION @device")
+@Suite("Unpolar macOS skeleton @task-018")
 struct UnpolarMacOSSkeletonTests {
-    @Test("Inert composition resolves injected container without writing records")
+    @Test("Inert composition resolves injected container without writing records @REQ-NO-COLLECTION")
     func inertCompositionDoesNotWriteToContainer() throws {
         let tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("unpolar-macos-skeleton-\(UUID().uuidString)", isDirectory: true)

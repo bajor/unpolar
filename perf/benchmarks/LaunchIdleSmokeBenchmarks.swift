@@ -4,12 +4,13 @@ import XCTest
 /// Maintained native XCUITest launch/idle smoke verification and benchmarks (task 018 / PERF-09).
 /// Drives the built application externally with zero module imports (`perf/AGENTS.md` DEP-01).
 /// Physical floor-mobile (iPad Air M3) and floor-mac baselines are captured and locked in task P09.
-/// @task-018 @REQ-FREE @REQ-NO-COLLECTION @device
+/// @task-018
 final class LaunchIdleSmokeBenchmarks: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
     }
 
+    /// @REQ-FREE @REQ-NO-COLLECTION
     @MainActor
     func testInertLaunchShowsStatusWithoutAccountOrPurchaseAndLeavesContainerEmpty() throws {
         let tempDir = FileManager.default.temporaryDirectory
@@ -39,6 +40,7 @@ final class LaunchIdleSmokeBenchmarks: XCTestCase {
         app.terminate()
     }
 
+    /// @device
     @MainActor
     func testApplicationLaunchSmokeMetric() throws {
         let options = XCTMeasureOptions()
@@ -50,6 +52,7 @@ final class LaunchIdleSmokeBenchmarks: XCTestCase {
         }
     }
 
+    /// @device
     @MainActor
     func testApplicationIdleMemorySmokeMetric() throws {
         let app = XCUIApplication()
