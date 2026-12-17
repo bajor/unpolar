@@ -23,10 +23,10 @@ REF ?=
 PERF_REPO ?= $(UNPOLAR_PERFORMANCE_REPO)
 REPORT_COMMIT ?= HEAD
 
-.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links generate-project changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-apple check-fast check test
+.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links generate-project changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check test
 
 help:
-	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, generate-project, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-apple, check, test"
+	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, generate-project, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, test"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -195,6 +195,19 @@ check-perf-reports:
 	fi; \
 	target_sha="$$(git rev-parse --verify "$(REPORT_COMMIT)^{commit}")"; \
 	$(HOST_PY) "$$perf_repo/scripts/check_reports.py" --covers unpolar "$$target_sha" --source .
+
+check-ux-reports:
+	@if [ "$$(uname -s)" = "Darwin" ] && [ -d Unpolar.xcodeproj ]; then \
+		$(REPO_PY) platform/apple/ios/.agents/skills/ios-app-ux/scripts/ux_verify.py --routes simulator --output-dir build/ux-verification/ios && \
+		if $(REPO_PY) -c "from pathlib import Path; from tools.repo.apple_verify import _macos_automation_mode_ready; raise SystemExit(0 if _macos_automation_mode_ready(Path('.')) else 1)"; then \
+			$(REPO_PY) platform/apple/macos/.agents/skills/macos-app-ux/scripts/ux_verify.py --routes macos --output-dir build/ux-verification/macos; \
+		else \
+			$(REPO_PY) platform/apple/macos/.agents/skills/macos-app-ux/scripts/ux_verify.py --routes static --output-dir build/ux-verification/macos; \
+		fi; \
+	else \
+		$(REPO_PY) platform/apple/ios/.agents/skills/ios-app-ux/scripts/ux_verify.py --routes static --output-dir build/ux-verification/ios && \
+		$(REPO_PY) platform/apple/macos/.agents/skills/macos-app-ux/scripts/ux_verify.py --routes static --output-dir build/ux-verification/macos; \
+	fi
 
 check-apple:
 	@$(REPO_PY) tools/repo check-apple

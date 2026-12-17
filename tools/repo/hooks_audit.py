@@ -13,7 +13,9 @@ from .git_ops import list_index_files, read_staged_blobs_batch
 
 MAKEFILE_TARGET_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:")
 PINNED_USES_RE = re.compile(r"^([^@\s]+)@[0-9a-f]{40}$")
-ALLOWED_STEP_USES_REPOS: frozenset[str] = frozenset({"actions/checkout", "astral-sh/setup-uv"})
+ALLOWED_STEP_USES_REPOS: frozenset[str] = frozenset(
+    {"actions/checkout", "actions/upload-artifact", "astral-sh/setup-uv"}
+)
 ALLOWED_STEP_USES_PREFIX = "bajor/github-workflows/"
 ALLOWED_SHELLS: frozenset[str] = frozenset({"bash", "sh"})
 ALLOWED_WORKFLOW_ENV_KEYS: frozenset[str] = frozenset(

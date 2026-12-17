@@ -212,6 +212,15 @@ jobs:
         run: uv sync --frozen --no-install-project
       - name: Build and verify Apple target skeletons (warnings as errors)
         run: make check-apple
+      - name: Generate per-app UX verification reports (P10)
+        run: make check-ux-reports
+      - name: Upload per-app UX verification reports and captures (P10)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ux-verification-reports
+          path: build/ux-verification/
+          if-no-files-found: error
 
   device-lab-floor-mobile:
     name: "device-lab floor-mobile (disabled until 017b; PERF-09 BDD-01)"

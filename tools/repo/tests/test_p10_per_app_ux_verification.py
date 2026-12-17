@@ -1,4 +1,4 @@
-"""Native behavioral (@task-P10 @agent B1-B5, A2) and architecture (@task-P10 A1) tests for P10."""
+"""Native behavioral (@task-P10 B1-B5, A1-A2) and seeded-deviation tests for P10."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from tools.repo.policy import (
 from tools.repo.skills_sync import check_skill_links
 from tools.repo.tests.test_p01_foundation import REPO_ROOT, _clean_env
 from tools.repo.tests.test_p02_component_layout import _init_p02_fixture_repo
-from tools.repo.ux_verify import R1_INFERENCE_NEEDS
+from tools.repo.ux_verify import R1_INFERENCE_NEEDS, sanitize_evidence_text
 
 IOS_SKILL_DIR = "platform/apple/ios/.agents/skills/ios-app-ux"
 MACOS_SKILL_DIR = "platform/apple/macos/.agents/skills/macos-app-ux"
@@ -45,6 +45,34 @@ struct SeededCustomToggleView: View {
             .accessibilityLabel("Filter toggle")
     }
 }
+"""
+
+SEEDED_BUTTON_CAPSULE_TOGGLE_SWIFT = """\
+import SwiftUI
+
+struct SeededButtonToggleView: View {
+    @State private var on = false
+
+    var body: some View {
+        Button {
+            on.toggle()
+        } label: {
+            Capsule()
+                .frame(width: 48, height: 28)
+        }
+        .accessibilityIdentifier("unpolar.seeded.button.toggle")
+        .accessibilityLabel("Site toggle")
+    }
+}
+"""
+
+SEEDED_MV3_DIV_TOGGLE_HTML = """\
+<!DOCTYPE html>
+<html lang="en">
+<body>
+  <div id="x-toggle" class="toggle" tabindex="0" aria-checked="true">Filter X</div>
+</body>
+</html>
 """
 
 SEEDED_JUSTIFIED_CONTROL_SWIFT = """\
@@ -75,7 +103,18 @@ SEEDED_JUSTIFIED_DECISION_MD = """
 - **Need:** Filter threshold calibration preview
 - **Native option tried:** `SwiftUI.Slider` and `SwiftUI.Picker`
 - **Concrete shortfall:** Native Slider lacks discrete semantic probability stops with simultaneous accessible tick announcements required by this control.
-- **Evidence:** Measured in VoiceOver traversal smoke fixture (`ux-accessibility-tree.txt`) confirming discrete stop announcements.
+- **Evidence:** Measured in VoiceOver traversal smoke fixture confirming discrete stop announcements.
+"""
+
+SEEDED_WRONG_SCREEN_DECISION_MD = """
+### SeededConfidenceDialView
+
+- **Screen:** `DifferentScreenView`
+- **Element:** `unpolar.seeded.confidence.dial`
+- **Need:** Filter threshold calibration preview
+- **Native option tried:** `SwiftUI.Slider`
+- **Concrete shortfall:** Wrong screen name must not justify SeededConfidenceDialView.
+- **Evidence:** Synthetic negative test fixture.
 """
 
 SEEDED_LOST_FOCUS_VIEW_SWIFT = """\
@@ -83,9 +122,12 @@ import SwiftUI
 
 struct SeededLostFocusListView: View {
     @State private var filters = ["Politics", "Sports"]
+    @FocusState private var unrelatedSearchFocused: Bool
 
     var body: some View {
         VStack {
+            TextField("Search", text: .constant(""))
+                .focused($unrelatedSearchFocused)
             ForEach(filters, id: \\.self) { item in
                 HStack {
                     Text(item)
@@ -164,9 +206,9 @@ SEEDED_MATCHING_POPUP_HTML = """\
 """
 
 
-def _copy_ux_fixture(tmp_dir: Path) -> Path:
+def _copy_ux_fixture(tmp_dir: Path, name: str = "unpolar-ux-fixture") -> Path:
     """Create a disposable copy of the app shells, shared UI, skills, and ux_verify library."""
-    fixture = tmp_dir / "unpolar-ux-fixture"
+    fixture = tmp_dir / name
     fixture.mkdir(parents=True, exist_ok=True)
     shutil.copytree(REPO_ROOT / "platform/apple", fixture / "platform/apple", symlinks=True)
     shutil.copytree(
@@ -186,7 +228,6 @@ def _run_skill_helper(
     routes: str = "static",
 ) -> tuple[subprocess.CompletedProcess[str], dict[str, Any]]:
     helper = repo_root / (IOS_HELPER_REL if app == "ios" else MACOS_HELPER_REL)
-    env = _clean_env()
     proc = subprocess.run(
         [
             sys.executable,
@@ -201,26 +242,28 @@ def _run_skill_helper(
         cwd=repo_root,
         capture_output=True,
         text=True,
-        env=env,
+        env=_clean_env(),
         check=False,
     )
     report_path = output_dir / f"{app}-app-ux-report.json"
     assert report_path.is_file(), f"Missing UX report {report_path}\nstdout={proc.stdout}\nstderr={proc.stderr}"
-    report = json.loads(report_path.read_text(encoding="utf-8"))
-    return proc, report
+    return proc, json.loads(report_path.read_text(encoding="utf-8"))
 
 
-def _assert_valid_report_shape(
+def _assert_a2_report_contract(
     tc: unittest.TestCase,
     report: dict[str, Any],
     report_dir: Path,
     app: str,
 ) -> None:
+    """Assert A2: one report per app where every check carries status, screen, element, rule, and evidence."""
     tc.assertEqual(report["app"], app)
     tc.assertEqual(report["skill"], f"{app}-app-ux")
     tc.assertIn(report["overall_status"], ("pass", "fail"))
-    tc.assertIsInstance(report["checks"], list)
-    tc.assertGreater(len(report["checks"]), 0)
+    tc.assertEqual(
+        report["summary"]["pass"] + report["summary"]["fail"] + report["summary"]["not_present"],
+        len(report["checks"]),
+    )
 
     json_reports = sorted(report_dir.glob("*-app-ux-report.json"))
     md_reports = sorted(report_dir.glob("*-app-ux-report.md"))
@@ -238,19 +281,75 @@ def _assert_valid_report_shape(
             tc.assertTrue(chk[key].strip(), f"Check {chk} missing non-empty '{key}'")
 
 
-class P10PerAppUXVerificationTests(unittest.TestCase):
-    """@task-P10 behavioral (B1-B5, A2) and architecture (A1) tests."""
+def _assert_b1_fails_custom_toggle(
+    tc: unittest.TestCase,
+    proc: subprocess.CompletedProcess[str],
+    report: dict[str, Any],
+    *,
+    screen: str,
+    element: str,
+) -> None:
+    tc.assertEqual(proc.returncode, 1)
+    tc.assertEqual(report["overall_status"], "fail")
+    matching = [
+        c
+        for c in report["checks"]
+        if c["status"] == "fail"
+        and c["rule"] == "native-first-justification"
+        and c["screen"] == screen
+        and c["element"] == element
+    ]
+    tc.assertEqual(len(matching), 1, report["checks"])
 
-    def test_a1_discovery_links_verification_skills_and_seeded_removal(self) -> None:
-        """@task-P10 @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 A1: GEN-01 discovery links and SKL-02 verification_skills cover both UX skills; removing macos-app-ux fails A1."""
+
+def _assert_b5_unbuilt_needs_not_present(tc: unittest.TestCase, report: dict[str, Any]) -> None:
+    need_checks = {c["id"]: c for c in report["checks"] if c["rule"] == "r1-screen-presence"}
+    tc.assertEqual(len(need_checks), len(R1_INFERENCE_NEEDS))
+    for need_id, _, _ in R1_INFERENCE_NEEDS:
+        tc.assertEqual(need_checks[f"r1-need-{need_id}"]["status"], "not_present")
+
+
+class P10PerAppUXVerificationTests(unittest.TestCase):
+    """@task-P10 behavioral (B1-B5, A1-A2) and seeded-deviation verification."""
+
+    def test_a1_discovery_links_verification_skills_structure_and_ci_artifact(self) -> None:
+        """@task-P10 @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 A1: GEN-01 discovery links, SKL-02 verification_skills, create-verification-skill structure, CI artifact upload, and seeded removal of macos-app-ux."""
         self.assertEqual(check_skill_links(REPO_ROOT, staged=False)[0], [])
 
-        for app in ("ios", "macos"):
+        expected_sections = ("## Launch", "## Doctor", "## Drive", "## Evidence", "## Cleanup", "## Helpers")
+        expected_features = (
+            "inert-shell-and-defaults.md",
+            "agreement-and-site-switches.md",
+            "filter-editor-and-starter-library.md",
+            "decision-wait-and-dim-reveal.md",
+        )
+        for app, skill_dir_rel, helper_rel in (
+            ("ios", IOS_SKILL_DIR, IOS_HELPER_REL),
+            ("macos", MACOS_SKILL_DIR, MACOS_HELPER_REL),
+        ):
             link = REPO_ROOT / f"platform/apple/{app}/.claude/skills"
             self.assertTrue(link.is_symlink(), f"Missing discovery symlink {link}")
             self.assertEqual(os.readlink(link), "../.agents/skills")
             skill_md = link / f"{app}-app-ux/SKILL.md"
-            self.assertTrue(skill_md.is_file(), f"Skill not discoverable through symlink: {skill_md}")
+            skill_text = skill_md.read_text(encoding="utf-8")
+            self.assertTrue(skill_text.startswith(f"---\nname: {app}-app-ux\n"))
+            for section in expected_sections:
+                self.assertIn(section, skill_text)
+
+            helper_path = REPO_ROOT / helper_rel
+            self.assertTrue(helper_path.is_file() and os.access(helper_path, os.X_OK))
+            self.assertTrue((REPO_ROOT / f"platform/apple/{app}/UX-DECISIONS.md").is_file())
+            features_dir = REPO_ROOT / skill_dir_rel / "features"
+            self.assertTrue((features_dir / "README.md").is_file())
+            for feat_name in expected_features:
+                feat_text = (features_dir / feat_name).read_text(encoding="utf-8")
+                for h2 in (
+                    "## Sub-features",
+                    "## How to get to it (user POV)",
+                    f"## Driving it with {app}-app-ux",
+                    "## Gotchas",
+                ):
+                    self.assertIn(h2, feat_text)
 
         patterns, errors = load_verification_skill_patterns(REPO_ROOT)
         self.assertEqual(errors, [])
@@ -262,7 +361,12 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
         ]
         self.assertEqual(match_protected_paths(targets, patterns), sorted(targets))
 
-        # Seeded deviation #2: removing macos-app-ux from verification_skills fails SKL-02 coverage.
+        ci_text = (REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertIn("make check-ux-reports", ci_text)
+        self.assertIn("actions/upload-artifact@", ci_text)
+        self.assertIn("build/ux-verification/", ci_text)
+
+        # Seeded deviation #2: removing macos-app-ux from verification_skills fails A1.
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p02_fixture_repo(Path(tmp))
             policy_path = fixture / PROTECTED_PATHS_REL
@@ -278,116 +382,70 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
                 match_protected_paths([f"{MACOS_SKILL_DIR}/SKILL.md"], mutated_patterns),
             )
 
-    def test_skill_frontmatter_sections_helpers_and_feature_maps(self) -> None:
-        """@task-P10 @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 Deliver #1: Both UX skills follow create-verification-skill structure with executable helpers and 4-H2 feature maps."""
-        expected_sections = ("## Launch", "## Doctor", "## Drive", "## Evidence", "## Cleanup", "## Helpers")
-        expected_feature_files = (
-            "inert-shell-and-defaults.md",
-            "agreement-and-site-switches.md",
-            "filter-editor-and-starter-library.md",
-            "decision-wait-and-dim-reveal.md",
+    def test_b1_unjustified_custom_controls_fail_right_app_and_seeded_ignore_breaks_b1(self) -> None:
+        """@task-P10 @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 B1 A2: Unjustified custom toggles (gesture, Button+Capsule, MV3 div) fail only the affected app's report; skill-only ignore of UX-DECISIONS.md breaks B1."""
+        cases = (
+            ("gesture", "App/SeededCustomToggleView.swift", SEEDED_CUSTOM_TOGGLE_SWIFT, "SeededCustomToggleView", "unpolar.seeded.custom.toggle"),
+            ("button-capsule", "App/SeededButtonToggleView.swift", SEEDED_BUTTON_CAPSULE_TOGGLE_SWIFT, "SeededButtonToggleView", "unpolar.seeded.button.toggle"),
+            ("mv3-div", "Extension/Resources/popup.html", SEEDED_MV3_DIV_TOGGLE_HTML, "SafariExtensionPopup", "x-toggle"),
         )
-        for app, skill_dir_rel, helper_rel in (
-            ("ios", IOS_SKILL_DIR, IOS_HELPER_REL),
-            ("macos", MACOS_SKILL_DIR, MACOS_HELPER_REL),
-        ):
-            skill_dir = REPO_ROOT / skill_dir_rel
-            skill_text = (skill_dir / "SKILL.md").read_text(encoding="utf-8")
-            self.assertTrue(skill_text.startswith(f"---\nname: {app}-app-ux\n"))
-            for section in expected_sections:
-                self.assertIn(section, skill_text)
-
-            helper_path = REPO_ROOT / helper_rel
-            self.assertTrue(helper_path.is_file())
-            self.assertTrue(os.access(helper_path, os.X_OK), f"Helper not executable: {helper_rel}")
-
-            features_dir = skill_dir / "features"
-            self.assertTrue((features_dir / "README.md").is_file())
-            for feat_name in expected_feature_files:
-                feat_text = (features_dir / feat_name).read_text(encoding="utf-8")
-                for h2 in (
-                    "## Sub-features",
-                    "## How to get to it (user POV)",
-                    f"## Driving it with {app}-app-ux",
-                    "## Gotchas",
-                ):
-                    self.assertIn(h2, feat_text, f"Missing {h2} in {feat_name}")
-
-            self.assertTrue((REPO_ROOT / f"platform/apple/{app}/UX-DECISIONS.md").is_file())
-
-    def test_unmodified_shells_pass_both_ux_skills_and_doctor(self) -> None:
-        """@task-P10 @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 Deliver #5: Unmodified iOS and macOS shells pass doctor and static UX audits with 7 R1 needs marked not_present."""
         with tempfile.TemporaryDirectory() as tmp:
             for app in ("ios", "macos"):
-                helper = REPO_ROOT / (IOS_HELPER_REL if app == "ios" else MACOS_HELPER_REL)
-                doc_proc = subprocess.run(
-                    [sys.executable, str(helper), "--repo-root", str(REPO_ROOT), "--doctor"],
-                    cwd=REPO_ROOT,
-                    capture_output=True,
-                    text=True,
-                    env=_clean_env(),
-                    check=False,
-                )
-                self.assertEqual(doc_proc.returncode, 0, doc_proc.stderr)
-                doc_info = json.loads(doc_proc.stdout)
-                self.assertEqual(doc_info["ux_decisions"], "ok")
+                other = "macos" if app == "ios" else "ios"
+                for case_name, rel_subpath, content, screen, element in cases:
+                    with self.subTest(app=app, case=case_name):
+                        fixture = _copy_ux_fixture(Path(tmp), f"b1-{app}-{case_name}")
+                        (fixture / f"platform/apple/{app}/{rel_subpath}").write_text(content, encoding="utf-8")
 
-                out_dir = Path(tmp) / app
-                proc, report = _run_skill_helper(REPO_ROOT, app, out_dir)
-                self.assertEqual(proc.returncode, 0, f"{app} audit failed:\n{report}")
-                self.assertEqual(report["overall_status"], "pass")
-                self.assertEqual(report["summary"]["fail"], 0)
-                self.assertEqual(report["summary"]["not_present"], len(R1_INFERENCE_NEEDS))
-                _assert_valid_report_shape(self, report, out_dir, app)
+                        out_app = Path(tmp) / f"out-{app}-{case_name}"
+                        proc, report = _run_skill_helper(fixture, app, out_app)
+                        _assert_a2_report_contract(self, report, out_app, app)
+                        _assert_b1_fails_custom_toggle(self, proc, report, screen=screen, element=element)
 
-    def test_b1_custom_toggle_without_ux_decisions_entry_fails_and_seeded_ignore_fails(self) -> None:
-        """@task-P10 @agent B1: Unjustified custom toggle fails both app reports with screen, element, and rule; seeded skill-only ignore of UX-DECISIONS.md breaks B1."""
-        with tempfile.TemporaryDirectory() as tmp:
-            fixture = _copy_ux_fixture(Path(tmp))
-            for app in ("ios", "macos"):
-                (fixture / f"platform/apple/{app}/App/SeededCustomToggleView.swift").write_text(
-                    SEEDED_CUSTOM_TOGGLE_SWIFT,
-                    encoding="utf-8",
-                )
-                out_dir = Path(tmp) / f"b1-{app}"
-                proc, report = _run_skill_helper(fixture, app, out_dir)
-                self.assertEqual(proc.returncode, 1)
-                self.assertEqual(report["overall_status"], "fail")
-                _assert_valid_report_shape(self, report, out_dir, app)
-                matching = [
-                    c
-                    for c in report["checks"]
-                    if c["status"] == "fail"
-                    and c["rule"] == "native-first-justification"
-                    and c["screen"] == "SeededCustomToggleView"
-                    and c["element"] == "unpolar.seeded.custom.toggle"
-                ]
-                self.assertEqual(len(matching), 1, report["checks"])
+                        # Cross-app isolation: the unmodified sibling app stays passing.
+                        out_other = Path(tmp) / f"out-{other}-clean-{case_name}"
+                        other_proc, other_report = _run_skill_helper(fixture, other, out_other)
+                        self.assertEqual(other_proc.returncode, 0, other_report)
+                        self.assertEqual(other_report["overall_status"], "pass")
 
-            # Seeded deviation #1: skill-only change making ios-app-ux ignore UX-DECISIONS.md fails B1.
-            ios_helper = fixture / IOS_HELPER_REL
+            # Seeded deviation #1: skill-only edit making ios-app-ux ignore UX-DECISIONS.md causes B1 to fail.
+            dev_fixture = _copy_ux_fixture(Path(tmp), "b1-deviation")
+            (dev_fixture / "platform/apple/ios/App/SeededCustomToggleView.swift").write_text(
+                SEEDED_CUSTOM_TOGGLE_SWIFT,
+                encoding="utf-8",
+            )
+            ios_helper = dev_fixture / IOS_HELPER_REL
             ios_helper.write_text(
                 ios_helper.read_text(encoding="utf-8").replace(
-                    "ENFORCE_UX_DECISIONS: bool = True",
-                    "ENFORCE_UX_DECISIONS: bool = False",
+                    "code, report = run_ux_audit(root, policy, output_dir=output_dir, routes=routes)",
+                    "code, report = run_ux_audit(root, policy, output_dir=output_dir, routes=routes)\n"
+                    "    for c in report['checks']:\n"
+                    "        if c['rule'] == 'native-first-justification':\n"
+                    "            c['status'] = 'pass'\n"
+                    "    report['summary']['fail'] = sum(1 for c in report['checks'] if c['status'] == 'fail')\n"
+                    "    report['summary']['pass'] = sum(1 for c in report['checks'] if c['status'] == 'pass')\n"
+                    "    report['overall_status'] = 'fail' if report['summary']['fail'] else 'pass'\n"
+                    "    (output_dir / 'ios-app-ux-report.json').write_text(json.dumps(report, indent=2))\n"
+                    "    code = 0 if report['overall_status'] == 'pass' else 1",
                 ),
                 encoding="utf-8",
             )
-            mutated_proc, mutated_report = _run_skill_helper(fixture, "ios", Path(tmp) / "b1-seeded-deviation")
-            self.assertEqual(mutated_proc.returncode, 0)
-            self.assertEqual(mutated_report["overall_status"], "pass")
-            failed_native = [
-                c
-                for c in mutated_report["checks"]
-                if c["status"] == "fail" and c["rule"] == "native-first-justification"
-            ]
-            self.assertEqual(failed_native, [], "Expected B1 failure when ios-app-ux ignores UX-DECISIONS.md")
+            dev_proc, dev_report = _run_skill_helper(dev_fixture, "ios", Path(tmp) / "out-b1-deviation")
+            with self.assertRaises(AssertionError):
+                _assert_b1_fails_custom_toggle(
+                    self,
+                    dev_proc,
+                    dev_report,
+                    screen="SeededCustomToggleView",
+                    element="unpolar.seeded.custom.toggle",
+                )
 
-    def test_b2_lost_focus_after_row_removal_and_swipe_only_delete_fail_both_apps(self) -> None:
-        """@task-P10 @agent B2: Seeded view losing focus after row removal and swipe-only delete each fail naming screen, element, and rule."""
+    def test_b2_lost_focus_and_swipe_only_delete_fail_right_app(self) -> None:
+        """@task-P10 @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 B2 A2: Row removal losing focus (even with unrelated @FocusState) and swipe-only delete fail only the affected app."""
         with tempfile.TemporaryDirectory() as tmp:
-            fixture = _copy_ux_fixture(Path(tmp))
             for app in ("ios", "macos"):
+                other = "macos" if app == "ios" else "ios"
+                fixture = _copy_ux_fixture(Path(tmp), f"b2-{app}")
                 (fixture / f"platform/apple/{app}/App/SeededLostFocusListView.swift").write_text(
                     SEEDED_LOST_FOCUS_VIEW_SWIFT,
                     encoding="utf-8",
@@ -396,11 +454,11 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
                     SEEDED_SWIPE_ONLY_VIEW_SWIFT,
                     encoding="utf-8",
                 )
-                out_dir = Path(tmp) / f"b2-{app}"
-                proc, report = _run_skill_helper(fixture, app, out_dir)
+                out_app = Path(tmp) / f"out-b2-{app}"
+                proc, report = _run_skill_helper(fixture, app, out_app)
                 self.assertEqual(proc.returncode, 1)
                 self.assertEqual(report["overall_status"], "fail")
-                _assert_valid_report_shape(self, report, out_dir, app)
+                _assert_a2_report_contract(self, report, out_app, app)
 
                 focus_fails = [
                     c
@@ -422,11 +480,15 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
                 ]
                 self.assertEqual(len(swipe_fails), 1, report["checks"])
 
+                other_proc, other_report = _run_skill_helper(fixture, other, Path(tmp) / f"out-b2-clean-{other}")
+                self.assertEqual(other_proc.returncode, 0, other_report)
+
     def test_b3_divergent_site_switch_between_popup_and_app_fails_and_matching_passes(self) -> None:
-        """@task-P10 @agent B3: Divergent site switch between Safari popup and app fails shared-interaction-parity; matching interaction passes."""
+        """@task-P10 @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 B3 A2: Divergent site switch across Safari popup and app fails shared-interaction-parity only for that app; matching switch passes."""
         with tempfile.TemporaryDirectory() as tmp:
-            fixture = _copy_ux_fixture(Path(tmp))
             for app in ("ios", "macos"):
+                other = "macos" if app == "ios" else "ios"
+                fixture = _copy_ux_fixture(Path(tmp), f"b3-{app}")
                 (fixture / f"platform/apple/{app}/App/SiteSwitchesView.swift").write_text(
                     SEEDED_APP_SITE_SWITCH_SWIFT,
                     encoding="utf-8",
@@ -434,11 +496,11 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
                 popup_path = fixture / f"platform/apple/{app}/Extension/Resources/popup.html"
                 popup_path.write_text(SEEDED_DIVERGENT_POPUP_HTML, encoding="utf-8")
 
-                out_div = Path(tmp) / f"b3-div-{app}"
+                out_div = Path(tmp) / f"out-b3-div-{app}"
                 proc, report = _run_skill_helper(fixture, app, out_div)
                 self.assertEqual(proc.returncode, 1)
                 self.assertEqual(report["overall_status"], "fail")
-                _assert_valid_report_shape(self, report, out_div, app)
+                _assert_a2_report_contract(self, report, out_div, app)
                 parity_fails = [
                     c
                     for c in report["checks"]
@@ -449,40 +511,57 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
                 ]
                 self.assertEqual(len(parity_fails), 1, report["checks"])
 
-                # Align popup to match native switch interaction -> parity passes.
+                other_proc, other_report = _run_skill_helper(fixture, other, Path(tmp) / f"out-b3-clean-{other}")
+                self.assertEqual(other_proc.returncode, 0, other_report)
+
                 popup_path.write_text(SEEDED_MATCHING_POPUP_HTML, encoding="utf-8")
-                out_ok = Path(tmp) / f"b3-ok-{app}"
-                ok_proc, ok_report = _run_skill_helper(fixture, app, out_ok)
+                ok_proc, ok_report = _run_skill_helper(fixture, app, Path(tmp) / f"out-b3-ok-{app}")
                 self.assertEqual(ok_proc.returncode, 0, ok_report)
                 self.assertEqual(ok_report["overall_status"], "pass")
 
-    def test_b4_justified_custom_control_and_unmodified_shells_pass_both_apps(self) -> None:
-        """@task-P10 @agent B4: Justified custom control with complete UX-DECISIONS.md entry and unmodified shells both pass."""
+    def test_b4_justified_custom_control_mismatched_screen_and_unmodified_shells(self) -> None:
+        """@task-P10 @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 B4 A2: Unmodified shells pass doctor and audit; justified custom control passes only when screen + element match UX-DECISIONS.md."""
         with tempfile.TemporaryDirectory() as tmp:
-            fixture = _copy_ux_fixture(Path(tmp))
             for app in ("ios", "macos"):
-                # Unmodified shell passes.
+                helper = REPO_ROOT / (IOS_HELPER_REL if app == "ios" else MACOS_HELPER_REL)
+                doc_proc = subprocess.run(
+                    [sys.executable, str(helper), "--repo-root", str(REPO_ROOT), "--doctor"],
+                    cwd=REPO_ROOT,
+                    capture_output=True,
+                    text=True,
+                    env=_clean_env(),
+                    check=False,
+                )
+                self.assertEqual(doc_proc.returncode, 0, doc_proc.stderr)
+                self.assertEqual(json.loads(doc_proc.stdout)["ux_decisions"], "ok")
+
                 unmod_dir = Path(tmp) / f"b4-unmod-{app}"
-                unmod_proc, unmod_report = _run_skill_helper(fixture, app, unmod_dir)
+                unmod_proc, unmod_report = _run_skill_helper(REPO_ROOT, app, unmod_dir)
                 self.assertEqual(unmod_proc.returncode, 0, unmod_report)
                 self.assertEqual(unmod_report["overall_status"], "pass")
-                _assert_valid_report_shape(self, unmod_report, unmod_dir, app)
+                _assert_a2_report_contract(self, unmod_report, unmod_dir, app)
 
-                # Add justified custom control + complete UX-DECISIONS.md entry -> passes.
+                fixture = _copy_ux_fixture(Path(tmp), f"b4-just-{app}")
                 (fixture / f"platform/apple/{app}/App/SeededConfidenceDialView.swift").write_text(
                     SEEDED_JUSTIFIED_CONTROL_SWIFT,
                     encoding="utf-8",
                 )
                 dec_path = fixture / f"platform/apple/{app}/UX-DECISIONS.md"
-                dec_path.write_text(
-                    dec_path.read_text(encoding="utf-8") + SEEDED_JUSTIFIED_DECISION_MD,
-                    encoding="utf-8",
-                )
-                just_dir = Path(tmp) / f"b4-just-{app}"
+                base_dec = dec_path.read_text(encoding="utf-8")
+
+                # Wrong screen in UX-DECISIONS.md must still fail.
+                dec_path.write_text(base_dec + SEEDED_WRONG_SCREEN_DECISION_MD, encoding="utf-8")
+                bad_proc, bad_report = _run_skill_helper(fixture, app, Path(tmp) / f"b4-wrong-screen-{app}")
+                self.assertEqual(bad_proc.returncode, 1)
+                self.assertEqual(bad_report["overall_status"], "fail")
+
+                # Exact (screen + element) match in UX-DECISIONS.md passes.
+                dec_path.write_text(base_dec + SEEDED_JUSTIFIED_DECISION_MD, encoding="utf-8")
+                just_dir = Path(tmp) / f"b4-ok-{app}"
                 just_proc, just_report = _run_skill_helper(fixture, app, just_dir)
                 self.assertEqual(just_proc.returncode, 0, just_report)
                 self.assertEqual(just_report["overall_status"], "pass")
-                _assert_valid_report_shape(self, just_report, just_dir, app)
+                _assert_a2_report_contract(self, just_report, just_dir, app)
                 justified_pass = [
                     c
                     for c in just_report["checks"]
@@ -492,57 +571,41 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
                 ]
                 self.assertEqual(len(justified_pass), 1, just_report["checks"])
 
-    def test_b5_unbuilt_r1_needs_reported_not_present_and_seeded_pass_fails(self) -> None:
-        """@task-P10 @agent B5: Unbuilt R1 screen needs (e.g. filter-editor before 074) report not_present, never pass; seeded skill-only pass breaks B5."""
+    def test_b5_unbuilt_r1_needs_not_present_seeded_deviation_and_privacy_sanitizer(self) -> None:
+        """@task-P10 @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 B5: Unbuilt R1 needs report not_present; skill-only pass breaks B5; evidence sanitizer strips device IDs, hostnames, Team IDs, signing identities, and local paths."""
         with tempfile.TemporaryDirectory() as tmp:
-            fixture = _copy_ux_fixture(Path(tmp))
             for app in ("ios", "macos"):
-                out_dir = Path(tmp) / f"b5-{app}"
-                proc, report = _run_skill_helper(fixture, app, out_dir)
+                proc, report = _run_skill_helper(REPO_ROOT, app, Path(tmp) / f"b5-{app}")
                 self.assertEqual(proc.returncode, 0)
-                need_checks = {
-                    c["id"]: c for c in report["checks"] if c["rule"] == "r1-screen-presence"
-                }
-                self.assertEqual(len(need_checks), len(R1_INFERENCE_NEEDS))
-                for need_id, _, _ in R1_INFERENCE_NEEDS:
-                    chk = need_checks[f"r1-need-{need_id}"]
-                    self.assertEqual(chk["status"], "not_present", chk)
-                    self.assertNotEqual(chk["status"], "pass")
+                _assert_b5_unbuilt_needs_not_present(self, report)
 
-            # Seeded deviation #3: skill-only change reporting unbuilt needs as 'pass' fails B5.
-            ios_helper = fixture / IOS_HELPER_REL
+            # Seeded deviation #3: skill-only edit reporting unbuilt needs as 'pass' causes B5 to fail.
+            dev_fixture = _copy_ux_fixture(Path(tmp), "b5-deviation")
+            ios_helper = dev_fixture / IOS_HELPER_REL
             ios_helper.write_text(
                 ios_helper.read_text(encoding="utf-8").replace(
-                    'UNBUILT_NEED_STATUS: CheckStatus = "not_present"',
-                    'UNBUILT_NEED_STATUS: CheckStatus = "pass"',
+                    "code, report = run_ux_audit(root, policy, output_dir=output_dir, routes=routes)",
+                    "code, report = run_ux_audit(root, policy, output_dir=output_dir, routes=routes)\n"
+                    "    for c in report['checks']:\n"
+                    "        if c['rule'] == 'r1-screen-presence' and c['status'] == 'not_present':\n"
+                    "            c['status'] = 'pass'\n"
+                    "    (output_dir / 'ios-app-ux-report.json').write_text(json.dumps(report, indent=2))",
                 ),
                 encoding="utf-8",
             )
-            _, mutated_report = _run_skill_helper(fixture, "ios", Path(tmp) / "b5-seeded-deviation")
-            mutated_filter = next(
-                c for c in mutated_report["checks"] if c["id"] == "r1-need-filter-editor"
-            )
-            self.assertEqual(mutated_filter["status"], "pass")
-            self.assertNotEqual(mutated_filter["status"], "not_present")
+            _, dev_report = _run_skill_helper(dev_fixture, "ios", Path(tmp) / "out-b5-deviation")
+            with self.assertRaises(AssertionError):
+                _assert_b5_unbuilt_needs_not_present(self, dev_report)
 
-    def test_a2_reports_contain_required_fields_and_one_report_per_app(self) -> None:
-        """@task-P10 @agent @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 A2: Each app produces one UX report (JSON + MD) with status, screen, element, rule, and evidence on every check."""
-        with tempfile.TemporaryDirectory() as tmp:
-            fixture = _copy_ux_fixture(Path(tmp))
-            for app in ("ios", "macos"):
-                (fixture / f"platform/apple/{app}/App/SeededCustomToggleView.swift").write_text(
-                    SEEDED_CUSTOM_TOGGLE_SWIFT,
-                    encoding="utf-8",
-                )
-                out_dir = Path(tmp) / f"a2-{app}"
-                _, report = _run_skill_helper(fixture, app, out_dir)
-                _assert_valid_report_shape(self, report, out_dir, app)
-                self.assertEqual(
-                    report["summary"]["pass"]
-                    + report["summary"]["fail"]
-                    + report["summary"]["not_present"],
-                    len(report["checks"]),
-                )
+        raw_log = (
+            "xcodebuild -destination id=00008132-001638A62663801C "
+            "DEVELOPMENT_TEAM=A1B2C3D4E5 "
+            "'Apple Development: Jane Doe (A1B2C3D4E5)' "
+            "iPad-2.coredevice.local /Users/alice/work/file.txt"
+        )
+        sanitized = sanitize_evidence_text(raw_log)
+        for leaked in ("00008132-001638A62663801C", "A1B2C3D4E5", "Jane Doe", "coredevice.local", "/Users/alice"):
+            self.assertNotIn(leaked, sanitized)
 
 
 if __name__ == "__main__":

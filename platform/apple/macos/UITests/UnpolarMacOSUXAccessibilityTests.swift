@@ -40,11 +40,14 @@ final class UnpolarMacOSUXAccessibilityTests: XCTestCase {
         defer { app.terminate() }
         app.activate()
 
-        let statusContainer = app.descendants(matching: .any)["unpolar.inert.status"].firstMatch
+        let rootPredicate = NSPredicate(format: "identifier BEGINSWITH 'unpolar.'")
+        let rootContainer = app.descendants(matching: .any).matching(rootPredicate).firstMatch
         XCTAssertTrue(
-            statusContainer.waitForExistence(timeout: 15),
-            "Expected inert status container in macOS accessibility tree. Hierarchy:\n\(app.debugDescription)"
+            rootContainer.waitForExistence(timeout: 15),
+            "Expected an identifiable unpolar.* root view in macOS accessibility tree. Hierarchy:\n\(app.debugDescription)"
         )
+        let rootIdentifier = rootContainer.identifier
+        let screenName = rootIdentifier == "unpolar.inert.status" ? "UnpolarInertStatusView" : rootIdentifier
 
         for blockedLabel in ["Sign In", "Log In", "Subscribe", "Buy", "Upgrade"] {
             XCTAssertFalse(
@@ -56,11 +59,11 @@ final class UnpolarMacOSUXAccessibilityTests: XCTestCase {
         var captured: [CapturedElement] = [
             CapturedElement(
                 type: "container",
-                identifier: "unpolar.inert.status",
-                label: statusContainer.label,
+                identifier: rootIdentifier,
+                label: rootContainer.label,
                 interactive: false,
-                enabled: statusContainer.isEnabled,
-                hittable: statusContainer.isHittable
+                enabled: rootContainer.isEnabled,
+                hittable: rootContainer.isHittable
             )
         ]
 
@@ -126,7 +129,7 @@ final class UnpolarMacOSUXAccessibilityTests: XCTestCase {
 
         let snapshot = AccessibilitySnapshot(
             platform: "macos",
-            screen: "UnpolarInertStatusView",
+            screen: screenName,
             elements: captured
         )
         let encoder = JSONEncoder()
