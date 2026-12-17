@@ -344,58 +344,63 @@ def _select_ios_simulator_from_simctl(root: Path) -> tuple[str | None, str]:
 
 
 def _select_ios_simulator_udid(root: Path) -> tuple[str | None, str, str | None]:
-    proc = _run(
-        [
-            "xcodebuild",
-            "-project",
-            str(root / XCODEPROJ_REL),
-            "-scheme",
-            "UnpolarIOS",
-            "-showdestinations",
-        ],
-        cwd=root,
-        timeout=60,
-    )
-    if proc.returncode != 0:
-        return None, "", f"APPLE-01: xcodebuild -showdestinations failed: {proc.stderr.strip()}"
-
     dest_re = re.compile(
         r"\{\s*platform:iOS Simulator,(?:\s*arch:[^,]+,)?\s*id:([^,]+),\s*OS:(\d+)\.(\d+)(?:\.(\d+))?,\s*name:([^}]+?)\s*\}"
     )
-    candidates: list[tuple[tuple[int, int, int, int, int], str, str]] = []
-    combined = f"{proc.stdout}\n{proc.stderr}"
-    for line in combined.splitlines():
-        match = dest_re.search(line)
-        if not match:
-            continue
-        udid = match.group(1).strip()
-        if "placeholder" in udid.lower():
-            continue
-        major = int(match.group(2))
-        minor = int(match.group(3))
-        patch = int(match.group(4)) if match.group(4) is not None else 0
-        name = match.group(5).strip()
-        if major < 26:
-            continue
-        is_ipad_air = 1 if "iPad Air" in name else 0
-        is_ipad = 1 if "iPad" in name else 0
-        ver_label = f"{major}.{minor}.{patch}" if patch else f"{major}.{minor}"
-        candidates.append(((major, minor, patch, is_ipad_air, is_ipad), udid, f"{name} (iOS {ver_label})"))
+    last_tail = ""
+    for attempt in range(4):
+        proc = _run(
+            [
+                "xcodebuild",
+                "-project",
+                str(root / XCODEPROJ_REL),
+                "-scheme",
+                "UnpolarIOS",
+                "-showdestinations",
+            ],
+            cwd=root,
+            timeout=60,
+        )
+        if proc.returncode != 0:
+            return None, "", f"APPLE-01: xcodebuild -showdestinations failed: {proc.stderr.strip()}"
 
-    if candidates:
-        candidates.sort(reverse=True)
-        _, udid, label = candidates[0]
-        return udid, label, None
+        candidates: list[tuple[tuple[int, int, int, int, int], str, str]] = []
+        combined = f"{proc.stdout}\n{proc.stderr}"
+        for line in combined.splitlines():
+            match = dest_re.search(line)
+            if not match:
+                continue
+            udid = match.group(1).strip()
+            if "placeholder" in udid.lower():
+                continue
+            major = int(match.group(2))
+            minor = int(match.group(3))
+            patch = int(match.group(4)) if match.group(4) is not None else 0
+            name = match.group(5).strip()
+            if major < 26:
+                continue
+            is_ipad_air = 1 if "iPad Air" in name else 0
+            is_ipad = 1 if "iPad" in name else 0
+            ver_label = f"{major}.{minor}.{patch}" if patch else f"{major}.{minor}"
+            candidates.append(((major, minor, patch, is_ipad_air, is_ipad), udid, f"{name} (iOS {ver_label})"))
 
-    fallback_udid, fallback_label = _select_ios_simulator_from_simctl(root)
-    if fallback_udid is not None:
-        return fallback_udid, fallback_label, None
+        if candidates:
+            candidates.sort(reverse=True)
+            _, udid, label = candidates[0]
+            return udid, label, None
 
-    tail = "\n".join(combined.strip().splitlines()[-15:])
+        fallback_udid, fallback_label = _select_ios_simulator_from_simctl(root)
+        if fallback_udid is not None:
+            return fallback_udid, fallback_label, None
+
+        last_tail = "\n".join(combined.strip().splitlines()[-15:])
+        if attempt < 3:
+            time.sleep(10.0)
+
     return (
         None,
         "",
-        f"APPLE-01: no eligible iOS 26+ simulator found via xcodebuild -showdestinations or simctl:\n{tail}",
+        f"APPLE-01: no eligible iOS 26+ simulator found via xcodebuild -showdestinations or simctl:\n{last_tail}",
     )
 
 
@@ -802,14 +807,10 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
     dd.mkdir(parents=True, exist_ok=True)
     proj = str(root / XCODEPROJ_REL)
 
-    sim_udid, sim_label, sim_err = _select_ios_simulator_udid(root)
-    if sim_err or sim_udid is None:
-        return AppleVerifyResult((sim_err or "APPLE-01: no iOS Simulator available",), "", "", str(dd))
-
     run_macos_xcuitest = _macos_automation_mode_ready(root)
-    commands: list[tuple[str, list[str]]] = []
+    macos_commands: list[tuple[str, list[str]]] = []
     if run_macos_xcuitest:
-        commands.append(
+        macos_commands.append(
             (
                 "macOS Debug test (unit + XCUITest)",
                 [
@@ -820,7 +821,7 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
             )
         )
     else:
-        commands.append(
+        macos_commands.append(
             (
                 "macOS Debug build-for-testing (unit + XCUITest)",
                 [
@@ -830,7 +831,7 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
                 ],
             )
         )
-        commands.append(
+        macos_commands.append(
             (
                 "macOS Debug unit tests (Swift Testing)",
                 [
@@ -841,37 +842,59 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
                 ],
             )
         )
-    commands.extend(
-        [
-            (
-                "macOS Release build",
-                [
-                    "xcodebuild", "-project", proj, "-scheme", "UnpolarMacOS",
-                    "-configuration", "Release", "-destination", "platform=macOS,arch=arm64",
-                    "-derivedDataPath", str(dd), "build",
-                ],
-            ),
-            (
-                f"iOS Simulator Debug test ({sim_label})",
-                [
-                    "xcodebuild", "-project", proj, "-scheme", "UnpolarIOS",
-                    "-configuration", "Debug", "-destination", f"platform=iOS Simulator,id={sim_udid}",
-                    "-derivedDataPath", str(dd), "test",
-                ],
-            ),
-            (
-                "iOS Simulator Release build",
-                [
-                    "xcodebuild", "-project", proj, "-scheme", "UnpolarIOS",
-                    "-configuration", "Release", "-destination", "generic/platform=iOS Simulator",
-                    "-derivedDataPath", str(dd), "build",
-                ],
-            ),
-        ]
+    macos_commands.append(
+        (
+            "macOS Release build",
+            [
+                "xcodebuild", "-project", proj, "-scheme", "UnpolarMacOS",
+                "-configuration", "Release", "-destination", "platform=macOS,arch=arm64",
+                "-derivedDataPath", str(dd), "build",
+            ],
+        )
     )
 
     log_chunks: list[str] = []
-    for label, cmd in commands:
+    for label, cmd in macos_commands:
+        proc = _run(cmd, cwd=root, timeout=360)
+        combined = f"{proc.stdout}\n{proc.stderr}"
+        log_chunks.append(combined)
+        if proc.returncode != 0:
+            lines = combined.strip().splitlines()
+            diag = [
+                ln
+                for ln in lines
+                if any(tok in ln for tok in ("Test Case", "failed (", "XCTAssert", "error:", "Failing tests:", "Assertion"))
+            ][-25:]
+            tail = lines[-20:]
+            excerpt = "\n".join(dict.fromkeys([*diag, *tail]))
+            errors.append(f"APPLE-01: {label} failed (exit {proc.returncode}):\n{excerpt}")
+            return AppleVerifyResult(tuple(errors), "", "", str(dd))
+
+    # Select iOS Simulator after macOS builds so CoreSimulatorService has warmed up on fresh CI VMs.
+    sim_udid, sim_label, sim_err = _select_ios_simulator_udid(root)
+    if sim_err or sim_udid is None:
+        return AppleVerifyResult((sim_err or "APPLE-01: no iOS Simulator available",), "", "", str(dd))
+
+    ios_commands: list[tuple[str, list[str]]] = [
+        (
+            f"iOS Simulator Debug test ({sim_label})",
+            [
+                "xcodebuild", "-project", proj, "-scheme", "UnpolarIOS",
+                "-configuration", "Debug", "-destination", f"platform=iOS Simulator,id={sim_udid}",
+                "-derivedDataPath", str(dd), "test",
+            ],
+        ),
+        (
+            "iOS Simulator Release build",
+            [
+                "xcodebuild", "-project", proj, "-scheme", "UnpolarIOS",
+                "-configuration", "Release", "-destination", "generic/platform=iOS Simulator",
+                "-derivedDataPath", str(dd), "build",
+            ],
+        ),
+    ]
+
+    for label, cmd in ios_commands:
         proc = _run(cmd, cwd=root, timeout=360)
         combined = f"{proc.stdout}\n{proc.stderr}"
         log_chunks.append(combined)

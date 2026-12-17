@@ -748,10 +748,10 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
                 else:
                     os.environ["UNPOLAR_XCODEGEN_CACHE_DIR"] = orig_cache
 
-        # Confirm check_xcodeproj_drift fails closed when toolchain.json range excludes installed xcodegen or has invalid max_exclusive (Round-5 N1).
-        for bad_label, mutator in (
-            ("excluded-min", lambda cfg: cfg["apple"]["xcodegen"].update({"min": "2.99.0"})),
-            ("invalid-max", lambda cfg: cfg["apple"]["xcodegen"].update({"max_exclusive": "not-a-ver"})),
+        # Confirm check_xcodeproj_drift fails closed when toolchain.json range excludes installed xcodegen or has invalid max_exclusive (Round-5 N1 / Round-6 T1).
+        for bad_label, mutator, expected_substr in (
+            ("excluded-min", lambda cfg: cfg["apple"]["xcodegen"].update({"min": "2.99.0"}), ">=2.99.0"),
+            ("invalid-max", lambda cfg: cfg["apple"]["xcodegen"].update({"max_exclusive": "not-a-ver"}), "max_exclusive"),
         ):
             with tempfile.TemporaryDirectory() as tmp:
                 fake_root = Path(tmp) / bad_label
@@ -763,7 +763,10 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
                 mutator(tc)
                 (fake_root / "tools/repo/toolchain.json").write_text(json.dumps(tc), encoding="utf-8")
                 range_errs = check_xcodeproj_drift(fake_root, require_tool=True, allow_download=False)
-                self.assertTrue(range_errs, f"Expected range error for {bad_label}")
+                self.assertTrue(
+                    any(expected_substr in err for err in range_errs),
+                    f"Expected '{expected_substr}' in {range_errs} for {bad_label}",
+                )
 
         # Confirm every source path in project.yml belongs strictly to platform/apple/{shared,ios,macos} or perf/.
         allowed_prefixes = (

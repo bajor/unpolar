@@ -120,6 +120,16 @@ struct UnpolarMacOSSkeletonTests {
         )
         #expect(validEquals == .available(tempDir))
 
+        let emptyEquals = AppGroupContainerResolver.resolve(
+            overrideDirectory: nil,
+            arguments: [
+                "Unpolar",
+                AppGroupContainerResolver.fixtureModeArgument,
+                "\(AppGroupContainerResolver.fixtureTempDirArgument)=   ",
+            ]
+        )
+        #expect(emptyEquals == .unavailable(.fixtureOverrideInvalid))
+
         let missingFlag = AppGroupContainerResolver.resolve(
             overrideDirectory: nil,
             arguments: ["Unpolar", AppGroupContainerResolver.fixtureModeArgument]
