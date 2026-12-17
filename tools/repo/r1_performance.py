@@ -26,7 +26,7 @@ from .perf_history import (
     is_number,
     load_measurement_records,
     lookup_metric_budget,
-    main_ancestry_commits,
+    main_history_record_paths,
     record_sort_key,
     select_device_baseline,
     validate_profiles_dir,
@@ -305,7 +305,7 @@ def _is_diff_docs_only(root: Path, *, base: str | None, head: str) -> bool:
 def _attach_live_baseline(
     data: dict[str, Any],
     history_records: list[LoadedRecord],
-    allowed_main: frozenset[str] | None,
+    main_record_paths: frozenset[str] | None,
 ) -> dict[str, Any]:
     dev = str(data.get("device_class") or "").strip()
     if data.get("baseline_record") is not None or dev not in REQUIRED_FLOOR_DEVICE_NAMES:
@@ -316,7 +316,7 @@ def _attach_live_baseline(
         os_version=data.get("os_version"),
         tool_versions=data.get("tool_versions"),
         workload=str(data.get("workload") or "").strip(),
-        allowed_commits=allowed_main,
+        allowed_rel_paths=main_record_paths,
     )
     if matched_base is None:
         return data
@@ -357,7 +357,7 @@ def _evaluate_live_ci_records(
     history_dir = root / MEASUREMENTS_DIR_REL
     history_records, _ = load_measurement_records(history_dir, root) if history_dir.is_dir() else ([], [])
     records_by_path = {item.rel_path: item for item in history_records}
-    allowed_main = main_ancestry_commits(root)
+    main_paths = main_history_record_paths(root)
     expected_tree_hash: str | None = None
     if any("values" in item.data for item in loaded):
         expected_tree_hash, tree_err = compute_code_tree_hash(root, ref=head, include_worktree=False)
@@ -368,7 +368,7 @@ def _evaluate_live_ci_records(
         if "values" in item.data:
             enriched = LoadedRecord(
                 rel_path=item.rel_path,
-                data=_attach_live_baseline(item.data, history_records, allowed_main),
+                data=_attach_live_baseline(item.data, history_records, main_paths),
             )
             parsed_dev, rec_errs = validate_structured_record(
                 enriched,
@@ -468,7 +468,7 @@ def _check_committed_history_mode(
         errors.append(tree_err or "PERF-09: failed to compute code tree hash")
         return PerformanceCheckResult(tuple(errors), "", len(loaded), (), "fail")
 
-    allowed_main = main_ancestry_commits(root, ref=head)
+    main_paths = main_history_record_paths(root)
     seen_devices: set[str] = set()
     informational_notices: list[str] = []
     for req_dev in required_devices:
@@ -512,7 +512,7 @@ def _check_committed_history_mode(
                 tool_versions=newest.data.get("tool_versions"),
                 workload=workload,
                 exclude_rel_path=newest.rel_path,
-                allowed_commits=allowed_main,
+                allowed_rel_paths=main_paths,
             )
             declared_base = newest.data.get("baseline_record")
             if expected_base is not None:

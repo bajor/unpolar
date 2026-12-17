@@ -35,7 +35,7 @@ from .perf_history import (
     is_metric_regression,
     load_measurement_records,
     lookup_metric_budget,
-    main_ancestry_commits,
+    main_history_record_paths,
     metric_direction,
     select_device_baseline,
 )
@@ -422,24 +422,33 @@ def build_measurement_record(
     if history_dir.is_dir():
         existing_records, _ = load_measurement_records(history_dir, root)
 
-    allowed_main = main_ancestry_commits(root)
+    main_paths = main_history_record_paths(root)
     baseline = select_device_baseline(
         existing_records,
         device_class=descriptor.device_class,
         os_version=descriptor.os_version,
         tool_versions=tool_versions,
         workload=workload,
-        allowed_commits=allowed_main,
+        allowed_rel_paths=main_paths,
     )
-    if baseline is None and allowed_main is not None:
-        # Initial bootstrap before origin/main holds any matching baseline: allow repeat-run comparison.
+    has_any_main_record_for_dev_wl = bool(
+        main_paths
+        and any(
+            normalize_rel_path(r.rel_path) in main_paths
+            and str(r.data.get("device_class") or "") == descriptor.device_class
+            and str(r.data.get("workload") or "") == workload
+            for r in existing_records
+        )
+    )
+    if baseline is None and not has_any_main_record_for_dev_wl:
+        # Initial bootstrap before origin/main holds any record for this device/workload.
         baseline = select_device_baseline(
             existing_records,
             device_class=descriptor.device_class,
             os_version=descriptor.os_version,
             tool_versions=tool_versions,
             workload=workload,
-            allowed_commits=None,
+            allowed_rel_paths=None,
         )
     has_other_env_baseline = any(
         str(r.data.get("device_class") or "") == descriptor.device_class
@@ -730,9 +739,9 @@ def sanitize_profile_text(raw_text: str, *, max_paths: int = 20) -> str:
     leaf_paths: list[tuple[int, str, str]] = []
 
     def _flush_leaf(node: tuple[int, int, str, str], chain: list[tuple[int, int, str, str]]) -> None:
-        _, weight, _, leaf_binary = node
+        _, weight, _, _ = node
         symbols = " -> ".join(item[2] for item in chain)
-        binaries = ", ".join(dict.fromkeys(item[3] for item in chain)) or leaf_binary
+        binaries = ", ".join(dict.fromkeys(item[3] for item in chain))
         leaf_paths.append((weight, symbols, binaries))
 
     has_child: list[bool] = []
