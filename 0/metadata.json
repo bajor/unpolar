@@ -1,0 +1,41 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01MA1VGN4VQZ7Y1EEVACHSK4HT",
+  "session_id": "a7593991-ccda-41ba-996e-2c36fb5b3124",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-17T11:17:07.337344Z",
+  "branch": "r1/p03c-perf-report-skill",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "tools/repo/tests/test_p02_component_layout.py"
+  ],
+  "agent": "Claude Code",
+  "model": "claude-opus-5-5",
+  "turn_id": "7cea41858a54",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 80,
+    "cache_creation_tokens": 280965,
+    "cache_read_tokens": 9964589,
+    "output_tokens": 42652,
+    "api_call_count": 40
+  },
+  "redaction": {
+    "replacements": 35,
+    "layers": {
+      "betterleaks": 15,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 23,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 1
+  }
+}
