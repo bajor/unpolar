@@ -268,7 +268,7 @@ def select_device_baseline(
     tool_versions: Any,
     workload: str,
     exclude_rel_path: str | None = None,
-    allowed_commits: frozenset[str] | None = None,
+    allowed_rel_paths: frozenset[str] | None = None,
 ) -> LoadedRecord | None:
     """Return the newest accepted record matching exact (device, OS, tools, workload)."""
     target_key = env_key(
@@ -286,10 +286,8 @@ def select_device_baseline(
         outcome = str(item.data.get("outcome") or "").strip().lower()
         if outcome not in PASSING_OUTCOMES:
             continue
-        if allowed_commits is not None:
-            measured = str(item.data.get("measured_commit") or "").strip()
-            if measured not in allowed_commits:
-                continue
+        if allowed_rel_paths is not None and normalize_rel_path(item.rel_path) not in allowed_rel_paths:
+            continue
         if env_key(item.data) == target_key:
             matching.append(item)
     if not matching:
@@ -298,16 +296,23 @@ def select_device_baseline(
     return matching[-1]
 
 
-def main_ancestry_commits(root: Path, ref: str = "HEAD") -> frozenset[str] | None:
-    """Return full commit SHAs reachable from origin/main (or main) when present."""
-    del ref
+def main_history_record_paths(root: Path) -> frozenset[str] | None:
+    """Return committed measurement record paths in origin/main (or main) tree (rebase/squash-merge safe)."""
     for candidate_ref in ("origin/main", "main"):
         verify = run_git(root, ["rev-parse", "--verify", f"{candidate_ref}^{{commit}}"], check=False)
         if verify.returncode != 0:
             continue
-        proc = run_git(root, ["rev-list", candidate_ref], check=False)
+        proc = run_git(
+            root,
+            ["ls-tree", "-r", "--name-only", candidate_ref, "--", MEASUREMENTS_DIR_REL.as_posix()],
+            check=False,
+        )
         if proc.returncode == 0:
-            return frozenset(ln.strip() for ln in proc.stdout.decode("utf-8").splitlines() if ln.strip())
+            return frozenset(
+                normalize_rel_path(ln.strip())
+                for ln in proc.stdout.decode("utf-8").splitlines()
+                if ln.strip()
+            )
     return None
 
 
@@ -557,6 +562,7 @@ def _validate_value_entry(
     rel_path: str,
     device_class: str,
     record_cause: Any,
+    record_baseline_ref: str | None,
     budgets: dict[str, Any],
     baseline_values_by_metric: dict[str, float] | None,
     require_cause_on_threshold: bool,
@@ -609,22 +615,18 @@ def _validate_value_entry(
     if metric and budget_entry is None:
         errors.append(f"PERF-09: '{rel_path}' metric '{metric}' is unknown in the budgets catalog")
 
-    # Enforce authoritative budget threshold_pct so records cannot widen tolerances (Stop condition).
+    # Reject tolerance widening on newly added/candidate records without breaking append-only history
+    # when future commits tighten max_regression_pct (Finding B).
     auth_thr: float | None = thr_num
     if budget_entry is not None:
         budget_thr = budget_entry.get("max_regression_pct")
         if is_number(budget_thr):
             auth_thr = float(budget_thr)
-            if thr_num is None or abs(thr_num - auth_thr) > 1e-6:
+            if require_cause_on_threshold and (thr_num is None or thr_num > auth_thr + 1e-6):
                 errors.append(
-                    f"PERF-09: '{rel_path}' metric '{metric}' threshold_pct {raw_thr!r} does not match "
+                    f"PERF-09: '{rel_path}' metric '{metric}' threshold_pct {raw_thr!r} widens "
                     f"authoritative budget max_regression_pct {auth_thr} (do not widen tolerances)"
                 )
-        elif raw_thr != "none":
-            errors.append(
-                f"PERF-09: '{rel_path}' metric '{metric}' threshold_pct {raw_thr!r} must be 'none' "
-                "when budget max_regression_pct is unset"
-            )
 
     val_num = float(raw_val)
     if metric.endswith("_mib") and device_class in DEVICE_CAP_MIB and val_num > DEVICE_CAP_MIB[device_class]:
@@ -638,11 +640,19 @@ def _validate_value_entry(
     base_rec_ref = val_entry.get("baseline_record")
     base_val = val_entry.get("baseline_value")
     has_per_value_base = base_rec_ref is not None and bool(str(base_rec_ref).strip())
+    if baseline_values_by_metric is None and has_per_value_base:
+        errors.append(
+            f"PERF-09: '{rel_path}' metric '{metric}' sets per-value 'baseline_record' while record-level baseline_record is null"
+        )
     if baseline_values_by_metric is not None and metric in baseline_values_by_metric and not has_per_value_base:
         errors.append(
             f"PERF-09: '{rel_path}' metric '{metric}' omits per-value 'baseline_record' despite record-level baseline"
         )
     if has_per_value_base:
+        if record_baseline_ref is not None and normalize_rel_path(str(base_rec_ref).strip()) != record_baseline_ref:
+            errors.append(
+                f"PERF-09: '{rel_path}' metric '{metric}' per-value 'baseline_record' does not match record-level '{record_baseline_ref}'"
+            )
         if not is_number(base_val) or float(base_val) <= 0:
             errors.append(
                 f"PERF-09: '{rel_path}' metric '{metric}' sets 'baseline_record' without positive 'baseline_value'"
@@ -735,6 +745,8 @@ def validate_structured_record(
 
     if dev is not None:
         record_cause = item.data.get("cause")
+        raw_base_ref = item.data.get("baseline_record")
+        norm_base_ref = normalize_rel_path(str(raw_base_ref).strip()) if raw_base_ref and str(raw_base_ref).strip() else None
         for idx, val_entry in enumerate(raw_values):
             errors.extend(
                 _validate_value_entry(
@@ -743,6 +755,7 @@ def validate_structured_record(
                     rel_path=item.rel_path,
                     device_class=dev,
                     record_cause=record_cause,
+                    record_baseline_ref=norm_base_ref,
                     budgets=budgets,
                     baseline_values_by_metric=base_values,
                     require_cause_on_threshold=require_cause_on_threshold,
