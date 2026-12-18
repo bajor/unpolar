@@ -35,6 +35,12 @@ from .device_lab import (
 from .docs_check import check_docs
 from .git_ops import list_changed_files
 from .governance import check_open_source, check_runtime_pins, run_hygiene
+from .harness_hooks import (
+    HarnessKind,
+    check_harness_safeguards,
+    handle_pre_tool,
+    handle_stop,
+)
 from .hooks_audit import check_hooks_and_ci
 from .install_hooks import install_hooks
 from .ownership import check_ownership
@@ -351,6 +357,18 @@ def _build_parser() -> argparse.ArgumentParser:
     p_rnotes.add_argument("--out", type=Path, default=None, help="Output release-notes.md path")
     p_rnotes.add_argument("--source-commit", default=None, help="Override 40-char repo source commit SHA")
     p_rnotes.add_argument("--breaking", action="append", default=[], help="Module ID with breaking changes")
+
+    p_hh = sub.add_parser(
+        "harness-hook",
+        help="Run PreToolUse or Stop agent-harness safeguard hook (Task 015)",
+    )
+    p_hh.add_argument("event", choices=["pre-tool", "stop"])
+    p_hh.add_argument("--harness", choices=[h.value for h in HarnessKind], required=True)
+
+    sub.add_parser(
+        "check-harness-safeguards",
+        help="Verify configured harness hooks and local R1 verification guidance commands (Task 015)",
+    )
 
     sub.add_parser("install-hooks", help="Install untracked local git hook wrappers")
     return parser
@@ -854,6 +872,32 @@ def _cmd_release_notes(root: Path, args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_harness_hook(_root: Path, args: argparse.Namespace) -> int:
+    harness = HarnessKind(args.harness)
+    raw_stdin = sys.stdin.read()
+    if args.event == "pre-tool":
+        code, out, err = handle_pre_tool(harness, raw_stdin)
+    else:
+        code, out, err = handle_stop(harness, raw_stdin)
+    if out:
+        sys.stdout.write(out)
+    if err:
+        sys.stderr.write(err)
+    return code
+
+
+def _cmd_check_harness_safeguards(root: Path, _args: argparse.Namespace) -> int:
+    errors, stats = check_harness_safeguards(root)
+    if errors:
+        return _print_errors(errors)
+    print(
+        f"HARNESS-01: OK (configs={stats['harness_configs_checked']}, "
+        f"make_commands={stats['make_commands_checked']}, "
+        f"repo_commands={stats['repo_commands_checked']})"
+    )
+    return 0
+
+
 def _cmd_install_hooks(root: Path, _args: argparse.Namespace) -> int:
     code, message = install_hooks(root)
     print(message, file=sys.stderr if code != 0 else sys.stdout)
@@ -891,6 +935,8 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "release-cut": _cmd_release_cut,
     "release-manifest": _cmd_release_manifest,
     "release-notes": _cmd_release_notes,
+    "harness-hook": _cmd_harness_hook,
+    "check-harness-safeguards": _cmd_check_harness_safeguards,
     "install-hooks": _cmd_install_hooks,
 }
 

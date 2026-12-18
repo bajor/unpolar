@@ -77,7 +77,9 @@ of:
   not guarantee Git `pre-push` execution across future CLI versions or remote-only
   `--repo` / `--branch-action create` flows that do not run local `git push`.
   Task `015`'s harness pre-tool safeguard (running `make check-fast` before
-  `entire trail create`) and task `P15`'s GitHub Actions `ci-gate` remain the
+  `entire trail create`, documented in
+  [harness-safeguards-and-verification.md](harness-safeguards-and-verification.md))
+  and task `P15`'s GitHub Actions `ci-gate` remain the
   authoritative enforcement points.
 
 ## Observed GitHub Actions Setup (`github.com/bajor/unpolar`, Task P15)

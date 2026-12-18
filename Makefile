@@ -23,10 +23,10 @@ REF ?=
 PERF_REPO ?= $(UNPOLAR_PERFORMANCE_REPO)
 REPORT_COMMIT ?= HEAD
 
-.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links generate-project changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check test
+.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links generate-project changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check test
 
 help:
-	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, generate-project, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, test"
+	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, generate-project, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, test"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -111,6 +111,9 @@ check-hooks-and-ci:
 	else \
 		$(REPO_PY) tools/repo check-hooks-and-ci; \
 	fi
+
+check-harness-safeguards:
+	@$(REPO_PY) tools/repo check-harness-safeguards
 
 check-fast-portable: preflight
 	@$(REPO_PY) tools/repo sync-architecture --check

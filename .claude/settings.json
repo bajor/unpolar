@@ -32,6 +32,16 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/tools/repo/harness_hooks.py\" pre-tool --harness claude",
+            "timeout": 900
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -65,6 +75,11 @@
             "type": "command",
             "command": "sh -c 'if ! command -v entire >/dev/null 2>&1; then exit 0; fi; exec entire hooks claude-code stop'",
             "timeout": 120
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/tools/repo/harness_hooks.py\" stop --harness claude",
+            "timeout": 900
           }
         ]
       }
