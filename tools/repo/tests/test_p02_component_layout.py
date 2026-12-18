@@ -244,6 +244,10 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
         shutil.copy2(REPO_ROOT / mod_path / "AGENTS.md", dst / "AGENTS.md")
 
     _seed_minimal_skills_lock(repo)
+    for harness_rel in (".claude/settings.json", ".codex/hooks.json", ".agents/hooks.json"):
+        dst_cfg = repo / harness_rel
+        dst_cfg.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO_ROOT / harness_rel, dst_cfg)
     _git(repo, "add", ".")
     commit = _git(repo, "commit", "-m", "chore: p02 fixture baseline")
     assert commit.returncode == 0, commit.stderr

@@ -17,6 +17,8 @@ from tools.repo.harness_hooks import (
     HarnessKind,
     check_guidance_commands,
     check_harness_safeguards,
+    extract_guidance_commands,
+    load_makefile_targets,
 )
 from tools.repo.policy import run_policy_gate
 from tools.repo.tests.test_p01_foundation import REPO_ROOT, _clean_env, _git
@@ -209,21 +211,50 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
             'git commit -an -m "skip"',
             'git commit -nm "skip"',
             'git -C . commit -n -m "skip"',
+            'git --attr-source HEAD commit -n -m "skip"',
+            'git commit -S --no-verify -m "skip"',
+            'git commit -S -n -m "skip"',
+            'git commit -u --no-verify -m "skip"',
+            'git commit --gpg-sign --no-verify -m "skip"',
+            'git commit --untracked-files --no-verify -m "skip"',
             'sh -c "git commit -n -m skip"',
+            'sh -o errexit -c "git commit -n -m skip"',
+            'bash -o pipefail -c "git commit --no-verify -m skip"',
+            'sh -c -- "git commit -n -m skip"',
+            "cd /tmp\ngit commit --no-verify -m skip",
+            "git status\ngit commit -n -m skip",
+            "(git commit -n -m skip)",
+            "{ git commit -n -m skip; }",
             "git push --no-verify origin main",
+            "git push --signed --no-verify origin main",
             "git push --force origin feature",
+            "git push --signed --force origin main",
+            "git push --signed -f origin main",
+            "git push --recurse-submodules --force origin main",
             "git push -f origin feature",
             "git push -uf origin feature",
             "git push --force-with-lease origin feature",
             "git push origin +HEAD:main",
+            "git push --repo=origin +HEAD:main",
+            "git push --repo origin +HEAD:main",
+            "git push +HEAD:main",
+            "echo ok\ngit push --force origin main",
             "git config core.hooksPath /dev/null",
+            "git config --fixed-value core.hooksPath /dev/null",
             "git config --global core.hookspath .githooks",
             "git config --unset core.hooksPath",
             'git -c core.hooksPath=/dev/null commit -m "skip"',
             "GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\" git commit -m x",
+            "export GIT_CONFIG_PARAMETERS=\"'core.hooksPath=/dev/null'\"; git commit -m x",
         )
         allowed_commands = (
             'git commit -m "document --no-verify policy"',
+            'git commit -m"fix bug in main"',
+            'git commit -am"fix bug in main"',
+            'git commit -am "-n"',
+            "git commit -Fnotes.txt",
+            'git commit -uno -m "msg"',
+            'git push -o"foo" origin main',
             "git log -n 5 --oneline",
             "git push origin r1/015-harness-safeguards",
             "git config --get core.hooksPath",
@@ -276,7 +307,13 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
 
     def test_b3_pre_tool_gates_entire_trail_create_on_make_check_fast(self) -> None:
         """@task-015 B3: pre-tool hook runs make check-fast before entire trail create, denying on failure and allowing on pass."""
-        trail_cmd = 'entire trail create --project gh/bajor --title "015 test"'
+        trail_commands = (
+            'entire trail create --project gh/bajor --title "015 test"',
+            "entire --project gh/bajor trail create",
+            "entire --context work trail create",
+            "entire trail --project gh/bajor create",
+            "echo ok\nentire trail create --title x",
+        )
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             failing_repo = _init_harness_fixture_repo(tmp_path / "fail", check_fast_passes=False)
@@ -284,21 +321,22 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
 
             for harness in HarnessKind:
                 pre_cmd, _ = _load_configured_hook_commands(failing_repo, harness)
-                with self.subTest(harness=harness.value, mode="failing"):
-                    proc = _run_hook_command(
-                        pre_cmd,
-                        cwd=_hook_cwd(failing_repo, harness),
-                        payload=_make_pre_tool_payload(harness, trail_cmd, failing_repo),
-                    )
-                    reason = _assert_pre_tool_denied(self, harness, proc, f"{harness.value}:trail-fail")
-                    self.assertIn("FIXTURE_CHECK_FAST_FAILURE", reason)
-                with self.subTest(harness=harness.value, mode="passing"):
-                    proc = _run_hook_command(
-                        pre_cmd,
-                        cwd=_hook_cwd(passing_repo, harness),
-                        payload=_make_pre_tool_payload(harness, trail_cmd, passing_repo),
-                    )
-                    _assert_pre_tool_allowed(self, harness, proc, f"{harness.value}:trail-pass")
+                for trail_cmd in trail_commands:
+                    with self.subTest(harness=harness.value, mode="failing", cmd=trail_cmd):
+                        proc = _run_hook_command(
+                            pre_cmd,
+                            cwd=_hook_cwd(failing_repo, harness),
+                            payload=_make_pre_tool_payload(harness, trail_cmd, failing_repo),
+                        )
+                        reason = _assert_pre_tool_denied(self, harness, proc, f"{harness.value}:trail-fail")
+                        self.assertIn("FIXTURE_CHECK_FAST_FAILURE", reason)
+                    with self.subTest(harness=harness.value, mode="passing", cmd=trail_cmd):
+                        proc = _run_hook_command(
+                            pre_cmd,
+                            cwd=_hook_cwd(passing_repo, harness),
+                            payload=_make_pre_tool_payload(harness, trail_cmd, passing_repo),
+                        )
+                        _assert_pre_tool_allowed(self, harness, proc, f"{harness.value}:trail-pass")
 
     def test_b4_fresh_claude_session_blocks_no_verify_commit(self) -> None:
         """@task-015 @agent B4: fresh Claude Code session blocks git commit --no-verify through its PreToolUse hook."""
@@ -382,11 +420,28 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
         self.assertGreater(stats["make_commands_checked"], 0)
         self.assertGreater(stats["repo_commands_checked"], 0)
 
-        # Seeded deviation #3: naming a nonexistent command in the guidance must fail A2.
+        # Verify Makefile variable assignments (`:=`) are never treated as Make targets (F6).
+        targets = load_makefile_targets(REPO_ROOT)
+        for var_name in ("SHELL", "REPO_PY", "PRE_SYNC_PY"):
+            self.assertNotIn(var_name, targets)
+
+        # Verify chained, env-prefixed, and fenced-block commands are all extracted (F6).
+        sample_md = (
+            "- `STAGED=1 make env-prefixed-fake`\n"
+            "- `make check-fast && make chained-fake`\n"
+            "- `tools/repo first-fake && tools/repo policy-gate`\n"
+            "```sh\nmake fenced-fake\ntools/repo fenced-repo-fake\n```\n"
+        )
+        found_make, found_repo = extract_guidance_commands(sample_md)
+        self.assertEqual(found_make, ["chained-fake", "check-fast", "env-prefixed-fake", "fenced-fake"])
+        self.assertEqual(found_repo, ["fenced-repo-fake", "first-fake", "policy-gate"])
+
+        # Seeded deviation #3: naming a nonexistent command in the guidance must fail A2 (worktree + staged).
         with tempfile.TemporaryDirectory() as tmp:
             fake_root = Path(tmp) / "guidance-deviation"
             (fake_root / "tools/repo").mkdir(parents=True)
             (fake_root / "docs").mkdir(parents=True)
+            _git(fake_root, "init", "-b", "main")
             shutil.copy2(REPO_ROOT / "Makefile", fake_root / "Makefile")
             shutil.copy2(REPO_ROOT / "tools/repo/cli.py", fake_root / "tools/repo/cli.py")
             original = (REPO_ROOT / GUIDANCE_DOC_REL).read_text(encoding="utf-8")
@@ -398,6 +453,12 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
             joined = "\n".join(dev_errors)
             self.assertIn("nonexistent-r1-target-015", joined)
             self.assertIn("nonexistent-subcommand-015", joined)
+
+            _git(fake_root, "add", "Makefile", "tools/repo/cli.py", GUIDANCE_DOC_REL)
+            staged_errors, _ = check_guidance_commands(fake_root, staged=True)
+            staged_joined = "\n".join(staged_errors)
+            self.assertIn("nonexistent-r1-target-015", staged_joined)
+            self.assertIn("nonexistent-subcommand-015", staged_joined)
 
     def test_claude_settings_preserves_existing_entire_hooks(self) -> None:
         """@task-015 regression: adding safeguards to .claude/settings.json preserves existing Entire CLI capture hooks."""

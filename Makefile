@@ -113,7 +113,11 @@ check-hooks-and-ci:
 	fi
 
 check-harness-safeguards:
-	@$(REPO_PY) tools/repo check-harness-safeguards
+	@if [ "$(STAGED)" = "1" ]; then \
+		$(REPO_PY) tools/repo check-harness-safeguards --staged; \
+	else \
+		$(REPO_PY) tools/repo check-harness-safeguards; \
+	fi
 
 check-fast-portable: preflight
 	@$(REPO_PY) tools/repo sync-architecture --check
@@ -127,6 +131,7 @@ check-fast-portable: preflight
 	fi
 	@$(REPO_PY) tools/repo check-agents-catalog
 	@$(REPO_PY) tools/repo check-hooks-and-ci
+	@$(REPO_PY) tools/repo check-harness-safeguards
 	@$(REPO_PY) tools/repo check-open-source
 	@env -u BASE_SHA -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u STAGED \
 		-u GITHUB_EVENT_NAME -u GITHUB_REF -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT \
@@ -137,6 +142,7 @@ check-fast-staged:
 	@$(REPO_PY) tools/repo check-docs --staged
 	@$(REPO_PY) tools/repo check-agents-catalog --staged
 	@$(REPO_PY) tools/repo check-hooks-and-ci --staged
+	@$(REPO_PY) tools/repo check-harness-safeguards --staged
 	@$(REPO_PY) tools/repo check-ownership --staged
 	@$(REPO_PY) tools/repo check-skills --staged
 	@$(REPO_PY) tools/repo gen-skill-links --check --staged

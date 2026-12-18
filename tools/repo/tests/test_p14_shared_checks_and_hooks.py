@@ -148,6 +148,7 @@ root_set:
   - skills.lock.json
   - .agents/**
   - .claude/**
+  - .codex/**
   - .entire/**
   - .githooks/**
   - .github/workflows/**
@@ -266,6 +267,14 @@ def _init_p14_fixture(
     )
 
     shutil.copytree(REPO_ROOT / ".githooks", repo / ".githooks")
+    for harness_rel in (".claude/settings.json", ".codex/hooks.json", ".agents/hooks.json"):
+        dst_cfg = repo / harness_rel
+        dst_cfg.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO_ROOT / harness_rel, dst_cfg)
+    (repo / "docs/harness-safeguards-and-verification.md").write_text(
+        "# Harness Safeguards\n\n- `make check-fast`\n- `tools/repo check-harness-safeguards`\n",
+        encoding="utf-8",
+    )
     (repo / ".github/workflows").mkdir(parents=True)
     shutil.copy2(REPO_ROOT / ".github/workflows/ci.yml", repo / ".github/workflows/ci.yml")
     shutil.copy2(REPO_ROOT / ".github/actionlint.yaml", repo / ".github/actionlint.yaml")
