@@ -32,6 +32,7 @@
 /.claude/settings.json @bajor
 /.codex/hooks.json @bajor
 /.agents/hooks.json @bajor
+/docs/harness-safeguards-and-verification.md @bajor
 /LICENSE @bajor
 /NOTICE @bajor
 /docs/architecture/02-product-business-architecture.md @bajor

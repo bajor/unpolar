@@ -33,6 +33,7 @@ protected_paths:
   - .claude/settings.json
   - .codex/hooks.json
   - .agents/hooks.json
+  - docs/harness-safeguards-and-verification.md
   - LICENSE
   - NOTICE
   - docs/architecture/02-product-business-architecture.md

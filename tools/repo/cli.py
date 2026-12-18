@@ -881,7 +881,7 @@ def _cmd_check_harness_safeguards(root: Path, args: argparse.Namespace) -> int:
     if errors:
         return _print_errors(errors)
     print(
-        f"HARNESS-01: OK (configs={stats['harness_configs_checked']}, "
+        f"GEN-01: harness safeguards OK (configs={stats['harness_configs_checked']}, "
         f"make_commands={stats['make_commands_checked']}, "
         f"repo_commands={stats['repo_commands_checked']})"
     )
