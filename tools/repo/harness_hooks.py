@@ -102,7 +102,7 @@ ENTIRE_VALUE_FLAGS: frozenset[str] = frozenset(
     {"--context", "--project", "--repo", "--title", "--description", "--body", "--base", "--branch"}
 )
 
-SHELL_DELIMITERS: frozenset[str] = frozenset({";", "|", "&", "\n", "(", ")", "{", "}"})
+SHELL_DELIMITERS: frozenset[str] = frozenset({";", "|", "&", "\n"})
 SHELL_CONTROL_INTRODUCERS: frozenset[str] = frozenset(
     {"if", "then", "else", "elif", "do", "while", "until", "!"}
 )
@@ -110,7 +110,6 @@ SHELL_WRAPPERS: frozenset[str] = frozenset({"command", "exec", "nohup", "time", 
 SHELL_INTERPRETERS: frozenset[str] = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=(.*)$")
 HOOKS_PATH_KEY = "core.hookspath"
-SUBSHELL_CMD_RE = re.compile(r"\$\(([^()]+)\)|`([^`]+)`")
 
 RAW_FALLBACK_DENY_RULES: tuple[tuple[str, re.Pattern[str], str], ...] = (
     (
@@ -137,13 +136,6 @@ RAW_FALLBACK_DENY_RULES: tuple[tuple[str, re.Pattern[str], str], ...] = (
     ),
 )
 RAW_FALLBACK_TRAIL_RE = re.compile(r"\bentire\b[^;\n|&]*\btrail\b[^;\n|&]*\bcreate\b")
-
-MAKEFILE_TARGET_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:(?!=)", re.MULTILINE)
-FENCED_BLOCK_RE = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)
-INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
-MAKE_INVOCATION_RE = re.compile(r"(?<![A-Za-z0-9_./-])make\s+([A-Za-z0-9][A-Za-z0-9_.-]*)")
-REPO_CMD_INVOCATION_RE = re.compile(r"(?<![A-Za-z0-9_./-])tools/repo\s+([A-Za-z0-9][A-Za-z0-9_.-]*)")
-SUBPARSER_ADD_RE = re.compile(r'sub\.add_parser\(\s*["\']([A-Za-z0-9][A-Za-z0-9_.-]*)["\']')
 MAX_OUTPUT_CHARS = 3500
 
 
@@ -172,9 +164,80 @@ class PolicyDecision:
     reason: str = ""
 
 
-def _split_shell_command_strings(command: str) -> list[str] | None:
-    """Split a shell script on unquoted delimiters while joining `\\<nl>` and stripping `#` comments."""
+def _scan_balanced_delim(text: str, start: int, open_ch: str, close_ch: str) -> int | None:
+    """Return index right after the matching close delimiter (quote-aware), or None if unclosed."""
+    depth = 1
+    in_single = False
+    in_double = False
+    idx = start
+    length = len(text)
+    while idx < length and depth > 0:
+        ch = text[idx]
+        if in_single:
+            if ch == "'":
+                in_single = False
+            idx += 1
+            continue
+        if ch == "\\":
+            idx += 2
+            continue
+        if in_double:
+            if ch == '"':
+                in_double = False
+            elif ch == "$" and idx + 1 < length and text[idx + 1] == "(":
+                inner_end = _scan_balanced_delim(text, idx + 2, "(", ")")
+                if inner_end is None:
+                    return None
+                idx = inner_end
+                continue
+            idx += 1
+            continue
+        if ch == "'":
+            in_single = True
+        elif ch == '"':
+            in_double = True
+        elif ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+        idx += 1
+    return idx if depth == 0 else None
+
+
+def _scan_backtick(text: str, start: int) -> int | None:
+    """Return index right after the closing backtick (escape-aware), or None if unclosed."""
+    idx = start
+    length = len(text)
+    while idx < length:
+        ch = text[idx]
+        if ch == "\\":
+            idx += 2
+            continue
+        if ch == "`":
+            return idx + 1
+        idx += 1
+    return None
+
+
+def _is_standalone_brace(command: str, idx: int, buf: list[str]) -> bool:
+    """Return True when `{` or `}` is a standalone shell word (brace group), not `${...}` or `{a,b}`."""
+    prev_ok = not buf or buf[-1] in " \t\r"
+    next_ch = command[idx + 1] if idx + 1 < len(command) else ""
+    next_ok = not next_ch or next_ch in " \t\r\n;|&()"
+    return prev_ok and next_ok
+
+
+def _flush_segment(segments: list[str], buf: list[str]) -> None:
+    seg = "".join(buf).strip()
+    if seg:
+        segments.append(seg)
+    buf.clear()
+
+
+def _scan_shell_script(command: str) -> tuple[list[str], list[str]] | None:
+    """Split shell script into top-level command segments and extract nested `$(...)` / `` `...` `` bodies."""
     segments: list[str] = []
+    nested_bodies: list[str] = []
     buf: list[str] = []
     in_single = False
     in_double = False
@@ -196,18 +259,43 @@ def _split_shell_command_strings(command: str) -> list[str] | None:
             if idx + 2 < length and command[idx + 1] == "\r" and command[idx + 2] == "\n":
                 idx += 3
                 continue
-            buf.append(ch)
-            if idx + 1 < length:
-                buf.append(command[idx + 1])
-                idx += 2
-            else:
-                idx += 1
+            buf.append(command[idx : idx + 2])
+            idx += 2 if idx + 1 < length else 1
+            continue
+        if ch == "$" and idx + 1 < length and command[idx + 1] == "(":
+            end = _scan_balanced_delim(command, idx + 2, "(", ")")
+            if end is None:
+                return None
+            is_arith = idx + 2 < length and command[idx + 2] == "(" and end >= idx + 4 and command[end - 2] == ")"
+            if not is_arith:
+                body = command[idx + 2 : end - 1].strip()
+                if body:
+                    nested_bodies.append(body)
+            buf.append(command[idx:end])
+            idx = end
+            continue
+        if ch == "`":
+            end = _scan_backtick(command, idx + 1)
+            if end is None:
+                return None
+            body = command[idx + 1 : end - 1].strip()
+            if body:
+                nested_bodies.append(body)
+            buf.append(command[idx:end])
+            idx = end
             continue
         if in_double:
             buf.append(ch)
             if ch == '"':
                 in_double = False
             idx += 1
+            continue
+        if ch == "$" and idx + 1 < length and command[idx + 1] == "{":
+            end = _scan_balanced_delim(command, idx + 2, "{", "}")
+            if end is None:
+                return None
+            buf.append(command[idx:end])
+            idx = end
             continue
         if ch == "'":
             in_single = True
@@ -223,11 +311,8 @@ def _split_shell_command_strings(command: str) -> list[str] | None:
             while idx < length and command[idx] != "\n":
                 idx += 1
             continue
-        if ch in SHELL_DELIMITERS:
-            seg = "".join(buf).strip()
-            if seg:
-                segments.append(seg)
-            buf.clear()
+        if ch in SHELL_DELIMITERS or ch in ("(", ")") or (ch in ("{", "}") and _is_standalone_brace(command, idx, buf)):
+            _flush_segment(segments, buf)
             idx += 1
             continue
         buf.append(ch)
@@ -235,17 +320,16 @@ def _split_shell_command_strings(command: str) -> list[str] | None:
 
     if in_single or in_double:
         return None
-    tail = "".join(buf).strip()
-    if tail:
-        segments.append(tail)
-    return segments
+    _flush_segment(segments, buf)
+    return segments, nested_bodies
 
 
-def _split_shell_segments(command: str) -> list[list[str]] | None:
-    """Tokenize a shell command into pipeline/chain/multiline segments; return None on syntax error."""
-    raw_segments = _split_shell_command_strings(command)
-    if raw_segments is None:
+def _split_shell_segments(command: str) -> tuple[list[list[str]], list[str]] | None:
+    """Tokenize a shell command into segments + nested subshell bodies; return None on syntax error."""
+    scanned = _scan_shell_script(command)
+    if scanned is None:
         return None
+    raw_segments, nested_bodies = scanned
     segments: list[list[str]] = []
     for raw_seg in raw_segments:
         try:
@@ -254,17 +338,7 @@ def _split_shell_segments(command: str) -> list[list[str]] | None:
             return None
         if tokens:
             segments.append(tokens)
-    return segments
-
-
-def _extract_nested_commands(command: str) -> list[str]:
-    """Extract simple $(...) and `...` subshell commands for recursive inspection."""
-    nested: list[str] = []
-    for match in SUBSHELL_CMD_RE.finditer(command):
-        body = (match.group(1) or match.group(2) or "").strip()
-        if body:
-            nested.append(body)
-    return nested
+    return segments, nested_bodies
 
 
 def _has_hooks_path_env_assignment(assignments: list[str]) -> bool:
@@ -276,7 +350,7 @@ def _has_hooks_path_env_assignment(assignments: list[str]) -> bool:
 
 
 def _strip_env_and_wrappers(tokens: list[str]) -> tuple[list[str], list[str]]:
-    """Strip leading env assignments and shell wrappers, returning (env_assignments, remainder)."""
+    """Strip leading control keywords, env assignments, and shell wrappers."""
     env_assigns: list[str] = []
     idx = 0
     while idx < len(tokens):
@@ -313,7 +387,7 @@ def _strip_env_and_wrappers(tokens: list[str]) -> tuple[list[str], list[str]]:
 
 
 def _extract_shell_c_payload(tokens: list[str]) -> str | None:
-    """Return the script string when tokens invoke `sh -c <cmd>` / `bash -o pipefail -c -- <cmd>`."""
+    """Return the script string for `sh -c <cmd>`, `bash -euo pipefail -c <cmd>`, or `bash -co pipefail <cmd>`."""
     if not tokens or Path(tokens[0]).name not in SHELL_INTERPRETERS:
         return None
     idx = 1
@@ -321,16 +395,18 @@ def _extract_shell_c_payload(tokens: list[str]) -> str | None:
         tok = tokens[idx]
         if tok == "--":
             return None
-        if tok in ("-o", "+o"):
-            idx += 2
-            continue
-        if tok == "-c" or (tok.startswith("-") and not tok.startswith("--") and "c" in tok[1:]):
-            next_idx = idx + 1
-            if next_idx < len(tokens) and tokens[next_idx] == "--":
-                next_idx += 1
-            return tokens[next_idx] if next_idx < len(tokens) else None
-        if tok.startswith(("-", "+")):
+        if tok.startswith("--"):
             idx += 1
+            continue
+        if tok.startswith(("-", "+")) and len(tok) > 1:
+            flags = tok[1:]
+            has_o = "o" in flags
+            has_c = tok.startswith("-") and "c" in flags
+            idx += 2 if has_o else 1
+            if has_c:
+                if idx < len(tokens) and tokens[idx] == "--":
+                    idx += 1
+                return tokens[idx] if idx < len(tokens) else None
             continue
         return None
     return None
@@ -485,7 +561,7 @@ def _check_git_push(args: list[str]) -> PolicyDecision | None:
         positionals.append(tok)
         idx += 1
 
-    # Any positional starting with '+' force-updates the remote ref (`git push origin +HEAD:main`, `--repo=origin +HEAD:main`, or `+HEAD:main`).
+    # Any positional starting with '+' force-updates the remote ref.
     for refspec in positionals:
         if refspec.startswith("+"):
             return PolicyDecision(
@@ -609,13 +685,13 @@ def evaluate_shell_command(command: str) -> PolicyDecision:
     if not stripped:
         return PolicyDecision(action=PreToolAction.ALLOW, rule_id="allow")
 
-    decisions: list[PolicyDecision] = [
-        evaluate_shell_command(nested) for nested in _extract_nested_commands(stripped)
-    ]
-    segments = _split_shell_segments(stripped)
-    if segments is None:
+    parsed = _split_shell_segments(stripped)
+    decisions: list[PolicyDecision] = []
+    if parsed is None:
         decisions.append(_evaluate_raw_fallback(stripped))
     else:
+        segments, nested_bodies = parsed
+        decisions.extend(evaluate_shell_command(body) for body in nested_bodies)
         decisions.extend(_evaluate_segment(segment) for segment in segments)
 
     for decision in decisions:
@@ -773,159 +849,6 @@ def handle_stop(harness: HarnessKind, raw_stdin: str) -> tuple[int, str, str]:
         return _emit_stop_result(harness, allow_stop=True)
     reason = f"End-of-turn safeguard blocked stop (section 20.6): {failure_output}"
     return _emit_stop_result(harness, allow_stop=False, reason=reason)
-
-
-def _read_repo_file(root: Path, rel_path: str, *, staged: bool) -> str | None:
-    """Read a tracked file from the git index (staged) or working tree (stdlib-only)."""
-    if staged:
-        proc = subprocess.run(
-            ["git", "show", f":{rel_path}"],
-            cwd=root,
-            capture_output=True,
-            check=False,
-        )
-        if proc.returncode != 0:
-            return None
-        return proc.stdout.decode("utf-8", errors="replace")
-    target = root / rel_path
-    return target.read_text(encoding="utf-8", errors="replace") if target.is_file() else None
-
-
-def extract_guidance_commands(markdown_text: str) -> tuple[list[str], list[str]]:
-    """Extract `make <target>` targets and `tools/repo <cmd>` subcommands from code blocks and inline spans."""
-    code_fragments: list[str] = [m.group(1) for m in FENCED_BLOCK_RE.finditer(markdown_text)]
-    without_fences = FENCED_BLOCK_RE.sub("", markdown_text)
-    code_fragments.extend(m.group(1) for m in INLINE_CODE_RE.finditer(without_fences))
-
-    make_targets: set[str] = set()
-    repo_commands: set[str] = set()
-    for fragment in code_fragments:
-        make_targets.update(MAKE_INVOCATION_RE.findall(fragment))
-        repo_commands.update(REPO_CMD_INVOCATION_RE.findall(fragment))
-    return sorted(make_targets), sorted(repo_commands)
-
-
-def load_makefile_targets(root: Path, *, staged: bool = False) -> set[str]:
-    """Read declared non-dot targets from the root Makefile (excluding `:=` variable assignments)."""
-    text = _read_repo_file(root, "Makefile", staged=staged)
-    if text is None:
-        return set()
-    return {target for target in MAKEFILE_TARGET_RE.findall(text) if not target.startswith(".")}
-
-
-def load_repo_cli_commands(root: Path, *, staged: bool = False) -> set[str]:
-    """Extract public `tools/repo` subcommand names from `tools/repo/cli.py`."""
-    text = _read_repo_file(root, "tools/repo/cli.py", staged=staged)
-    if text is None:
-        return set()
-    return {name for name in SUBPARSER_ADD_RE.findall(text) if not name.startswith("_")}
-
-
-def check_guidance_commands(
-    root: Path,
-    *,
-    guidance_rel: str = GUIDANCE_DOC_REL,
-    staged: bool = False,
-) -> tuple[list[str], dict[str, int]]:
-    """Verify A2: every `make` target and `tools/repo` command in local R1 guidance exists."""
-    text = _read_repo_file(root, guidance_rel, staged=staged)
-    if text is None:
-        return [f"GEN-01 (harness-safeguards): missing local R1 verification guidance '{guidance_rel}'"], {}
-
-    referenced_make, referenced_repo = extract_guidance_commands(text)
-    if not referenced_make and not referenced_repo:
-        return [f"GEN-01 (harness-safeguards): '{guidance_rel}' names no `make` or `tools/repo` commands"], {}
-
-    defined_make = load_makefile_targets(root, staged=staged)
-    defined_repo = load_repo_cli_commands(root, staged=staged)
-    errors: list[str] = [
-        f"GEN-01 (harness-safeguards): '{guidance_rel}' references undefined make target 'make {target}'"
-        for target in referenced_make
-        if target not in defined_make
-    ]
-    errors.extend(
-        f"GEN-01 (harness-safeguards): '{guidance_rel}' references undefined tools/repo command 'tools/repo {cmd}'"
-        for cmd in referenced_repo
-        if cmd not in defined_repo
-    )
-    return errors, {
-        "make_commands_checked": len(referenced_make),
-        "repo_commands_checked": len(referenced_repo),
-    }
-
-
-def _extract_group_commands(groups: Any) -> list[str]:
-    """Collect command strings from a list of `{hooks: [{command: ...}]}` matcher groups."""
-    if not isinstance(groups, list):
-        return []
-    return [
-        hook["command"]
-        for group in groups
-        if isinstance(group, dict) and isinstance(group.get("hooks"), list)
-        for hook in group["hooks"]
-        if isinstance(hook, dict) and isinstance(hook.get("command"), str)
-    ]
-
-
-def _collect_hook_commands(config_data: dict[str, Any], harness: HarnessKind) -> tuple[list[str], list[str]]:
-    """Extract (pre_tool_commands, stop_commands) from a parsed harness hook config."""
-    if harness is HarnessKind.AGY:
-        pre_cmds: list[str] = []
-        stop_cmds: list[str] = []
-        for entry in config_data.values():
-            if not isinstance(entry, dict) or entry.get("enabled") is False:
-                continue
-            pre_cmds.extend(_extract_group_commands(entry.get("PreToolUse")))
-            stop_list = entry.get("Stop")
-            if isinstance(stop_list, list):
-                stop_cmds.extend(
-                    h["command"]
-                    for h in stop_list
-                    if isinstance(h, dict) and isinstance(h.get("command"), str)
-                )
-        return pre_cmds, stop_cmds
-
-    hooks_root = config_data.get("hooks")
-    if not isinstance(hooks_root, dict):
-        return [], []
-    return (
-        _extract_group_commands(hooks_root.get("PreToolUse")),
-        _extract_group_commands(hooks_root.get("Stop")),
-    )
-
-
-def check_harness_configs(root: Path, *, staged: bool = False) -> tuple[list[str], dict[str, int]]:
-    """Verify every configured harness hook file parses and wires both PreToolUse and Stop."""
-    errors: list[str] = []
-    checked = 0
-    for harness_name, rel_path in sorted(CONFIGURED_HARNESS_FILES.items()):
-        harness = HarnessKind(harness_name)
-        raw = _read_repo_file(root, rel_path, staged=staged)
-        if raw is None:
-            errors.append(f"GEN-01 (harness-safeguards): missing harness hook config '{rel_path}'")
-            continue
-        try:
-            data = json.loads(raw)
-        except json.JSONDecodeError as exc:
-            errors.append(f"GEN-01 (harness-safeguards): invalid JSON in '{rel_path}' ({exc})")
-            continue
-        if not isinstance(data, dict):
-            errors.append(f"GEN-01 (harness-safeguards): '{rel_path}' root must be a JSON object")
-            continue
-        checked += 1
-        pre_cmds, stop_cmds = _collect_hook_commands(data, harness)
-        if not any(HOOK_SCRIPT_REL in c and "pre-tool" in c for c in pre_cmds):
-            errors.append(f"GEN-01 (harness-safeguards): '{rel_path}' missing PreToolUse safeguard command")
-        if not any(HOOK_SCRIPT_REL in c and "stop" in c for c in stop_cmds):
-            errors.append(f"GEN-01 (harness-safeguards): '{rel_path}' missing Stop safeguard command")
-    return errors, {"harness_configs_checked": checked}
-
-
-def check_harness_safeguards(root: Path, *, staged: bool = False) -> tuple[list[str], dict[str, int]]:
-    """Run all static harness safeguard checks (configs + local R1 guidance A2)."""
-    cfg_errs, cfg_stats = check_harness_configs(root, staged=staged)
-    guide_errs, guide_stats = check_guidance_commands(root, staged=staged)
-    return [*cfg_errs, *guide_errs], {**cfg_stats, **guide_stats}
 
 
 def dispatch_hook_event(event: str, harness: HarnessKind) -> int:

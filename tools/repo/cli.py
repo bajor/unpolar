@@ -35,9 +35,9 @@ from .device_lab import (
 from .docs_check import check_docs
 from .git_ops import list_changed_files
 from .governance import check_open_source, check_runtime_pins, run_hygiene
+from .harness_check import check_harness_safeguards
 from .harness_hooks import (
     HarnessKind,
-    check_harness_safeguards,
     dispatch_hook_event,
 )
 from .hooks_audit import check_hooks_and_ci
