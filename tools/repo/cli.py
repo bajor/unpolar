@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from .agents_catalog import check_agents_catalog
-from .apple_verify import check_apple
+from .apple_verify import PROJECT_SPEC_REL, XCODEPROJ_REL, check_apple
 from .architecture_sync import (
     DEFAULT_REPOSITORY_URL,
     LOCK_FILENAME,
@@ -25,7 +26,7 @@ from .behavioral_coverage import (
 from .behavioral_runners import execute_unittest_in_process
 from .behavioral_tags import BehavioralTest, TestLanguage, TestRunner
 from .changelog import check_changelog
-from .ci_gate import run_ci_gate_from_env
+from .ci_gate import git_hook_scrub_vars, run_ci_gate_from_env, staged_apple_paths_require_check
 from .device_lab import (
     FloorDevice,
     WorkflowSurface,
@@ -33,7 +34,7 @@ from .device_lab import (
     select_device_lab_targets,
 )
 from .docs_check import check_docs
-from .git_ops import list_changed_files
+from .git_ops import list_changed_files, list_staged_paths
 from .governance import check_open_source, check_runtime_pins, run_hygiene
 from .harness_check import check_harness_safeguards
 from .harness_hooks import (
@@ -317,6 +318,11 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="Optional DerivedData path override",
+    )
+    p_apple.add_argument(
+        "--staged",
+        action="store_true",
+        help="Run only on macOS when staged paths touch Apple targets or CI workflows (pre-commit)",
     )
 
     p_cut = sub.add_parser(
@@ -781,7 +787,28 @@ def _cmd_perf_sanitize_profile(root: Path, args: argparse.Namespace) -> int:
 
 
 def _cmd_check_apple(root: Path, args: argparse.Namespace) -> int:
-    result = check_apple(root, derived_data=_resolve_opt_path(root, args.derived_data))
+    if args.staged:
+        if (
+            sys.platform != "darwin"
+            or os.environ.get("UNPOLAR_IN_TEST") == "1"
+            or not (root / PROJECT_SPEC_REL).is_file()
+            or not (root / XCODEPROJ_REL).is_dir()
+        ):
+            return 0
+        staged = list_staged_paths(root, include_deleted=True)
+        if not staged_apple_paths_require_check(staged):
+            return 0
+        saved_env: dict[str, str | None] = {
+            key: os.environ.pop(key, None) for key in git_hook_scrub_vars(root)
+        }
+        try:
+            result = check_apple(root, derived_data=_resolve_opt_path(root, args.derived_data))
+        finally:
+            for key, value in saved_env.items():
+                if value is not None:
+                    os.environ[key] = value
+    else:
+        result = check_apple(root, derived_data=_resolve_opt_path(root, args.derived_data))
     if result.errors:
         return _print_errors(list(result.errors))
     print(result.summary)

@@ -4,9 +4,14 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
+from .apple_verify import PROJECT_SPEC_REL, XCODEPROJ_REL
 from .device_lab import REQUIRED_FLOOR_DEVICES, device_lab_job_id
+from .git_ops import normalize_rel_path, run_git
+from .hooks_audit import CI_WORKFLOW_REL
 
 UNCONDITIONAL_JOBS: tuple[str, ...] = (
     "plan",
@@ -17,6 +22,40 @@ UNCONDITIONAL_JOBS: tuple[str, ...] = (
     "policy-gate",
 )
 DEVICE_LAB_JOBS: tuple[str, ...] = tuple(device_lab_job_id(device) for device in REQUIRED_FLOOR_DEVICES)
+SCRUBBED_HOOK_ENV_VARS: tuple[str, ...] = (
+    "BASE_SHA",
+    "MAKEFLAGS",
+    "MFLAGS",
+    "MAKELEVEL",
+    "STAGED",
+)
+
+
+def staged_apple_paths_require_check(staged_paths: Sequence[str]) -> bool:
+    """Return True if any staged path affects Apple targets, project spec, or CI workflow."""
+    project_spec = PROJECT_SPEC_REL.as_posix()
+    xcodeproj_prefix = f"{XCODEPROJ_REL.as_posix()}/"
+    for raw in staged_paths:
+        norm = normalize_rel_path(raw)
+        if (
+            norm.startswith("platform/apple/")
+            or norm == project_spec
+            or norm.startswith(xcodeproj_prefix)
+            or norm == CI_WORKFLOW_REL
+        ):
+            return True
+    return False
+
+
+def git_hook_scrub_vars(root: Path) -> tuple[str, ...]:
+    """Return Git local hook env vars plus Make/hook vars to scrub before running xcodebuild."""
+    proc = run_git(root, ["rev-parse", "--local-env-vars"], check=False)
+    git_vars = [
+        line.strip()
+        for line in proc.stdout.decode("utf-8", errors="replace").splitlines()
+        if line.strip()
+    ]
+    return tuple(dict.fromkeys([*git_vars, *SCRUBBED_HOOK_ENV_VARS]))
 
 
 def _parse_json_object(name: str, raw: str | None) -> tuple[dict[str, Any] | None, str | None]:
@@ -59,8 +98,8 @@ def evaluate_ci_gate(
         required.append(("policy-approval", "protected-path approval required but"))
     if plan_outputs.get("run_actionlint") == "true":
         required.append(("actionlint", "selected job"))
-    if plan_outputs.get("run_apple") == "true":
-        required.append(("check-apple", "selected Apple job"))
+    # check-apple (macos-26) is manual/advisory on workflow_dispatch (enforced locally on
+    # macOS in pre-commit/pre-push); any failure when manually run is still caught by `bad`.
     if plan_outputs.get("run_device_lab") == "true":
         required.extend((job_id, "selected device-lab job") for job_id in DEVICE_LAB_JOBS)
 
