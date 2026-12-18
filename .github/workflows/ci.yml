@@ -195,10 +195,13 @@ jobs:
       - name: Validate workflow YAML and actionlint via make target
         run: make check-workflows
 
+  # Optional manual macos-26 Apple verification (non-mandatory in CI due to limited
+  # GitHub-hosted macos-26 runner capacity; enforced locally on macOS by
+  # make check-fast STAGED=1 via .githooks/pre-commit and make check via .githooks/pre-push).
   check-apple:
-    name: "make check-apple (iOS Simulator + macOS build, tests, binary & entitlement audit)"
+    name: "make check-apple (manual macos-26 advisory)"
     needs: [plan]
-    if: needs.plan.outputs.run_apple == 'true'
+    if: github.event_name == 'workflow_dispatch' && needs.plan.outputs.run_apple == 'true'
     runs-on: macos-26
     timeout-minutes: 30
     steps:

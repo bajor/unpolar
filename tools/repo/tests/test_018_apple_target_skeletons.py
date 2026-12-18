@@ -244,13 +244,19 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         combined = PROJECT_YML.read_text(encoding="utf-8") + "\n" + PBXPROJ.read_text(encoding="utf-8")
         self.assertNotIn("unpolar-premium", combined.lower())
 
-        # Confirm native Apple build/test check is wired into Makefile and CI workflow.
+        # Confirm native Apple build/test check is wired into Makefile (pre-commit staged + check)
+        # and manual advisory macos-26 CI workflow.
         makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
         self.assertIn("check-apple:", makefile_text)
         self.assertIn("$(MAKE) check-apple", makefile_text)
+        self.assertIn("tools/repo check-apple --staged", makefile_text)
         ci_wf = yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
         self.assertIn("check-apple", ci_wf["jobs"])
         self.assertEqual(ci_wf["jobs"]["check-apple"]["runs-on"], "macos-26")
+        self.assertEqual(
+            ci_wf["jobs"]["check-apple"]["if"],
+            "github.event_name == 'workflow_dispatch' && needs.plan.outputs.run_apple == 'true'",
+        )
 
         # On macOS, verify xcodebuild -list succeeds on the generated project.
         if sys.platform == "darwin" and shutil.which("xcodebuild"):
@@ -782,6 +788,45 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
                     src_path.startswith(allowed_prefixes),
                     f"Target '{target_name}' source '{src_path}' escapes owned Apple/perf paths",
                 )
+
+    def test_advisory_macos_ci_gate_and_staged_apple_triggers(self) -> None:
+        """@task-018 regression: advisory macos-26 check-apple skips cleanly in ci-gate and fails if run and red; staged pre-commit triggers on Apple/workflow paths."""
+        from tools.repo.ci_gate import evaluate_ci_gate, staged_apple_paths_require_check
+
+        base_needs = {
+            "plan": {"result": "success"},
+            "check-fast-portable": {"result": "success"},
+            "check-changelog": {"result": "success"},
+            "check-behavioral-coverage": {"result": "success"},
+            "hygiene": {"result": "success"},
+            "policy-gate": {"result": "success"},
+            "policy-approval": {"result": "skipped"},
+            "actionlint": {"result": "skipped"},
+            "check-apple": {"result": "skipped"},
+        }
+        self.assertEqual(
+            evaluate_ci_gate(
+                needs=base_needs,
+                plan_outputs={"run_actionlint": "false", "run_apple": "true"},
+                policy_outputs={"needs_maintainer_approval": "false"},
+            ),
+            [],
+        )
+        failed_errors = evaluate_ci_gate(
+            needs={**base_needs, "check-apple": {"result": "failure"}},
+            plan_outputs={"run_actionlint": "false", "run_apple": "true"},
+            policy_outputs={"needs_maintainer_approval": "false"},
+        )
+        self.assertTrue(any("check-apple" in err for err in failed_errors), failed_errors)
+
+        self.assertFalse(staged_apple_paths_require_check(["README.md", "tools/repo/ci_gate.py"]))
+        for path in (
+            "platform/apple/ios/App/UnpolarIOSApp.swift",
+            "project.yml",
+            "Unpolar.xcodeproj/project.pbxproj",
+            ".github/workflows/ci.yml",
+        ):
+            self.assertTrue(staged_apple_paths_require_check([path]), f"Expected trigger for {path}")
 
 
 if __name__ == "__main__":
