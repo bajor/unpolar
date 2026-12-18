@@ -11,12 +11,16 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from .harness_hooks import (
-    CONFIGURED_HARNESS_FILES,
-    GUIDANCE_DOC_REL,
-    HOOK_SCRIPT_REL,
-    HarnessKind,
-)
+from .harness_hooks import HarnessKind
+
+GUIDANCE_DOC_REL = "docs/harness-safeguards-and-verification.md"
+HOOK_SCRIPT_REL = "tools/repo/harness_hooks.py"
+
+CONFIGURED_HARNESS_FILES: dict[str, str] = {
+    "claude": ".claude/settings.json",
+    "codex": ".codex/hooks.json",
+    "agy": ".agents/hooks.json",
+}
 
 MAKEFILE_TARGET_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:(?!=)", re.MULTILINE)
 FENCED_BLOCK_RE = re.compile(r"```[^\n]*\n(.*?)```", re.DOTALL)

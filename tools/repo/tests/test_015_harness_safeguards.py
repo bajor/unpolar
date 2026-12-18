@@ -11,15 +11,13 @@ from pathlib import Path
 from typing import Any
 
 from tools.repo.harness_check import (
-    check_guidance_commands,
-    check_harness_safeguards,
-)
-from tools.repo.harness_hooks import (
     CONFIGURED_HARNESS_FILES,
     GUIDANCE_DOC_REL,
     HOOK_SCRIPT_REL,
-    HarnessKind,
+    check_guidance_commands,
+    check_harness_safeguards,
 )
+from tools.repo.harness_hooks import HarnessKind
 from tools.repo.policy import run_policy_gate
 from tools.repo.tests.test_p01_foundation import REPO_ROOT, _clean_env, _git
 
@@ -234,6 +232,13 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
             'git commit >&2 -n -m "skip"',
             '>/dev/null git commit -n -m "skip"',
             '2>/dev/null git commit --no-verify -m "skip"',
+            '>"/tmp/out.log" git commit -n -m skip',
+            ">$TMPDIR/out git commit -n -m skip",
+            ">~/out.log git commit -n -m skip",
+            'git >"/tmp/out" commit -n -m skip',
+            'git commit -m ">foo" --no-verify',
+            'echo "$(git commit -m "${A:-" ; ) "}" -n)"',
+            "echo hi >$(git commit -n -m x)",
             "git push 2>&1 --force origin main",
             "git push origin main 2>&1 --force",
             "git push &>/dev/null -f origin main",
@@ -300,6 +305,7 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
         allowed_commands = (
             'git commit -m "document --no-verify policy"',
             'git commit -m "fix #123 in main"',
+            'git commit -m ">foo"',
             "git commit -m $(head -n 1 msg.txt)",
             "git commit -m $(echo -n hello)",
             'git commit -m "$(echo "hello -n world")"',
@@ -379,6 +385,8 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
             "entire 2>&1 trail create",
             "entire trail 2>&1 create",
             ">/tmp/out entire trail create",
+            '>"/tmp/out.log" entire trail create',
+            'entire >"/tmp/out" trail create',
         )
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)

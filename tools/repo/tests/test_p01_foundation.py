@@ -435,6 +435,13 @@ class P01FoundationTests(unittest.TestCase):
             "tools/repo/architecture_sync.py": {"architecture.lock.json"},
             "tools/repo/behavioral_coverage.py": {"Package.resolved"},
             "tools/repo/docs_check.py": {"docs/architecture/02-product-business-architecture.md"},
+            "tools/repo/harness_check.py": {
+                "Makefile",
+                ".claude/settings.json",
+                ".codex/hooks.json",
+                ".agents/hooks.json",
+                "docs/harness-safeguards-and-verification.md",
+            },
             "tools/repo/hooks_audit.py": {"Makefile"},
             "tools/repo/ownership.py": {"modules.yaml"},
             "tools/repo/r1_performance.py": {"perf/budgets.yaml", "perf/memory-ledger.yaml"},
