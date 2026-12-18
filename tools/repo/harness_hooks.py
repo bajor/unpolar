@@ -239,7 +239,51 @@ def _flush_segment(segments: list[str], buf: list[str]) -> None:
     buf.clear()
 
 
-def _scan_shell_script(command: str) -> tuple[list[str], list[str]] | None:
+PLAIN_REDIR_TARGET_CHARS: frozenset[str] = frozenset(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./:-"
+)
+
+
+def _strip_trailing_fd_digits(buf: list[str]) -> None:
+    """Remove trailing fd digits (e.g. `2` in `2>&1`) when they start a standalone word."""
+    end = len(buf)
+    pos = end
+    while pos > 0 and buf[pos - 1].isdigit():
+        pos -= 1
+    if pos < end and (pos == 0 or buf[pos - 1] in " \t\r"):
+        del buf[pos:end]
+
+
+def _consume_unquoted_redirection(command: str, idx: int, buf: list[str]) -> int | None:
+    """If `command[idx:]` starts an unquoted I/O redirection, consume it (keeping `$(...)` intact) and return next idx."""
+    length = len(command)
+    ch = command[idx]
+    next_ch = command[idx + 1] if idx + 1 < length else ""
+    if ch == "&":
+        if next_ch != ">" or (idx > 0 and command[idx - 1] == "&"):
+            return None
+        pos = idx + 2
+        if pos < length and command[pos] == ">":
+            pos += 1
+    elif ch in (">", "<"):
+        _strip_trailing_fd_digits(buf)
+        pos = idx + 1
+        if pos < length and command[pos] in (">", "<", "&", "|"):
+            pos += 1
+            if ch == "<" and pos < length and command[pos] == "<":
+                pos += 1
+    else:
+        return None
+
+    while pos < length and command[pos] in " \t":
+        pos += 1
+    while pos < length and command[pos] in PLAIN_REDIR_TARGET_CHARS:
+        pos += 1
+    buf.append(" ")
+    return pos
+
+
+def _scan_shell_script(command: str, *, allow_comments: bool = True) -> tuple[list[str], list[str]] | None:
     """Split shell script into top-level command segments and extract nested `$(...)` / `` `...` `` bodies."""
     segments: list[str] = []
     nested_bodies: list[str] = []
@@ -287,22 +331,22 @@ def _scan_shell_script(command: str) -> tuple[list[str], list[str]] | None:
             buf.append(_expansion_placeholder(command[idx:end]))
             idx = end
             continue
-        if in_double:
-            buf.append(ch)
-            if ch == '"':
-                in_double = False
-            idx += 1
-            continue
         if ch == "$" and idx + 1 < length and command[idx + 1] == "{":
             end = _scan_balanced_delim(command, idx + 2, "{", "}")
             if end is None:
                 return None
-            inner_scanned = _scan_shell_script(command[idx + 2 : end - 1])
+            inner_scanned = _scan_shell_script(command[idx + 2 : end - 1], allow_comments=False)
             if inner_scanned is None:
                 return None
             nested_bodies.extend(inner_scanned[1])
             buf.append(_expansion_placeholder(command[idx:end]))
             idx = end
+            continue
+        if in_double:
+            buf.append(ch)
+            if ch == '"':
+                in_double = False
+            idx += 1
             continue
         if ch == "'":
             in_single = True
@@ -314,9 +358,13 @@ def _scan_shell_script(command: str) -> tuple[list[str], list[str]] | None:
             buf.append(ch)
             idx += 1
             continue
-        if ch == "#" and (not buf or buf[-1] in " \t\r"):
+        if allow_comments and ch == "#" and (not buf or buf[-1] in " \t\r"):
             while idx < length and command[idx] != "\n":
                 idx += 1
+            continue
+        redir_end = _consume_unquoted_redirection(command, idx, buf)
+        if redir_end is not None:
+            idx = redir_end
             continue
         if ch in SHELL_DELIMITERS or ch in ("(", ")") or (ch in ("{", "}") and _is_standalone_brace(command, idx, buf)):
             _flush_segment(segments, buf)
@@ -401,7 +449,7 @@ def _extract_shell_c_payload(tokens: list[str]) -> str | None:
     idx = 1
     while idx < len(tokens):
         tok = tokens[idx]
-        if tok == "--":
+        if tok in ("--", "-"):
             idx += 1
             break
         if tok in ("--rcfile", "--init-file"):
