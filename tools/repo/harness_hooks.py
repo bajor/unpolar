@@ -227,6 +227,11 @@ def _is_standalone_brace(command: str, idx: int, buf: list[str]) -> bool:
     return prev_ok and next_ok
 
 
+def _expansion_placeholder(raw_slice: str) -> str:
+    """Return a single whitespace/quote-free placeholder token preserving `core.hooksPath` hits."""
+    return "core.hookspath" if HOOKS_PATH_KEY in raw_slice.lower() else "__EXP__"
+
+
 def _flush_segment(segments: list[str], buf: list[str]) -> None:
     seg = "".join(buf).strip()
     if seg:
@@ -266,12 +271,10 @@ def _scan_shell_script(command: str) -> tuple[list[str], list[str]] | None:
             end = _scan_balanced_delim(command, idx + 2, "(", ")")
             if end is None:
                 return None
-            is_arith = idx + 2 < length and command[idx + 2] == "(" and end >= idx + 4 and command[end - 2] == ")"
-            if not is_arith:
-                body = command[idx + 2 : end - 1].strip()
-                if body:
-                    nested_bodies.append(body)
-            buf.append(command[idx:end])
+            body = command[idx + 2 : end - 1].strip()
+            if body:
+                nested_bodies.append(body)
+            buf.append(_expansion_placeholder(command[idx:end]))
             idx = end
             continue
         if ch == "`":
@@ -281,7 +284,7 @@ def _scan_shell_script(command: str) -> tuple[list[str], list[str]] | None:
             body = command[idx + 1 : end - 1].strip()
             if body:
                 nested_bodies.append(body)
-            buf.append(command[idx:end])
+            buf.append(_expansion_placeholder(command[idx:end]))
             idx = end
             continue
         if in_double:
@@ -294,7 +297,11 @@ def _scan_shell_script(command: str) -> tuple[list[str], list[str]] | None:
             end = _scan_balanced_delim(command, idx + 2, "{", "}")
             if end is None:
                 return None
-            buf.append(command[idx:end])
+            inner_scanned = _scan_shell_script(command[idx + 2 : end - 1])
+            if inner_scanned is None:
+                return None
+            nested_bodies.extend(inner_scanned[1])
+            buf.append(_expansion_placeholder(command[idx:end]))
             idx = end
             continue
         if ch == "'":
@@ -387,29 +394,30 @@ def _strip_env_and_wrappers(tokens: list[str]) -> tuple[list[str], list[str]]:
 
 
 def _extract_shell_c_payload(tokens: list[str]) -> str | None:
-    """Return the script string for `sh -c <cmd>`, `bash -euo pipefail -c <cmd>`, or `bash -co pipefail <cmd>`."""
+    """Return the script string for POSIX/bash `-c` invocations (including `-c -e`, `-euo`, `-O`, `--rcfile`)."""
     if not tokens or Path(tokens[0]).name not in SHELL_INTERPRETERS:
         return None
+    seen_c = False
     idx = 1
     while idx < len(tokens):
         tok = tokens[idx]
         if tok == "--":
-            return None
+            idx += 1
+            break
+        if tok in ("--rcfile", "--init-file"):
+            idx += 2
+            continue
         if tok.startswith("--"):
             idx += 1
             continue
         if tok.startswith(("-", "+")) and len(tok) > 1:
             flags = tok[1:]
-            has_o = "o" in flags
-            has_c = tok.startswith("-") and "c" in flags
-            idx += 2 if has_o else 1
-            if has_c:
-                if idx < len(tokens) and tokens[idx] == "--":
-                    idx += 1
-                return tokens[idx] if idx < len(tokens) else None
+            if tok.startswith("-") and "c" in flags:
+                seen_c = True
+            idx += 1 + flags.count("o") + flags.count("O")
             continue
-        return None
-    return None
+        break
+    return tokens[idx] if (seen_c and idx < len(tokens)) else None
 
 
 def _deny_hooks_path(detail: str) -> PolicyDecision:

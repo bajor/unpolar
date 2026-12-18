@@ -165,9 +165,10 @@ def check_harness_configs(root: Path, *, staged: bool = False) -> tuple[list[str
             continue
         checked += 1
         pre_cmds, stop_cmds = _collect_hook_commands(data, harness)
-        if not any(HOOK_SCRIPT_REL in c and "pre-tool" in c for c in pre_cmds):
+        expected_flag = f"--harness {harness.value}"
+        if not any(HOOK_SCRIPT_REL in c and "pre-tool" in c and expected_flag in c for c in pre_cmds):
             errors.append(f"GEN-01 (harness-safeguards): '{rel_path}' missing PreToolUse safeguard command")
-        if not any(HOOK_SCRIPT_REL in c and "stop" in c for c in stop_cmds):
+        if not any(HOOK_SCRIPT_REL in c and "stop" in c and expected_flag in c for c in stop_cmds):
             errors.append(f"GEN-01 (harness-safeguards): '{rel_path}' missing Stop safeguard command")
     return errors, {"harness_configs_checked": checked}
 
