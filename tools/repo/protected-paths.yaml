@@ -31,6 +31,8 @@ protected_paths:
   - "**/AGENTS.md"
   - CLAUDE.md
   - .claude/settings.json
+  - .codex/hooks.json
+  - .agents/hooks.json
   - LICENSE
   - NOTICE
   - docs/architecture/02-product-business-architecture.md

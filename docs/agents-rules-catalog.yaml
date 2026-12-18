@@ -486,8 +486,10 @@ rules:
   section: Before you say you are done
   rule: Obtain an independent code review against `<ID>-bdd` scenarios and stop conditions before merging,
     and report what you did not verify. Never use `--no-verify`.
-  classification: later_task
-  task: '015'
+  classification: automated
+  gate: GEN-01
+  command: make check-harness-safeguards
+  stage: C P B
 - id: docs-01
   file: docs/AGENTS.md
   section: Layers & dependencies

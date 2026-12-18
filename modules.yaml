@@ -17,6 +17,7 @@ root_set:
   - eslint.config.*
   - tsconfig*.json
   - .claude/**
+  - .codex/**
   - .agents/**
   - .entire/**
   - project.yml
