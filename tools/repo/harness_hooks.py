@@ -18,15 +18,6 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
-GUIDANCE_DOC_REL = "docs/harness-safeguards-and-verification.md"
-HOOK_SCRIPT_REL = "tools/repo/harness_hooks.py"
-
-CONFIGURED_HARNESS_FILES: dict[str, str] = {
-    "claude": ".claude/settings.json",
-    "codex": ".codex/hooks.json",
-    "agy": ".agents/hooks.json",
-}
-
 NESTED_ENV_STRIP: frozenset[str] = frozenset(
     {
         "MAKEFLAGS",
@@ -184,8 +175,10 @@ def _scan_balanced_delim(text: str, start: int, open_ch: str, close_ch: str) -> 
         if in_double:
             if ch == '"':
                 in_double = False
-            elif ch == "$" and idx + 1 < length and text[idx + 1] == "(":
-                inner_end = _scan_balanced_delim(text, idx + 2, "(", ")")
+            elif ch == "$" and idx + 1 < length and text[idx + 1] in ("(", "{"):
+                open_sub = text[idx + 1]
+                close_sub = ")" if open_sub == "(" else "}"
+                inner_end = _scan_balanced_delim(text, idx + 2, open_sub, close_sub)
                 if inner_end is None:
                     return None
                 idx = inner_end
@@ -239,9 +232,7 @@ def _flush_segment(segments: list[str], buf: list[str]) -> None:
     buf.clear()
 
 
-PLAIN_REDIR_TARGET_CHARS: frozenset[str] = frozenset(
-    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_./:-"
-)
+REDIR_WORD_STOP_CHARS: frozenset[str] = frozenset(" \t\r\n;|&()><")
 
 
 def _strip_trailing_fd_digits(buf: list[str]) -> None:
@@ -254,18 +245,103 @@ def _strip_trailing_fd_digits(buf: list[str]) -> None:
         del buf[pos:end]
 
 
-def _consume_unquoted_redirection(command: str, idx: int, buf: list[str]) -> int | None:
-    """If `command[idx:]` starts an unquoted I/O redirection, consume it (keeping `$(...)` intact) and return next idx."""
+def _scan_expansion(
+    command: str,
+    idx: int,
+    nested_bodies: list[str],
+) -> tuple[int | None, bool]:
+    """If `command[idx:]` starts `$(...)`, `` `...` ``, or `${...}`, extract nested bodies and return (end_idx, err)."""
+    length = len(command)
+    ch = command[idx]
+    if ch == "$" and idx + 1 < length and command[idx + 1] == "(":
+        end = _scan_balanced_delim(command, idx + 2, "(", ")")
+        if end is None:
+            return None, True
+        body = command[idx + 2 : end - 1].strip()
+        if body:
+            nested_bodies.append(body)
+        return end, False
+    if ch == "`":
+        end = _scan_backtick(command, idx + 1)
+        if end is None:
+            return None, True
+        body = command[idx + 1 : end - 1].strip()
+        if body:
+            nested_bodies.append(body)
+        return end, False
+    if ch == "$" and idx + 1 < length and command[idx + 1] == "{":
+        end = _scan_balanced_delim(command, idx + 2, "{", "}")
+        if end is None:
+            return None, True
+        inner_scanned = _scan_shell_script(command[idx + 2 : end - 1], allow_comments=False)
+        if inner_scanned is None:
+            return None, True
+        nested_bodies.extend(inner_scanned[1])
+        return end, False
+    return None, False
+
+
+def _consume_shell_word(command: str, start: int, nested_bodies: list[str]) -> int | None:
+    """Consume one complete shell word (quotes, escapes, expansions), extracting nested substitutions."""
+    idx = start
+    length = len(command)
+    in_single = False
+    in_double = False
+    while idx < length:
+        ch = command[idx]
+        if in_single:
+            if ch == "'":
+                in_single = False
+            idx += 1
+            continue
+        if ch == "\\":
+            idx += 2 if idx + 1 < length else 1
+            continue
+        exp_end, exp_err = _scan_expansion(command, idx, nested_bodies)
+        if exp_err:
+            return None
+        if exp_end is not None:
+            idx = exp_end
+            continue
+        if in_double:
+            if ch == '"':
+                in_double = False
+            idx += 1
+            continue
+        if ch == "'":
+            in_single = True
+            idx += 1
+            continue
+        if ch == '"':
+            in_double = True
+            idx += 1
+            continue
+        if ch in REDIR_WORD_STOP_CHARS:
+            break
+        idx += 1
+    return None if (in_single or in_double) else idx
+
+
+def _consume_unquoted_redirection(
+    command: str,
+    idx: int,
+    buf: list[str],
+    nested_bodies: list[str],
+) -> tuple[int | None, bool]:
+    """Consume an unquoted I/O redirection + target word; return (next_idx_or_none, syntax_error)."""
     length = len(command)
     ch = command[idx]
     next_ch = command[idx + 1] if idx + 1 < length else ""
     if ch == "&":
         if next_ch != ">" or (idx > 0 and command[idx - 1] == "&"):
-            return None
+            return None, False
         pos = idx + 2
         if pos < length and command[pos] == ">":
             pos += 1
     elif ch in (">", "<"):
+        # Preserve process substitution `<(...)` / `>(...)` for subshell splitting.
+        if next_ch == "(":
+            return None, False
         _strip_trailing_fd_digits(buf)
         pos = idx + 1
         if pos < length and command[pos] in (">", "<", "&", "|"):
@@ -273,14 +349,15 @@ def _consume_unquoted_redirection(command: str, idx: int, buf: list[str]) -> int
             if ch == "<" and pos < length and command[pos] == "<":
                 pos += 1
     else:
-        return None
+        return None, False
 
     while pos < length and command[pos] in " \t":
         pos += 1
-    while pos < length and command[pos] in PLAIN_REDIR_TARGET_CHARS:
-        pos += 1
+    end = _consume_shell_word(command, pos, nested_bodies)
+    if end is None:
+        return None, True
     buf.append(" ")
-    return pos
+    return end, False
 
 
 def _scan_shell_script(command: str, *, allow_comments: bool = True) -> tuple[list[str], list[str]] | None:
@@ -311,36 +388,12 @@ def _scan_shell_script(command: str, *, allow_comments: bool = True) -> tuple[li
             buf.append(command[idx : idx + 2])
             idx += 2 if idx + 1 < length else 1
             continue
-        if ch == "$" and idx + 1 < length and command[idx + 1] == "(":
-            end = _scan_balanced_delim(command, idx + 2, "(", ")")
-            if end is None:
-                return None
-            body = command[idx + 2 : end - 1].strip()
-            if body:
-                nested_bodies.append(body)
-            buf.append(_expansion_placeholder(command[idx:end]))
-            idx = end
-            continue
-        if ch == "`":
-            end = _scan_backtick(command, idx + 1)
-            if end is None:
-                return None
-            body = command[idx + 1 : end - 1].strip()
-            if body:
-                nested_bodies.append(body)
-            buf.append(_expansion_placeholder(command[idx:end]))
-            idx = end
-            continue
-        if ch == "$" and idx + 1 < length and command[idx + 1] == "{":
-            end = _scan_balanced_delim(command, idx + 2, "{", "}")
-            if end is None:
-                return None
-            inner_scanned = _scan_shell_script(command[idx + 2 : end - 1], allow_comments=False)
-            if inner_scanned is None:
-                return None
-            nested_bodies.extend(inner_scanned[1])
-            buf.append(_expansion_placeholder(command[idx:end]))
-            idx = end
+        exp_end, exp_err = _scan_expansion(command, idx, nested_bodies)
+        if exp_err:
+            return None
+        if exp_end is not None:
+            buf.append(_expansion_placeholder(command[idx:exp_end]))
+            idx = exp_end
             continue
         if in_double:
             buf.append(ch)
@@ -362,7 +415,9 @@ def _scan_shell_script(command: str, *, allow_comments: bool = True) -> tuple[li
             while idx < length and command[idx] != "\n":
                 idx += 1
             continue
-        redir_end = _consume_unquoted_redirection(command, idx, buf)
+        redir_end, redir_err = _consume_unquoted_redirection(command, idx, buf, nested_bodies)
+        if redir_err:
+            return None
         if redir_end is not None:
             idx = redir_end
             continue
@@ -792,7 +847,7 @@ def _resolve_repo_root(payload: dict[str, Any]) -> Path:
         candidates.append(Path(raw_cwd.strip()))
     candidates.append(Path.cwd())
     for candidate in candidates:
-        if not candidate.exists():
+        if not candidate.is_dir():
             continue
         proc = subprocess.run(
             ["git", "rev-parse", "--show-toplevel"],
