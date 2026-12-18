@@ -17,8 +17,6 @@ from tools.repo.harness_hooks import (
     HarnessKind,
     check_guidance_commands,
     check_harness_safeguards,
-    extract_guidance_commands,
-    load_makefile_targets,
 )
 from tools.repo.policy import run_policy_gate
 from tools.repo.tests.test_p01_foundation import REPO_ROOT, _clean_env, _git
@@ -223,11 +221,20 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
             'sh -c -- "git commit -n -m skip"',
             "cd /tmp\ngit commit --no-verify -m skip",
             "git status\ngit commit -n -m skip",
+            "git commit \\\n  --no-verify -m skip",
+            "git add -A # stage\ngit commit --no-verify -m skip",
+            "echo hi # comment\ngit commit -n -m skip",
+            'git commit -m "\n" --no-verify',
+            "if true; then git commit -n -m x; fi",
+            "if false; then echo a; else git commit -n -m x; fi",
+            "for i in 1; do git commit -n -m x; done",
+            "! git commit -n -m x",
             "(git commit -n -m skip)",
             "{ git commit -n -m skip; }",
             "git push --no-verify origin main",
             "git push --signed --no-verify origin main",
             "git push --force origin feature",
+            "git push \\\n  --force origin main",
             "git push --signed --force origin main",
             "git push --signed -f origin main",
             "git push --recurse-submodules --force origin main",
@@ -249,6 +256,7 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
         )
         allowed_commands = (
             'git commit -m "document --no-verify policy"',
+            'git commit -m "fix #123 in main"',
             'git commit -m"fix bug in main"',
             'git commit -am"fix bug in main"',
             'git commit -am "-n"',
@@ -313,6 +321,10 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
             "entire --context work trail create",
             "entire trail --project gh/bajor create",
             "echo ok\nentire trail create --title x",
+            "entire trail \\\n  create --project gh/bajor",
+            "entire \\\n  trail create --project gh/bajor",
+            "echo ready # open trail\nentire trail create --project gh/bajor",
+            "if true; then entire trail create; fi",
         )
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
@@ -388,7 +400,8 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
             _git(fixture, "config", "user.email", "fixture@unpolar.invalid")
             (fixture / "tools/repo").mkdir(parents=True)
             shutil.copy2(REPO_ROOT / "tools/repo/protected-paths.yaml", fixture / "tools/repo/protected-paths.yaml")
-            for rel in CONFIGURED_HARNESS_FILES.values():
+            protected_targets = (*CONFIGURED_HARNESS_FILES.values(), GUIDANCE_DOC_REL)
+            for rel in protected_targets:
                 dst = fixture / rel
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(REPO_ROOT / rel, dst)
@@ -397,8 +410,8 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
             self.assertEqual(init_commit.returncode, 0, init_commit.stderr)
             base_sha = _git(fixture, "rev-parse", "HEAD").stdout.strip()
 
-            for harness_name, rel in sorted(CONFIGURED_HARNESS_FILES.items()):
-                with self.subTest(harness=harness_name, path=rel):
+            for rel in protected_targets:
+                with self.subTest(path=rel):
                     _git(fixture, "reset", "--hard", base_sha)
                     target = fixture / rel
                     target.write_text(target.read_text(encoding="utf-8") + "\n", encoding="utf-8")
@@ -420,23 +433,8 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
         self.assertGreater(stats["make_commands_checked"], 0)
         self.assertGreater(stats["repo_commands_checked"], 0)
 
-        # Verify Makefile variable assignments (`:=`) are never treated as Make targets (F6).
-        targets = load_makefile_targets(REPO_ROOT)
-        for var_name in ("SHELL", "REPO_PY", "PRE_SYNC_PY"):
-            self.assertNotIn(var_name, targets)
-
-        # Verify chained, env-prefixed, and fenced-block commands are all extracted (F6).
-        sample_md = (
-            "- `STAGED=1 make env-prefixed-fake`\n"
-            "- `make check-fast && make chained-fake`\n"
-            "- `tools/repo first-fake && tools/repo policy-gate`\n"
-            "```sh\nmake fenced-fake\ntools/repo fenced-repo-fake\n```\n"
-        )
-        found_make, found_repo = extract_guidance_commands(sample_md)
-        self.assertEqual(found_make, ["chained-fake", "check-fast", "env-prefixed-fake", "fenced-fake"])
-        self.assertEqual(found_repo, ["fenced-repo-fake", "first-fake", "policy-gate"])
-
-        # Seeded deviation #3: naming a nonexistent command in the guidance must fail A2 (worktree + staged).
+        # Seeded deviation #3 (plus F6 cases): nonexistent, variable-name (`:=`), env-prefixed,
+        # chained, and fenced-block commands all fail A2 through the public checker (worktree + staged).
         with tempfile.TemporaryDirectory() as tmp:
             fake_root = Path(tmp) / "guidance-deviation"
             (fake_root / "tools/repo").mkdir(parents=True)
@@ -446,19 +444,34 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
             shutil.copy2(REPO_ROOT / "tools/repo/cli.py", fake_root / "tools/repo/cli.py")
             original = (REPO_ROOT / GUIDANCE_DOC_REL).read_text(encoding="utf-8")
             (fake_root / GUIDANCE_DOC_REL).write_text(
-                original + "\n- `make nonexistent-r1-target-015`\n- `tools/repo nonexistent-subcommand-015`\n",
+                original
+                + "\n- `make nonexistent-r1-target-015`\n"
+                + "- `make SHELL`\n"
+                + "- `STAGED=1 make env-prefixed-fake-015`\n"
+                + "- `make check-fast && make chained-fake-015`\n"
+                + "- `tools/repo nonexistent-subcommand-015 && tools/repo policy-gate`\n"
+                + "```sh\nmake fenced-fake-015\ntools/repo fenced-repo-fake-015\n```\n",
                 encoding="utf-8",
+            )
+            expected_missing = (
+                "nonexistent-r1-target-015",
+                "make SHELL",
+                "env-prefixed-fake-015",
+                "chained-fake-015",
+                "nonexistent-subcommand-015",
+                "fenced-fake-015",
+                "fenced-repo-fake-015",
             )
             dev_errors, _ = check_guidance_commands(fake_root)
             joined = "\n".join(dev_errors)
-            self.assertIn("nonexistent-r1-target-015", joined)
-            self.assertIn("nonexistent-subcommand-015", joined)
+            for item in expected_missing:
+                self.assertIn(item, joined)
 
             _git(fake_root, "add", "Makefile", "tools/repo/cli.py", GUIDANCE_DOC_REL)
             staged_errors, _ = check_guidance_commands(fake_root, staged=True)
             staged_joined = "\n".join(staged_errors)
-            self.assertIn("nonexistent-r1-target-015", staged_joined)
-            self.assertIn("nonexistent-subcommand-015", staged_joined)
+            for item in expected_missing:
+                self.assertIn(item, staged_joined)
 
     def test_claude_settings_preserves_existing_entire_hooks(self) -> None:
         """@task-015 regression: adding safeguards to .claude/settings.json preserves existing Entire CLI capture hooks."""

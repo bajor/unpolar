@@ -102,7 +102,10 @@ ENTIRE_VALUE_FLAGS: frozenset[str] = frozenset(
     {"--context", "--project", "--repo", "--title", "--description", "--body", "--base", "--branch"}
 )
 
-SHELL_DELIMITERS: frozenset[str] = frozenset({"&&", "||", ";", "|", "&", "\n", "(", ")", "{", "}"})
+SHELL_DELIMITERS: frozenset[str] = frozenset({";", "|", "&", "\n", "(", ")", "{", "}"})
+SHELL_CONTROL_INTRODUCERS: frozenset[str] = frozenset(
+    {"if", "then", "else", "elif", "do", "while", "until", "!"}
+)
 SHELL_WRAPPERS: frozenset[str] = frozenset({"command", "exec", "nohup", "time", "rtk", "sudo"})
 SHELL_INTERPRETERS: frozenset[str] = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=(.*)$")
@@ -169,26 +172,88 @@ class PolicyDecision:
     reason: str = ""
 
 
+def _split_shell_command_strings(command: str) -> list[str] | None:
+    """Split a shell script on unquoted delimiters while joining `\\<nl>` and stripping `#` comments."""
+    segments: list[str] = []
+    buf: list[str] = []
+    in_single = False
+    in_double = False
+    idx = 0
+    length = len(command)
+
+    while idx < length:
+        ch = command[idx]
+        if in_single:
+            buf.append(ch)
+            if ch == "'":
+                in_single = False
+            idx += 1
+            continue
+        if ch == "\\":
+            if idx + 1 < length and command[idx + 1] == "\n":
+                idx += 2
+                continue
+            if idx + 2 < length and command[idx + 1] == "\r" and command[idx + 2] == "\n":
+                idx += 3
+                continue
+            buf.append(ch)
+            if idx + 1 < length:
+                buf.append(command[idx + 1])
+                idx += 2
+            else:
+                idx += 1
+            continue
+        if in_double:
+            buf.append(ch)
+            if ch == '"':
+                in_double = False
+            idx += 1
+            continue
+        if ch == "'":
+            in_single = True
+            buf.append(ch)
+            idx += 1
+            continue
+        if ch == '"':
+            in_double = True
+            buf.append(ch)
+            idx += 1
+            continue
+        if ch == "#" and (not buf or buf[-1] in " \t\r"):
+            while idx < length and command[idx] != "\n":
+                idx += 1
+            continue
+        if ch in SHELL_DELIMITERS:
+            seg = "".join(buf).strip()
+            if seg:
+                segments.append(seg)
+            buf.clear()
+            idx += 1
+            continue
+        buf.append(ch)
+        idx += 1
+
+    if in_single or in_double:
+        return None
+    tail = "".join(buf).strip()
+    if tail:
+        segments.append(tail)
+    return segments
+
+
 def _split_shell_segments(command: str) -> list[list[str]] | None:
     """Tokenize a shell command into pipeline/chain/multiline segments; return None on syntax error."""
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=";|&()\n")
-    lexer.whitespace = " \t\r"
-    lexer.whitespace_split = True
-    try:
-        tokens = list(lexer)
-    except ValueError:
+    raw_segments = _split_shell_command_strings(command)
+    if raw_segments is None:
         return None
     segments: list[list[str]] = []
-    current: list[str] = []
-    for tok in tokens:
-        if tok in SHELL_DELIMITERS or all(ch in ";|&()\n" for ch in tok):
-            if current:
-                segments.append(current)
-                current = []
-        else:
-            current.append(tok)
-    if current:
-        segments.append(current)
+    for raw_seg in raw_segments:
+        try:
+            tokens = shlex.split(raw_seg, posix=True, comments=False)
+        except ValueError:
+            return None
+        if tokens:
+            segments.append(tokens)
     return segments
 
 
@@ -216,6 +281,9 @@ def _strip_env_and_wrappers(tokens: list[str]) -> tuple[list[str], list[str]]:
     idx = 0
     while idx < len(tokens):
         tok = tokens[idx]
+        if tok in SHELL_CONTROL_INTRODUCERS:
+            idx += 1
+            continue
         if ENV_ASSIGN_RE.match(tok):
             env_assigns.append(tok)
             idx += 1
@@ -762,21 +830,21 @@ def check_guidance_commands(
     """Verify A2: every `make` target and `tools/repo` command in local R1 guidance exists."""
     text = _read_repo_file(root, guidance_rel, staged=staged)
     if text is None:
-        return [f"HARNESS-01: missing local R1 verification guidance '{guidance_rel}'"], {}
+        return [f"GEN-01 (harness-safeguards): missing local R1 verification guidance '{guidance_rel}'"], {}
 
     referenced_make, referenced_repo = extract_guidance_commands(text)
     if not referenced_make and not referenced_repo:
-        return [f"HARNESS-01: '{guidance_rel}' names no `make` or `tools/repo` commands"], {}
+        return [f"GEN-01 (harness-safeguards): '{guidance_rel}' names no `make` or `tools/repo` commands"], {}
 
     defined_make = load_makefile_targets(root, staged=staged)
     defined_repo = load_repo_cli_commands(root, staged=staged)
     errors: list[str] = [
-        f"HARNESS-01: '{guidance_rel}' references undefined make target 'make {target}'"
+        f"GEN-01 (harness-safeguards): '{guidance_rel}' references undefined make target 'make {target}'"
         for target in referenced_make
         if target not in defined_make
     ]
     errors.extend(
-        f"HARNESS-01: '{guidance_rel}' references undefined tools/repo command 'tools/repo {cmd}'"
+        f"GEN-01 (harness-safeguards): '{guidance_rel}' references undefined tools/repo command 'tools/repo {cmd}'"
         for cmd in referenced_repo
         if cmd not in defined_repo
     )
@@ -834,22 +902,22 @@ def check_harness_configs(root: Path, *, staged: bool = False) -> tuple[list[str
         harness = HarnessKind(harness_name)
         raw = _read_repo_file(root, rel_path, staged=staged)
         if raw is None:
-            errors.append(f"HARNESS-01: missing harness hook config '{rel_path}'")
+            errors.append(f"GEN-01 (harness-safeguards): missing harness hook config '{rel_path}'")
             continue
         try:
             data = json.loads(raw)
         except json.JSONDecodeError as exc:
-            errors.append(f"HARNESS-01: invalid JSON in '{rel_path}' ({exc})")
+            errors.append(f"GEN-01 (harness-safeguards): invalid JSON in '{rel_path}' ({exc})")
             continue
         if not isinstance(data, dict):
-            errors.append(f"HARNESS-01: '{rel_path}' root must be a JSON object")
+            errors.append(f"GEN-01 (harness-safeguards): '{rel_path}' root must be a JSON object")
             continue
         checked += 1
         pre_cmds, stop_cmds = _collect_hook_commands(data, harness)
         if not any(HOOK_SCRIPT_REL in c and "pre-tool" in c for c in pre_cmds):
-            errors.append(f"HARNESS-01: '{rel_path}' missing PreToolUse safeguard command")
+            errors.append(f"GEN-01 (harness-safeguards): '{rel_path}' missing PreToolUse safeguard command")
         if not any(HOOK_SCRIPT_REL in c and "stop" in c for c in stop_cmds):
-            errors.append(f"HARNESS-01: '{rel_path}' missing Stop safeguard command")
+            errors.append(f"GEN-01 (harness-safeguards): '{rel_path}' missing Stop safeguard command")
     return errors, {"harness_configs_checked": checked}
 
 
