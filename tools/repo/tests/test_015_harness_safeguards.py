@@ -10,13 +10,15 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+from tools.repo.harness_check import (
+    check_guidance_commands,
+    check_harness_safeguards,
+)
 from tools.repo.harness_hooks import (
     CONFIGURED_HARNESS_FILES,
     GUIDANCE_DOC_REL,
     HOOK_SCRIPT_REL,
     HarnessKind,
-    check_guidance_commands,
-    check_harness_safeguards,
 )
 from tools.repo.policy import run_policy_gate
 from tools.repo.tests.test_p01_foundation import REPO_ROOT, _clean_env, _git
@@ -218,7 +220,22 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
             'sh -c "git commit -n -m skip"',
             'sh -o errexit -c "git commit -n -m skip"',
             'bash -o pipefail -c "git commit --no-verify -m skip"',
+            'bash -euo pipefail -c "git commit -n -m x"',
+            'bash -eo pipefail -c "git push --force origin main"',
+            'bash -co pipefail "git commit -n -m x"',
             'sh -c -- "git commit -n -m skip"',
+            "git commit -m ${MSG} --no-verify",
+            "git commit -m ${MSG} -n",
+            "git commit -m $(date +%s) --no-verify",
+            "git commit -m $(echo hi) -n",
+            "git push ${REMOTE} --force",
+            "git push ${REMOTE} +HEAD:main",
+            "git push $(echo origin) --no-verify",
+            "git push origin $(git branch --show-current) --force",
+            "git push origin refs/heads/{a,b} --force",
+            "git config ${SCOPE} core.hooksPath /dev/null",
+            'echo "$(git commit -m \'fix (1)\' -n)"',
+            'echo "$( (git commit -n -m x) )"',
             "cd /tmp\ngit commit --no-verify -m skip",
             "git status\ngit commit -n -m skip",
             "git commit \\\n  --no-verify -m skip",
@@ -325,6 +342,8 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
             "entire \\\n  trail create --project gh/bajor",
             "echo ready # open trail\nentire trail create --project gh/bajor",
             "if true; then entire trail create; fi",
+            "entire --project ${PROJ} trail create",
+            'bash -euo pipefail -c "entire trail create"',
         )
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
