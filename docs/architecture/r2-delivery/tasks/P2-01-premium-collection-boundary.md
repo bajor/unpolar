@@ -20,7 +20,10 @@ self-export and BYOM model import), and **all Premium features move to R3 or
 later**: managed cloud personal training, consented provider upload, training
 orchestration, delivered-model history and billing. This card starts only in R3
 (after the June 2027 talk, [BYOM-01](BYOM-01-custom-model-verification-architecture.md)
-and [COL-01](COL-01-reconcile-free-collection-and-export-boundary.md)). Publishing
+and [COL-01](COL-01-reconcile-free-collection-and-export-boundary.md)); R2 ships
+before the talk **[user requirement, 2026-12-17]**
+([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)), and R3
+is unchanged. Publishing
 this plan creates no repository and authorizes no account or spending changes.
 
 ## Read first

@@ -4,7 +4,7 @@ trail: O
 repository: github.com/bajor/unpolar
 depends_on: ["O12", "078c", "O10", "O11", "O13"]
 status: Planned
-week: "T20, 2027-04-19"
+week: "after O12, before the talk; the owner sets the week (ADR-0075)"
 ---
 # O14. Measure what the user sees
 

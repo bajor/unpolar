@@ -3,7 +3,10 @@ id: "015"
 trail: B
 repository: github.com/bajor/unpolar
 depends_on: ["P14"]
-status: Planned
+status: Done
+completed_at: 2026-12-18
+completed_commit: "bee139010bfb514092f7452f30b2b25f717356f7"
+completed_ref: "https://entire.com/gh/bajor/-/trails/93/changes/unpolar/18"
 ---
 # 015. Qualify agent-harness safeguards
 

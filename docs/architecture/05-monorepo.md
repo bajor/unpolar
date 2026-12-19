@@ -191,12 +191,17 @@ messaging (section 5.6).
 `modules.yaml` is the single source for ownership and dependencies. Example:
 [modules.example.yaml](specs/modules.example.yaml).
 
-**[design choice]** The example is the free R2 target, not the R1 bootstrap input.
-Root `target_tier` is protected independently of `target_release`; a free
-closure never contains collection, capture sync, export or training workflows
-(ADR-0058, REL-01). Premium assembly lives in its private repository.
-Root `target_release` is the protected current milestone (R1 or R2; R3 merged
-into R2, [ADR-0049](adr/0049-training-ships-in-r2.md)). The live
+**[design choice, amended by [ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)]**
+The example is the free R2 target, not the R1 bootstrap input.
+Root `target_tier` is protected independently of `target_release`: R1 Free is
+strictly inference-only (`ADR-0055`), R2 Free includes explicit opt-in
+collection, private iCloud capture sync (collected records only, `ADR-0063`),
+local self-export, and BYOM custom model import (`ADR-0071`), while all paid
+Premium managed cloud training workflows live in private `unpolar-premium` in
+**R3 or later** (`REL-01`).
+Root `target_release` is the protected current milestone (`R1`, `R2`, or `R3`;
+`ADR-0071` restored `R3` as a valid release identifier for Premium managed
+training, amending [ADR-0049](adr/0049-training-ships-in-r2.md)). The live
 registry lists only implemented requirement portions and real imports: R1 has no
 `training-export` dependency and no training module at all
 ([ADR-0036](adr/0036-separate-training-repository.md)), no `device-sync` or
@@ -217,7 +222,7 @@ not completion of every capability. REL-01 and TRACE-01 enforce this staging.
 | `depends_on` | Module IDs this module imports | Must equal real imports (DEP-01) |
 | `extra_inputs` | Additional repo-relative glob paths read by this module (`docs` or generator modules such as `website`) | Triggers `tools/repo affected` selection for this module when matched, without changing `OWN-01` ownership of those paths |
 | `requirements` | REQ IDs this module implements | Each needs at least one tagged test (TRACE-01) |
-| `release` | `R1` or `R2` | Unreleased modules may exist only as empty skeletons; `R3` merged into `R2`, and no module may declare `R3` ([ADR-0049](adr/0049-training-ships-in-r2.md)) |
+| `release` | `R1`, `R2`, or `R3` | Unreleased modules may exist only as empty skeletons; `R1` is inference-only (`ADR-0055`), `R2` is 100% free & open source (`ADR-0071`), and `R3` holds paid Premium managed cloud training (`ADR-0071`, amending [ADR-0049](adr/0049-training-ships-in-r2.md)) |
 | `device_perf` | `true` when changes can affect on-device cost | Adds device benchmark steps (section 29) |
 | `sites` | Bundled site plugins, only on `content-filtering`: for R1, the `id` (`x`, `instagram`, [ADR-0062](adr/0062-r1-bundles-x-and-instagram.md)) and `release` of each bundled plugin pinned from `@unpolar/sites` (`github.com/bajor/unpolar-sites` GitHub Releases in `package.json` / `pnpm-lock.yaml`, [ADR-0068](adr/0068-sites-repository-in-r1-and-github-releases.md), [ADR-0070](adr/0070-github-hosting-and-github-actions-cicd.md)). Name, patterns, canonical domain aliases and reads come from that pinned package's protected `plugin.json`; imported sites are not registry entries ([ADR-0035](adr/0035-imported-site-plugins.md)) | Generates the site catalog and the manifest's content-script entries from the pinned package's `plugin.json` (GEN-01); protected (section 20.4); no `<all_urls>` or `optional_host_permissions` in R1 (SITE-01); [section 6](06-plugin-architecture.md#site-plugins) |
 

@@ -134,6 +134,17 @@ also carry `@REQ-AGENCY`.
   persists it inactive while keeping its questions intact; when the user deletes
   that active filter after confirmation, then `RemoveFilter` deletes it cleanly
   without affecting `instagram.com` (`@REQ-AGENCY`).
+- **B20.** Given the iPhone or iPad editor and a draft inside every character
+  limit that costs more `pico-t` tokens than `PromptFitPort` allows (the
+  allowed-punctuation fixture of M-2026-12-09: 588 against 424), when the user
+  saves, then the editor writes no revision, keeps the draft, says the filter
+  is too long for the device's model and shows its token count against the
+  allowed count; when the user opens the information button beside the
+  refusal by tap, then it says
+  that the model reads the post and the filter together, that tokens stay
+  reserved for the post, and that shortening the question or an answer fixes
+  it; VoiceOver reads the refusal and the explanation (card `026c`,
+  2026-12-19 UTC).
 
 ## Architecture checks
 
@@ -165,6 +176,8 @@ On disposable branches:
 - Show the limit instead of the characters left, or hard-code the limit in
   the view: B12 fails.
 - Drop the information button or its reason: B12 fails.
+- Refuse an over-budget draft without its token counts, drop the draft, or
+  drop the information button beside the refusal: B20 fails.
 - Sync a filter, allow a tenth question on the Mac, or allow a fourth question on iOS/iPadOS: B13 fails.
 - Show the Mac's explanation on the iPhone, or leave out that more questions
   filter more slowly: B13 fails.
@@ -183,6 +196,6 @@ On disposable branches:
 
 ## Acceptance
 
-The [protocol's acceptance](../bdd-follow-ups.md#acceptance) holds for B1 to B19, A1 to A3 and the deviations above. The covered item is dimmed on the
+The [protocol's acceptance](../bdd-follow-ups.md#acceptance) holds for B1 to B20, A1 to A3 and the deviations above. The covered item is dimmed on the
 page only from task 075, which sends the presentation commands, and 075-bdd
 B1 checks that dim.

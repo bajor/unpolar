@@ -15,10 +15,13 @@ choices affect their own view, not other people's access to the same content.
 Reducing polarization is a personal goal, not a universal editorial rule.
 
 **[user requirement, 2026-12-06]** Until the owner's talk at Data Science
-Summit AI Edition in June 2027, unpolar is an inference project. R1 ships
+Summit AI Edition in June 2027, unpolar ships R1 and then R2, and the talk
+shows the project's own engine **[user requirement, 2026-12-17]**
+([ADR-0075](adr/0075-r2-before-the-talk-and-one-rust-engine.md)). R1 ships
 filtering: the user's filters asked on the device, with dim and reveal.
-Collection, export and training, Premium, model import and imported site
-documents are deferred to the release after the talk, and R1 has no iCloud
+Collection, export and training, model import and imported site documents
+are deferred to R2, which ships after R1 and before the talk; Premium is
+deferred to R3 or later; and R1 has no iCloud
 sync ([ADR-0063](adr/0063-icloud-syncs-only-collected-data.md)); the
 requirements below that describe them stay the deferred intent, and
 [section 25.4](25-roadmap.md#254-releases-after-bootstrap) schedules each one
@@ -124,8 +127,9 @@ and cache size with the reason and cost of each limit
 ([section 29.9.1](29-device-performance.md#2991-per-post-wait-deadline-window-and-decision-cache),
 [ADR-0057](adr/0057-five-seconds-per-post.md)).
 
-**[user requirement, 2026-12-06 UTC; amended 2026-12-11 UTC by ADR-0071]**
-In R2 (after the June 2027 talk), explicit opt-in data collection (minus/undo
+**[user requirement, 2026-12-06 UTC; amended 2026-12-11 UTC by ADR-0071 and
+2026-12-17 UTC by ADR-0075]**
+In R2 (after R1 and before the June 2027 talk), explicit opt-in data collection (minus/undo
 controls, OK samples, on-device PII redaction, local storage, viewing/removal,
 retention, optional private-iCloud capture sync of collected records only) and
 previewed **local self-export** are **free for everyone** in the open-source
@@ -162,8 +166,9 @@ records these changes.
 
 ### Collected data, filters and the single feedback action
 
-**Deferred to R2 after the talk, 2026-12-06; free opt-in collection, private
-iCloud capture sync and local self-export from R2, 2026-12-11**
+**Deferred to R2, 2026-12-06; free opt-in collection, private iCloud capture
+sync and local self-export from R2, 2026-12-11; R2 before the talk,
+2026-12-17**
 ([ADR-0055](adr/0055-inference-only-until-dss-2027.md),
 [ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
 Only the paragraph on asking the filter of a page's domain, near the end of
@@ -282,8 +287,9 @@ applies to open pages at once from the popup, and from the app as soon as
 Safari returns to the foreground **[amended 2026-11-14, accepted by the
 owner: the app cannot push to the extension]**. Design: [section 6](06-plugin-architecture.md#choosing-sites).
 
-**[user requirement, 2026-11-25; deferred until after the talk, 2026-12-06,
-[ADR-0055](adr/0055-inference-only-until-dss-2027.md)]** Besides the sites
+**[user requirement, 2026-11-25; deferred to R2, 2026-12-06,
+[ADR-0055](adr/0055-inference-only-until-dss-2027.md); R2 before the talk,
+2026-12-17]** Besides the sites
 unpolar ships a plugin for, the user can add a site themselves. unpolar shows a link to where site
 filters are published; the user copies the text and pastes it into the app,
 which checks that it meets the format and keeps it. The import is named by the
@@ -325,10 +331,10 @@ Acceptance criteria for the extension and the app:
 
 ### Settings on every device
 
-**Deferred until after the talk, 2026-12-06**
+**Deferred to R2, 2026-12-06**
 ([ADR-0055](adr/0055-inference-only-until-dss-2027.md)): R1 keeps each
 device's sites and filters on that device. Filters stay on their device
-after the talk too ([ADR-0056](adr/0056-filters-stay-on-their-device.md)).
+in R2 and later releases too ([ADR-0056](adr/0056-filters-stay-on-their-device.md)).
 
 **[user requirement, 2026-12-07; extended 2026-12-09; amended 2026-12-11]**
 Sites and settings stay on each device. No setting syncs in any release,
@@ -464,8 +470,8 @@ and reusable training framework repositories remain Apache-2.0
 ### Mode A: Free local filtering, custom models and user-owned data (R1 + R2)
 
 The user installs the app and extension, writes filters, chooses sites,
-runs inference locally and reveals content (R1). From R2 (after `BYOM-01` and
-the June 2027 talk), any user can also import **any compliant custom model**
+runs inference locally and reveals content (R1). From R2 (after R1 and
+`BYOM-01`, before the June 2027 talk), any user can also import **any compliant custom model**
 (basal or non-basal), paste imported site documents, and — if they explicitly
 opt in — collect their own examples on device (minus/undo + OK samples with
 on-device PII redaction), optionally sync those collected records via their
@@ -533,8 +539,8 @@ separate dimensions ([section 25.4](25-roadmap.md#254-releases-after-bootstrap))
 | Element | Status |
 |---|---|
 | Local inference, user filters, dim/reveal, bundled sites and `basal` defaults | Free R1 |
-| Custom model verification & import (any compliant non-basal or basal model, blocked by `BYOM-01`), choice/rollback, imported site documents, deterministic inference | Free R2 (after the talk) |
-| Explicit opt-in collection (minus/undo, OK samples, on-device PII redaction, viewing/removal/retention), optional private iCloud capture sync (collected records only), previewed local self-export | Free R2 (after the talk; `ADR-0071`) |
+| Custom model verification & import (any compliant non-basal or basal model, blocked by `BYOM-01`), choice/rollback, imported site documents, deterministic inference | Free R2 (before the talk) |
+| Explicit opt-in collection (minus/undo, OK samples, on-device PII redaction, viewing/removal/retention), optional private iCloud capture sync (collected records only), previewed local self-export | Free R2 (before the talk; `ADR-0071`, `ADR-0075`) |
 | Managed cloud personal training (consented HTTPS provider upload, hosted fine-tuning/derivation orchestration, suggestions/retraining triggers, Premium billing and delivered-model history) | Premium only, **R3 or later** (`ADR-0071`) |
 | Reusable training framework (`unpolar-training`) and shared contracts | Apache-2.0 standalone toolkit (R2+) and R3+ Premium implementation dependency; never bundled inside the Apple app (`REL-01`) |
 

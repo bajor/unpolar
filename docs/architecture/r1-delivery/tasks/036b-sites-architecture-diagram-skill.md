@@ -3,7 +3,10 @@ id: "036b"
 trail: E
 repository: github.com/bajor/unpolar-sites
 depends_on: ["036a"]
-status: Planned
+status: Done
+completed_at: 2026-12-19
+completed_commit: "930b6d78cd4aa76e529d9accf4e04aaa50a96204"
+completed_ref: "https://entire.com/gh/bajor/-/trails/123/changes/unpolar-sites/6"
 ---
 # 036b. Architecture-diagram verification skill for the sites repository
 

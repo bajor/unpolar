@@ -1,6 +1,6 @@
 ---
 type: ADR
-status: Proposed
+status: Accepted
 supersedes: "0044"
 amends: "0028, 0035, 0038, 0042, and 0055 (R1 bundles x and instagram)"
 amended_by: "0064 (X canonical domain alias + mobile.x.com; Instagram Home/permalink scope and EmptyText vs Degraded), 0068 (x and instagram live in et/unpolar/unpolar-sites from R1 start via github.com/bajor/unpolar-site-releases)"

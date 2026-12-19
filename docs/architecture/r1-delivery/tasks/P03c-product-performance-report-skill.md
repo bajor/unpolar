@@ -3,7 +3,16 @@ id: "P03c"
 trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["P09"]
-status: Planned
+status: Done
+completed_at: 2026-12-17
+completed_commit: "fcd0d6b92cb96917b238901db420dfe3d97b4ca0"
+completed_ref: "https://entire.com/gh/bajor/-/trails/68/changes/unpolar/16"
+completed_commits:
+  - "fcd0d6b92cb96917b238901db420dfe3d97b4ca0"
+  - "62ae2e749d2adc475263af04c9a536f431bf26d3"
+completed_refs:
+  - "https://entire.com/gh/bajor/-/trails/68/changes/unpolar/16"
+  - "https://entire.com/gh/bajor/-/trails/68/changes/unpolar-performance/6"
 ---
 # P03c. Performance report skill for the product repository
 

@@ -3,7 +3,10 @@ id: "P09"
 trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["018", "017a"]
-status: Planned
+status: Done
+completed_at: 2026-12-17
+completed_commit: a4d8a63bbbdfb7b405eb1c5faadde5d4f71b91ba
+completed_ref: https://entire.com/gh/bajor/-/trails/66/changes/unpolar/15
 ---
 # P09. Record device performance history for perf-gated runs
 

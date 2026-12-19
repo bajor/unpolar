@@ -4,7 +4,12 @@ trail: A
 repository: github.com/bajor/unpolar-architecture
 depends_on: ["005"]
 owner_gate: true
-status: Planned
+status: Done
+completed_at: 2026-12-19
+completed_commit: "b6ba2efa9577dfa7fb150637b96e06fb921d2d52"
+completed_ref: "https://entire.com/gh/bajor/-/trails/125/changes/unpolar-architecture/75"
+completed_commits: ["b6ba2efa9577dfa7fb150637b96e06fb921d2d52", "10c555fda9bfdda1d8f0e096c7ef7cebfeaf4e21"]
+completed_refs: ["https://entire.com/gh/bajor/-/trails/125/changes/unpolar-architecture/75", "https://entire.com/gh/bajor/-/trails/122/changes/unpolar-architecture/72"]
 ---
 # 026c. Confirm R1 storage bounds and EN/PL starter filter defaults
 
@@ -15,6 +20,36 @@ locked R1 character/byte storage bounds (`storage_char_limit: 1200`,
 `github.com/bajor/unpolar-architecture` before `008` syncs `architecture.lock.json`
 into the product repository. Redaction budget and fail-closed timeout are
 deferred to R2 Free opt-in collection (`ADR-0071`).
+
+## Owner approval
+
+**[user requirement, 2026-12-19 UTC]** The owner answered the four open
+points of the 026c review on the iPad, each citing
+[M-2026-12-09](../../measurements/2026-12-09-review-measurements/index.md):
+
+1. Storage window: `storage_char_limit: 1200` and `item_text_byte_cap: 2400`
+   stay unchanged (901/1,024 `pico-t` tokens, 123 headroom, on the real
+   5-answer Polish filter). The 1,400-character alternative leaves 31 tokens,
+   so a change of tokenizer or format-2 overhead can overflow the context; R2
+   checks prompt fit for every tokenizer in every iOS configuration (TOK-02).
+2. Filter limits at save: `question_chars_max: 300`, `answers_min: 2`,
+   `answers_max: 5`, `answer_chars_max: 60`, `min_post_token_allowance: 600`
+   and `threshold_default: 0.8` stay unchanged. A filter inside the character
+   limits can still exceed the token budget (the allowed-punctuation filter
+   costs 588 `pico-t` tokens against the 424 the save allows); the editor
+   then explains the refusal behind an information button (card `074`).
+3. Starter library: the three EN/PL templates of
+   [section 30.7](../../30-inference-placement.md#307-fitness-for-the-task)
+   stay worded as written.
+4. Quota rule: the shape in
+   [section 8.10](../../08-ml-architecture.md#810-one-training-derived-ios-model)
+   stands; task `071` picks the number from its sweep.
+
+Not decided here: what `071` does when no sweep point passes both
+`MODEL-05` divergence and the `071b` Polish inflation gate (`<= 1.15x`),
+while the documented global-rank fallback measures 1.47x on the Polish post
+(551 `pico-t` against 374 `pico` tokens, derived from M-2026-12-09 section
+2.2). The owner asked for an explanation first; it stays open for `071`.
 
 ## Read first
 

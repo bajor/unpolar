@@ -5,8 +5,11 @@ status: Proposed
 # 32. Secure training transfer and Apple model delivery
 
 **Deferred, 2026-12-06.** R1 has no export, upload or model download; this
-protocol waits for the release after the talk
-([ADR-0055](adr/0055-inference-only-until-dss-2027.md)).
+protocol waits for R2, which ships after R1 and before the talk
+**[user requirement, 2026-12-17]**
+([ADR-0055](adr/0055-inference-only-until-dss-2027.md),
+[ADR-0075](adr/0075-r2-before-the-talk-and-one-rust-engine.md)), and its
+Premium parts wait for R3 or later.
 
 **[design choice; amended 2026-12-11 by ADR-0071]** This is the authoritative
 transfer, artifact-authentication and installation protocol for
@@ -26,7 +29,7 @@ managed cloud training (`REQ-PREMIUM-DATA-TRAINING`,
 [ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
 Gates below refer to [section 20](20-enforcement.md); none is implemented here.
 **[design choice]** Model import/trust/install, download security and local
-self-export apply in R2 Free after the talk and `BYOM-01`; all Premium features
+self-export apply in R2 Free after R1 and `BYOM-01`, before the talk; all Premium features
 (managed provider HTTPS upload, cloud training and delivered-model history)
 move to **R3 or later**. R1 has no dataset or import path
 ([release scope](25-roadmap.md#254-releases-after-bootstrap)).

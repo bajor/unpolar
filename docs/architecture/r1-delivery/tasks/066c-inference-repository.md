@@ -3,7 +3,10 @@ id: "066c"
 trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["M06"]
-status: Planned
+status: Done
+completed_at: 2026-12-17
+completed_commit: "26fdb87e1a49835f5a3201255a69d217122d6f1b"
+completed_ref: "https://entire.com/gh/bajor/-/trails/73/changes/unpolar-inference/6"
 ---
 # 066c. Create the inference repository and its pipeline
 

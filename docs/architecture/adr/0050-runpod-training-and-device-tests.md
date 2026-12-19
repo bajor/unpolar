@@ -1,12 +1,17 @@
 ---
 type: ADR
 status: Proposed
-amended_by: "0055 (RunPod training deferred to R2+), 0065 (one required mobile floor device: floor-mobile plus floor-mac), 0067 (split local device-lab readiness 017a from Buildkite device-lab workers 017b)"
+amended_by: "0055 (RunPod training deferred to R2+), 0065 (one required mobile floor device: floor-mobile plus floor-mac), 0067 (split local device-lab readiness 017a from Buildkite device-lab workers 017b), 0076 (a pod may run the inference repository's CUDA engine configurations under decisions 3 to 6, reported only)"
 ---
 # ADR-0050: The project trains on RunPod and tests on a Mac, an iPhone and an iPad
 
 **Amended on 2026-12-06–10 by [ADR-0055](0055-inference-only-until-dss-2027.md), [ADR-0065](0065-single-mobile-floor-device.md), and [ADR-0067](0067-live-architecture-orchestrator-and-pre-r1-hardening.md):**
 RunPod training defers to R2+, qualification requires only two floor devices (`floor-mobile` + `floor-mac`, not three), and `017a` qualifies local readiness while `017b` qualifies Buildkite `device-lab`.
+
+**Amended on 2026-12-18 by [ADR-0076](0076-r2-engine-platforms-and-per-configuration-performance-matrix.md):**
+decision 3 gains a second runner, in the inference repository, that runs
+only the engine performance matrix's CUDA configurations on a pod; their
+results are reported and never decide (decision 5).
 
 ## Context
 

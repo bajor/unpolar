@@ -10,8 +10,10 @@ release: R2
 # 066j. Pre-push performance-sync verification skill (`verify-performance-sync`) for the training repository
 
 **Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)):
-this card waits for `github.com/bajor/unpolar-training` after the owner's talk in
-June 2027 and does not run in R1.
+this card waits for `github.com/bajor/unpolar-training` in R2, which ships
+after R1 and before the owner's talk in June 2027
+([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)), and
+does not run in R1.
 
 **[user requirement, 2026-12-10 UTC]** Once `github.com/bajor/unpolar-training` is
 created in R2+, install its own local `verify-performance-sync` verification

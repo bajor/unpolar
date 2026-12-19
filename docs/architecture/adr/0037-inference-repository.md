@@ -2,7 +2,7 @@
 type: ADR
 status: Proposed
 amends: "0019 (all product code in one monorepo), 0022 and 0032 (where the decision runtime lives and, for the Mac, 0022's CPU backend and 0032's rejection of Metal before measurement) and 0036 (where the model import contract lives and what the training repository pins)"
-amended_by: "0052 (what a tag is, how a pin moves and the engine peak as a bound), 0067 (HTTPS XCFramework binary distribution and SwiftPM/entire:// qualification)"
+amended_by: "0052 (what a tag is, how a pin moves and the engine peak as a bound), 0067 (HTTPS XCFramework binary distribution and SwiftPM/entire:// qualification), 0074 (R2 modular Rust core, single crates/ggml-sys, Rust PURE-01 #![no_std]+alloc, UnpolarEngine.xcframework via libtool -static, .uvocab v1 & C-ABI FFI contract)"
 ---
 # ADR-0037: Inference is its own repository, a decision engine the app plugs in
 
@@ -11,8 +11,16 @@ every green merge to the inference `main` that changes a shipped path is a
 DecisionKit release, a contract raise as a MAJOR; the product and the training
 repository move their pins to each MINOR release on their own and to a MAJOR
 one after a maintainer; and the declared engine peak is a bound that every push
-is measured against on the floor devices. The text below is kept as decided
-then.
+is measured against on the floor devices. **Amended on 2026-12-10 by
+[ADR-0067](0067-live-architecture-orchestrator-and-pre-r1-hardening.md) and on
+2026-12-18 by [ADR-0074](0074-r2-modular-rust-engine-pluggable-backends-and-tokenizer.md):**
+while `DecisionKit` stays pinned by source tag through Swift Package Manager,
+its compiled native engine slices (`LlamaRuntime`/`LlamaReference` in R1 per
+`ADR-0067`, and `UnpolarEngine.xcframework` merging Rust `staticlib` +
+`libggml*.a` + `libc++` via `libtool -static` in R2 per `ADR-0074`) are
+distributed as checksum-pinned `.binaryTarget` XCFrameworks rather than source
+builds inside the product app, superseding the binary-distribution rejection
+below. The text below is kept as decided then.
 
 ## Context
 
@@ -202,7 +210,12 @@ Rejected:
 - **Metal on iPhone and iPad.** Its fixed charge alone is 74 to 76 MB of the
   130 MB cap, and on the floor iPad the GPU path returned no first logits
   (30.1).
-- **Publishing DecisionKit as a signed binary.** New signing and distribution
+- **Publishing DecisionKit as a signed binary.** *(Superseded for native engine
+  slices by [ADR-0067](0067-live-architecture-orchestrator-and-pre-r1-hardening.md)
+  in R1 and [ADR-0074](0074-r2-modular-rust-engine-pluggable-backends-and-tokenizer.md)
+  in R2: `DecisionKit` stays a source-pinned Swift package, while its compiled
+  C++/Rust engine libraries ship as checksum-pinned `.binaryTarget`
+  XCFrameworks.)* New signing and distribution
   work for one package, when a source pin works for Swift Package Manager in
   the product and for `swift build` in the training repository.
 

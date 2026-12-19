@@ -15,6 +15,7 @@ PAYLOAD ?=
 LIVE_CI ?=
 CHECK_COMMITTED_HISTORY ?=
 HEAD_REF ?=
+REUSE_RESULTS ?=
 INSTALL_ACTIONLINT ?= 1
 ARCH_SOURCE ?= ../unpolar-architecture
 ARCH_REF ?= HEAD
@@ -122,6 +123,7 @@ check-harness-safeguards:
 check-fast-portable: preflight
 	@$(REPO_PY) tools/repo sync-architecture --check
 	@$(REPO_PY) tools/repo check-ownership
+	@$(REPO_PY) tools/repo check-release
 	@$(REPO_PY) tools/repo check-skills
 	@$(REPO_PY) tools/repo gen-skill-links --check
 	@if [ -n "$(BASE_SHA)" ]; then \
@@ -133,7 +135,9 @@ check-fast-portable: preflight
 	@$(REPO_PY) tools/repo check-hooks-and-ci
 	@$(REPO_PY) tools/repo check-harness-safeguards
 	@$(REPO_PY) tools/repo check-open-source
-	@env -u BASE_SHA -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u STAGED \
+	@env -u BASE_SHA -u BEFORE_SHA -u COMMIT -u REUSE_RESULTS -u HEAD_REF \
+		-u DEVICE_CLASS -u EVENT_NAME -u REF_NAME \
+		-u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u STAGED \
 		-u GITHUB_EVENT_NAME -u GITHUB_REF -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT \
 		UNPOLAR_IN_TEST=1 $(REPO_PY) tools/repo run-python-tests --results-dir build/results
 
@@ -144,9 +148,10 @@ check-fast-staged:
 	@$(REPO_PY) tools/repo check-hooks-and-ci --staged
 	@$(REPO_PY) tools/repo check-harness-safeguards --staged
 	@$(REPO_PY) tools/repo check-ownership --staged
+	@$(REPO_PY) tools/repo check-release --staged
 	@$(REPO_PY) tools/repo check-skills --staged
 	@$(REPO_PY) tools/repo gen-skill-links --check --staged
-	@$(REPO_PY) tools/repo check-open-source
+	@$(REPO_PY) tools/repo check-open-source --staged
 	@$(REPO_PY) tools/repo check-hygiene --staged
 	@$(REPO_PY) tools/repo check-apple --staged
 
@@ -159,6 +164,7 @@ check-changelog:
 
 check-behavioral-coverage:
 	@set -- tools/repo check-behavioral-coverage; \
+	if [ -n "$(REUSE_RESULTS)" ]; then set -- "$$@" --reuse-results "$(REUSE_RESULTS)"; fi; \
 	if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
 	if [ -n "$(COMMIT)" ]; then set -- "$$@" --commit "$(COMMIT)"; fi; \
 	$(REPO_PY) "$$@"
@@ -247,12 +253,8 @@ check-fast:
 		$(MAKE) check-hygiene BASE_SHA="$(BASE_SHA)"; \
 	fi
 
-check: check-fast-portable check-changelog
-	@if [ -n "$(BASE_SHA)" ]; then \
-		$(REPO_PY) tools/repo check-behavioral-coverage --reuse-results build/results/python-unittest.json --base "$(BASE_SHA)"; \
-	else \
-		$(REPO_PY) tools/repo check-behavioral-coverage --reuse-results build/results/python-unittest.json; \
-	fi
+check: check-fast-portable
+	@$(MAKE) check-repo BASE_SHA="$(BASE_SHA)" REUSE_RESULTS=build/results/python-unittest.json
 	@$(MAKE) check-hygiene BASE_SHA="$(BASE_SHA)"
 	@$(MAKE) check-workflows
 	@if [ "$$(uname -s)" = "Darwin" ] && [ -f project.yml ]; then \

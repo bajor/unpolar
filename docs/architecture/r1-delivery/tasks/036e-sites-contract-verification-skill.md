@@ -3,7 +3,10 @@ id: "036e"
 trail: E
 repository: github.com/bajor/unpolar-sites
 depends_on: ["036a"]
-status: Planned
+status: Done
+completed_at: 2026-12-19
+completed_commit: "924ead42f0311a6eb33f0488dced1a3dcbe4abce"
+completed_ref: "https://entire.com/gh/bajor/-/trails/118/changes/unpolar-sites/4"
 ---
 # 036e. Pre-push contract, manifest, purity, and R1-scope verification skill (`verify-sites-contract`) for the sites repository
 

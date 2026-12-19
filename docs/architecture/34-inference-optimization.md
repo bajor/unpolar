@@ -18,6 +18,17 @@ plan that walks through them is published at
 <https://bajor.github.io/unpolar-performance/plan.html>, and the measured
 trajectory at <https://bajor.github.io/unpolar-performance/postep.html>.
 
+**[user requirement, 2026-12-18 UTC]** The program measures the project's
+own engine: R2 ships before the talk, the Rust core of track ENG on existing
+ggml kernels replaces llama.cpp in R2, and gate G1 is decided for it
+([ADR-0075](adr/0075-r2-before-the-talk-and-one-rust-engine.md)). B0, the profile and the memory map of llama.cpp (O01 to
+O04, O13) stay the trajectory's start. O05 to O08, O10 and O11 measure
+settings of R1's engine; a result carries over to the Rust engine only where
+its core reproduces it, and O12 re-measures it there **[assumption]**. O12,
+O14 and O15 measure the Rust engine after card ENG-05. The limits of 34.1 still hold;
+where a limit names llama.cpp, the Rust engine meets the same bound in its
+own terms.
+
 ## 34.1 The workload and the limits
 
 One call decides one item: the runtime decodes the template, the system
@@ -41,7 +52,7 @@ unadoptable, whatever it gains; changing a limit is the owner's decision.
 | Numerical drift | Every fixture probability within 0.01 of the stock engine (or PyTorch/CPU reference for non-BLAS Q8_0 kernels per M-2026-12-09) on the same device, gate decisions unchanged except within 0.01 of a threshold | MODEL-05 | Arithmetic that moves readouts further |
 | Repeatability, from R2 | Zero probability-bit or decision changes for the same input/model/configuration on one qualified device; [section 35](35-deterministic-inference.md) | DEC-03, [ADR-0061](adr/0061-deterministic-inference-in-r2.md) | Session-history-dependent readouts; using MODEL-05's tolerance for repeated-run variation |
 | Weights | Q8_0, mapped read-only, never repacked or copied | PERF-08, MODEL-04 | Lower-bit quantization, repacked layouts |
-| Compute on iPhone and iPad | CPU only: Metal is not linked | [30.2](30-inference-placement.md#302-shared-design), PERF-08 | GPU and Neural Engine kernels on iOS |
+| Compute on iPhone and iPad | CPU only: Metal is not linked | [30.2](30-inference-placement.md#302-shared-design), PERF-08 | GPU kernels on iOS; the Neural Engine only through R2's Core ML adapter [ANE-01](r2-delivery/tasks/ANE-01-coreml-ane-mlstate-backend.md), if it qualifies |
 | Sequences | One per `llama_decode`, `n_seq_max` 2 | PERF-08 | Batching items or questions into one decode |
 | Context, iOS | `n_ctx` 1,024 | [30.3](30-inference-placement.md#303-ios-and-ipados-profile-ios-decision) | Longer states without memory to pay for them |
 | Prompts | Never shortened for speed | REQ-RUNTIME-PROMPTS | Cutting the state or the question |
@@ -211,9 +222,17 @@ training and does not change the R1 artifact or PERF-08.
 
 ## 34.6 Gate G1: patch llama.cpp or write an engine
 
-**[design choice]** After the profile, the bound analysis and the first
-patches (cards O01 to O08), card O09 decides how the rest of the program
-works, in the first week of March 2027.
+**Decided by [ADR-0075](adr/0075-r2-before-the-talk-and-one-rust-engine.md)
+[design choice, derived from the user requirement of 2026-12-18 UTC].** The program's engine
+is the project's own Rust core of track ENG
+([ADR-0074](adr/0074-r2-modular-rust-engine-pluggable-backends-and-tokenizer.md))
+on existing ggml kernels, and card ENG-05 removes llama.cpp in R2. Neither
+branch below is taken as written: branch A patches llama.cpp, which R2
+removes, and branch B is an engine in C beside llama.cpp; ADR-0075 keeps
+branch B's idea, an engine of the project's own, in Rust on existing
+kernels, replacing llama.cpp. Card O09 records the decision and the numbers that explain it,
+in the first week of March 2027, instead of choosing. The branches as they
+stood before the decision:
 
 - **Branch A, a patch series on llama.cpp (default).** The inference
   repository keeps a small series of patches on `b12110`, each upstreamable,
@@ -225,34 +244,56 @@ works, in the first week of March 2027.
   as a second engine ([ADR-0037](adr/0037-inference-repository.md)
   decision 4), first in `bench/` only.
 
-Branch B is chosen only when all three hold, with Condition 1 measured on
-the **adopted post-O05/O07/O08 Branch A profile** (not raw B0, so overhead
-Branch A already eliminated such as BLAS F32 dequantization is not
-double-counted; [ADR-0064](adr/0064-architecture-review-hardening.md)):
+What the gate's three conditions still do, measured on the **adopted
+post-O05/O07/O08 profile** (not raw B0;
+[ADR-0064](adr/0064-architecture-review-hardening.md)):
 
-1. Work outside the matrix products and the recurrence (graph build,
-   scheduling, thread start and barriers, copies and remaining
-   dequantization) is at least 30% of the adopted Branch A item time (M6).
-2. A one-layer prototype matches llama.cpp's output for that layer, and its
-   readouts stay within 0.01 when that layer is swapped into the stock
-   engine.
-3. Branch B's predicted gain exceeds branch A's by at least 20% of item time,
-   each predicted from the profile as the sum over operation groups of
-   `share × (1 − 1 / speedup)`.
+1. **Condition 1, the overhead share.** Of the work outside the matrix
+   products and the recurrence (M6), graph build, scheduling, thread start
+   and barriers, and copies are the work the Rust core owns above the
+   kernels and the first target of card O12; remaining dequantization stays
+   with the kernels.
+2. **Condition 2, parity.** MODEL-05 compares the Rust engine with
+   fixtures frozen from llama.cpp `b12110` on each floor device before
+   ENG-05 removes it.
+3. **Condition 3, the predicted gain.** Each change to the Rust core
+   predicts its gain as `Σ share × (1 − 1 / speedup)` over operation
+   groups (34.4 rule 2).
 
-The owner decides; the record states the inputs. Either branch reaches the
-app only as a DecisionKit release that passes REL-02 and PERF-11
-([ADR-0052](adr/0052-engine-releases-flow-into-the-app.md)).
+The Rust engine reaches the app only as a DecisionKit release that passes
+REL-02 and PERF-11
+([ADR-0052](adr/0052-engine-releases-flow-into-the-app.md)), and replaces
+llama.cpp in that release (ENG-05).
 
 ## 34.7 What the talk shows
 
-1. One decision on `floor-mobile`, from a post to a probability: the
-   prompt, the tokens, the layers, the copied state and the readout of the
-   option codes, with logits taken from the device.
-2. The limits of 34.1 and the one that decided each step.
-3. The trajectory from B0 to the final state in M1, M2 and M3, every adopted
-   and every rejected step, each linked to its record.
-4. Gate G1: which branch, and the numbers behind it.
+**[user requirement, 2026-12-18 UTC; ADR-0074, ADR-0075]** At Data Science
+Summit AI Edition (June 2027), the talk's unifying subject is the project's
+**modular on-device inference engine** (shared Rust core on existing kernels,
+independent selectable tokenizer with Single Vocab Ownership, declarative build
+configurator, replacing `llama.cpp`'s model layer in R2):
+
+1. **One decision on `floor-mobile`:** from a post to calibrated option
+   probabilities — the prompt, the tokens, the layers, the copied state, and
+   the readout of the option codes, with logits taken from the device.
+2. **The limits of 34.1 and why they force compile-time modularity:** the
+   device limits (`180 MiB` Jetsam / `124 MiB` cap, `70.6–72.5 MiB` Metal
+   linkage cost, `14.02 MiB` vocabulary, `25.6 MiB` BLAS scratch) and which
+   limit decided each backend, tokenizer, and optimization step.
+3. **Measured optimization trajectory & degradation tracking:** the trajectory
+   from `B0` to the final state in `M1`, `M2`, and `M3`, every adopted and
+   rejected step linked to its record and tracked in `unpolar-performance`
+   (which serves as the performance and potential-degradation support
+   repository for R1 optimizations and, from R2, for every engine
+   configuration (profile, backend, tokenizer, model, device) of the
+   device pool,
+   `PERF-R2-02` and gate `PERF-13`,
+   [ADR-0076](adr/0076-r2-engine-platforms-and-per-configuration-performance-matrix.md)).
+4. **Why the project runs its own modular Rust engine on existing kernels:**
+   the profile of `llama.cpp` (`B0`, condition 1 of 34.6), the Rust engine's
+   measured trajectory from it across pluggable backends and declarative target
+   configs ([ADR-0074](adr/0074-r2-modular-rust-engine-pluggable-backends-and-tokenizer.md),
+   [ADR-0075](adr/0075-r2-before-the-talk-and-one-rust-engine.md)).
 
 No number reaches a slide without a measurement record. The demo is recorded
 on the device, so the talk does not depend on a live run.

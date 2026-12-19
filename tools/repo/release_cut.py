@@ -23,7 +23,7 @@ from .ownership import ModuleEntry, load_module_registry
 
 SEMVER_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 BREAKING_PREFIXES: tuple[str, ...] = ("BREAKING:", "BREAKING CHANGE:")
-RELEASE_ORDER: dict[str, int] = {"R1": 1, "R2": 2}
+RELEASE_ORDER: dict[str, int] = {"R1": 1, "R2": 2, "R3": 3}
 
 
 @dataclass(frozen=True, order=True)

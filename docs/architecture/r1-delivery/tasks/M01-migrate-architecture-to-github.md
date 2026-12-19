@@ -54,8 +54,8 @@ R1 repository, keeping daily development on GitHub-backed Entire Trails under
 5. Configure the GitHub Branch Ruleset on `main` requiring linear history and
    the observed `ci-gate` status check.
 6. Qualify the complete GitHub-backed Entire Trail flow on `gh/bajor`:
-   `entire trail create` -> green GitHub Actions `ci-gate` -> fresh-session
-   independent review via `entire trail finding` -> `entire trail merge --dry-run --json` ->
+   pre-push fresh-subagent independent review -> `entire trail create` -> green
+   GitHub Actions `ci-gate` -> `entire trail merge --dry-run --json` ->
    `entire trail merge --json` (omitting `--delete-branch` on GitHub-backed
    trails).
 
