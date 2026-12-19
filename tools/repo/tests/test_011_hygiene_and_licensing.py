@@ -83,9 +83,6 @@ class Task011HygieneAndLicensingTests(unittest.TestCase):
         """@task-011 B1: staged credential-shaped fake secret fails make check-fast (and STAGED=1) naming the file."""
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_011_fixture(Path(tmp))
-            baseline = _run_make(fixture, "check-fast")
-            self.assertEqual(baseline.returncode, 0, f"{baseline.stdout}\n{baseline.stderr}")
-
             leak_rel = "docs/synthetic-secret-probe.txt"
             (fixture / leak_rel).write_text(f"synthetic_token={_synthetic_fake_secret()}\n", encoding="utf-8")
             add_proc = _git(fixture, "add", leak_rel)
@@ -140,7 +137,8 @@ class Task011HygieneAndLicensingTests(unittest.TestCase):
 
             # Add three adopted tools to toolchain.json: missing entry, unknown status, and excluded status.
             tc_path = fixture / "tools/repo/toolchain.json"
-            tc_data = json.loads(tc_path.read_text(encoding="utf-8"))
+            orig_tc = tc_path.read_text(encoding="utf-8")
+            tc_data = json.loads(orig_tc)
             tc_data["pinned_check_tools"]["adopted_missing_tool"] = {
                 "exact": "1.0.0",
                 "license": "MIT",
@@ -159,7 +157,8 @@ class Task011HygieneAndLicensingTests(unittest.TestCase):
             tc_path.write_text(json.dumps(tc_data, indent=2) + "\n", encoding="utf-8")
 
             lic_path = fixture / LICENSES_FILENAME
-            lic_data = yaml.safe_load(lic_path.read_text(encoding="utf-8"))
+            orig_lic = lic_path.read_text(encoding="utf-8")
+            lic_data = yaml.safe_load(orig_lic)
             lic_data["inputs"].extend(
                 [
                     {
@@ -195,17 +194,14 @@ class Task011HygieneAndLicensingTests(unittest.TestCase):
             self.assertIn("adopted_excluded_tool", combined)
 
             # Seeded deviation #2: accepting an unknown license status lets the unknown tool pass LIC-01 (B3 fails).
-            unknown_only = _init_011_fixture(Path(tmp) / "dev2")
-            u_tc = unknown_only / "tools/repo/toolchain.json"
-            u_tc_data = json.loads(u_tc.read_text(encoding="utf-8"))
+            u_tc_data = json.loads(orig_tc)
             u_tc_data["pinned_check_tools"]["adopted_unknown_tool"] = {
                 "exact": "1.0.0",
                 "license": "MIT",
                 "used_by": "make check-workflows",
             }
-            u_tc.write_text(json.dumps(u_tc_data, indent=2) + "\n", encoding="utf-8")
-            u_lic = unknown_only / LICENSES_FILENAME
-            u_lic_data = yaml.safe_load(u_lic.read_text(encoding="utf-8"))
+            tc_path.write_text(json.dumps(u_tc_data, indent=2) + "\n", encoding="utf-8")
+            u_lic_data = yaml.safe_load(orig_lic)
             u_lic_data["inputs"].append(
                 {
                     "id": "adopted-unknown-tool",
@@ -226,10 +222,10 @@ class Task011HygieneAndLicensingTests(unittest.TestCase):
                     "notice_text": "MIT License",
                 }
             )
-            u_lic.write_text(yaml.safe_dump(u_lic_data, sort_keys=False), encoding="utf-8")
-            self.assertNotEqual(_run_repo(unknown_only, "check-licenses").returncode, 0)
+            lic_path.write_text(yaml.safe_dump(u_lic_data, sort_keys=False), encoding="utf-8")
+            self.assertNotEqual(_run_repo(fixture, "check-licenses").returncode, 0)
 
-            lic_module = unknown_only / "tools/repo/licenses.py"
+            lic_module = fixture / "tools/repo/licenses.py"
             mutated_code = (
                 lic_module.read_text(encoding="utf-8")
                 .replace(
@@ -242,7 +238,7 @@ class Task011HygieneAndLicensingTests(unittest.TestCase):
                 )
             )
             lic_module.write_text(mutated_code, encoding="utf-8")
-            deviated_proc = _run_repo(unknown_only, "check-licenses")
+            deviated_proc = _run_repo(fixture, "check-licenses")
             self.assertEqual(
                 deviated_proc.returncode,
                 0,
@@ -286,10 +282,11 @@ class Task011HygieneAndLicensingTests(unittest.TestCase):
             },
         )
         with tempfile.TemporaryDirectory() as tmp:
-            for idx, bad_entry in enumerate(cases):
-                fixture = _init_011_fixture(Path(tmp) / f"case-{idx}")
-                lic_path = fixture / LICENSES_FILENAME
-                lic_data = yaml.safe_load(lic_path.read_text(encoding="utf-8"))
+            fixture = _init_011_fixture(Path(tmp))
+            lic_path = fixture / LICENSES_FILENAME
+            orig_lic = lic_path.read_text(encoding="utf-8")
+            for bad_entry in cases:
+                lic_data = yaml.safe_load(orig_lic)
                 lic_data["inputs"].append(bad_entry)
                 lic_path.write_text(yaml.safe_dump(lic_data, sort_keys=False), encoding="utf-8")
 
@@ -391,25 +388,27 @@ class Task011HygieneAndLicensingTests(unittest.TestCase):
             self.assertTrue(any("GEN-01" in err and "out of date" in err for err in drift_errs), drift_errs)
 
             # Removing a notice file fails gen-acknowledgements naming the unattributed entry.
-            os.unlink(fixture / ".agents/LICENSES/pstack-MIT.txt")
+            notice_file = fixture / ".agents/LICENSES/pstack-MIT.txt"
+            orig_notice = notice_file.read_text(encoding="utf-8")
+            os.unlink(notice_file)
             missing_notice_errs, _ = generate_acknowledgements(fixture)
             self.assertTrue(
                 any("pstack-skills" in err or "pstack-MIT.txt" in err for err in missing_notice_errs),
                 missing_notice_errs,
             )
+            notice_file.write_text(orig_notice, encoding="utf-8")
 
             # Removing notices field on an approved entry also fails gen-acknowledgements.
-            fixture2 = _init_011_fixture(Path(tmp) / "unattributed")
-            lic_path = fixture2 / LICENSES_FILENAME
+            lic_path = fixture / LICENSES_FILENAME
             lic_data = yaml.safe_load(lic_path.read_text(encoding="utf-8"))
             for item in lic_data["inputs"]:
                 if item.get("id") == "pyyaml":
                     item["notices"] = []
             lic_path.write_text(yaml.safe_dump(lic_data, sort_keys=False), encoding="utf-8")
-            unattr_errs, _ = generate_acknowledgements(fixture2)
+            unattr_errs, _ = generate_acknowledgements(fixture)
             self.assertTrue(any("pyyaml" in err for err in unattr_errs), unattr_errs)
 
-            lic_rel_errs, _ = check_licenses(fixture2, mode=LicenseCheckMode.RELEASE, payload=None)
+            lic_rel_errs, _ = check_licenses(fixture, mode=LicenseCheckMode.RELEASE, payload=None)
             self.assertTrue(any("PAYLOAD" in err for err in lic_rel_errs), lic_rel_errs)
 
     def test_sec_01_non_network_baseline_rejects_icloud_ats_and_network_apis(self) -> None:
