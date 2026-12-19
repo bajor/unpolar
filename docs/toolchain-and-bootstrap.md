@@ -96,7 +96,7 @@ equivalent is listed below, or the GitHub Actions-only `policy-gate` /
 |---|---|---|---|
 | `uv sync --frozen --no-install-project` (environment setup across jobs) | Pinned `astral-sh/setup-uv` (`0.11.7`, Python `3.12`) + frozen `uv sync` | `make bootstrap` (and `make preflight`) | Portable |
 | `plan` | `make plan EVENT_NAME=... REF_NAME=... BEFORE_SHA=... BASE_SHA=...` | `make plan EVENT_NAME=pull_request BASE_SHA=origin/main` | Portable |
-| `check-fast-portable` | `make check-fast-portable BASE_SHA=...` (runs `tools/repo preflight` first, then `GEN-01`, `OWN-01`, `REL-01`, `SKL-01`, `DOCS-01`, `OSS-01`, `FMT-01`, `LINT-01`, `SIZE-01`, `PERF-05`, `DEV-01`, `PURE-01`, `DEP-01`, `FREE-01`, `TEST-01`) | `make check-fast-portable` (or `make check-fast` / `make check-fast-swift` on macOS) | Portable (+ Apple preflight & SwiftSyntax format/lint on macOS) |
+| `check-fast-portable` | `make check-fast-portable BASE_SHA=...` (runs `tools/repo preflight` first, then `GEN-01`, `OWN-01`, `REL-01`, `SKL-01`, `DOCS-01`, `OSS-01`, `LIC-01`, `SEC-01`, `FMT-01`, `LINT-01`, `SIZE-01`, `PERF-05`, `DEV-01`, `PURE-01`, `DEP-01`, `FREE-01`, `TEST-01`) | `make check-fast-portable` (or `make check-fast` / `make check-fast-swift` / `make check-licenses` / `make check-security` on macOS) | Portable (+ Apple preflight & SwiftSyntax format/lint on macOS) |
 | `check-changelog` | `make check-changelog BASE_SHA=...` | `make check-changelog` | Portable |
 | `check-behavioral-coverage` | `make check-behavioral-coverage BASE_SHA=... COMMIT=...` | `make check-behavioral-coverage` | Portable |
 | `hygiene` | Shared reusable workflow `bajor/github-workflows/.github/workflows/hygiene.yml@c8900ca9b264b6e2b0e16f14fa84e06e940b85b1` (`v1.0.0`) | `make check-hygiene` | Portable |

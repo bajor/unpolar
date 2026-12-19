@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import importlib
+import json
 import os
 import re
 import shutil
@@ -13,7 +14,7 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from .git_ops import list_index_files, list_repo_files, read_staged_blobs_batch
+from .git_ops import list_index_files, list_repo_files, list_staged_paths, read_staged_blobs_batch
 
 TOMLLIB: Any = importlib.import_module("tomllib") if sys.version_info >= (3, 11) else None
 TOML_SECTION_RE = re.compile(r"^\s*\[\[?([^\[\]]+)\]\]?\s*$")
@@ -24,6 +25,11 @@ LOCK_VIRTUAL_RE = re.compile(r"(?m)^\s*source\s*=\s*\{[^}]*\bvirtual\s*=")
 GITHUB_WORKFLOWS_URL = "https://github.com/bajor/github-workflows.git"
 GITHUB_WORKFLOWS_TAG = "v1.0.0"
 GITHUB_WORKFLOWS_SHA = "c8900ca9b264b6e2b0e16f14fa84e06e940b85b1"
+CI_HYGIENE_USES_LINE_RE = re.compile(
+    r"^\s*uses:\s*bajor/github-workflows/\.github/workflows/hygiene\.yml@"
+    r"([0-9a-f]{40})(?:\s+#\s*(\S+))?\s*$",
+    re.MULTILINE,
+)
 APPROVED_YAML_PARSER = "pyyaml"
 PEP508_NAME_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
 KNOWN_YAML_PARSERS = frozenset(
@@ -414,8 +420,84 @@ def _clone_pinned_workflows(cache_root: Path, target_dir: Path) -> None:
         raise
 
 
-def resolve_github_workflows_dir() -> Path:
+def _load_local_hygiene_pin(root: Path, *, staged: bool = False) -> tuple[tuple[str, str] | None, list[str]]:
+    """Read pinned (tag, commit) for github_workflows from tools/repo/toolchain.json."""
+    rel = "tools/repo/toolchain.json"
+    if staged:
+        raw = read_staged_blobs_batch(root, [rel]).get(rel)
+        text = raw.decode("utf-8", errors="replace") if raw is not None else None
+    else:
+        path = root / rel
+        text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
+    if text is None:
+        return None, []
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        return None, [f"HYG-01: {rel} failed to parse ({exc})"]
+    pinned = data.get("pinned_check_tools", {}) if isinstance(data, dict) else {}
+    gw = pinned.get("github_workflows") if isinstance(pinned, dict) else None
+    if not isinstance(gw, dict):
+        return None, [f"HYG-01: {rel} missing pinned_check_tools.github_workflows"]
+    tag = str(gw.get("tag", "")).strip()
+    commit = str(gw.get("commit", "")).strip()
+    if not tag or not commit:
+        return None, [f"HYG-01: {rel} pinned_check_tools.github_workflows must set 'tag' and 'commit'"]
+    return (tag, commit), []
+
+
+def check_hygiene_pin_parity(root: Path, *, staged: bool = False) -> list[str]:
+    """Verify local hygiene pin (toolchain.json + governance.py) matches CI workflow pin (A1)."""
+    errors: list[str] = []
+    local_pin, load_errs = _load_local_hygiene_pin(root, staged=staged)
+    errors.extend(load_errs)
+    expected_tag = GITHUB_WORKFLOWS_TAG
+    expected_sha = GITHUB_WORKFLOWS_SHA
+    if local_pin is not None:
+        local_tag, local_sha = local_pin
+        if local_tag != expected_tag or local_sha != expected_sha:
+            errors.append(
+                f"HYG-01: local toolchain.json github_workflows pin ({local_tag} @ {local_sha}) "
+                f"differs from governance pin ({expected_tag} @ {expected_sha})"
+            )
+        expected_tag, expected_sha = local_tag, local_sha
+
+    ci_rel = ".github/workflows/ci.yml"
+    if staged:
+        raw = read_staged_blobs_batch(root, [ci_rel]).get(ci_rel)
+        ci_text = raw.decode("utf-8", errors="replace") if raw is not None else None
+    else:
+        ci_path = root / ci_rel
+        ci_text = ci_path.read_text(encoding="utf-8", errors="replace") if ci_path.is_file() else None
+    if ci_text is None:
+        return [*errors, f"HYG-01: {ci_rel} is missing (cannot verify local-to-CI shared plugin parity)"]
+
+    matches = list(CI_HYGIENE_USES_LINE_RE.finditer(ci_text))
+    if not matches:
+        return [*errors, f"HYG-01: {ci_rel} lacks pinned bajor/github-workflows hygiene.yml job"]
+    for match in matches:
+        ci_sha = match.group(1)
+        ci_tag = (match.group(2) or "").strip()
+        if ci_sha != expected_sha:
+            errors.append(f"HYG-01: {ci_rel} hygiene pin commit '{ci_sha}' differs from local pin '{expected_sha}'")
+        if ci_tag != expected_tag:
+            errors.append(
+                f"HYG-01: {ci_rel} hygiene pin tag comment '{ci_tag or 'missing'}' differs from local tag '{expected_tag}'"
+            )
+    return errors
+
+
+def resolve_github_workflows_dir(root: Path | None = None, *, staged: bool = False) -> Path:
     """Resolve pinned bajor/github-workflows@v1.0.0 checkout for local HYG-01 runs."""
+    if root is not None:
+        local_pin, load_errs = _load_local_hygiene_pin(root, staged=staged)
+        if load_errs:
+            raise RuntimeError("; ".join(load_errs))
+        if local_pin is not None and local_pin != (GITHUB_WORKFLOWS_TAG, GITHUB_WORKFLOWS_SHA):
+            raise RuntimeError(
+                f"HYG-01: local toolchain.json pin {local_pin[0]}@{local_pin[1]} differs from "
+                f"approved pin {GITHUB_WORKFLOWS_TAG}@{GITHUB_WORKFLOWS_SHA}"
+            )
     override = os.environ.get("UNPOLAR_GITHUB_WORKFLOWS_DIR", "").strip()
     if override:
         override_path = Path(override)
@@ -493,17 +575,16 @@ def _secrets_base_excluding_entire(root: Path) -> str | None:
     return origin_main.stdout.strip() if origin_main.returncode == 0 else None
 
 
-def run_hygiene(
+def _run_hygiene_pass(
     root: Path,
+    workflows_dir: Path,
     *,
-    staged: bool = False,
-    base: str | None = None,
-) -> tuple[int, str]:
-    """Run pinned bajor/github-workflows HYG-01 scripts (repo-hygiene.sh and secrets.sh)."""
-    workflows_dir = resolve_github_workflows_dir()
+    staged: bool,
+    base: str | None,
+) -> tuple[int, list[str]]:
     base_args: list[str] = ["--staged"] if staged else (["--base", base] if base else [])
-
     outputs: list[str] = []
+    worst_code = 0
     for script_name in ("repo-hygiene.sh", "secrets.sh"):
         script_args = list(base_args)
         if script_name == "secrets.sh" and not script_args:
@@ -521,6 +602,27 @@ def run_hygiene(
         combined = "\n".join(s for s in (proc.stdout.strip(), proc.stderr.strip()) if s)
         if combined:
             outputs.append(combined)
-        if proc.returncode != 0:
-            return proc.returncode, "\n".join(outputs)
-    return 0, "\n".join(outputs)
+        if proc.returncode != 0 and worst_code == 0:
+            worst_code = proc.returncode
+    return worst_code, outputs
+
+
+def run_hygiene(
+    root: Path,
+    *,
+    staged: bool = False,
+    base: str | None = None,
+) -> tuple[int, str]:
+    """Run pinned bajor/github-workflows HYG-01 scripts (repo-hygiene.sh and secrets.sh)."""
+    try:
+        workflows_dir = resolve_github_workflows_dir(root, staged=staged)
+    except (RuntimeError, OSError, subprocess.CalledProcessError) as exc:
+        return 1, str(exc)
+
+    code, outputs = _run_hygiene_pass(root, workflows_dir, staged=staged, base=base)
+    if not staged and base is None and list_staged_paths(root):
+        staged_code, staged_outputs = _run_hygiene_pass(root, workflows_dir, staged=True, base=None)
+        outputs.extend(staged_outputs)
+        if code == 0 and staged_code != 0:
+            code = staged_code
+    return code, "\n".join(outputs)

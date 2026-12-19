@@ -12,6 +12,7 @@ COMMIT ?=
 DEVICE_CLASS ?=
 RECORDS ?=
 PAYLOAD ?=
+MODE ?=
 LIVE_CI ?=
 CHECK_COMMITTED_HISTORY ?=
 HEAD_REF ?=
@@ -30,10 +31,10 @@ REF ?=
 PERF_REPO ?= $(UNPOLAR_PERFORMANCE_REPO)
 REPORT_COMMIT ?= HEAD
 
-.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-graph check-fast-portable check-fast-swift check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check check-all-portable check-all-macos check-all test
+.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-graph check-licenses check-security check-fast-portable check-fast-swift check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check check-all-portable check-all-macos check-all test
 
 help:
-	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-graph, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, check-all-portable, check-all-macos, check-all, test"
+	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-graph, check-licenses, check-security, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, check-all-portable, check-all-macos, check-all, test"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -65,6 +66,9 @@ skills-sync:
 
 gen-skill-links:
 	@$(REPO_PY) tools/repo gen-skill-links
+
+gen-acknowledgements:
+	@$(REPO_PY) tools/repo gen-acknowledgements
 
 generate-project:
 	@xcodegen generate --spec project.yml
@@ -156,6 +160,25 @@ check-graph:
 		$(REPO_PY) tools/repo check-graph; \
 	fi
 
+check-licenses:
+	@set -- tools/repo check-licenses; \
+	if [ "$(STAGED)" = "1" ]; then set -- "$$@" --staged; fi; \
+	if [ -n "$(MODE)" ]; then set -- "$$@" --mode "$(MODE)"; fi; \
+	if [ -n "$(PAYLOAD)" ]; then set -- "$$@" --payload "$(PAYLOAD)"; fi; \
+	$(REPO_PY) "$$@" && \
+	if [ "$(STAGED)" = "1" ]; then \
+		$(REPO_PY) tools/repo gen-acknowledgements --check --staged; \
+	else \
+		$(REPO_PY) tools/repo gen-acknowledgements --check; \
+	fi
+
+check-security:
+	@set -- tools/repo check-security; \
+	if [ "$(STAGED)" = "1" ]; then set -- "$$@" --staged; fi; \
+	if [ -n "$(MODE)" ]; then set -- "$$@" --mode "$(MODE)"; fi; \
+	if [ -n "$(PAYLOAD)" ]; then set -- "$$@" --payload "$(PAYLOAD)"; fi; \
+	$(REPO_PY) "$$@"
+
 check-fast-swift:
 	@if [ "$$(uname -s)" != "Darwin" ]; then \
 		echo "FMT-01/LINT-01: make check-fast-swift requires macOS (Darwin); never passes as a stub on Linux" >&2; \
@@ -182,6 +205,9 @@ check-fast-portable: preflight
 	@$(REPO_PY) tools/repo check-hooks-and-ci
 	@$(REPO_PY) tools/repo check-harness-safeguards
 	@$(REPO_PY) tools/repo check-open-source
+	@$(REPO_PY) tools/repo check-licenses
+	@$(REPO_PY) tools/repo gen-acknowledgements --check
+	@$(REPO_PY) tools/repo check-security
 	@$(REPO_PY) tools/repo check-source-quality
 	@$(REPO_PY) tools/repo check-graph
 	@env -u BASE_SHA -u BEFORE_SHA -u COMMIT -u REUSE_RESULTS -u HEAD_REF \
@@ -201,6 +227,9 @@ check-fast-staged:
 	@$(REPO_PY) tools/repo check-skills --staged
 	@$(REPO_PY) tools/repo gen-skill-links --check --staged
 	@$(REPO_PY) tools/repo check-open-source --staged
+	@$(REPO_PY) tools/repo check-licenses --staged
+	@$(REPO_PY) tools/repo gen-acknowledgements --check --staged
+	@$(REPO_PY) tools/repo check-security --staged
 	@$(REPO_PY) tools/repo check-source-quality --staged
 	@$(REPO_PY) tools/repo check-graph --staged
 	@$(REPO_PY) tools/repo check-hygiene --staged

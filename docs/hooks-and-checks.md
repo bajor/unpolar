@@ -17,7 +17,9 @@ executable wrappers under `<git-common-dir>/hooks/` while keeping
 `.githooks/**`:
 
 - **`pre-commit`** calls `.githooks/pre-commit`, which runs `make check-fast STAGED=1`
-  (staged `GEN-01`, `DOCS-01`, `OWN-01`, `SKL-01`, `OSS-01`, and `HYG-01` checks).
+  (staged `GEN-01`, `DOCS-01`, `OWN-01`, `SKL-01`, `OSS-01`, `LIC-01`, `SEC-01`,
+  source quality/graph, and `HYG-01` checks; see
+  [hygiene-and-licensing.md](hygiene-and-licensing.md)).
 - **`pre-push`** calls `.githooks/pre-push`, which runs `make check` on the
   repository closure (`check-fast-portable` including `TEST-01`, `CHG-01`,
   `BDD-01`, `HYG-01`, and `check-workflows`). When `.git/hooks/pre-push` holds
