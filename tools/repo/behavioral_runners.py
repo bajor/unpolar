@@ -32,6 +32,13 @@ SWIFT_SKIP_RE = re.compile(r"(?:Test\s+(?:Case|case|function)\s+['\"]?([^'\"]+)[
 
 SUBPROCESS_SCRUB_KEYS: tuple[str, ...] = (
     "BASE_SHA",
+    "BEFORE_SHA",
+    "COMMIT",
+    "REUSE_RESULTS",
+    "HEAD_REF",
+    "DEVICE_CLASS",
+    "EVENT_NAME",
+    "REF_NAME",
     "MAKEFLAGS",
     "MFLAGS",
     "MAKELEVEL",

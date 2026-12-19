@@ -135,7 +135,9 @@ check-fast-portable: preflight
 	@$(REPO_PY) tools/repo check-hooks-and-ci
 	@$(REPO_PY) tools/repo check-harness-safeguards
 	@$(REPO_PY) tools/repo check-open-source
-	@env -u BASE_SHA -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u STAGED \
+	@env -u BASE_SHA -u BEFORE_SHA -u COMMIT -u REUSE_RESULTS -u HEAD_REF \
+		-u DEVICE_CLASS -u EVENT_NAME -u REF_NAME \
+		-u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u STAGED \
 		-u GITHUB_EVENT_NAME -u GITHUB_REF -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT \
 		UNPOLAR_IN_TEST=1 $(REPO_PY) tools/repo run-python-tests --results-dir build/results
 
