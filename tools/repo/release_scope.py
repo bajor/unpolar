@@ -10,7 +10,7 @@ from typing import Any
 import yaml
 
 from .docs_check import DOCS_02_REL, extract_defined_reqs
-from .git_ops import list_index_files, read_staged_blobs_batch, run_git
+from .git_ops import list_repo_files, read_staged_blobs_batch
 from .ownership import (
     REGISTRY_FILENAME,
     VALID_RELEASES,
@@ -60,7 +60,9 @@ C_STYLE_EXTS = frozenset(
     {".swift", ".m", ".mm", ".h", ".c", ".cpp", ".ts", ".tsx", ".mts", ".cts", ".js", ".mjs", ".cjs"}
 )
 APPLE_CODE_EXTS = frozenset({".swift", ".m", ".mm", ".h", ".c", ".cpp"})
-MANIFEST_EXTS = frozenset({".entitlements", ".plist", ".json", ".xcconfig", ".pbxproj"})
+MANIFEST_EXTS = frozenset({".entitlements", ".plist", ".json", ".xcconfig", ".pbxproj", ".yml", ".yaml"})
+SKELETON_ALLOWED_SUFFIXES = frozenset({".md"})
+SKELETON_ALLOWED_NAMES = frozenset({".gitkeep"})
 C_COMMENT_OR_STRING_RE = re.compile(
     r'(?P<line_comment>//[^\n]*)'
     r'|(?P<block_comment>/\*[\s\S]*?\*/)'
@@ -91,7 +93,7 @@ R1_SOURCE_RULES: tuple[ScopePatternRule, ...] = (
         label="CloudKit/iCloud entitlement (ADR-0063)",
         pattern=re.compile(
             r"\bCloudKit\b|\bCKContainer\b|"
-            r"com\.apple\.developer\.(?:icloud-(?:services|container-identifiers)|ubiquity-kvstore-identifier)"
+            r"com\.apple\.developer\.(?:icloud-[a-z0-9-]+|ubiquity-kvstore-identifier)"
         ),
     ),
     ScopePatternRule(
@@ -137,15 +139,6 @@ def _read_repo_bytes(root: Path, rel_path: str, *, staged: bool) -> bytes | None
         return read_staged_blobs_batch(root, [rel_path]).get(rel_path)
     target = root / rel_path
     return target.read_bytes() if target.is_file() else None
-
-
-def _list_repo_paths(root: Path, *, staged: bool) -> list[str]:
-    files = list_index_files(root)
-    if not staged:
-        untracked = run_git(root, ["ls-files", "--others", "--exclude-standard", "-z"], check=False)
-        if untracked.returncode == 0:
-            files.update(item.decode("utf-8") for item in untracked.stdout.split(b"\x00") if item)
-    return sorted(files)
 
 
 def _load_raw_registry(
@@ -252,16 +245,16 @@ def _find_dependency_cycles(modules: tuple[ModuleEntry, ...]) -> list[str]:
 
 def _check_module_dependencies(registry: ModuleRegistry) -> list[str]:
     module_by_id = {mod.id: mod for mod in registry.modules}
+    target_rank = RELEASE_ORDER[registry.target_release]
     errors: list[str] = []
     for mod in registry.modules:
-        mod_rank = RELEASE_ORDER[mod.release]
         for dep in mod.depends_on:
             if dep in FORBIDDEN_ALWAYS_MODULES or "premium" in dep.split("-"):
                 errors.append(
                     f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: forbidden dependency '{dep}'"
                 )
                 continue
-            if mod.release == "R1" and dep in R1_DEFERRED_FREE_R2_MODULES:
+            if registry.target_release == "R1" and dep in R1_DEFERRED_FREE_R2_MODULES:
                 errors.append(
                     f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: R1 module cannot depend on "
                     f"'{dep}' (deferred to Free R2; ADR-0055, ADR-0063, ADR-0071)"
@@ -278,10 +271,11 @@ def _check_module_dependencies(registry: ModuleRegistry) -> list[str]:
                     f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: unknown dependency '{dep}'"
                 )
                 continue
-            if RELEASE_ORDER[target_mod.release] > mod_rank:
+            if RELEASE_ORDER[target_mod.release] > target_rank:
                 errors.append(
-                    f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: {mod.release} module cannot "
-                    f"depend on later-release {target_mod.release} module '{dep}'"
+                    f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: cannot depend on "
+                    f"unreleased {target_mod.release} module '{dep}' under target_release "
+                    f"'{registry.target_release}'"
                 )
     errors.extend(_find_dependency_cycles(registry.modules))
     return errors
@@ -389,10 +383,17 @@ def _check_module_requirements_scope(
                     f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: requirement '{req}' belongs to "
                     "the training repository / R3+ Premium and is forbidden in unpolar"
                 )
-            elif mod.release == "R1" and req not in contract_sets.r1_allowed:
+            elif registry.target_release == "R1" and req not in contract_sets.r1_allowed:
                 errors.append(
                     f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: requirement '{req}' "
                     "is not scheduled for R1 (ADR-0055, ADR-0071)"
+                )
+            elif registry.target_release == "R2" and req not in (
+                contract_sets.r1_allowed | contract_sets.r2_free_only
+            ):
+                errors.append(
+                    f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: requirement '{req}' "
+                    "is not scheduled for Free R2 (ADR-0071)"
                 )
     return errors
 
@@ -424,7 +425,9 @@ def _check_repo_tree_scope(
     *,
     staged: bool,
 ) -> tuple[list[str], int]:
-    paths = _list_repo_paths(root, staged=staged)
+    paths = list_repo_files(root, staged=staged)
+    target_rank = RELEASE_ORDER[registry.target_release]
+    unreleased_mods = [mod for mod in registry.modules if RELEASE_ORDER[mod.release] > target_rank]
     errors: list[str] = []
     if not staged and ((root / FORBIDDEN_LOCAL_SITES_PREFIX).exists() or (root / FORBIDDEN_LOCAL_SITES_PREFIX).is_symlink()):
         errors.append(
@@ -437,6 +440,16 @@ def _check_repo_tree_scope(
             )
         elif any(rel == bad or rel.startswith(f"{bad}/") for bad in FORBIDDEN_TRAINING_PATH_ROOTS):
             errors.append(f"REL-01: {rel}: training directory is forbidden in unpolar (ADR-0036)")
+        for mod in unreleased_mods:
+            rel_posix = PurePosixPath(rel)
+            if (
+                rel.startswith(f"{mod.path}/")
+                and rel_posix.suffix.lower() not in SKELETON_ALLOWED_SUFFIXES
+                and rel_posix.name not in SKELETON_ALLOWED_NAMES
+            ):
+                errors.append(
+                    f"REL-01: {rel}: unreleased {mod.release} module '{mod.id}' must remain an empty skeleton"
+                )
 
     rules = (*FREE_TIER_SOURCE_RULES, *(R1_SOURCE_RULES if registry.target_release == "R1" else ()))
     scan_targets = [rel for rel in paths if _is_scannable_source(rel)]

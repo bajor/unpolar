@@ -13,11 +13,11 @@ import yaml
 
 from .docs_check import DOCS_02_REL, extract_defined_reqs
 from .git_ops import (
-    list_index_files,
+    list_index_modes,
+    list_repo_files,
     match_glob,
     normalize_rel_path,
     read_staged_blobs_batch,
-    run_git,
 )
 
 REGISTRY_FILENAME = "modules.yaml"
@@ -104,17 +104,17 @@ def _validate_module_path(raw: Any, label: str) -> tuple[str | None, str | None]
     stripped = raw.strip()
     if stripped.startswith("/") or stripped.endswith("/") or "\\" in stripped:
         return None, f"OWN-01: {label}: path '{stripped}' must be a clean relative POSIX path"
-    parts = PurePosixPath(stripped).parts
-    if not parts or any(part in ("", ".", "..") for part in parts):
+    segments = stripped.split("/")
+    if not segments or any(part in ("", ".", "..") for part in segments):
         return None, f"OWN-01: {label}: path '{stripped}' contains invalid traversal segment"
-    return "/".join(parts), None
+    return "/".join(segments), None
 
 
 def _validate_clean_pattern(raw: str, field: str, label: str) -> str | None:
     if raw.startswith("/") or raw.endswith("/") or "\\" in raw:
         return f"OWN-01: {label}: {field} pattern '{raw}' must be a clean relative POSIX pattern"
-    parts = PurePosixPath(raw).parts
-    if not parts or any(part in ("", ".", "..") for part in parts):
+    segments = raw.split("/")
+    if not segments or any(part in ("", ".", "..") for part in segments):
         return f"OWN-01: {label}: {field} pattern '{raw}' contains invalid traversal segment"
     return None
 
@@ -387,18 +387,33 @@ def _path_is_case_alias(rel_path: str, module_path: str) -> bool:
 
 
 def find_case_alias_errors(paths: list[str]) -> list[str]:
-    """Detect any pair of repository paths that differ only by case."""
-    seen_folded: dict[str, str] = {}
+    """Detect any pair of repository file or ancestor directory paths differing only by case."""
+    seen_files: dict[str, str] = {}
+    seen_dirs: dict[str, str] = {}
+    reported_dirs: set[tuple[str, str]] = set()
     errors: list[str] = []
     for rel_path in paths:
         folded = rel_path.casefold()
-        first = seen_folded.get(folded)
+        first = seen_files.get(folded)
         if first is not None and first != rel_path:
-            errors.append(
-                f"OWN-01: {rel_path}: case-folding alias of '{first}' (case-alias rule)"
-            )
+            errors.append(f"OWN-01: {rel_path}: case-folding alias of '{first}' (case-alias rule)")
         else:
-            seen_folded[folded] = rel_path
+            seen_files[folded] = rel_path
+        for parent in PurePosixPath(rel_path).parents:
+            parent_str = parent.as_posix()
+            if parent_str in (".", ""):
+                continue
+            p_folded = parent_str.casefold()
+            first_dir = seen_dirs.get(p_folded)
+            if first_dir is not None and first_dir != parent_str:
+                pair = (first_dir, parent_str)
+                if pair not in reported_dirs:
+                    reported_dirs.add(pair)
+                    errors.append(
+                        f"OWN-01: {parent_str}: case-folding alias of '{first_dir}' (case-alias rule)"
+                    )
+            else:
+                seen_dirs[p_folded] = parent_str
     return errors
 
 
@@ -410,8 +425,8 @@ def classify_path(
     if rel_path.startswith("/") or "\\" in rel_path:
         return None, f"OWN-01: {rel_path}: path must be relative POSIX"
     norm = normalize_rel_path(rel_path)
-    parts = PurePosixPath(norm).parts
-    if not parts or any(part in ("", ".", "..") for part in parts):
+    segments = norm.split("/")
+    if not segments or any(part in ("", ".", "..") for part in segments):
         return None, f"OWN-01: {rel_path}: invalid path segment"
 
     claiming = [mod for mod in registry.modules if _path_matches_module(norm, mod.path)]
@@ -432,19 +447,13 @@ def classify_path(
     return None, f"OWN-01: {norm}: unowned file outside every module and root_set"
 
 
-def _list_repo_files(root: Path, *, staged: bool) -> list[str]:
-    files = list_index_files(root)
-    if not staged:
-        untracked = run_git(root, ["ls-files", "--others", "--exclude-standard", "-z"], check=False)
-        if untracked.returncode == 0:
-            files.update(item.decode("utf-8") for item in untracked.stdout.split(b"\x00") if item)
-    return sorted(files)
-
-
 def _check_symlink_boundary(root: Path, rel_path: str, module_path: str | None) -> str | None:
     candidate = root / rel_path
-    resolved_root = root.resolve()
-    resolved_target = candidate.resolve()
+    try:
+        resolved_root = root.resolve()
+        resolved_target = candidate.resolve()
+    except (RuntimeError, OSError) as exc:
+        return f"OWN-01: {rel_path}: symlink cannot be resolved ({exc})"
     if not resolved_target.is_relative_to(resolved_root):
         return f"OWN-01: {rel_path}: symlink escapes repository root"
     if module_path is not None and not resolved_target.is_relative_to((root / module_path).resolve()):
@@ -471,27 +480,14 @@ def _resolve_posix_target(link_rel_path: str, target_raw: str) -> str | None:
     return "/".join(parts)
 
 
-def _list_staged_symlink_paths(root: Path) -> list[str]:
-    proc = run_git(root, ["ls-files", "-s", "-z"], check=False)
-    if proc.returncode != 0:
-        return []
-    symlinks: list[str] = []
-    for record in proc.stdout.split(b"\x00"):
-        if not record or b"\t" not in record:
-            continue
-        meta_raw, path_raw = record.split(b"\t", 1)
-        mode = meta_raw.decode("utf-8", errors="replace").split(" ", 1)[0]
-        if mode == SYMLINK_GIT_MODE:
-            symlinks.append(path_raw.decode("utf-8", errors="replace"))
-    return sorted(symlinks)
-
-
 def _check_staged_symlinks(
     root: Path,
     registry: ModuleRegistry,
     module_by_id: dict[str, ModuleEntry],
 ) -> list[str]:
-    symlink_paths = _list_staged_symlink_paths(root)
+    symlink_paths = sorted(
+        rel for rel, mode in list_index_modes(root).items() if mode == SYMLINK_GIT_MODE
+    )
     if not symlink_paths:
         return []
     blobs = read_staged_blobs_batch(root, symlink_paths)
@@ -507,6 +503,19 @@ def _check_staged_symlinks(
             mod_path = module_by_id[classification.module_id].path
             if not _path_matches_module(resolved, mod_path):
                 errors.append(f"OWN-01: {rel_path}: symlink escapes owning module '{mod_path}'")
+    return errors
+
+
+def _check_staged_module_dirs(
+    root: Path,
+    modules: tuple[ModuleEntry, ...],
+    staged_files: list[str],
+) -> list[str]:
+    errors: list[str] = []
+    for mod in modules:
+        has_staged = any(_path_matches_module(rel, mod.path) for rel in staged_files)
+        if not has_staged and not (root / mod.path).is_dir():
+            errors.append(f"OWN-01: module '{mod.id}' path '{mod.path}' does not exist")
     return errors
 
 
@@ -584,11 +593,12 @@ def check_ownership(
     if errors or registry is None:
         return errors, {"files_checked": 0, "modules": 0, "root_files": 0}
 
-    files = _list_repo_files(root, staged=staged)
+    files = list_repo_files(root, staged=staged)
     module_by_id = {mod.id: mod for mod in registry.modules}
     errors.extend(_validate_module_requirements(root, registry.modules, staged=staged))
     errors.extend(find_case_alias_errors(files))
     if staged:
+        errors.extend(_check_staged_module_dirs(root, registry.modules, files))
         errors.extend(_check_staged_symlinks(root, registry, module_by_id))
     else:
         errors.extend(_check_module_dirs(root, registry.modules))

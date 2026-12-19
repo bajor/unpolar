@@ -449,6 +449,7 @@ class P01FoundationTests(unittest.TestCase):
             "tools/repo/governance.py": {
                 "LICENSE",
                 "Makefile",
+                "project.yml",
                 "pyproject.toml",
                 "uv.lock",
                 ".python-version",
