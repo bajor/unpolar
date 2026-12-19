@@ -13,7 +13,7 @@ import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from .git_ops import list_index_files, read_staged_blobs_batch, run_git
+from .git_ops import list_index_files, list_repo_files, read_staged_blobs_batch
 
 TOMLLIB: Any = importlib.import_module("tomllib") if sys.version_info >= (3, 11) else None
 TOML_SECTION_RE = re.compile(r"^\s*\[\[?([^\[\]]+)\]\]?\s*$")
@@ -44,13 +44,15 @@ FORBIDDEN_OSS_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
         "premium credential",
         re.compile(
             r"\b(?:UNPOLAR_PREMIUM_[A-Z0-9_]+|"
-            r"PREMIUM_(?:REPO_)?(?:TOKEN|SECRET|API_KEY|KEY|PASSWORD|AUTH|CREDENTIAL[S]?))\b"
+            r"PREMIUM_[A-Z0-9_]*(?:TOKEN|SECRET|API_KEY|KEY|PASSWORD|AUTH|CREDENTIAL[S]?|PAT))\b",
+            re.IGNORECASE,
         ),
     ),
 )
-OSS_LOCK_SUFFIXES: tuple[str, ...] = (".lock", ".lock.json", ".lock.yaml", ".resolved")
+OSS_LOCK_SUFFIXES: tuple[str, ...] = (".lock", ".lock.json", ".lock.yaml", ".resolved", ".pbxproj")
 OSS_ROOT_SCAN_FILES: tuple[str, ...] = (
     "Makefile",
+    "project.yml",
     "pyproject.toml",
     "uv.lock",
     "architecture.lock.json",
@@ -64,7 +66,14 @@ OSS_ROOT_SCAN_FILES: tuple[str, ...] = (
     "perf/bundled-models.lock.json",
 )
 OSS_PIPELINE_PREFIXES: tuple[str, ...] = (".github/workflows/", ".githooks/")
+OSS_DEFAULT_MODULE_PREFIXES: tuple[str, ...] = ("features/", "platform/", "shared/", "perf/")
 OSS_NON_CODE_EXCLUDED_SEGMENTS: frozenset[str] = frozenset({".agents", ".claude", ".codex", ".git"})
+APACHE_2_REQUIRED_MARKERS: tuple[str, ...] = (
+    "Apache License",
+    "Version 2.0, January 2004",
+    "http://www.apache.org/licenses/",
+    "TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION",
+)
 
 
 def normalize_package_name(name: str) -> str:
@@ -273,29 +282,44 @@ def list_locked_yaml_parsers(
     return sorted(set(found)), []
 
 
-def _list_oss_candidate_paths(root: Path, *, staged: bool) -> list[str]:
+def _resolve_oss_module_prefixes(
+    root: Path,
+    all_paths: list[str],
+    *,
+    staged: bool,
+) -> tuple[str, tuple[str, ...], list[str]]:
     from .ownership import REGISTRY_FILENAME, load_module_registry
 
-    if staged:
-        all_paths = sorted(list_index_files(root))
-    else:
-        proc = run_git(root, ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], check=False)
-        if proc.returncode == 0:
-            all_paths = sorted({item.decode("utf-8") for item in proc.stdout.split(b"\x00") if item})
-        else:
-            all_paths = sorted(
-                p.relative_to(root).as_posix()
-                for p in root.rglob("*")
-                if p.is_file() and ".git" not in p.parts
-            )
-
-    registry, _ = load_module_registry(root, staged=staged, check_deps=False)
-    module_prefixes = (
-        tuple(f"{mod.path}/" for mod in registry.modules if mod.kind != "docs")
-        if registry is not None
-        else ()
+    registry_present = (
+        REGISTRY_FILENAME in list_index_files(root)
+        if staged
+        else (root / REGISTRY_FILENAME).is_file()
     )
-    root_scan_set = frozenset({REGISTRY_FILENAME, *OSS_ROOT_SCAN_FILES})
+    if not registry_present:
+        return REGISTRY_FILENAME, OSS_DEFAULT_MODULE_PREFIXES, []
+    registry, reg_errors = load_module_registry(root, staged=staged, check_deps=False)
+    if reg_errors or registry is None:
+        return (
+            REGISTRY_FILENAME,
+            OSS_DEFAULT_MODULE_PREFIXES,
+            [f"OSS-01: {REGISTRY_FILENAME} failed to load ({err})" for err in reg_errors],
+        )
+    prefixes = tuple(f"{mod.path}/" for mod in registry.modules if mod.kind != "docs")
+    return REGISTRY_FILENAME, prefixes, []
+
+
+def _list_oss_candidate_paths(root: Path, *, staged: bool) -> tuple[list[str], list[str]]:
+    all_paths = list_repo_files(root, staged=staged)
+    if not all_paths and not staged:
+        all_paths = sorted(
+            p.relative_to(root).as_posix()
+            for p in root.rglob("*")
+            if p.is_file() and ".git" not in p.parts
+        )
+    registry_name, module_prefixes, reg_errors = _resolve_oss_module_prefixes(
+        root, all_paths, staged=staged
+    )
+    root_scan_set = frozenset({registry_name, *OSS_ROOT_SCAN_FILES})
     selected: set[str] = set()
     for rel in all_paths:
         if rel.startswith("docs/"):
@@ -314,7 +338,7 @@ def _list_oss_candidate_paths(root: Path, *, staged: bool) -> list[str]:
             or is_module_code
         ):
             selected.add(rel)
-    return sorted(selected)
+    return sorted(selected), reg_errors
 
 
 def _read_oss_text(root: Path, rel_path: str, staged_blobs: dict[str, bytes], *, staged: bool) -> str | None:
@@ -338,7 +362,7 @@ def check_open_source(root: Path, *, staged: bool = False) -> list[str]:
         license_text = license_path.read_text(encoding="utf-8", errors="replace") if license_path.is_file() else None
     if license_text is None:
         errors.append("OSS-01: LICENSE is missing at repository root")
-    elif "Apache License" not in license_text or "Version 2.0, January 2004" not in license_text:
+    elif not all(marker in license_text for marker in APACHE_2_REQUIRED_MARKERS):
         errors.append("OSS-01: LICENSE must be Apache License, Version 2.0")
 
     yaml_parsers, lock_errors = list_locked_yaml_parsers(root, staged=staged)
@@ -349,7 +373,8 @@ def check_open_source(root: Path, *, staged: bool = False) -> list[str]:
             f"found {yaml_parsers}"
         )
 
-    scan_rels = _list_oss_candidate_paths(root, staged=staged)
+    scan_rels, reg_errors = _list_oss_candidate_paths(root, staged=staged)
+    errors.extend(reg_errors)
     staged_blobs = read_staged_blobs_batch(root, scan_rels) if staged else {}
     for rel_path in scan_rels:
         text = _read_oss_text(root, rel_path, staged_blobs, staged=staged)

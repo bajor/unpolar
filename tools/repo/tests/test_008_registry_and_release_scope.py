@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.repo.architecture_sync import check_architecture_sync, load_architecture_lock
+from tools.repo.architecture_sync import check_architecture_sync
 from tools.repo.ownership import (
     REGISTRY_FILENAME,
     OwnerKind,
@@ -198,6 +198,22 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             self.assertIn("case-folding alias", res_case_file.stderr)
             _git(fixture, "rm", "--cached", "-q", "features/consent/readme.md")
 
+            # 2c. Directory-level case-folding alias (Domain/A.swift vs domain/B.swift).
+            self.assertEqual(
+                _git(fixture, "update-index", "--add", "--cacheinfo", f"100644,{blob_sha},features/consent/Domain/A.swift").returncode,
+                0,
+            )
+            self.assertEqual(
+                _git(fixture, "update-index", "--add", "--cacheinfo", f"100644,{blob_sha},features/consent/domain/B.swift").returncode,
+                0,
+            )
+            res_case_dir = _run_cli(fixture, "check-ownership", "--staged")
+            self.assertNotEqual(res_case_dir.returncode, 0)
+            self.assertIn("OWN-01", res_case_dir.stderr)
+            self.assertIn("features/consent/domain", res_case_dir.stderr)
+            self.assertIn("case-folding alias", res_case_dir.stderr)
+            _git(fixture, "rm", "--cached", "-q", "features/consent/Domain/A.swift", "features/consent/domain/B.swift")
+
             # 3. Symlink escaping its owning module (working tree and staged).
             escape_link = fixture / "features/consent/escape.md"
             os.symlink("../filter-settings/README.md", escape_link)
@@ -262,9 +278,11 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             self.assertIn("REL-01", res_train.stderr)
             self.assertIn("local-training", res_train.stderr)
 
-            # 3. R2 Free admits feedback-collection/device-sync/training-export, while rejecting unpolar-premium & local-training.
+            # 3. R2 Free admits R1-origin modules wiring Free R2 modules/REQs and canonical modules.example.yaml, while rejecting unpolar-premium.
             r2_free_base = (
                 MINIMAL_VALID_REGISTRY.replace("target_release: R1", "target_release: R2")
+                .replace("depends_on: [consent]", "depends_on: [consent, feedback-collection, device-sync, training-export]")
+                .replace("requirements: [REQ-AGENCY]", "requirements: [REQ-AGENCY, REQ-IMPORTED-SITES, REQ-USER-MODELS]")
                 + "  - id: feedback-collection\n"
                 + "    path: features/feedback-collection\n"
                 + "    kind: feature\n"
@@ -295,6 +313,10 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             res_r2_ok = _run_cli(fixture, "check-release", "--registry", str(r2_free_reg))
             self.assertEqual(res_r2_ok.returncode, 0, res_r2_ok.stderr)
 
+            example_r2 = REPO_ROOT / "docs/architecture/specs/modules.example.yaml"
+            res_example_r2 = _run_cli(REPO_ROOT, "check-release", "--registry", str(example_r2))
+            self.assertEqual(res_example_r2.returncode, 0, res_example_r2.stderr)
+
             r2_premium_reg = tmp_path / "r2-free-premium-mod.yaml"
             r2_premium_reg.write_text(
                 r2_free_base
@@ -313,7 +335,7 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             self.assertIn("REL-01", res_r2_prem.stderr)
             self.assertIn("unpolar-premium", res_r2_prem.stderr)
 
-            # 4. CloudKit import and iCloud entitlement fail REL-01 in R1 closure.
+            # 4. CloudKit import, iCloud entitlement, and project.yml CloudKit/StoreKit fail REL-01 in R1 closure.
             ck_file = fixture / "features/consent/CloudProbe.swift"
             ck_file.write_text("import CloudKit\n", encoding="utf-8")
             res_ck = _run_cli(fixture, "check-release")
@@ -324,13 +346,21 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
 
             ent_file = fixture / "features/consent/Test.entitlements"
             ent_file.write_text(
-                "<plist><dict><key>com.apple.developer.icloud-services</key><array/></dict></plist>\n",
+                "<plist><dict><key>com.apple.developer.icloud-container-environment</key><string>Production</string></dict></plist>\n",
                 encoding="utf-8",
             )
             res_ent = _run_cli(fixture, "check-release")
             self.assertNotEqual(res_ent.returncode, 0)
             self.assertIn("REL-01", res_ent.stderr)
             self.assertIn("Test.entitlements", res_ent.stderr)
+            ent_file.unlink()
+
+            proj_file = fixture / "project.yml"
+            proj_file.write_text("targets:\n  App:\n    dependencies:\n      - sdk: CloudKit.framework\n", encoding="utf-8")
+            res_proj = _run_cli(fixture, "check-release")
+            self.assertNotEqual(res_proj.returncode, 0)
+            self.assertIn("REL-01", res_proj.stderr)
+            self.assertIn("project.yml", res_proj.stderr)
 
     def test_b4_unknown_requirement_and_missing_dependency_fail_naming_id(self) -> None:
         """@task-008 B4: an unknown requirement ID and a dependency on a nonexistent module ID each fail naming the ID."""
@@ -391,14 +421,41 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             self.assertIn(lock_rel, res_lock.stderr)
             (fixture / lock_rel).unlink()
 
-            # 3. Premium credential reference in a pipeline fails OSS-01 naming the file.
+            # 3. Premium credential reference in a pipeline, project.yml, and module source each fail OSS-01.
             wf_rel = ".github/workflows/ci.yml"
             (fixture / wf_rel).parent.mkdir(parents=True, exist_ok=True)
-            (fixture / wf_rel).write_text("env:\n  TOKEN: ${{ secrets.UNPOLAR_PREMIUM_TOKEN }}\n", encoding="utf-8")
+            (fixture / wf_rel).write_text("env:\n  TOKEN: ${{ secrets.PREMIUM_GITHUB_TOKEN }}\n", encoding="utf-8")
             res_wf = _run_cli(fixture, "check-open-source")
             self.assertNotEqual(res_wf.returncode, 0)
             self.assertIn("OSS-01", res_wf.stderr)
             self.assertIn(wf_rel, res_wf.stderr)
+            (fixture / wf_rel).unlink()
+
+            proj_rel = "project.yml"
+            (fixture / proj_rel).write_text(
+                "packages:\n  Premium:\n    url: https://github.com/bajor/unpolar-premium.git\n",
+                encoding="utf-8",
+            )
+            res_proj = _run_cli(fixture, "check-open-source")
+            self.assertNotEqual(res_proj.returncode, 0)
+            self.assertIn("OSS-01", res_proj.stderr)
+            self.assertIn(proj_rel, res_proj.stderr)
+            (fixture / proj_rel).unlink()
+
+            mod_rel = "features/consent/Link.swift"
+            (fixture / mod_rel).write_text('let repo = "github.com/bajor/unpolar-premium"\n', encoding="utf-8")
+            res_mod = _run_cli(fixture, "check-open-source")
+            self.assertNotEqual(res_mod.returncode, 0)
+            self.assertIn("OSS-01", res_mod.stderr)
+            self.assertIn(mod_rel, res_mod.stderr)
+            (fixture / mod_rel).unlink()
+
+            # 4. Corrupted modules.yaml fails OSS-01 closed instead of silently skipping module scans.
+            (fixture / REGISTRY_FILENAME).write_text("schema: [unclosed\n", encoding="utf-8")
+            res_corrupt = _run_cli(fixture, "check-open-source")
+            self.assertNotEqual(res_corrupt.returncode, 0)
+            self.assertIn("OSS-01", res_corrupt.stderr)
+            self.assertIn(REGISTRY_FILENAME, res_corrupt.stderr)
 
     def test_b6_minimal_valid_registry_and_live_repo_pass(self) -> None:
         """@task-008 B6: minimal valid registry and live repository pass both OWN-01 and REL-01."""
@@ -414,9 +471,6 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
         self.assertEqual(live_own.returncode, 0, live_own.stderr)
         self.assertEqual(live_rel.returncode, 0, live_rel.stderr)
         self.assertEqual(check_architecture_sync(REPO_ROOT), [])
-        lock_data, lock_errs = load_architecture_lock(REPO_ROOT)
-        self.assertEqual(lock_errs, [])
-        assert lock_data is not None
 
         makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
         self.assertIn("tools/repo check-release", makefile_text)

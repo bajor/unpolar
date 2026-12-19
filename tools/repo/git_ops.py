@@ -171,6 +171,16 @@ def list_index_files(root: Path) -> set[str]:
     return set(_decode_nul_paths(proc.stdout))
 
 
+def list_repo_files(root: Path, *, staged: bool = False) -> list[str]:
+    """Return sorted tracked (and, when not staged, untracked non-ignored) repo-relative paths."""
+    files = list_index_files(root)
+    if not staged:
+        untracked = run_git(root, ["ls-files", "--others", "--exclude-standard", "-z"], check=False)
+        if untracked.returncode == 0:
+            files.update(_decode_nul_paths(untracked.stdout))
+    return sorted(files)
+
+
 def list_index_modes(root: Path) -> dict[str, str]:
     """Return a map of staged index path -> octal git mode (e.g. '100644', '120000')."""
     proc = run_git(root, ["ls-files", "-s", "-z"], check=False)
