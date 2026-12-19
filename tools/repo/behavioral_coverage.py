@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-from collections import deque
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -12,6 +11,7 @@ from typing import Any
 
 import yaml
 
+from .affected import select_affected
 from .behavioral_runners import (
     BEHAVIORAL_RESULTS_FILENAME,
     DEFAULT_RESULTS_DIR,
@@ -235,37 +235,15 @@ def compute_affected_closure(
     registry: ModuleRegistry,
     new_entries: list[ChangelogEntry],
 ) -> tuple[frozenset[str], bool]:
+    """Compute affected module IDs via tools/repo/affected (single source of truth)."""
     all_mod_ids = frozenset(mod.id for mod in registry.modules)
     if not changed_files:
         return all_mod_ids, True
-
-    direct_modules: set[str] = set()
-    for entry in new_entries:
-        classification, _ = classify_path(entry.rel_path, registry)
-        if classification and classification.module_id:
-            direct_modules.add(classification.module_id)
-
-    for rel_path in changed_files:
-        classification, _ = classify_path(rel_path, registry)
-        if classification is None or classification.owner_kind is OwnerKind.ROOT:
-            return all_mod_ids, True
-        if classification.module_id:
-            direct_modules.add(classification.module_id)
-
-    reverse_deps: dict[str, list[str]] = {mod.id: [] for mod in registry.modules}
-    for mod in registry.modules:
-        for dep in mod.depends_on:
-            reverse_deps.setdefault(dep, []).append(mod.id)
-
-    closure = set(direct_modules)
-    queue: deque[str] = deque(direct_modules)
-    while queue:
-        current = queue.popleft()
-        for dependent in reverse_deps.get(current, ()):
-            if dependent not in closure:
-                closure.add(dependent)
-                queue.append(dependent)
-    return frozenset(closure), False
+    combined_paths = [*changed_files, *(entry.rel_path for entry in new_entries)]
+    selection, errors = select_affected(combined_paths, registry)
+    if errors or selection is None or selection.all_modules_selected:
+        return all_mod_ids, True
+    return frozenset(selection.selected_module_ids), False
 
 
 def _is_xcode_target_swift_test(root: Path, test: BehavioralTest) -> bool:

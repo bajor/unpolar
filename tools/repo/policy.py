@@ -10,11 +10,17 @@ from typing import Any
 
 import yaml
 
+from .affected import (
+    AffectedSelection,
+    compute_affected_for_repo,
+    format_github_outputs,
+    resolve_push_before_base,
+    touches_workflow_paths,
+)
 from .device_lab import (
     DEVICE_LAB_ENABLED,
     WorkflowSurface,
     evaluate_device_lab_eligibility,
-    is_docs_only_change,
 )
 from .git_ops import (
     list_diff_paths,
@@ -26,7 +32,6 @@ from .git_ops import (
 from .ownership import (
     REGISTRY_FILENAME,
     diff_protected_registry_fields,
-    load_module_registry,
 )
 
 PROTECTED_PATHS_REL = Path("tools/repo/protected-paths.yaml")
@@ -373,54 +378,113 @@ def _format_policy_summary(
     return summary_lines
 
 
-ZERO_SHA = "0" * 40
-
-
-def _touches_workflows(changed: list[str]) -> bool:
-    for path in changed:
-        parts = PurePosixPath(path).parts
-        if len(parts) >= 2 and parts[0] == ".github" and parts[1] in ("workflows", "actionlint.yaml"):
-            return True
-    return False
-
-
-def _resolve_push_changed_files(root: Path, *, before_sha: str, head: str) -> list[str]:
-    cleaned = before_sha.strip()
-    if not cleaned or cleaned == ZERO_SHA:
-        return []
-    verify = run_git(root, ["cat-file", "-e", f"{cleaned}^{{commit}}"], check=False)
-    if verify.returncode != 0:
-        return []
-    return list_diff_paths(root, base=cleaned, head=head, include_deleted=True)
-
-
-def _build_plan_outputs(
+def _resolve_pr_selection(
+    root: Path,
     *,
-    base_sha: str,
-    diff_scoped: bool,
-    run_actionlint: bool,
-    docs_only: bool,
+    base: str,
+    head: str,
+    changed_files: list[str] | None,
+    registry_path: Path | None,
+    patterns: list[str],
+) -> tuple[AffectedSelection | None, bool, bool, bool, list[str]]:
+    selection, errs = compute_affected_for_repo(
+        root, base=base, head=head, include_worktree=False,
+        changed_files=changed_files, registry_path=registry_path,
+    )
+    if errs or selection is None:
+        return None, False, False, False, errs
+    effective_patterns = list(
+        dict.fromkeys((*patterns, *_load_base_verification_skill_patterns(root, base)))
+    )
+    touches_protected = bool(match_protected_paths(list(selection.changed_files), effective_patterns))
+    diff_scoped = (not touches_protected) and (not selection.root_set_files)
+    run_actionlint = (
+        touches_protected
+        or bool(selection.root_set_files)
+        or touches_workflow_paths(selection.changed_files)
+    )
+    return selection, touches_protected, diff_scoped, run_actionlint, []
+
+
+def _resolve_push_selection(
+    root: Path,
+    *,
+    ref_name: str,
+    before_sha: str,
+    head: str,
+    changed_files: list[str] | None,
+    registry_path: Path | None,
+    patterns: list[str],
+) -> tuple[AffectedSelection | None, bool, bool, bool, list[str]]:
+    push_base = resolve_push_before_base(root, before_sha)
+    if push_base is None:
+        full_sel, full_errs = compute_affected_for_repo(
+            root, changed_files=changed_files, registry_path=registry_path,
+            full_scope_reason=f"event=push ref={ref_name or 'main'}",
+        )
+        return full_sel, False, False, True, full_errs
+    diff_sel, errs = compute_affected_for_repo(
+        root, base=push_base, head=head, include_worktree=False,
+        changed_files=changed_files, registry_path=registry_path,
+    )
+    if errs or diff_sel is None:
+        return None, False, False, False, errs
+    touches_protected = bool(match_protected_paths(list(diff_sel.changed_files), patterns))
+    if diff_sel.docs_only and not touches_protected:
+        return diff_sel, False, False, True, []
+    full_sel, full_errs = compute_affected_for_repo(
+        root, changed_files=list(diff_sel.changed_files), registry_path=registry_path,
+        full_scope_reason=f"event=push ref={ref_name or 'main'}",
+    )
+    return full_sel, touches_protected, False, True, full_errs
+
+
+def _resolve_plan_selection(
+    root: Path,
+    *,
     event_name: str,
     ref_name: str,
-    device_lab_enabled: bool,
-) -> dict[str, str]:
-    eligibility = evaluate_device_lab_eligibility(
-        surface=WorkflowSurface.CI,
-        event_name=event_name,
-        ref_name=ref_name,
-        docs_only=docs_only,
-        enabled=device_lab_enabled,
+    normalized_base: str,
+    before_sha: str,
+    head: str,
+    staged: bool,
+    changed_files: list[str] | None,
+    registry_path: Path | None,
+    patterns: list[str],
+) -> tuple[AffectedSelection | None, bool, bool, bool, list[str]]:
+    """Compute (selection, touches_protected, diff_scoped, run_actionlint, errors) via affected."""
+    if event_name == "pull_request" and normalized_base:
+        return _resolve_pr_selection(
+            root, base=normalized_base, head=head,
+            changed_files=changed_files, registry_path=registry_path, patterns=patterns,
+        )
+    if event_name == "push":
+        return _resolve_push_selection(
+            root, ref_name=ref_name, before_sha=before_sha, head=head,
+            changed_files=changed_files, registry_path=registry_path, patterns=patterns,
+        )
+    if event_name in ("workflow_dispatch", "schedule"):
+        full_sel, full_errs = compute_affected_for_repo(
+            root, changed_files=changed_files, registry_path=registry_path,
+            full_scope_reason=f"event={event_name} ref={ref_name or head}",
+        )
+        return full_sel, False, False, True, full_errs
+
+    selection, errs = compute_affected_for_repo(
+        root, staged=staged, base=normalized_base or None, head=head,
+        include_worktree=not bool(normalized_base),
+        changed_files=changed_files, registry_path=registry_path,
     )
-    return {
-        "base_sha": base_sha,
-        "diff_scoped": "true" if diff_scoped else "false",
-        "run_actionlint": "true" if run_actionlint else "false",
-        "run_apple": "false" if docs_only else "true",
-        "docs_only": "true" if docs_only else "false",
-        "device_lab_eligible": "true" if eligibility.eligible else "false",
-        "device_lab_enabled": "true" if eligibility.enabled else "false",
-        "run_device_lab": "true" if eligibility.run_device_lab else "false",
-    }
+    if errs or selection is None:
+        return None, False, False, False, errs
+    touches_protected = bool(match_protected_paths(list(selection.changed_files), patterns))
+    diff_scoped = bool(normalized_base) and (not touches_protected) and (not selection.root_set_files)
+    run_actionlint = (
+        touches_protected
+        or bool(selection.root_set_files)
+        or touches_workflow_paths(selection.changed_files)
+    )
+    return selection, touches_protected, diff_scoped, run_actionlint, []
 
 
 def _compute_plan_outputs(
@@ -432,39 +496,45 @@ def _compute_plan_outputs(
     before_sha: str,
     head: str,
     patterns: list[str],
+    staged: bool = False,
+    changed_files: list[str] | None = None,
+    registry_path: Path | None = None,
     device_lab_enabled: bool = DEVICE_LAB_ENABLED,
 ) -> tuple[list[str], dict[str, str], list[str]]:
-    registry, reg_errs = load_module_registry(root)
-    if reg_errs or registry is None:
-        return [], {}, reg_errs
-
-    is_pr = event_name == "pull_request" and bool(normalized_base)
-    changed = (
-        list_diff_paths(root, base=normalized_base, head=head, include_deleted=True)
-        if is_pr
-        else (
-            _resolve_push_changed_files(root, before_sha=before_sha, head=head)
-            if event_name == "push"
-            else []
-        )
-    )
-    effective_patterns = (
-        list(dict.fromkeys((*patterns, *_load_base_verification_skill_patterns(root, normalized_base))))
-        if is_pr
-        else patterns
-    )
-    touches_protected = bool(match_protected_paths(changed, effective_patterns))
-    docs_only = (not touches_protected) and is_docs_only_change(changed, registry)
-    outputs = _build_plan_outputs(
-        base_sha=normalized_base,
-        diff_scoped=is_pr and not touches_protected,
-        run_actionlint=(not is_pr) or touches_protected or _touches_workflows(changed),
-        docs_only=docs_only,
+    selection, touches_protected, diff_scoped, run_actionlint, errs = _resolve_plan_selection(
+        root,
         event_name=event_name,
         ref_name=ref_name,
-        device_lab_enabled=device_lab_enabled,
+        normalized_base=normalized_base,
+        before_sha=before_sha,
+        head=head,
+        staged=staged,
+        changed_files=changed_files,
+        registry_path=registry_path,
+        patterns=patterns,
     )
-    return changed, outputs, []
+    if errs or selection is None:
+        return [], {}, errs
+
+    docs_only = (not touches_protected) and selection.docs_only if event_name else selection.docs_only
+    eligibility = evaluate_device_lab_eligibility(
+        surface=WorkflowSurface.CI,
+        event_name=event_name,
+        ref_name=ref_name,
+        docs_only=docs_only,
+        enabled=device_lab_enabled,
+    )
+    outputs = format_github_outputs(
+        selection,
+        base_sha=normalized_base,
+        diff_scoped=diff_scoped,
+        run_actionlint=run_actionlint,
+        docs_only_override=docs_only,
+        device_lab_eligible=eligibility.eligible,
+        device_lab_enabled=eligibility.enabled,
+        run_device_lab=eligibility.run_device_lab,
+    )
+    return list(selection.changed_files), outputs, []
 
 
 def run_plan(
@@ -475,13 +545,19 @@ def run_plan(
     ref_name: str = "",
     before_sha: str = "",
     head: str = "HEAD",
+    staged: bool = False,
+    changed_files: list[str] | None = None,
+    registry_path: Path | None = None,
     github_output: str | None = None,
     device_lab_enabled: bool = DEVICE_LAB_ENABLED,
 ) -> tuple[int, list[str], str]:
-    """Compute fail-fast and diff-scoped CI outputs for GitHub Actions."""
-    patterns, errors = load_protected_patterns(root)
-    if errors:
-        return 1, errors, ""
+    """Compute fail-fast and affected-closure CI outputs for GitHub Actions."""
+    if event_name or (root / PROTECTED_PATHS_REL).is_file():
+        patterns, errors = load_protected_patterns(root)
+        if errors:
+            return 1, errors, ""
+    else:
+        patterns = []
     changed, outputs, plan_errs = _compute_plan_outputs(
         root,
         event_name=event_name,
@@ -490,6 +566,9 @@ def run_plan(
         before_sha=before_sha.strip(),
         head=head,
         patterns=patterns,
+        staged=staged,
+        changed_files=changed_files,
+        registry_path=registry_path,
         device_lab_enabled=device_lab_enabled,
     )
     if plan_errs:

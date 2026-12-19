@@ -8,10 +8,9 @@ from typing import Any
 
 import yaml
 
+from .affected import compute_affected_for_repo
 from .changelog import resolve_merge_base
-from .device_lab import is_docs_only_change
-from .git_ops import list_changed_files, list_diff_paths, normalize_rel_path
-from .ownership import load_module_registry
+from .git_ops import normalize_rel_path
 from .perf_history import (
     DEVICE_CAP_MIB,
     MEASUREMENTS_DIR_REL,
@@ -286,20 +285,27 @@ def _validate_legacy_flat_record(
     return (raw_device if not errors else None), errors
 
 
-def _is_diff_docs_only(root: Path, *, base: str | None, head: str) -> bool:
-    registry, errs = load_module_registry(root)
-    if errs or registry is None:
-        return False
-    if base is not None:
-        changed = list_diff_paths(root, base=base, head=head, include_deleted=True)
-    elif head != "HEAD":
-        mb, mb_err = resolve_merge_base(root, base=None, head=head, gate_id="PERF-09")
-        if mb_err or mb is None:
-            return False
-        changed = list_diff_paths(root, base=mb, head=head, include_deleted=True)
-    else:
-        changed = list_changed_files(root, include_deleted=True)
-    return is_docs_only_change(changed, registry)
+def _evaluate_docs_only_scope(
+    root: Path,
+    *,
+    base: str | None,
+    head: str,
+    include_worktree: bool = True,
+) -> tuple[bool, list[str]]:
+    """Determine P09 docs-only / pre-app scope exclusively via tools/repo affected (Task 009)."""
+    selection, errs = compute_affected_for_repo(
+        root,
+        base=base,
+        head=head,
+        include_worktree=include_worktree if base is None else False,
+    )
+    if errs or selection is None:
+        # When --base is omitted (e.g., local repo without origin/main), fall through to full check
+        # only for missing default merge base; propagate OWN-01 / graph / explicit --base errors.
+        if base is None and errs and all("missing merge base" in err.lower() for err in errs):
+            return False, []
+        return False, errs or ["PERF-09: affected-change selection failed"]
+    return selection.docs_only, []
 
 
 def _attach_live_baseline(
@@ -418,7 +424,12 @@ def _check_committed_history_mode(
     head: str,
     include_worktree: bool,
 ) -> PerformanceCheckResult:
-    if _is_diff_docs_only(root, base=base, head=head):
+    docs_only, scope_errs = _evaluate_docs_only_scope(
+        root, base=base, head=head, include_worktree=include_worktree
+    )
+    if scope_errs:
+        return PerformanceCheckResult(tuple(scope_errs), "", 0, (), "fail")
+    if docs_only:
         return PerformanceCheckResult(
             errors=(),
             summary="PERF-09: not-applicable (docs-only change; no device runs required, ADR-0064)",
@@ -619,14 +630,20 @@ def check_r1_performance(
         )
 
     if live_ci or records_path is not None:
-        if base is not None and _is_diff_docs_only(root, base=base, head=head):
-            return PerformanceCheckResult(
-                errors=(),
-                summary="PERF-09: not-applicable (docs-only change; no device runs required, ADR-0064)",
-                records_validated=0,
-                devices_seen=(),
-                status="not-applicable",
+        if base is not None:
+            docs_only, scope_errs = _evaluate_docs_only_scope(
+                root, base=base, head=head, include_worktree=False
             )
+            if scope_errs:
+                return PerformanceCheckResult(tuple(scope_errs), "", 0, (), "fail")
+            if docs_only:
+                return PerformanceCheckResult(
+                    errors=(),
+                    summary="PERF-09: not-applicable (docs-only change; no device runs required, ADR-0064)",
+                    records_validated=0,
+                    devices_seen=(),
+                    status="not-applicable",
+                )
         target_records = records_path or (root / LIVE_CI_DEFAULT_DIR_REL)
         live_required = r1_required_devices if live_ci else legacy_required_devices
         live_errs, live_notices, count, seen = _evaluate_live_ci_records(

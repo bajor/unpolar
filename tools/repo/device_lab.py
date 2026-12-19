@@ -10,6 +10,7 @@ from typing import Any
 
 import yaml
 
+from .affected import select_affected
 from .behavioral_coverage import compute_affected_closure
 from .behavioral_tags import ScopeTag, discover_tests_in_tree
 from .git_ops import list_changed_files, list_diff_paths
@@ -136,18 +137,11 @@ def _is_release_tag_ref(ref_name: str) -> bool:
 
 
 def is_docs_only_change(changed_files: list[str], registry: ModuleRegistry) -> bool:
-    """Return True when changed_files is non-empty and every file belongs exclusively to docs."""
-    if not changed_files:
+    """Return True when tools/repo/affected classifies changed_files as docs-only."""
+    selection, errors = select_affected(changed_files, registry)
+    if errors or selection is None:
         return False
-    for rel_path in changed_files:
-        classification, _ = classify_path(rel_path, registry)
-        if classification is None:
-            return False
-        if classification.owner_kind is OwnerKind.ROOT:
-            return False
-        if classification.module_id != "docs":
-            return False
-    return True
+    return selection.docs_only
 
 
 def evaluate_device_lab_eligibility(

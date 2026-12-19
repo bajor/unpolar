@@ -30,6 +30,9 @@ jobs:
       run_actionlint: ${{ steps.scope.outputs.run_actionlint }}
       run_apple: ${{ steps.scope.outputs.run_apple }}
       docs_only: ${{ steps.scope.outputs.docs_only }}
+      root_set_changed: ${{ steps.scope.outputs.root_set_changed }}
+      affected_modules: ${{ steps.scope.outputs.affected_modules }}
+      affected_reasons: ${{ steps.scope.outputs.affected_reasons }}
       device_lab_eligible: ${{ steps.scope.outputs.device_lab_eligible }}
       device_lab_enabled: ${{ steps.scope.outputs.device_lab_enabled }}
       run_device_lab: ${{ steps.scope.outputs.run_device_lab }}

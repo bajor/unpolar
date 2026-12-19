@@ -15,7 +15,13 @@ PAYLOAD ?=
 LIVE_CI ?=
 CHECK_COMMITTED_HISTORY ?=
 HEAD_REF ?=
+FORMAT ?=
+MODULE ?=
+MODULE_LANG ?=
+PROP_BUDGET ?=
+DRY_RUN ?= 0
 REUSE_RESULTS ?=
+_EFFECTIVE_MODULE_LANG = $(if $(filter command line,$(origin LANG)),$(LANG),$(MODULE_LANG))
 INSTALL_ACTIONLINT ?= 1
 ARCH_SOURCE ?= ../unpolar-architecture
 ARCH_REF ?= HEAD
@@ -24,10 +30,10 @@ REF ?=
 PERF_REPO ?= $(UNPOLAR_PERFORMANCE_REPO)
 REPORT_COMMIT ?= HEAD
 
-.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links generate-project changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check test
+.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check test
 
 help:
-	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, generate-project, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, test"
+	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, test"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -63,21 +69,37 @@ gen-skill-links:
 generate-project:
 	@xcodegen generate --spec project.yml
 
+impact:
+	@set -- tools/repo affected; \
+	if [ "$(STAGED)" = "1" ]; then set -- "$$@" --staged; fi; \
+	if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
+	if [ -n "$(HEAD_REF)" ]; then set -- "$$@" --head "$(HEAD_REF)"; fi; \
+	if [ -n "$(FORMAT)" ]; then set -- "$$@" --format "$(FORMAT)"; fi; \
+	$(REPO_PY) "$$@"
+
+module-check:
+	@mod_lang="$(_EFFECTIVE_MODULE_LANG)"; \
+	if [ -z "$(MODULE)" ] || [ -z "$$mod_lang" ]; then \
+		echo "module-check: MODULE=<id> and LANG=<swift|typescript|python> are required" >&2; \
+		exit 1; \
+	fi; \
+	set -- tools/repo module-check --module "$(MODULE)" --lang "$$mod_lang"; \
+	if [ -n "$(PROP_BUDGET)" ]; then set -- "$$@" --prop-budget "$(PROP_BUDGET)"; fi; \
+	if [ "$(DRY_RUN)" = "1" ]; then set -- "$$@" --dry-run; fi; \
+	$(REPO_PY) "$$@"
+
 changed-files:
-	@if [ "$(STAGED)" = "1" ]; then \
-		$(REPO_PY) tools/repo changed-files --staged; \
-	elif [ -n "$(BASE_SHA)" ]; then \
-		$(REPO_PY) tools/repo changed-files --base "$(BASE_SHA)"; \
-	else \
-		$(REPO_PY) tools/repo changed-files; \
-	fi
+	@set -- tools/repo affected --changed-files; \
+	if [ "$(STAGED)" = "1" ]; then set -- "$$@" --staged; fi; \
+	if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
+	if [ -n "$(HEAD_REF)" ]; then set -- "$$@" --head "$(HEAD_REF)"; fi; \
+	$(REPO_PY) "$$@"
 
 plan:
-	@if [ -n "$(GITHUB_OUTPUT)" ]; then \
-		$(REPO_PY) tools/repo plan --event "$(EVENT_NAME)" --ref "$(REF_NAME)" --before "$(BEFORE_SHA)" --base "$(BASE_SHA)" --github-output "$(GITHUB_OUTPUT)"; \
-	else \
-		$(REPO_PY) tools/repo plan --event "$(EVENT_NAME)" --ref "$(REF_NAME)" --before "$(BEFORE_SHA)" --base "$(BASE_SHA)"; \
-	fi
+	@set -- tools/repo affected --format github-outputs --event "$(EVENT_NAME)" --ref "$(REF_NAME)" --before "$(BEFORE_SHA)" --base "$(BASE_SHA)"; \
+	if [ -n "$(HEAD_REF)" ]; then set -- "$$@" --head "$(HEAD_REF)"; fi; \
+	if [ -n "$(GITHUB_OUTPUT)" ]; then set -- "$$@" --github-output "$(GITHUB_OUTPUT)"; fi; \
+	$(REPO_PY) "$$@"
 
 policy-gate:
 	@base_ref="$${BASE_SHA:-origin/main}"; \
