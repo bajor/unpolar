@@ -10,6 +10,12 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from .affected import (
+    configure_affected_parser,
+    configure_changed_files_parser,
+    emit_changed_files_cli,
+    run_affected_cli,
+)
 from .agents_catalog import check_agents_catalog
 from .apple_verify import PROJECT_SPEC_REL, XCODEPROJ_REL, check_apple
 from .architecture_sync import (
@@ -38,7 +44,7 @@ from .device_lab import (
     select_device_lab_targets,
 )
 from .docs_check import check_docs
-from .git_ops import list_changed_files, list_staged_paths
+from .git_ops import list_staged_paths
 from .governance import check_open_source, check_runtime_pins, run_hygiene
 from .harness_check import check_harness_safeguards
 from .harness_hooks import (
@@ -47,6 +53,7 @@ from .harness_hooks import (
 )
 from .hooks_audit import check_hooks_and_ci
 from .install_hooks import install_hooks
+from .module_check import configure_module_check_parser, run_module_check_cli
 from .ownership import check_ownership
 from .perf_runner import run_physical_benchmark, write_sanitized_profile
 from .policy import run_plan, run_policy_gate
@@ -162,11 +169,15 @@ def _build_parser() -> argparse.ArgumentParser:
     p_skill_links.add_argument("--check", action="store_true", help="Verify links without modifying disk")
     p_skill_links.add_argument("--staged", action="store_true", help="Check staged git index links")
 
-    p_changed = sub.add_parser("changed-files", help="List changed files (maintained operation)")
-    p_changed.add_argument("--staged", action="store_true")
-    p_changed.add_argument("--base", default=None)
-    p_changed.add_argument("--head", default="HEAD")
-    p_changed.add_argument("--include-deleted", action="store_true")
+    configure_affected_parser(
+        sub.add_parser("affected", help="Compute affected modules, reasons, and checks (Task 009)")
+    )
+    configure_changed_files_parser(
+        sub.add_parser("changed-files", help="Alias for `affected --changed-files` (maintained operation)")
+    )
+    configure_module_check_parser(
+        sub.add_parser("module-check", help="Dispatch language check for one module (Task 009)")
+    )
 
     p_policy = sub.add_parser("policy-gate", help="Check protected paths (POL-01, PKG-01, SKL-02)")
     p_policy.add_argument("--base", required=True)
@@ -635,18 +646,6 @@ def _cmd_gen_skill_links(root: Path, args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_changed_files(root: Path, args: argparse.Namespace) -> int:
-    for rel_path in list_changed_files(
-        root,
-        staged=args.staged,
-        base=args.base,
-        head=args.head,
-        include_deleted=args.include_deleted,
-    ):
-        print(rel_path)
-    return 0
-
-
 def _cmd_policy_gate(root: Path, args: argparse.Namespace) -> int:
     code, errors, output = run_policy_gate(
         root,
@@ -958,7 +957,9 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "skills-sync": _cmd_skills_sync,
     "check-skills": _cmd_check_skills,
     "gen-skill-links": _cmd_gen_skill_links,
-    "changed-files": _cmd_changed_files,
+    "affected": run_affected_cli,
+    "changed-files": emit_changed_files_cli,
+    "module-check": run_module_check_cli,
     "policy-gate": _cmd_policy_gate,
     "plan": _cmd_plan,
     "device-lab-select": _cmd_device_lab_select,

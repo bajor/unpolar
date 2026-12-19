@@ -75,6 +75,8 @@ performance skill drafts are not R1 prerequisites.
 |---|---|
 | `make bootstrap` | Sync `.venv` from `uv.lock`, run preflight, and install untracked local Git hooks |
 | `make preflight` | Qualify pinned portable and macOS Apple toolchain prerequisites |
+| `make impact` | Show affected modules, dependency/root-set reasons, module checks, and always-run checks |
+| `make module-check` | Dispatch language-specific checks for one module (`MODULE=<id> LANG=<lang>`) |
 | `make check-fast` | Fast local validation (`GEN-01`, `OWN-01`, `SKL-01`, `DOCS-01`, `OSS-01`, `TEST-01`, `HYG-01`) |
 | `make check-fast-staged` | Staged pre-commit checks matching `.githooks/pre-commit` |
 | `make check-docs` | Validate Markdown links, `#anchor` fragments, `REQ-*` IDs, specs, and diagrams |
@@ -96,7 +98,8 @@ Direct `tools/repo` entry points used by these checks and hooks:
 
 - `tools/repo harness-hook` (`pre-tool` / `stop` safeguard handler)
 - `tools/repo check-harness-safeguards` (static harness config and guidance check)
-- `tools/repo changed-files` (changed-file inspection before task `009` adds impact analysis)
+- `tools/repo affected` (and its `tools/repo changed-files` alias for changed-file listing, Task `009`)
+- `tools/repo module-check` (language-aware module-check dispatcher, Task `009`)
 - `tools/repo policy-gate` (evaluate `tools/repo/protected-paths.yaml`)
 - `tools/repo check-skills` and `tools/repo gen-skill-links` (`SKL-01` and `GEN-01` skill discovery)
 - `tools/repo sync-architecture` (verify or refresh read-only `docs/architecture/`)

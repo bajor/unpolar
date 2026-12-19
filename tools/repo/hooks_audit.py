@@ -10,6 +10,7 @@ import yaml
 
 from .device_lab import check_ci_device_lab_jobs
 from .git_ops import list_index_files, read_staged_blobs_batch
+from .ownership import load_module_registry
 
 MAKEFILE_TARGET_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:")
 PINNED_USES_RE = re.compile(r"^([^@\s]+)@[0-9a-f]{40}$")
@@ -69,9 +70,10 @@ ALLOWED_UV_SYNC_LINES: frozenset[str] = frozenset(
 )
 STRICT_MAKE_LINE_RE = re.compile(
     r"^make\s+([A-Za-z0-9][A-Za-z0-9_.-]*)"
-    r'(?:\s+(?:STAGED|BASE_SHA|BEFORE_SHA|EVENT_NAME|REF_NAME|COMMIT|DEVICE_CLASS|INSTALL_ACTIONLINT)='
+    r'(?:\s+(?:STAGED|BASE_SHA|BEFORE_SHA|EVENT_NAME|REF_NAME|COMMIT|DEVICE_CLASS|INSTALL_ACTIONLINT|MODULE|LANG|MODULE_LANG|FORMAT|PROP_BUDGET)='
     r'(?:[A-Za-z0-9_./:-]*|"\$[A-Za-z_][A-Za-z0-9_]*"|"\$\{[A-Za-z_][A-Za-z0-9_]*\}"))*$'
 )
+ARTIFACT_UPLOAD_PREFIX = "build/"
 
 
 def _load_makefile_targets(text: str) -> set[str]:
@@ -276,7 +278,109 @@ def _audit_ci_evidence_requirements(rel_path: str, jobs: dict[str, Any]) -> list
     ]
 
 
-def _audit_single_workflow(rel_path: str, text: str, make_targets: set[str]) -> list[str]:
+def _compile_module_path_patterns(module_paths: tuple[str, ...]) -> list[tuple[str, re.Pattern[str]]]:
+    patterns: list[tuple[str, re.Pattern[str]]] = []
+    for mod_path in sorted(set(module_paths)):
+        if "/" in mod_path:
+            regex = re.compile(rf"(?<![A-Za-z0-9_./-]){re.escape(mod_path)}(?:/|(?![A-Za-z0-9_.-]))")
+        else:
+            regex = re.compile(rf"(?<![A-Za-z0-9_./-]){re.escape(mod_path)}/")
+        patterns.append((mod_path, regex))
+    return patterns
+
+
+def _iter_workflow_value_strings(value: Any, *, key_name: str = "") -> list[str]:
+    if isinstance(value, str):
+        if key_name == "path" and value.strip().startswith(ARTIFACT_UPLOAD_PREFIX):
+            return []
+        return [value]
+    if isinstance(value, list):
+        items: list[str] = []
+        for elem in value:
+            items.extend(_iter_workflow_value_strings(elem, key_name=key_name))
+        return items
+    if isinstance(value, dict):
+        items = []
+        for k, v in value.items():
+            items.extend(_iter_workflow_value_strings(v, key_name=str(k)))
+        return items
+    return []
+
+
+def _audit_ci_triggers_and_plan(rel_path: str, doc: dict[str, Any], jobs: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    triggers = doc.get("on") if "on" in doc else doc.get(True)
+    if isinstance(triggers, dict):
+        for trig_name, trig_cfg in triggers.items():
+            if not isinstance(trig_cfg, dict):
+                continue
+            for bad_key in ("paths", "paths-ignore"):
+                if bad_key in trig_cfg:
+                    errors.append(
+                        f"GEN-01: {rel_path}: trigger '{trig_name}' defines handwritten '{bad_key}' filter; "
+                        "module selection must come only from tools/repo affected"
+                    )
+    plan_job = jobs.get("plan")
+    if not isinstance(plan_job, dict) or not any(
+        _extract_make_target(line) == "plan" for line in _job_run_lines(plan_job)
+    ):
+        errors.append(f"GEN-01: {rel_path}: job 'plan' must delegate affected selection to 'make plan'")
+    return errors
+
+
+def _collect_job_step_texts(job_id: str, job: dict[str, Any]) -> list[tuple[str, str]]:
+    texts: list[tuple[str, str]] = []
+    if isinstance(job.get("if"), str):
+        texts.append((f"job '{job_id}' if", job["if"]))
+    texts.extend((f"job '{job_id}' env", text) for text in _iter_workflow_value_strings(job.get("env")))
+    steps = job.get("steps", [])
+    if not isinstance(steps, list):
+        return texts
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        step_name = str(step.get("name") or step.get("uses") or "unnamed")
+        scope = f"job '{job_id}' step '{step_name}'"
+        for field in ("if", "run", "with", "env"):
+            texts.extend(
+                (f"{scope} {field}", text)
+                for text in _iter_workflow_value_strings(step.get(field), key_name=field)
+            )
+    return texts
+
+
+def _audit_ci_selection_single_source(
+    rel_path: str,
+    doc: dict[str, Any],
+    jobs: dict[str, Any],
+    module_paths: tuple[str, ...],
+) -> list[str]:
+    """Enforce Task 009 A2: no handwritten module path lists in CI; selection comes from make plan."""
+    if rel_path != CI_WORKFLOW_REL:
+        return []
+    errors = _audit_ci_triggers_and_plan(rel_path, doc, jobs)
+    path_patterns = _compile_module_path_patterns(module_paths)
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        for scope, text in _collect_job_step_texts(str(job_id), job):
+            for mod_path, regex in path_patterns:
+                if regex.search(text):
+                    errors.append(
+                        f"GEN-01: {rel_path}: {scope} holds handwritten module path '{mod_path}'; "
+                        "module selection must come only from structured tools/repo affected outputs"
+                    )
+                    break
+    return errors
+
+
+def _audit_single_workflow(
+    rel_path: str,
+    text: str,
+    make_targets: set[str],
+    *,
+    module_paths: tuple[str, ...] = (),
+) -> list[str]:
     try:
         doc = yaml.safe_load(text)
     except yaml.YAMLError as exc:
@@ -319,6 +423,7 @@ def _audit_single_workflow(rel_path: str, text: str, make_targets: set[str]) -> 
             for step in steps:
                 errors.extend(_audit_workflow_step(rel_path, str(job_id), step, make_targets))
     errors.extend(_audit_ci_evidence_requirements(rel_path, jobs))
+    errors.extend(_audit_ci_selection_single_source(rel_path, doc, jobs, module_paths))
     return errors
 
 
@@ -398,10 +503,12 @@ def check_hooks_and_ci(
         errors.append(
             f"GEN-01: {history_rel}: standalone verification-history files are forbidden (ADR-0064)"
         )
+    registry, reg_errs = load_module_registry(root, staged=staged)
+    module_paths = tuple(mod.path for mod in registry.modules) if not reg_errs and registry is not None else ()
     for rel_path, text in sorted(hooks.items()):
         errors.extend(_audit_single_hook(rel_path, text, make_targets))
     for rel_path, text in sorted(workflows.items()):
-        errors.extend(_audit_single_workflow(rel_path, text, make_targets))
+        errors.extend(_audit_single_workflow(rel_path, text, make_targets, module_paths=module_paths))
 
     return errors, {
         "hooks_checked": len(hooks),

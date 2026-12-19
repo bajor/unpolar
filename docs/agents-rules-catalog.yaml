@@ -81,10 +81,10 @@ rules:
 - id: root-before-01
   file: AGENTS.md
   section: Before you change anything
-  rule: Run `make impact` (once added by task `009`; before then, inspect `modules.yaml` dependents).
-    It lists the modules your change affects and why.
-  classification: later_task
-  task: 009
+  rule: Run `make impact`. It lists the modules your change affects, why each was selected, and the checks
+    that will run.
+  classification: judgment
+  skill: changelog-entry
 - id: root-before-02
   file: AGENTS.md
   section: Before you change anything
@@ -384,9 +384,9 @@ rules:
   section: Before you say you are done
   rule: '`.agents/skills/changelog-entry/SKILL.md` (active, mandatory before every trail, task `P07`):
     names the capability, finds every changed component (and any behavior-affected dependent via `make
-    impact` once task `009` provides it), writes `CHANGELOG.md` entries (or records a `No-Behavior-Change:
-    <module>: <reason>` commit trailer for pure internal refactors), runs `tools/repo check-changelog`
-    (`CHG-01`), and reports the entry IDs or declarations.'
+    impact`), writes `CHANGELOG.md` entries (or records a `No-Behavior-Change: <module>: <reason>` commit
+    trailer for pure internal refactors), runs `tools/repo check-changelog` (`CHG-01`), and reports the
+    entry IDs or declarations.'
   classification: judgment
   skill: changelog-entry
 - id: root-done-02d

@@ -28,7 +28,7 @@ REL-01; never import later-release modules to implement an earlier milestone.
 
 ## Before you change anything
 
-1. Run `make impact` (once added by task `009`; before then, inspect `modules.yaml` dependents). It lists the modules your change affects and why.
+1. Run `make impact`. It lists the modules your change affects, why each was selected, and the checks that will run.
 2. Read the nested `AGENTS.md` of every directory you will edit (keep nested component `AGENTS.md` files concise: target 10–15 lines, max ~25 lines covering local ownership, allowed dependencies/layers, and local red lines — never duplicating root `AGENTS.md`).
 3. Find the owning module in `modules.yaml`. New code goes inside that module's
    path. If no module fits, stop and ask; do not create shared folders.
@@ -181,8 +181,8 @@ REL-01; never import later-release modules to implement an earlier milestone.
      `LINT-01`.
    - `.agents/skills/changelog-entry/SKILL.md` (**active, mandatory before
      every trail**, task `P07`): names the capability, finds every changed
-     component (and any behavior-affected dependent via `make impact` once task
-     `009` provides it), writes `CHANGELOG.md` entries (or records a
+     component (and any behavior-affected dependent via `make impact`), writes
+     `CHANGELOG.md` entries (or records a
      `No-Behavior-Change: <module>: <reason>` commit trailer for pure internal
      refactors), runs `tools/repo check-changelog` (`CHG-01`), and reports the
      entry IDs or declarations.

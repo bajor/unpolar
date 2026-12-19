@@ -450,6 +450,7 @@ class P01FoundationTests(unittest.TestCase):
                 "docs/harness-safeguards-and-verification.md",
             },
             "tools/repo/hooks_audit.py": {"Makefile"},
+            "tools/repo/module_check.py": {"Package.swift", "package.json"},
             "tools/repo/ownership.py": {"modules.yaml"},
             "tools/repo/r1_performance.py": {"perf/budgets.yaml", "perf/memory-ledger.yaml"},
             "tools/repo/skills_sync.py": {"skills.lock.json"},
