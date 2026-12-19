@@ -10,6 +10,7 @@ import yaml
 
 from .device_lab import check_ci_device_lab_jobs
 from .git_ops import list_index_files, read_staged_blobs_batch
+from .governance import check_hygiene_pin_parity
 from .ownership import load_module_registry
 
 MAKEFILE_TARGET_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:")
@@ -66,7 +67,7 @@ ALLOWED_UV_SYNC_LINES: frozenset[str] = frozenset(
 )
 STRICT_MAKE_LINE_RE = re.compile(
     r"^make\s+([A-Za-z0-9][A-Za-z0-9_.-]*)"
-    r"(?:\s+(?:STAGED|BASE_SHA|BEFORE_SHA|EVENT_NAME|REF_NAME|COMMIT|DEVICE_CLASS|INSTALL_ACTIONLINT|MODULE|LANG|MODULE_LANG|FORMAT|PROP_BUDGET)="
+    r"(?:\s+(?:STAGED|BASE_SHA|BEFORE_SHA|EVENT_NAME|REF_NAME|COMMIT|DEVICE_CLASS|INSTALL_ACTIONLINT|MODULE|LANG|MODULE_LANG|FORMAT|PROP_BUDGET|MODE|PAYLOAD)="
     r'(?:[A-Za-z0-9_./:-]*|"\$[A-Za-z_][A-Za-z0-9_]*"|"\$\{[A-Za-z_][A-Za-z0-9_]*\}"))*$'
 )
 ARTIFACT_UPLOAD_PREFIX = "build/"
@@ -478,6 +479,8 @@ def check_hooks_and_ci(
         errors.extend(_audit_single_hook(rel_path, text, make_targets))
     for rel_path, text in sorted(workflows.items()):
         errors.extend(_audit_single_workflow(rel_path, text, make_targets, module_paths=module_paths))
+    if CI_WORKFLOW_REL in workflows:
+        errors.extend(check_hygiene_pin_parity(root, staged=staged))
 
     return errors, {
         "hooks_checked": len(hooks),

@@ -54,6 +54,12 @@ from .harness_hooks import (
 from .hooks_audit import check_hooks_and_ci
 from .import_graph import configure_check_graph_parser, run_check_graph_cli
 from .install_hooks import install_hooks
+from .licenses import (
+    configure_check_licenses_parser,
+    configure_gen_acknowledgements_parser,
+    run_check_licenses_cli,
+    run_gen_acknowledgements_cli,
+)
 from .module_check import configure_module_check_parser, run_module_check_cli
 from .ownership import check_ownership
 from .perf_runner import run_physical_benchmark, write_sanitized_profile
@@ -67,6 +73,7 @@ from .release_manifest import (
     render_release_notes,
 )
 from .release_scope import check_release_scope
+from .security_check import configure_check_security_parser, run_check_security_cli
 from .skills_sync import (
     SKILLS_LOCK_FILENAME,
     check_skill_links,
@@ -185,6 +192,17 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     configure_check_graph_parser(
         sub.add_parser("check-graph", help="Verify DEP-01 import graph and FREE-01 banned imports (Task 010)")
+    )
+    configure_check_licenses_parser(
+        sub.add_parser("check-licenses", help="Verify commercial-use license register (LIC-01, Task 011)")
+    )
+    configure_gen_acknowledgements_parser(
+        sub.add_parser(
+            "gen-acknowledgements", help="Generate or check Acknowledgements from the license register (GEN-01)"
+        )
+    )
+    configure_check_security_parser(
+        sub.add_parser("check-security", help="Verify R1 SEC-01 non-network security baseline (Task 011)")
     )
 
     p_policy = sub.add_parser("policy-gate", help="Check protected paths (POL-01, PKG-01, SKL-02)")
@@ -924,6 +942,9 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "module-check": run_module_check_cli,
     "check-source-quality": run_source_quality_cli,
     "check-graph": run_check_graph_cli,
+    "check-licenses": run_check_licenses_cli,
+    "gen-acknowledgements": run_gen_acknowledgements_cli,
+    "check-security": run_check_security_cli,
     "policy-gate": _cmd_policy_gate,
     "plan": _cmd_plan,
     "device-lab-select": _cmd_device_lab_select,

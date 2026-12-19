@@ -1,0 +1,255 @@
+# Commercial-use license register for github.com/bajor/unpolar (LIC-01, REQ-COMMERCIAL-USE).
+# Authoritative policy: docs/architecture/14-licensing-strategy.md.
+# Protected by POL-01 (tools/repo/protected-paths.yaml).
+# Only entries with status 'approved' and a complete commercial_use_review record may be
+# used by locked dependencies, adopted tools, vendored skills, or shipped R1 assets.
+schema: 1
+inputs:
+  - id: pyyaml
+    package: pyyaml
+    kind: package
+    scope: tooling
+    lockfile: uv.lock
+    source: https://github.com/yaml/pyyaml
+    version: "6.0.4"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-19"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/yaml/pyyaml/blob/6.0.4/LICENSE
+      notes: MIT license permits unrestricted commercial use with copyright and permission notice preserved.
+    uses:
+      - Single approved YAML boundary parser for repository tooling (section 5.3, OSS-01)
+    notices:
+      - MIT License (PyYAML)
+    notice_text: |
+      Copyright (c) 2017-2021 Ingy dot Net
+      Copyright (c) 2006-2016 Kirill Simonov
+      Licensed under the MIT License.
+
+  - id: ruff
+    package: ruff
+    kind: tool
+    scope: tooling
+    lockfile: uv.lock
+    source: https://github.com/astral-sh/ruff
+    version: "0.17.8"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-19"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/astral-sh/ruff/blob/0.17.8/LICENSE
+      notes: MIT license permits unrestricted commercial use with notice preserved.
+    uses:
+      - Python FMT-01 formatting and LINT-01 / PURE-01 static checks (task 010)
+    notices:
+      - MIT License (Ruff)
+    notice_text: |
+      Copyright (c) 2022 Charles Marsh and Astral Software Inc.
+      Licensed under the MIT License.
+
+  - id: actionlint
+    tool_key: actionlint
+    kind: tool
+    scope: ci
+    lockfile: tools/repo/toolchain.json
+    source: https://github.com/rhysd/actionlint
+    version: "1.7.12"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-19"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/rhysd/actionlint/blob/v1.7.12/LICENSE.txt
+      notes: MIT license permits commercial CI validation with notice preserved.
+    uses:
+      - GitHub Actions workflow YAML validation (GEN-01, make check-workflows)
+    notices:
+      - MIT License (actionlint)
+    notice_text: |
+      Copyright (c) 2021 rhysd
+      Licensed under the MIT License.
+
+  - id: github-workflows
+    tool_key: github_workflows
+    kind: tool
+    scope: ci
+    lockfile: tools/repo/toolchain.json
+    source: https://github.com/bajor/github-workflows
+    tag: v1.0.0
+    revision: c8900ca9b264b6e2b0e16f14fa84e06e940b85b1
+    license: Apache-2.0
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-19"
+      basis: first_party_apache_2_0
+      source_document: https://github.com/bajor/github-workflows/blob/v1.0.0/LICENSE
+      notes: First-party Apache-2.0 shared hygiene and secrets workflow repository (M02).
+    uses:
+      - Shared HYG-01 repo-hygiene and secrets checks locally and in GitHub Actions
+    notices:
+      - LICENSE
+
+  - id: gitleaks
+    kind: tool
+    scope: ci
+    source: https://github.com/gitleaks/gitleaks
+    version: "8.30.1"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-19"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/gitleaks/gitleaks/blob/v8.30.1/LICENSE
+      notes: MIT license permits commercial secret scanning; binary verified by SHA-256 in github-workflows@v1.0.0.
+    uses:
+      - Staged and git-history secret scanning via github-workflows/checks/secrets.sh (HYG-01)
+    notices:
+      - MIT License (gitleaks)
+    notice_text: |
+      Copyright (c) 2019 Zachary Rice
+      Licensed under the MIT License.
+
+  - id: swift-format
+    tool_key: swift_format
+    kind: tool
+    scope: tooling
+    lockfile: tools/repo/toolchain.json
+    source: https://github.com/swiftlang/swift-format
+    version: "6.3.0"
+    license: Apache-2.0
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-19"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/swiftlang/swift-format/blob/main/LICENSE.txt
+      notes: Apache-2.0 with Runtime Library Exception; shipped with Xcode 26.6 toolchain.
+    uses:
+      - Swift FMT-01 deterministic formatting verification (make check-fast-swift)
+    notices:
+      - Apache-2.0 License (swift-format)
+    notice_text: |
+      Copyright (c) Apple Inc. and the Swift project authors
+      Licensed under the Apache License v2.0 with Runtime Library Exception.
+
+  - id: swiftlint
+    tool_key: swiftlint
+    kind: tool
+    scope: tooling
+    lockfile: tools/repo/toolchain.json
+    source: https://github.com/realm/SwiftLint
+    version: "0.65.1"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-19"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/realm/SwiftLint/blob/0.65.1/LICENSE
+      notes: MIT license permits commercial static analysis with copyright notice preserved.
+    uses:
+      - Swift LINT-01, PERF-05, DEV-01, and PURE-01 static rules (make check-fast-swift)
+    notices:
+      - MIT License (SwiftLint)
+    notice_text: |
+      Copyright (c) 2015 Realm Inc.
+      Licensed under the MIT License.
+
+  - id: xcodegen
+    tool_key: xcodegen
+    kind: tool
+    scope: tooling
+    lockfile: tools/repo/toolchain.json
+    source: https://github.com/yonaskolb/XcodeGen
+    version: "2.44.1"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-19"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/yonaskolb/XcodeGen/blob/2.44.1/LICENSE
+      notes: MIT license permits commercial Xcode project generation with notice preserved.
+    uses:
+      - Deterministic Unpolar.xcodeproj generation and drift checks from project.yml (task 018)
+    notices:
+      - MIT License (XcodeGen)
+    notice_text: |
+      Copyright (c) 2017 Yonas Kolb
+      Licensed under the MIT License.
+
+  - id: bajor-generic-skills
+    kind: skill
+    scope: skills
+    lockfile: skills.lock.json
+    source: https://github.com/bajor/skills
+    revision: 4fbd45cf0393898b627000fbf38b43a919e3b1a0
+    license: Apache-2.0
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-19"
+      basis: first_party_apache_2_0
+      source_document: https://github.com/bajor/skills/blob/4fbd45cf0393898b627000fbf38b43a919e3b1a0/LICENSE
+      notes: First-party Apache-2.0 generic skills catalog locked by SKL-01; upstream third-party MIT notices preserved separately.
+    uses:
+      - Vendored generic review and engineering skills locked in skills.lock.json (SKL-01)
+    notices:
+      - LICENSE
+
+  - id: pstack-skills
+    kind: skill
+    scope: skills
+    lockfile: skills.lock.json
+    source: https://github.com/backnotprop/pstack
+    revision: 4161d4ef5051574e825ffe70e2f43a2e49e4b3db
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-19"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/backnotprop/pstack/blob/4161d4ef5051574e825ffe70e2f43a2e49e4b3db/LICENSE
+      notes: Upstream MIT license text copied unchanged into .agents/LICENSES/pstack-MIT.txt (section 14).
+    uses:
+      - Vendored create-verification-skill, maintain-verification-skill, and tdd skills
+    notices:
+      - .agents/LICENSES/pstack-MIT.txt
+
+  - id: dimillian-skills
+    kind: skill
+    scope: skills
+    lockfile: skills.lock.json
+    source: https://github.com/Dimillian/Skills
+    revision: 05ba982bfeb0d77d3c97d4542b0ee15034d05f84
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-19"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/Dimillian/Skills/blob/05ba982bfeb0d77d3c97d4542b0ee15034d05f84/LICENSE
+      notes: Upstream MIT license text copied unchanged into .agents/LICENSES/dimillian-skills-MIT.txt (section 14).
+    uses:
+      - Vendored apple-build-verify, apple-debug, apple-performance, and apple-smoke-test skills
+    notices:
+      - .agents/LICENSES/dimillian-skills-MIT.txt
+
+  - id: basal-2.0-mini
+    kind: model
+    scope: app
+    source: https://huggingface.co/Remek/basal-2.0-mini
+    license: Apache-2.0
+    lineage:
+      - speakleash/Bielik-1.5B-v3.0-Instruct
+    shipped: false
+    status: excluded
+    reason: Bielik terms of use forbid processing personal data (docs/architecture/14-licensing-strategy.md)

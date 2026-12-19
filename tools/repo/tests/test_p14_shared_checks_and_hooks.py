@@ -23,6 +23,7 @@ from tools.repo.install_hooks import (
     UNPOLAR_HOOK_MARKER,
     install_hooks,
 )
+from tools.repo.licenses import generate_acknowledgements
 from tools.repo.skills_sync import compute_grouped_catalog_sha256
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -153,6 +154,8 @@ root_set:
   - modules.yaml
   - architecture.lock.json
   - skills.lock.json
+  - licenses.yaml
+  - platform/apple/shared/legal/ACKNOWLEDGEMENTS.md
   - .agents/**
   - .claude/**
   - .codex/**
@@ -282,6 +285,16 @@ def _init_p14_fixture(
     (repo / ".github/workflows").mkdir(parents=True)
     shutil.copy2(REPO_ROOT / ".github/workflows/ci.yml", repo / ".github/workflows/ci.yml")
     shutil.copy2(REPO_ROOT / ".github/actionlint.yaml", repo / ".github/actionlint.yaml")
+    fixture_licenses = (
+        (REPO_ROOT / "licenses.yaml")
+        .read_text(encoding="utf-8")
+        .replace("4fbd45cf0393898b627000fbf38b43a919e3b1a0", "c" * 40)
+        .replace(".agents/LICENSES/pstack-MIT.txt", ".agents/LICENSES/fixture-MIT.txt")
+        .replace(".agents/LICENSES/dimillian-skills-MIT.txt", ".agents/LICENSES/fixture-MIT.txt")
+    )
+    (repo / "licenses.yaml").write_text(fixture_licenses, encoding="utf-8")
+    ack_errors, _ = generate_acknowledgements(repo)
+    assert ack_errors == [], ack_errors
 
     _git(repo, "add", ".")
     commit = _git(repo, "commit", "-m", "chore: fixture baseline")

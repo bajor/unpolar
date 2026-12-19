@@ -77,6 +77,7 @@ FIXTURE_ROOT_FILES: tuple[str, ...] = (
     "uv.lock",
     ".python-version",
     "architecture.lock.json",
+    "licenses.yaml",
     REGISTRY_FILENAME,
 )
 
@@ -197,11 +198,17 @@ def _seed_minimal_skills_lock(repo: Path) -> None:
         assert src_dir.is_dir(), f"Missing component skill directory: {src_dir}"
         shutil.copytree(src_dir, repo / component_skill)
 
+    real_lock = json.loads((REPO_ROOT / SKILLS_LOCK_FILENAME).read_text(encoding="utf-8"))
+    notices_src = REPO_ROOT / ".agents/LICENSES"
+    if notices_src.is_dir():
+        shutil.copytree(notices_src, repo / ".agents/LICENSES")
+
     lock = {
         "schema_version": 1,
-        "source": {"repository": DEFAULT_SKILLS_REPOSITORY, "commit": "b" * 40},
+        "source": {"repository": DEFAULT_SKILLS_REPOSITORY, "commit": real_lock["source"]["commit"]},
         "destination": DEFAULT_DESTINATION,
         "harness_links": dict(DEFAULT_HARNESS_LINKS),
+        "notices": real_lock.get("notices", {}),
         "skills": skills_entries,
         "local_skills": sorted(local_skill_paths),
     }
@@ -247,6 +254,9 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
         dst = repo / mod_path
         dst.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO_ROOT / mod_path / "AGENTS.md", dst / "AGENTS.md")
+    ack_rel = Path("platform/apple/shared/legal/ACKNOWLEDGEMENTS.md")
+    (repo / ack_rel).parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(REPO_ROOT / ack_rel, repo / ack_rel)
 
     _seed_minimal_skills_lock(repo)
     for harness_rel in (".claude/settings.json", ".codex/hooks.json", ".agents/hooks.json"):
