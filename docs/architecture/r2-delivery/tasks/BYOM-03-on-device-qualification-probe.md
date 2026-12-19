@@ -36,11 +36,15 @@ before atomic activation, without risking the working active model.
      `<= 730 MiB` macOS XPC service, `ADR-0072`, accounting for the approved BYOM-01 app-vs-handler
      parity rule and governor headroom).
    - Verifies numerical validity (`MODEL-05`: finite logits, probabilities sum
-     to `1.0` across 2–5 options), cold-load time (`< 15,000 ms`), per-item
-     prefill + N-question latency, same-device repeatability (`DEC-03` status),
-     and clean post-free memory release (`<= 20 MB` fragmentation gate
-     **[design choice, ADR-0064]** against the `5.70 MiB` / `5.98 MB`
-     **[verified, M-2026-12-09]** measured baseline).
+     to `1.0` across 2–5 options), `TOK-02` Tier 3 golden-vector and semantic
+     sanity probe (catching mismatched same-`vocab_size` tokenizers on
+     metadata-free weight files), Single Vocab Ownership memory compliance
+     (mapping the pre-compiled `.uvocab` v1 read-only via `mmap` with zero JSON
+     DOM parse and zero duplicate in-RAM vocabulary), cold-load time
+     (`< 15,000 ms`), per-item prefill + N-question latency, same-device
+     repeatability (`DEC-03` status), and clean post-free memory release
+     (`<= 20 MiB` fragmentation gate **[design choice, ADR-0064, ADR-0072]**
+     against the `5.70 MiB` **[verified, M-2026-12-09]** measured baseline).
 2. Return a structured `QualificationVerdict` (`Admitted`, `AdmittedWithWarnings`,
    or `Rejected(reasons)`) with measured numbers and clear user-facing
    explanations for every criterion.

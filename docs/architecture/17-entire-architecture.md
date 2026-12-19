@@ -30,7 +30,7 @@ Legend: --> traceable reference, not proof of correctness
                                       |
                [GitHub Actions artifacts: xcresult, perf, traces]
                                       |
-                         [independent review + findings]
+              [pre-push independent review; findings from others]
                                       |
                      [current-revision human merge decision]
 ```
@@ -62,10 +62,10 @@ The rules below are the ones that concern Entire:
 5. **Publication.** Publish commits with the host's workflow, update the trail
    description without losing product requirements, and give the full change
    or PR URLs.
-6. **Review.** Review the exact published revision independently. Post machine
-   feedback as findings, not comments. Resolve a finding only after a verified
-   fix is pushed; an iOS feasibility finding is not closed by writing a future
-   experiment.
+6. **Review (runs before step 5).** Review the final local commit independently before every push;
+   no review runs after a push. Post machine feedback on a trail as findings,
+   not comments. Fix a finding and re-review the fix before pushing it; an iOS
+   feasibility finding is not closed by writing a future experiment.
 7. **Merge.** Inspect the current host gates and the exact candidate's
    evidence. An authorized merge uses supported host operations, the required
    gates and the repository's policy of no merge commits and no squash merges.

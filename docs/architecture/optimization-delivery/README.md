@@ -2,8 +2,17 @@
 
 **[user requirement, 2026-12-06; design choice]** The cards of the
 [inference optimization program](../34-inference-optimization.md), in the
-order the owner works through them from January to April 2027
-([ADR-0055](../adr/0055-inference-only-until-dss-2027.md)). Section 34 owns
+order the owner works through them from January 2027 to the talk
+([ADR-0055](../adr/0055-inference-only-until-dss-2027.md)).
+**[design choice, derived from the user requirement of 2026-12-18 UTC]**
+Gate G1 is decided: the program's engine is the project's own Rust core of
+track ENG on existing ggml kernels, which replaces llama.cpp in R2, before
+the talk
+([ADR-0075](../adr/0075-r2-before-the-talk-and-one-rust-engine.md)). O01 to
+O11 and O13 keep their weeks and measure R1's engine; their results carry
+over to the Rust engine only where its core reproduces them, which O12
+re-measures **[assumption]**. O12 waits for [ENG-05](../r2-delivery/tasks/ENG-05-replace-llama-cpp-with-the-rust-engine.md),
+and O12, O14 and O15 run after it, in weeks the owner sets before the talk. Section 34 owns
 the limits, the metrics M1 to M6, the baseline B0, the rules for an
 experiment and gate G1; a card names only its question, its prediction, what
 to change and what to measure. Like the [R1 backlog](../r1-delivery/README.md),
@@ -41,8 +50,8 @@ exists.
 ## Order
 
 ```text
-Legend: --> must have its record before. [O09] is gate G1 of 34.6;
-        one of the two O12 branches runs, the one O09 chooses.
+Legend: --> must have its record before. [O09] records gate G1 of 34.6,
+        decided by ADR-0075; O12 works on the Rust engine after ENG-05.
 
 [078a] --> [O01 B0] --+--> [O02 profile] --+--> [O03 bounds] --> [O06 ARM]
                           |                    |                        |
@@ -51,11 +60,13 @@ Legend: --> must have its record before. [O09] is gate G1 of 34.6;
                           +--> [O04 memory] ----------------------------^
                           +--> [O13 fresh vs warm]
 
-[O05] [O07] [O08] --> [O09 G1] --> [O12 A or B] --+
+[O05] [O07] [O08] --> [O09 G1] --> [O12 engine] --+
 [O04] [O07] --> [O10 margin] ---------------------+--> [O14 user view]
 [O04] --> [O11 precision] ------------------------+
 [O13] + [078c] -----------------------------------+
 [O14] --> [O15 final run]
+[ENG-05] (R2) --> [O12 engine]
+[O10] [O11] --> [O12 engine] (re-measure on the Rust engine)
 ```
 
 ## Cards
@@ -70,10 +81,10 @@ Legend: --> must have its record before. [O09] is gate G1 of 34.6;
 | [O06](tasks/O06-arm-target.md) | Which ARM instructions can the build use on every admitted device? | T10, 2027-02-08 |
 | [O07](tasks/O07-int8-matmul.md) | Is an int8 product faster and lighter than dequantize-and-SGEMM? | T11, 2027-02-15 |
 | [O08](tasks/O08-gated-deltanet-path.md) | Which Gated DeltaNet prefill path is faster on the CPU? | T12, 2027-02-22 |
-| [O09](tasks/O09-gate-g1.md) | Patch llama.cpp or write an engine? | T13, 2027-03-01 |
+| [O09](tasks/O09-gate-g1.md) | Gate G1, decided: how much item time lies above the kernels? | T13, 2027-03-01 |
 | [O10](tasks/O10-spend-the-margin.md) | What should the freed memory buy: a larger micro-batch or a longer state? | T14, 2027-03-08 |
 | [O11](tasks/O11-state-precision.md) | Can a smaller state or cache stay inside the drift budget? | T15, 2027-03-15 |
-| [O12](tasks/O12-branch-work.md) | The branch G1 chose: patches or the engine prototype | T16 to T18, 2027-03-22 |
+| [O12](tasks/O12-branch-work.md) | The project's own engine above the kernels | after ENG-05, before the talk |
 | [O13](tasks/O13-fresh-and-warm.md) | Can the first item after a handler starts cost what a warm one costs? | T19, 2027-04-12 |
-| [O14](tasks/O14-user-view.md) | What does the user see: arrival rate, latency budget, energy, the Mac? | T20, 2027-04-19 |
-| [O15](tasks/O15-final-run.md) | The final run against B0, and the evidence for the talk | T21, 2027-04-26 |
+| [O14](tasks/O14-user-view.md) | What does the user see: arrival rate, latency budget, energy, the Mac? | after O12, before the talk |
+| [O15](tasks/O15-final-run.md) | The final run against B0, and the evidence for the talk | after O14, before the talk |

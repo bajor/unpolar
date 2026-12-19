@@ -1,10 +1,18 @@
 ---
 type: ADR
-status: Proposed
+status: Accepted
 amends: "section 2.0 (scope until June 2027), section 25.4 (release matrix), ADR-0034 (R1 scope), ADR-0035, ADR-0043, ADR-0051 (deferred), ADR-0036 (the iOS trim moves to the inference repository)"
-amended_by: "0058 (Premium collection/training), 0059 (deferred sync scope), 0062 (R1 bundles X and Instagram), 0063 (no iCloud sync in R1), 0064 (storage window in UTF-8 bytes/chars), 0065 (single mobile floor device), 0066 (3 iOS / 9 macOS questions), 0067 (locked 1200/2400 window, live unpolar-architecture, HTTPS artifact hosting), 0068 (et/unpolar/unpolar-sites in R1 via github.com/bajor/unpolar-site-releases), 0069 (R1 ends with TestFlight external beta and website invitations)"
+amended_by: "0058 (Premium collection/training), 0059 (deferred sync scope), 0062 (R1 bundles X and Instagram), 0063 (no iCloud sync in R1), 0064 (storage window in UTF-8 bytes/chars), 0065 (single mobile floor device), 0066 (3 iOS / 9 macOS questions), 0067 (locked 1200/2400 window, live unpolar-architecture, HTTPS artifact hosting), 0068 (et/unpolar/unpolar-sites in R1 via github.com/bajor/unpolar-site-releases), 0069 (R1 ends with TestFlight external beta and website invitations), 0075 (R1 and then R2 ship before the talk; the talk shows the project's own Rust engine)"
 ---
 # ADR-0055: Until DSS 2027, unpolar is an inference project
+
+**Amended on 2026-12-18 UTC by
+[ADR-0075](0075-r2-before-the-talk-and-one-rust-engine.md):** R1 and then
+R2 (its whole scope, ADR-0071 and ADR-0074) both ship before the talk, and the
+talk's subject is the project's own Rust engine on existing kernels, which
+replaces llama.cpp in R2. R1 stays inference only; R3 Premium stays later.
+Where the text below defers an R2 capability until after the talk,
+ADR-0075 moves it before.
 
 **Amended on 2026-12-08–10 by [ADR-0062](0062-r1-bundles-x-and-instagram.md),
 [ADR-0063](0063-icloud-syncs-only-collected-data.md),

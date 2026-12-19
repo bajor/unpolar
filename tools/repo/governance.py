@@ -10,8 +10,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
+
+from .git_ops import list_index_files, read_staged_blobs_batch, run_git
 
 TOMLLIB: Any = importlib.import_module("tomllib") if sys.version_info >= (3, 11) else None
 TOML_SECTION_RE = re.compile(r"^\s*\[\[?([^\[\]]+)\]\]?\s*$")
@@ -36,9 +38,33 @@ KNOWN_YAML_PARSERS = frozenset(
     }
 )
 FORBIDDEN_OSS_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("unpolar-premium", re.compile(r"unpolar-premium", re.IGNORECASE)),
+    ("unpolar-premium", re.compile(r"unpolar[-_]premium", re.IGNORECASE)),
     ("entire://", re.compile(r"entire://", re.IGNORECASE)),
+    (
+        "premium credential",
+        re.compile(
+            r"\b(?:UNPOLAR_PREMIUM_[A-Z0-9_]+|"
+            r"PREMIUM_(?:REPO_)?(?:TOKEN|SECRET|API_KEY|KEY|PASSWORD|AUTH|CREDENTIAL[S]?))\b"
+        ),
+    ),
 )
+OSS_LOCK_SUFFIXES: tuple[str, ...] = (".lock", ".lock.json", ".lock.yaml", ".resolved")
+OSS_ROOT_SCAN_FILES: tuple[str, ...] = (
+    "Makefile",
+    "pyproject.toml",
+    "uv.lock",
+    "architecture.lock.json",
+    "skills.lock.json",
+    "Package.swift",
+    "Package.resolved",
+    "package.json",
+    "pnpm-workspace.yaml",
+    "pnpm-lock.yaml",
+    "licenses.yaml",
+    "perf/bundled-models.lock.json",
+)
+OSS_PIPELINE_PREFIXES: tuple[str, ...] = (".github/workflows/", ".githooks/")
+OSS_NON_CODE_EXCLUDED_SEGMENTS: frozenset[str] = frozenset({".agents", ".claude", ".codex", ".git"})
 
 
 def normalize_package_name(name: str) -> str:
@@ -150,12 +176,19 @@ def list_locked_packages(
     root: Path,
     *,
     include_virtual: bool = False,
+    staged: bool = False,
 ) -> tuple[list[tuple[str, str]], list[str]]:
     """Return sorted (normalized_name, version) pairs locked in uv.lock."""
-    lock_path = root / "uv.lock"
-    if not lock_path.is_file():
-        return [], ["OSS-01: uv.lock is missing at repository root"]
-    text = lock_path.read_text(encoding="utf-8")
+    if staged:
+        raw = read_staged_blobs_batch(root, ["uv.lock"]).get("uv.lock")
+        if raw is None:
+            return [], ["OSS-01: uv.lock is missing from the git index"]
+        text = raw.decode("utf-8", errors="replace")
+    else:
+        lock_path = root / "uv.lock"
+        if not lock_path.is_file():
+            return [], ["OSS-01: uv.lock is missing at repository root"]
+        text = lock_path.read_text(encoding="utf-8")
     if TOMLLIB is None:
         return _scan_lock_packages_pre311(text, include_virtual=include_virtual), []
     try:
@@ -222,9 +255,13 @@ def list_declared_python_dependencies(root: Path) -> tuple[list[str], list[str]]
     return sorted(set(names)), []
 
 
-def list_locked_yaml_parsers(root: Path) -> tuple[list[str], list[str]]:
+def list_locked_yaml_parsers(
+    root: Path,
+    *,
+    staged: bool = False,
+) -> tuple[list[str], list[str]]:
     """Return YAML parser package names declared in uv.lock."""
-    packages, lock_errors = list_locked_packages(root)
+    packages, lock_errors = list_locked_packages(root, staged=staged)
     if lock_errors:
         return [], lock_errors
 
@@ -236,18 +273,75 @@ def list_locked_yaml_parsers(root: Path) -> tuple[list[str], list[str]]:
     return sorted(set(found)), []
 
 
-def check_open_source(root: Path) -> list[str]:
-    """Verify Apache-2.0 LICENSE, single maintained YAML parser, and zero private refs."""
-    errors: list[str] = []
-    license_path = root / "LICENSE"
-    if not license_path.is_file():
-        errors.append("OSS-01: LICENSE is missing at repository root")
-    else:
-        license_text = license_path.read_text(encoding="utf-8", errors="replace")
-        if "Apache License" not in license_text or "Version 2.0, January 2004" not in license_text:
-            errors.append("OSS-01: LICENSE must be Apache License, Version 2.0")
+def _list_oss_candidate_paths(root: Path, *, staged: bool) -> list[str]:
+    from .ownership import REGISTRY_FILENAME, load_module_registry
 
-    yaml_parsers, lock_errors = list_locked_yaml_parsers(root)
+    if staged:
+        all_paths = sorted(list_index_files(root))
+    else:
+        proc = run_git(root, ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], check=False)
+        if proc.returncode == 0:
+            all_paths = sorted({item.decode("utf-8") for item in proc.stdout.split(b"\x00") if item})
+        else:
+            all_paths = sorted(
+                p.relative_to(root).as_posix()
+                for p in root.rglob("*")
+                if p.is_file() and ".git" not in p.parts
+            )
+
+    registry, _ = load_module_registry(root, staged=staged, check_deps=False)
+    module_prefixes = (
+        tuple(f"{mod.path}/" for mod in registry.modules if mod.kind != "docs")
+        if registry is not None
+        else ()
+    )
+    root_scan_set = frozenset({REGISTRY_FILENAME, *OSS_ROOT_SCAN_FILES})
+    selected: set[str] = set()
+    for rel in all_paths:
+        if rel.startswith("docs/"):
+            continue
+        parts = PurePosixPath(rel).parts
+        if any(seg in OSS_NON_CODE_EXCLUDED_SEGMENTS for seg in parts):
+            continue
+        is_module_code = (
+            any(rel.startswith(prefix) for prefix in module_prefixes)
+            and not rel.lower().endswith(".md")
+        )
+        if (
+            rel in root_scan_set
+            or rel.endswith(OSS_LOCK_SUFFIXES)
+            or rel.startswith(OSS_PIPELINE_PREFIXES)
+            or is_module_code
+        ):
+            selected.add(rel)
+    return sorted(selected)
+
+
+def _read_oss_text(root: Path, rel_path: str, staged_blobs: dict[str, bytes], *, staged: bool) -> str | None:
+    if staged:
+        raw = staged_blobs.get(rel_path)
+        return raw.decode("utf-8", errors="replace") if raw is not None else None
+    target = root / rel_path
+    if not target.is_file() or target.is_symlink():
+        return None
+    return target.read_text(encoding="utf-8", errors="replace")
+
+
+def check_open_source(root: Path, *, staged: bool = False) -> list[str]:
+    """Verify Apache-2.0 LICENSE, single maintained YAML parser, and zero private Premium refs."""
+    errors: list[str] = []
+    if staged:
+        lic_raw = read_staged_blobs_batch(root, ["LICENSE"]).get("LICENSE")
+        license_text = lic_raw.decode("utf-8", errors="replace") if lic_raw is not None else None
+    else:
+        license_path = root / "LICENSE"
+        license_text = license_path.read_text(encoding="utf-8", errors="replace") if license_path.is_file() else None
+    if license_text is None:
+        errors.append("OSS-01: LICENSE is missing at repository root")
+    elif "Apache License" not in license_text or "Version 2.0, January 2004" not in license_text:
+        errors.append("OSS-01: LICENSE must be Apache License, Version 2.0")
+
+    yaml_parsers, lock_errors = list_locked_yaml_parsers(root, staged=staged)
     errors.extend(lock_errors)
     if not lock_errors and yaml_parsers != [APPROVED_YAML_PARSER]:
         errors.append(
@@ -255,18 +349,12 @@ def check_open_source(root: Path) -> list[str]:
             f"found {yaml_parsers}"
         )
 
-    scan_paths: list[Path] = []
-    for rel in ("pyproject.toml", "uv.lock", "architecture.lock.json", "skills.lock.json"):
-        candidate = root / rel
-        if candidate.is_file():
-            scan_paths.append(candidate)
-    workflows_dir = root / ".github" / "workflows"
-    if workflows_dir.is_dir():
-        scan_paths.extend(sorted(p for p in workflows_dir.rglob("*") if p.is_file()))
-
-    for path in scan_paths:
-        rel_path = path.relative_to(root).as_posix()
-        text = path.read_text(encoding="utf-8", errors="replace")
+    scan_rels = _list_oss_candidate_paths(root, staged=staged)
+    staged_blobs = read_staged_blobs_batch(root, scan_rels) if staged else {}
+    for rel_path in scan_rels:
+        text = _read_oss_text(root, rel_path, staged_blobs, staged=staged)
+        if text is None:
+            continue
         for label, pattern in FORBIDDEN_OSS_PATTERNS:
             if pattern.search(text):
                 errors.append(

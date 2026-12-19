@@ -3,7 +3,10 @@ id: "066l"
 trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["066c", "P00", "P00a"]
-status: Planned
+status: Done
+completed_at: 2026-12-18
+completed_commit: "d508e19dd0e5552f9482b2284d97a68231094335"
+completed_ref: "https://entire.com/gh/bajor/-/trails/83/changes/unpolar-inference/9"
 ---
 # 066l. Lock simplicity-and-reuse and Apple skills in unpolar-inference
 

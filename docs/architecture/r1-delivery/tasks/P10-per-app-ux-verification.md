@@ -3,7 +3,10 @@ id: "P10"
 trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["P09"]
-status: Planned
+status: Done
+completed_at: 2026-12-17
+completed_commit: "8b0e7b16faae292079a643a4f463a02f934f284a"
+completed_ref: "https://entire.com/gh/bajor/-/trails/70/changes/unpolar/17"
 ---
 # P10. Add UX verification for each app
 

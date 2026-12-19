@@ -9,7 +9,7 @@ release: R2
 ---
 # 066b. Create the training repository pinned to the contract
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): this card waits for the release after the owner's talk in June 2027 and does not run in R1.
+**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): this card waits for R2, which ships after R1 and before the owner's talk in June 2027 ([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)), and does not run in R1.
 
 **[design choice]** The framework is a separate repository that runs the published checks from a pinned tag, and never its own copy of them.
 

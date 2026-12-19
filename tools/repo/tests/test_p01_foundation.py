@@ -448,11 +448,18 @@ class P01FoundationTests(unittest.TestCase):
             "tools/repo/skills_sync.py": {"skills.lock.json"},
             "tools/repo/governance.py": {
                 "LICENSE",
+                "Makefile",
                 "pyproject.toml",
                 "uv.lock",
                 ".python-version",
                 "architecture.lock.json",
                 "skills.lock.json",
+                "Package.swift",
+                "Package.resolved",
+                "package.json",
+                "pnpm-lock.yaml",
+                "licenses.yaml",
+                "perf/bundled-models.lock.json",
             },
         }
         pattern_regexes = {

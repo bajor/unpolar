@@ -142,7 +142,13 @@ the UTC time and measured commit on `main`, nightly, release and `perf/*`
 builds (HIST-01, task 069a in R1; 066f deferred to R2+;
 [ADR-0064](adr/0064-architecture-review-hardening.md)), and an advisory/weekly
 `perf-report` skill reporting that history's values and commits in
-`unpolar-performance` (PERF-12, task 066g in R1; 066h deferred to R2+); the
+`unpolar-performance` (PERF-12, task 066g in R1; 066h deferred to R2+), and
+from R2 an `engine-perf-matrix` skill that measures every engine
+configuration of the device pool against its own baseline before an engine
+change is pushed (PERF-13, card
+[PERF-R2-02](r2-delivery/tasks/PERF-R2-02-engine-configuration-performance-matrix.md);
+draft at
+[`agents/unpolar-inference/.agents/skills/engine-perf-matrix/`](../agents/unpolar-inference/.agents/skills/engine-perf-matrix/SKILL.md)); the
 sites repository has no `metrics-history` or `perf-report` (`P01a`), because it
 has no performance source and plugins are measured inside `unpolar`. No local skill
 is shared between repositories: each is application-specific to the repository

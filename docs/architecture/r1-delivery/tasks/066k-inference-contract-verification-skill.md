@@ -3,7 +3,10 @@ id: "066k"
 trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["066c"]
-status: Planned
+status: Done
+completed_at: 2026-12-18
+completed_commit: "eb06adb0cfdbbad82e820f756843567ceb482647"
+completed_ref: "https://entire.com/gh/bajor/-/trails/79/changes/unpolar-inference/8"
 ---
 # 066k. Pre-push contract, purity, and envelope verification skill (`verify-inference-contract`) for the inference repository
 

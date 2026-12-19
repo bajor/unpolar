@@ -59,6 +59,20 @@ status: Planned
    counters and filter-save validation succeed independently of `PreparationStamp`)
    as the user edits in Polish or English. The help names both supported
    languages and explains the token cost. VoiceOver reads both.
+   **[user requirement, 2026-12-19 UTC, card `026c`]** When `PromptFitPort`
+   refuses a save although every character limit holds (for example, the
+   allowed-punctuation filter of
+   [M-2026-12-09](../../measurements/2026-12-09-review-measurements/index.md)
+   costs 588 `pico-t` tokens against the 424 the save allows on iPhone and
+   iPad), the editor says the filter is too long for the device's model,
+   shows its token count against the allowed count, and keeps the draft. An
+   information button beside the refusal, an "i" in a circle, explains why:
+   the model reads the post and the filter together, at least
+   `min_post_token_allowance` tokens stay reserved for the post, and some
+   characters (dense Polish capitals, punctuation) cost more tokens than
+   others, so shortening the question or an answer fixes it. The reserved
+   and allowed counts come from `PromptFitPort`, never from a literal in the
+   view. VoiceOver reads the refusal and the explanation.
    **[user requirement, 2026-12-05 UTC, amended 2026-12-06 and 2026-12-10]**
    On iPhone and iPad the domain's filter holds up to **three** questions in
    the user's order, and on the Mac up to **nine** ([ADR-0066](../../adr/0066-three-ios-nine-macos-questions.md)),

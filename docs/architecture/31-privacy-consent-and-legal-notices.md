@@ -233,8 +233,10 @@ page --> [site plugin] --> {item text} --> [classifier] --> dim or show
    the measurement harness used for step 4 is above every p95 measured but
    below the 22.75 ms worst single call seen on the iPhone, so a first call
    can hit it. **[user requirement, 2026-12-06]** The owner moved
-   redaction off the tap path for the release after the talk: a background
-   queue redacts and the store writes only redacted text
+   redaction off the tap path for R2, which ships after R1 and before the
+   talk **[user requirement, 2026-12-17]**
+   ([ADR-0075](adr/0075-r2-before-the-talk-and-one-rust-engine.md)): a
+   background queue redacts and the store writes only redacted text
    ([ADR-0046](adr/0046-redact-handles-and-names.md), amendment of
    2026-12-06). The queue's bound, step 4's timeout and the `redactor`
    entry are decided on that run.

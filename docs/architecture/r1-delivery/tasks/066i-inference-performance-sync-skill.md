@@ -3,7 +3,10 @@ id: "066i"
 trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["066c", "P01a"]
-status: Planned
+status: Done
+completed_at: 2026-12-18
+completed_commit: "ce8439949df6d45580dfc446bb7e967970254fd7"
+completed_ref: "https://entire.com/gh/bajor/-/trails/76/changes/unpolar-inference/7"
 ---
 # 066i. Pre-push performance-sync verification skill (`verify-performance-sync`) for the inference repository
 

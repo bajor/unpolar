@@ -867,7 +867,8 @@ next process:
   says the model does not know facts that are not in the state.
 - The user writes the questions. **[design choice, [ADR-0067](adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md)]**
   The R1 starter library offers three editable EN/PL templates (threshold
-  `0.80`; owner may confirm or tune wording in card `026c`):
+  `0.80`; **[user requirement, 2026-12-19 UTC]** the owner confirmed the EN
+  and PL wording below unchanged in card `026c`):
   1. *Political outrage / polarization* (EN: *"Does this post use polarizing
      or dehumanizing political rhetoric itself, rather than neutrally reporting
      it?"*; answers: `Yes` [dim], `No`, `Unclear`; PL: *"Czy ten wpis sam
@@ -953,7 +954,7 @@ answer the measurable items before the backlog builds on them are defined in
 6. The increased-memory-limit entitlement on the extension (informational; no design depends on it).
 7. A TestFlight install on the floor iPad with `iphone-performance-gaming-tier` before the first submission (29.5).
 8. **R2 only:** one personal training run (`basal-finetune`, `basal-export-gguf --outtype q8_0` and `basal-calibrate` on fixture pairs) and, if the spike chose a student, one distillation, each with the device checks of the result.
-9. Starter library defaults are specified in section 30.7 ([ADR-0067](adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md)); owner confirms or tunes them in card `026c`.
+9. Starter library defaults are specified in section 30.7 ([ADR-0067](adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md)); the owner confirmed them unchanged in card `026c` on 2026-12-19 UTC.
 10. Julia-1 as a second iPhone and iPad engine (30.3): read its `provenance.json` and enter it in the register or exclude it (LIC-01); convert it to Core ML and match its Python reference within MODEL-05's tolerance; measure the handler footprint, the tokenizer's resident cost, Polish tokens per character and per-item latency with no filter and with one filter on `floor-mobile` (`iPad Air M3`, [ADR-0065](adr/0065-single-mobile-floor-device.md)). Then the owner decides whether a non-basal model may run on iPhone and iPad (REQ-BASAL-MODELS, REQ-ONE-TRAINING); this experiment measures device cost only. Answer quality is measured only by the training pipeline, for the models it trains (8.9). Experiment 33.16.
 11. Active-tab scheduling (30.2): whether Safari delivers a native message to the handler while an earlier one is still running, and whether Safari on iOS and iPadOS reports `windows.WINDOW_ID_NONE` when the user leaves Safari. Checked on the required floor devices (`floor-mobile` — floor iPad or floor iPhone, [ADR-0065](adr/0065-single-mobile-floor-device.md) — plus `floor-mac`) before task 075 merges.
 12. The Mac Metal build's checks in the Safari handler (30.4): GPU execution, peak footprint, latency against the CPU reference and numerical agreement, in the qualifying tier on the R1 build. The wired-memory row also answers whether the Metal backend's residency set wires the mapped weights (30.2).

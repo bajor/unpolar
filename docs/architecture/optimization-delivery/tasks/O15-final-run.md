@@ -4,7 +4,7 @@ trail: O
 repository: github.com/bajor/unpolar-inference
 depends_on: ["O14"]
 status: Planned
-week: "T21, 2027-04-26"
+week: "after O14, before the talk; the owner sets the week (ADR-0075)"
 ---
 # O15. Run the final comparison with B0 and freeze the evidence
 

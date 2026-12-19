@@ -8,11 +8,15 @@ status: Proposed
 Each PR below is one Entire trail change in `github.com/bajor/unpolar`, readable in
 under 15 minutes, numbered by merge order. Nothing here is implemented yet.
 
-**[user requirement, 2026-12-06; amended 2026-12-11 by ADR-0071]** Until the owner's talk at Data Science
-Summit AI Edition in June 2027, R1 is inference only and the
+**[user requirement, 2026-12-06; amended 2026-12-11 by ADR-0071]** R1 is
+inference only and the
 [optimization program](34-inference-optimization.md) follows it; collection,
-imported sites, custom model import, export and training wait for R2,
-the release after the talk ([ADR-0055](adr/0055-inference-only-until-dss-2027.md)).
+imported sites, custom model import, export and training wait for R2
+([ADR-0055](adr/0055-inference-only-until-dss-2027.md)).
+**[user requirement, 2026-12-17 and 2026-12-18]** R2 ships after R1 and before
+the owner's talk at Data Science Summit AI Edition in June 2027, and the talk
+shows the project's own Rust engine on existing kernels, which replaces
+llama.cpp in R2 ([ADR-0075](adr/0075-r2-before-the-talk-and-one-rust-engine.md)).
 R1 has no iCloud sync, and from R2 optional private iCloud capture sync carries
 only collected data ([ADR-0063](adr/0063-icloud-syncs-only-collected-data.md),
 [ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
@@ -39,9 +43,9 @@ Legend: --> must merge before.
                                                            |
                                                            v
            R1 inference --> optimization program (34) --> talk, June 2027
-                                                           |
-                                                           v
-    after the talk: collection, imports, capture sync; R2 export, training
+            |                                               ^
+            v                                               |
+           R2: own engine, imports, collection, sync, export, training
 ```
 
 ## 25.2 PRs
@@ -157,14 +161,15 @@ paid Premium features move to **R3 or later**.
 | Release | Scope | Requirement coverage added |
 |---|---|---|
 | R1 | **Inference only [user requirement, 2026-12-06] ([ADR-0055](adr/0055-inference-only-until-dss-2027.md)):** Apple apps and Safari extension; `consent` for the mandatory agreement; `filter-settings` and `content-filtering` for extraction and site controls (`x` and `instagram` authored in `github.com/bajor/unpolar-sites` and pinned over HTTPS from `github.com/bajor/unpolar-sites`, [ADR-0062](adr/0062-r1-bundles-x-and-instagram.md), [ADR-0068](adr/0068-sites-repository-in-r1-and-github-releases.md)); `content-filtering` inference and dim/reveal ([ADR-0034](adr/0034-inference-ships-in-r1.md)); `filter-settings` user filters with the editor, "Try it" on text the user types or pastes, and the starter library; `model-management` with the decision engine pinned from `github.com/bajor/unpolar-inference` ([ADR-0037](adr/0037-inference-repository.md)), bundled prebuilt platform defaults (`basal-omni-pico-Q8_0` on macOS and `pico-t` on iOS/iPadOS, which the inference repository produces), provenance and the atomic activation of a prepared default. **Executable delivery contract:** [r1-delivery-contract.md](r1-delivery/r1-delivery-contract.md) and [r1-delivery-contract.yaml](specs/r1-delivery-contract.yaml) map every R1 portion below to its owner, acceptance case, gate, and task card. **Website [user requirement, 2026-12-01; amended 2026-12-10]:** a static project website, built from the release's own files, that says plainly where the code is, how unpolar works, which licenses apply, how it uses data through the Privacy Policy as shipped, and publishes form-free testing invitations (static Apple TestFlight links in `065`, [ADR-0069](adr/0069-r1-testflight-beta-and-website-invitations.md)). **Release channel [user requirement, 2026-12-10]:** R1 concludes with an owner-authorized **Apple TestFlight external beta** release rather than public App Store submission ([ADR-0069](adr/0069-r1-testflight-beta-and-website-invitations.md)); public App Store publication moves after R1 | REQ-AGENCY (filters and site controls), REQ-SITE-CHOICE (bundled plugins), REQ-EFFICIENCY, REQ-DEVICE-FLOOR, REQ-NO-COLLECTION, REQ-SENSITIVE-BY-DEFAULT (filters), REQ-INFORMED-CONSENT, REQ-FREE and REQ-OPEN-SOURCE for shipped functionality, REQ-LOCAL-INFERENCE, REQ-REVEAL-PRECEDENCE, REQ-USER-FILTERS, REQ-MODEL-ATOMIC (prepared defaults), REQ-MODEL-CHOICE (stock defaults), REQ-ONE-TRAINING (derived iOS default), REQ-BASAL-MODELS, REQ-RUNTIME-PROMPTS (state window and inference), REQ-COMMERCIAL-USE (bundled assets), REQ-CONFIG-SYNC (no iCloud sync) |
-| R2 (Free & Open Source) | After the June 2027 talk and **gated by the hard pre-implementation design blocker `BYOM-01`** ([section 36](36-custom-model-verification-and-import.md), [ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)): **100% Free & Open Source (Apache-2.0)** — **Bring Your Own Model (track BYOM)** plugging any custom model (not only `basal`) into iOS/iPadOS and macOS if it passes all device, memory (`<= 124 MiB` iOS / `<= 730 MiB` macOS), file-size (`<= 572 MiB` / `<= 858 MiB`), context, latency, safety and decision-contract checks, with independent platform choice and atomic rollback; **free explicit opt-in data collection, optional private-iCloud capture sync (collected records only, [ADR-0063](adr/0063-icloud-syncs-only-collected-data.md)) and previewed local self-export (track COL)** (`github.com/bajor/unpolar`, Apache-2.0); future `InferencePort` / `DecisionEngine` milestones: [deterministic inference qualification](35-deterministic-inference.md) (track DTI, `DEC-03`) and **Core ML / ANE (`MLState`) fallback backend** ([ANE-01](r2-delivery/tasks/ANE-01-coreml-ane-mlstate-backend.md), [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)); imported site documents (`080`–`082a`); Track D publishing exact bundled artifacts and linking them from the website; and standalone Apache-2.0 `github.com/bajor/unpolar-training`. Zero paid Premium features in R2 | REQ-USER-MODELS (any compliant model), REQ-COLLECTION-CHOICE, REQ-MINUS-UNDO, REQ-PII-REDACTION, REQ-DATA-VISIBILITY, REQ-CONFIG-SYNC (opt-in capture records), REQ-TRANSFER-CONSENT (local self-export), REQ-ENCRYPTED-TRANSIT (model delivery & local handoff disclosure), REQ-DETERMINISTIC-INFERENCE, REQ-IMPORTED-SITES, REQ-SITE-CHOICE (imported documents), REQ-FREE |
+| R2 (Free & Open Source) | After R1 and before the June 2027 talk ([ADR-0075](adr/0075-r2-before-the-talk-and-one-rust-engine.md)), and **gated by the hard pre-implementation design blocker `BYOM-01`** ([section 36](36-custom-model-verification-and-import.md), [ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md), [ADR-0074](adr/0074-r2-modular-rust-engine-pluggable-backends-and-tokenizer.md)): **100% Free & Open Source (Apache-2.0)** — **Modular Rust Engine Core (track ENG, `ENG-01`..`ENG-06`)** with pluggable compile-time-selectable backend adapters (Apple CPU/Accelerate, macOS Metal, Windows/Linux CUDA, `ANE-01` Core ML slot; existing kernels only, none of the project's own; `ENG-05` removes llama.cpp, [ADR-0075](adr/0075-r2-before-the-talk-and-one-rust-engine.md)), independent selectable tokenizer enforcing Single Vocab Ownership and 3-tier deterministic compatibility checks (`TOK-02`), and declarative build configurator with post-build `forbidden_links` checks (`BUILD-01`), gated by physical `floor-ipad` spike `ENG-01`, modular so it can later be built natively for other platforms and device classes, with no regression in any engine configuration of the device pool (`PERF-13`, [ADR-0076](adr/0076-r2-engine-platforms-and-per-configuration-performance-matrix.md)); **Bring Your Own Model (track BYOM)** plugging any custom model (not only `basal`) into iOS/iPadOS and macOS if it passes all device, memory (`<= 124 MiB` iOS / `<= 730 MiB` macOS), file-size (`<= 572 MiB` / `<= 858 MiB`), context, latency, safety and decision-contract checks, with independent platform choice and atomic rollback; **free explicit opt-in data collection, optional private-iCloud capture sync (collected records only, [ADR-0063](adr/0063-icloud-syncs-only-collected-data.md)) and previewed local self-export (track COL)** (`github.com/bajor/unpolar`, Apache-2.0); future `InferencePort` / `DecisionEngine` milestones: [deterministic inference qualification](35-deterministic-inference.md) (track DTI, `DEC-03`) and **Core ML / ANE (`MLState`) fallback backend** ([ANE-01](r2-delivery/tasks/ANE-01-coreml-ane-mlstate-backend.md), [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)); imported site documents (`080`–`082a`); Track D publishing exact bundled artifacts and linking them from the website; and standalone Apache-2.0 `github.com/bajor/unpolar-training`. Zero paid Premium features in R2 | REQ-USER-MODELS (any compliant model), REQ-COLLECTION-CHOICE, REQ-MINUS-UNDO, REQ-PII-REDACTION, REQ-DATA-VISIBILITY, REQ-CONFIG-SYNC (opt-in capture records), REQ-TRANSFER-CONSENT (local self-export), REQ-ENCRYPTED-TRANSIT (model delivery & local handoff disclosure), REQ-DETERMINISTIC-INFERENCE, REQ-IMPORTED-SITES, REQ-SITE-CHOICE (imported documents), REQ-FREE |
 | R3 (or later, Premium only) | **All Premium features move to R3 or later** ([ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)): **managed cloud personal training** (`REQ-PREMIUM-DATA-TRAINING`) — consented HTTPS upload to the Premium service, managed clustering/fine-tuning/derivation/measurement orchestration (reusing Apache-2.0 `github.com/bajor/unpolar-training`), suggestions, retraining triggers, billing and delivered-model history (`REQ-PREMIUM-MODEL-HISTORY`). Closed product implementations live in `github.com/bajor/unpolar-premium`. Premium access and separate per-transfer consent are required before provider uploads or managed jobs; all R1 and R2 capabilities (local filtering, custom model import, opt-in collection, capture sync, local self-export and provider erasure) survive expiry | REQ-PREMIUM-DATA-TRAINING, REQ-TRANSFER-CONSENT (provider upload), REQ-ENCRYPTED-TRANSIT (provider HTTPS), REQ-PERSONAL-OPTIN, REQ-SYSTEM-LABELING, REQ-ONE-TRAINING, REQ-BASAL-MODELS (project/Premium training), REQ-COMMERCIAL-USE (training inputs), REQ-MODEL-CHOICE (dataset-tuned), REQ-MEASURED-RELEASE, REQ-MODEL-COMPARISON, REQ-PREMIUM-SAME-TOOLS, REQ-PREMIUM-MODEL-HISTORY |
 
-**Release names [user requirement, 2026-12-01; amended 2026-12-06 and 2026-12-11 by ADR-0071].**
+**Release names [user requirement, 2026-12-01; amended 2026-12-06, 2026-12-11 by ADR-0071 and 2026-12-18 by ADR-0075].**
 The release identifiers are **R1**, **R2** and **R3**:
-- **R1** (until June 2027 talk): free inference only (`ADR-0055`).
-- **R2** (after June 2027 talk and `BYOM-01`): 100% free and open source
-  (custom non-basal/basal model import, explicit opt-in collection, private
+- **R1** (before the June 2027 talk): free inference only (`ADR-0055`).
+- **R2** (after R1 and `BYOM-01`, before the June 2027 talk; `ADR-0075`): 100%
+  free and open source (the project's own Rust engine, which replaces
+  llama.cpp; custom non-basal/basal model import, explicit opt-in collection, private
   iCloud capture sync, local self-export, deterministic inference and imported
   site documents; `ADR-0071`).
 - **R3** (or later): all paid Premium features (managed cloud personal training,
@@ -178,7 +183,7 @@ export/training scope now split between R2 Free (collection/sync/self-export)
 and R3 Premium (managed cloud training). These records keep their text; this
 paragraph is how to read them.
 
-When free R2 opt-in collection ships after the talk, its local removal includes
+When free R2 opt-in collection ships, its local removal includes
 user-controlled [retention](09-data-architecture.md#retention-policy),
 disabled by default. Both R2 free local self-export and R3+ Premium provider
 upload use the [indexed batch export](32-secure-training-model-delivery.md#323-version-1-dataset-and-provider-protocol).

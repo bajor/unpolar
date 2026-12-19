@@ -1,0 +1,247 @@
+# Example declarative R2 engine build configurator manifest (ADR-0074).
+# Validated by `cargo xtask check-config` / `BUILD-01` before compilation and
+# verified against output binaries after linking (`nm`, `otool -L`, `dumpbin`, `ldd`).
+# Not used in R1 (ADR-0055).
+schema_version: 1
+release: R2
+
+# Existing kernels only (ADR-0075): every artifact builds from this upstream
+# ggml tree via ONE shared `crates/ggml-sys` crate parameterized by Cargo
+# features (avoiding duplicate `ggml_*` symbols when profiles enable two
+# ggml backends such as Metal + CPU or CUDA + CPU); BUILD-01 fails a
+# differing (patched) tree.
+ggml:
+  sys_crate: crates/ggml-sys
+  upstream_tag: "<pinned tag>"
+  source_sha256: "<SHA-256 of the source tree>"
+
+# PURE-01 enforcement for the Rust core (extended in verify_inference_contract.py
+# and tools/lib/source_checks.py in ENG-02) and flat C-ABI FFI safety contract.
+rust_pure_core_policy:
+  no_std_alloc_crates:
+    - crates/unpolar-core
+    - crates/unpolar-admission
+  forbidden_std_modules:
+    - std::fs
+    - std::net
+    - std::time
+    - std::env
+    - std::process
+    - std::thread
+
+ffi_contract:
+  abi: extern-c
+  cpp_try_catch_required: true
+  rust_panic_strategy: abort
+  fallible_alloc_required: true
+  apple_archive_merge_tool: "libtool -static"
+  apple_cpp_stdlib: "libc++"
+
+uvocab_contract:
+  format_version: 1
+  load_mode: mmap-binary
+  forbid_json_dom_parse: true
+  streaming_compiler_max_ram_mib: 16
+  compile_locations:
+    - decisions-qualify-cli
+    - containing-app-model-preparation
+
+rust_ios_embedded_profile:
+  global_allocator: std::alloc::System
+  opt_level: s
+  lto: true
+  codegen_units: 1
+  strip: true
+  deny_lints:
+    - clippy::unwrap_used
+    - clippy::expect_used
+    - clippy::panic
+  forbidden_crates:
+    - jemallocator
+    - tikv-jemallocator
+    - mimalloc
+    - tokio
+    - rayon
+
+profiles:
+  ios-decision:
+    target_triples:
+      - aarch64-apple-ios
+      - aarch64-apple-ios-sim
+    ci_runner: macos-26
+    artifact_kind: xcframework
+    abi: c-abi
+    swift_wrapper: DecisionKit
+    backends:
+      enabled:
+        - backend-ggml-cpu-accelerate
+      optional_r2_adapters:
+        - backend-coreml-ane
+      forbidden_links:
+        - llama  # llama.cpp's model layer, removed in R2 by ENG-05 (ADR-0075)
+        - Metal
+        - MetalKit
+        - MetalPerformanceShaders
+        - cuda
+        - cublas
+        - ggml_backend_metal
+    tokenizers:
+      engines:
+        - tok-bpe-bytelevel
+        - tok-unigram-spm
+        - tok-wordpiece
+      single_vocab_ownership: true
+      vocab_load_mode: mmap-binary
+      forbid_json_dom_parse: true
+    contracts:
+      decision_adapters:
+        - basal-format-2
+        - declarative-v2
+      determinism_profile: strict-single-seq
+    pinned_default_model_check:
+      expected_arch: qwen35
+      expected_tokenizer_engine: tok-bpe-bytelevel
+      expected_tokenizer_pre: qwen2
+      expected_vocab_size: 40000
+      expected_max_artifact_mib: 572
+      verify_tiers:
+        - tier1-structural
+        - tier2-canonical-sha256
+        - tier3-golden-and-probe
+    ios_memory_gate:
+      cap_mib: 124
+      real_load_gate_mib: 115
+      max_post_free_mib: 20
+      spike_max_delta_mib: 2.0
+
+  macos-decision:
+    target_triples:
+      - aarch64-apple-darwin
+    ci_runner: macos-26
+    artifact_kind: xcframework
+    abi: c-abi
+    swift_wrapper: DecisionKit
+    backends:
+      enabled:
+        - backend-ggml-metal
+        - backend-ggml-cpu-accelerate
+      optional_r2_adapters:
+        - backend-coreml-ane
+      forbidden_links:
+        - llama  # llama.cpp's model layer, removed in R2 by ENG-05 (ADR-0075)
+        - cuda
+        - cublas
+    tokenizers:
+      engines:
+        - tok-bpe-bytelevel
+        - tok-unigram-spm
+        - tok-wordpiece
+      single_vocab_ownership: true
+      vocab_load_mode: mmap-binary
+    contracts:
+      decision_adapters:
+        - basal-format-2
+        - declarative-v2
+      determinism_profile: strict-single-seq
+    pinned_default_model_check:
+      expected_arch: qwen35
+      expected_tokenizer_engine: tok-bpe-bytelevel
+      expected_tokenizer_pre: qwen2
+      expected_vocab_size: 248320
+      expected_max_artifact_mib: 858
+      verify_tiers:
+        - tier1-structural
+        - tier2-canonical-sha256
+        - tier3-golden-and-probe
+
+  macos-cpu-ref:
+    target_triples:
+      - aarch64-apple-darwin
+    ci_runner: macos-26
+    artifact_kind: staticlib-and-cli
+    abi: c-abi
+    backends:
+      enabled:
+        - backend-ggml-cpu-accelerate
+      forbidden_links:
+        - llama  # llama.cpp's model layer, removed in R2 by ENG-05 (ADR-0075)
+        - Metal
+        - MetalKit
+        - ggml_backend_metal
+        - cuda
+    tokenizers:
+      engines:
+        - tok-bpe-bytelevel
+        - tok-unigram-spm
+        - tok-wordpiece
+      single_vocab_ownership: true
+      vocab_load_mode: mmap-binary
+    contracts:
+      decision_adapters:
+        - basal-format-2
+        - declarative-v2
+      determinism_profile: strict-single-seq
+
+  windows-cuda:
+    target_triples:
+      - x86_64-pc-windows-msvc
+    ci_runner: windows-latest
+    artifact_kind: cdylib-and-cli
+    abi: c-abi
+    backends:
+      enabled:
+        - backend-ggml-cuda
+        - backend-ggml-cpu
+      cuda_archs:
+        - "80"
+        - "86"
+        - "89"
+        - "90"
+      forbidden_links:
+        - llama  # llama.cpp's model layer, removed in R2 by ENG-05 (ADR-0075)
+        - Metal
+        - MetalKit
+    tokenizers:
+      engines:
+        - tok-bpe-bytelevel
+        - tok-unigram-spm
+        - tok-wordpiece
+      single_vocab_ownership: true
+      vocab_load_mode: mmap-binary
+    contracts:
+      decision_adapters:
+        - basal-format-2
+        - declarative-v2
+      determinism_profile: strict-single-seq
+
+  linux-cuda:
+    target_triples:
+      - x86_64-unknown-linux-gnu
+    ci_runner: ubuntu-latest
+    artifact_kind: cdylib-and-cli
+    abi: c-abi
+    backends:
+      enabled:
+        - backend-ggml-cuda
+        - backend-ggml-cpu
+      cuda_archs:
+        - "80"
+        - "86"
+        - "89"
+        - "90"
+      forbidden_links:
+        - llama  # llama.cpp's model layer, removed in R2 by ENG-05 (ADR-0075)
+        - Metal
+        - MetalKit
+    tokenizers:
+      engines:
+        - tok-bpe-bytelevel
+        - tok-unigram-spm
+        - tok-wordpiece
+      single_vocab_ownership: true
+      vocab_load_mode: mmap-binary
+    contracts:
+      decision_adapters:
+        - basal-format-2
+        - declarative-v2
+      determinism_profile: strict-single-seq

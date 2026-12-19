@@ -1,6 +1,6 @@
 ---
 type: ADR
-status: Proposed
+status: Accepted
 supersedes: "0040, 0043"
 amends: "0034, 0040, 0043, 0051, 0055, 0056 and 0059 (what iCloud carries, and when)"
 amended_by: "0064 (collection=off also disables CloudKit pull on that device, reconciling CFG-01 and PRIV-03; retention UI discloses cross-device tombstones) and 0071 (R2 opt-in private iCloud capture sync is available to free users alongside opt-in collection and self-export)"

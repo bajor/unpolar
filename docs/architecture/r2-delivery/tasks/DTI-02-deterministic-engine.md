@@ -10,8 +10,9 @@ release: R2
 ---
 # DTI-02. Make the engine repeat exactly and gate it
 
-**[design choice]** Implements REQ-DETERMINISTIC-INFERENCE in DecisionKit,
-using DTI-01's first-difference evidence. No product or training checkout is
+**[design choice]** Implements REQ-DETERMINISTIC-INFERENCE in the Rust core
+of ENG-04, behind DecisionKit, using DTI-01's first-difference evidence;
+llama.cpp, which ENG-05 removes, gets no fix ([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)). No product or training checkout is
 required by the engine's checks.
 
 ## Read first
@@ -28,9 +29,11 @@ required by the engine's checks.
    reuse. Retain prefix/sequence reuse only when it preserves probability
    bits across every production path. No sampling or stochastic operation
    enters readout; calibration stays attached to the model.
-2. Record the execution policy in the versioned contract and include its
-   identity in preparation and result reuse. Reject settings outside the
-   qualified policy. Preserve stable answer-order summation in pure policy.
+2. Record the execution policy in the versioned contract and
+   `build-envelope.json` ([ADR-0074](../../adr/0074-r2-modular-rust-engine-pluggable-backends-and-tokenizer.md),
+   `BUILD-01`) and include its identity in preparation and result reuse.
+   Reject settings outside the qualified policy. Preserve stable answer-order
+   summation in pure policy.
 3. Implement the proposed `make check-determinism` and DEC-03 cases of
    `decisions check`, selected for R2. Run host fixtures and the physical
    suite on every floor device; record exact mismatches separately from

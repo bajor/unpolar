@@ -3,14 +3,16 @@ type: Issue
 id: "DTI-01"
 trail: Determinism
 repository: github.com/bajor/unpolar-inference
-depends_on: ["BYOM-01", "065-bdd"]
+depends_on: ["BYOM-01", "065-bdd", "ENG-04"]
 status: Deferred
 tier: Free
 release: R2
 ---
 # DTI-01. Locate the first difference in repeated inference
 
-**[design choice]** Starts after the June 2027 talk and the R1 release.
+**[design choice]** Starts after the R1 release, in R2, which ships before
+the June 2027 talk **[user requirement, 2026-12-17]**
+([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)).
 Implements the characterization part of REQ-DETERMINISTIC-INFERENCE, before
 choosing a runtime fix. A repeatable current path is a valid finding.
 
@@ -25,7 +27,8 @@ choosing a runtime fix. A repeatable current path is a valid finding.
 
 1. The inference owner extends `bench/` with the section 35.4 matrix on
    each floor device separately, over the actual release engine and bundled
-   model. Cache-bypassed cold/warm runs record input/prompt/token digests,
+   model: in R2 that is the Rust core of ENG-04, not llama.cpp
+   ([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)). Cache-bypassed cold/warm runs record input/prompt/token digests,
    option logits and probability bits, hiding sums and decisions. Public
    records contain synthetic fixtures only.
 2. Find the first differing stage for each mismatch. Separate identical-path

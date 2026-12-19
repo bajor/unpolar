@@ -105,7 +105,8 @@ capture_profile:
   # M-2026-12-09 (33.7 re-run at 5 answers with real Polish diacritics):
   # 1,200 chars (1,293 UTF-8 B typical; up to 2,400 B for diacritic-dense text)
   # totals 901 pico-t tokens (123 headroom); 1,400 chars totals 993 (31 headroom).
-  # Locked by ADR-0067 from M-2026-12-09 (and confirmed in task 026c).
+  # Locked by ADR-0067 from M-2026-12-09; the owner confirmed both values
+  # unchanged in card 026c on 2026-12-19 UTC.
   storage_char_limit: {value: 1200, cites: docs/architecture/measurements/2026-12-09-review-measurements/index.md}
   item_text_byte_cap: {value: 2400, cites: docs/architecture/measurements/2026-12-09-review-measurements/index.md}
 decision_runtime:
@@ -144,6 +145,9 @@ filter_limits:
   # FILTER-02 enforces both that shape and the per-platform question caps.
   questions_max_ios: 3
   questions_max_macos: 9
+  # The owner confirmed min_post_token_allowance, question_chars_max,
+  # answers_min/answers_max, answer_chars_max and threshold_default unchanged
+  # in card 026c on 2026-12-19 UTC (M-2026-12-09 section 2.1).
   min_post_token_allowance: 600  # minimum active-tokenizer tokens preserved for post state when saving a filter (pico-t on iOS/iPadOS covers 551-token 1,200-char PL post; basal-omni-pico on macOS)
   question_chars_max: 300
   answers_min: 2
