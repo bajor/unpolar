@@ -18,25 +18,28 @@ rules:
     them, nor run a `Deferred` or `Withdrawn` card. R1 has no iCloud sync, and no setting syncs in any
     release; from R2 iCloud carries only Premium collected data (ADR-0063). Respect protected `modules.yaml`
     `target_release` and REL-01; never import later-release modules to implement an earlier milestone.'
-  classification: later_task
-  task: 008
+  classification: automated
   gate: REL-01
+  command: make check-fast
+  stage: C P B R
 - id: root-guardrails-01
   file: AGENTS.md
   section: Hard R1 Guardrails (NEVER IN R1)
   rule: 'Zero collection/training: never add minus/undo UI, OK-sample pool, redaction/`NLTagger`, `feedback-collection`,
     `training-export`, or StoreKit/Premium imports (`ADR-0055`, `ADR-0058`).'
-  classification: later_task
-  task: 008
+  classification: automated
   gate: REL-01
+  command: make check-fast
+  stage: C P B R
 - id: root-guardrails-02
   file: AGENTS.md
   section: Hard R1 Guardrails (NEVER IN R1)
   rule: 'Zero iCloud/sync: never add CloudKit imports, iCloud containers/entitlements, or setting sync
     (`ADR-0063`).'
-  classification: later_task
-  task: 008
+  classification: automated
   gate: REL-01
+  command: make check-fast
+  stage: C P B R
 - id: root-guardrails-03
   file: AGENTS.md
   section: Hard R1 Guardrails (NEVER IN R1)
@@ -77,9 +80,10 @@ rules:
     bundled `x` and `instagram` plugins live exclusively in `github.com/bajor/unpolar-sites` and arrive
     via immutable HTTPS tarball pins from `github.com/bajor/unpolar-sites` in `package.json` and `pnpm-lock.yaml`
     (`ADR-0068`).'
-  classification: later_task
-  task: 008
+  classification: automated
   gate: REL-01
+  command: make check-fast
+  stage: C P B R
 - id: root-guardrails-08
   file: AGENTS.md
   section: Hard R1 Guardrails (NEVER IN R1)
@@ -586,9 +590,10 @@ rules:
   section: Local red lines
   rule: Never put site plugin source under `features/content-filtering/sites/`; bundled plugins live in
     `github.com/bajor/unpolar-sites` (`ADR-0068`).
-  classification: later_task
-  task: 008
+  classification: automated
   gate: REL-01
+  command: make check-fast
+  stage: C P B R
 - id: content-filtering-03
   file: features/content-filtering/AGENTS.md
   section: Local red lines
@@ -609,9 +614,10 @@ rules:
   file: features/content-filtering/AGENTS.md
   section: Local red lines
   rule: Never add minus/undo controls, OK-sample pools, or TypeScript decision logic in R1.
-  classification: later_task
-  task: 008
+  classification: automated
   gate: REL-01
+  command: make check-fast
+  stage: C P B R
 - id: filter-settings-01
   file: features/filter-settings/AGENTS.md
   section: Layers & dependencies
@@ -633,9 +639,10 @@ rules:
   file: features/filter-settings/AGENTS.md
   section: Local red lines
   rule: Never add imported site-document UI, collection switches, or setting sync in R1.
-  classification: later_task
-  task: 008
+  classification: automated
   gate: REL-01
+  command: make check-fast
+  stage: C P B R
 - id: filter-settings-04
   file: features/filter-settings/AGENTS.md
   section: Local red lines
@@ -688,9 +695,10 @@ rules:
   section: Local red lines
   rule: Never add model import UI, non-basal models, or training paths in R1; `features/model-management/trust/**`
     is protected.
-  classification: later_task
-  task: 008
+  classification: automated
   gate: REL-01
+  command: make check-fast
+  stage: C P B R
 - id: perf-01
   file: perf/AGENTS.md
   section: Layers & dependencies
@@ -703,9 +711,10 @@ rules:
   section: Local red lines
   rule: 'Apply R1 scope only: inference and bundled-model budgets before R1; no collection/redaction/training/export
     benchmarks (`ADR-0055`, `ADR-0058`).'
-  classification: later_task
-  task: 008
+  classification: automated
   gate: REL-01
+  command: make check-fast
+  stage: C P B R
 - id: perf-03
   file: perf/AGENTS.md
   section: Local red lines
@@ -842,9 +851,10 @@ rules:
   section: Local red lines
   rule: 'Wiring only: no domain decisions, no persistence rules, no training/collection/CloudKit/iCloud
     dependencies.'
-  classification: later_task
-  task: 008
+  classification: automated
   gate: REL-01
+  command: make check-fast
+  stage: C P B R
 - id: platform-apple-03
   file: platform/apple/shared/AGENTS.md
   section: Local red lines
@@ -961,9 +971,10 @@ rules:
   file: shared/contracts/AGENTS.md
   section: Local red lines
   rule: Keep R1 schemas free of R2+ collection, capture-sync, export, or imported-site fields (`REL-01`).
-  classification: later_task
-  task: 008
+  classification: automated
   gate: REL-01
+  command: make check-fast
+  stage: C P B R
 - id: performance-01
   file: performance/AGENTS.md
   section: Layers & dependencies

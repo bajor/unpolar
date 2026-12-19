@@ -39,8 +39,8 @@ in `unpolar-architecture` to GitHub-only links.
      `unpolar-site-releases`, and Buildkite.
 2. Run `refresh-limits` against `github.com/bajor/unpolar-architecture` `main`
    (updating `data/meta.json` `source_commit`), run `make build && make check`,
-   publish via GitHub-backed Entire Trail (`--project gh/bajor`), obtain
-   independent review, merge to `main`, and verify GitHub Actions + GitHub
+   obtain pre-push independent review (fresh subagent), publish via
+   GitHub-backed Entire Trail (`--project gh/bajor`), merge to `main`, and verify GitHub Actions + GitHub
    Pages publish cleanly.
 3. In `github.com/bajor/unpolar-architecture`, tighten
    `.agents/skills/verify-performance-sync/scripts/verify_performance_sync.py`

@@ -4,7 +4,10 @@ trail: A
 repository: github.com/bajor/unpolar-architecture
 depends_on: ["003", "M06"]
 owner_gate: true
-status: Planned
+status: Done
+completed_at: 2026-12-18
+completed_commit: "283b03b34cfecf5858c9b152a388d01de5f82d8c"
+completed_ref: "https://entire.com/gh/bajor/-/trails/99/changes/unpolar-architecture/59"
 ---
 # 005. Inference contract and architecture approval
 

@@ -26,7 +26,11 @@ from .behavioral_coverage import (
 from .behavioral_runners import execute_unittest_in_process
 from .behavioral_tags import BehavioralTest, TestLanguage, TestRunner
 from .changelog import check_changelog
-from .ci_gate import git_hook_scrub_vars, run_ci_gate_from_env, staged_apple_paths_require_check
+from .ci_gate import (
+    git_hook_scrub_vars,
+    run_ci_gate_from_env,
+    staged_apple_paths_require_check,
+)
 from .device_lab import (
     FloorDevice,
     WorkflowSurface,
@@ -54,6 +58,7 @@ from .release_manifest import (
     load_release_manifest,
     render_release_notes,
 )
+from .release_scope import check_release_scope
 from .skills_sync import (
     SKILLS_LOCK_FILENAME,
     check_skill_links,
@@ -142,6 +147,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p_own.add_argument("--staged", action="store_true", help="Check staged git index files")
     p_own.add_argument("--registry", type=Path, default=None, help="Override module registry path")
 
+    p_rel = sub.add_parser("check-release", help="Verify release and tier scope boundaries (REL-01)")
+    p_rel.add_argument("--staged", action="store_true", help="Check staged git index files")
+    p_rel.add_argument("--registry", type=Path, default=None, help="Override module registry path")
+
     p_skills_sync = sub.add_parser("skills-sync", help="Vendor locked generic skills from bajor/skills")
     p_skills_sync.add_argument("--ref", required=True, help="Git commit SHA or ref in bajor/skills")
     p_skills_sync.add_argument("--source", default=None, help="Optional local checkout or repo URL")
@@ -207,10 +216,11 @@ def _build_parser() -> argparse.ArgumentParser:
     p_dev_run.add_argument("--device-test", action="append", default=[])
     p_dev_run.add_argument("--locked", action="store_true")
 
-    sub.add_parser(
+    p_oss = sub.add_parser(
         "check-open-source",
         help="Check open-source license, YAML parser pin, and zero private refs",
     )
+    p_oss.add_argument("--staged", action="store_true", help="Check staged git index files")
     sub.add_parser("check-runtime", help="Qualify pinned Python, uv, GNU Make, and PyYAML")
 
     p_pre = sub.add_parser(
@@ -583,6 +593,17 @@ def _cmd_check_ownership(root: Path, args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_check_release(root: Path, args: argparse.Namespace) -> int:
+    errors, stats = check_release_scope(root, staged=args.staged, registry_path=args.registry)
+    if errors:
+        return _print_errors(errors)
+    print(
+        f"REL-01: OK (tier={stats['target_tier']}, release={stats['target_release']}, "
+        f"modules={stats['modules']}, scanned={stats['files_scanned']})"
+    )
+    return 0
+
+
 def _cmd_skills_sync(root: Path, args: argparse.Namespace) -> int:
     lock_data = sync_skills(root, ref=args.ref, source=args.source)
     print(
@@ -691,8 +712,8 @@ def _cmd_check_device_lab(root: Path, args: argparse.Namespace) -> int:
     return code
 
 
-def _cmd_open_source(root: Path, _args: argparse.Namespace) -> int:
-    errors = check_open_source(root)
+def _cmd_open_source(root: Path, args: argparse.Namespace) -> int:
+    errors = check_open_source(root, staged=args.staged)
     if errors:
         return _print_errors(errors)
     print("OSS-01: OK")
@@ -933,6 +954,7 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "run-python-tests": _cmd_run_python_tests,
     "_exec-unittest": _cmd_exec_unittest,
     "check-ownership": _cmd_check_ownership,
+    "check-release": _cmd_check_release,
     "skills-sync": _cmd_skills_sync,
     "check-skills": _cmd_check_skills,
     "gen-skill-links": _cmd_gen_skill_links,

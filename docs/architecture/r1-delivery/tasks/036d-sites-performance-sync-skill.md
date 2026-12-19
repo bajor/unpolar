@@ -3,7 +3,10 @@ id: "036d"
 trail: E
 repository: github.com/bajor/unpolar-sites
 depends_on: ["036a", "P01a"]
-status: Planned
+status: Done
+completed_at: 2026-12-18
+completed_commit: "5a2f4c20463c27f3b52903a091742aaa124bed60"
+completed_ref: "https://entire.com/gh/bajor/-/trails/100/changes/unpolar-sites/3"
 ---
 # 036d. Pre-push performance-sync verification skill (`verify-performance-sync`) for the sites repository
 

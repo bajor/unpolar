@@ -11,6 +11,7 @@ from typing import Any
 
 import yaml
 
+from .docs_check import DOCS_02_REL, extract_defined_reqs
 from .git_ops import (
     list_index_files,
     match_glob,
@@ -21,10 +22,28 @@ from .git_ops import (
 
 REGISTRY_FILENAME = "modules.yaml"
 MODULE_ID_RE = re.compile(r"^[a-z][a-z0-9-]*$")
+SITE_ID_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 VALID_KINDS = frozenset({"feature", "platform", "shared", "perf", "tool", "docs"})
 VALID_LANGUAGES = frozenset({"swift", "typescript", "python"})
-VALID_RELEASES = frozenset({"R1", "R2"})
+VALID_RELEASES = frozenset({"R1", "R2", "R3"})
 VALID_TIERS = frozenset({"Free"})
+ALLOWED_TOP_KEYS = frozenset({"schema", "target_tier", "target_release", "root_set", "modules"})
+ALLOWED_MODULE_KEYS = frozenset(
+    {
+        "id",
+        "path",
+        "kind",
+        "languages",
+        "depends_on",
+        "extra_inputs",
+        "requirements",
+        "release",
+        "device_perf",
+        "sites",
+    }
+)
+ALLOWED_SITE_KEYS = frozenset({"id", "release"})
+SYMLINK_GIT_MODE = "120000"
 
 
 class OwnerKind(Enum):
@@ -32,6 +51,14 @@ class OwnerKind(Enum):
 
     MODULE = "module"
     ROOT = "root"
+
+
+@dataclass(frozen=True)
+class SiteEntry:
+    """Immutable bundled site plugin declaration inside content-filtering."""
+
+    id: str
+    release: str
 
 
 @dataclass(frozen=True)
@@ -46,6 +73,8 @@ class ModuleEntry:
     requirements: tuple[str, ...]
     release: str
     device_perf: bool
+    extra_inputs: tuple[str, ...] = ()
+    sites: tuple[SiteEntry, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -81,10 +110,43 @@ def _validate_module_path(raw: Any, label: str) -> tuple[str | None, str | None]
     return "/".join(parts), None
 
 
+def _validate_clean_pattern(raw: str, field: str, label: str) -> str | None:
+    if raw.startswith("/") or raw.endswith("/") or "\\" in raw:
+        return f"OWN-01: {label}: {field} pattern '{raw}' must be a clean relative POSIX pattern"
+    parts = PurePosixPath(raw).parts
+    if not parts or any(part in ("", ".", "..") for part in parts):
+        return f"OWN-01: {label}: {field} pattern '{raw}' contains invalid traversal segment"
+    return None
+
+
 def _parse_str_list(raw: Any, field: str, label: str) -> tuple[tuple[str, ...] | None, str | None]:
     if not isinstance(raw, list) or not all(isinstance(v, str) and v.strip() for v in raw):
         return None, f"OWN-01: {label}: '{field}' must be a list of non-empty strings"
-    return tuple(v.strip() for v in raw), None
+    items = tuple(v.strip() for v in raw)
+    seen: set[str] = set()
+    for item in items:
+        if item in seen:
+            return None, f"OWN-01: {label}: duplicate '{field}' entry '{item}'"
+        seen.add(item)
+    return items, None
+
+
+def _parse_pattern_list(
+    raw: Any,
+    field: str,
+    label: str,
+    *,
+    required: bool,
+) -> tuple[tuple[str, ...], list[str]]:
+    if raw is None and not required:
+        return (), []
+    items, err = _parse_str_list(raw, field, label)
+    if err or items is None:
+        return (), [err] if err else []
+    if required and not items:
+        return (), [f"OWN-01: {label}: '{field}' must be non-empty"]
+    pat_errs = [e for item in items if (e := _validate_clean_pattern(item, field, label)) is not None]
+    return (() if pat_errs else items), pat_errs
 
 
 def _validate_languages(raw: Any, label: str) -> tuple[tuple[str, ...] | None, list[str]]:
@@ -93,6 +155,39 @@ def _validate_languages(raw: Any, label: str) -> tuple[tuple[str, ...] | None, l
         return None, [err] if err else []
     bad = [lang for lang in langs if lang not in VALID_LANGUAGES]
     return (None, [f"OWN-01: {label}: unsupported languages {bad}"]) if bad else (langs, [])
+
+
+def _parse_sites(raw: Any, mod_id: Any, label: str) -> tuple[tuple[SiteEntry, ...], list[str]]:
+    if raw is None:
+        return (), []
+    if mod_id != "content-filtering":
+        return (), [f"OWN-01: {label}: 'sites' is permitted only on module 'content-filtering'"]
+    if not isinstance(raw, list):
+        return (), [f"OWN-01: {label}: 'sites' must be a list of mappings"]
+    sites: list[SiteEntry] = []
+    seen_ids: set[str] = set()
+    errors: list[str] = []
+    for idx, item in enumerate(raw):
+        item_label = f"{label}.sites[{idx}]"
+        if not isinstance(item, dict):
+            errors.append(f"OWN-01: {item_label}: site entry must be a YAML mapping")
+            continue
+        unknown = sorted(set(item) - ALLOWED_SITE_KEYS)
+        if unknown:
+            errors.append(f"OWN-01: {item_label}: unknown keys {unknown}")
+        site_id, site_rel = item.get("id"), item.get("release")
+        if not isinstance(site_id, str) or not SITE_ID_RE.match(site_id):
+            errors.append(f"OWN-01: {item_label}: invalid site id '{site_id}'")
+            continue
+        if site_id in seen_ids:
+            errors.append(f"OWN-01: {item_label}: duplicate site id '{site_id}'")
+            continue
+        if not isinstance(site_rel, str) or site_rel not in VALID_RELEASES:
+            errors.append(f"OWN-01: {item_label}: invalid site release '{site_rel}'")
+            continue
+        seen_ids.add(site_id)
+        sites.append(SiteEntry(id=site_id, release=site_rel))
+    return tuple(sites), errors
 
 
 def _validate_module_scalars(
@@ -123,25 +218,40 @@ def _parse_module_entry(raw: Any, idx: int) -> tuple[ModuleEntry | None, list[st
     label = f"{REGISTRY_FILENAME}:modules.{mod_id}" if valid_id else label
     errors = [] if valid_id else [f"OWN-01: {label}: invalid module id '{mod_id}'"]
 
+    unknown_keys = sorted(set(raw) - ALLOWED_MODULE_KEYS)
+    if unknown_keys:
+        errors.append(f"OWN-01: {label}: unknown keys {unknown_keys}")
+
     mod_path, path_err = _validate_module_path(raw.get("path"), label)
     langs, lang_errs = _validate_languages(raw.get("languages"), label)
     deps, dep_err = _parse_str_list(raw.get("depends_on"), "depends_on", label)
     reqs, req_err = _parse_str_list(raw.get("requirements"), "requirements", label)
+    extra_inputs, extra_errs = _parse_pattern_list(
+        raw.get("extra_inputs"), "extra_inputs", label, required=False
+    )
+    sites, site_errs = _parse_sites(raw.get("sites"), mod_id, label)
     scalars, scalar_errs = _validate_module_scalars(raw, label)
     errors.extend(err for err in (path_err, dep_err, req_err) if err)
-    errors.extend(lang_errs)
-    errors.extend(scalar_errs)
+    errors.extend([*lang_errs, *extra_errs, *site_errs, *scalar_errs])
 
     if errors or not isinstance(mod_id, str) or mod_path is None or scalars is None:
         return None, errors
     assert langs is not None and deps is not None and reqs is not None
     kind, release, device_perf = scalars
-    return ModuleEntry(mod_id, mod_path, kind, langs, deps, reqs, release, device_perf), []
+    return (
+        ModuleEntry(mod_id, mod_path, kind, langs, deps, reqs, release, device_perf, extra_inputs, sites),
+        [],
+    )
 
 
 def _overlap_error(first: ModuleEntry, second: ModuleEntry) -> str | None:
     first_cf, second_cf = first.path.casefold(), second.path.casefold()
     if first_cf == second_cf:
+        if first.path != second.path:
+            return (
+                f"OWN-01: path '{second.path}' is a case-folding alias of '{first.path}' "
+                f"(modules: {first.id}, {second.id})"
+            )
         return f"OWN-01: path '{first.path}' is claimed by multiple modules: {first.id}, {second.id}"
     if second_cf.startswith(first_cf + "/"):
         return f"OWN-01: path '{second.path}' is claimed by multiple modules: {first.id}, {second.id}"
@@ -166,10 +276,28 @@ def validate_disjoint_module_paths(modules: tuple[ModuleEntry, ...]) -> list[str
     return errors
 
 
+def validate_module_dependencies(modules: tuple[ModuleEntry, ...]) -> list[str]:
+    """Ensure every depends_on reference names a declared module other than itself."""
+    known_ids = {mod.id for mod in modules}
+    errors: list[str] = []
+    for mod in modules:
+        for dep in mod.depends_on:
+            if dep == mod.id:
+                errors.append(f"OWN-01: {REGISTRY_FILENAME}:modules.{mod.id}: module cannot depend on itself")
+            elif dep not in known_ids:
+                errors.append(
+                    f"OWN-01: {REGISTRY_FILENAME}:modules.{mod.id}: unknown dependency '{dep}'"
+                )
+    return errors
+
+
 def _parse_registry_header(
     loaded: dict[str, Any],
 ) -> tuple[tuple[int, str, str, tuple[str, ...]] | None, list[str]]:
     errors: list[str] = []
+    unknown_top = sorted(set(loaded) - ALLOWED_TOP_KEYS)
+    if unknown_top:
+        errors.append(f"OWN-01: {REGISTRY_FILENAME}: unknown top-level keys {unknown_top}")
     schema = loaded.get("schema")
     if schema != 1 or isinstance(schema, bool):
         errors.append(f"OWN-01: {REGISTRY_FILENAME}: 'schema' must be 1")
@@ -179,10 +307,11 @@ def _parse_registry_header(
     target_release = loaded.get("target_release")
     if not isinstance(target_release, str) or target_release not in VALID_RELEASES:
         errors.append(f"OWN-01: {REGISTRY_FILENAME}: invalid target_release '{target_release}'")
-    root_set, root_err = _parse_str_list(loaded.get("root_set"), "root_set", REGISTRY_FILENAME)
-    if root_err or not root_set:
-        errors.append(root_err or f"OWN-01: {REGISTRY_FILENAME}: 'root_set' must be non-empty")
-    if errors or root_set is None:
+    root_set, root_errs = _parse_pattern_list(
+        loaded.get("root_set"), "root_set", REGISTRY_FILENAME, required=True
+    )
+    errors.extend(root_errs)
+    if errors or not root_set:
         return None, errors
     assert isinstance(schema, int) and isinstance(target_tier, str)
     assert isinstance(target_release, str)
@@ -202,7 +331,11 @@ def _parse_modules_list(raw_modules: Any) -> tuple[tuple[ModuleEntry, ...], list
     return tuple(modules), errors
 
 
-def parse_module_registry(raw_bytes: bytes) -> tuple[ModuleRegistry | None, list[str]]:
+def parse_module_registry(
+    raw_bytes: bytes,
+    *,
+    check_deps: bool = True,
+) -> tuple[ModuleRegistry | None, list[str]]:
     """Parse and validate a module registry YAML payload."""
     try:
         loaded: Any = yaml.safe_load(raw_bytes.decode("utf-8"))
@@ -215,6 +348,8 @@ def parse_module_registry(raw_bytes: bytes) -> tuple[ModuleRegistry | None, list
     mod_tuple, mod_errors = _parse_modules_list(loaded.get("modules"))
     errors.extend(mod_errors)
     errors.extend(validate_disjoint_module_paths(mod_tuple))
+    if check_deps:
+        errors.extend(validate_module_dependencies(mod_tuple))
     if errors or header is None:
         return None, errors
     schema, target_tier, target_release, root_set = header
@@ -226,17 +361,18 @@ def load_module_registry(
     *,
     staged: bool = False,
     registry_path: Path | None = None,
+    check_deps: bool = True,
 ) -> tuple[ModuleRegistry | None, list[str]]:
     """Load the module registry from the git index (when staged) or disk."""
     if staged and registry_path is None:
         blobs = read_staged_blobs_batch(root, [REGISTRY_FILENAME])
         if REGISTRY_FILENAME not in blobs:
             return None, [f"OWN-01: {REGISTRY_FILENAME} is missing from the git index"]
-        return parse_module_registry(blobs[REGISTRY_FILENAME])
+        return parse_module_registry(blobs[REGISTRY_FILENAME], check_deps=check_deps)
     target = registry_path or (root / REGISTRY_FILENAME)
     if not target.is_file():
         return None, [f"OWN-01: {REGISTRY_FILENAME} is missing"]
-    return parse_module_registry(target.read_bytes())
+    return parse_module_registry(target.read_bytes(), check_deps=check_deps)
 
 
 def _path_matches_module(rel_path: str, module_path: str) -> bool:
@@ -248,6 +384,22 @@ def _path_is_case_alias(rel_path: str, module_path: str) -> bool:
         return False
     rel_cf, mod_cf = rel_path.casefold(), module_path.casefold()
     return rel_cf == mod_cf or rel_cf.startswith(mod_cf + "/")
+
+
+def find_case_alias_errors(paths: list[str]) -> list[str]:
+    """Detect any pair of repository paths that differ only by case."""
+    seen_folded: dict[str, str] = {}
+    errors: list[str] = []
+    for rel_path in paths:
+        folded = rel_path.casefold()
+        first = seen_folded.get(folded)
+        if first is not None and first != rel_path:
+            errors.append(
+                f"OWN-01: {rel_path}: case-folding alias of '{first}' (case-alias rule)"
+            )
+        else:
+            seen_folded[folded] = rel_path
+    return errors
 
 
 def classify_path(
@@ -291,14 +443,104 @@ def _list_repo_files(root: Path, *, staged: bool) -> list[str]:
 
 def _check_symlink_boundary(root: Path, rel_path: str, module_path: str | None) -> str | None:
     candidate = root / rel_path
-    if not candidate.is_symlink():
-        return None
+    resolved_root = root.resolve()
     resolved_target = candidate.resolve()
-    if not resolved_target.is_relative_to(root.resolve()):
+    if not resolved_target.is_relative_to(resolved_root):
         return f"OWN-01: {rel_path}: symlink escapes repository root"
     if module_path is not None and not resolved_target.is_relative_to((root / module_path).resolve()):
         return f"OWN-01: {rel_path}: symlink escapes owning module '{module_path}'"
     return None
+
+
+def _resolve_posix_target(link_rel_path: str, target_raw: str) -> str | None:
+    """Resolve a staged symlink target lexically inside the repo; return None if it escapes root."""
+    if not target_raw or target_raw.startswith("/") or "\\" in target_raw:
+        return None
+    parts = list(PurePosixPath(link_rel_path).parent.parts)
+    if parts == ["."]:
+        parts = []
+    for seg in PurePosixPath(target_raw).parts:
+        if seg in ("", "."):
+            continue
+        if seg == "..":
+            if not parts:
+                return None
+            parts.pop()
+        else:
+            parts.append(seg)
+    return "/".join(parts)
+
+
+def _list_staged_symlink_paths(root: Path) -> list[str]:
+    proc = run_git(root, ["ls-files", "-s", "-z"], check=False)
+    if proc.returncode != 0:
+        return []
+    symlinks: list[str] = []
+    for record in proc.stdout.split(b"\x00"):
+        if not record or b"\t" not in record:
+            continue
+        meta_raw, path_raw = record.split(b"\t", 1)
+        mode = meta_raw.decode("utf-8", errors="replace").split(" ", 1)[0]
+        if mode == SYMLINK_GIT_MODE:
+            symlinks.append(path_raw.decode("utf-8", errors="replace"))
+    return sorted(symlinks)
+
+
+def _check_staged_symlinks(
+    root: Path,
+    registry: ModuleRegistry,
+    module_by_id: dict[str, ModuleEntry],
+) -> list[str]:
+    symlink_paths = _list_staged_symlink_paths(root)
+    if not symlink_paths:
+        return []
+    blobs = read_staged_blobs_batch(root, symlink_paths)
+    errors: list[str] = []
+    for rel_path in symlink_paths:
+        target_raw = blobs.get(rel_path, b"").decode("utf-8", errors="replace").strip()
+        resolved = _resolve_posix_target(rel_path, target_raw)
+        if resolved is None:
+            errors.append(f"OWN-01: {rel_path}: symlink escapes repository root")
+            continue
+        classification, _ = classify_path(rel_path, registry)
+        if classification is not None and classification.module_id is not None:
+            mod_path = module_by_id[classification.module_id].path
+            if not _path_matches_module(resolved, mod_path):
+                errors.append(f"OWN-01: {rel_path}: symlink escapes owning module '{mod_path}'")
+    return errors
+
+
+def _validate_module_requirements(
+    root: Path,
+    modules: tuple[ModuleEntry, ...],
+    *,
+    staged: bool,
+) -> list[str]:
+    if not any(mod.requirements for mod in modules):
+        return []
+    if staged:
+        blobs = read_staged_blobs_batch(root, [DOCS_02_REL])
+        raw = blobs.get(DOCS_02_REL)
+        docs02_text = raw.decode("utf-8", errors="replace") if raw is not None else None
+    else:
+        docs02_path = root / DOCS_02_REL
+        docs02_text = (
+            docs02_path.read_text(encoding="utf-8", errors="replace")
+            if docs02_path.is_file()
+            else None
+        )
+    if docs02_text is None:
+        return [f"OWN-01: missing authoritative REQ table '{DOCS_02_REL}'"]
+    defined_reqs = extract_defined_reqs(docs02_text)
+    if not defined_reqs:
+        return [f"OWN-01: no REQ-* rows parsed from '{DOCS_02_REL}'"]
+    return [
+        f"OWN-01: {REGISTRY_FILENAME}:modules.{mod.id}: unknown requirement ID '{req}' "
+        f"(not defined in {DOCS_02_REL})"
+        for mod in modules
+        for req in mod.requirements
+        if req not in defined_reqs
+    ]
 
 
 def _check_module_dirs(root: Path, modules: tuple[ModuleEntry, ...]) -> list[str]:
@@ -344,7 +586,11 @@ def check_ownership(
 
     files = _list_repo_files(root, staged=staged)
     module_by_id = {mod.id: mod for mod in registry.modules}
-    if not staged:
+    errors.extend(_validate_module_requirements(root, registry.modules, staged=staged))
+    errors.extend(find_case_alias_errors(files))
+    if staged:
+        errors.extend(_check_staged_symlinks(root, registry, module_by_id))
+    else:
         errors.extend(_check_module_dirs(root, registry.modules))
 
     root_files = 0

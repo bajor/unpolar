@@ -60,6 +60,17 @@ examples unchanged into R1.
   of `github.com/bajor/unpolar-inference`, sections 29.3, 29.4 and 30.2; the model
   artifact caps, runtime envelopes, engine ledger and engine peaks
   ([ADR-0037](../adr/0037-inference-repository.md)).
+- [R2 modular engine build configurator](engine-build-config.example.yaml):
+  declarative R2 target-profile build manifest (`ios-decision`, `macos-decision`,
+  `macos-cpu-ref`, `windows-cuda`, `linux-cuda`) specifying pluggable backend
+  adapters, selectable tokenizer engines, Single Vocab Ownership, iOS embedded
+  Rust profile rules, 3-tier tokenizer compatibility checks, and `forbidden_links`
+  verification (`BUILD-01`, `TOK-02`, [ADR-0074](../adr/0074-r2-modular-rust-engine-pluggable-backends-and-tokenizer.md); R2 only, not used in R1).
+- [R2 engine configuration matrix](engine-perf-matrix.example.yaml): the device
+  pool and every supported engine configuration (profile, backend, tokenizer,
+  model, device), each measured against its own baseline (`PERF-13`,
+  [ADR-0076](../adr/0076-r2-engine-platforms-and-per-configuration-performance-matrix.md);
+  R2 only, not used in R1).
 - [Memory ledger](memory-ledger.example.yaml): section 29.4; the product's
   entries plus the pinned engine's, at most each profile's cap in MiB ([ADR-0072](../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)).
 - [`pico-t` quantization and Polish vocabulary benchmark schema](picot-benchmark-golden.schema.json):

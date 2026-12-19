@@ -115,8 +115,8 @@ capture and GitHub-backed Entire Trails under `--project gh/bajor`).
 4. **Development via GitHub-backed Entire Trails (`gh/bajor`) [design choice].**
    - Every active repository runs `entire enable` for local session and
      checkpoint capture (manual checkpoint push policy unchanged).
-   - Agents publish branches, collect independent review via
-     `entire trail finding`, verify gates via
+   - Agents get independent review before each push (none after a push),
+     publish branches, verify gates via
      `entire trail merge --dry-run --json`, and merge via
      `entire trail merge --json` under `--project gh/bajor` (without
      `--delete-branch` / `--no-delete-branch`, which GitHub-backed trails

@@ -48,9 +48,17 @@ engine, BYOM, collection, and determinism implementation tracks land — promote
    slowdown past `max_regression_pct` fails `make check-r1-performance` even
    when `cause` is populated, and passes only after the slowdown is removed and
    re-measured while the failing record stays in `performance/measurements/`.
+5. **Modular R2 configuration regression tracking:** moved to
+   [PERF-R2-02](PERF-R2-02-engine-configuration-performance-matrix.md)
+   (gate PERF-13,
+   [ADR-0076](../../adr/0076-r2-engine-platforms-and-per-configuration-performance-matrix.md)),
+   which measures each engine configuration of the device pool against its
+   own baseline in `github.com/bajor/unpolar-inference`. This card keeps
+   the product's PERF-09 and `perf-check`.
 
 ## Stop conditions
 
-Do not start before R1 completes, the June 2027 DSS talk concludes, and owner
-approval closes `BYOM-01`. Never delete or rewrite historical R1 records in
+Do not start before R1 completes and owner approval closes `BYOM-01`; R2 ships
+before the June 2027 DSS talk
+([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)). Never delete or rewrite historical R1 records in
 `performance/measurements/` when activating R2 blocking enforcement.

@@ -3,7 +3,7 @@ type: Issue
 id: "DTI-03"
 trail: Determinism
 repository: github.com/bajor/unpolar
-depends_on: ["DTI-02"]
+depends_on: ["DTI-02", "ENG-05"]
 status: Deferred
 tier: Free
 release: R2
@@ -24,9 +24,12 @@ runtime mechanism or make collection/training a prerequisite.
 
 ## Deliver
 
-1. The product owner pins the qualified DecisionKit release. Bind its
+1. The product owner pins the first qualified DecisionKit release after
+   ENG-05, whose engine is the Rust core ([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)). Bind its
    execution policy into cache/preparation identity; invalidate on model,
-   runtime, policy or OS changes. Model admission uses the pinned contract,
+   runtime, or execution-policy changes (never OS build or app build number
+   alone, preserving the `PreparationStamp` invariant of
+   [ADR-0064](../../adr/0064-architecture-review-hardening.md) and `MODEL-03`). Model admission uses the pinned contract,
    including its local repeatability self-check; no producer report replaces
    on-device validation or widens the import boundary.
 2. Run section 35.4 in the real Safari handler on each floor device: cache

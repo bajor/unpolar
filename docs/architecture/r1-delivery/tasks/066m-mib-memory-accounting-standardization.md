@@ -3,7 +3,10 @@ id: "066m"
 trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["066"]
-status: Planned
+status: Done
+completed_at: 2026-12-18
+completed_commit: "837ad3ed73e1bfc2b3c20473ff9a65f716bab7ba"
+completed_ref: "https://entire.com/gh/bajor/-/trails/111/changes/unpolar-inference/18"
 ---
 # 066m. Standardize MiB (`phys_footprint`) memory accounting and headroom formulas in DecisionKit
 

@@ -298,6 +298,32 @@ matches the floor devices': it was the same 180 MiB on the 8 GB iPad and the
 12 GB iPhone. To test one, put it in the lab, run `handler-limit-probe` and
 `device-perf`, and add it as a required row.
 
+### 29.5.1 R2 engine configurations and the device pool
+
+**[user requirement, 2026-12-18,
+[ADR-0076](adr/0076-r2-engine-platforms-and-per-configuration-performance-matrix.md)]**
+From R2 the engine is built per profile, so the unit of measurement is an
+engine configuration: one profile, backend, tokenizer engine, model and
+device. The list of configurations and the device pool live once, in
+[`engine-perf-matrix.example.yaml`](specs/engine-perf-matrix.example.yaml);
+the devices' identities stay in the table above.
+
+| `run` | Meaning | Example |
+|---|---|---|
+| `required` | Owned device; a run must exist, and a regression, a missing run or a missing baseline fails PERF-13 | `ios-decision` on `floor-mobile` (floor iPad or floor iPhone, [ADR-0065](adr/0065-single-mobile-floor-device.md)), `macos-decision` and `macos-cpu-ref` on `floor-mac` |
+| `optional` | Recorded and reported with its delta, never blocking | `ios-decision` on `floor-mobile-second`, the other mobile floor device; `linux-cuda` on a RunPod pod ([ADR-0050](adr/0050-runpod-training-and-device-tests.md) decision 5) |
+| `build-only` | No device in the pool: BUILD-01 only, reported as not measured | `windows-cuda`; any Android profile added later |
+
+Each configuration is compared only with its own baseline, under its
+profile's absolute caps in `contract/profiles.yaml` (29.3) and the
+matrix's `max_regression_pct`, so a faster configuration never hides a
+slower one (gate PERF-13, card
+[PERF-R2-02](r2-delivery/tasks/PERF-R2-02-engine-configuration-performance-matrix.md)).
+A new platform or device class joins as `build-only` and becomes measured
+when an owned device joins the pool. Example: an Android phone added to the
+lab turns its configuration from `build-only` into `required` once the
+owner approves its first baseline.
+
 ## 29.6 Enforcement by layer
 
 | Layer | Runs | Performance checks | Time |

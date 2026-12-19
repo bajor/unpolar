@@ -3,7 +3,16 @@ id: "066g"
 trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["066c", "P01a"]
-status: Planned
+status: Done
+completed_at: 2026-12-18
+completed_commit: "a6a29010ba4700de8fac8e06366aedca643e4915"
+completed_ref: "https://entire.com/gh/bajor/-/trails/89/changes/unpolar-inference/11"
+completed_commits:
+  - "a6a29010ba4700de8fac8e06366aedca643e4915"
+  - "a8c10e035abf33ad0ba3357f6441ef2c4aeaa839"
+completed_refs:
+  - "https://entire.com/gh/bajor/-/trails/89/changes/unpolar-inference/11"
+  - "https://entire.com/gh/bajor/-/trails/91/changes/unpolar-performance/7"
 ---
 # 066g. Performance report skill for the inference repository
 

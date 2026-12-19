@@ -10,7 +10,7 @@ release: R2
 ---
 # 066h-bdd. Gherkin scenarios for 066h: Performance report skill for the training repository
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): this card waits for the release after the owner's talk in June 2027 and does not run in R1.
+**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): this card waits for R2, which ships after R1 and before the owner's talk in June 2027 ([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)), and does not run in R1.
 
 **[user requirement, 2026-12-03 UTC]** Show with Gherkin scenarios that the
 merged task [066h](066h-training-performance-report-skill.md) records each push of the

@@ -3,7 +3,10 @@ id: "066"
 trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["066k", "066i", "005"]
-status: Planned
+status: Done
+completed_at: 2026-12-18
+completed_commit: "0048f1c5d5c897c674320f18c56f973502daba43"
+completed_ref: "https://entire.com/gh/bajor/-/trails/106/changes/unpolar-inference/14"
 ---
 # 066. Define and validate the model artifact contract
 

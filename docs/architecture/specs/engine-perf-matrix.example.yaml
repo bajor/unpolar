@@ -1,0 +1,105 @@
+# Example R2 engine configuration matrix and device pool (ADR-0076, gate PERF-13).
+# The one list of supported engine configurations. Each configuration is
+# compared with its own baseline only: the last passing `main` record of the
+# same entry `id`, measured device (and GPU type on a GPU). This file and the
+# approved baselines are protected paths (section 20.8). Device identities live in docs/29-device-performance.md section
+# 29.5. Absolute engine caps (engine_peak_mib, artifact caps) live in the
+# inference repository's contract/profiles.yaml under the same profile name
+# (decision-profiles.example.yaml); a profile without an entry there has no
+# absolute cap, only the regression rule. The product's 5 s item budget stays
+# with PERF-10. Card PERF-R2-02 qualifies this file in
+# github.com/bajor/unpolar-inference. Not used in R1 (ADR-0055).
+schema_version: 1
+release: R2
+build_config: engine-build-config.example.yaml
+
+# run: required   -> a run must exist and a regression fails PERF-13
+#                    (owned devices only)
+# run: optional   -> recorded and reported, never blocks (ADR-0050 decision 5,
+#                    ADR-0065)
+# run: build-only -> no device in the pool; BUILD-01 only, reported "not measured"
+device_pool:
+  floor-mobile:
+    platform: ios-ipados
+    owned: true
+    one_of: [floor-ipad, floor-iphone]  # ADR-0065: either satisfies the mobile floor
+  floor-mobile-second:
+    platform: ios-ipados
+    owned: true
+    other_of: floor-mobile  # whichever of floor-ipad / floor-iphone did not run floor-mobile
+  floor-mac:
+    platform: macos
+    owned: true
+  runpod-cuda:
+    platform: linux
+    owned: false  # rented pod (ADR-0050 as amended by ADR-0076)
+    gpu_type: from-run-manifest  # each run declares its GPU type and GPU-hour budget
+
+# Regression tolerance per metric. The owner sets each value from a measured
+# noise band before card PERF-R2-02 is Done; while a value is null, every
+# required configuration fails as "no-tolerance".
+max_regression_pct:
+  item_latency_p95_ms: null
+  model_load_ms: null
+  engine_peak_mib: null
+metrics:
+  - item_latency_p95_ms
+  - model_load_ms
+  - engine_peak_mib  # absolute cap: contract/profiles.yaml engine_peak_mib
+  - model05_max_abs_prob_diff  # MODEL-05: at most 0.01 against macos-cpu-ref
+
+configurations:
+  - id: ios-decision/ggml-cpu-accelerate/bpe/pico-t/floor-mobile
+    profile: ios-decision
+    backend: backend-ggml-cpu-accelerate
+    tokenizer: tok-bpe-bytelevel
+    model: pico-t
+    device: floor-mobile  # baseline keyed by the device that ran
+    run: required
+  - id: ios-decision/ggml-cpu-accelerate/bpe/pico-t/floor-mobile-second
+    profile: ios-decision
+    backend: backend-ggml-cpu-accelerate
+    tokenizer: tok-bpe-bytelevel
+    model: pico-t
+    device: floor-mobile-second
+    run: optional  # an extra run on the other mobile device; never blocks (ADR-0065)
+  - id: macos-decision/ggml-metal/bpe/basal-omni-pico/floor-mac
+    profile: macos-decision
+    backend: backend-ggml-metal
+    tokenizer: tok-bpe-bytelevel
+    model: basal-omni-pico
+    device: floor-mac
+    run: required
+  - id: macos-cpu-ref/ggml-cpu-accelerate/bpe/pico-t/floor-mac
+    profile: macos-cpu-ref
+    backend: backend-ggml-cpu-accelerate
+    tokenizer: tok-bpe-bytelevel
+    model: pico-t
+    device: floor-mac
+    run: required  # the MODEL-05 reference for pico-t
+  - id: macos-cpu-ref/ggml-cpu-accelerate/bpe/basal-omni-pico/floor-mac
+    profile: macos-cpu-ref
+    backend: backend-ggml-cpu-accelerate
+    tokenizer: tok-bpe-bytelevel
+    model: basal-omni-pico
+    device: floor-mac
+    run: required  # the MODEL-05 reference for basal-omni-pico
+  - id: linux-cuda/ggml-cuda/bpe/basal-omni-pico/runpod-cuda
+    profile: linux-cuda
+    backend: backend-ggml-cuda
+    tokenizer: tok-bpe-bytelevel
+    model: basal-omni-pico
+    device: runpod-cuda
+    run: optional  # a rented pod never blocks (ADR-0050 decision 5)
+  - id: windows-cuda/ggml-cuda/bpe/basal-omni-pico/none
+    profile: windows-cuda
+    backend: backend-ggml-cuda
+    tokenizer: tok-bpe-bytelevel
+    model: basal-omni-pico
+    device: null  # no Windows machine with an NVIDIA GPU in the pool
+    run: build-only
+  # ANE-01 adds ios-decision/coreml-ane/... and macos-decision/coreml-ane/...
+  # A new platform (for example Android) adds its profile in
+  # engine-build-config.yaml, its devices to device_pool, and one entry here
+  # per device class; it stays build-only until an owned device is in the
+  # pool, and becomes required once the owner approves its first baseline.

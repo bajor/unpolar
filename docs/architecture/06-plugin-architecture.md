@@ -164,8 +164,11 @@ unpolar on the site ([Choosing sites](#choosing-sites)).
 ## The site document
 
 **Deferred to R2, 2026-12-06 ([ADR-0055](adr/0055-inference-only-until-dss-2027.md)).**
-Imported site documents and the site-document engine below wait for the
-release after the June 2027 talk and are not shipped in R1.
+Imported site documents and the site-document engine below wait for R2,
+which ships after R1 and before the June 2027 talk
+**[user requirement, 2026-12-17]**
+([ADR-0075](adr/0075-r2-before-the-talk-and-one-rust-engine.md)), and are not
+shipped in R1.
 
 **[design choice]** An imported plugin is one JSON document. The app decodes it
 strictly: an unknown key, a duplicate key, a wrong type, a missing field or any

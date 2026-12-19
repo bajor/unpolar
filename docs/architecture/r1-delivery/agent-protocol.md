@@ -147,27 +147,24 @@ and task 008 synchronizes `architecture.lock.json` into `github.com/bajor/unpola
    (ADR-0064 and ADR-0065; never blocking local `pre-push` or docs-only commits,
    and `P13` two-commit `verification/history/` files are retired in favor of
    CI/trail evidence).
-4. Obtain independent review of the exact published revision in a fresh
-   Antigravity session using Antigravity's built-in models (default
-   `claude-opus-5-5-medium`, falling back to `claude-sonnet-5-5-medium` or
-   another available Antigravity model from `agy models` if Antigravity Claude
-   quota is exhausted). Never invoke external `claude` (`claude -p`) or `codex`
-   CLIs. Use native Entire findings, not comments. Resolve findings only after a
-   verified fix is pushed. A rate limit or inaccessible tool is not a review
-   pass; do not change spending or external providers to bypass it. Record the
-   blocker and request the permitted review.
+4. Obtain independent review of the final local commit **before every push**,
+   in a fresh subagent with no implementation context. No review runs after a
+   push. Never invoke external `claude -p`, `agy -p` or `codex` CLIs. If CI
+   fails after a push, find the root cause, fix it locally, review the fix
+   and only then push it. Fix verified findings before pushing and re-review
+   the fix. Findings on a trail from other reviewers use `entire trail finding`,
+   not comments. A rate limit or inaccessible reviewer is not a review pass; do
+   not change spending or external providers to bypass it. Record the blocker
+   and do not push.
 5. Merge only when authorized, through installed-help-confirmed host operations
    and its required gates. No force, merge commit or squash workaround.
 
 ### Independent fresh-session review checklist
 
-Run independent code review in a fresh Antigravity session with no
-implementation context — either via the local `ConversationService/CreateConversation`
-API (`"model": "claude-opus-5-5-medium"`, waiting for `RUN_STATE_IDLE` and
-reading the transcript) when running inside Antigravity, or via
-`agy --model claude-opus-5-5-medium -p "..."` outside an active Antigravity
-language server (never external `claude -p` or `codex`) — using this standard
-audit prompt checklist against the published branch and exact pushed commit SHA:
+Run independent code review before every push, in a fresh subagent with no
+implementation context (never external `claude -p`, `agy -p` or `codex`),
+using this standard audit prompt checklist against the local branch and the
+exact final local commit SHA:
 
 1. **Card parity:** Verify the diff 1:1 against `<ID>.md` (`Deliver`,
    `Stop conditions`, and `Acceptance`); reject unrequested refactors or missing
@@ -183,11 +180,12 @@ audit prompt checklist against the published branch and exact pushed commit SHA:
    protected-path changes, and
    no raw user text or machine-local paths in logs, fixtures, or commits.
 4. **Exact-HEAD verification skills:** Confirm all applicable verification
-   skills and local gates ran on the final pushed commit SHA and match recorded
+   skills and local gates ran on the final local commit SHA and match recorded
    evidence.
-5. **Findings channel:** Publish every defect via `entire trail finding` (not
-   plain comments) on `github.com/bajor/*` trails, or standard PR review on GitHub;
-   require zero unresolved findings before merge.
+5. **Findings channel:** Report every defect to the implementer in the review
+   result and fix it before pushing; require zero unresolved findings before
+   the push. Findings that other reviewers post on a trail use
+   `entire trail finding` (not plain comments) and must be resolved before merge.
 
 ## Handoff evidence
 

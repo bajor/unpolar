@@ -3,7 +3,10 @@ id: "066a"
 trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["066m"]
-status: Planned
+status: Done
+completed_at: 2026-12-19
+completed_commit: "68f23fb65e684bca9b9de9fd500f476e5f744403"
+completed_ref: "https://entire.com/gh/bajor/-/trails/116/changes/unpolar-inference/20"
 ---
 # 066a. Publish and tag the model import contract
 

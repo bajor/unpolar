@@ -4,7 +4,10 @@ trail: E
 repository: github.com/bajor/unpolar-sites
 depends_on: ["M06"]
 owner_gate: true
-status: Planned
+status: Done
+completed_at: 2026-12-18
+completed_commit: "a206834074e822920935b5f7c82680277621e5d9"
+completed_ref: "https://entire.com/gh/bajor/-/trails/95/changes/unpolar-sites/1"
 ---
 # 036a. Create the sites repository, SitePlugin contract, plugin.json schema, and GitHub Actions CI
 

@@ -3,7 +3,10 @@ id: "036f"
 trail: E
 repository: github.com/bajor/unpolar-sites
 depends_on: ["036a", "P00"]
-status: Planned
+status: Done
+completed_at: 2026-12-19
+completed_commit: "44792cd8e9f73f9ce51f2fc8fcc40d37ebf1ef2f"
+completed_ref: "https://entire.com/gh/bajor/-/trails/120/changes/unpolar-sites/5"
 ---
 # 036f. Lock simplicity-and-reuse skill in unpolar-sites
 

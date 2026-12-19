@@ -3,7 +3,9 @@ id: "D-02"
 trail: D
 repository: github.com/bajor/unpolar
 depends_on: ["D-01"]
-status: Planned
+status: Deferred
+tier: Free
+release: R2
 ---
 # D-02. Link the public models from the release and the website
 

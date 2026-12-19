@@ -1,9 +1,15 @@
 ---
 type: ADR
-status: Proposed
+status: Accepted
 amends: "ADR-0022 (macos-decision runtime runs in a persistent XPC service rather than inside the ephemeral SafariWebExtensionHandler process), ADR-0023 (standardizes all memory caps, ledgers, and headroom formulas on binary MiB), ADR-0064 (aligns MiB unit consistency, adds pico-t quantization/vocabulary benchmark gate, and adds iOS real-load Jetsam/mmap thrashing qualification gate), ADR-0065 (retains iPad Air M3 as automated CI floor-mobile while adding a mandatory 6 GB RAM iPhone real-load Safari pressure release gate for iOS R1)"
+amended_by: "0075 (R2, with ANE-01, ships before the talk)"
 ---
 # ADR-0072: R1 MiB memory standardization, `pico-t` quantization/vocab benchmark gate, iOS real-load Jetsam/`mmap` gate, and persistent macOS XPC inference service
+
+**Amended on 2026-12-18 UTC by
+[ADR-0075](0075-r2-before-the-talk-and-one-rust-engine.md):** R2, with
+ANE-01, ships after R1 and before the June 2027 talk; where the text below
+says "post-June 2027", ADR-0075 moves it before the talk.
 
 ## Context
 

@@ -31,8 +31,9 @@ status: Planned
    withdrawal. Withdrawal erases nothing implicitly; local settings/filter reset
    is handled separately in task `041a`, while R2+ collected-row deletion waits
    with collection ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)).
-3. Ask no collection question: collection waits for the release after the
-   talk ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)). Show the
+3. Ask no collection question: collection waits for R2
+   ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
+   [ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)). Show the
    plain-language summary (including that filters can reveal political views,
    model results can be wrong, and all supported sites start on until turned
    off), the generated all-on site onboarding, where the user turns off any

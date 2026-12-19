@@ -1,7 +1,8 @@
 # R1 delivery backlog
 
-**[user requirement, 2026-12-06 UTC; reconciled 2026-12-11 UTC by ADR-0067, ADR-0068, ADR-0069, and ADR-0070]** R1 is inference only until the owner's
-talk at Data Science Summit AI Edition in June 2027 ([ADR-0055](../adr/0055-inference-only-until-dss-2027.md)). **116 implementation cards are active (6 `Done` + 110 `Planned`, including migration track `M01`–`M06`)**: per [ADR-0070](../adr/0070-github-hosting-and-github-actions-cicd.md), every repository lives canonically on GitHub (`github.com/bajor/*`) with GitHub Actions CI/CD (zero Buildkite, zero `*-releases` mirrors) and daily development on GitHub-backed Entire Trails (`--project gh/bajor`). Migration track **Group M (`M01`–`M06`) runs first before all remaining unstarted R1 cards** (`P01`, `005`, `017a`, `036a`, `066c`). `github.com/bajor/unpolar-architecture` remains permanently alive as the high-level orchestrator ([ADR-0067](../adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md)), Group A (`001`, `003`, `005`, `026c`) and `017a` execute in `github.com/bajor/unpolar-architecture`, `P00a` (`github.com/bajor/skills`), `M02` (`github.com/bajor/github-workflows`, replacing historical `P00b`), `017b` (`github.com/bajor/unpolar` self-hosted GitHub Actions `device-lab` runners), and `017c` (`github.com/bajor/unpolar` isolated `release-signing` runner) unblock CI-runner scheduling, `P03d` (`github.com/bajor/unpolar`), `P03e` (`github.com/bajor/unpolar`), `036b`/`036d`/`036e`/`036f`/`036g` (`github.com/bajor/unpolar-sites` with native GitHub Releases, [ADR-0068](../adr/0068-sites-repository-in-r1-and-github-releases.md)), `066i` (`github.com/bajor/unpolar-inference`), `066k` (`github.com/bajor/unpolar-inference`), `066l` (`github.com/bajor/unpolar-inference` skill lock), `069p` (`github.com/bajor/unpolar-inference` sandboxed `.appex` Metal probe), and `061c` (`github.com/bajor/unpolar-website` website sync) enforce pre-push performance/boundary/contract sync, immutable native GitHub Releases, sandboxed macOS `.appex` probe verification (after `017a` + `066k` + `066i`), and anti-drift verification (before `007`/`008`, `037`/`045`, `066`, `069`, and `061d`/`061b`/`062` respectively), their `-bdd` follow-ups are merged as inline behavioral test specifications (`status: Merged`, implemented directly via native Swift Testing `@Test`, Vitest and XCUITest inside each card's PR rather than separate blocking Gherkin PRs per [ADR-0064](../adr/0064-architecture-review-hardening.md) decision 16), cards `010a`, `P04`, `P05`, `P06` (folded into `P00` per ADR-0067) and `P13` (and their follow-ups) are `Withdrawn`, and cards `041a`, `050b`, `061d`, `062a` and `071a` close the R1 shell, cross-site inference isolation, Polish website + `basal` credits, TestFlight beta review ([ADR-0069](../adr/0069-r1-testflight-beta-and-website-invitations.md)) and model-bundling gaps. 30 earlier deferred cards + follow-ups plus `066j` (`61 Deferred` total) keep `status: Deferred`; the three iCloud sync cards 083 to 085 and their follow-ups are withdrawn, because R1 has no iCloud sync ([ADR-0063](../adr/0063-icloud-syncs-only-collected-data.md)). Both kinds are listed under [Deferred until after the talk](#deferred-until-after-the-talk). In a kept card, any deferred behavior is out of scope. Per
+**[user requirement, 2026-12-06 UTC; reconciled 2026-12-11 UTC by ADR-0067, ADR-0068, ADR-0069, and ADR-0070]** R1 is inference only
+([ADR-0055](../adr/0055-inference-only-until-dss-2027.md)); R2 follows it before the owner's
+talk at Data Science Summit AI Edition in June 2027 ([Deferred to R2](#deferred-to-r2)). **116 implementation cards are active (6 `Done` + 110 `Planned`, including migration track `M01`–`M06`)**: per [ADR-0070](../adr/0070-github-hosting-and-github-actions-cicd.md), every repository lives canonically on GitHub (`github.com/bajor/*`) with GitHub Actions CI/CD (zero Buildkite, zero `*-releases` mirrors) and daily development on GitHub-backed Entire Trails (`--project gh/bajor`). Migration track **Group M (`M01`–`M06`) runs first before all remaining unstarted R1 cards** (`P01`, `005`, `017a`, `036a`, `066c`). `github.com/bajor/unpolar-architecture` remains permanently alive as the high-level orchestrator ([ADR-0067](../adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md)), Group A (`001`, `003`, `005`, `026c`) and `017a` execute in `github.com/bajor/unpolar-architecture`, `P00a` (`github.com/bajor/skills`), `M02` (`github.com/bajor/github-workflows`, replacing historical `P00b`), `017b` (`github.com/bajor/unpolar` self-hosted GitHub Actions `device-lab` runners), and `017c` (`github.com/bajor/unpolar` isolated `release-signing` runner) unblock CI-runner scheduling, `P03d` (`github.com/bajor/unpolar`), `P03e` (`github.com/bajor/unpolar`), `036b`/`036d`/`036e`/`036f`/`036g` (`github.com/bajor/unpolar-sites` with native GitHub Releases, [ADR-0068](../adr/0068-sites-repository-in-r1-and-github-releases.md)), `066i` (`github.com/bajor/unpolar-inference`), `066k` (`github.com/bajor/unpolar-inference`), `066l` (`github.com/bajor/unpolar-inference` skill lock), `069p` (`github.com/bajor/unpolar-inference` sandboxed `.appex` Metal probe), and `061c` (`github.com/bajor/unpolar-website` website sync) enforce pre-push performance/boundary/contract sync, immutable native GitHub Releases, sandboxed macOS `.appex` probe verification (after `017a` + `066k` + `066i`), and anti-drift verification (before `007`/`008`, `037`/`045`, `066`, `069`, and `061d`/`061b`/`062` respectively), their `-bdd` follow-ups are merged as inline behavioral test specifications (`status: Merged`, implemented directly via native Swift Testing `@Test`, Vitest and XCUITest inside each card's PR rather than separate blocking Gherkin PRs per [ADR-0064](../adr/0064-architecture-review-hardening.md) decision 16), cards `010a`, `P04`, `P05`, `P06` (folded into `P00` per ADR-0067) and `P13` (and their follow-ups) are `Withdrawn`, and cards `041a`, `050b`, `061d`, `062a` and `071a` close the R1 shell, cross-site inference isolation, Polish website + `basal` credits, TestFlight beta review ([ADR-0069](../adr/0069-r1-testflight-beta-and-website-invitations.md)) and model-bundling gaps. 30 earlier deferred cards + follow-ups plus `066j` (`61 Deferred` total) keep `status: Deferred`; the three iCloud sync cards 083 to 085 and their follow-ups are withdrawn, because R1 has no iCloud sync ([ADR-0063](../adr/0063-icloud-syncs-only-collected-data.md)). Both kinds are listed under [Deferred to R2](#deferred-to-r2). In a kept card, any deferred behavior is out of scope. Per
 [ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md),
 deferred collection, redaction, private iCloud capture sync, local self-export,
 and standalone training cards now have `tier: Free` and `release: R2` (gated by
@@ -17,6 +18,29 @@ with [P2-01](../r2-delivery/tasks/P2-01-premium-collection-boundary.md).
 Existing card IDs and filenames are retained.
 After R1 the [optimization backlog](../optimization-delivery/README.md)
 takes over.
+
+**[user requirement, 2026-12-18 UTC] Architecture approval (card
+[005](tasks/005-capture-contract-approval.md)).** The owner approved this
+architecture for R1 product work. The R1 / R2 Free boundary of
+[section 25.4](../25-roadmap.md#254-releases-after-bootstrap) is final for R1:
+any R1 status, notice or document that claims collection, capture sync, export
+or training is a defect to remove.
+[ADR-0055](../adr/0055-inference-only-until-dss-2027.md),
+[ADR-0058](../adr/0058-premium-collection-and-training.md),
+[ADR-0059](../adr/0059-r2-capture-sync-and-free-model-import.md),
+[ADR-0062](../adr/0062-r1-bundles-x-and-instagram.md),
+[ADR-0063](../adr/0063-icloud-syncs-only-collected-data.md),
+[ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)
+and
+[ADR-0072](../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)
+are `Accepted`. The approval identity is this
+record together with the owner's merge of its pull request on `main`, whose
+commit card 005 records as `completed_commit`. The approval unblocks `026c`
+(then `008`) and `066`. It does not authorize archiving `unpolar-architecture`
+([ADR-0067](../adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md)),
+an external TestFlight beta or App Store release
+([ADR-0069](../adr/0069-r1-testflight-beta-and-website-invitations.md)), and it
+closes no device or performance experiment.
 
 **[design choice, 2026-11-17 UTC]** This is an executable planning backlog,
 not evidence of completed work or authorization to create the product repository,
@@ -410,7 +434,7 @@ comparisons for R1 launch/idle/extension regressions.
 
 ### G. Data UI
 
-All three cards are deferred; see [Deferred until after the talk](#deferred-until-after-the-talk).
+All three cards are deferred; see [Deferred to R2](#deferred-to-r2).
 
 ### I. Inference, filters and models
 
@@ -455,7 +479,7 @@ repository, because the engine implements the contract it establishes; the
 app's import cards come after the inference path
 ([ADR-0035](../adr/0035-imported-site-plugins.md),
 [ADR-0038](../adr/0038-site-plugins-repository.md)). All five cards are
-deferred; see [Deferred until after the talk](#deferred-until-after-the-talk).
+deferred; see [Deferred to R2](#deferred-to-r2).
 
 ### K. iCloud sync
 
@@ -485,10 +509,13 @@ track starting with
 - [064 Exact-candidate review](tasks/064-exact-candidate-review.md); inline spec [064-bdd](tasks/064-bdd-exact-candidate-review.md)
 - [065 Authorized TestFlight beta release and website invitations](tasks/065-authorized-release.md); inline spec [065-bdd](tasks/065-bdd-authorized-release.md)
 
-## Deferred until after the talk
+## Deferred to R2
 
 **[user requirement, 2026-12-06 UTC]** These cards and their follow-ups
-wait for the release after the owner's talk in June 2027 ([ADR-0055](../adr/0055-inference-only-until-dss-2027.md)).
+wait for R2 ([ADR-0055](../adr/0055-inference-only-until-dss-2027.md)).
+**[user requirement, 2026-12-17 UTC]** R2 ships after R1 and before the
+owner's talk in June 2027
+([ADR-0075](../adr/0075-r2-before-the-talk-and-one-rust-engine.md)).
 Their files keep their text and `depends_on`, which describe the order
 they will need when that release is planned.
 
