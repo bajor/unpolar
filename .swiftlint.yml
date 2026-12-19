@@ -1,0 +1,80 @@
+excluded:
+  - .build
+  - .swiftpm
+  - build
+  - docs
+  - Unpolar.xcodeproj
+
+strict: true
+
+file_length:
+  warning: 1000
+  error: 1000
+
+line_length:
+  warning: 120
+  error: 120
+  ignores_urls: true
+
+disabled_rules:
+  - trailing_comma
+
+custom_rules:
+  no_inline_suppression:
+    name: "LINT-01 No inline suppression directives"
+    regex: "(?:swiftlint\\s*:\\s*disable|swift-format-ignore)"
+    message: "LINT-01: Inline Swift lint/format suppression directives are forbidden."
+    severity: error
+
+  perf05_data_contents_of_model:
+    name: "PERF-05 No Data(contentsOf:) on model paths"
+    regex: "(?i)\\bData\\s*\\(\\s*contentsOf\\s*:(?:[^()]|\\([^()]*\\))*(?:\\([^()]*)?(?:model|gguf|weight|tokenizer|artifact|bundled)"
+    match_kinds:
+      - identifier
+      - argument
+      - keyword
+      - typeidentifier
+      - string
+    message: "PERF-05: Never load model artifacts via Data(contentsOf:); map weights read-only."
+    severity: error
+
+  perf05_unbounded_cache:
+    name: "PERF-05 No unbounded cache collections"
+    regex: "(?:\\b(?:var|let)\\s+[A-Za-z0-9_]*[Cc]ache[A-Za-z0-9_]*\\s*(?::\\s*(?:\\[[^\\]]+\\]|Array\\s*<|Dictionary\\s*<|Set\\s*<|NSCache\\s*<)|=\\s*(?:\\[:\\]|\\[\\]|\\[[^\\]]+\\]\\s*\\(|Array\\s*(?:<[^>]+>)?\\s*\\(|Dictionary\\s*(?:<[^>]+>)?\\s*\\(|Set\\s*(?:<[^>]+>)?\\s*\\(|NSCache\\s*(?:<[^>]+>)?\\s*\\()))"
+    match_kinds:
+      - keyword
+      - identifier
+      - typeidentifier
+    message: "PERF-05: Caches must use the shared bounded flat value-type cache with a memory-ledger entry."
+    severity: error
+
+  perf05_timer_in_extension:
+    name: "PERF-05 No Timer in Safari extension"
+    included: "(?:^|/)(?:Extension|[^/]*\\.appex)/.*\\.swift$|ExtensionHandler\\.swift$"
+    regex: "(?:\\bTimer\\s*(?:\\.|\\()|\\bDispatchSource\\.makeTimerSource\\b)"
+    match_kinds:
+      - identifier
+      - typeidentifier
+    message: "PERF-05: Timer use in the Safari extension is forbidden."
+    severity: error
+
+  dev01_device_inspection:
+    name: "DEV-01 No in-app device model, chip, or physical memory checks"
+    included: "(?:^|/)(?:features|platform|shared)/.*\\.swift$"
+    regex: "(?:\\.\\s*physicalMemory\\b|\\bos_proc_available_memory\\b|\\butsname\\b|\\bUIDevice\\s*\\.\\s*current\\s*\\.\\s*(?:localized)?[Mm]odel\\b|\\b(?:hw\\.(?:machine|model|memsize|chip|product)|machdep\\.cpu\\.brand_string|HW_MEMSIZE|HW_MODEL|HW_MACHINE)\\b|\\bMGCopyAnswer\\b|\\bIOPlatformExpertDevice\\b)"
+    match_kinds:
+      - identifier
+      - typeidentifier
+      - string
+    message: "DEV-01: Device model, chip name, and physical memory checks are forbidden outside perf/ (ADR-0026)."
+    severity: error
+
+  pure01_impure_apis:
+    name: "PURE-01 No impure clock, random, or IO APIs in Domain/Application"
+    included: "(?:^|/)(?:features/[^/]+/swift/(?:Domain|Application)|shared/contracts)/.*\\.swift$"
+    regex: "(?:\\bDate(?:\\s*\\(|\\.now\\b|\\.init\\s*\\()|\\bUUID(?:\\s*\\(|\\.init\\s*\\()|\\bFileManager\\b|\\bURLSession\\b|\\bProcessInfo\\b|\\bUserDefaults\\b|\\bNotificationCenter\\b|\\bDispatchQueue\\b|\\.random\\b|\\.randomElement\\b|\\barc4random\\w*\\b)"
+    match_kinds:
+      - identifier
+      - typeidentifier
+    message: "PURE-01: Domain and Application layers must remain pure (no clocks, randomness, IO, or singletons)."
+    severity: error

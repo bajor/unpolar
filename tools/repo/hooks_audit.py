@@ -35,12 +35,8 @@ ALLOWED_WORKFLOW_ENV_KEYS: frozenset[str] = frozenset(
 )
 VERIFICATION_HISTORY_PREFIX = "verification/history/"
 CI_WORKFLOW_REL = ".github/workflows/ci.yml"
-SHARED_HYGIENE_RE = re.compile(
-    r"^bajor/github-workflows/\.github/workflows/hygiene\.yml@[0-9a-f]{40}$"
-)
-FORBIDDEN_HOOK_TARGETS: frozenset[str] = frozenset(
-    {"check-r1-performance", "visual-check", "check-perf-reports"}
-)
+SHARED_HYGIENE_RE = re.compile(r"^bajor/github-workflows/\.github/workflows/hygiene\.yml@[0-9a-f]{40}$")
+FORBIDDEN_HOOK_TARGETS: frozenset[str] = frozenset({"check-r1-performance", "visual-check", "check-perf-reports"})
 HOOK_ALLOWED_BOILERPLATE: tuple[re.Pattern[str], ...] = (
     re.compile(r"^set\s+-[euo]+(?:\s+pipefail)?$"),
     re.compile(r'^REPO_ROOT="\$\(git rev-parse --show-toplevel\)"$'),
@@ -70,7 +66,7 @@ ALLOWED_UV_SYNC_LINES: frozenset[str] = frozenset(
 )
 STRICT_MAKE_LINE_RE = re.compile(
     r"^make\s+([A-Za-z0-9][A-Za-z0-9_.-]*)"
-    r'(?:\s+(?:STAGED|BASE_SHA|BEFORE_SHA|EVENT_NAME|REF_NAME|COMMIT|DEVICE_CLASS|INSTALL_ACTIONLINT|MODULE|LANG|MODULE_LANG|FORMAT|PROP_BUDGET)='
+    r"(?:\s+(?:STAGED|BASE_SHA|BEFORE_SHA|EVENT_NAME|REF_NAME|COMMIT|DEVICE_CLASS|INSTALL_ACTIONLINT|MODULE|LANG|MODULE_LANG|FORMAT|PROP_BUDGET)="
     r'(?:[A-Za-z0-9_./:-]*|"\$[A-Za-z_][A-Za-z0-9_]*"|"\$\{[A-Za-z_][A-Za-z0-9_]*\}"))*$'
 )
 ARTIFACT_UPLOAD_PREFIX = "build/"
@@ -111,13 +107,9 @@ def _audit_single_hook(rel_path: str, text: str, make_targets: set[str]) -> list
             continue
         saw_make_call = True
         if target in FORBIDDEN_HOOK_TARGETS:
-            errors.append(
-                f"GEN-01: {rel_path}:{lineno}: hook invokes excluded ADR-0064 target 'make {target}'"
-            )
+            errors.append(f"GEN-01: {rel_path}:{lineno}: hook invokes excluded ADR-0064 target 'make {target}'")
         elif target not in make_targets:
-            errors.append(
-                f"GEN-01: {rel_path}:{lineno}: hook invokes undefined make target '{target}'"
-            )
+            errors.append(f"GEN-01: {rel_path}:{lineno}: hook invokes undefined make target '{target}'")
     if not saw_make_call:
         errors.append(f"GEN-01: {rel_path}: hook invokes no make target")
     return errors
@@ -142,10 +134,7 @@ def _check_shell_value(rel_path: str, scope: str, shell: Any) -> list[str]:
     if shell is None:
         return []
     if not isinstance(shell, str) or shell.strip() not in ALLOWED_SHELLS:
-        msg = (
-            f"GEN-01: {rel_path}: {scope} uses disallowed shell '{shell}'; "
-            "only plain 'bash' or 'sh' is permitted"
-        )
+        msg = f"GEN-01: {rel_path}: {scope} uses disallowed shell '{shell}'; only plain 'bash' or 'sh' is permitted"
         return [msg]
     return []
 
@@ -159,18 +148,14 @@ def _check_env_mapping(rel_path: str, scope: str, env_map: Any) -> list[str]:
     for key in env_map:
         key_str = str(key)
         if key_str not in ALLOWED_WORKFLOW_ENV_KEYS:
-            errors.append(
-                f"GEN-01: {rel_path}: {scope} sets non-allowlisted env key '{key_str}'"
-            )
+            errors.append(f"GEN-01: {rel_path}: {scope} sets non-allowlisted env key '{key_str}'")
     return errors
 
 
 def _check_continue_on_error(rel_path: str, scope: str, value: Any) -> list[str]:
     if value is None or value is False:
         return []
-    return [
-        f"GEN-01: {rel_path}: {scope} sets continue-on-error={value!r} on a blocking gate"
-    ]
+    return [f"GEN-01: {rel_path}: {scope} sets continue-on-error={value!r} on a blocking gate"]
 
 
 def _audit_workflow_step(
@@ -191,9 +176,7 @@ def _audit_workflow_step(
     if isinstance(uses, str):
         uses_match = PINNED_USES_RE.match(uses.strip())
         if uses_match is None:
-            errors.append(
-                f"GEN-01: {rel_path}: job '{job_id}' step '{step_name}' uses unpinned action '{uses}'"
-            )
+            errors.append(f"GEN-01: {rel_path}: job '{job_id}' step '{step_name}' uses unpinned action '{uses}'")
         else:
             repo = uses_match.group(1)
             if repo not in ALLOWED_STEP_USES_REPOS and not repo.startswith(ALLOWED_STEP_USES_PREFIX):
@@ -343,8 +326,7 @@ def _collect_job_step_texts(job_id: str, job: dict[str, Any]) -> list[tuple[str,
         scope = f"job '{job_id}' step '{step_name}'"
         for field in ("if", "run", "with", "env"):
             texts.extend(
-                (f"{scope} {field}", text)
-                for text in _iter_workflow_value_strings(step.get(field), key_name=field)
+                (f"{scope} {field}", text) for text in _iter_workflow_value_strings(step.get(field), key_name=field)
             )
     return texts
 
@@ -414,9 +396,7 @@ def _audit_single_workflow(
                     "bajor/github-workflows hygiene check"
                 )
             elif "check-hygiene" not in make_targets:
-                errors.append(
-                    f"GEN-01: {rel_path}: job '{job_id}' lacks local make target 'check-hygiene'"
-                )
+                errors.append(f"GEN-01: {rel_path}: job '{job_id}' lacks local make target 'check-hygiene'")
             continue
         steps = job.get("steps", [])
         if isinstance(steps, list):
@@ -429,24 +409,17 @@ def _audit_single_workflow(
 
 def _find_verification_history_files(root: Path, *, staged: bool) -> list[str]:
     if staged:
-        return sorted(
-            p for p in list_index_files(root) if p.startswith(VERIFICATION_HISTORY_PREFIX)
-        )
+        return sorted(p for p in list_index_files(root) if p.startswith(VERIFICATION_HISTORY_PREFIX))
     history_dir = root / "verification" / "history"
     if not history_dir.is_dir():
         return []
-    return sorted(
-        p.relative_to(root).as_posix() for p in history_dir.rglob("*") if p.is_file()
-    )
+    return sorted(p.relative_to(root).as_posix() for p in history_dir.rglob("*") if p.is_file())
 
 
 def _load_staged_audit_inputs(root: Path) -> tuple[str | None, dict[str, str], dict[str, str]]:
     index_files = sorted(list_index_files(root))
     hook_paths = [p for p in index_files if p.startswith(".githooks/") and not Path(p).name.startswith(".")]
-    wf_paths = [
-        p for p in index_files
-        if p.startswith(".github/workflows/") and p.lower().endswith((".yml", ".yaml"))
-    ]
+    wf_paths = [p for p in index_files if p.startswith(".github/workflows/") and p.lower().endswith((".yml", ".yaml"))]
     blobs = read_staged_blobs_batch(root, ["Makefile", *hook_paths, *wf_paths])
     makefile_raw = blobs.get("Makefile")
     makefile_text = makefile_raw.decode("utf-8", errors="replace") if makefile_raw is not None else None
@@ -487,9 +460,7 @@ def check_hooks_and_ci(
     staged: bool = False,
 ) -> tuple[list[str], dict[str, int]]:
     """Verify hooks and CI workflows delegate all checks to Makefile targets or pinned shared checks."""
-    makefile_text, hooks, workflows = (
-        _load_staged_audit_inputs(root) if staged else _load_worktree_audit_inputs(root)
-    )
+    makefile_text, hooks, workflows = _load_staged_audit_inputs(root) if staged else _load_worktree_audit_inputs(root)
     if makefile_text is None:
         return ["GEN-01: Makefile is missing at repository root"], {}
     make_targets = _load_makefile_targets(makefile_text)
@@ -500,9 +471,7 @@ def check_hooks_and_ci(
 
     errors: list[str] = []
     for history_rel in _find_verification_history_files(root, staged=staged):
-        errors.append(
-            f"GEN-01: {history_rel}: standalone verification-history files are forbidden (ADR-0064)"
-        )
+        errors.append(f"GEN-01: {history_rel}: standalone verification-history files are forbidden (ADR-0064)")
     registry, reg_errs = load_module_registry(root, staged=staged)
     module_paths = tuple(mod.path for mod in registry.modules) if not reg_errs and registry is not None else ()
     for rel_path, text in sorted(hooks.items()):

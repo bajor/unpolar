@@ -204,9 +204,7 @@ def _load_known_task_ids(root: Path, *, staged: bool) -> set[str]:
     task_ids: set[str] = set()
     prefixes = (f"{TARGET_DIR}/r1-delivery/tasks/", f"{TARGET_DIR}/r2-delivery/tasks/")
     if staged:
-        index_files = sorted(
-            p for p in list_index_files(root) if p.startswith(prefixes) and p.endswith(".md")
-        )
+        index_files = sorted(p for p in list_index_files(root) if p.startswith(prefixes) and p.endswith(".md"))
         blobs = read_staged_blobs_batch(root, index_files)
         texts = [raw.decode("utf-8", errors="replace") for raw in blobs.values()]
     else:
@@ -296,9 +294,7 @@ def _validate_automated(entry: dict[str, Any], label: str, known_gates: set[str]
     if gate and gate not in known_gates:
         errors.append(f"DOCS-CATALOG: {label}: unknown gate '{gate}' (not in {ENFORCEMENT_REL_PATH})")
     errors.extend(
-        f"DOCS-CATALOG: {label}: automated rule must not define '{key}'"
-        for key in ("task", "skill")
-        if key in entry
+        f"DOCS-CATALOG: {label}: automated rule must not define '{key}'" for key in ("task", "skill") if key in entry
     )
     return errors
 

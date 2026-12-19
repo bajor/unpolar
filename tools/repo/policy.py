@@ -195,11 +195,7 @@ def _load_base_verification_skill_patterns(root: Path, base: str) -> tuple[str, 
 
 def match_protected_paths(changed_paths: list[str], patterns: list[str]) -> list[str]:
     """Return sorted changed paths matching any protected-path pattern."""
-    return sorted(
-        path
-        for path in changed_paths
-        if any(match_glob(path, pattern) for pattern in patterns)
-    )
+    return sorted(path for path in changed_paths if any(match_glob(path, pattern) for pattern in patterns))
 
 
 def _is_single_source_scan_target(rel_path: str) -> bool:
@@ -229,10 +225,7 @@ def _load_scan_texts(root: Path, *, staged: bool) -> dict[str, str]:
         targets = sorted(p for p in list_index_files(root) if _is_single_source_scan_target(p))
         blobs = read_staged_blobs_batch(root, targets)
         return {rel: raw.decode("utf-8", errors="replace") for rel, raw in blobs.items()}
-    return {
-        rel: path.read_text(encoding="utf-8", errors="replace")
-        for rel, path in _iter_worktree_scan_paths(root)
-    }
+    return {rel: path.read_text(encoding="utf-8", errors="replace") for rel, path in _iter_worktree_scan_paths(root)}
 
 
 def _find_duplicate_skill_refs(
@@ -261,8 +254,7 @@ def check_verification_skills_single_source(root: Path, *, staged: bool = False)
     if errors:
         return errors
     pattern_regexes = {
-        pat: re.compile(rf"(?<![A-Za-z0-9_.-]){re.escape(pat)}(?![A-Za-z0-9_./-])")
-        for pat in skill_patterns
+        pat: re.compile(rf"(?<![A-Za-z0-9_.-]){re.escape(pat)}(?![A-Za-z0-9_./-])") for pat in skill_patterns
     }
     findings: list[str] = []
     for rel_path, text in sorted(_load_scan_texts(root, staged=staged).items()):
@@ -335,8 +327,12 @@ def run_policy_gate(
     _write_github_outputs(github_output, {"needs_maintainer_approval": needs_approval})
     _append_step_summary(
         _format_policy_summary(
-            base=base, head=head, changed_count=len(changed), matched=matched,
-            matched_skills=matched_skills, protected_fields=protected_fields,
+            base=base,
+            head=head,
+            changed_count=len(changed),
+            matched=matched,
+            matched_skills=matched_skills,
+            protected_fields=protected_fields,
             needs_approval=needs_approval,
         )
     )
@@ -388,20 +384,20 @@ def _resolve_pr_selection(
     patterns: list[str],
 ) -> tuple[AffectedSelection | None, bool, bool, bool, list[str]]:
     selection, errs = compute_affected_for_repo(
-        root, base=base, head=head, include_worktree=False,
-        changed_files=changed_files, registry_path=registry_path,
+        root,
+        base=base,
+        head=head,
+        include_worktree=False,
+        changed_files=changed_files,
+        registry_path=registry_path,
     )
     if errs or selection is None:
         return None, False, False, False, errs
-    effective_patterns = list(
-        dict.fromkeys((*patterns, *_load_base_verification_skill_patterns(root, base)))
-    )
+    effective_patterns = list(dict.fromkeys((*patterns, *_load_base_verification_skill_patterns(root, base))))
     touches_protected = bool(match_protected_paths(list(selection.changed_files), effective_patterns))
     diff_scoped = (not touches_protected) and (not selection.root_set_files)
     run_actionlint = (
-        touches_protected
-        or bool(selection.root_set_files)
-        or touches_workflow_paths(selection.changed_files)
+        touches_protected or bool(selection.root_set_files) or touches_workflow_paths(selection.changed_files)
     )
     return selection, touches_protected, diff_scoped, run_actionlint, []
 
@@ -419,13 +415,19 @@ def _resolve_push_selection(
     push_base = resolve_push_before_base(root, before_sha)
     if push_base is None:
         full_sel, full_errs = compute_affected_for_repo(
-            root, changed_files=changed_files, registry_path=registry_path,
+            root,
+            changed_files=changed_files,
+            registry_path=registry_path,
             full_scope_reason=f"event=push ref={ref_name or 'main'}",
         )
         return full_sel, False, False, True, full_errs
     diff_sel, errs = compute_affected_for_repo(
-        root, base=push_base, head=head, include_worktree=False,
-        changed_files=changed_files, registry_path=registry_path,
+        root,
+        base=push_base,
+        head=head,
+        include_worktree=False,
+        changed_files=changed_files,
+        registry_path=registry_path,
     )
     if errs or diff_sel is None:
         return None, False, False, False, errs
@@ -433,7 +435,9 @@ def _resolve_push_selection(
     if diff_sel.docs_only and not touches_protected:
         return diff_sel, False, False, True, []
     full_sel, full_errs = compute_affected_for_repo(
-        root, changed_files=list(diff_sel.changed_files), registry_path=registry_path,
+        root,
+        changed_files=list(diff_sel.changed_files),
+        registry_path=registry_path,
         full_scope_reason=f"event=push ref={ref_name or 'main'}",
     )
     return full_sel, touches_protected, False, True, full_errs
@@ -455,34 +459,47 @@ def _resolve_plan_selection(
     """Compute (selection, touches_protected, diff_scoped, run_actionlint, errors) via affected."""
     if event_name == "pull_request" and normalized_base:
         return _resolve_pr_selection(
-            root, base=normalized_base, head=head,
-            changed_files=changed_files, registry_path=registry_path, patterns=patterns,
+            root,
+            base=normalized_base,
+            head=head,
+            changed_files=changed_files,
+            registry_path=registry_path,
+            patterns=patterns,
         )
     if event_name == "push":
         return _resolve_push_selection(
-            root, ref_name=ref_name, before_sha=before_sha, head=head,
-            changed_files=changed_files, registry_path=registry_path, patterns=patterns,
+            root,
+            ref_name=ref_name,
+            before_sha=before_sha,
+            head=head,
+            changed_files=changed_files,
+            registry_path=registry_path,
+            patterns=patterns,
         )
     if event_name in ("workflow_dispatch", "schedule"):
         full_sel, full_errs = compute_affected_for_repo(
-            root, changed_files=changed_files, registry_path=registry_path,
+            root,
+            changed_files=changed_files,
+            registry_path=registry_path,
             full_scope_reason=f"event={event_name} ref={ref_name or head}",
         )
         return full_sel, False, False, True, full_errs
 
     selection, errs = compute_affected_for_repo(
-        root, staged=staged, base=normalized_base or None, head=head,
+        root,
+        staged=staged,
+        base=normalized_base or None,
+        head=head,
         include_worktree=not bool(normalized_base),
-        changed_files=changed_files, registry_path=registry_path,
+        changed_files=changed_files,
+        registry_path=registry_path,
     )
     if errs or selection is None:
         return None, False, False, False, errs
     touches_protected = bool(match_protected_paths(list(selection.changed_files), patterns))
     diff_scoped = bool(normalized_base) and (not touches_protected) and (not selection.root_set_files)
     run_actionlint = (
-        touches_protected
-        or bool(selection.root_set_files)
-        or touches_workflow_paths(selection.changed_files)
+        touches_protected or bool(selection.root_set_files) or touches_workflow_paths(selection.changed_files)
     )
     return selection, touches_protected, diff_scoped, run_actionlint, []
 

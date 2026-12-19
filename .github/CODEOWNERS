@@ -20,6 +20,7 @@
 /.agents/skills/ @bajor
 /.swiftlint.yml @bajor
 /.swift-format @bajor
+/.prettierrc.json @bajor
 /eslint.config.* @bajor
 /tsconfig*.json @bajor
 /licenses.yaml @bajor

@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "verified_date": "2026-12-12",
+  "verified_date": "2026-12-19",
   "portable": {
     "python": {
       "min": "3.12.0",
@@ -34,6 +34,13 @@
       "license": "MIT",
       "sole_yaml_parser": true,
       "purpose": "Single approved YAML configuration boundary parser (section 5.3)"
+    },
+    "ruff": {
+      "min": "0.17.6",
+      "max_exclusive": "0.18.0",
+      "locked": "0.17.8",
+      "license": "MIT",
+      "purpose": "Python FMT-01 formatting and LINT-01 / PURE-01 static checks (Task 010)"
     }
   },
   "pinned_check_tools": {
@@ -47,6 +54,34 @@
       "tag": "v1.0.0",
       "commit": "c8900ca9b264b6e2b0e16f14fa84e06e940b85b1",
       "used_by": "make check-hygiene"
+    }
+  },
+  "parser_grammars": {
+    "python": {
+      "parser": "stdlib-ast-and-tokenize+ruff",
+      "python_grammar": "3.12",
+      "ruff_version": "0.17.8",
+      "license": "PSF-2.0+MIT",
+      "status": "active",
+      "activated_in": "010"
+    },
+    "swift": {
+      "parser": "swift-syntax-via-swift-format-and-swiftlint",
+      "swift_format_version": "6.3.0",
+      "swiftlint_version": "0.65.1",
+      "license": "Apache-2.0+MIT",
+      "status": "active",
+      "activated_in": "010"
+    },
+    "typescript": {
+      "parser": "typescript-eslint+prettier",
+      "typescript_version": "6.0.3",
+      "eslint_version": "10.17.0",
+      "typescript_eslint_version": "8.76.0",
+      "prettier_version": "3.10.3",
+      "license": "Apache-2.0+MIT",
+      "status": "introduction_point",
+      "activated_in": "019"
     }
   },
   "apple": {
@@ -68,6 +103,12 @@
       "max_exclusive": "7.0.0",
       "verified": "6.3.0",
       "purpose": "Official xcrun swift-format formatter"
+    },
+    "swiftlint": {
+      "min": "0.65.0",
+      "max_exclusive": "1.0.0",
+      "verified": "0.65.1",
+      "purpose": "Swift LINT-01, PERF-05, DEV-01, and PURE-01 rules (activated in task 010)"
     },
     "xcodegen": {
       "min": "2.44.0",
@@ -101,14 +142,6 @@
     ]
   },
   "deferred": {
-    "swiftlint": {
-      "platform": "apple",
-      "activated_in": "010",
-      "min": "0.65.0",
-      "max_exclusive": "1.0.0",
-      "verified": "0.65.1",
-      "purpose": "Swift LINT-01 suppression and style rules (activated in task 010)"
-    },
     "node": {
       "platform": "portable",
       "activated_in": "019",

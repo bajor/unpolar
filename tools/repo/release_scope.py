@@ -30,9 +30,7 @@ FORBIDDEN_PREMIUM_MODULES = frozenset(
     {"unpolar-premium", "premium", "premium-billing", "premium-training", "premium-upload"}
 )
 FORBIDDEN_EXTERNAL_MODULES = frozenset({"decision-runtime"})
-FORBIDDEN_ALWAYS_MODULES = (
-    FORBIDDEN_TRAINING_MODULES | FORBIDDEN_PREMIUM_MODULES | FORBIDDEN_EXTERNAL_MODULES
-)
+FORBIDDEN_ALWAYS_MODULES = FORBIDDEN_TRAINING_MODULES | FORBIDDEN_PREMIUM_MODULES | FORBIDDEN_EXTERNAL_MODULES
 FORBIDDEN_TRAINING_PATH_ROOTS = (
     "training",
     "local-training",
@@ -64,8 +62,8 @@ MANIFEST_EXTS = frozenset({".entitlements", ".plist", ".json", ".xcconfig", ".pb
 SKELETON_ALLOWED_SUFFIXES = frozenset({".md"})
 SKELETON_ALLOWED_NAMES = frozenset({".gitkeep"})
 C_COMMENT_OR_STRING_RE = re.compile(
-    r'(?P<line_comment>//[^\n]*)'
-    r'|(?P<block_comment>/\*[\s\S]*?\*/)'
+    r"(?P<line_comment>//[^\n]*)"
+    r"|(?P<block_comment>/\*[\s\S]*?\*/)"
     r'|(?P<string>"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|`(?:\\.|[^`\\])*`)'
 )
 
@@ -113,11 +111,9 @@ R1_SOURCE_RULES: tuple[ScopePatternRule, ...] = (
     ),
 )
 
+# FREE-01 StoreKit and Premium API banned imports/dependencies are owned exclusively by
+# `tools/repo check-graph` (Task 010 A1); REL-01 retains closed-repo name references only.
 FREE_TIER_SOURCE_RULES: tuple[ScopePatternRule, ...] = (
-    ScopePatternRule(
-        label="StoreKit in free build (ADR-0058, ADR-0071, FREE-01)",
-        pattern=re.compile(r"\bStoreKit\b"),
-    ),
     ScopePatternRule(
         label="closed unpolar-premium reference in free build (ADR-0058, ADR-0071)",
         pattern=re.compile(r"unpolar[-_]premium", re.IGNORECASE),
@@ -174,9 +170,7 @@ def _check_raw_header_scope(raw_bytes: bytes) -> list[str]:
         )
     release = loaded.get("target_release")
     if not isinstance(release, str) or release not in VALID_RELEASES:
-        errors.append(
-            f"REL-01: {REGISTRY_FILENAME}: invalid target_release '{release}' (expected R1, R2, or R3)"
-        )
+        errors.append(f"REL-01: {REGISTRY_FILENAME}: invalid target_release '{release}' (expected R1, R2, or R3)")
     return errors
 
 
@@ -250,9 +244,7 @@ def _check_module_dependencies(registry: ModuleRegistry) -> list[str]:
     for mod in registry.modules:
         for dep in mod.depends_on:
             if dep in FORBIDDEN_ALWAYS_MODULES or "premium" in dep.split("-"):
-                errors.append(
-                    f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: forbidden dependency '{dep}'"
-                )
+                errors.append(f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: forbidden dependency '{dep}'")
                 continue
             if registry.target_release == "R1" and dep in R1_DEFERRED_FREE_R2_MODULES:
                 errors.append(
@@ -261,15 +253,11 @@ def _check_module_dependencies(registry: ModuleRegistry) -> list[str]:
                 )
                 continue
             if dep == mod.id:
-                errors.append(
-                    f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: module cannot depend on itself"
-                )
+                errors.append(f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: module cannot depend on itself")
                 continue
             target_mod = module_by_id.get(dep)
             if target_mod is None:
-                errors.append(
-                    f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: unknown dependency '{dep}'"
-                )
+                errors.append(f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: unknown dependency '{dep}'")
                 continue
             if RELEASE_ORDER[target_mod.release] > target_rank:
                 errors.append(
@@ -293,8 +281,7 @@ def _check_sites_scope(registry: ModuleRegistry) -> list[str]:
                 )
             elif registry.target_release == "R1" and site.id not in R1_ALLOWED_SITES:
                 errors.append(
-                    f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: site '{site.id}' "
-                    "is not bundled in R1 (ADR-0062)"
+                    f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: site '{site.id}' is not bundled in R1 (ADR-0062)"
                 )
     return errors
 
@@ -324,9 +311,7 @@ def load_contract_requirement_sets(
         frozenset(
             item["req_id"]
             for item in excluded
-            if isinstance(item, dict)
-            and item.get("category") == "training"
-            and isinstance(item.get("req_id"), str)
+            if isinstance(item, dict) and item.get("category") == "training" and isinstance(item.get("req_id"), str)
         )
         - r1_allowed
     )
@@ -372,9 +357,7 @@ def _check_module_requirements_scope(
     for mod in registry.modules:
         for req in mod.requirements:
             if req not in defined_reqs:
-                errors.append(
-                    f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: unknown requirement ID '{req}'"
-                )
+                errors.append(f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: unknown requirement ID '{req}'")
                 continue
             if contract_sets is None:
                 continue
@@ -388,9 +371,7 @@ def _check_module_requirements_scope(
                     f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: requirement '{req}' "
                     "is not scheduled for R1 (ADR-0055, ADR-0071)"
                 )
-            elif registry.target_release == "R2" and req not in (
-                contract_sets.r1_allowed | contract_sets.r2_free_only
-            ):
+            elif registry.target_release == "R2" and req not in (contract_sets.r1_allowed | contract_sets.r2_free_only):
                 errors.append(
                     f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: requirement '{req}' "
                     "is not scheduled for Free R2 (ADR-0071)"
@@ -429,15 +410,15 @@ def _check_repo_tree_scope(
     target_rank = RELEASE_ORDER[registry.target_release]
     unreleased_mods = [mod for mod in registry.modules if RELEASE_ORDER[mod.release] > target_rank]
     errors: list[str] = []
-    if not staged and ((root / FORBIDDEN_LOCAL_SITES_PREFIX).exists() or (root / FORBIDDEN_LOCAL_SITES_PREFIX).is_symlink()):
+    if not staged and (
+        (root / FORBIDDEN_LOCAL_SITES_PREFIX).exists() or (root / FORBIDDEN_LOCAL_SITES_PREFIX).is_symlink()
+    ):
         errors.append(
             f"REL-01: {FORBIDDEN_LOCAL_SITES_PREFIX}: local site plugin directory is forbidden in unpolar (ADR-0068)"
         )
     for rel in paths:
         if rel == FORBIDDEN_LOCAL_SITES_PREFIX or rel.startswith(f"{FORBIDDEN_LOCAL_SITES_PREFIX}/"):
-            errors.append(
-                f"REL-01: {rel}: local site plugin path is forbidden in unpolar (ADR-0068)"
-            )
+            errors.append(f"REL-01: {rel}: local site plugin path is forbidden in unpolar (ADR-0068)")
         elif any(rel == bad or rel.startswith(f"{bad}/") for bad in FORBIDDEN_TRAINING_PATH_ROOTS):
             errors.append(f"REL-01: {rel}: training directory is forbidden in unpolar (ADR-0036)")
         for mod in unreleased_mods:
@@ -456,8 +437,10 @@ def _check_repo_tree_scope(
     blobs = read_staged_blobs_batch(root, scan_targets) if staged else {}
     scanned = 0
     for rel in scan_targets:
-        raw = blobs.get(rel) if staged else (
-            (root / rel).read_bytes() if (root / rel).is_file() and not (root / rel).is_symlink() else None
+        raw = (
+            blobs.get(rel)
+            if staged
+            else ((root / rel).read_bytes() if (root / rel).is_file() and not (root / rel).is_symlink() else None)
         )
         if raw is None:
             continue

@@ -46,9 +46,7 @@ SWIFT_REQ_TRAIT_RE = re.compile(r"^req([A-Z][A-Za-z0-9]*)$")
 SWIFT_DISABLED_RE = re.compile(r"(?<![A-Za-z0-9_])\.disabled(?:\s*\(|\s*[,)])")
 SWIFT_INLINE_FUNC_RE = re.compile(r"\bfunc\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(")
 
-TS_CALL_RE = re.compile(
-    r"""^\s*(describe|it|test)(?:\.(skip|only|todo))?\s*\(\s*(['"`])((?:\\.|(?!\3).)*)\3"""
-)
+TS_CALL_RE = re.compile(r"""^\s*(describe|it|test)(?:\.(skip|only|todo))?\s*\(\s*(['"`])((?:\\.|(?!\3).)*)\3""")
 
 ALLOWED_PYTEST_NON_BEHAVIORAL_MARKS: frozenset[str] = frozenset(
     {"parametrize", "usefixtures", "filterwarnings", "asyncio"}
@@ -122,13 +120,7 @@ class BehavioralTest:
     @property
     def is_behavioral(self) -> bool:
         """Return True when the test carries any behavioral, scope, or malformed tag."""
-        return bool(
-            self.task_ids
-            or self.entry_ids
-            or self.req_ids
-            or self.scope_tags
-            or self.malformed_tags
-        )
+        return bool(self.task_ids or self.entry_ids or self.req_ids or self.scope_tags or self.malformed_tags)
 
     @property
     def is_plain_host_test(self) -> bool:
@@ -172,9 +164,7 @@ def _classify_at_token(
         return
     if raw.startswith("task-"):
         task_id = raw[5:]
-        (tasks if TASK_ID_RE.match(task_id) else malformed).append(
-            task_id if TASK_ID_RE.match(task_id) else f"@{raw}"
-        )
+        (tasks if TASK_ID_RE.match(task_id) else malformed).append(task_id if TASK_ID_RE.match(task_id) else f"@{raw}")
         return
     if raw.startswith("entry-"):
         entry_id = raw[6:]
@@ -228,9 +218,11 @@ def _string_arg_values(call: ast.Call) -> list[str]:
         if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
             values.append(arg.value)
     for kw in call.keywords:
-        if kw.arg in ("id", "value", "entry_id", "task_id", "req_id") and isinstance(
-            kw.value, ast.Constant
-        ) and isinstance(kw.value.value, str):
+        if (
+            kw.arg in ("id", "value", "entry_id", "task_id", "req_id")
+            and isinstance(kw.value, ast.Constant)
+            and isinstance(kw.value.value, str)
+        ):
             values.append(kw.value.value)
     return values
 
@@ -250,10 +242,7 @@ def _parse_pytest_mark_decorator(
         if not values:
             return TagExtraction(malformed_tags=(f"@pytest.mark.{mark_name}()",)), False
         prefix = "REQ-" if mark_name == "req" else f"{mark_name}-"
-        tokens = [
-            f"@{val}" if (mark_name == "req" and val.startswith("REQ-")) else f"@{prefix}{val}"
-            for val in values
-        ]
+        tokens = [f"@{val}" if (mark_name == "req" and val.startswith("REQ-")) else f"@{prefix}{val}" for val in values]
         return extract_tags_from_text(" ".join(tokens)), False
     return TagExtraction(malformed_tags=(f"@{mark_name}",)), False
 
@@ -303,14 +292,8 @@ def _build_python_test(
     dec_tags, dec_skip, uses_pytest = _parse_python_decorators(node.decorator_list)
     doc_tags = extract_tags_from_text(ast.get_docstring(node) or "")
     combined = merge_tags(inherited_tags, dec_tags, doc_tags)
-    runner = (
-        TestRunner.PYTEST
-        if (imports_pytest or uses_pytest or class_name is None)
-        else TestRunner.UNITTEST
-    )
-    test_id = (
-        f"{rel_path}::{class_name}::{node.name}" if class_name else f"{rel_path}::{node.name}"
-    )
+    runner = TestRunner.PYTEST if (imports_pytest or uses_pytest or class_name is None) else TestRunner.UNITTEST
+    test_id = f"{rel_path}::{class_name}::{node.name}" if class_name else f"{rel_path}::{node.name}"
     return BehavioralTest(
         test_id=test_id,
         file_path=rel_path,
@@ -340,8 +323,12 @@ def parse_python_tests(rel_path: str, source: str) -> tuple[list[BehavioralTest]
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
             tests.append(
                 _build_python_test(
-                    rel_path, node, class_name=None, inherited_tags=TagExtraction(),
-                    inherited_skip=False, imports_pytest=imports_pytest,
+                    rel_path,
+                    node,
+                    class_name=None,
+                    inherited_tags=TagExtraction(),
+                    inherited_skip=False,
+                    imports_pytest=imports_pytest,
                 )
             )
         elif isinstance(node, ast.ClassDef):
@@ -351,8 +338,12 @@ def parse_python_tests(rel_path: str, source: str) -> tuple[list[BehavioralTest]
                 if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and item.name.startswith("test_"):
                     tests.append(
                         _build_python_test(
-                            rel_path, item, class_name=node.name, inherited_tags=cls_tags,
-                            inherited_skip=cls_skip, imports_pytest=imports_pytest or cls_pytest,
+                            rel_path,
+                            item,
+                            class_name=node.name,
+                            inherited_tags=cls_tags,
+                            inherited_skip=cls_skip,
+                            imports_pytest=imports_pytest or cls_pytest,
                         )
                     )
     return tests, []
@@ -591,9 +582,7 @@ def discover_tests_in_tree(root: Path) -> tuple[list[BehavioralTest], list[str]]
         lang = classify_test_file_language(rel_path)
         if lang is None:
             continue
-        parsed, parse_errs = parse_test_source(
-            rel_path, lang, path.read_text(encoding="utf-8", errors="replace")
-        )
+        parsed, parse_errs = parse_test_source(rel_path, lang, path.read_text(encoding="utf-8", errors="replace"))
         tests.extend(parsed)
         errors.extend(parse_errs)
     return tests, errors

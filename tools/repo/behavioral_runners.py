@@ -26,9 +26,15 @@ DEFAULT_RESULTS_DIR = Path("build/results")
 BEHAVIORAL_RESULTS_FILENAME = "behavioral-coverage.json"
 PYTHON_RESULTS_FILENAME = "python-unittest.json"
 SHA40_RE = re.compile(r"^[0-9a-f]{40}$")
-SWIFT_PASS_RE = re.compile(r"(?:Test\s+(?:Case|case|function)\s+['\"]?([^'\"]+)['\"]?\s+passed|✔\s+Test\s+\"?(.+?)\"?\s+passed)")
-SWIFT_FAIL_RE = re.compile(r"(?:Test\s+(?:Case|case|function)\s+['\"]?([^'\"]+)['\"]?\s+failed|✘\s+Test\s+\"?(.+?)\"?\s+failed)")
-SWIFT_SKIP_RE = re.compile(r"(?:Test\s+(?:Case|case|function)\s+['\"]?([^'\"]+)['\"]?\s+skipped|[⊘◇➜]\s+Test\s+\"?(.+?)\"?\s+skipped)")
+SWIFT_PASS_RE = re.compile(
+    r"(?:Test\s+(?:Case|case|function)\s+['\"]?([^'\"]+)['\"]?\s+passed|✔\s+Test\s+\"?(.+?)\"?\s+passed)"
+)
+SWIFT_FAIL_RE = re.compile(
+    r"(?:Test\s+(?:Case|case|function)\s+['\"]?([^'\"]+)['\"]?\s+failed|✘\s+Test\s+\"?(.+?)\"?\s+failed)"
+)
+SWIFT_SKIP_RE = re.compile(
+    r"(?:Test\s+(?:Case|case|function)\s+['\"]?([^'\"]+)['\"]?\s+skipped|[⊘◇➜]\s+Test\s+\"?(.+?)\"?\s+skipped)"
+)
 
 SUBPROCESS_SCRUB_KEYS: tuple[str, ...] = (
     "BASE_SHA",
@@ -423,20 +429,28 @@ def run_python_unittest_subprocess(
         spec_path.write_text(json.dumps(_serialize_unittest_spec(tests)), encoding="utf-8")
         proc = subprocess.run(
             [
-                sys.executable, "-m", "tools.repo", "--root", str(root),
-                "_exec-unittest", "--spec", str(spec_path), "--output", str(out_path),
+                sys.executable,
+                "-m",
+                "tools.repo",
+                "--root",
+                str(root),
+                "_exec-unittest",
+                "--spec",
+                str(spec_path),
+                "--output",
+                str(out_path),
             ],
-            cwd=root, env=_clean_runner_env(root), capture_output=True, text=True, check=False,
+            cwd=root,
+            env=_clean_runner_env(root),
+            capture_output=True,
+            text=True,
+            check=False,
         )
         if not out_path.is_file():
             detail = (proc.stderr or proc.stdout or f"exit code {proc.returncode}").strip()
             return _failed_records_for_runner_crash(tests, detail)
         raw_records = json.loads(out_path.read_text(encoding="utf-8"))
-        return [
-            rec
-            for item in raw_records
-            if (rec := _parse_record_dict(item, "unittest-subprocess")[0]) is not None
-        ]
+        return [rec for item in raw_records if (rec := _parse_record_dict(item, "unittest-subprocess")[0]) is not None]
 
 
 def _match_junit_testcase(
@@ -488,8 +502,14 @@ def _parse_junit_records(
             status = TestOutcomeStatus.PASSED
         records.append(
             TestExecutionRecord(
-                meta.test_id, meta.file_path, meta.name, runner_name, status,
-                meta.task_ids, meta.entry_ids, msg,
+                meta.test_id,
+                meta.file_path,
+                meta.name,
+                runner_name,
+                status,
+                meta.task_ids,
+                meta.entry_ids,
+                msg,
             )
         )
     return records
@@ -501,7 +521,10 @@ def run_python_pytest(root: Path, tests: list[BehavioralTest]) -> tuple[list[Tes
         return [], []
     probe = subprocess.run(
         [sys.executable, "-m", "pytest", "--version"],
-        cwd=root, capture_output=True, text=True, check=False,
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     if probe.returncode != 0:
         return [], ["BDD-01: selected pytest behavioral tests cannot run because pytest is not installed"]
@@ -510,7 +533,11 @@ def run_python_pytest(root: Path, tests: list[BehavioralTest]) -> tuple[list[Tes
         nodeids = [t.test_id for t in tests]
         subprocess.run(
             [sys.executable, "-m", "pytest", "-q", f"--junitxml={junit_path}", *nodeids],
-            cwd=root, env=_clean_runner_env(root), capture_output=True, text=True, check=False,
+            cwd=root,
+            env=_clean_runner_env(root),
+            capture_output=True,
+            text=True,
+            check=False,
         )
         return _parse_junit_records(junit_path, tests, TestRunner.PYTEST.value), []
 
@@ -537,14 +564,16 @@ def run_swift_tests(root: Path, tests: list[BehavioralTest]) -> tuple[list[TestE
         filter_args = build_swift_filter_args(tests)
         proc = subprocess.run(
             ["swift", "test", *filter_args, "--xunit-output", str(xunit_path)],
-            cwd=root, env=_clean_runner_env(root), capture_output=True, text=True, check=False,
+            cwd=root,
+            env=_clean_runner_env(root),
+            capture_output=True,
+            text=True,
+            check=False,
         )
         records: list[TestExecutionRecord] = []
         for xml_file in sorted(tmp_dir.glob("swift-xunit*.xml")):
             runner_label = (
-                TestRunner.SWIFT_TEST.value
-                if "swift-testing" in xml_file.name
-                else TestRunner.XCUITEST.value
+                TestRunner.SWIFT_TEST.value if "swift-testing" in xml_file.name else TestRunner.XCUITEST.value
             )
             records.extend(_parse_junit_records(xml_file, tests, runner_label))
         seen_ids = {rec.test_id for rec in records}
@@ -595,8 +624,13 @@ def _parse_swift_text_output(output: str, tests: list[BehavioralTest]) -> list[T
                         status_by_id[test.test_id] = status
     return [
         TestExecutionRecord(
-            t.test_id, t.file_path, t.name, t.runner.value, status_by_id[t.test_id],
-            t.task_ids, t.entry_ids,
+            t.test_id,
+            t.file_path,
+            t.name,
+            t.runner.value,
+            status_by_id[t.test_id],
+            t.task_ids,
+            t.entry_ids,
         )
         for t in tests
         if t.test_id in status_by_id
@@ -609,9 +643,14 @@ def build_vitest_command(tests: list[BehavioralTest], out_path: Path) -> list[st
     patterns = [re.escape(t.display_name or t.name) for t in tests]
     name_regex = f"^({'|'.join(patterns)})$"
     return [
-        "pnpm", "exec", "vitest", "run",
-        "-t", name_regex,
-        "--reporter=json", f"--outputFile={out_path}",
+        "pnpm",
+        "exec",
+        "vitest",
+        "run",
+        "-t",
+        name_regex,
+        "--reporter=json",
+        f"--outputFile={out_path}",
         *files,
     ]
 
@@ -624,7 +663,12 @@ def run_vitest_tests(root: Path, tests: list[BehavioralTest]) -> tuple[list[Test
         out_path = Path(tmp) / "vitest.json"
         cmd = build_vitest_command(tests, out_path)
         proc = subprocess.run(
-            cmd, cwd=root, env=_clean_runner_env(root), capture_output=True, text=True, check=False,
+            cmd,
+            cwd=root,
+            env=_clean_runner_env(root),
+            capture_output=True,
+            text=True,
+            check=False,
         )
         if not out_path.is_file():
             detail = (proc.stderr or proc.stdout).strip()
@@ -635,10 +679,7 @@ def run_vitest_tests(root: Path, tests: list[BehavioralTest]) -> tuple[list[Test
 def _parse_vitest_json(root: Path, out_path: Path, tests: list[BehavioralTest]) -> list[TestExecutionRecord]:
     data = json.loads(out_path.read_text(encoding="utf-8"))
     resolved_root = root.resolve()
-    by_key = {
-        ((resolved_root / t.file_path).resolve(), t.display_name or t.name): t
-        for t in tests
-    }
+    by_key = {((resolved_root / t.file_path).resolve(), t.display_name or t.name): t for t in tests}
     records: list[TestExecutionRecord] = []
     for suite in data.get("testResults", []):
         raw_suite = str(suite.get("name", ""))
@@ -647,9 +688,10 @@ def _parse_vitest_json(root: Path, out_path: Path, tests: list[BehavioralTest]) 
         for assertion in suite.get("assertionResults", []):
             title = str(assertion.get("title", ""))
             ancestors = assertion.get("ancestorTitles", [])
-            full_name = str(assertion.get("fullName", "")).strip() or " ".join(
-                [*(str(a) for a in ancestors if isinstance(a, str)), title]
-            ).strip()
+            full_name = (
+                str(assertion.get("fullName", "")).strip()
+                or " ".join([*(str(a) for a in ancestors if isinstance(a, str)), title]).strip()
+            )
             matched = by_key.get((resolved_suite, full_name))
             if matched is None:
                 continue
@@ -657,14 +699,24 @@ def _parse_vitest_json(root: Path, out_path: Path, tests: list[BehavioralTest]) 
             status = (
                 TestOutcomeStatus.PASSED
                 if raw_status == "passed"
-                else (TestOutcomeStatus.SKIPPED if raw_status in ("skipped", "pending", "todo") else TestOutcomeStatus.FAILED)
+                else (
+                    TestOutcomeStatus.SKIPPED
+                    if raw_status in ("skipped", "pending", "todo")
+                    else TestOutcomeStatus.FAILED
+                )
             )
             messages = assertion.get("failureMessages", [])
             msg = "\n".join(str(m) for m in messages) if isinstance(messages, list) else ""
             records.append(
                 TestExecutionRecord(
-                    matched.test_id, matched.file_path, matched.name, TestRunner.VITEST.value,
-                    status, matched.task_ids, matched.entry_ids, msg,
+                    matched.test_id,
+                    matched.file_path,
+                    matched.name,
+                    TestRunner.VITEST.value,
+                    status,
+                    matched.task_ids,
+                    matched.entry_ids,
+                    msg,
                 )
             )
     return records

@@ -53,7 +53,11 @@ class P09BaselineAndToleranceGuardsTests(unittest.TestCase):
             feat_tree, _ = compute_code_tree_hash(repo, ref="HEAD")
             assert feat_tree is not None
 
-            base_vals = {"app_launch_cold_ms": 400.0, "app_launch_warm_ms": 250.0, "app_idle_memory_mib": 24.0}
+            base_vals = {
+                "app_launch_cold_ms": 400.0,
+                "app_launch_warm_ms": 250.0,
+                "app_idle_memory_mib": 24.0,
+            }
             branch_rec = _write_record(
                 repo,
                 "2026-12-17-020000Z-floor-mobile-launch_idle-br1.json",
@@ -89,7 +93,11 @@ class P09BaselineAndToleranceGuardsTests(unittest.TestCase):
                 measured_commit=feat_sha,
                 code_tree_hash=feat_tree,
                 build_digest="sha256:" + "a" * 64,
-                metric_samples={"app_launch_cold_ms": ([412.0], "ms"), "app_launch_warm_ms": ([252.0], "ms"), "app_idle_memory_mib": ([24.2], "MiB")},
+                metric_samples={
+                    "app_launch_cold_ms": ([412.0], "ms"),
+                    "app_launch_warm_ms": ([252.0], "ms"),
+                    "app_idle_memory_mib": ([24.2], "MiB"),
+                },
                 budgets=budgets,
                 command="tools/repo perf-run --device floor-mobile --workload launch_idle",
             )
@@ -106,7 +114,11 @@ class P09BaselineAndToleranceGuardsTests(unittest.TestCase):
                     recorded_at_utc="2026-12-17T02:05:00Z",
                     cold_ms=412.0,
                     baseline_record=branch_rec,
-                    baseline_values={"app_launch_cold_ms": 410.0, "app_launch_warm_ms": 250.0, "app_idle_memory_mib": 24.0},
+                    baseline_values={
+                        "app_launch_cold_ms": 410.0,
+                        "app_launch_warm_ms": 250.0,
+                        "app_idle_memory_mib": 24.0,
+                    },
                 ),
             )
             wrong_proc = _run_cli(repo, "check-r1-performance", "--check-committed-history", "--base", main_sha)
@@ -132,7 +144,10 @@ class P09BaselineAndToleranceGuardsTests(unittest.TestCase):
 
             # Tightening max_regression_pct from 15 -> 12 must NOT break historical records (Finding B).
             budgets_path = repo / "perf/budgets.yaml"
-            budgets_path.write_text(budgets_path.read_text(encoding="utf-8").replace("max_regression_pct: 15", "max_regression_pct: 12"), encoding="utf-8")
+            budgets_path.write_text(
+                budgets_path.read_text(encoding="utf-8").replace("max_regression_pct: 15", "max_regression_pct: 12"),
+                encoding="utf-8",
+            )
             _git(repo, "add", "perf/budgets.yaml")
             _git(repo, "commit", "-m", "perf: tighten launch tolerance to 12%")
             tight_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()

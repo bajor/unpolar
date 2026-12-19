@@ -321,9 +321,16 @@ def select_device_lab_targets(
     )
     if docs_only:
         return DeviceLabSelection(
-            device=device, surface=surface, eligible=False, enabled=enabled, docs_only=True,
-            affected_modules=("docs",), delivered_workloads=(), device_tests=(),
-            lock_command="", reason=eligibility.reason,
+            device=device,
+            surface=surface,
+            eligible=False,
+            enabled=enabled,
+            docs_only=True,
+            affected_modules=("docs",),
+            delivered_workloads=(),
+            device_tests=(),
+            lock_command="",
+            reason=eligibility.reason,
         ), []
 
     affected_modules, include_root = compute_affected_closure(resolved, registry, [])
@@ -335,9 +342,16 @@ def select_device_lab_targets(
         device, workloads=workloads, device_tests=device_tests, base_sha=base or ""
     )
     return DeviceLabSelection(
-        device=device, surface=surface, eligible=eligibility.eligible, enabled=enabled, docs_only=False,
-        affected_modules=tuple(sorted(affected_modules)), delivered_workloads=workloads,
-        device_tests=device_tests, lock_command=lock_cmd, reason=eligibility.reason,
+        device=device,
+        surface=surface,
+        eligible=eligibility.eligible,
+        enabled=enabled,
+        docs_only=False,
+        affected_modules=tuple(sorted(affected_modules)),
+        delivered_workloads=workloads,
+        device_tests=device_tests,
+        lock_command=lock_cmd,
+        reason=eligibility.reason,
     ), []
 
 
@@ -358,7 +372,7 @@ def _build_single_device_lab_job(
     state_label = "enabled" if enabled else "disabled until 017b"
     run_block = (
         'if [ -n "$PLAN_BASE_SHA" ]; then\n'
-        f'  make check-device-lab DEVICE_CLASS={device.value} '
+        f"  make check-device-lab DEVICE_CLASS={device.value} "
         'BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT"\n'
         "else\n"
         f'  make check-device-lab DEVICE_CLASS={device.value} BASE_SHA= COMMIT="$COMMIT"\n'
@@ -418,8 +432,7 @@ def _diff_single_device_lab_job(
         if actual.get(field) != expected_job.get(field)
     ]
     return [
-        f"GEN-01: {rel_path}: job '{job_id}' field '{field}' drifted from canonical "
-        "tools/repo/device_lab.py template"
+        f"GEN-01: {rel_path}: job '{job_id}' field '{field}' drifted from canonical tools/repo/device_lab.py template"
         for field in drifted
     ]
 

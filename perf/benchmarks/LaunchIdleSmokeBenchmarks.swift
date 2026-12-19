@@ -24,7 +24,7 @@ final class LaunchIdleSmokeBenchmarks: XCTestCase {
         app.launch()
         defer { app.terminate() }
         #if os(macOS)
-        app.activate()
+            app.activate()
         #endif
 
         let statusContainer = app.descendants(matching: .any)["unpolar.inert.status"].firstMatch
@@ -37,7 +37,8 @@ final class LaunchIdleSmokeBenchmarks: XCTestCase {
         XCTAssertFalse(app.buttons["Buy"].exists)
 
         let entries = try recursiveEntries(in: tempDir)
-        XCTAssertTrue(entries.isEmpty, "Expected empty App Group container after inert launch, found: \(entries)")
+        XCTAssertTrue(
+            entries.isEmpty, "Expected empty App Group container after inert launch, found: \(entries)")
     }
 
     /// @task-P09 @REQ-EFFICIENCY @entry-perf-20261217-02 @device
@@ -46,22 +47,22 @@ final class LaunchIdleSmokeBenchmarks: XCTestCase {
         let options = XCTMeasureOptions()
         options.iterationCount = 5
         #if os(iOS)
-        // iPadOS 27.2.1 drops XCTApplicationLaunchMetric signposts over local_network;
-        // measure launch-to-first-responsive-UI duration via XCTClockMetric excluding teardown.
-        options.invocationOptions = [.manuallyStart, .manuallyStop]
-        measure(metrics: [XCTClockMetric()], options: options) {
-            let app = XCUIApplication()
-            app.terminate()
-            startMeasuring()
-            app.launch()
-            let statusContainer = app.descendants(matching: .any)["unpolar.inert.status"].firstMatch
-            XCTAssertTrue(statusContainer.waitForExistence(timeout: 10))
-            stopMeasuring()
-        }
+            // iPadOS 27.2.1 drops XCTApplicationLaunchMetric signposts over local_network;
+            // measure launch-to-first-responsive-UI duration via XCTClockMetric excluding teardown.
+            options.invocationOptions = [.manuallyStart, .manuallyStop]
+            measure(metrics: [XCTClockMetric()], options: options) {
+                let app = XCUIApplication()
+                app.terminate()
+                startMeasuring()
+                app.launch()
+                let statusContainer = app.descendants(matching: .any)["unpolar.inert.status"].firstMatch
+                XCTAssertTrue(statusContainer.waitForExistence(timeout: 10))
+                stopMeasuring()
+            }
         #else
-        measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true)], options: options) {
-            XCUIApplication().launch()
-        }
+            measure(metrics: [XCTApplicationLaunchMetric(waitUntilResponsive: true)], options: options) {
+                XCUIApplication().launch()
+            }
         #endif
     }
 
@@ -71,7 +72,8 @@ final class LaunchIdleSmokeBenchmarks: XCTestCase {
         defer { warmupApp.terminate() }
         for _ in 0..<2 {
             warmupApp.launch()
-            _ = warmupApp.descendants(matching: .any)["unpolar.inert.status"].firstMatch.waitForExistence(timeout: 10)
+            _ = warmupApp.descendants(matching: .any)["unpolar.inert.status"].firstMatch.waitForExistence(
+                timeout: 10)
             warmupApp.terminate()
         }
 
@@ -107,15 +109,17 @@ final class LaunchIdleSmokeBenchmarks: XCTestCase {
 
     private func recursiveEntries(in directory: URL) throws -> [String] {
         var enumerationError: Error?
-        guard let enumerator = FileManager.default.enumerator(
-            at: directory,
-            includingPropertiesForKeys: nil,
-            options: [],
-            errorHandler: { _, error in
-                enumerationError = error
-                return false
-            }
-        ) else {
+        guard
+            let enumerator = FileManager.default.enumerator(
+                at: directory,
+                includingPropertiesForKeys: nil,
+                options: [],
+                errorHandler: { _, error in
+                    enumerationError = error
+                    return false
+                }
+            )
+        else {
             throw CocoaError(.fileReadUnknown)
         }
         var found: [String] = []

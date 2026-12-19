@@ -281,9 +281,7 @@ def _validate_cut_arguments(
             errors.append("REL-01: --version requires exactly one --module")
         parsed_explicit = SemVer.parse(explicit_version)
         if parsed_explicit is None:
-            errors.append(
-                f"REL-01: invalid --version '{explicit_version}' (expected SemVer MAJOR.MINOR.PATCH)"
-            )
+            errors.append(f"REL-01: invalid --version '{explicit_version}' (expected SemVer MAJOR.MINOR.PATCH)")
 
     selected_ids = sorted(set(modules)) if modules else sorted(in_scope_by_id)
     selected = [in_scope_by_id[mod_id] for mod_id in selected_ids if mod_id in in_scope_by_id]
@@ -301,22 +299,26 @@ def _validate_target_version(
         return None, None, order_err
 
     prev_ver = latest_released_version(parsed)
-    derived_ver = derive_next_component_version(
-        prev_ver, parsed.unreleased.entries, breaking=breaking
-    )
+    derived_ver = derive_next_component_version(prev_ver, parsed.unreleased.entries, breaking=breaking)
     if explicit_version is not None and explicit_version != derived_ver:
-        return None, None, (
-            f"REL-01: explicit version '{explicit_version.format()}' for module '{parsed.module_id}' "
-            f"violates section 11 version rule (expected '{derived_ver.format()}')"
+        return (
+            None,
+            None,
+            (
+                f"REL-01: explicit version '{explicit_version.format()}' for module '{parsed.module_id}' "
+                f"violates section 11 version rule (expected '{derived_ver.format()}')"
+            ),
         )
-    existing_versions = [
-        ver for sec in parsed.released if (ver := parse_released_section_version(sec)) is not None
-    ]
+    existing_versions = [ver for sec in parsed.released if (ver := parse_released_section_version(sec)) is not None]
     highest = max(existing_versions, default=INITIAL_COMPONENT_VERSION)
     if derived_ver <= highest:
-        return None, None, (
-            f"REL-01: derived version '{derived_ver.format()}' for module '{parsed.module_id}' "
-            f"is not strictly newer than highest released version '{highest.format()}'"
+        return (
+            None,
+            None,
+            (
+                f"REL-01: derived version '{derived_ver.format()}' for module '{parsed.module_id}' "
+                f"is not strictly newer than highest released version '{highest.format()}'"
+            ),
         )
     return prev_ver, derived_ver, None
 
@@ -335,8 +337,7 @@ def _plan_single_module_cut(
     if not parsed.unreleased.entries:
         if explicit_version is not None:
             msg = (
-                f"REL-01: module '{mod.id}' has no Unreleased entries; "
-                f"cannot cut version '{explicit_version.format()}'"
+                f"REL-01: module '{mod.id}' has no Unreleased entries; cannot cut version '{explicit_version.format()}'"
             )
             return None, False, [msg]
         return None, True, []

@@ -10,10 +10,6 @@ from pathlib import Path
 from typing import Literal
 
 REPO_ROOT = Path(__file__).resolve().parents[7]
-if str(REPO_ROOT) not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT))
-
-from tools.repo.ux_verify import UXAuditPolicy, run_ux_audit, run_ux_doctor
 
 VALID_ROUTES: dict[str, Literal["simulator", "device"]] = {
     "simulator": "simulator",
@@ -51,6 +47,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--doctor", action="store_true", help="Run read-only iOS UX readiness checks")
     args = parser.parse_args(argv)
+
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from tools.repo.ux_verify import UXAuditPolicy, run_ux_audit, run_ux_doctor
 
     root = args.repo_root.resolve()
     if args.doctor:

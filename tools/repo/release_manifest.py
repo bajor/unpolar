@@ -222,7 +222,10 @@ def _resolve_repo_source_commit(
     try:
         proc = run_git(root, ["rev-parse", "HEAD"], check=False)
     except OSError as exc:
-        return None, f"REL-01: cannot resolve 'source_commit' ({exc}); pass --source-commit or set it in input"
+        return (
+            None,
+            f"REL-01: cannot resolve 'source_commit' ({exc}); pass --source-commit or set it in input",
+        )
     if proc.returncode != 0:
         return None, "REL-01: cannot resolve git HEAD; pass --source-commit or set 'source_commit' in input"
     sha = proc.stdout.decode("utf-8", errors="replace").strip()
@@ -305,9 +308,7 @@ def _assemble_single_component(
     if order_err is not None:
         return None, [order_err]
 
-    mod_commit = _resolve_component_commit(
-        root, mod, repo_commit=repo_commit, explicit_commits=explicit_commits
-    )
+    mod_commit = _resolve_component_commit(root, mod, repo_commit=repo_commit, explicit_commits=explicit_commits)
     if previous_version is None:
         return _assemble_initial_component(mod, parsed, mod_commit=mod_commit, breaking=breaking), []
 
@@ -334,9 +335,7 @@ def _assemble_single_component(
         )
     if latest_ver > previous_version:
         return (
-            ComponentReleaseRecord(
-                mod.id, mod.path, latest_ver, previous_version, mod_commit, True, newer_rel_recs
-            ),
+            ComponentReleaseRecord(mod.id, mod.path, latest_ver, previous_version, mod_commit, True, newer_rel_recs),
             [],
         )
     return ComponentReleaseRecord(mod.id, mod.path, previous_version, previous_version, mod_commit, False, ()), []
@@ -377,8 +376,7 @@ def _validate_target_and_previous(
     input_tier = input_doc.get("target_tier")
     if input_tier is not None and input_tier != registry.target_tier:
         errors.append(
-            f"REL-01: release input target_tier '{input_tier}' does not match registry "
-            f"'{registry.target_tier}'"
+            f"REL-01: release input target_tier '{input_tier}' does not match registry '{registry.target_tier}'"
         )
 
     prev_manifest: ReleaseManifest | None = None
@@ -423,9 +421,7 @@ def _assemble_components(
     if errors or repo_commit is None:
         return (), errors
 
-    prev_versions = (
-        {comp.id: comp.version for comp in prev_manifest.components} if prev_manifest is not None else {}
-    )
+    prev_versions = {comp.id: comp.version for comp in prev_manifest.components} if prev_manifest is not None else {}
     breaking_set = frozenset(breaking_modules)
     components: list[ComponentReleaseRecord] = []
     for mod in in_scope:
@@ -466,9 +462,7 @@ def assemble_release_manifest(
     prev_manifest, prev_sha, app_meta, errors = _validate_target_and_previous(
         input_doc, registry, target=target, previous_manifest_path=previous_manifest_path
     )
-    repo_commit, commit_err = _resolve_repo_source_commit(
-        root, cli_override=source_commit, input_doc=input_doc
-    )
+    repo_commit, commit_err = _resolve_repo_source_commit(root, cli_override=source_commit, input_doc=input_doc)
     if commit_err is not None:
         errors.append(commit_err)
 
@@ -542,9 +536,7 @@ def _append_grouped_entries(
 
 def render_release_notes(manifest: ReleaseManifest) -> str:
     """Render deterministic release notes grouped by changed component."""
-    lines: list[str] = [
-        f"# {manifest.app.name} {manifest.app.version.format()} (build {manifest.app.build})"
-    ]
+    lines: list[str] = [f"# {manifest.app.name} {manifest.app.version.format()} (build {manifest.app.build})"]
     wrote_section = False
 
     for component in sorted(manifest.components, key=lambda c: c.id):

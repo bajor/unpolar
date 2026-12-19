@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import UnpolarBundledModel
+
 @testable import UnpolarIOS
 
 @Suite("Unpolar iOS skeleton @task-018")
@@ -39,13 +40,13 @@ struct UnpolarIOSSkeletonTests {
     }
 
     #if DEBUG
-    @Test("Debug fixture mode without temp directory fails closed")
-    func debugFixtureModeWithoutTempDirFailsClosed() {
-        let resolution = AppGroupContainerResolver.resolve(
-            overrideDirectory: nil,
-            arguments: ["Unpolar", AppGroupContainerResolver.fixtureModeArgument]
-        )
-        #expect(resolution == .unavailable(.fixtureOverrideInvalid))
-    }
+        @Test("Debug fixture mode without temp directory fails closed")
+        func debugFixtureModeWithoutTempDirFailsClosed() {
+            let resolution = AppGroupContainerResolver.resolve(
+                overrideDirectory: nil,
+                arguments: ["Unpolar", AppGroupContainerResolver.fixtureModeArgument]
+            )
+            #expect(resolution == .unavailable(.fixtureOverrideInvalid))
+        }
     #endif
 }

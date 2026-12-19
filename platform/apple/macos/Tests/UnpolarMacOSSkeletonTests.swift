@@ -1,6 +1,7 @@
 import Foundation
 import Testing
 import UnpolarBundledModel
+
 @testable import UnpolarMacOS
 
 @Suite("Unpolar macOS skeleton @task-018")
@@ -92,61 +93,61 @@ struct UnpolarMacOSSkeletonTests {
     }
 
     #if DEBUG
-    @Test("Debug fixture mode resolves explicit temp directory and fails closed when path is missing")
-    func debugFixtureLaunchArgumentBehavior() throws {
-        let tempDir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("unpolar-macos-fixture-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: tempDir) }
+        @Test("Debug fixture mode resolves explicit temp directory and fails closed when path is missing")
+        func debugFixtureLaunchArgumentBehavior() throws {
+            let tempDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("unpolar-macos-fixture-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        let valid = AppGroupContainerResolver.resolve(
-            overrideDirectory: nil,
-            arguments: [
-                "Unpolar",
-                AppGroupContainerResolver.fixtureModeArgument,
-                AppGroupContainerResolver.fixtureTempDirArgument,
-                tempDir.path,
-            ]
-        )
-        #expect(valid == .available(tempDir))
+            let valid = AppGroupContainerResolver.resolve(
+                overrideDirectory: nil,
+                arguments: [
+                    "Unpolar",
+                    AppGroupContainerResolver.fixtureModeArgument,
+                    AppGroupContainerResolver.fixtureTempDirArgument,
+                    tempDir.path,
+                ]
+            )
+            #expect(valid == .available(tempDir))
 
-        let validEquals = AppGroupContainerResolver.resolve(
-            overrideDirectory: nil,
-            arguments: [
-                "Unpolar",
-                AppGroupContainerResolver.fixtureModeArgument,
-                "\(AppGroupContainerResolver.fixtureTempDirArgument)=\(tempDir.path)",
-            ]
-        )
-        #expect(validEquals == .available(tempDir))
+            let validEquals = AppGroupContainerResolver.resolve(
+                overrideDirectory: nil,
+                arguments: [
+                    "Unpolar",
+                    AppGroupContainerResolver.fixtureModeArgument,
+                    "\(AppGroupContainerResolver.fixtureTempDirArgument)=\(tempDir.path)",
+                ]
+            )
+            #expect(validEquals == .available(tempDir))
 
-        let emptyEquals = AppGroupContainerResolver.resolve(
-            overrideDirectory: nil,
-            arguments: [
-                "Unpolar",
-                AppGroupContainerResolver.fixtureModeArgument,
-                "\(AppGroupContainerResolver.fixtureTempDirArgument)=   ",
-            ]
-        )
-        #expect(emptyEquals == .unavailable(.fixtureOverrideInvalid))
+            let emptyEquals = AppGroupContainerResolver.resolve(
+                overrideDirectory: nil,
+                arguments: [
+                    "Unpolar",
+                    AppGroupContainerResolver.fixtureModeArgument,
+                    "\(AppGroupContainerResolver.fixtureTempDirArgument)=   ",
+                ]
+            )
+            #expect(emptyEquals == .unavailable(.fixtureOverrideInvalid))
 
-        let missingFlag = AppGroupContainerResolver.resolve(
-            overrideDirectory: nil,
-            arguments: ["Unpolar", AppGroupContainerResolver.fixtureModeArgument]
-        )
-        #expect(missingFlag == .unavailable(.fixtureOverrideInvalid))
+            let missingFlag = AppGroupContainerResolver.resolve(
+                overrideDirectory: nil,
+                arguments: ["Unpolar", AppGroupContainerResolver.fixtureModeArgument]
+            )
+            #expect(missingFlag == .unavailable(.fixtureOverrideInvalid))
 
-        let emptyPath = AppGroupContainerResolver.resolve(
-            overrideDirectory: nil,
-            arguments: [
-                "Unpolar",
-                AppGroupContainerResolver.fixtureModeArgument,
-                AppGroupContainerResolver.fixtureTempDirArgument,
-                "   ",
-            ]
-        )
-        #expect(emptyPath == .unavailable(.fixtureOverrideInvalid))
-    }
+            let emptyPath = AppGroupContainerResolver.resolve(
+                overrideDirectory: nil,
+                arguments: [
+                    "Unpolar",
+                    AppGroupContainerResolver.fixtureModeArgument,
+                    AppGroupContainerResolver.fixtureTempDirArgument,
+                    "   ",
+                ]
+            )
+            #expect(emptyPath == .unavailable(.fixtureOverrideInvalid))
+        }
     #endif
 
     @Test("UnpolarBundledModel framework has native macOS Versions/A layout and zero GGUF weights")

@@ -29,11 +29,13 @@ public enum BundledModelBundle {
         guard let resourceURL = bundle.resourceURL else {
             return []
         }
-        guard let entries = try? FileManager.default.contentsOfDirectory(
-            at: resourceURL,
-            includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles]
-        ) else {
+        guard
+            let entries = try? FileManager.default.contentsOfDirectory(
+                at: resourceURL,
+                includingPropertiesForKeys: nil,
+                options: [.skipsHiddenFiles]
+            )
+        else {
             return []
         }
         return entries.filter { $0.pathExtension.lowercased() == "gguf" }

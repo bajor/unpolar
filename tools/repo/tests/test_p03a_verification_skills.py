@@ -33,9 +33,7 @@ from tools.repo.skills_sync import (
 from tools.repo.tests.test_p01_foundation import REPO_ROOT, _git
 from tools.repo.tests.test_p02_component_layout import _init_p02_fixture_repo
 
-VENDORED_VERIFICATION_SKILL_NAMES: frozenset[str] = frozenset(
-    {"simplicity-and-reuse", "test-unit-review"}
-)
+VENDORED_VERIFICATION_SKILL_NAMES: frozenset[str] = frozenset({"simplicity-and-reuse", "test-unit-review"})
 
 
 def _install_fixture_hooks(repo: Path) -> str:
@@ -195,9 +193,7 @@ class P03aVerificationSkillsProtectionTests(unittest.TestCase):
             )
 
             out_file = Path(tmp) / "policy-b1.out"
-            code, errors, rendered = run_policy_gate(
-                fixture, base=base_sha, head="HEAD", github_output=str(out_file)
-            )
+            code, errors, rendered = run_policy_gate(fixture, base=base_sha, head="HEAD", github_output=str(out_file))
             self.assertEqual((code, errors), (0, []))
             self.assertIn("needs_maintainer_approval=true", rendered)
             self.assertIn(f"protected={skill_rel}", rendered)
@@ -208,9 +204,7 @@ class P03aVerificationSkillsProtectionTests(unittest.TestCase):
         """@task-P03a regression: PR plan treats component verification_skills edits as protected (diff_scoped=false)."""
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p03a_fixture_repo(Path(tmp))
-            skill_rel, base_sha = _seed_component_verification_skill(
-                fixture, "platform/apple/ios", "fixture-ios-ux"
-            )
+            skill_rel, base_sha = _seed_component_verification_skill(fixture, "platform/apple/ios", "fixture-ios-ux")
             target = fixture / skill_rel
             target.write_text(target.read_text(encoding="utf-8") + "\nChange.\n", encoding="utf-8")
             _git(fixture, "add", skill_rel)
@@ -368,15 +362,11 @@ class P03aVerificationSkillsProtectionTests(unittest.TestCase):
         """@task-P03a regression: dropping a pattern in HEAD while editing that skill still flags the skill via base."""
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p03a_fixture_repo(Path(tmp))
-            skill_rel, base_sha = _seed_component_verification_skill(
-                fixture, "platform/apple/ios", "ios-app-visual"
-            )
+            skill_rel, base_sha = _seed_component_verification_skill(fixture, "platform/apple/ios", "ios-app-visual")
 
             policy_path = fixture / PROTECTED_PATHS_REL
             doc = yaml.safe_load(policy_path.read_text(encoding="utf-8"))
-            doc["verification_skills"] = [
-                pat for pat in doc["verification_skills"] if "ios-app-visual" not in pat
-            ]
+            doc["verification_skills"] = [pat for pat in doc["verification_skills"] if "ios-app-visual" not in pat]
             policy_path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
 
             skill_path = fixture / skill_rel

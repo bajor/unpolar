@@ -99,7 +99,9 @@ def _create_perf_fixture(
         {"title": "Mac M4, stock pico", "limit": {"value": 730}},
     ]
     (perf / "data/meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
-    (perf / "data/charts.json").write_text(json.dumps({"mem-budgets": {"rows": rows}}, indent=2) + "\n", encoding="utf-8")
+    (perf / "data/charts.json").write_text(
+        json.dumps({"mem-budgets": {"rows": rows}}, indent=2) + "\n", encoding="utf-8"
+    )
     (perf / "scripts/build.py").write_text("#!/usr/bin/env python3\n", encoding="utf-8")
     (perf / "scripts/check_site.py").write_text("#!/usr/bin/env python3\n", encoding="utf-8")
     (perf / "Makefile").write_text(".PHONY: check\ncheck:\n\t@echo ok\n", encoding="utf-8")
@@ -266,7 +268,10 @@ class P03dPerformanceSyncSkillTests(unittest.TestCase):
             pkg.write_text(json.dumps({"version": 2, "pins": [{"identity": "swift-log"}]}) + "\n", encoding="utf-8")
             self.assertEqual(_run_verifier("detect", repo_root=repo, perf_root=perf).returncode, 0)
 
-            dk = {"version": 2, "pins": [{"identity": "decisionkit", "location": "https://github.com/bajor/unpolar-inference"}]}
+            dk = {
+                "version": 2,
+                "pins": [{"identity": "decisionkit", "location": "https://github.com/bajor/unpolar-inference"}],
+            }
             pkg.write_text(json.dumps(dk) + "\n", encoding="utf-8")
             dirty = _run_verifier("detect", repo_root=repo, perf_root=perf)
             self.assertNotEqual(dirty.returncode, 0, dirty.stdout)
@@ -298,10 +303,14 @@ class P03dPerformanceSyncSkillTests(unittest.TestCase):
             (repo / "features/consent").mkdir(parents=True, exist_ok=True)
             (repo / "features/consent/ConsentView.swift").write_text("struct ConsentView {}\n", encoding="utf-8")
             (repo / "features/content-filtering/Tests").mkdir(parents=True, exist_ok=True)
-            (repo / "features/content-filtering/Tests/FilterGateTests.swift").write_text("struct T {}\n", encoding="utf-8")
+            (repo / "features/content-filtering/Tests/FilterGateTests.swift").write_text(
+                "struct T {}\n", encoding="utf-8"
+            )
             self.assertEqual(_run_verifier("detect", repo_root=repo, perf_root=perf).returncode, 0)
 
-            (repo / "features/content-filtering/FilterGate.swift").write_text("struct FilterGate {}\n", encoding="utf-8")
+            (repo / "features/content-filtering/FilterGate.swift").write_text(
+                "struct FilterGate {}\n", encoding="utf-8"
+            )
             dirty = _run_verifier("detect", repo_root=repo, perf_root=perf)
             self.assertNotEqual(dirty.returncode, 0, dirty.stdout)
             self.assertIn("features/content-filtering/FilterGate.swift", dirty.stdout)
@@ -368,7 +377,12 @@ class P03dPerformanceSyncSkillTests(unittest.TestCase):
         self.assertGreaterEqual(len(feature_docs), 3)
         for doc_path in feature_docs:
             text = doc_path.read_text(encoding="utf-8")
-            for heading in ("## Sub-features", "## How to get to it (user POV)", "## Driving it with", "## Gotchas"):
+            for heading in (
+                "## Sub-features",
+                "## How to get to it (user POV)",
+                "## Driving it with",
+                "## Gotchas",
+            ):
                 self.assertIn(heading, text, f"{doc_path.name} missing {heading}")
 
     def test_agents_md_mandates_verify_performance_sync(self) -> None:

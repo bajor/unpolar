@@ -184,9 +184,7 @@ def _execute_subprocess_plan(root: Path, plan: ModuleCheckPlan) -> ModuleCheckRe
     if plan.prop_budget is not None:
         env["PROP_BUDGET"] = plan.prop_budget
     try:
-        proc = subprocess.run(
-            list(plan.command), cwd=root, capture_output=True, text=True, env=env, check=False
-        )
+        proc = subprocess.run(list(plan.command), cwd=root, capture_output=True, text=True, env=env, check=False)
     except FileNotFoundError as exc:
         err = f"MODULE-CHECK: {plan.module_id}/{plan.language} missing required executable '{plan.command[0]}' ({exc})"
         res_file = _write_result_record(root, plan, status="fail", detail=err)

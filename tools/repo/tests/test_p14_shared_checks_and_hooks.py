@@ -204,9 +204,7 @@ def _write_minimal_agents_and_catalog(repo: Path) -> None:
             },
         ],
     }
-    (repo / CATALOG_REL_PATH).write_text(
-        yaml.safe_dump(catalog, sort_keys=False), encoding="utf-8"
-    )
+    (repo / CATALOG_REL_PATH).write_text(yaml.safe_dump(catalog, sort_keys=False), encoding="utf-8")
 
 
 def _init_p14_fixture(
@@ -228,8 +226,7 @@ def _init_p14_fixture(
     (repo / "docs/architecture/r1-delivery/tasks").mkdir(parents=True)
     (repo / "docs/architecture/specs").mkdir(parents=True)
     (repo / "docs/architecture/02-product-business-architecture.md").write_text(
-        "# 02. Product\n\n| ID | Requirement |\n|---|---|\n"
-        "| REQ-OPEN-SOURCE | Public repo builds the free app. |\n",
+        "# 02. Product\n\n| ID | Requirement |\n|---|---|\n| REQ-OPEN-SOURCE | Public repo builds the free app. |\n",
         encoding="utf-8",
     )
     (repo / "docs/architecture/20-enforcement.md").write_text(
@@ -265,7 +262,7 @@ def _init_p14_fixture(
     (tests_dir / "__init__.py").write_text("", encoding="utf-8")
     assertion = "self.assertTrue(True)" if passing_test else "self.assertEqual(1, 2)"
     (tests_dir / "test_fixture_contract.py").write_text(
-        "import unittest\n\n"
+        "import unittest\n\n\n"
         "class FixtureContractTests(unittest.TestCase):\n"
         "    def test_contract(self) -> None:\n"
         '        """@task-P14 fixture contract test."""\n'
@@ -352,7 +349,7 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             # Seed a failing contract assertion in tools/repo/tests/.
             test_file = fixture / "tools/repo/tests/test_fixture_contract.py"
             test_file.write_text(
-                "import unittest\n\n"
+                "import unittest\n\n\n"
                 "class FixtureContractTests(unittest.TestCase):\n"
                 "    def test_contract(self) -> None:\n"
                 '        """@task-P14 seeded failing contract assertion."""\n'
@@ -443,9 +440,7 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             fake_bin.mkdir()
             fake_entire = fake_bin / "entire"
             fake_entire.write_text(
-                "#!/bin/sh\n"
-                "set -eu\n"
-                f'echo "ENTIRE:$*" >> "{log_file}"\n',
+                f'#!/bin/sh\nset -eu\necho "ENTIRE:$*" >> "{log_file}"\n',
                 encoding="utf-8",
             )
             fake_entire.chmod(fake_entire.stat().st_mode | stat.S_IXUSR)
@@ -468,8 +463,7 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
 
             post_commit = hooks_dir / "post-commit"
             post_commit.write_text(
-                f"#!/bin/sh\n{ENTIRE_SHIM_MARKER}\n"
-                f'echo "CAPTURE:post-commit" >> "{log_file}"\n',
+                f'#!/bin/sh\n{ENTIRE_SHIM_MARKER}\necho "CAPTURE:post-commit" >> "{log_file}"\n',
                 encoding="utf-8",
             )
             post_commit.chmod(post_commit.stat().st_mode | stat.S_IXUSR)
@@ -736,7 +730,7 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             wf_path.write_text(
                 wf_text.replace(
                     "        run: make ci-gate",
-                    "        shell: bash -c \"echo inline; bash {0}\"\n        run: make ci-gate\n"
+                    '        shell: bash -c "echo inline; bash {0}"\n        run: make ci-gate\n'
                     "      - uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea",
                 ),
                 encoding="utf-8",

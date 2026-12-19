@@ -318,8 +318,7 @@ def _evaluate_captured_accessibility(
         None,
     )
     has_readable_text = any(
-        isinstance(el, dict) and el.get("type") == "staticText" and str(el.get("label", "")).strip()
-        for el in elements
+        isinstance(el, dict) and el.get("type") == "staticText" and str(el.get("label", "")).strip() for el in elements
     )
     if unpolar_root is None or not has_readable_text:
         results.append(

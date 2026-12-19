@@ -589,7 +589,12 @@ class P03eR1BoundarySkillTests(unittest.TestCase):
         self.assertGreaterEqual(len(feature_docs), 3)
         for doc_path in feature_docs:
             text = doc_path.read_text(encoding="utf-8")
-            for heading in ("## Sub-features", "## How to get to it (user POV)", "## Driving it with", "## Gotchas"):
+            for heading in (
+                "## Sub-features",
+                "## How to get to it (user POV)",
+                "## Driving it with",
+                "## Gotchas",
+            ):
                 self.assertIn(heading, text, f"{doc_path.name} missing {heading}")
 
     def test_agents_md_mandates_verify_r1_boundaries(self) -> None:

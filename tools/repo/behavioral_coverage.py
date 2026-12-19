@@ -148,9 +148,7 @@ def _discover_tests_at_ref(root: Path, ref: str) -> tuple[list[BehavioralTest], 
         blob = run_git(root, ["show", f"{ref}:{rel_path}"], check=False)
         if blob.returncode != 0:
             continue
-        parsed, parse_errs = parse_test_source(
-            rel_path, lang, blob.stdout.decode("utf-8", errors="replace")
-        )
+        parsed, parse_errs = parse_test_source(rel_path, lang, blob.stdout.decode("utf-8", errors="replace"))
         tests.extend(parsed)
         errors.extend(parse_errs)
     return tests, errors
@@ -174,9 +172,7 @@ def _validate_test_tags(
         loc = f"{test.file_path}:{test.line}"
         prefix = _format_entry_prefix(test)
         for bad_tag in test.malformed_tags:
-            errors.append(
-                f"BDD-01: {prefix}test '{test.test_id}' ({loc}): malformed or unknown tag '{bad_tag}'"
-            )
+            errors.append(f"BDD-01: {prefix}test '{test.test_id}' ({loc}): malformed or unknown tag '{bad_tag}'")
         for task_id in test.task_ids:
             if task_id not in active_task_ids:
                 errors.append(
@@ -333,9 +329,7 @@ def _read_package_resolved_pins(
         state = pin.get("state")
         revision = str(state.get("revision", "")).strip() if isinstance(state, dict) else ""
         if not re.match(r"^[0-9a-f]{40}$", revision):
-            errors.append(
-                f"BDD-01: Package.resolved pin '{identity}' is missing a valid 40-char state.revision"
-            )
+            errors.append(f"BDD-01: Package.resolved pin '{identity}' is missing a valid 40-char state.revision")
             continue
         out.append((identity, location, revision))
     return out, errors
@@ -348,14 +342,10 @@ def _check_single_pinned_repo(
     active_task_ids: frozenset[str],
 ) -> list[str]:
     if repo_dir is None or not repo_dir.is_dir():
-        return [
-            f"BDD-01: pinned repository '{identity}' at revision '{revision}' is not available locally"
-        ]
+        return [f"BDD-01: pinned repository '{identity}' at revision '{revision}' is not available locally"]
     verify = run_git(repo_dir, ["cat-file", "-e", f"{revision}^{{commit}}"], check=False)
     if verify.returncode != 0:
-        return [
-            f"BDD-01: pinned repository '{identity}' does not contain pinned revision '{revision}'"
-        ]
+        return [f"BDD-01: pinned repository '{identity}' does not contain pinned revision '{revision}'"]
     tests, parse_errs = _discover_tests_at_ref(repo_dir, revision)
 
     errors = [f"BDD-01: pinned repository '{identity}': {err}" for err in parse_errs]
@@ -462,24 +452,18 @@ def _evaluate_outcomes(
             continue
         if rec.status is TestOutcomeStatus.FAILED:
             detail = f" ({rec.message.splitlines()[-1]})" if rec.message else ""
-            errors.append(
-                f"BDD-01: {prefix}test '{test.test_id}' ({test.file_path}:{test.line}): "
-                f"state=failed{detail}"
-            )
+            errors.append(f"BDD-01: {prefix}test '{test.test_id}' ({test.file_path}:{test.line}): state=failed{detail}")
         elif rec.status is TestOutcomeStatus.SKIPPED:
             detail = f" ({rec.message})" if rec.message else ""
             errors.append(
-                f"BDD-01: {prefix}test '{test.test_id}' ({test.file_path}:{test.line}): "
-                f"state=skipped{detail}"
+                f"BDD-01: {prefix}test '{test.test_id}' ({test.file_path}:{test.line}): state=skipped{detail}"
             )
     selected_ids = {t.test_id for t in selected}
     for test_id, rec in sorted(outcomes.items()):
         if test_id in selected_ids or rec.status is TestOutcomeStatus.PASSED:
             continue
         detail = f" ({rec.message.splitlines()[-1]})" if rec.message else ""
-        errors.append(
-            f"BDD-01: fixture/lifecycle error '{test_id}': state={rec.status.value}{detail}"
-        )
+        errors.append(f"BDD-01: fixture/lifecycle error '{test_id}': state={rec.status.value}{detail}")
     return errors
 
 
@@ -536,9 +520,7 @@ def _load_changelogs_and_entries(
     non_docs = [mod for mod in registry.modules if mod.kind != "docs"]
     parsed_by_id: dict[str, ParsedChangelog]
     parsed_by_id, chg_errs = load_all_changelogs(root, non_docs, head=head, use_git_blob=committed_mode)
-    all_known = frozenset(
-        entry.entry_id for parsed in parsed_by_id.values() for entry in parsed.all_entries
-    )
+    all_known = frozenset(entry.entry_id for parsed in parsed_by_id.values() for entry in parsed.all_entries)
     new_entries = collect_new_unreleased_entries(root, merge_base, non_docs, parsed_by_id)
     return all_known, new_entries, chg_errs
 
@@ -571,9 +553,7 @@ def _resolve_coverage_prereqs(
         if not re.match(r"^[0-9a-f]{40}$", commit):
             return None, [f"BDD-01: --commit must be a 40-character commit SHA, got '{commit}'"]
         if commit != head_sha:
-            return None, [
-                f"BDD-01: --commit '{commit}' does not match resolved '{head}' commit '{head_sha}'"
-            ]
+            return None, [f"BDD-01: --commit '{commit}' does not match resolved '{head}' commit '{head_sha}'"]
     if not verify_results and head_sha != checked_out_sha:
         return None, [
             (
@@ -627,14 +607,10 @@ def _collect_execution_outcomes(
     mode: CoverageMode,
 ) -> tuple[dict[str, TestExecutionRecord], Path | None, list[str]]:
     if verify_results:
-        outcomes, verify_errs = _load_verified_results(
-            resolved_results_dir, expected_commit, bool(selected)
-        )
+        outcomes, verify_errs = _load_verified_results(resolved_results_dir, expected_commit, bool(selected))
         return outcomes, None, verify_errs
     is_dirty, fingerprint = compute_worktree_state(root)
-    reusable = _load_reusable_clean_records(
-        reuse_results, expected_commit=expected_commit, is_dirty=is_dirty
-    )
+    reusable = _load_reusable_clean_records(reuse_results, expected_commit=expected_commit, is_dirty=is_dirty)
     reused_records = [reusable[t.test_id] for t in selected if t.test_id in reusable]
     remaining = [t for t in selected if t.test_id not in reusable]
     fresh_records, exec_errs = _execute_selected_tests(root, remaining)
@@ -670,8 +646,14 @@ def check_behavioral_coverage(
     """Run BDD-01: verify changelog entry links, @task- tags, pinned repos, and exact-commit test runs."""
     committed_mode = verify_results
     prereqs, prereq_errs = _resolve_coverage_prereqs(
-        root, base=base, head=head, commit=commit, verify_results=verify_results,
-        mode=mode, payload=payload, committed_mode=committed_mode,
+        root,
+        base=base,
+        head=head,
+        commit=commit,
+        verify_results=verify_results,
+        mode=mode,
+        payload=payload,
+        committed_mode=committed_mode,
     )
     if prereq_errs or prereqs is None:
         return _empty_coverage_result(prereq_errs)
@@ -693,8 +675,13 @@ def check_behavioral_coverage(
     )
     affected_modules, include_root = compute_affected_closure(changed, registry, new_entries)
     selected = _select_required_tests(
-        tests, registry, affected_modules, include_root, frozenset(e.entry_id for e in new_entries),
-        mode=mode, tag_filter=tag_filter,
+        tests,
+        registry,
+        affected_modules,
+        include_root,
+        frozenset(e.entry_id for e in new_entries),
+        mode=mode,
+        tag_filter=tag_filter,
     )
     xcode_deferred: list[BehavioralTest] = []
     executable_selected = selected
@@ -704,10 +691,13 @@ def check_behavioral_coverage(
             executable_selected = [t for t in selected if not _is_xcode_target_swift_test(root, t)]
 
     outcomes, results_file, runner_errs = _collect_execution_outcomes(
-        root, executable_selected,
+        root,
+        executable_selected,
         resolved_results_dir=results_dir if results_dir is not None else (root / DEFAULT_RESULTS_DIR),
-        expected_commit=expected_commit, verify_results=verify_results,
-        reuse_results=reuse_results, mode=mode,
+        expected_commit=expected_commit,
+        verify_results=verify_results,
+        reuse_results=reuse_results,
+        mode=mode,
     )
     outcome_errs = _evaluate_outcomes(executable_selected, outcomes)
     for xtest in xcode_deferred:
@@ -745,9 +735,7 @@ def run_python_tests(
     plain_python = [
         t
         for t in tests
-        if t.language is TestLanguage.PYTHON
-        and t.runner is TestRunner.UNITTEST
-        and t.is_plain_host_test
+        if t.language is TestLanguage.PYTHON and t.runner is TestRunner.UNITTEST and t.is_plain_host_test
     ]
     records = execute_unittest_in_process(root, plain_python)
     by_id = _merge_records(records)

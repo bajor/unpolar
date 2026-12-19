@@ -46,9 +46,7 @@ TEST_FILE_SUFFIXES: tuple[str, ...] = (
 )
 
 PROD_FILE_LINK_RE = re.compile(r"https://github\.com/bajor/unpolar/blob/main/([^\"#?\s<>]+)")
-ARCH_DOCS_LINK_RE = re.compile(
-    r"https://github\.com/bajor/unpolar-architecture/blob/main/docs/([^\"#?\s<>]+)"
-)
+ARCH_DOCS_LINK_RE = re.compile(r"https://github\.com/bajor/unpolar-architecture/blob/main/docs/([^\"#?\s<>]+)")
 LEGACY_LINK_RE = re.compile(r"https://entire\.com/et/unpolar/", re.IGNORECASE)
 EXTERNAL_URL_RE = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*://")
 STALE_STORAGE_PHRASES: tuple[tuple[str, str], ...] = (
@@ -153,10 +151,7 @@ def _check_yaml_runtime(repo_root: Path) -> str | None:
 def _check_perf_checkout(perf_root: Path) -> list[str]:
     if not perf_root.exists():
         return [
-            (
-                f"unpolar-performance checkout not found at `{perf_root}` "
-                "(set --perf-root or UNPOLAR_PERFORMANCE_REPO)"
-            )
+            (f"unpolar-performance checkout not found at `{perf_root}` (set --perf-root or UNPOLAR_PERFORMANCE_REPO)")
         ]
     errors = [
         f"{perf_root / rel}: missing required unpolar-performance file"
@@ -250,9 +245,7 @@ def _read_worktree_text(repo_root: Path, rel_path: str) -> str | None:
 def _is_decision_kit_pin(pin: Any) -> bool:
     if not isinstance(pin, dict):
         return False
-    haystack = " ".join(
-        str(pin.get(key, "")) for key in ("identity", "package", "location", "repositoryURL")
-    ).lower()
+    haystack = " ".join(str(pin.get(key, "")) for key in ("identity", "package", "location", "repositoryURL")).lower()
     return "decisionkit" in haystack or "unpolar-inference" in haystack
 
 
@@ -465,7 +458,9 @@ def check_detect(
                 "run refresh-limits after merge"
             )
             return []
-        return [_format_unsynced_error(perf_root=perf_root, baseline_label=baseline_label, hits=sync_state.watched_hits)]
+        return [
+            _format_unsynced_error(perf_root=perf_root, baseline_label=baseline_label, hits=sync_state.watched_hits)
+        ]
     if sync_state.src_commit is None:
         note = (
             "not-yet-initialized (no perf/budgets.yaml or performance/measurements/ yet; source_commits.unpolar not seeded)"
@@ -552,9 +547,7 @@ def _check_budget_citations(repo_root: Path, budgets: dict[str, Any]) -> list[st
             continue
         rel_part = raw_cite.split("#", 1)[0].strip()
         if rel_part and not (repo_root / rel_part).exists():
-            errors.append(
-                f"perf/budgets.yaml: broken budget citation `{raw_cite}` (file `{rel_part}` not found)"
-            )
+            errors.append(f"perf/budgets.yaml: broken budget citation `{raw_cite}` (file `{rel_part}` not found)")
     return errors
 
 
@@ -655,14 +648,26 @@ def _check_latency_parity(budgets: dict[str, Any], perf_name: str, corpus: str) 
     ]
     if any(v in corpus for v in lat_variants):
         return []
-    return [f"{perf_name}: missing unit-qualified item latency p95 cap `{lat_ms} ms` in charts/src (run refresh-limits)"]
+    return [
+        f"{perf_name}: missing unit-qualified item latency p95 cap `{lat_ms} ms` in charts/src (run refresh-limits)"
+    ]
 
 
 def _load_perf_parity_inputs(perf_root: Path) -> tuple[dict[str, str], dict[str, Any], list[str]]:
-    rel_paths = ("src/kontekst.html", "src/inne.html", "src/pytania.html", "src/czas.html", "data/charts.json")
+    rel_paths = (
+        "src/kontekst.html",
+        "src/inne.html",
+        "src/pytania.html",
+        "src/czas.html",
+        "data/charts.json",
+    )
     missing = [perf_root / rel for rel in rel_paths if not (perf_root / rel).exists()]
     if missing:
-        return {}, {}, [f"missing `{p}` (run doctor first or verify UNPOLAR_PERFORMANCE_REPO)" for p in missing]
+        return (
+            {},
+            {},
+            [f"missing `{p}` (run doctor first or verify UNPOLAR_PERFORMANCE_REPO)" for p in missing],
+        )
     texts = {rel: (perf_root / rel).read_text(encoding="utf-8") for rel in rel_paths}
     all_src = "\n".join(p.read_text(encoding="utf-8") for p in sorted((perf_root / "src").glob("*.html")))
     texts["all_corpus"] = f"{all_src}\n{texts['data/charts.json']}"
@@ -676,7 +681,9 @@ def check_parity(
     branch_name: str = "main",
 ) -> list[str]:
     if feature_branch:
-        print(f"[parity] INFO: feature branch '{branch_name}' — deferring unmerged-branch parity check until post-merge on main")
+        print(
+            f"[parity] INFO: feature branch '{branch_name}' — deferring unmerged-branch parity check until post-merge on main"
+        )
         return []
     budgets_path = repo_root / "perf" / "budgets.yaml"
     if not budgets_path.exists():
@@ -784,8 +791,7 @@ def write_evidence(
         "perf_head": perf_head,
         "total_errors": sum(len(v) for v in results.values()),
         "checks": {
-            k: {"status": "OK" if not v else "FAIL", "error_count": len(v), "errors": v}
-            for k, v in results.items()
+            k: {"status": "OK" if not v else "FAIL", "error_count": len(v), "errors": v} for k, v in results.items()
         },
     }
     (evidence_dir / "report.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
@@ -838,11 +844,34 @@ def _run_suite(
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("doctor", "detect", "links", "parity", "site", "all"), help="Verification check to run")
-    parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parents[4], help="Path to github.com/bajor/unpolar checkout")
-    parser.add_argument("--perf-root", type=Path, default=None, help="Path to unpolar-performance checkout (default: ../unpolar-performance or UNPOLAR_PERFORMANCE_REPO)")
-    parser.add_argument("--evidence-dir", type=Path, default=None, help="Directory to write report.json and summary.md evidence")
-    parser.add_argument("--branch-safe", action="store_true", help="Defer watched-path detect, links, and parity on non-main branches while running strictly on main")
+    parser.add_argument(
+        "command",
+        choices=("doctor", "detect", "links", "parity", "site", "all"),
+        help="Verification check to run",
+    )
+    parser.add_argument(
+        "--repo-root",
+        type=Path,
+        default=Path(__file__).resolve().parents[4],
+        help="Path to github.com/bajor/unpolar checkout",
+    )
+    parser.add_argument(
+        "--perf-root",
+        type=Path,
+        default=None,
+        help="Path to unpolar-performance checkout (default: ../unpolar-performance or UNPOLAR_PERFORMANCE_REPO)",
+    )
+    parser.add_argument(
+        "--evidence-dir",
+        type=Path,
+        default=None,
+        help="Directory to write report.json and summary.md evidence",
+    )
+    parser.add_argument(
+        "--branch-safe",
+        action="store_true",
+        help="Defer watched-path detect, links, and parity on non-main branches while running strictly on main",
+    )
     return parser
 
 

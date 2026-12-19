@@ -30,10 +30,10 @@ REF ?=
 PERF_REPO ?= $(UNPOLAR_PERFORMANCE_REPO)
 REPORT_COMMIT ?= HEAD
 
-.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-fast-portable check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check test
+.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-graph check-fast-portable check-fast-swift check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check check-all-portable check-all-macos check-all test
 
 help:
-	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-fast, check-fast-portable, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, test"
+	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-graph, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, check-all-portable, check-all-macos, check-all, test"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -142,6 +142,31 @@ check-harness-safeguards:
 		$(REPO_PY) tools/repo check-harness-safeguards; \
 	fi
 
+check-source-quality:
+	@if [ "$(STAGED)" = "1" ]; then \
+		$(REPO_PY) tools/repo check-source-quality --staged; \
+	else \
+		$(REPO_PY) tools/repo check-source-quality; \
+	fi
+
+check-graph:
+	@if [ "$(STAGED)" = "1" ]; then \
+		$(REPO_PY) tools/repo check-graph --staged; \
+	else \
+		$(REPO_PY) tools/repo check-graph; \
+	fi
+
+check-fast-swift:
+	@if [ "$$(uname -s)" != "Darwin" ]; then \
+		echo "FMT-01/LINT-01: make check-fast-swift requires macOS (Darwin); never passes as a stub on Linux" >&2; \
+		exit 1; \
+	fi
+	@if [ "$(STAGED)" = "1" ]; then \
+		$(REPO_PY) tools/repo check-source-quality --staged --swift-tools; \
+	else \
+		$(REPO_PY) tools/repo check-source-quality --swift-tools; \
+	fi
+
 check-fast-portable: preflight
 	@$(REPO_PY) tools/repo sync-architecture --check
 	@$(REPO_PY) tools/repo check-ownership
@@ -157,6 +182,8 @@ check-fast-portable: preflight
 	@$(REPO_PY) tools/repo check-hooks-and-ci
 	@$(REPO_PY) tools/repo check-harness-safeguards
 	@$(REPO_PY) tools/repo check-open-source
+	@$(REPO_PY) tools/repo check-source-quality
+	@$(REPO_PY) tools/repo check-graph
 	@env -u BASE_SHA -u BEFORE_SHA -u COMMIT -u REUSE_RESULTS -u HEAD_REF \
 		-u DEVICE_CLASS -u EVENT_NAME -u REF_NAME \
 		-u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u STAGED \
@@ -174,7 +201,12 @@ check-fast-staged:
 	@$(REPO_PY) tools/repo check-skills --staged
 	@$(REPO_PY) tools/repo gen-skill-links --check --staged
 	@$(REPO_PY) tools/repo check-open-source --staged
+	@$(REPO_PY) tools/repo check-source-quality --staged
+	@$(REPO_PY) tools/repo check-graph --staged
 	@$(REPO_PY) tools/repo check-hygiene --staged
+	@if [ "$$(uname -s)" = "Darwin" ]; then \
+		$(REPO_PY) tools/repo check-source-quality --staged --swift-tools; \
+	fi
 	@$(REPO_PY) tools/repo check-apple --staged
 
 check-changelog:
@@ -272,14 +304,39 @@ check-fast:
 		$(MAKE) check-fast-staged; \
 	else \
 		$(MAKE) check-fast-portable BASE_SHA="$(BASE_SHA)" && \
-		$(MAKE) check-hygiene BASE_SHA="$(BASE_SHA)"; \
+		$(MAKE) check-hygiene BASE_SHA="$(BASE_SHA)" && \
+		if [ "$$(uname -s)" = "Darwin" ] && [ -f project.yml ]; then \
+			$(MAKE) check-fast-swift; \
+		fi; \
 	fi
 
-check: check-fast-portable
+check-all-portable: check-fast-portable
 	@$(MAKE) check-repo BASE_SHA="$(BASE_SHA)" REUSE_RESULTS=build/results/python-unittest.json
 	@$(MAKE) check-hygiene BASE_SHA="$(BASE_SHA)"
 	@$(MAKE) check-workflows
+
+check-all-macos:
+	@if [ "$$(uname -s)" != "Darwin" ]; then \
+		echo "CHECK-ALL-MACOS: make check-all-macos requires macOS (Darwin); run make check-all-portable on Linux" >&2; \
+		exit 1; \
+	fi
+	@$(MAKE) check-all-portable BASE_SHA="$(BASE_SHA)"
+	@if [ -f project.yml ]; then \
+		$(MAKE) check-fast-swift && \
+		$(MAKE) check-apple; \
+	fi
+
+check-all:
+	@if [ "$$(uname -s)" = "Darwin" ]; then \
+		$(MAKE) check-all-macos BASE_SHA="$(BASE_SHA)"; \
+	else \
+		$(MAKE) check-all-portable BASE_SHA="$(BASE_SHA)" && \
+		echo "Notice: Apple-only tasks omitted on $$(uname -s) (run on macOS): make check-fast-swift, make check-apple"; \
+	fi
+
+check: check-all-portable
 	@if [ "$$(uname -s)" = "Darwin" ] && [ -f project.yml ]; then \
+		$(MAKE) check-fast-swift && \
 		$(MAKE) check-apple; \
 	fi
 

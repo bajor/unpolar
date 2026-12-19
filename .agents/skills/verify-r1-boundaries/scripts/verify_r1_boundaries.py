@@ -59,12 +59,8 @@ TS_JS_EXTS: frozenset[str] = frozenset({".ts", ".tsx", ".mts", ".cts", ".js", ".
 MANIFEST_EXTS: frozenset[str] = frozenset(
     {".entitlements", ".plist", ".json", ".yml", ".yaml", ".xcconfig", ".pbxproj"}
 )
-PIN_MANIFEST_NAMES: frozenset[str] = frozenset(
-    {"package.json", "pnpm-lock.yaml", "Package.swift", "Package.resolved"}
-)
-FORBIDDEN_R1_MODULE_IDS: frozenset[str] = frozenset(
-    {"feedback-collection", "device-sync", "training-export"}
-)
+PIN_MANIFEST_NAMES: frozenset[str] = frozenset({"package.json", "pnpm-lock.yaml", "Package.swift", "Package.resolved"})
+FORBIDDEN_R1_MODULE_IDS: frozenset[str] = frozenset({"feedback-collection", "device-sync", "training-export"})
 TEST_DIR_SEGMENTS: frozenset[str] = frozenset({"tests", "test", "__tests__"})
 TEST_FILE_SUFFIXES: tuple[str, ...] = (
     "tests.swift",
@@ -91,9 +87,7 @@ R1_FORBIDDEN_GLOBAL_RULES: tuple[ScopeRule, ...] = (
     ScopeRule(
         rule_id="R1-SCOPE/CloudKit",
         label="CloudKit (ADR-0063)",
-        pattern=re.compile(
-            r"\bCloudKit\b|com\.apple\.developer\.icloud-(?:services|container-identifiers)"
-        ),
+        pattern=re.compile(r"\bCloudKit\b|com\.apple\.developer\.icloud-(?:services|container-identifiers)"),
     ),
     ScopeRule(
         rule_id="R1-SCOPE/CKContainer",
@@ -157,8 +151,8 @@ DEV_01_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
 )
 
 C_TOKEN_RE = re.compile(
-    r'(?P<line_comment>//[^\n]*)'
-    r'|(?P<block_comment>/\*[\s\S]*?\*/)'
+    r"(?P<line_comment>//[^\n]*)"
+    r"|(?P<block_comment>/\*[\s\S]*?\*/)"
     r'|(?P<string>"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|`(?:\\.|[^`\\])*`)'
 )
 PROB_TERM = r"(?:\b\w*prob(?:ability|abilities|s)?\b|\bhiding_?sum\b|\bhide_?prob\b)"
@@ -166,9 +160,7 @@ THRESH_TERM = r"\b\w*threshold\w*\b"
 # ponytail: Line-oriented FILTER-01 pre-push guard; SwiftLint/ESLint AST rules in 010 cover multi-line expressions.
 CMP_OP = r"(?:>=|<=|==|!=|(?<![-=])>(?!=)|<(?!=))"
 GENERIC_TYPE_ARG_RE = re.compile(r"(\b[A-Z]\w*)<(?:(?![&|]{2})[^<>;=])*>")
-GENERIC_TYPE_PARAM_RE = re.compile(
-    r"(\w)<[A-Z]\w*(?:\s*:\s*[\w.]+)?(?:\s*,\s*[A-Z]\w*(?:\s*:\s*[\w.]+)?)*>"
-)
+GENERIC_TYPE_PARAM_RE = re.compile(r"(\w)<[A-Z]\w*(?:\s*:\s*[\w.]+)?(?:\s*,\s*[A-Z]\w*(?:\s*:\s*[\w.]+)?)*>")
 FILTER_CMP_RE = re.compile(
     rf"(?:{PROB_TERM}[^\n;]*{CMP_OP}[^\n;]*{THRESH_TERM}"
     rf"|{THRESH_TERM}[^\n;]*{CMP_OP}[^\n;]*{PROB_TERM})",
@@ -193,9 +185,7 @@ def _list_repo_entries(repo_root: Path) -> list[str]:
     )
     if proc.returncode == 0:
         candidates = [item for item in proc.stdout.split("\x00") if item]
-        return sorted(
-            rel for rel in set(candidates) if (repo_root / rel).exists() or (repo_root / rel).is_symlink()
-        )
+        return sorted(rel for rel in set(candidates) if (repo_root / rel).exists() or (repo_root / rel).is_symlink())
     return sorted(
         path.relative_to(repo_root).as_posix()
         for path in repo_root.rglob("*")
@@ -448,10 +438,7 @@ def _is_appex_path(
     ):
         return True
     lowered_name = lowered_parts[-1] if lowered_parts else ""
-    return any(
-        marker in lowered_name
-        for marker in ("safariwebextension", "webextensionhandler", "extensionhandler")
-    )
+    return any(marker in lowered_name for marker in ("safariwebextension", "webextensionhandler", "extensionhandler"))
 
 
 def _is_test_source(rel_path: str) -> bool:
@@ -539,8 +526,7 @@ def _scan_text_rules(rel_path: str, text: str, rules: tuple[ScopeRule, ...]) -> 
 
 def _scan_entire_uri_lines(rel_path: str, text: str) -> list[str]:
     return [
-        f"R1-SCOPE/ADR-0068: {rel_path}:{lineno}: forbidden 'entire://' pin "
-        f"(use immutable HTTPS GitHub Release URL)"
+        f"R1-SCOPE/ADR-0068: {rel_path}:{lineno}: forbidden 'entire://' pin (use immutable HTTPS GitHub Release URL)"
         for lineno, line in enumerate(text.splitlines(), start=1)
         if ENTIRE_URI_RE.search(line)
     ]
@@ -674,7 +660,11 @@ def _validate_lock_metadata(lock_data: dict[str, Any]) -> list[str]:
     files = lock_data.get("files")
     if not isinstance(files, list) or not files:
         return [*errors, f"ARCH-LOCK: {LOCK_FILENAME} files must be a non-empty list"]
-    expected = {entry["path"]: entry["sha256"] for entry in files if isinstance(entry, dict) and "path" in entry and "sha256" in entry}
+    expected = {
+        entry["path"]: entry["sha256"]
+        for entry in files
+        if isinstance(entry, dict) and "path" in entry and "sha256" in entry
+    }
     if lock_data.get("file_count") != len(expected):
         errors.append(f"ARCH-LOCK: {LOCK_FILENAME} file_count does not match len(files)")
     if lock_data.get("tree_sha256") != _compute_tree_sha256(expected):
@@ -806,9 +796,7 @@ def _check_python_lint_01_fallback(rel_path: str, text: str) -> list[str]:
     for lineno, line in enumerate(text.splitlines(), start=1):
         match = PY_SUPPRESSION_RE.search(line)
         if match:
-            errors.append(
-                f"LINT-01: {rel_path}:{lineno}: forbidden inline suppression '{match.group(0).strip()}'"
-            )
+            errors.append(f"LINT-01: {rel_path}:{lineno}: forbidden inline suppression '{match.group(0).strip()}'")
     return errors
 
 
@@ -821,9 +809,7 @@ def _check_c_style_lint_01(
     for lineno, comment in comments:
         match = pattern.search(comment)
         if match:
-            errors.append(
-                f"LINT-01: {rel_path}:{lineno}: forbidden inline suppression '{match.group(0)}'"
-            )
+            errors.append(f"LINT-01: {rel_path}:{lineno}: forbidden inline suppression '{match.group(0)}'")
     return errors
 
 

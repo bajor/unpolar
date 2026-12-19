@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
 
 from tools.repo.changelog import check_changelog
 from tools.repo.ownership import (
@@ -27,198 +25,15 @@ from tools.repo.perf_history import (
     find_record_identifiers,
 )
 from tools.repo.policy import load_verification_skill_patterns, match_protected_paths
-
-REPO_ROOT = Path(__file__).resolve().parents[3]
-SENSITIVE_ENV_KEYS = (
-    "GH_TOKEN",
-    "GITHUB_TOKEN",
-    "GIT_ASKPASS",
-    "BASE_SHA",
-    "MAKEFLAGS",
-    "MFLAGS",
-    "MAKELEVEL",
-    "STAGED",
-    "GITHUB_EVENT_NAME",
-    "GITHUB_REF",
-    "GITHUB_STEP_SUMMARY",
-    "GITHUB_OUTPUT",
-    "DEVICE_CLASS",
-    "RECORDS",
-    "PAYLOAD",
-    "LIVE_CI",
-    "CHECK_COMMITTED_HISTORY",
-    "HEAD_REF",
+from tools.repo.tests._p09_fixtures import (
+    REPO_ROOT,
+    _clean_env,
+    _git,
+    _init_p09_fixture_repo,
+    _make_record,
+    _run_cli,
+    _write_record,
 )
-
-
-def _clean_env(extra: dict[str, str] | None = None) -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if k not in SENSITIVE_ENV_KEYS}
-    env["GIT_TERMINAL_PROMPT"] = "0"
-    if extra:
-        env.update(extra)
-    return env
-
-
-def _run(
-    cmd: list[str],
-    *,
-    cwd: Path = REPO_ROOT,
-    env: dict[str, str] | None = None,
-) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        cmd,
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        env=env or _clean_env(),
-        check=False,
-    )
-
-
-def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    proc = _run(["git", *args], cwd=repo)
-    assert proc.returncode == 0, f"git {' '.join(args)} failed:\n{proc.stdout}\n{proc.stderr}"
-    return proc
-
-
-def _init_p09_fixture_repo(tmp_dir: Path) -> tuple[Path, str]:
-    """Create a minimal git repo with real budgets, ledger, modules.yaml, and initial code commit."""
-    repo = tmp_dir / "repo"
-    repo.mkdir()
-    _git(repo, "init", "-b", "main")
-    _git(repo, "config", "user.name", "Test Agent")
-    _git(repo, "config", "user.email", "test@example.invalid")
-
-    (repo / "perf").mkdir()
-    shutil.copy2(REPO_ROOT / "perf/budgets.yaml", repo / "perf/budgets.yaml")
-    shutil.copy2(REPO_ROOT / "perf/memory-ledger.yaml", repo / "perf/memory-ledger.yaml")
-    shutil.copy2(REPO_ROOT / "modules.yaml", repo / "modules.yaml")
-    for mod_dir in (
-        "features/consent",
-        "features/filter-settings",
-        "features/content-filtering",
-        "features/model-management",
-        "platform/apple/shared",
-        "platform/apple/ios",
-        "platform/apple/macos",
-        "platform/web-extension",
-        "shared/contracts",
-        "performance/measurements",
-        "performance/profiles",
-        "docs",
-    ):
-        (repo / mod_dir).mkdir(parents=True, exist_ok=True)
-        if mod_dir not in ("docs", "performance/measurements", "performance/profiles"):
-            (repo / mod_dir / "CHANGELOG.md").write_text(
-                f"# Changelog: {Path(mod_dir).name}\n\n## Unreleased\n",
-                encoding="utf-8",
-            )
-    (repo / "perf/CHANGELOG.md").write_text("# Changelog: perf\n\n## Unreleased\n", encoding="utf-8")
-    (repo / "platform/apple/shared/AppMarker.swift").write_text("public let marker = 1\n", encoding="utf-8")
-    (repo / "docs/note.md").write_text("# Note\n", encoding="utf-8")
-    (repo / "performance/README.md").write_text("# Performance\n", encoding="utf-8")
-    (repo / "performance/profiles/README.md").write_text("# Profiles\n", encoding="utf-8")
-    _git(repo, "add", ".")
-    _git(repo, "commit", "-m", "chore: initial fixture repo")
-    sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
-    return repo, sha
-
-
-def _make_record(
-    *,
-    device_class: str,
-    measured_commit: str,
-    code_tree_hash: str,
-    recorded_at_utc: str,
-    cold_ms: float = 400.0,
-    warm_ms: float = 250.0,
-    idle_mib: float = 24.0,
-    os_ver: dict[str, str] | None = None,
-    tools: dict[str, str] | None = None,
-    baseline_record: str | None = None,
-    baseline_values: dict[str, float] | None = None,
-    outcome: str = "pass",
-    cause: dict[str, Any] | str | None = None,
-    omit_command: bool = False,
-) -> dict[str, Any]:
-    default_os = (
-        {"name": "iPadOS", "version": "27.2.1", "build": "24B156"}
-        if device_class == "floor-mobile"
-        else {"name": "macOS", "version": "26.5.2", "build": "25F84"}
-    )
-    default_tools = {"xcode": "26.6 (17F113)", "swift": "6.3.3"}
-    repro = f"tools/repo perf-run --device {device_class} --workload launch_idle"
-    metrics_spec = [
-        ("app_launch_cold_ms", cold_ms, "ms", 15.0),
-        ("app_launch_warm_ms", warm_ms, "ms", 15.0),
-        ("app_idle_memory_mib", idle_mib, "MiB", 10.0),
-    ]
-    values: list[dict[str, Any]] = []
-    for name, val, unit, thr in metrics_spec:
-        bval = baseline_values.get(name) if (baseline_record and baseline_values) else None
-        delta = round(((val - bval) / abs(bval)) * 100.0, 2) if (bval is not None and bval > 0) else None
-        entry: dict[str, Any] = {
-            "metric": name,
-            "statistic": "median",
-            "unit": unit,
-            "value": val,
-            "raw_samples": [val, val, val, val, val],
-            "statistics": {
-                "count": 5,
-                "min": val,
-                "median": val,
-                "mean": val,
-                "p95": val,
-                "max": val,
-                "stddev": 0.0,
-            },
-            "budget_max": None,
-            "threshold_pct": thr,
-            "baseline_record": baseline_record if bval is not None else None,
-            "baseline_value": bval,
-            "delta_pct": delta,
-            "verdict": "new baseline" if bval is None else "within threshold",
-            "outcome": outcome,
-        }
-        if not omit_command:
-            entry["command"] = repro
-        values.append(entry)
-
-    rec: dict[str, Any] = {
-        "schema": 1,
-        "record_id": f"{recorded_at_utc}-{device_class}-launch_idle-{measured_commit[:7]}",
-        "recorded_at_utc": recorded_at_utc,
-        "device_class": device_class,
-        "device_model": "iPad15,3" if device_class == "floor-mobile" else "Mac16,12",
-        "os_version": os_ver or default_os,
-        "tool_versions": tools or default_tools,
-        "workload": "launch_idle",
-        "measured_commit": measured_commit,
-        "code_tree_hash": code_tree_hash,
-        "build_digest": "sha256:" + ("a" * 64),
-        "baseline_record": baseline_record,
-        "baseline_reason": "matched_baseline" if baseline_record else "initial_baseline",
-        "outcome": outcome,
-        "values": values,
-    }
-    if cause is not None:
-        rec["cause"] = cause
-    return rec
-
-
-def _write_record(repo: Path, filename: str, payload: dict[str, Any]) -> str:
-    rel = f"{MEASUREMENTS_DIR_REL.as_posix()}/{filename}"
-    path = repo / rel
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    return rel
-
-
-def _run_cli(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return _run(
-        [sys.executable, str(REPO_ROOT / "tools/repo"), "--root", str(repo), *args],
-        cwd=REPO_ROOT,
-    )
 
 
 class P09DevicePerformanceHistoryTests(unittest.TestCase):
@@ -397,7 +212,11 @@ class P09DevicePerformanceHistoryTests(unittest.TestCase):
                     code_tree_hash=c_tree,
                     recorded_at_utc="2026-12-17T03:00:00Z",
                     baseline_record="performance/measurements/does-not-exist.json",
-                    baseline_values={"app_launch_cold_ms": 400.0, "app_launch_warm_ms": 250.0, "app_idle_memory_mib": 24.0},
+                    baseline_values={
+                        "app_launch_cold_ms": 400.0,
+                        "app_launch_warm_ms": 250.0,
+                        "app_idle_memory_mib": 24.0,
+                    },
                 ),
             )
             _git(repo, "add", bad_ref)
@@ -470,7 +289,11 @@ class P09DevicePerformanceHistoryTests(unittest.TestCase):
             slow_tree, _ = compute_code_tree_hash(repo, ref="HEAD")
             assert slow_tree is not None
 
-            base_vals = {"app_launch_cold_ms": 400.0, "app_launch_warm_ms": 250.0, "app_idle_memory_mib": 24.0}
+            base_vals = {
+                "app_launch_cold_ms": 400.0,
+                "app_launch_warm_ms": 250.0,
+                "app_idle_memory_mib": 24.0,
+            }
             cause = {
                 "attributed_commit": slow_sha,
                 "evidence": "Reran parent commit and confirmed +25% cold launch regression introduced by seeded delay.",
@@ -549,7 +372,11 @@ class P09DevicePerformanceHistoryTests(unittest.TestCase):
                     recorded_at_utc="2026-12-17T02:03:00Z",
                     cold_ms=500.0,
                     baseline_record=self_ref_rel,
-                    baseline_values={"app_launch_cold_ms": 500.0, "app_launch_warm_ms": 250.0, "app_idle_memory_mib": 24.0},
+                    baseline_values={
+                        "app_launch_cold_ms": 500.0,
+                        "app_launch_warm_ms": 250.0,
+                        "app_idle_memory_mib": 24.0,
+                    },
                 ),
             )
             self_proc = _run_cli(repo, "check-r1-performance", "--check-committed-history", "--base", main_sha)
@@ -729,7 +556,11 @@ class P09DevicePerformanceHistoryTests(unittest.TestCase):
                     recorded_at_utc="2026-12-17T02:00:00Z",
                     os_ver={"name": "iPadOS", "version": "28.0", "build": "25A100"},
                     baseline_record=mob_base,
-                    baseline_values={"app_launch_cold_ms": 400.0, "app_launch_warm_ms": 250.0, "app_idle_memory_mib": 24.0},
+                    baseline_values={
+                        "app_launch_cold_ms": 400.0,
+                        "app_launch_warm_ms": 250.0,
+                        "app_idle_memory_mib": 24.0,
+                    },
                 ),
             )
             _git(repo, "add", bad_compare)
@@ -743,7 +574,15 @@ class P09DevicePerformanceHistoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             empty_devices = Path(tmp) / "devicectl-empty.json"
             empty_devices.write_text(json.dumps({"result": {"devices": []}}), encoding="utf-8")
-            proc = _run_cli(REPO_ROOT, "perf-run", "--device", "floor-mobile", "--doctor", "--devicectl-json", str(empty_devices))
+            proc = _run_cli(
+                REPO_ROOT,
+                "perf-run",
+                "--device",
+                "floor-mobile",
+                "--doctor",
+                "--devicectl-json",
+                str(empty_devices),
+            )
             self.assertEqual(proc.returncode, 2)
             self.assertIn("BLOCKED", proc.stderr)
             self.assertNotIn("OK", proc.stdout)
@@ -751,8 +590,22 @@ class P09DevicePerformanceHistoryTests(unittest.TestCase):
             env = _clean_env()
             env["PATH"] = str(Path(tmp))
             no_xc = subprocess.run(
-                [sys.executable, "-m", "tools.repo", "--root", str(REPO_ROOT), "perf-run", "--device", "floor-mobile", "--doctor"],
-                cwd=REPO_ROOT, env=env, capture_output=True, text=True, check=False,
+                [
+                    sys.executable,
+                    "-m",
+                    "tools.repo",
+                    "--root",
+                    str(REPO_ROOT),
+                    "perf-run",
+                    "--device",
+                    "floor-mobile",
+                    "--doctor",
+                ],
+                cwd=REPO_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
             )
             self.assertEqual(no_xc.returncode, 2)
             self.assertIn("BLOCKED", no_xc.stderr)
@@ -789,7 +642,11 @@ class P09DevicePerformanceHistoryTests(unittest.TestCase):
             _git(repo, "commit", "-m", "perf: baselines")
             main_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
 
-            base_vals = {"app_launch_cold_ms": 400.0, "app_launch_warm_ms": 250.0, "app_idle_memory_mib": 24.0}
+            base_vals = {
+                "app_launch_cold_ms": 400.0,
+                "app_launch_warm_ms": 250.0,
+                "app_idle_memory_mib": 24.0,
+            }
             _git(repo, "checkout", "-b", "b7-checks", main_sha)
 
             # Slower (+25%) without cause, faster (-25%) without cause, missing command, dirty profile.
@@ -971,11 +828,29 @@ class P09DevicePerformanceHistoryTests(unittest.TestCase):
 
         enf20 = (REPO_ROOT / "docs/architecture/20-enforcement.md").read_text(encoding="utf-8")
         self.assertIn("| PERF-09 |", enf20)
-        for token in ("main", "nightly", "release", "perf/*", "bump/*", "docs-only", "ADR-0073", "PERF-R2-01"):
+        for token in (
+            "main",
+            "nightly",
+            "release",
+            "perf/*",
+            "bump/*",
+            "docs-only",
+            "ADR-0073",
+            "PERF-R2-01",
+        ):
             self.assertIn(token, enf20)
 
         agents_md = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
-        for token in ("`main`", "`nightly`", "`release`", "`perf/*`", "`bump/*`", "`docs-only`", "ADR-0073", "PERF-R2-01"):
+        for token in (
+            "`main`",
+            "`nightly`",
+            "`release`",
+            "`perf/*`",
+            "`bump/*`",
+            "`docs-only`",
+            "ADR-0073",
+            "PERF-R2-01",
+        ):
             self.assertIn(token, agents_md)
 
         skill_md = REPO_ROOT / ".agents/skills/perf-check/SKILL.md"

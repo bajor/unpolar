@@ -109,10 +109,7 @@ def _init_fixture_repo(tmp_dir: Path, *, include_hooks: bool = False) -> Path:
         "file_count": len(files_map),
         "tree_sha256": compute_tree_sha256(files_map),
         "upstream_external_targets": [],
-        "files": [
-            {"path": rel_path, "sha256": files_map[rel_path]}
-            for rel_path in sorted(files_map)
-        ],
+        "files": [{"path": rel_path, "sha256": files_map[rel_path]} for rel_path in sorted(files_map)],
     }
     (repo / "architecture.lock.json").write_text(json.dumps(lock, indent=2) + "\n", encoding="utf-8")
 
@@ -144,12 +141,8 @@ class P01FoundationTests(unittest.TestCase):
             "https://github.com/bajor/unpolar-architecture.git",
         )
         self.assertRegex(lock_data["commit"], SHA40_RE)
-        self.assertTrue(
-            (REPO_ROOT / "docs/architecture/02-product-business-architecture.md").is_file()
-        )
-        self.assertTrue(
-            (REPO_ROOT / "docs/architecture/r1-delivery/README.md").is_file()
-        )
+        self.assertTrue((REPO_ROOT / "docs/architecture/02-product-business-architecture.md").is_file())
+        self.assertTrue((REPO_ROOT / "docs/architecture/r1-delivery/README.md").is_file())
         self.assertEqual(check_architecture_sync(REPO_ROOT), [])
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -222,9 +215,7 @@ class P01FoundationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_fixture_repo(Path(tmp))
             (fixture / "target.md").write_text("# Target\n\n## Stable Section\n", encoding="utf-8")
-            (fixture / "index.md").write_text(
-                "See [target](target.md#stable-section).\n", encoding="utf-8"
-            )
+            (fixture / "index.md").write_text("See [target](target.md#stable-section).\n", encoding="utf-8")
             _git(fixture, "add", "target.md", "index.md")
             _git(fixture, "commit", "-m", "chore: add linked docs")
             base_sha = _git(fixture, "rev-parse", "HEAD").stdout.strip()
@@ -450,10 +441,20 @@ class P01FoundationTests(unittest.TestCase):
                 "docs/harness-safeguards-and-verification.md",
             },
             "tools/repo/hooks_audit.py": {"Makefile"},
+            "tools/repo/import_graph.py": {"Package.swift", "project.yml"},
             "tools/repo/module_check.py": {"Package.swift", "package.json"},
             "tools/repo/ownership.py": {"modules.yaml"},
             "tools/repo/r1_performance.py": {"perf/budgets.yaml", "perf/memory-ledger.yaml"},
             "tools/repo/skills_sync.py": {"skills.lock.json"},
+            "tools/repo/source_lexers.py": {".gitattributes"},
+            "tools/repo/source_quality.py": {
+                ".swift-format",
+                ".swiftlint.yml",
+                ".prettierrc.json",
+                "eslint.config.mjs",
+                "pyproject.toml",
+                "package.json",
+            },
             "tools/repo/governance.py": {
                 "LICENSE",
                 "Makefile",
@@ -472,8 +473,7 @@ class P01FoundationTests(unittest.TestCase):
             },
         }
         pattern_regexes = {
-            pat: re.compile(rf"(?<![A-Za-z0-9_./-]){re.escape(pat)}(?![A-Za-z0-9_./-])")
-            for pat in patterns
+            pat: re.compile(rf"(?<![A-Za-z0-9_./-]){re.escape(pat)}(?![A-Za-z0-9_./-])") for pat in patterns
         }
 
         scan_files: list[Path] = []

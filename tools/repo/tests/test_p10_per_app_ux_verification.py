@@ -380,9 +380,7 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
             fixture = _init_p02_fixture_repo(Path(tmp))
             policy_path = fixture / PROTECTED_PATHS_REL
             doc = yaml.safe_load(policy_path.read_text(encoding="utf-8"))
-            doc["verification_skills"] = [
-                pat for pat in doc["verification_skills"] if "macos-app-ux" not in pat
-            ]
+            doc["verification_skills"] = [pat for pat in doc["verification_skills"] if "macos-app-ux" not in pat]
             policy_path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
             mutated_patterns, mutated_errs = load_verification_skill_patterns(fixture)
             self.assertEqual(mutated_errs, [])
@@ -394,9 +392,27 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
     def test_b1_unjustified_custom_controls_fail_right_app_and_seeded_ignore_breaks_b1(self) -> None:
         """@task-P10 @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 B1 A2: Unjustified custom toggles (gesture, Button+Capsule, MV3 div) fail only the affected app's report; skill-only ignore of UX-DECISIONS.md breaks B1."""
         cases = (
-            ("gesture", {"App/SeededCustomToggleView.swift": SEEDED_CUSTOM_TOGGLE_SWIFT}, "SeededCustomToggleView", "unpolar.seeded.custom.toggle"),
-            ("button-action-capsule", {"App/SeededButtonToggleView.swift": SEEDED_BUTTON_CAPSULE_TOGGLE_SWIFT}, "SeededButtonToggleView", "unpolar.seeded.button.toggle"),
-            ("mv3-js-listener-div", {"Extension/Resources/popup.html": SEEDED_MV3_DIV_TOGGLE_HTML, "Extension/Resources/popup.js": SEEDED_MV3_DIV_TOGGLE_JS}, "SafariExtensionPopup", "x-toggle"),
+            (
+                "gesture",
+                {"App/SeededCustomToggleView.swift": SEEDED_CUSTOM_TOGGLE_SWIFT},
+                "SeededCustomToggleView",
+                "unpolar.seeded.custom.toggle",
+            ),
+            (
+                "button-action-capsule",
+                {"App/SeededButtonToggleView.swift": SEEDED_BUTTON_CAPSULE_TOGGLE_SWIFT},
+                "SeededButtonToggleView",
+                "unpolar.seeded.button.toggle",
+            ),
+            (
+                "mv3-js-listener-div",
+                {
+                    "Extension/Resources/popup.html": SEEDED_MV3_DIV_TOGGLE_HTML,
+                    "Extension/Resources/popup.js": SEEDED_MV3_DIV_TOGGLE_JS,
+                },
+                "SafariExtensionPopup",
+                "x-toggle",
+            ),
         )
         with tempfile.TemporaryDirectory() as tmp:
             for app in ("ios", "macos"):
@@ -451,6 +467,7 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
                 )
 
         # Verify B2 docstring has no Swift @attribute tokens that BDD-01 parses as behavioral tags.
+
     def test_b2_lost_focus_and_swipe_only_delete_fail_right_app(self) -> None:
         """@task-P10 @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 B2 A2: Row removal losing focus (even with unrelated FocusState) and swipe/context-menu-only delete fail only the affected app."""
         with tempfile.TemporaryDirectory() as tmp:
@@ -633,14 +650,26 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
             report_dir = Path(cap_tmp)
             cap_dir = report_dir / "captures/device"
             cap_dir.mkdir(parents=True)
-            (cap_dir / "tree.txt").write_text("Application iPad-2.coredevice.local /Users/alice/app\n", encoding="utf-8")
+            (cap_dir / "tree.txt").write_text(
+                "Application iPad-2.coredevice.local /Users/alice/app\n", encoding="utf-8"
+            )
             (cap_dir / "snap.json").write_text(
                 json.dumps(
                     {
                         "screen": "UnpolarInertStatusView",
                         "elements": [
-                            {"identifier": "unpolar.inert.status", "type": "container", "label": "ok", "interactive": False},
-                            {"identifier": "", "type": "staticText", "label": "unpolar", "interactive": False},
+                            {
+                                "identifier": "unpolar.inert.status",
+                                "type": "container",
+                                "label": "ok",
+                                "interactive": False,
+                            },
+                            {
+                                "identifier": "",
+                                "type": "staticText",
+                                "label": "unpolar",
+                                "interactive": False,
+                            },
                         ],
                     }
                 ),

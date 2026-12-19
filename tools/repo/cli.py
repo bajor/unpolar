@@ -52,6 +52,7 @@ from .harness_hooks import (
     dispatch_hook_event,
 )
 from .hooks_audit import check_hooks_and_ci
+from .import_graph import configure_check_graph_parser, run_check_graph_cli
 from .install_hooks import install_hooks
 from .module_check import configure_module_check_parser, run_module_check_cli
 from .ownership import check_ownership
@@ -73,6 +74,7 @@ from .skills_sync import (
     sync_skill_links,
     sync_skills,
 )
+from .source_quality import configure_source_quality_parser, run_source_quality_cli
 from .toolchain import PlatformKind, run_preflight
 from .workflows_check import check_workflows
 
@@ -178,6 +180,12 @@ def _build_parser() -> argparse.ArgumentParser:
     configure_module_check_parser(
         sub.add_parser("module-check", help="Dispatch language check for one module (Task 009)")
     )
+    configure_source_quality_parser(
+        sub.add_parser("check-source-quality", help="Run FMT-01, LINT-01, SIZE-01, PERF-05, DEV-01, PURE-01")
+    )
+    configure_check_graph_parser(
+        sub.add_parser("check-graph", help="Verify DEP-01 import graph and FREE-01 banned imports (Task 010)")
+    )
 
     p_policy = sub.add_parser("policy-gate", help="Check protected paths (POL-01, PKG-01, SKL-02)")
     p_policy.add_argument("--base", required=True)
@@ -250,77 +258,43 @@ def _build_parser() -> argparse.ArgumentParser:
     p_hyg.add_argument("--staged", action="store_true")
     p_hyg.add_argument("--base", default=None)
 
-    p_perf = sub.add_parser(
-        "check-r1-performance",
-        help="Validate R1 budgets, memory ledger (PERF-03), and candidate device records (PERF-09)",
-    )
-    p_perf.add_argument(
-        "--records",
-        type=Path,
-        default=None,
-        help="Path to candidate record JSON/YAML file or directory",
-    )
-    p_perf.add_argument(
-        "--device",
-        default=None,
-        help="Optional single floor device class (floor-mobile or floor-mac)",
-    )
-    p_perf.add_argument(
-        "--payload",
-        type=Path,
-        default=None,
-        help="Optional sealed release payload path",
-    )
-    p_perf.add_argument(
-        "--require-records",
-        action="store_true",
-        help="Fail when no candidate records are supplied",
-    )
-    p_perf.add_argument(
-        "--live-ci",
-        action="store_true",
-        help="Live CI mode: evaluate fresh build/perf/<device>/ outputs against newest accepted main baseline",
-    )
-    p_perf.add_argument(
-        "--check-committed-history",
-        action="store_true",
-        help="Committed history mode (perf/* / perf-check): enforce append-only records, exact code_tree_hash, P01a fields, cause, and profile hygiene",
-    )
-    p_perf.add_argument(
-        "--base",
-        default=None,
-        help="Base git ref for docs-only scope and append-only merge-base checks",
-    )
-    p_perf.add_argument(
-        "--head",
-        default="HEAD",
-        help="Head git ref for committed history checks (default: HEAD)",
-    )
-    p_perf.add_argument(
-        "--no-worktree",
-        action="store_true",
-        help="Evaluate strictly committed git tree at --head without uncommitted working-tree edits",
-    )
+    p_perf = sub.add_parser("check-r1-performance", help="Validate R1 budgets, ledger, and device records")
+    p_perf.add_argument("--records", type=Path, default=None, help="Candidate record file or directory")
+    p_perf.add_argument("--device", default=None, help="Optional floor device class (floor-mobile/floor-mac)")
+    p_perf.add_argument("--payload", type=Path, default=None, help="Optional sealed release payload path")
+    p_perf.add_argument("--require-records", action="store_true", help="Fail when no candidate records supplied")
+    p_perf.add_argument("--live-ci", action="store_true", help="Live CI mode against newest main baseline")
+    p_perf.add_argument("--check-committed-history", action="store_true", help="Committed history mode")
+    p_perf.add_argument("--base", default=None, help="Base git ref for scope and append-only checks")
+    p_perf.add_argument("--head", default="HEAD", help="Head git ref for committed history checks")
+    p_perf.add_argument("--no-worktree", action="store_true", help="Evaluate strictly committed tree at --head")
 
-    p_prun = sub.add_parser(
-        "perf-run",
-        help="Run physical floor-device benchmarks (floor-mobile / floor-mac) under per-device OS lock (P09)",
+    p_prun = sub.add_parser("perf-run", help="Run physical floor-device benchmarks under OS lock (P09)")
+    p_prun.add_argument("--device", choices=[d.value for d in FloorDevice], required=True)
+    p_prun.add_argument("--workload", default="launch_idle", help="Delivered workload ID (default: launch_idle)")
+    p_prun.add_argument(
+        "--output-dir", type=Path, default=None, help="Output directory (default: performance/measurements)"
+    )
+    p_prun.add_argument("--team-id", default=None, help="Optional local Apple Development Team ID override")
+    p_prun.add_argument(
+        "--doctor", action="store_true", help="Check physical device and tool readiness without running tests"
     )
     p_prun.add_argument(
-        "--device",
-        choices=[d.value for d in FloorDevice],
-        required=True,
-        help="Physical floor device class (floor-mobile or floor-mac)",
+        "--devicectl-json",
+        type=Path,
+        default=None,
+        help="Optional devicectl JSON fixture path for doctor tests",
     )
-    p_prun.add_argument("--workload", default="launch_idle", help="Delivered workload ID (default: launch_idle)")
-    p_prun.add_argument("--output-dir", type=Path, default=None, help="Output directory (default: performance/measurements)")
-    p_prun.add_argument("--team-id", default=None, help="Optional local Apple Development Team ID override")
-    p_prun.add_argument("--doctor", action="store_true", help="Check physical device and tool readiness without running tests")
-    p_prun.add_argument("--devicectl-json", type=Path, default=None, help="Optional devicectl JSON fixture path for doctor tests")
-    p_prun.add_argument("--cause-commit", default=None, help="Attributed commit SHA (or 'unknown') for past-threshold delta")
-    p_prun.add_argument("--cause-evidence", default=None, help="How the cause was shown (or what was tried when unknown)")
+    p_prun.add_argument(
+        "--cause-commit", default=None, help="Attributed commit SHA (or 'unknown') for past-threshold delta"
+    )
+    p_prun.add_argument(
+        "--cause-evidence", default=None, help="How the cause was shown (or what was tried when unknown)"
+    )
     p_prun.add_argument("--cause-summary", default=None, help="Concise explanation of the regression or improvement")
-    p_prun.add_argument("--cause-profile", default=None, help="Optional sanitized profile path under performance/profiles/")
+    p_prun.add_argument(
+        "--cause-profile", default=None, help="Optional sanitized profile path under performance/profiles/"
+    )
 
     p_psan = sub.add_parser(
         "perf-sanitize-profile",
@@ -597,10 +571,7 @@ def _cmd_check_ownership(root: Path, args: argparse.Namespace) -> int:
     )
     if errors:
         return _print_errors(errors)
-    print(
-        f"OWN-01: OK (modules={stats['modules']}, files={stats['files_checked']}, "
-        f"root={stats['root_files']})"
-    )
+    print(f"OWN-01: OK (modules={stats['modules']}, files={stats['files_checked']}, root={stats['root_files']})")
     return 0
 
 
@@ -818,9 +789,7 @@ def _cmd_check_apple(root: Path, args: argparse.Namespace) -> int:
         staged = list_staged_paths(root, include_deleted=True)
         if not staged_apple_paths_require_check(staged):
             return 0
-        saved_env: dict[str, str | None] = {
-            key: os.environ.pop(key, None) for key in git_hook_scrub_vars(root)
-        }
+        saved_env: dict[str, str | None] = {key: os.environ.pop(key, None) for key in git_hook_scrub_vars(root)}
         try:
             result = check_apple(root, derived_data=_resolve_opt_path(root, args.derived_data))
         finally:
@@ -893,15 +862,8 @@ def _cmd_release_notes(root: Path, args: argparse.Namespace) -> int:
         manifest_path = _resolve_opt_path(root, args.manifest)
         assert manifest_path is not None
         manifest, errors = load_release_manifest(manifest_path)
-        if (
-            not errors
-            and manifest is not None
-            and args.target is not None
-            and manifest.target.value != args.target
-        ):
-            errors = [
-                f"REL-01: manifest target '{manifest.target.value}' does not match --target '{args.target}'"
-            ]
+        if not errors and manifest is not None and args.target is not None and manifest.target.value != args.target:
+            errors = [f"REL-01: manifest target '{manifest.target.value}' does not match --target '{args.target}'"]
     else:
         if args.target is None:
             return _print_errors(["REL-01: release-notes requires either --manifest or --target"])
@@ -960,6 +922,8 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "affected": run_affected_cli,
     "changed-files": emit_changed_files_cli,
     "module-check": run_module_check_cli,
+    "check-source-quality": run_source_quality_cli,
+    "check-graph": run_check_graph_cli,
     "policy-gate": _cmd_policy_gate,
     "plan": _cmd_plan,
     "device-lab-select": _cmd_device_lab_select,

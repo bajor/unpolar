@@ -265,7 +265,7 @@ class Task015HarnessSafeguardsTests(unittest.TestCase):
             "git push origin $(git branch --show-current) --force",
             "git push origin refs/heads/{a,b} --force",
             "git config ${SCOPE} core.hooksPath /dev/null",
-            'echo "$(git commit -m \'fix (1)\' -n)"',
+            "echo \"$(git commit -m 'fix (1)' -n)\"",
             'echo "$( (git commit -n -m x) )"',
             "cd /tmp\ngit commit --no-verify -m skip",
             "git status\ngit commit -n -m skip",

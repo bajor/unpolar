@@ -246,10 +246,7 @@ class P07ComponentChangelogsTests(unittest.TestCase):
 
             result = check_changelog(fixture, base=base_sha)
             self.assertTrue(
-                any(
-                    "features/consent/CHANGELOG.md" in err and "duplicate entry ID" in err
-                    for err in result.errors
-                ),
+                any("features/consent/CHANGELOG.md" in err and "duplicate entry ID" in err for err in result.errors),
                 result.errors,
             )
 
@@ -266,10 +263,7 @@ class P07ComponentChangelogsTests(unittest.TestCase):
 
             result = check_changelog(fixture, base=base_sha)
             self.assertTrue(
-                any(
-                    "features/consent/CHANGELOG.md" in err and "malformed" in err
-                    for err in result.errors
-                ),
+                any("features/consent/CHANGELOG.md" in err and "malformed" in err for err in result.errors),
                 result.errors,
             )
 
@@ -279,10 +273,7 @@ class P07ComponentChangelogsTests(unittest.TestCase):
             fixture, _ = _init_p07_fixture_repo(Path(tmp))
             released_content = _minimal_changelog(
                 "consent",
-                (
-                    "\n## 0.1.0 - 2026-12-01\n\n### Added\n\n"
-                    "- [consent-20261201-01] (cap-init) Initial consent state.\n"
-                ),
+                ("\n## 0.1.0 - 2026-12-01\n\n### Added\n\n- [consent-20261201-01] (cap-init) Initial consent state.\n"),
             )
             (fixture / "features/consent/CHANGELOG.md").write_text(released_content, encoding="utf-8")
             _git(fixture, "add", "features/consent/CHANGELOG.md")
@@ -296,10 +287,7 @@ class P07ComponentChangelogsTests(unittest.TestCase):
 
             result = check_changelog(fixture, base=base_sha)
             self.assertTrue(
-                any(
-                    "features/consent/CHANGELOG.md" in err and "released section" in err
-                    for err in result.errors
-                ),
+                any("features/consent/CHANGELOG.md" in err and "released section" in err for err in result.errors),
                 result.errors,
             )
 

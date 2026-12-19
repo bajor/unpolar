@@ -33,6 +33,7 @@ SWIFT_VER_RE = re.compile(r"\bSwift version\s+(\d+)\.(\d+)(?:\.(\d+))?", re.IGNO
 XCODE_VER_RE = re.compile(r"\bXcode\s+(\d+)\.(\d+)(?:\.(\d+))?")
 XCODE_BUILD_RE = re.compile(r"Build version\s+(\S+)")
 XCODEGEN_VER_RE = re.compile(r"\bVersion:\s+(\d+)\.(\d+)(?:\.(\d+))?")
+RUFF_VER_RE = re.compile(r"\bruff\s+(\d+)\.(\d+)(?:\.(\d+))?")
 EXACT_LINE_VER_RE = re.compile(r"^\s*(\d+)\.(\d+)(?:\.(\d+))?\s*$", re.MULTILINE)
 SDK_RE = re.compile(r"-sdk\s+([a-z]+)(\d+\.\d+(?:\.\d+)?)")
 SUBPROCESS_TIMEOUT_SECS = 15
@@ -126,9 +127,7 @@ class PreflightReport:
         if self.platform is PlatformKind.DARWIN:
             lines.append("Apple-only checks (darwin):")
             for item in self.apple_results:
-                lines.append(
-                    f"  - {item.tool}: {item.observed} ({item.expected}) [{item.status.value.upper()}]"
-                )
+                lines.append(f"  - {item.tool}: {item.observed} ({item.expected}) [{item.status.value.upper()}]")
         else:
             lines.append(f"Apple-only checks (not available on this platform: {self.platform_name}):")
             for item in self.apple_results:
@@ -195,7 +194,14 @@ def load_toolchain_config(root: Path) -> tuple[dict[str, Any] | None, list[str]]
         return None, [f"BOOTSTRAP: {TOOLCHAIN_CONFIG_REL.as_posix()} failed to parse ({exc})"]
     if not isinstance(loaded, dict) or loaded.get("schema") != 1:
         return None, [f"BOOTSTRAP: {TOOLCHAIN_CONFIG_REL.as_posix()} must be a schema 1 JSON object"]
-    for key in ("portable", "pinned_check_tools", "apple", "deferred", "excluded_r1_packages"):
+    for key in (
+        "portable",
+        "pinned_check_tools",
+        "parser_grammars",
+        "apple",
+        "deferred",
+        "excluded_r1_packages",
+    ):
         if key not in loaded:
             return None, [f"BOOTSTRAP: {TOOLCHAIN_CONFIG_REL.as_posix()} is missing '{key}'"]
     return loaded, []
@@ -246,19 +252,13 @@ def _probe_cli_tool(
     code, stdout, stderr = _run_probe(cmd)
     combined = stdout or stderr
     if code != 0:
-        err = (
-            f"BOOTSTRAP: tool '{tool}' failed version probe (expected {label}): "
-            f"{combined or f'exit {code}'}"
-        )
+        err = f"BOOTSTRAP: tool '{tool}' failed version probe (expected {label}): {combined or f'exit {code}'}"
         return ToolCheckResult(tool, category, CheckStatus.FAIL, "error", label, err), err
 
     parsed = _extract_version(combined, version_pattern=version_pattern)
     if parsed is None:
         first_line = combined.splitlines()[0] if combined else ""
-        err = (
-            f"BOOTSTRAP: could not parse version for required tool '{tool}' "
-            f"(expected {label}) from '{first_line}'"
-        )
+        err = f"BOOTSTRAP: could not parse version for required tool '{tool}' (expected {label}) from '{first_line}'"
         return ToolCheckResult(tool, category, CheckStatus.FAIL, "unparseable", label, err), err
 
     observed = format_version(parsed)
@@ -314,7 +314,9 @@ def _check_python_pin(
         return ToolCheckResult("python", "portable", CheckStatus.FAIL, pinned_py, expected_label, err), err
 
     if pre_sync:
-        return ToolCheckResult("python", "portable", CheckStatus.PASS, f"pin {pinned_py}", expected_label, pinned_py), None
+        return ToolCheckResult(
+            "python", "portable", CheckStatus.PASS, f"pin {pinned_py}", expected_label, pinned_py
+        ), None
 
     actual_tuple = (sys.version_info.major, sys.version_info.minor, sys.version_info.micro)
     actual_str = format_version(actual_tuple)
@@ -339,9 +341,7 @@ def _check_runtime_pyyaml(expected_locked: str, vrange: VersionRange) -> tuple[s
     if parsed is None or not vrange.contains(parsed):
         errors.append(f"BOOTSTRAP: incompatible 'pyyaml' version '{observed}' (expected {vrange.spec})")
     if observed != expected_locked:
-        errors.append(
-            f"BOOTSTRAP: runtime 'pyyaml' version '{observed}' does not match locked '{expected_locked}'"
-        )
+        errors.append(f"BOOTSTRAP: runtime 'pyyaml' version '{observed}' does not match locked '{expected_locked}'")
     if not hasattr(yaml_mod, "safe_load"):
         errors.append("BOOTSTRAP: PyYAML yaml.safe_load is unavailable")
     return observed or "missing", errors
@@ -365,8 +365,7 @@ def _check_pyyaml_pin(
     errors.extend(lock_errors)
     if not lock_errors and parsers != [APPROVED_YAML_PARSER]:
         errors.append(
-            f"OSS-01: tooling lock must pin exactly one YAML parser ('{APPROVED_YAML_PARSER}'); "
-            f"found {parsers}"
+            f"OSS-01: tooling lock must pin exactly one YAML parser ('{APPROVED_YAML_PARSER}'); found {parsers}"
         )
 
     locked_pkgs, pkg_errors = list_locked_packages(root)
@@ -387,7 +386,68 @@ def _check_pyyaml_pin(
 
     expected_label = f"{vrange.spec}; locked {expected_locked}; sole YAML parser"
     status = CheckStatus.FAIL if errors else CheckStatus.PASS
-    return ToolCheckResult("pyyaml", "portable", status, observed, expected_label, "; ".join(errors) or observed), errors
+    return ToolCheckResult(
+        "pyyaml", "portable", status, observed, expected_label, "; ".join(errors) or observed
+    ), errors
+
+
+def _resolve_ruff_binary(root: Path) -> str | None:
+    for candidate in (
+        root / ".venv" / "bin" / "ruff",
+        Path(sys.executable).resolve().parent / "ruff",
+    ):
+        if candidate.is_file():
+            return str(candidate)
+    return shutil.which("ruff")
+
+
+def _check_ruff_pin(
+    root: Path,
+    portable_cfg: dict[str, Any],
+    *,
+    pre_sync: bool,
+) -> tuple[ToolCheckResult, list[str]]:
+    ruff_cfg = portable_cfg.get("ruff", {})
+    vrange, range_err = build_version_range(ruff_cfg, "portable.ruff")
+    expected_locked = str(ruff_cfg.get("locked", "")).strip()
+    if range_err or vrange is None or not expected_locked:
+        err = range_err or "BOOTSTRAP: toolchain config 'portable.ruff' is missing 'locked' version"
+        return ToolCheckResult("ruff", "portable", CheckStatus.FAIL, "error", "unknown", err), [err]
+
+    errors: list[str] = []
+    locked_pkgs, pkg_errors = list_locked_packages(root)
+    errors.extend(pkg_errors)
+    locked_ver = next((ver for name, ver in locked_pkgs if name == "ruff"), "")
+    if not pkg_errors:
+        parsed_locked = parse_version(locked_ver)
+        if parsed_locked is None or not vrange.contains(parsed_locked) or locked_ver != expected_locked:
+            errors.append(
+                f"BOOTSTRAP: locked 'ruff' version '{locked_ver or 'missing'}' does not match "
+                f"authoritative pin '{expected_locked}' ({vrange.spec})"
+            )
+
+    observed = locked_ver or "missing"
+    if not pre_sync:
+        ruff_bin = _resolve_ruff_binary(root)
+        if ruff_bin is None:
+            errors.append(f"BOOTSTRAP: missing required tool 'ruff' (expected {vrange.spec}; locked {expected_locked})")
+            observed = "missing"
+        else:
+            code, stdout, stderr = _run_probe([ruff_bin, "--version"])
+            parsed = _extract_version(stdout or stderr, version_pattern=RUFF_VER_RE) if code == 0 else None
+            if parsed is None:
+                errors.append(f"BOOTSTRAP: failed to probe 'ruff --version' (expected {expected_locked})")
+                observed = "error"
+            else:
+                observed = format_version(parsed)
+                if not vrange.contains(parsed) or observed != expected_locked:
+                    errors.append(
+                        f"BOOTSTRAP: runtime 'ruff' version '{observed}' does not match locked '{expected_locked}'"
+                    )
+
+    expected_label = f"{vrange.spec}; locked {expected_locked}"
+    status = CheckStatus.FAIL if errors else CheckStatus.PASS
+    return ToolCheckResult("ruff", "portable", status, observed, expected_label, "; ".join(errors) or observed), errors
 
 
 def _check_r1_dependency_boundary(
@@ -408,14 +468,15 @@ def _check_r1_dependency_boundary(
     for pkg, ver in locked_pairs:
         if pkg in excluded:
             errors.append(
-                f"REL-01: forbidden R1 training/model-conversion/Premium package '{pkg}' ({ver}) "
-                "pinned in tooling lock"
+                f"REL-01: forbidden R1 training/model-conversion/Premium package '{pkg}' ({ver}) pinned in tooling lock"
             )
 
     status = CheckStatus.FAIL if errors else CheckStatus.PASS
     observed = f"{len(locked_pairs)} locked package(s)"
     expected = "R1 inference-only (0 training/conversion/Premium packages)"
-    return ToolCheckResult("r1-dependencies", "portable", status, observed, expected, "; ".join(errors) or "clean"), errors
+    return ToolCheckResult(
+        "r1-dependencies", "portable", status, observed, expected, "; ".join(errors) or "clean"
+    ), errors
 
 
 def _run_portable_checks(
@@ -462,6 +523,10 @@ def _run_portable_checks(
     results.append(yaml_res)
     errors.extend(yaml_errs)
 
+    ruff_res, ruff_errs = _check_ruff_pin(root, portable_cfg, pre_sync=pre_sync)
+    results.append(ruff_res)
+    errors.extend(ruff_errs)
+
     rel_res, rel_errs = _check_r1_dependency_boundary(root, config["excluded_r1_packages"])
     results.append(rel_res)
     errors.extend(rel_errs)
@@ -470,15 +535,23 @@ def _run_portable_checks(
 
 def _load_apple_ranges(
     apple_cfg: dict[str, Any],
-) -> tuple[tuple[VersionRange, VersionRange, VersionRange, VersionRange] | None, list[str]]:
+) -> tuple[tuple[VersionRange, VersionRange, VersionRange, VersionRange, VersionRange] | None, list[str]]:
     xcode_range, xr_err = build_version_range(apple_cfg.get("xcodebuild", {}), "apple.xcodebuild")
     swift_range, sw_err = build_version_range(apple_cfg.get("swift", {}), "apple.swift")
     fmt_range, fm_err = build_version_range(apple_cfg.get("swift_format", {}), "apple.swift_format")
+    lint_range, sl_err = build_version_range(apple_cfg.get("swiftlint", {}), "apple.swiftlint")
     gen_range, xg_err = build_version_range(apple_cfg.get("xcodegen", {}), "apple.xcodegen")
-    errors = [err for err in (xr_err, sw_err, fm_err, xg_err) if err]
-    if errors or xcode_range is None or swift_range is None or fmt_range is None or gen_range is None:
+    errors = [err for err in (xr_err, sw_err, fm_err, sl_err, xg_err) if err]
+    if (
+        errors
+        or xcode_range is None
+        or swift_range is None
+        or fmt_range is None
+        or lint_range is None
+        or gen_range is None
+    ):
         return None, errors
-    return (xcode_range, swift_range, fmt_range, gen_range), []
+    return (xcode_range, swift_range, fmt_range, lint_range, gen_range), []
 
 
 def _apple_unavailable_results(
@@ -487,13 +560,14 @@ def _apple_unavailable_results(
     ranges, range_errors = _load_apple_ranges(apple_cfg)
     if range_errors or ranges is None:
         return [], range_errors
-    xcode_range, swift_range, fmt_range, gen_range = ranges
+    xcode_range, swift_range, fmt_range, lint_range, gen_range = ranges
     sdk_names = ", ".join(sorted(apple_cfg.get("required_sdks", {}).keys()))
     xcrun_names = ", ".join(str(t) for t in apple_cfg.get("required_xcrun_tools", []))
     specs = (
         ("xcodebuild", xcode_range.spec),
         ("swift", swift_range.spec),
         ("swift-format", fmt_range.spec),
+        ("swiftlint", lint_range.spec),
         ("xcodegen", gen_range.spec),
         ("xcode-select", "full Xcode developer directory"),
         ("apple-sdks", f"required SDKs: {sdk_names}"),
@@ -559,8 +633,7 @@ def _check_apple_sdks(sdks_cfg: dict[str, Any]) -> tuple[ToolCheckResult, list[s
             errors.append(f"BOOTSTRAP: missing required Apple SDK '{req_name}' (expected {vrange.spec}).")
         elif not vrange.contains(actual):
             errors.append(
-                f"BOOTSTRAP: incompatible Apple SDK '{req_name}' {format_version(actual)} "
-                f"(expected {vrange.spec})."
+                f"BOOTSTRAP: incompatible Apple SDK '{req_name}' {format_version(actual)} (expected {vrange.spec})."
             )
         else:
             observed_parts.append(f"{req_name}{actual[0]}.{actual[1]}")
@@ -582,9 +655,7 @@ def _check_xcrun_tools(tools: list[Any], xcode_range: VersionRange) -> tuple[Too
     for name in names:
         code, stdout, _ = _run_probe(["xcrun", "--find", name])
         if code != 0 or not stdout:
-            errors.append(
-                f"BOOTSTRAP: missing required Apple tool 'xcrun {name}' (expected Xcode {xcode_range.spec})."
-            )
+            errors.append(f"BOOTSTRAP: missing required Apple tool 'xcrun {name}' (expected Xcode {xcode_range.spec}).")
         else:
             present.append(name)
 
@@ -612,8 +683,6 @@ def _check_xcodebuild(xcode_range: VersionRange) -> tuple[ToolCheckResult, str |
 
 
 DEFERRED_CMD_MAP: dict[str, list[str]] = {
-    "swiftlint": ["swiftlint", "version"],
-    "xcodegen": ["xcodegen", "--version"],
     "node": ["node", "--version"],
     "pnpm": ["pnpm", "--version"],
 }
@@ -630,7 +699,7 @@ def _run_apple_checks(
     ranges, range_errors = _load_apple_ranges(apple_cfg)
     if range_errors or ranges is None:
         return [], range_errors
-    xcode_range, swift_range, fmt_range, gen_range = ranges
+    xcode_range, swift_range, fmt_range, lint_range, gen_range = ranges
 
     single_probes = (
         _check_xcodebuild(xcode_range),
@@ -645,6 +714,13 @@ def _run_apple_checks(
             tool="swift-format",
             cmd=["xcrun", "swift-format", "--version"],
             expected=fmt_range,
+            category="apple",
+            version_pattern=EXACT_LINE_VER_RE,
+        ),
+        _probe_cli_tool(
+            tool="swiftlint",
+            cmd=["swiftlint", "version"],
+            expected=lint_range,
             category="apple",
             version_pattern=EXACT_LINE_VER_RE,
         ),
@@ -680,7 +756,14 @@ def _probe_single_deferred_tool(
     expected = vrange.spec if vrange is not None else "recorded"
     if tool_plat == "apple" and target_platform is not PlatformKind.DARWIN:
         detail = f"not available on this platform (requires macOS; deferred until task {task_id}; pinned {expected})"
-        return ToolCheckResult(name, "deferred", CheckStatus.NOT_AVAILABLE_ON_PLATFORM, "not available on this platform", expected, detail)
+        return ToolCheckResult(
+            name,
+            "deferred",
+            CheckStatus.NOT_AVAILABLE_ON_PLATFORM,
+            "not available on this platform",
+            expected,
+            detail,
+        )
 
     cmd = DEFERRED_CMD_MAP.get(name, [name, "--version"])
     if shutil.which(cmd[0]) is None:
@@ -698,10 +781,7 @@ def _probe_deferred_tools(
     target_platform: PlatformKind,
     config: dict[str, Any],
 ) -> list[ToolCheckResult]:
-    return [
-        _probe_single_deferred_tool(str(name), spec, target_platform)
-        for name, spec in config["deferred"].items()
-    ]
+    return [_probe_single_deferred_tool(str(name), spec, target_platform) for name, spec in config["deferred"].items()]
 
 
 def _failed_report(
@@ -735,7 +815,8 @@ def _format_summary_line(
         f"uv={by_name.get('uv', 'unknown')}, "
         f"make={by_name.get('make', 'unknown')}, "
         f"git={by_name.get('git', 'unknown')}, "
-        f"pyyaml={by_name.get('pyyaml', 'unknown')})"
+        f"pyyaml={by_name.get('pyyaml', 'unknown')}, "
+        f"ruff={by_name.get('ruff', 'unknown')})"
     )
 
 

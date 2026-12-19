@@ -59,8 +59,7 @@ class _ContentStore:
                 parent = parent.parent
         to_load = sorted({p for p in preload_paths if p in files})
         blobs = {
-            rel: raw.decode("utf-8", errors="replace")
-            for rel, raw in read_staged_blobs_batch(root, to_load).items()
+            rel: raw.decode("utf-8", errors="replace") for rel, raw in read_staged_blobs_batch(root, to_load).items()
         }
         return cls(root=root, staged=True, index_files=files, index_dirs=dirs, blob_cache=blobs)
 
@@ -131,7 +130,7 @@ def _is_verified_upstream_target(
     arch_prefix = f"{TARGET_DIR}/"
     if not src_rel.startswith(arch_prefix):
         return False
-    under_docs = PurePosixPath("docs") / PurePosixPath(src_rel[len(arch_prefix):]).parent
+    under_docs = PurePosixPath("docs") / PurePosixPath(src_rel[len(arch_prefix) :]).parent
     resolved = resolve_relative_posix(under_docs, rel_target.rstrip("/"))
     return resolved is not None and resolved.as_posix() in upstream_targets
 
@@ -149,15 +148,10 @@ def _verify_anchor(
         return None
     if dest_rel not in heading_cache:
         dest_text = store.read_text(dest_rel)
-        heading_cache[dest_rel] = (
-            collect_headings_from_text(dest_text) if dest_text is not None else set()
-        )
+        heading_cache[dest_rel] = collect_headings_from_text(dest_text) if dest_text is not None else set()
     if anchor in heading_cache[dest_rel]:
         return None
-    return (
-        f"DOCS-ANCHOR: {rel_path}:{lineno}: broken anchor '#{anchor}' "
-        f"in '{dest_rel}' (from '{target}')"
-    )
+    return f"DOCS-ANCHOR: {rel_path}:{lineno}: broken anchor '#{anchor}' in '{dest_rel}' (from '{target}')"
 
 
 def _check_single_link(
@@ -216,8 +210,7 @@ def _check_markdown_reqs(rel_path: str, text: str, defined_reqs: set[str]) -> li
         for req in REQ_REF_RE.findall(line):
             if req not in defined_reqs:
                 errors.append(
-                    f"DOCS-REQ: {rel_path}:{lineno}: undefined requirement ID '{req}' "
-                    f"(not defined in {DOCS_02_REL})"
+                    f"DOCS-REQ: {rel_path}:{lineno}: undefined requirement ID '{req}' (not defined in {DOCS_02_REL})"
                 )
     return errors
 
@@ -288,9 +281,7 @@ def _list_all_repo_files(root: Path) -> list[str]:
 
 def _filter_spec_files(candidates: list[str]) -> list[str]:
     return [
-        p
-        for p in candidates
-        if p.startswith(SPECS_PREFIX) and Path(p).suffix.lower() in (".json", ".yml", ".yaml")
+        p for p in candidates if p.startswith(SPECS_PREFIX) and Path(p).suffix.lower() in (".json", ".yml", ".yaml")
     ]
 
 
@@ -353,9 +344,7 @@ def check_docs(
         return [f"DOCS-REQ: no REQ-* rows parsed from '{DOCS_02_REL}'"], {}
 
     lock_data, _ = load_architecture_lock(root)
-    upstream_targets = set(
-        lock_data.get("upstream_external_targets", []) if isinstance(lock_data, dict) else []
-    )
+    upstream_targets = set(lock_data.get("upstream_external_targets", []) if isinstance(lock_data, dict) else [])
     errors: list[str] = []
     heading_cache: dict[str, set[str]] = {}
     for rel_path in checked_md:

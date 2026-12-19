@@ -26,43 +26,43 @@ class P10UXScannerRegressionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _copy_ux_fixture(Path(tmp), "edge-cases")
             (fixture / "platform/apple/ios/App/AgreementAndMultiControl.swift").write_text(
-                'import SwiftUI\n'
-                '@MainActor struct AgreementView<C: View>: View {\n'
-                '    var body: some View {\n'
-                '        VStack {\n'
+                "import SwiftUI\n"
+                "@MainActor struct AgreementView<C: View>: View {\n"
+                "    var body: some View {\n"
+                "        VStack {\n"
                 '            Link("Privacy", destination: URL(string: "https://unpolar.app/privacy")!)\n'
                 '            Button { showInfo.toggle() } label: { HStack { Image(systemName: "info"); Text("Info") } }\n'
-                '        }\n'
+                "        }\n"
                 '        .accessibilityIdentifier("unpolar.agreement")\n'
-                '    }\n'
-                '    @State private var showInfo = false\n'
-                '}\n'
-                'struct MultiCustomView: View {\n'
-                '    @State private var a = false\n'
-                '    @State private var b = false\n'
-                '    var body: some View {\n'
-                '        VStack {\n'
+                "    }\n"
+                "    @State private var showInfo = false\n"
+                "}\n"
+                "struct MultiCustomView: View {\n"
+                "    @State private var a = false\n"
+                "    @State private var b = false\n"
+                "    var body: some View {\n"
+                "        VStack {\n"
                 '            Text("Header").accessibilityIdentifier("hdr.title")\n'
                 '            Button { a = !a } label: { Capsule() }.accessibilityIdentifier("custom.first")\n'
                 '            Button(action: { b.toggle() }, label: { Circle() }).accessibilityIdentifier("custom.second")\n'
-                '        }\n'
-                '    }\n'
-                '}\n',
+                "        }\n"
+                "    }\n"
+                "}\n",
                 encoding="utf-8",
             )
             (fixture / "platform/apple/ios/App/AppParityPickerView.swift").write_text(
-                'import SwiftUI\n'
-                'struct SiteSwitchesView: View {\n'
-                '    @State private var compact = false\n'
+                "import SwiftUI\n"
+                "struct SiteSwitchesView: View {\n"
+                "    @State private var compact = false\n"
                 '    @State private var mode = "on"\n'
-                '    var body: some View {\n'
-                '        VStack {\n'
+                "    var body: some View {\n"
+                "        VStack {\n"
                 '            Toggle("Compact mode", isOn: $compact)\n'
                 '            Picker("Filter X", selection: $mode) { Text("On").tag("on") }\n'
                 '                .accessibilityIdentifier("unpolar.sites.switch.x")\n'
-                '        }\n'
-                '    }\n'
-                '}\n',
+                "        }\n"
+                "    }\n"
+                "}\n",
                 encoding="utf-8",
             )
             (fixture / "platform/apple/ios/Extension/Resources/popup.html").write_text(
@@ -70,33 +70,33 @@ class P10UXScannerRegressionTests(unittest.TestCase):
                 encoding="utf-8",
             )
             (fixture / "platform/apple/ios/App/FocusAndContextMenuView.swift").write_text(
-                'import SwiftUI\n'
-                'struct UnrelatedFocusDeleteView: View {\n'
-                '    @FocusState private var searchFocused: Bool\n'
-                '    var body: some View {\n'
-                '        VStack {\n'
+                "import SwiftUI\n"
+                "struct UnrelatedFocusDeleteView: View {\n"
+                "    @FocusState private var searchFocused: Bool\n"
+                "    var body: some View {\n"
+                "        VStack {\n"
                 '            TextField("Search", text: .constant("")).focused($searchFocused)\n'
                 '            Button("Delete") { deleteFilter(id: "x"); searchFocused = true }\n'
                 '            Text("Row").contextMenu { Button("Archive") { } }\n'
-                '        }\n'
-                '    }\n'
-                '}\n'
-                'struct ProperOnDeleteView: View {\n'
+                "        }\n"
+                "    }\n"
+                "}\n"
+                "struct ProperOnDeleteView: View {\n"
                 '    @State private var items = ["A", "B"]\n'
-                '    @AccessibilityFocusState private var focusedItem: String?\n'
-                '    var body: some View {\n'
-                '        List {\n'
-                '            ForEach(items, id: \\.self) { item in\n'
-                '                Text(item).accessibilityFocused($focusedItem, equals: item)\n'
-                '            }\n'
-                '            .onDelete(perform: deleteItems)\n'
-                '        }\n'
-                '    }\n'
-                '    func deleteItems(at offsets: IndexSet) {\n'
-                '        items.remove(atOffsets: offsets)\n'
-                '        focusedItem = items.first\n'
-                '    }\n'
-                '}\n',
+                "    @AccessibilityFocusState private var focusedItem: String?\n"
+                "    var body: some View {\n"
+                "        List {\n"
+                "            ForEach(items, id: \\.self) { item in\n"
+                "                Text(item).accessibilityFocused($focusedItem, equals: item)\n"
+                "            }\n"
+                "            .onDelete(perform: deleteItems)\n"
+                "        }\n"
+                "    }\n"
+                "    func deleteItems(at offsets: IndexSet) {\n"
+                "        items.remove(atOffsets: offsets)\n"
+                "        focusedItem = items.first\n"
+                "    }\n"
+                "}\n",
                 encoding="utf-8",
             )
             _, report = _run_skill_helper(fixture, "ios", Path(tmp) / "out-edge")
@@ -108,7 +108,9 @@ class P10UXScannerRegressionTests(unittest.TestCase):
             custom_fails = {
                 c["element"]
                 for c in checks
-                if c["screen"] == "MultiCustomView" and c["rule"] == "native-first-justification" and c["status"] == "fail"
+                if c["screen"] == "MultiCustomView"
+                and c["rule"] == "native-first-justification"
+                and c["status"] == "fail"
             }
             self.assertEqual(custom_fails, {"custom.first", "custom.second"}, checks)
             self.assertTrue(
@@ -131,9 +133,7 @@ class P10UXScannerRegressionTests(unittest.TestCase):
             )
             self.assertTrue(
                 any(
-                    c["screen"] == "ProperOnDeleteView"
-                    and c["rule"] == "focus-preservation"
-                    and c["status"] == "pass"
+                    c["screen"] == "ProperOnDeleteView" and c["rule"] == "focus-preservation" and c["status"] == "pass"
                     for c in checks
                 ),
                 checks,
@@ -153,58 +153,58 @@ class P10UXScannerRegressionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp2:
             fixture2 = _copy_ux_fixture(Path(tmp2), "edge-r4")
             (fixture2 / "platform/apple/ios/App/Round4Views.swift").write_text(
-                'import SwiftUI\n'
-                'struct InterpCustomView: View {\n'
-                '    @State private var on = false\n'
-                '    let link: String? = nil\n'
-                '    var body: some View {\n'
+                "import SwiftUI\n"
+                "struct InterpCustomView: View {\n"
+                "    @State private var on = false\n"
+                "    let link: String? = nil\n"
+                "    var body: some View {\n"
                 '        Text("\\(link ?? "https://unpolar.app")").onTapGesture { on.toggle() }\n'
                 '            .accessibilityIdentifier("interp.toggle")\n'
-                '    }\n'
-                '}\n'
-                'struct HoverVisualOnlyView: View {\n'
-                '    @State private var hovering = false\n'
-                '    var body: some View {\n'
+                "    }\n"
+                "}\n"
+                "struct HoverVisualOnlyView: View {\n"
+                "    @State private var hovering = false\n"
+                "    var body: some View {\n"
                 '        Text("Card").onHover { hovering = $0 }\n'
-                '    }\n'
-                '}\n'
-                'struct SwipeTrailingTextView: View {\n'
+                "    }\n"
+                "}\n"
+                "struct SwipeTrailingTextView: View {\n"
                 '    @State private var rows = ["a"]\n'
-                '    var body: some View {\n'
-                '        VStack {\n'
+                "    var body: some View {\n"
+                "        VStack {\n"
                 '            Button("Add filter") { }\n'
-                '            List(rows, id: \\.self) { f in\n'
+                "            List(rows, id: \\.self) { f in\n"
                 '                Text(f).swipeActions { Button(action: { rows.removeAll { $0 == f } }) { Text("Delete") } }\n'
-                '            }\n'
-                '        }\n'
-                '    }\n'
-                '}\n'
-                'struct NilNotificationFocusView: View {\n'
+                "            }\n"
+                "        }\n"
+                "    }\n"
+                "}\n"
+                "struct NilNotificationFocusView: View {\n"
                 '    @State private var items = ["a"]\n'
-                '    var body: some View {\n'
+                "    var body: some View {\n"
                 '        Button("Delete") {\n'
                 '            items.removeAll { $0 == "a" }\n'
-                '            AccessibilityNotification.LayoutChanged(nil).post()\n'
-                '        }\n'
-                '    }\n'
-                '}\n'
-                'struct SiteSwitchesView: View {\n'
-                '    @State private var xOn = true\n'
-                '    @State private var igOn = true\n'
-                '    var body: some View {\n'
-                '        VStack {\n'
+                "            AccessibilityNotification.LayoutChanged(nil).post()\n"
+                "        }\n"
+                "    }\n"
+                "}\n"
+                "struct SiteSwitchesView: View {\n"
+                "    @State private var xOn = true\n"
+                "    @State private var igOn = true\n"
+                "    var body: some View {\n"
+                "        VStack {\n"
                 '            Toggle("Filter X", isOn: $xOn)\n'
                 '            Toggle("Filter Instagram", isOn: $igOn)\n'
-                '        }\n'
-                '    }\n'
-                '}\n',
+                "        }\n"
+                "    }\n"
+                "}\n",
                 encoding="utf-8",
             )
             (fixture2 / "platform/apple/ios/Extension/Resources/popup.html").write_text(
-                '<!DOCTYPE html><html><body>\n'
+                "<!DOCTYPE html><html><body>\n"
                 '  <input id="site-switch-x" type="checkbox" />\n'
                 '  <select id="site-switch-instagram"><option>on</option></select>\n'
-                '</body></html>\n',
+                "</body></html>\n",
                 encoding="utf-8",
             )
             (fixture2 / "platform/apple/macos/Extension/Resources/relay.ts").write_text(
@@ -251,7 +251,18 @@ class P10UXScannerRegressionTests(unittest.TestCase):
             inc_cap = inc_dir / "captures/device"
             inc_cap.mkdir(parents=True)
             (inc_cap / "manifest.json").write_text(
-                json.dumps([{"attachments": [{"deviceId": "D338960B-1111-2222-3333-444455556666", "deviceName": "Owner iPad"}]}]),
+                json.dumps(
+                    [
+                        {
+                            "attachments": [
+                                {
+                                    "deviceId": "D338960B-1111-2222-3333-444455556666",
+                                    "deviceName": "Owner iPad",
+                                }
+                            ]
+                        }
+                    ]
+                ),
                 encoding="utf-8",
             )
             inc_checks, _ = _evaluate_captured_accessibility("device", inc_cap, inc_dir)
@@ -270,8 +281,18 @@ class P10UXScannerRegressionTests(unittest.TestCase):
                         "platform": "ios",
                         "screen": "ModelPrepView",
                         "elements": [
-                            {"type": "container", "identifier": "unpolar.model.prep", "label": "", "interactive": False},
-                            {"type": "staticText", "identifier": "", "label": "Preparing on-device model (name:local)", "interactive": False},
+                            {
+                                "type": "container",
+                                "identifier": "unpolar.model.prep",
+                                "label": "",
+                                "interactive": False,
+                            },
+                            {
+                                "type": "staticText",
+                                "identifier": "",
+                                "label": "Preparing on-device model (name:local)",
+                                "interactive": False,
+                            },
                         ],
                     }
                 ),
@@ -324,9 +345,18 @@ class P10UXScannerRegressionTests(unittest.TestCase):
                     [
                         {
                             "attachments": [
-                                {"exportedFileName": "tree.txt", "suggestedHumanReadableName": "ux-accessibility-tree.txt"},
-                                {"exportedFileName": "snap.txt", "suggestedHumanReadableName": "ux-accessibility-snapshot.json"},
-                                {"exportedFileName": "screen.png", "suggestedHumanReadableName": "ux-screen-bad.png"},
+                                {
+                                    "exportedFileName": "tree.txt",
+                                    "suggestedHumanReadableName": "ux-accessibility-tree.txt",
+                                },
+                                {
+                                    "exportedFileName": "snap.txt",
+                                    "suggestedHumanReadableName": "ux-accessibility-snapshot.json",
+                                },
+                                {
+                                    "exportedFileName": "screen.png",
+                                    "suggestedHumanReadableName": "ux-screen-bad.png",
+                                },
                             ]
                         }
                     ]
@@ -340,109 +370,114 @@ class P10UXScannerRegressionTests(unittest.TestCase):
             # Button(role: .destructive) trailing label:, swipe+contextMenu cross-masking, TapGesture().onEnded, Team ID.
             fixture3 = _copy_ux_fixture(Path(tmp2), "r5-r6-regressions")
             (fixture3 / "platform/apple/ios/App/Round5And6Views.swift").write_text(
-                'import SwiftUI\n'
-                'struct GoodWithAnimationFocusView: View {\n'
+                "import SwiftUI\n"
+                "struct GoodWithAnimationFocusView: View {\n"
                 '    @State private var items = ["a", "b"]\n'
-                '    @AccessibilityFocusState private var focused: String?\n'
-                '    var body: some View {\n'
-                '        let visible = items.filter { !$0.isEmpty }\n'
+                "    @AccessibilityFocusState private var focused: String?\n"
+                "    var body: some View {\n"
+                "        let visible = items.filter { !$0.isEmpty }\n"
                 '        Button("Delete") {\n'
-                '            withAnimation(.easeInOut(duration: 0.2)) {\n'
-                '                items.removeAll { $0 == visible.first }\n'
-                '            }\n'
-                '            focused = items.first\n'
-                '        }\n'
+                "            withAnimation(.easeInOut(duration: 0.2)) {\n"
+                "                items.removeAll { $0 == visible.first }\n"
+                "            }\n"
+                "            focused = items.first\n"
+                "        }\n"
                 '        .accessibilityFocused($focused, equals: "a")\n'
-                '    }\n'
-                '}\n'
-                'struct NonMutatingFilterView: View {\n'
+                "    }\n"
+                "}\n"
+                "struct NonMutatingFilterView: View {\n"
                 '    let rows = ["a", "b"]\n'
-                '    var body: some View {\n'
-                '        let visible = rows.filter { !$0.isEmpty }\n'
-                '        let inactive = rows.filter { $0.isEmpty }\n'
+                "    var body: some View {\n"
+                "        let visible = rows.filter { !$0.isEmpty }\n"
+                "        let inactive = rows.filter { $0.isEmpty }\n"
                 '        var included = rows.filter { $0 == "a" }\n'
-                '        Text((visible + inactive + included).joined())\n'
-                '    }\n'
-                '}\n'
-                'struct BadFilterMutationView: View {\n'
+                "        Text((visible + inactive + included).joined())\n"
+                "    }\n"
+                "}\n"
+                "struct BadFilterMutationView: View {\n"
                 '    @State private var items = ["a", "b"]\n'
-                '    @AccessibilityFocusState private var focused: String?\n'
-                '    var body: some View {\n'
-                '        VStack {\n'
+                "    @AccessibilityFocusState private var focused: String?\n"
+                "    var body: some View {\n"
+                "        VStack {\n"
                 '            Button("Delete") { items = items.filter { $0 != "a" } }\n'
                 '            Button("Focus first") { focused = items.first }\n'
-                '        }\n'
+                "        }\n"
                 '        .accessibilityFocused($focused, equals: "a")\n'
-                '    }\n'
-                '}\n'
-                'struct BadClosureParamFilterView: View {\n'
+                "    }\n"
+                "}\n"
+                "struct BadClosureParamFilterView: View {\n"
                 '    @State private var items = ["a", "b"]\n'
-                '    @AccessibilityFocusState private var focused: String?\n'
-                '    var body: some View {\n'
-                '        VStack {\n'
+                "    @AccessibilityFocusState private var focused: String?\n"
+                "    var body: some View {\n"
+                "        VStack {\n"
                 '            Text("Items").onChange(of: items.count) { _, row in items = items.filter { $0.count != row } }\n'
                 '            Button("Focus first") { focused = items.first }\n'
-                '        }\n'
+                "        }\n"
                 '        .accessibilityFocused($focused, equals: "a")\n'
-                '    }\n'
-                '}\n'
-                'struct BadStoreDeleteView: View {\n'
-                '    var body: some View {\n'
+                "    }\n"
+                "}\n"
+                "struct BadStoreDeleteView: View {\n"
+                "    var body: some View {\n"
                 '        Button("Delete") { store.delete(item) }\n'
-                '    }\n'
-                '}\n'
-                'struct SwipeMaskedByDeleteAllView: View {\n'
+                "    }\n"
+                "}\n"
+                "struct SwipeMaskedByDeleteAllView: View {\n"
                 '    @State private var rows = ["a", "b"]\n'
-                '    var body: some View {\n'
-                '        VStack {\n'
+                "    var body: some View {\n"
+                "        VStack {\n"
                 '            Button("Delete all") { clearAll() }\n'
                 '            Text("Delete")\n'
-                '            List(rows, id: \\.self) { row in\n'
-                '                Text(row).swipeActions {\n'
+                "            List(rows, id: \\.self) { row in\n"
+                "                Text(row).swipeActions {\n"
                 '                    Button("Delete") { deleteRow(row) }\n'
-                '                }\n'
-                '            }\n'
-                '        }\n'
-                '    }\n'
-                '}\n'
-                'struct DestructiveDeleteAllBypassView: View {\n'
+                "                }\n"
+                "            }\n"
+                "        }\n"
+                "    }\n"
+                "}\n"
+                "struct DestructiveDeleteAllBypassView: View {\n"
                 '    @State private var rows = ["a", "b"]\n'
-                '    var body: some View {\n'
-                '        VStack {\n'
+                "    var body: some View {\n"
+                "        VStack {\n"
                 '            Button(role: .destructive) { clearAll() } label: { Label("Delete all", systemImage: "trash") }\n'
                 '            Text("Delete")\n'
-                '            List(rows, id: \\.self) { row in\n'
-                '                Text(row).swipeActions {\n'
+                "            List(rows, id: \\.self) { row in\n"
+                "                Text(row).swipeActions {\n"
                 '                    Button(role: .destructive) { deleteRow(row) } label: { Label("Delete", systemImage: "trash") }\n'
-                '                }\n'
-                '            }\n'
-                '        }\n'
-                '    }\n'
-                '}\n'
-                'struct SwipeAndContextMenuOnlyView: View {\n'
+                "                }\n"
+                "            }\n"
+                "        }\n"
+                "    }\n"
+                "}\n"
+                "struct SwipeAndContextMenuOnlyView: View {\n"
                 '    @State private var rows = ["a", "b"]\n'
-                '    var body: some View {\n'
-                '        List(rows, id: \\.self) { row in\n'
-                '            Text(row)\n'
+                "    var body: some View {\n"
+                "        List(rows, id: \\.self) { row in\n"
+                "            Text(row)\n"
                 '                .swipeActions { Button("Delete") { deleteRow(row) } }\n'
                 '                .contextMenu { Button("Delete") { deleteRow(row) } }\n'
-                '        }\n'
-                '    }\n'
-                '}\n'
-                'struct TapGestureImageToggleView: View {\n'
-                '    @State private var on = false\n'
-                '    var body: some View {\n'
+                "        }\n"
+                "    }\n"
+                "}\n"
+                "struct TapGestureImageToggleView: View {\n"
+                "    @State private var on = false\n"
+                "    var body: some View {\n"
                 '        Image(systemName: "star")\n'
-                '            .gesture(TapGesture().onEnded { on.toggle() })\n'
+                "            .gesture(TapGesture().onEnded { on.toggle() })\n"
                 '            .accessibilityIdentifier("img.tap.toggle")\n'
-                '    }\n'
-                '}\n',
+                "    }\n"
+                "}\n",
                 encoding="utf-8",
             )
             _, rep_r6 = _run_skill_helper(fixture3, "ios", Path(tmp2) / "out-r6-ios")
             c_r6 = rep_r6["checks"]
             self.assertTrue(
-                any(c["screen"] == "GoodWithAnimationFocusView" and c["rule"] == "focus-preservation" and c["status"] == "pass" for c in c_r6),
+                any(
+                    c["screen"] == "GoodWithAnimationFocusView"
+                    and c["rule"] == "focus-preservation"
+                    and c["status"] == "pass"
+                    for c in c_r6
+                ),
                 c_r6,
             )
             self.assertFalse(
@@ -450,31 +485,64 @@ class P10UXScannerRegressionTests(unittest.TestCase):
                 c_r6,
             )
             self.assertTrue(
-                any(c["screen"] == "BadFilterMutationView" and c["rule"] == "focus-preservation" and c["status"] == "fail" for c in c_r6),
+                any(
+                    c["screen"] == "BadFilterMutationView"
+                    and c["rule"] == "focus-preservation"
+                    and c["status"] == "fail"
+                    for c in c_r6
+                ),
                 c_r6,
             )
             self.assertTrue(
-                any(c["screen"] == "BadClosureParamFilterView" and c["rule"] == "focus-preservation" and c["status"] == "fail" for c in c_r6),
+                any(
+                    c["screen"] == "BadClosureParamFilterView"
+                    and c["rule"] == "focus-preservation"
+                    and c["status"] == "fail"
+                    for c in c_r6
+                ),
                 c_r6,
             )
             self.assertTrue(
-                any(c["screen"] == "BadStoreDeleteView" and c["rule"] == "focus-preservation" and c["status"] == "fail" for c in c_r6),
+                any(
+                    c["screen"] == "BadStoreDeleteView" and c["rule"] == "focus-preservation" and c["status"] == "fail"
+                    for c in c_r6
+                ),
                 c_r6,
             )
             self.assertTrue(
-                any(c["screen"] == "SwipeMaskedByDeleteAllView" and c["rule"] == "discoverable-labeled-controls" and c["status"] == "fail" for c in c_r6),
+                any(
+                    c["screen"] == "SwipeMaskedByDeleteAllView"
+                    and c["rule"] == "discoverable-labeled-controls"
+                    and c["status"] == "fail"
+                    for c in c_r6
+                ),
                 c_r6,
             )
             self.assertTrue(
-                any(c["screen"] == "DestructiveDeleteAllBypassView" and c["rule"] == "discoverable-labeled-controls" and c["status"] == "fail" for c in c_r6),
+                any(
+                    c["screen"] == "DestructiveDeleteAllBypassView"
+                    and c["rule"] == "discoverable-labeled-controls"
+                    and c["status"] == "fail"
+                    for c in c_r6
+                ),
                 c_r6,
             )
             self.assertTrue(
-                any(c["screen"] == "SwipeAndContextMenuOnlyView" and c["rule"] == "discoverable-labeled-controls" and c["status"] == "fail" for c in c_r6),
+                any(
+                    c["screen"] == "SwipeAndContextMenuOnlyView"
+                    and c["rule"] == "discoverable-labeled-controls"
+                    and c["status"] == "fail"
+                    for c in c_r6
+                ),
                 c_r6,
             )
             self.assertTrue(
-                any(c["screen"] == "TapGestureImageToggleView" and c["rule"] == "native-first-justification" and c["status"] == "fail" for c in c_r6),
+                any(
+                    c["screen"] == "TapGestureImageToggleView"
+                    and c["rule"] == "native-first-justification"
+                    and c["status"] == "fail"
+                    for c in c_r6
+                ),
                 c_r6,
             )
 

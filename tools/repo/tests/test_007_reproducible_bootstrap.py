@@ -80,7 +80,15 @@ def _init_bootstrap_fixture(tmp_dir: Path, *, name: str = "fixture-007", link_ve
     _run(["git", "config", "user.name", "Fixture User"], cwd=repo)
     _run(["git", "config", "user.email", "fixture@unpolar.invalid"], cwd=repo)
 
-    for rel in ("LICENSE", "pyproject.toml", "uv.lock", ".python-version", ".gitignore", "Makefile", "README.md"):
+    for rel in (
+        "LICENSE",
+        "pyproject.toml",
+        "uv.lock",
+        ".python-version",
+        ".gitignore",
+        "Makefile",
+        "README.md",
+    ):
         shutil.copy2(REPO_ROOT / rel, repo / rel)
 
     shutil.copytree(
@@ -349,7 +357,16 @@ class ReproducibleBootstrapTests(unittest.TestCase):
             py_pin.write_text(orig_pin, encoding="utf-8")
 
             unsup = _run(
-                [py_bin, "-m", "tools.repo.toolchain", "--root", str(linked_repo), "--platform", "freebsd", "--json"],
+                [
+                    py_bin,
+                    "-m",
+                    "tools.repo.toolchain",
+                    "--root",
+                    str(linked_repo),
+                    "--platform",
+                    "freebsd",
+                    "--json",
+                ],
                 cwd=linked_repo,
             )
             self.assertNotEqual(unsup.returncode, 0)
@@ -376,10 +393,16 @@ class ReproducibleBootstrapTests(unittest.TestCase):
             self.assertIn("BOOTSTRAP: OK (platform=linux", text_proc.stdout)
             self.assertIn("Apple-only checks (not available on this platform: linux):", text_proc.stdout)
 
-            apple_section = text_proc.stdout.split("Apple-only checks", 1)[1].split(
-                "Deferred toolchains", 1
-            )[0]
-            for apple_tool in ("xcodebuild", "swift", "swift-format", "xcode-select", "apple-sdks", "xcrun-tools"):
+            apple_section = text_proc.stdout.split("Apple-only checks", 1)[1].split("Deferred toolchains", 1)[0]
+            for apple_tool in (
+                "xcodebuild",
+                "swift",
+                "swift-format",
+                "swiftlint",
+                "xcode-select",
+                "apple-sdks",
+                "xcrun-tools",
+            ):
                 self.assertIn(f"- {apple_tool}: not available on this platform", apple_section)
             self.assertNotIn("[PASS]", apple_section)
             self.assertNotIn("passed", apple_section.lower())
@@ -465,7 +488,7 @@ class ReproducibleBootstrapTests(unittest.TestCase):
             self.assertEqual(dist_proc.returncode, 0, dist_proc.stderr)
             installed = set(json.loads(dist_proc.stdout))
             self.assertEqual(installed & excluded, set(), f"Forbidden R1 packages installed: {installed & excluded}")
-            self.assertEqual(installed, {"pyyaml"})
+            self.assertEqual(installed, {"pyyaml", "ruff"})
 
             # Verify global Git config, personal harness configs, and selected Xcode are unchanged.
             self.assertEqual(global_git_cfg.read_text(encoding="utf-8"), "[user]\n\tname = Stable Owner\n")
@@ -522,8 +545,7 @@ class ReproducibleBootstrapTests(unittest.TestCase):
             fixture = _init_bootstrap_fixture(Path(tmp), link_venv=True)
             lock_path = fixture / "uv.lock"
             lock_path.write_text(
-                lock_path.read_text(encoding="utf-8")
-                + '\n[[package]]\nname = "ruamel-yaml"\nversion = "0.18.6"\n'
+                lock_path.read_text(encoding="utf-8") + '\n[[package]]\nname = "ruamel-yaml"\nversion = "0.18.6"\n'
                 'source = { registry = "https://pypi.org/simple" }\n',
                 encoding="utf-8",
             )
@@ -545,20 +567,22 @@ class ReproducibleBootstrapTests(unittest.TestCase):
         locked_pairs, lock_errs = list_locked_packages(REPO_ROOT)
         self.assertEqual(decl_errs, [])
         self.assertEqual(lock_errs, [])
-        self.assertEqual(declared, [APPROVED_YAML_PARSER])
-        self.assertEqual([name for name, _ in locked_pairs], [APPROVED_YAML_PARSER])
+        self.assertEqual(declared, sorted([APPROVED_YAML_PARSER, "ruff"]))
+        self.assertEqual([name for name, _ in locked_pairs], sorted([APPROVED_YAML_PARSER, "ruff"]))
 
-        # Verify pyyaml is imported in current tools/repo sources and locked version matches toolchain.json.
+        # Verify pyyaml and ruff are actively used in current tools/repo sources and locked versions match toolchain.json.
         repo_sources = "\n".join(
-            path.read_text(encoding="utf-8")
-            for path in sorted((REPO_ROOT / "tools/repo").glob("*.py"))
+            path.read_text(encoding="utf-8") for path in sorted((REPO_ROOT / "tools/repo").glob("*.py"))
         )
         self.assertRegex(repo_sources, r"(?m)^import yaml\b")
+        self.assertIn('"ruff"', repo_sources)
 
         config, cfg_errs = load_toolchain_config(REPO_ROOT)
         self.assertEqual(cfg_errs, [])
         assert config is not None
-        self.assertEqual(locked_pairs[0][1], config["portable"]["pyyaml"]["locked"])
+        locked_by_name = dict(locked_pairs)
+        self.assertEqual(locked_by_name[APPROVED_YAML_PARSER], config["portable"]["pyyaml"]["locked"])
+        self.assertEqual(locked_by_name["ruff"], config["portable"]["ruff"]["locked"])
 
         makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
         make_targets = set(MAKEFILE_TARGET_RE.findall(makefile_text))

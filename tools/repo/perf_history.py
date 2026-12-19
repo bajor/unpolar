@@ -309,9 +309,7 @@ def main_history_record_paths(root: Path) -> frozenset[str] | None:
         )
         if proc.returncode == 0:
             return frozenset(
-                normalize_rel_path(ln.strip())
-                for ln in proc.stdout.decode("utf-8").splitlines()
-                if ln.strip()
+                normalize_rel_path(ln.strip()) for ln in proc.stdout.decode("utf-8").splitlines() if ln.strip()
             )
     return None
 
@@ -357,9 +355,7 @@ def load_measurement_records(records_path: Path, root: Path) -> tuple[list[Loade
         [records_path]
         if records_path.is_file()
         else sorted(
-            p
-            for p in records_path.rglob("*")
-            if p.is_file() and p.suffix.lower() in (".json", ".yaml", ".yml")
+            p for p in records_path.rglob("*") if p.is_file() and p.suffix.lower() in (".json", ".yaml", ".yml")
         )
     )
     records: list[LoadedRecord] = []
@@ -471,9 +467,7 @@ def collect_informational_regressions(
 
 def _validate_cause_field(cause: Any, rel_path: str, metric: str, root: Path) -> list[str]:
     if cause is None:
-        return [
-            f"PERF-09: '{rel_path}' metric '{metric}' is past threshold_pct but missing required field 'cause'"
-        ]
+        return [f"PERF-09: '{rel_path}' metric '{metric}' is past threshold_pct but missing required field 'cause'"]
     if isinstance(cause, str):
         cleaned = cause.strip()
         if not cleaned:
@@ -516,9 +510,7 @@ def _validate_cause_field(cause: Any, rel_path: str, metric: str, root: Path) ->
                     f"'{PROFILES_DIR_REL.as_posix()}/'"
                 )
             elif not (root / norm_prof).is_file():
-                errors.append(
-                    f"PERF-09: '{rel_path}' field 'cause.profile_file' references missing file '{norm_prof}'"
-                )
+                errors.append(f"PERF-09: '{rel_path}' field 'cause.profile_file' references missing file '{norm_prof}'")
     return errors
 
 
@@ -746,7 +738,9 @@ def validate_structured_record(
     if dev is not None:
         record_cause = item.data.get("cause")
         raw_base_ref = item.data.get("baseline_record")
-        norm_base_ref = normalize_rel_path(str(raw_base_ref).strip()) if raw_base_ref and str(raw_base_ref).strip() else None
+        norm_base_ref = (
+            normalize_rel_path(str(raw_base_ref).strip()) if raw_base_ref and str(raw_base_ref).strip() else None
+        )
         for idx, val_entry in enumerate(raw_values):
             errors.extend(
                 _validate_value_entry(
