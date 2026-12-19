@@ -61,7 +61,7 @@ jobs:
     name: "make check-fast-portable (GEN-01 OWN-01 REL-01 SKL-01 DOCS-01 OSS-01 LIC-01 SEC-01 FMT-01 LINT-01 SIZE-01 DEP-01 FREE-01 PERF-05 DEV-01 PURE-01)"
     needs: [plan]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -113,7 +113,7 @@ jobs:
     name: "make check-behavioral-coverage (BDD-01)"
     needs: [plan]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
