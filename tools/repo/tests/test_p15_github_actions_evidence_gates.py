@@ -180,9 +180,7 @@ class P15GitHubActionsEvidenceGatesTests(unittest.TestCase):
         for job_id, job in jobs.items():
             self.assertNotEqual(job.get("continue-on-error"), True, f"job {job_id} allows continue-on-error")
             for step in job.get("steps", []):
-                self.assertNotEqual(
-                    step.get("continue-on-error"), True, f"step in {job_id} allows continue-on-error"
-                )
+                self.assertNotEqual(step.get("continue-on-error"), True, f"step in {job_id} allows continue-on-error")
 
         # Verify generator template eligibility across CI, nightly, and release surfaces.
         for ref in ("refs/heads/main", "refs/heads/perf/p09", "refs/heads/bump/decisionkit"):
@@ -205,12 +203,18 @@ class P15GitHubActionsEvidenceGatesTests(unittest.TestCase):
         self.assertFalse(docs_decision.eligible)
         self.assertTrue(
             evaluate_device_lab_eligibility(
-                surface=WorkflowSurface.NIGHTLY, event_name="schedule", ref_name="refs/heads/main", docs_only=False
+                surface=WorkflowSurface.NIGHTLY,
+                event_name="schedule",
+                ref_name="refs/heads/main",
+                docs_only=False,
             ).eligible
         )
         self.assertTrue(
             evaluate_device_lab_eligibility(
-                surface=WorkflowSurface.RELEASE, event_name="push", ref_name="refs/tags/v1.0.0", docs_only=False
+                surface=WorkflowSurface.RELEASE,
+                event_name="push",
+                ref_name="refs/tags/v1.0.0",
+                docs_only=False,
             ).eligible
         )
         for surface in (WorkflowSurface.CI, WorkflowSurface.NIGHTLY, WorkflowSurface.RELEASE):
@@ -225,9 +229,7 @@ class P15GitHubActionsEvidenceGatesTests(unittest.TestCase):
             wf_doc["jobs"]["check-behavioral-coverage"]["steps"][-1]["continue-on-error"] = True
             wf_path.write_text(yaml.safe_dump(wf_doc, sort_keys=False), encoding="utf-8")
             errs, _ = check_hooks_and_ci(fixture)
-            self.assertTrue(
-                any("continue-on-error" in e and ".github/workflows/ci.yml" in e for e in errs), errs
-            )
+            self.assertTrue(any("continue-on-error" in e and ".github/workflows/ci.yml" in e for e in errs), errs)
 
             # Standalone verification/history files are also rejected.
             shutil.copy2(REPO_ROOT / ".github/workflows/ci.yml", wf_path)
@@ -551,13 +553,11 @@ class P15GitHubActionsEvidenceGatesTests(unittest.TestCase):
             wf_path = fixture / ".github/workflows/ci.yml"
             wf_doc = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
             wf_doc["jobs"]["check-changelog"]["steps"][-1]["run"] = (
-                'python3 -c "import pathlib; assert pathlib.Path(\'features/consent/CHANGELOG.md\').exists()"'
+                "python3 -c \"import pathlib; assert pathlib.Path('features/consent/CHANGELOG.md').exists()\""
             )
             wf_path.write_text(yaml.safe_dump(wf_doc, sort_keys=False), encoding="utf-8")
             errs, _ = check_hooks_and_ci(fixture)
-            self.assertTrue(
-                any("check-changelog" in e and "inline check logic" in e for e in errs), errs
-            )
+            self.assertTrue(any("check-changelog" in e and "inline check logic" in e for e in errs), errs)
 
     def test_a2_device_lab_template_targets_device_lab_queue_and_uses_device_lock_wrapper(self) -> None:
         """@task-P15 A2: device-lab jobs target device-lab queue and rely on tools/device-lock beyond concurrency."""
@@ -587,9 +587,7 @@ class P15GitHubActionsEvidenceGatesTests(unittest.TestCase):
             wf_doc["jobs"]["device-lab-floor-mobile"]["runs-on"] = ["macos-26"]
             wf_path.write_text(yaml.safe_dump(wf_doc, sort_keys=False), encoding="utf-8")
             errs, _ = check_hooks_and_ci(fixture)
-            self.assertTrue(
-                any("device-lab-floor-mobile" in e and "drifted" in e for e in errs), errs
-            )
+            self.assertTrue(any("device-lab-floor-mobile" in e and "drifted" in e for e in errs), errs)
 
 
 if __name__ == "__main__":

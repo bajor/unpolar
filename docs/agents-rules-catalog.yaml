@@ -32,24 +32,22 @@ rules:
 - id: root-guardrails-03
   file: AGENTS.md
   section: Hard R1 Guardrails (NEVER IN R1)
-  rule: 'Zero imported sites or broad host access: never add `SiteDocument` import UI, `optional_host_permissions`,
-    or `<all_urls>` in R1 (`ADR-0064`).'
+  rule: 'Zero imported sites or broad host access: never add `SiteDocument` import UI, `optional_host_permissions`, or `<all_urls>` in R1 (`ADR-0064`).'
   classification: later_task
   task: '037'
   gate: SITE-01
 - id: root-guardrails-04
   file: AGENTS.md
   section: Hard R1 Guardrails (NEVER IN R1)
-  rule: 'No handler footguns: never use SQLite WAL, asynchronous `MetricKit` on hot paths, `Data(contentsOf:)`
-    on model weights, or private `App-Prefs:` URLs inside `.appex`.'
-  classification: later_task
-  task: '010'
+  rule: 'No handler footguns: never use SQLite WAL, asynchronous `MetricKit` on hot paths, `Data(contentsOf:)` on model weights, or private `App-Prefs:` URLs inside `.appex`.'
+  classification: automated
   gate: PERF-05
+  command: make check-fast
+  stage: C P B
 - id: root-guardrails-05
   file: AGENTS.md
   section: Hard R1 Guardrails (NEVER IN R1)
-  rule: 'No direct architecture edits: `docs/architecture/` is synced read-only from `unpolar-architecture`
-    via `architecture.lock.json`; update `unpolar-architecture` first (`ADR-0067`).'
+  rule: 'No direct architecture edits: `docs/architecture/` is synced read-only from `unpolar-architecture` via `architecture.lock.json`; update `unpolar-architecture` first (`ADR-0067`).'
   classification: automated
   gate: GEN-01
   command: make check-fast
@@ -57,8 +55,7 @@ rules:
 - id: root-guardrails-06
   file: AGENTS.md
   section: Hard R1 Guardrails (NEVER IN R1)
-  rule: 'No Hugging Face writes in R1: release downloads read GitHub Releases (`github.com/bajor/unpolar-inference`
-    and `github.com/bajor/unpolar-sites`) and read-only HF sources (`ADR-0067`, `ADR-0068`).'
+  rule: 'No Hugging Face writes in R1: release downloads read GitHub Releases (`github.com/bajor/unpolar-inference` and `github.com/bajor/unpolar-sites`) and read-only HF sources (`ADR-0067`, `ADR-0068`).'
   classification: later_task
   task: 071a
   gate: OSS-01
@@ -73,31 +70,27 @@ rules:
 - id: root-guardrails-08
   file: AGENTS.md
   section: Hard R1 Guardrails (NEVER IN R1)
-  rule: 'Zero suppressions or fake checks: never add `swiftlint:disable`, `eslint-disable`, `# noqa`,
-    `# type: ignore`, stubbed tests, or `--no-verify`.'
-  classification: later_task
-  task: '010'
+  rule: 'Zero suppressions or fake checks: never add `swiftlint:disable`, `eslint-disable`, `# noqa`, `# type: ignore`, stubbed tests, or `--no-verify`.'
+  classification: automated
   gate: LINT-01
+  command: make check-fast
+  stage: C P B
 - id: root-before-01
   file: AGENTS.md
   section: Before you change anything
-  rule: Run `make impact`. It lists the modules your change affects, why each was selected, and the checks
-    that will run.
+  rule: Run `make impact`. It lists the modules your change affects, why each was selected, and the checks that will run.
   classification: judgment
   skill: changelog-entry
 - id: root-before-02
   file: AGENTS.md
   section: Before you change anything
-  rule: 'Read the nested `AGENTS.md` of every directory you will edit (keep nested component `AGENTS.md`
-    files concise: target 10–15 lines, max ~25 lines covering local ownership, allowed dependencies/layers,
-    and local red lines — never duplicating root `AGENTS.md`).'
+  rule: 'Read the nested `AGENTS.md` of every directory you will edit (keep nested component `AGENTS.md` files concise: target 10–15 lines, max ~25 lines covering local ownership, allowed dependencies/layers, and local red lines — never duplicating root `AGENTS.md`).'
   classification: judgment
   skill: simplicity-and-reuse
 - id: root-before-03
   file: AGENTS.md
   section: Before you change anything
-  rule: Find the owning module in `modules.yaml`. New code goes inside that module's path. If no module
-    fits, stop and ask; do not create shared folders.
+  rule: Find the owning module in `modules.yaml`. New code goes inside that module's path. If no module fits, stop and ask; do not create shared folders.
   classification: automated
   gate: OWN-01
   command: make check-fast
@@ -105,121 +98,86 @@ rules:
 - id: root-work-01
   file: AGENTS.md
   section: While you work
-  rule: 'Domain and Application targets are pure: immutable values in, new values and effect descriptions
-    out. No clocks, randomness, IO, singletons or platform frameworks there. Effects run only in Adapters.'
-  classification: later_task
-  task: '010'
+  rule: 'Domain and Application targets are pure: immutable values in, new values and effect descriptions out. No clocks, randomness, IO, singletons or platform frameworks there. Effects run only in Adapters.'
+  classification: automated
   gate: PURE-01
+  command: make check-fast
+  stage: C P B
 - id: root-work-02
   file: AGENTS.md
   section: While you work
-  rule: 'Only basal models run (REQ-BASAL-MODELS): stock pico on Mac and its derived model on iPhone and
-    iPad. Never add a non-basal model, a category head or a question baked into weights; every question
-    comes from the user''s filters at run time through the pinned DecisionKit engine (REQ-RUNTIME-PROMPTS,
-    DEC-02).'
+  rule: 'Only basal models run (REQ-BASAL-MODELS): stock pico on Mac and its derived model on iPhone and iPad. Never add a non-basal model, a category head or a question baked into weights; every question comes from the user''s filters at run time through the pinned DecisionKit engine (REQ-RUNTIME-PROMPTS, DEC-02).'
   classification: later_task
   task: 072a
   gate: DEC-02
 - id: root-work-03
   file: AGENTS.md
   section: While you work
-  rule: Only the Mac model is trained, and not before R2 (in `github.com/bajor/unpolar-training`, never
-    in this repository, ADR-0036). In R1, the one-time stock iOS vocabulary trim (`pico-t`) is produced
-    by `github.com/bajor/unpolar-inference` (ADR-0055); from R2, `local-training derive` derives iOS models
-    from trained Mac primaries. Never add a separate iOS training path.
+  rule: Only the Mac model is trained, and not before R2 (in `github.com/bajor/unpolar-training`, never in this repository, ADR-0036). In R1, the one-time stock iOS vocabulary trim (`pico-t`) is produced by `github.com/bajor/unpolar-inference` (ADR-0055); from R2, `local-training derive` derives iOS models from trained Mac primaries. Never add a separate iOS training path.
   classification: later_task
   task: 072a
   gate: MODEL-04
 - id: root-work-04
   file: AGENTS.md
   section: While you work
-  rule: 'A release may carry a measurement record for a model the training pipeline trained (architecture
-    section 8.9, ADR-0047). Show it, and show a model without one as not measured. A record may hold a
-    comparison with earlier releases (ADR-0048): show its labels and its previous and best marks as the
-    record states them, and keep model lists ordered by date. Never accept, refuse, activate, preselect,
-    hide or remove a model because of a record''s values, a label, a mark or a record''s absence (MEAS-02,
-    REQ-USER-MODELS, REQ-MODEL-COMPARISON).'
+  rule: 'A release may carry a measurement record for a model the training pipeline trained (architecture section 8.9, ADR-0047). Show it, and show a model without one as not measured. A record may hold a comparison with earlier releases (ADR-0048): show its labels and its previous and best marks as the record states them, and keep model lists ordered by date. Never accept, refuse, activate, preselect, hide or remove a model because of a record''s values, a label, a mark or a record''s absence (MEAS-02, REQ-USER-MODELS, REQ-MODEL-COMPARISON).'
   classification: later_task
   task: '077'
   gate: MEAS-02
 - id: root-work-05
   file: AGENTS.md
   section: While you work
-  rule: The decision engine and the model import contract come from `github.com/bajor/unpolar-inference`,
-    pinned by tag in `Package.resolved` (ADR-0037). Never add llama.cpp, a format-2 rule or a copy of
-    the contract here. The pin moves only in its own reviewed change (manual or weekly `unpolar-pin-bump`,
-    validated by PIN-01, ADR-0052, ADR-0064). Never move it in a feature change or weaken a gate so that
-    a bump passes. Each move reruns the pinned `decisions check` on the bundled defaults (MODEL-08).
+  rule: The decision engine and the model import contract come from `github.com/bajor/unpolar-inference`, pinned by tag in `Package.resolved` (ADR-0037). Never add llama.cpp, a format-2 rule or a copy of the contract here. The pin moves only in its own reviewed change (manual or weekly `unpolar-pin-bump`, validated by PIN-01, ADR-0052, ADR-0064). Never move it in a feature change or weaken a gate so that a bump passes. Each move reruns the pinned `decisions check` on the bundled defaults (MODEL-08).
   classification: later_task
   task: 072a
   gate: MODEL-08
 - id: root-work-06
   file: AGENTS.md
   section: While you work
-  rule: Filters belong to the user (REQ-USER-FILTERS). Never preset, enable or edit a filter for the user,
-    and compare a probability with a threshold only in `FilterGate.covers` (FILTER-01).
+  rule: Filters belong to the user (REQ-USER-FILTERS). Never preset, enable or edit a filter for the user, and compare a probability with a threshold only in `FilterGate.covers` (FILTER-01).
   classification: later_task
   task: '073'
   gate: FILTER-01
 - id: root-work-07
   file: AGENTS.md
   section: While you work
-  rule: Never send user data to the developer (REQ-NO-COLLECTION), and never add a field, log line or
-    diagnostic that carries raw page text or filter text.
+  rule: Never send user data to the developer (REQ-NO-COLLECTION), and never add a field, log line or diagnostic that carries raw page text or filter text.
   classification: later_task
   task: '022'
   gate: SEC-01
 - id: root-work-08
   file: AGENTS.md
   section: While you work
-  rule: 'Treat filters and model choices as political-opinion data (section 31.1): atomic revision files
-    in the App Group container (no SQLite WAL in the R1 extension handler, ADR-0064), protection `complete`,
-    excluded from backups and no printable description (PRIV-03). Collection, redaction, retention and
-    capture sync live exclusively in the closed Premium repository from R2+ (ADR-0058).'
+  rule: 'Treat filters and model choices as political-opinion data (section 31.1): atomic revision files in the App Group container (no SQLite WAL in the R1 extension handler, ADR-0064), protection `complete`, excluded from backups and no printable description (PRIV-03). Collection, redaction, retention and capture sync live exclusively in the closed Premium repository from R2+ (ADR-0058).'
   classification: later_task
   task: '031'
   gate: PRIV-03
 - id: root-work-09
   file: AGENTS.md
   section: While you work
-  rule: A change to what unpolar reads or stores updates the Privacy Policy, the privacy label answers
-    and, if needed, the consent screens in the same change (section 31.6, LEGAL-01). Keep R1/Free notices
-    strictly scoped to local inference (no mention of collection, sync or Premium, ADR-0064).
+  rule: A change to what unpolar reads or stores updates the Privacy Policy, the privacy label answers and, if needed, the consent screens in the same change (section 31.6, LEGAL-01). Keep R1/Free notices strictly scoped to local inference (no mention of collection, sync or Premium, ADR-0064).
   classification: later_task
   task: '041'
   gate: LEGAL-01
 - id: root-work-10
   file: AGENTS.md
   section: While you work
-  rule: 'Local filtering stays free (FREE-01). All collection and fine-tuning product features belong
-    to Premium in R2 or later (REQ-PREMIUM-DATA-TRAINING, ADR-0058): no collection prompt, minus/undo,
-    OK-sample pool, capture store, export or training workflow in the free host. The closed package owns
-    them via a two-language (Swift + TypeScript) composition seam; never make the public repository depend
-    on it (OSS-01, ADR-0064). Users'' own basal-derived models that meet the decision contract must keep
-    importing and running from R2 (REQ-USER-MODELS).'
-  classification: later_task
-  task: '010'
+  rule: 'Local filtering stays free (FREE-01). All collection and fine-tuning product features belong to Premium in R2 or later (REQ-PREMIUM-DATA-TRAINING, ADR-0058): no collection prompt, minus/undo, OK-sample pool, capture store, export or training workflow in the free host. The closed package owns them via a two-language (Swift + TypeScript) composition seam; never make the public repository depend on it (OSS-01, ADR-0064). Users'' own basal-derived models that meet the decision contract must keep importing and running from R2 (REQ-USER-MODELS).'
+  classification: automated
   gate: FREE-01
+  command: make check-fast
+  stage: C P B
 - id: root-work-11
   file: AGENTS.md
   section: While you work
-  rule: Domain decisions are written once, in Swift. TypeScript extracts page text, applies presentation
-    commands and relays messages. It does not decide.
+  rule: Domain decisions are written once, in Swift. TypeScript extracts page text, applies presentation commands and relays messages. It does not decide.
   classification: later_task
   task: 019
   gate: DEP-01
 - id: root-work-12
   file: AGENTS.md
   section: While you work
-  rule: Bundled site plugins (`x` and `instagram`, `ADR-0062`) live in `github.com/bajor/unpolar-sites`
-    (`ADR-0038`, `ADR-0068`) and arrive as an immutable HTTPS release tarball from `github.com/bajor/unpolar-sites`
-    pinned in `package.json` and `pnpm-lock.yaml` (`PIN-01`, `OSS-01`, never `entire://` and never locally
-    under `features/content-filtering/sites/`). Register bundled plugins through `sites` in `modules.yaml`;
-    `tools/repo gen-sites` generates `shared/contracts/sites/catalog.json` and manifest entries from the
-    installed package's `plugin.json` (`GEN-01`). Pin bumps remain protected and blocked for a maintainer
-    (`POL-01`, `PKG-01`, `ADR-0052`). The host keeps every plugin inert until the background says its
-    site is on, and turning a site off reveals what it dimmed (`SITE-01`). Never add `<all_urls>`, `optional_host_permissions`
-    in R1, a host outside the site catalog, or a second list of sites.
+  rule: Bundled site plugins (`x` and `instagram`, `ADR-0062`) live in `github.com/bajor/unpolar-sites` (`ADR-0038`, `ADR-0068`) and arrive as an immutable HTTPS release tarball from `github.com/bajor/unpolar-sites` pinned in `package.json` and `pnpm-lock.yaml` (`PIN-01`, `OSS-01`, never `entire://` and never locally under `features/content-filtering/sites/`). Register bundled plugins through `sites` in `modules.yaml`; `tools/repo gen-sites` generates `shared/contracts/sites/catalog.json` and manifest entries from the installed package's `plugin.json` (`GEN-01`). Pin bumps remain protected and blocked for a maintainer (`POL-01`, `PKG-01`, `ADR-0052`). The host keeps every plugin inert until the background says its site is on, and turning a site off reveals what it dimmed (`SITE-01`). Never add `<all_urls>`, `optional_host_permissions` in R1, a host outside the site catalog, or a second list of sites.
   classification: later_task
   task: '037'
   gate: SITE-01
@@ -232,12 +190,11 @@ rules:
 - id: root-work-14
   file: AGENTS.md
   section: While you work
-  rule: 'Never write lint or type suppressions (`swiftlint:disable`, `eslint-disable`, `noqa`, `type:
-    ignore`; enforced by LINT-01, ADR-0064). Keep comments brief and limited to non-obvious invariants,
-    FFI safety notes or `ponytail` markers.'
-  classification: later_task
-  task: '010'
+  rule: 'Never write lint or type suppressions (`swiftlint:disable`, `eslint-disable`, `noqa`, `type: ignore`; enforced by LINT-01, ADR-0064). Keep comments brief and limited to non-obvious invariants, FFI safety notes or `ponytail` markers.'
+  classification: automated
   gate: LINT-01
+  command: make check-fast
+  stage: C P B
 - id: root-work-15
   file: AGENTS.md
   section: While you work
@@ -248,9 +205,7 @@ rules:
 - id: root-work-16
   file: AGENTS.md
   section: While you work
-  rule: Do not add dependencies, change lock files, lint or compiler settings, `.github/workflows/`, `.githooks/`,
-    `tools/repo/`, `perf/budgets.yaml` or any AGENTS.md unless the task asks for it. These are protected;
-    CI blocks until a maintainer approves.
+  rule: Do not add dependencies, change lock files, lint or compiler settings, `.github/workflows/`, `.githooks/`, `tools/repo/`, `perf/budgets.yaml` or any AGENTS.md unless the task asks for it. These are protected; CI blocks until a maintainer approves.
   classification: automated
   gate: POL-01
   command: GitHub Actions policy-gate + policy-approval
@@ -258,16 +213,14 @@ rules:
 - id: root-work-17
   file: AGENTS.md
   section: While you work
-  rule: Never delete or weaken a test, property, budget or check to make a build pass. Fix the code, or
-    stop and report the conflict.
+  rule: Never delete or weaken a test, property, budget or check to make a build pass. Fix the code, or stop and report the conflict.
   classification: later_task
   task: '016'
   gate: TINV-01
 - id: root-work-18
   file: AGENTS.md
   section: While you work
-  rule: Every new non-docs component lands with its own `CHANGELOG.md` in the format of `docs/architecture/11-versioning-architecture.md`
-    (`CHG-01`, task `P07`).
+  rule: Every new non-docs component lands with its own `CHANGELOG.md` in the format of `docs/architecture/11-versioning-architecture.md` (`CHG-01`, task `P07`).
   classification: automated
   gate: CHG-01
   command: make check
@@ -275,8 +228,7 @@ rules:
 - id: root-work-19
   file: AGENTS.md
   section: While you work
-  rule: Generic skills in `.agents/skills/` are pinned copies. Do not edit them; change them in `github.com/bajor/skills`
-    and run `make skills-sync`.
+  rule: Generic skills in `.agents/skills/` are pinned copies. Do not edit them; change them in `github.com/bajor/skills` and run `make skills-sync`.
   classification: automated
   gate: SKL-01
   command: make check-fast
@@ -284,9 +236,7 @@ rules:
 - id: root-work-20
   file: AGENTS.md
   section: While you work
-  rule: '`github.com/bajor/unpolar-architecture` stays permanently alive as the project orchestrator (ADR-0067).
-    `architecture.lock.json` pins its exact commit SHA, and `tools/repo sync-architecture` refreshes `docs/architecture/`
-    read-only for `TRACE-01` and `WEB-01`; never edit `docs/architecture/` directly here.'
+  rule: '`github.com/bajor/unpolar-architecture` stays permanently alive as the project orchestrator (ADR-0067). `architecture.lock.json` pins its exact commit SHA, and `tools/repo sync-architecture` refreshes `docs/architecture/` read-only for `TRACE-01` and `WEB-01`; never edit `docs/architecture/` directly here.'
   classification: automated
   gate: GEN-01
   command: make check-fast
@@ -294,53 +244,35 @@ rules:
 - id: root-perf-01
   file: AGENTS.md
   section: Performance is correctness
-  rule: 'Every byte charged to the Safari extension handler counts against a hard cap: iOS 130 MB and
-    macOS 730 MB peak handler footprint (`perf/budgets.yaml`), with the engine''s share and the model
-    artifact caps (iOS 600 MB, macOS 900 MB) taken from the pinned contract. Add a `perf/memory-ledger.yaml`
-    entry for every new allocation outside the engine; caches use the shared bounded flat value-type cache
-    (ADR-0064).'
+  rule: 'Every byte charged to the Safari extension handler counts against a hard cap: iOS 130 MB and macOS 730 MB peak handler footprint (`perf/budgets.yaml`), with the engine''s share and the model artifact caps (iOS 600 MB, macOS 900 MB) taken from the pinned contract. Add a `perf/memory-ledger.yaml` entry for every new allocation outside the engine; caches use the shared bounded flat value-type cache (ADR-0064).'
   classification: later_task
   task: 026a
   gate: PERF-03
 - id: root-perf-02
   file: AGENTS.md
   section: Performance is correctness
-  rule: Model weights are only mapped read-only directly from the signed bundle in R1 (never copied into
-    App Group or read into memory in app code; PERF-05, ADR-0064). The engine's settings come only from
-    the pinned contract's envelope and are enforced in the inference repository (PERF-08); never pass
-    the engine a setting from anywhere else.
+  rule: Model weights are only mapped read-only directly from the signed bundle in R1 (never copied into App Group or read into memory in app code; PERF-05, ADR-0064). The engine's settings come only from the pinned contract's envelope and are enforced in the inference repository (PERF-08); never pass the engine a setting from anywhere else.
   classification: later_task
   task: 072a
   gate: PERF-08
 - id: root-perf-03
   file: AGENTS.md
   section: Performance is correctness
-  rule: Never shorten the item text below the storage window, skip a filter or shorten a question to save
-    time (REQ-RUNTIME-PROMPTS); speed comes from visible-first scheduling, the probability cache, reading
-    the state once and covering an item as soon as one filter hides it (DEC-02, PERF-06). Never write
-    a budget number without a measurement record (BUDGET-03).
+  rule: Never shorten the item text below the storage window, skip a filter or shorten a question to save time (REQ-RUNTIME-PROMPTS); speed comes from visible-first scheduling, the probability cache, reading the state once and covering an item as soon as one filter hides it (DEC-02, PERF-06). Never write a budget number without a measurement record (BUDGET-03).
   classification: later_task
   task: 072a
   gate: BUDGET-03
 - id: root-perf-04
   file: AGENTS.md
   section: Performance is correctness
-  rule: Send page items to native code only through the batching module (piggybacking the `Window` snapshot
-    and relative `remainingMs`), ordered visually by `boundingClientRect.top`, visible items first, and
-    only from the active tab under its activation token (section 29.9.1, 30.2, ADR-0064). Never one native
-    message per visible item, never `scroll` listeners.
+  rule: Send page items to native code only through the batching module (piggybacking the `Window` snapshot and relative `remainingMs`), ordered visually by `boundingClientRect.top`, visible items first, and only from the active tab under its activation token (section 29.9.1, 30.2, ADR-0064). Never one native message per visible item, never `scroll` listeners.
   classification: later_task
   task: '044'
   gate: PERF-06
 - id: root-perf-05
   file: AGENTS.md
   section: Performance is correctness
-  rule: 'Run physical benchmarks (`PERF-09`: required `floor-mobile` — `iPad Air M3` / `iPad15,3`, with
-    `floor-mac` optional in R1 per ADR-0073) on `main`, `nightly`, `release`, `perf/*`, and `bump/*`
-    branches (never on `docs-only` changes or local pre-push; ADR-0064). R1 slowdown deltas past
-    `max_regression_pct` are informational (record `cause`, never block merge; blocking enforcement
-    moves to R2 `PERF-R2-01`). A cap or budget that blocks you is a finding to report, not a number
-    to change.'
+  rule: 'Run physical benchmarks (`PERF-09`: required `floor-mobile` — `iPad Air M3` / `iPad15,3`, with `floor-mac` optional in R1 per ADR-0073) on `main`, `nightly`, `release`, `perf/*`, and `bump/*` branches (never on `docs-only` changes or local pre-push; ADR-0064). R1 slowdown deltas past `max_regression_pct` are informational (record `cause`, never block merge; blocking enforcement moves to R2 `PERF-R2-01`). A cap or budget that blocks you is a finding to report, not a number to change.'
   classification: automated
   gate: PERF-09
   command: make check-r1-performance
@@ -348,8 +280,7 @@ rules:
 - id: root-done-01
   file: AGENTS.md
   section: Before you say you are done
-  rule: '`make check` passes (R1-Essential PR gates; simulator, device, nightly mutation/formal steps
-    run in CI).'
+  rule: '`make check` passes (R1-Essential PR gates; simulator, device, nightly mutation/formal steps run in CI).'
   classification: automated
   gate: TEST-01
   command: make check
@@ -357,66 +288,37 @@ rules:
 - id: root-done-02a
   file: AGENTS.md
   section: Before you say you are done
-  rule: '`.agents/skills/verify-performance-sync/SKILL.md` (active, mandatory before every push): run
-    `python3 .agents/skills/verify-performance-sync/scripts/verify_performance_sync.py all --branch-safe`
-    on feature branches (`HEAD != main`) and strict `python3 .agents/skills/verify-performance-sync/scripts/verify_performance_sync.py
-    all` immediately after merging to `main` (before pushing `main`). Covers `perf/budgets.yaml`, `perf/memory-ledger.yaml`,
-    `perf/bundled-models.lock.json`, `performance/measurements/`, `docs/architecture/29-*`/`30-*`/`33-*`/`34-*`,
-    the `DecisionKit` pin in `Package.resolved`, the `@unpolar/sites` pin in `pnpm-lock.yaml`, and `device_perf:
-    true` Swift/TypeScript hot paths mapped by `modules.yaml`. Never pin unmerged feature-branch SHAs
-    into `github.com/bajor/unpolar-performance` — sync `unpolar-performance` via its `refresh-limits`
-    skill post-merge when out of sync (`perf-report` / `PERF-12` remains advisory/post-push and never
-    blocks pre-push).'
+  rule: '`.agents/skills/verify-performance-sync/SKILL.md` (active, mandatory before every push): run `python3 .agents/skills/verify-performance-sync/scripts/verify_performance_sync.py all --branch-safe` on feature branches (`HEAD != main`) and strict `python3 .agents/skills/verify-performance-sync/scripts/verify_performance_sync.py all` immediately after merging to `main` (before pushing `main`). Covers `perf/budgets.yaml`, `perf/memory-ledger.yaml`, `perf/bundled-models.lock.json`, `performance/measurements/`, `docs/architecture/29-*`/`30-*`/`33-*`/`34-*`, the `DecisionKit` pin in `Package.resolved`, the `@unpolar/sites` pin in `pnpm-lock.yaml`, and `device_perf: true` Swift/TypeScript hot paths mapped by `modules.yaml`. Never pin unmerged feature-branch SHAs into `github.com/bajor/unpolar-performance` — sync `unpolar-performance` via its `refresh-limits` skill post-merge when out of sync (`perf-report` / `PERF-12` remains advisory/post-push and never blocks pre-push).'
   classification: judgment
   skill: verify-performance-sync
 - id: root-done-02b
   file: AGENTS.md
   section: Before you say you are done
-  rule: '`.agents/skills/verify-r1-boundaries/SKILL.md` (active, mandatory before every push, task `P03e`):
-    run `python3 .agents/skills/verify-r1-boundaries/scripts/verify_r1_boundaries.py all` — verifies R1
-    scope boundaries (zero R2/Premium APIs or `.appex` footguns, zero local `features/content-filtering/sites/`
-    plugins, HTTPS-only `github.com/bajor/unpolar-sites` pin), read-only `docs/architecture/` parity against
-    `architecture.lock.json`, `FILTER-01`, `DEV-01`, and `LINT-01`.'
+  rule: '`.agents/skills/verify-r1-boundaries/SKILL.md` (active, mandatory before every push, task `P03e`): run `python3 .agents/skills/verify-r1-boundaries/scripts/verify_r1_boundaries.py all` — verifies R1 scope boundaries (zero R2/Premium APIs or `.appex` footguns, zero local `features/content-filtering/sites/` plugins, HTTPS-only `github.com/bajor/unpolar-sites` pin), read-only `docs/architecture/` parity against `architecture.lock.json`, `FILTER-01`, `DEV-01`, and `LINT-01`.'
   classification: judgment
   skill: verify-r1-boundaries
 - id: root-done-02c
   file: AGENTS.md
   section: Before you say you are done
-  rule: '`.agents/skills/changelog-entry/SKILL.md` (active, mandatory before every trail, task `P07`):
-    names the capability, finds every changed component (and any behavior-affected dependent via `make
-    impact`), writes `CHANGELOG.md` entries (or records a `No-Behavior-Change: <module>: <reason>` commit
-    trailer for pure internal refactors), runs `tools/repo check-changelog` (`CHG-01`), and reports the
-    entry IDs or declarations.'
+  rule: '`.agents/skills/changelog-entry/SKILL.md` (active, mandatory before every trail, task `P07`): names the capability, finds every changed component (and any behavior-affected dependent via `make impact`), writes `CHANGELOG.md` entries (or records a `No-Behavior-Change: <module>: <reason>` commit trailer for pure internal refactors), runs `tools/repo check-changelog` (`CHG-01`), and reports the entry IDs or declarations.'
   classification: judgment
   skill: changelog-entry
 - id: root-done-02d
   file: AGENTS.md
   section: Before you say you are done
-  rule: '`.agents/skills/scenario-coverage/SKILL.md` (active, mandatory before every trail, task `P08`):
-    runs `tools/repo check-behavioral-coverage` (`BDD-01`) and audits every linked changelog-entry test
-    and `@task-<ID>` test to confirm assertions drive public interfaces or external boundaries rather
-    than mocks of internal collaborators.'
+  rule: '`.agents/skills/scenario-coverage/SKILL.md` (active, mandatory before every trail, task `P08`): runs `tools/repo check-behavioral-coverage` (`BDD-01`) and audits every linked changelog-entry test and `@task-<ID>` test to confirm assertions drive public interfaces or external boundaries rather than mocks of internal collaborators.'
   classification: judgment
   skill: scenario-coverage
 - id: root-done-02e
   file: AGENTS.md
   section: Before you say you are done
-  rule: '`.agents/skills/perf-check/SKILL.md` (active, mandatory before perf-gated runs, task `P09`,
-    ADR-0073): runs physical benchmarks on `floor-mobile` (`iPad Air M3`; `floor-mac` optional in R1),
-    writes append-only records under `performance/measurements/`, compares against matching device
-    baselines, reports R1 slowdown deltas informationally without blocking merge (blocking moves to R2
-    `PERF-R2-01`), investigates past-threshold deltas (`cause` + sanitized call-path profiles under
-    `performance/profiles/`), runs bounded indirect-risk exploration, and fails closed when
-    `floor-mobile` is unavailable.'
+  rule: '`.agents/skills/perf-check/SKILL.md` (active, mandatory before perf-gated runs, task `P09`, ADR-0073): runs physical benchmarks on `floor-mobile` (`iPad Air M3`; `floor-mac` optional in R1), writes append-only records under `performance/measurements/`, compares against matching device baselines, reports R1 slowdown deltas informationally without blocking merge (blocking moves to R2 `PERF-R2-01`), investigates past-threshold deltas (`cause` + sanitized call-path profiles under `performance/profiles/`), runs bounded indirect-risk exploration, and fails closed when `floor-mobile` is unavailable.'
   classification: judgment
   skill: perf-check
 - id: root-done-02e2
   file: AGENTS.md
   section: Before you say you are done
-  rule: '`.agents/skills/perf-report/SKILL.md` (active, advisory/post-push, task `P03c`, `PERF-12`):
-    records advisory/weekly performance reports in `github.com/bajor/unpolar-performance` via its shared
-    helpers (`--repo unpolar`), validated by `make check-perf-reports` (never blocking local `pre-push`
-    or GitHub Actions PR builds).'
+  rule: '`.agents/skills/perf-report/SKILL.md` (active, advisory/post-push, task `P03c`, `PERF-12`): records advisory/weekly performance reports in `github.com/bajor/unpolar-performance` via its shared helpers (`--repo unpolar`), validated by `make check-perf-reports` (never blocking local `pre-push` or GitHub Actions PR builds).'
   classification: judgment
   skill: perf-report
 - id: root-done-02f
@@ -434,26 +336,19 @@ rules:
 - id: root-done-02g2
   file: AGENTS.md
   section: Before you say you are done
-  rule: '`platform/apple/ios/.agents/skills/ios-app-ux/SKILL.md` (active, task `P10`): run whenever touching
-    `platform/apple/ios`, `platform/apple/shared/UI`, or iOS Safari extension UI to verify native-first
-    controls against `platform/apple/ios/UX-DECISIONS.md`, focus preservation, discoverability, shared
-    app/extension interaction parity, and R1 screen presence (`not_present` for unbuilt screens).'
+  rule: '`platform/apple/ios/.agents/skills/ios-app-ux/SKILL.md` (active, task `P10`): run whenever touching `platform/apple/ios`, `platform/apple/shared/UI`, or iOS Safari extension UI to verify native-first controls against `platform/apple/ios/UX-DECISIONS.md`, focus preservation, discoverability, shared app/extension interaction parity, and R1 screen presence (`not_present` for unbuilt screens).'
   classification: judgment
   skill: ios-app-ux
 - id: root-done-02g3
   file: AGENTS.md
   section: Before you say you are done
-  rule: '`platform/apple/macos/.agents/skills/macos-app-ux/SKILL.md` (active, task `P10`): run whenever
-    touching `platform/apple/macos`, `platform/apple/shared/UI`, or macOS Safari extension UI to verify
-    native-first controls against `platform/apple/macos/UX-DECISIONS.md`, focus preservation, discoverability,
-    shared app/extension interaction parity, and R1 screen presence (`not_present` for unbuilt screens).'
+  rule: '`platform/apple/macos/.agents/skills/macos-app-ux/SKILL.md` (active, task `P10`): run whenever touching `platform/apple/macos`, `platform/apple/shared/UI`, or macOS Safari extension UI to verify native-first controls against `platform/apple/macos/UX-DECISIONS.md`, focus preservation, discoverability, shared app/extension interaction parity, and R1 screen presence (`not_present` for unbuilt screens).'
   classification: judgment
   skill: macos-app-ux
 - id: root-done-02h
   file: AGENTS.md
   section: Before you say you are done
-  rule: '`ios-app-visual`/`macos-app-visual` (`P12`), and `verify-unpolar` (`022`) whenever touching UI,
-    Safari, or model changes.'
+  rule: '`ios-app-visual`/`macos-app-visual` (`P12`), and `verify-unpolar` (`022`) whenever touching UI, Safari, or model changes.'
   classification: later_task
   task: P12
 - id: root-done-02i
@@ -465,8 +360,7 @@ rules:
 - id: root-done-03
   file: AGENTS.md
   section: Before you say you are done
-  rule: You ran the behavior you changed using native Swift Testing (`@Test`), Vitest, or XCUITest acceptance
-    tests (never skipping `@task-*`/`REQ-*` tags).
+  rule: You ran the behavior you changed using native Swift Testing (`@Test`), Vitest, or XCUITest acceptance tests (never skipping `@task-*`/`REQ-*` tags).
   classification: automated
   gate: BDD-01
   command: make check
@@ -474,8 +368,7 @@ rules:
 - id: root-done-04
   file: AGENTS.md
   section: Before you say you are done
-  rule: Obtain an independent code review against `<ID>-bdd` scenarios and stop conditions before merging,
-    and report what you did not verify. Never use `--no-verify`.
+  rule: Obtain an independent code review against `<ID>-bdd` scenarios and stop conditions before merging, and report what you did not verify. Never use `--no-verify`.
   classification: automated
   gate: GEN-01
   command: make check-harness-safeguards
@@ -483,16 +376,15 @@ rules:
 - id: docs-01
   file: docs/AGENTS.md
   section: Layers & dependencies
-  rule: 'Documentation only (`languages: []`, `depends_on: []`); zero code imports and never imported
-    by code modules.'
-  classification: later_task
-  task: '010'
+  rule: 'Documentation only (`languages: []`, `depends_on: []`); zero code imports and never imported by code modules.'
+  classification: automated
   gate: DEP-01
+  command: make check-fast
+  stage: C P B
 - id: docs-02
   file: docs/AGENTS.md
   section: Local red lines
-  rule: Never edit `docs/architecture/` directly; update `github.com/bajor/unpolar-architecture` first
-    and refresh via `tools/repo sync-architecture` (`GEN-01`, `ADR-0067`).
+  rule: Never edit `docs/architecture/` directly; update `github.com/bajor/unpolar-architecture` first and refresh via `tools/repo sync-architecture` (`GEN-01`, `ADR-0067`).
   classification: automated
   gate: GEN-01
   command: make check-fast
@@ -500,8 +392,7 @@ rules:
 - id: docs-03
   file: docs/AGENTS.md
   section: Local red lines
-  rule: Never define new `REQ-*` IDs outside synced `docs/architecture/02-product-business-architecture.md`
-    (`DOCS-REQ`).
+  rule: Never define new `REQ-*` IDs outside synced `docs/architecture/02-product-business-architecture.md` (`DOCS-REQ`).
   classification: automated
   gate: DOCS-01
   command: make check-fast
@@ -509,8 +400,7 @@ rules:
 - id: docs-04
   file: docs/AGENTS.md
   section: Local red lines
-  rule: Keep every relative Markdown link and `#anchor` valid (`make check-fast`) and never add Mermaid
-    diagrams.
+  rule: Keep every relative Markdown link and `#anchor` valid (`make check-fast`) and never add Mermaid diagrams.
   classification: automated
   gate: DOCS-01
   command: make check-fast
@@ -518,8 +408,7 @@ rules:
 - id: docs-05
   file: docs/AGENTS.md
   section: Local red lines
-  rule: '`docs/architecture/02-product-business-architecture.md`, `32-secure-training-model-delivery.md`,
-    and `specs/secure-delivery.schema.json` are protected (`POL-01`).'
+  rule: '`docs/architecture/02-product-business-architecture.md`, `32-secure-training-model-delivery.md`, and `specs/secure-delivery.schema.json` are protected (`POL-01`).'
   classification: automated
   gate: POL-01
   command: GitHub Actions policy-gate + policy-approval
@@ -527,12 +416,11 @@ rules:
 - id: consent-01
   file: features/consent/AGENTS.md
   section: Layers & dependencies
-  rule: '`swift/{Domain,Application,Adapters,UI,Composition,Tests}`, `ts/{src,test}`, `fixtures/`. Depends
-    only on `shared-contracts`; external callers enter strictly via `Composition` (or `Domain` when declared
-    in `modules.yaml`).'
-  classification: later_task
-  task: '010'
+  rule: '`swift/{Domain,Application,Adapters,UI,Composition,Tests}`, `ts/{src,test}`, `fixtures/`. Depends only on `shared-contracts`; external callers enter strictly via `Composition` (or `Domain` when declared in `modules.yaml`).'
+  classification: automated
   gate: DEP-01
+  command: make check-fast
+  stage: C P B
 - id: consent-02
   file: features/consent/AGENTS.md
   section: Local red lines
@@ -543,8 +431,7 @@ rules:
 - id: consent-03
   file: features/consent/AGENTS.md
   section: Local red lines
-  rule: Keep R1 consent notices strictly scoped to local inference (no collection, training, or Premium
-    text).
+  rule: Keep R1 consent notices strictly scoped to local inference (no collection, training, or Premium text).
   classification: later_task
   task: '041'
   gate: LEGAL-01
@@ -559,18 +446,18 @@ rules:
   file: features/consent/AGENTS.md
   section: Local red lines
   rule: Keep `Domain` and `Application` pure with no clocks, storage IO, or platform frameworks.
-  classification: later_task
-  task: '010'
+  classification: automated
   gate: PURE-01
+  command: make check-fast
+  stage: C P B
 - id: content-filtering-01
   file: features/content-filtering/AGENTS.md
   section: Layers & dependencies
-  rule: '`swift/{Domain,Application,Adapters,UI,Composition,Tests}`, `ts/{src,test}`, `fixtures/`. Allowed
-    feature `Domain` deps: `shared-contracts`, `filter-settings`; external callers enter strictly via
-    `Composition`.'
-  classification: later_task
-  task: '010'
+  rule: '`swift/{Domain,Application,Adapters,UI,Composition,Tests}`, `ts/{src,test}`, `fixtures/`. Allowed feature `Domain` deps: `shared-contracts`, `filter-settings`; external callers enter strictly via `Composition`.'
+  classification: automated
   gate: DEP-01
+  command: make check-fast
+  stage: C P B
 - id: content-filtering-02
   file: features/content-filtering/AGENTS.md
   section: Local red lines
@@ -582,16 +469,14 @@ rules:
 - id: content-filtering-03
   file: features/content-filtering/AGENTS.md
   section: Local red lines
-  rule: Keep plugins inert until background confirms site activation; turning a site off reveals dimmed
-    items (`SITE-01`).
+  rule: Keep plugins inert until background confirms site activation; turning a site off reveals dimmed items (`SITE-01`).
   classification: later_task
   task: '042'
   gate: SITE-01
 - id: content-filtering-04
   file: features/content-filtering/AGENTS.md
   section: Local red lines
-  rule: Compare probabilities against thresholds only in `FilterGate.covers` (`FILTER-01`); never dim
-    a visible item after its timeout.
+  rule: Compare probabilities against thresholds only in `FilterGate.covers` (`FILTER-01`); never dim a visible item after its timeout.
   classification: later_task
   task: '073'
   gate: FILTER-01
@@ -606,17 +491,15 @@ rules:
 - id: filter-settings-01
   file: features/filter-settings/AGENTS.md
   section: Layers & dependencies
-  rule: '`swift/{Domain,Application,Adapters,UI,Composition,Tests}`, `ts/{src,test}`, `fixtures/`. Allowed
-    feature `Domain` deps: `shared-contracts`, `consent`; external callers enter strictly via `Composition`
-    (or `Domain` when declared).'
-  classification: later_task
-  task: '010'
+  rule: '`swift/{Domain,Application,Adapters,UI,Composition,Tests}`, `ts/{src,test}`, `fixtures/`. Allowed feature `Domain` deps: `shared-contracts`, `consent`; external callers enter strictly via `Composition` (or `Domain` when declared).'
+  classification: automated
   gate: DEP-01
+  command: make check-fast
+  stage: C P B
 - id: filter-settings-02
   file: features/filter-settings/AGENTS.md
   section: Local red lines
-  rule: Never preset, auto-enable, or silently edit a user's filters; expose only an inert port for R2+
-    collection.
+  rule: Never preset, auto-enable, or silently edit a user's filters; expose only an inert port for R2+ collection.
   classification: later_task
   task: '073'
   gate: FILTER-01
@@ -631,8 +514,7 @@ rules:
 - id: filter-settings-04
   file: features/filter-settings/AGENTS.md
   section: Local red lines
-  rule: Enforce the R1 per-domain question caps (3 on iOS/iPadOS, 9 on macOS) and single-revision atomic
-    writes.
+  rule: Enforce the R1 per-domain question caps (3 on iOS/iPadOS, 9 on macOS) and single-revision atomic writes.
   classification: later_task
   task: '073'
   gate: FILTER-02
@@ -646,12 +528,11 @@ rules:
 - id: model-management-01
   file: features/model-management/AGENTS.md
   section: Layers & dependencies
-  rule: '`swift/{Domain,Application,Adapters,UI,Composition,Tests}`, `fixtures/`. Allowed deps: `shared-contracts`;
-    sole monorepo importer of `DecisionKit` (`Domain` may import pure `DecisionContract`/`ModelAdmission`;
-    only `Adapters`/`Composition` import `BasalRuntime`/`ModelPreparation`).'
-  classification: later_task
-  task: '010'
+  rule: '`swift/{Domain,Application,Adapters,UI,Composition,Tests}`, `fixtures/`. Allowed deps: `shared-contracts`; sole monorepo importer of `DecisionKit` (`Domain` may import pure `DecisionContract`/`ModelAdmission`; only `Adapters`/`Composition` import `BasalRuntime`/`ModelPreparation`).'
+  classification: automated
   gate: DEP-01
+  command: make check-fast
+  stage: C P B
 - id: model-management-02
   file: features/model-management/AGENTS.md
   section: Local red lines
@@ -662,16 +543,14 @@ rules:
 - id: model-management-03
   file: features/model-management/AGENTS.md
   section: Local red lines
-  rule: Map bundled GGUF weights read-only directly from `UnpolarBundledModel.framework`; never copy weights
-    into App Group.
+  rule: Map bundled GGUF weights read-only directly from `UnpolarBundledModel.framework`; never copy weights into App Group.
   classification: later_task
   task: 071a
   gate: PERF-05
 - id: model-management-04
   file: features/model-management/AGENTS.md
   section: Local red lines
-  rule: Never download, prepare, or validate models inside the Safari extension handler; return `Unavailable(needsPreparation)`
-    when unstamped.
+  rule: Never download, prepare, or validate models inside the Safari extension handler; return `Unavailable(needsPreparation)` when unstamped.
   classification: later_task
   task: 072a
   gate: MODEL-03
@@ -687,9 +566,10 @@ rules:
   file: perf/AGENTS.md
   section: Layers & dependencies
   rule: May import feature `Composition` and `shared/*` only (`DEP-01`). Never imported by any other module.
-  classification: later_task
-  task: '010'
+  classification: automated
   gate: DEP-01
+  command: make check-fast
+  stage: C P B
 - id: perf-02
   file: perf/AGENTS.md
   section: Local red lines
@@ -701,8 +581,7 @@ rules:
 - id: perf-03
   file: perf/AGENTS.md
   section: Local red lines
-  rule: Run device benchmarks on physical floor hardware (`iPad Air M3`, `floor-mac`); simulator numbers
-    never prove latency, memory, energy, or thermal behavior.
+  rule: Run device benchmarks on physical floor hardware (`iPad Air M3`, `floor-mac`); simulator numbers never prove latency, memory, energy, or thermal behavior.
   classification: automated
   gate: PERF-09
   command: make check-r1-performance
@@ -710,8 +589,7 @@ rules:
 - id: perf-04
   file: perf/AGENTS.md
   section: Local red lines
-  rule: '`perf/budgets.yaml`, `perf/memory-ledger.yaml`, and `perf/bundled-models.lock.json` are protected;
-    replace estimates only with cited measurement IDs (`BUDGET-03`).'
+  rule: '`perf/budgets.yaml`, `perf/memory-ledger.yaml`, and `perf/bundled-models.lock.json` are protected; replace estimates only with cited measurement IDs (`BUDGET-03`).'
   classification: automated
   gate: POL-01
   command: GitHub Actions policy-gate + policy-approval
@@ -719,8 +597,7 @@ rules:
 - id: perf-05
   file: perf/AGENTS.md
   section: Local red lines
-  rule: Keep `PERF-06` work-count tests deterministic (fixed synthetic fixtures, fake native bridge, zero
-    timing assertions, zero real user content).
+  rule: Keep `PERF-06` work-count tests deterministic (fixed synthetic fixtures, fake native bridge, zero timing assertions, zero real user content).
   classification: later_task
   task: '044'
   gate: PERF-06
@@ -735,44 +612,40 @@ rules:
 - id: perf-07
   file: perf/AGENTS.md
   section: Local red lines
-  rule: 'Follow section 29.8 validation: fresh handler per case, kernel `ledger_phys_footprint_peak`,
-    3 consecutive completions, finite outputs, matched `memorystatus` record on termination, and unplugged
-    battery runs for energy.'
+  rule: 'Follow section 29.8 validation: fresh handler per case, kernel `ledger_phys_footprint_peak`, 3 consecutive completions, finite outputs, matched `memorystatus` record on termination, and unplugged battery runs for energy.'
   classification: later_task
   task: P09
   gate: PERF-01
 - id: platform-ios-01
   file: platform/apple/ios/AGENTS.md
   section: Layers & dependencies
-  rule: Depends strictly on `platform-apple` (`DEP-01`); never import feature modules directly and never
-    import `platform-apple-macos`.
-  classification: later_task
-  task: '010'
+  rule: Depends strictly on `platform-apple` (`DEP-01`); never import feature modules directly and never import `platform-apple-macos`.
+  classification: automated
   gate: DEP-01
+  command: make check-fast
+  stage: C P B
 - id: platform-ios-02
   file: platform/apple/ios/AGENTS.md
   section: Local red lines
-  rule: 'Composition shell only: no domain decisions, no direct feature `Composition` or `Domain` imports,
-    and no Metal symbols/frameworks in iOS slices (`PERF-08`).'
+  rule: 'Composition shell only: no domain decisions, no direct feature `Composition` or `Domain` imports, and no Metal symbols/frameworks in iOS slices (`PERF-08`).'
   classification: later_task
   task: 072a
   gate: PERF-08
 - id: platform-ios-03
   file: platform/apple/ios/AGENTS.md
   section: Local red lines
-  rule: Respect the iOS/iPadOS handler footprint cap (`130 MB`), 3-question cap, and Metal-free `pico-t`
-    profile (`ADR-0066`).
+  rule: Respect the iOS/iPadOS handler footprint cap (`130 MB`), 3-question cap, and Metal-free `pico-t` profile (`ADR-0066`).
   classification: later_task
   task: 079
   gate: PERF-01
 - id: platform-ios-04
   file: platform/apple/ios/AGENTS.md
   section: Local red lines
-  rule: Physical verification runs on `iPad Air M3` (`ADR-0065`); never add iCloud entitlements or in-app
-    device checks (`DEV-01`).
-  classification: later_task
-  task: '010'
+  rule: Physical verification runs on `iPad Air M3` (`ADR-0065`); never add iCloud entitlements or in-app device checks (`DEV-01`).
+  classification: automated
   gate: DEV-01
+  command: make check-fast
+  stage: C P B R
 - id: platform-ios-05
   file: platform/apple/ios/AGENTS.md
   section: Local red lines
@@ -784,32 +657,29 @@ rules:
 - id: platform-macos-01
   file: platform/apple/macos/AGENTS.md
   section: Layers & dependencies
-  rule: Depends strictly on `platform-apple` (`DEP-01`); never import feature modules directly and never
-    import `platform-apple-ios`.
-  classification: later_task
-  task: '010'
+  rule: Depends strictly on `platform-apple` (`DEP-01`); never import feature modules directly and never import `platform-apple-ios`.
+  classification: automated
   gate: DEP-01
+  command: make check-fast
+  stage: C P B
 - id: platform-macos-02
   file: platform/apple/macos/AGENTS.md
   section: Local red lines
-  rule: 'Composition shell only: no domain decisions, no direct feature `Composition` or `Domain` imports,
-    and arm64-only macOS distribution (`DEV-01`).'
+  rule: 'Composition shell only: no domain decisions, no direct feature `Composition` or `Domain` imports, and arm64-only macOS distribution (`DEV-01`).'
   classification: later_task
   task: '063'
   gate: DEV-01
 - id: platform-macos-03
   file: platform/apple/macos/AGENTS.md
   section: Local red lines
-  rule: Respect the macOS handler footprint cap (`730 MB`), 9-question cap, and stock `basal-omni-pico-Q8_0`
-    Metal profile (`ADR-0066`, `PERF-08`).
+  rule: Respect the macOS handler footprint cap (`730 MB`), 9-question cap, and stock `basal-omni-pico-Q8_0` Metal profile (`ADR-0066`, `PERF-08`).
   classification: later_task
   task: 079
   gate: PERF-01
 - id: platform-macos-04
   file: platform/apple/macos/AGENTS.md
   section: Local red lines
-  rule: Never configure llama.cpp directly here or link a second runtime; never add iCloud entitlements
-    or training code in R1.
+  rule: Never configure llama.cpp directly here or link a second runtime; never add iCloud entitlements or training code in R1.
   classification: later_task
   task: 072a
   gate: PERF-08
@@ -824,11 +694,11 @@ rules:
 - id: platform-apple-01
   file: platform/apple/shared/AGENTS.md
   section: Layers & dependencies
-  rule: May import feature `Composition` targets and `shared/*` only. Never imported by features, `shared/*`,
-    or `platform-web-extension`.
-  classification: later_task
-  task: '010'
+  rule: May import feature `Composition` targets and `shared/*` only. Never imported by features, `shared/*`, or `platform-web-extension`.
+  classification: automated
   gate: DEP-01
+  command: make check-fast
+  stage: C P B
 - id: platform-apple-02
   file: platform/apple/shared/AGENTS.md
   section: Local red lines
@@ -840,40 +710,36 @@ rules:
 - id: platform-apple-03
   file: platform/apple/shared/AGENTS.md
   section: Local red lines
-  rule: Swift 6 strict concurrency with warnings as errors; never use blanket `@MainActor` or `@unchecked
-    Sendable`.
+  rule: Swift 6 strict concurrency with warnings as errors; never use blanket `@MainActor` or `@unchecked Sendable`.
   classification: later_task
   task: '017'
   gate: TYPE-01
 - id: platform-apple-04
   file: platform/apple/shared/AGENTS.md
   section: Local red lines
-  rule: Live inference runs only in the native extension handler via read-only mmap after verifying `PreparationStamp`
-    (never route through the containing app, never use SQLite WAL or `App-Prefs:` in `.appex`).
+  rule: Live inference runs only in the native extension handler via read-only mmap after verifying `PreparationStamp` (never route through the containing app, never use SQLite WAL or `App-Prefs:` in `.appex`).
   classification: later_task
   task: 072a
   gate: MODEL-03
 - id: platform-apple-05
   file: platform/apple/shared/AGENTS.md
   section: Local red lines
-  rule: One serial executor owns each loaded model; write the in-flight marker before each item, drop
-    cache on `.warning`, and unload on `.critical` or memory-cap pressure.
+  rule: One serial executor owns each loaded model; write the in-flight marker before each item, drop cache on `.warning`, and unload on `.critical` or memory-cap pressure.
   classification: later_task
   task: '076'
   gate: PERF-01
 - id: platform-apple-06
   file: platform/apple/shared/AGENTS.md
   section: Local red lines
-  rule: Enforce `DEV-01` via store distribution settings in `perf/budgets.yaml`; never add in-app device
-    checks or allowlists.
-  classification: later_task
-  task: '010'
+  rule: Enforce `DEV-01` via store distribution settings in `perf/budgets.yaml`; never add in-app device checks or allowlists.
+  classification: automated
   gate: DEV-01
+  command: make check-fast
+  stage: C P B R
 - id: platform-apple-07
   file: platform/apple/shared/AGENTS.md
   section: Local red lines
-  rule: '`platform/apple/shared/legal/**` is protected; use Apple tooling (`xcodebuild`, `simctl`, `devicectl`,
-    `xcresulttool`, `xctrace`) only.'
+  rule: '`platform/apple/shared/legal/**` is protected; use Apple tooling (`xcodebuild`, `simctl`, `devicectl`, `xcresulttool`, `xctrace`) only.'
   classification: automated
   gate: POL-01
   command: GitHub Actions policy-gate + policy-approval
@@ -881,24 +747,22 @@ rules:
 - id: platform-web-ext-01
   file: platform/web-extension/AGENTS.md
   section: Layers & dependencies
-  rule: TypeScript composition only; may import feature `Composition` entries and `shared/*`. Never imported
-    by features or `platform/apple/*`.
-  classification: later_task
-  task: '010'
+  rule: TypeScript composition only; may import feature `Composition` entries and `shared/*`. Never imported by features or `platform/apple/*`.
+  classification: automated
   gate: DEP-01
+  command: make check-fast
+  stage: C P B
 - id: platform-web-ext-02
   file: platform/web-extension/AGENTS.md
   section: Local red lines
-  rule: 'Thin relay only: zero domain decisions, zero local site plugin code, and zero `<all_urls>` or
-    `optional_host_permissions` in R1 (`SITE-01`).'
+  rule: 'Thin relay only: zero domain decisions, zero local site plugin code, and zero `<all_urls>` or `optional_host_permissions` in R1 (`SITE-01`).'
   classification: later_task
   task: '037'
   gate: SITE-01
 - id: platform-web-ext-03
   file: platform/web-extension/AGENTS.md
   section: Local red lines
-  rule: Send native messages exclusively through the batching module from the active tab under its activation
-    token; never one native message per item or `scroll` listeners (`PERF-05`, `PERF-06`).
+  rule: Send native messages exclusively through the batching module from the active tab under its activation token; never one native message per item or `scroll` listeners (`PERF-05`, `PERF-06`).
   classification: later_task
   task: '044'
   gate: PERF-06
@@ -912,40 +776,37 @@ rules:
 - id: platform-web-ext-05
   file: platform/web-extension/AGENTS.md
   section: Local red lines
-  rule: Manifest content-script entries are generated from `modules.yaml` and pinned `@unpolar/sites`
-    (`GEN-01`); never hand-edit generated entries.
+  rule: Manifest content-script entries are generated from `modules.yaml` and pinned `@unpolar/sites` (`GEN-01`); never hand-edit generated entries.
   classification: later_task
   task: '037'
   gate: GEN-01
 - id: shared-contracts-01
   file: shared/contracts/AGENTS.md
   section: Layers & dependencies
-  rule: Pure Swift and TypeScript contracts; zero dependencies on features, `platform/*`, or `perf`. May
-    be imported by any layer (`Domain`, `Application`, `Adapters`, `UI`, `platform/*`).
-  classification: later_task
-  task: '010'
+  rule: Pure Swift and TypeScript contracts; zero dependencies on features, `platform/*`, or `perf`. May be imported by any layer (`Domain`, `Application`, `Adapters`, `UI`, `platform/*`).
+  classification: automated
   gate: DEP-01
+  command: make check-fast
+  stage: C P B
 - id: shared-contracts-02
   file: shared/contracts/AGENTS.md
   section: Local red lines
-  rule: Never place feature business logic, mutable state, platform frameworks, or `DecisionKit`/llama.cpp
-    code here (`PURE-01`).
-  classification: later_task
-  task: '010'
+  rule: Never place feature business logic, mutable state, platform frameworks, or `DecisionKit`/llama.cpp code here (`PURE-01`).
+  classification: automated
   gate: PURE-01
+  command: make check-fast
+  stage: C P B
 - id: shared-contracts-03
   file: shared/contracts/AGENTS.md
   section: Local red lines
-  rule: Every cross-language message requires a synthetic golden fixture round-tripped by both Swift and
-    TypeScript (`CON-01`).
+  rule: Every cross-language message requires a synthetic golden fixture round-tripped by both Swift and TypeScript (`CON-01`).
   classification: later_task
   task: '020'
   gate: CON-01
 - id: shared-contracts-04
   file: shared/contracts/AGENTS.md
   section: Local red lines
-  rule: Never hand-edit generated `sites/catalog.json` (`GEN-01`), and never add real user content to
-    golden fixtures.
+  rule: Never hand-edit generated `sites/catalog.json` (`GEN-01`), and never add real user content to golden fixtures.
   classification: later_task
   task: '037'
   gate: GEN-01
@@ -960,16 +821,15 @@ rules:
 - id: performance-01
   file: performance/AGENTS.md
   section: Layers & dependencies
-  rule: 'Evidence documentation only (`languages: []`, `depends_on: []`); zero code imports and never imported
-    by code modules.'
-  classification: later_task
-  task: '010'
+  rule: 'Evidence documentation only (`languages: []`, `depends_on: []`); zero code imports and never imported by code modules.'
+  classification: automated
   gate: DEP-01
+  command: make check-fast
+  stage: C P B
 - id: performance-02
   file: performance/AGENTS.md
   section: Local red lines
-  rule: Never delete or rewrite committed `performance/measurements/` or `performance/profiles/` files
-    (`PERF-09`).
+  rule: Never delete or rewrite committed `performance/measurements/` or `performance/profiles/` files (`PERF-09`).
   classification: automated
   gate: PERF-09
   command: make check-r1-performance CHECK_COMMITTED_HISTORY=1
@@ -977,8 +837,7 @@ rules:
 - id: performance-03
   file: performance/AGENTS.md
   section: Local red lines
-  rule: Keep every measurement record and profile free of device UDIDs, serial numbers, hostnames, emails,
-    Team IDs, and local filesystem paths (`PERF-09`).
+  rule: Keep every measurement record and profile free of device UDIDs, serial numbers, hostnames, emails, Team IDs, and local filesystem paths (`PERF-09`).
   classification: automated
   gate: PERF-09
   command: make check-r1-performance

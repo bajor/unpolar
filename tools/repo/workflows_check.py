@@ -17,9 +17,7 @@ from pathlib import Path
 import yaml
 
 ACTIONLINT_VERSION = "1.7.12"
-ACTIONLINT_RELEASE_BASE = (
-    f"https://github.com/rhysd/actionlint/releases/download/v{ACTIONLINT_VERSION}"
-)
+ACTIONLINT_RELEASE_BASE = f"https://github.com/rhysd/actionlint/releases/download/v{ACTIONLINT_VERSION}"
 ACTIONLINT_SHA256_BY_PLATFORM: dict[tuple[str, str], tuple[str, str]] = {
     (
         "linux",

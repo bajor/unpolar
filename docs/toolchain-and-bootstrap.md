@@ -20,6 +20,7 @@ parser (`PyYAML`, `yaml.safe_load`, section 5.3).
 | GNU Make | `>=3.81` | `3.81` (macOS), `4.4.1` (Linux CI) | Maintained check and bootstrap entry points |
 | Git | `>=2.39.0` | `2.50.1` (macOS), `2.56.1` (Linux CI) | Diff inspection, staged checks, and hook installation |
 | `PyYAML` | `>=6.0.2,<7.0.0` (locked `6.0.4`, MIT) | `6.0.4` (macOS & Linux CI) | Single approved YAML parser (`yaml.safe_load`) |
+| `ruff` | `>=0.17.6,<0.18.0` (locked `0.17.8`, MIT) | `0.17.8` (macOS & Linux CI) | Python `FMT-01` formatting and `LINT-01` / `PURE-01` checks (`010`) |
 | `actionlint` | `1.7.12` (SHA-256 verified) | `1.7.12` | Workflow validation (`make check-workflows`) |
 | `bajor/github-workflows` | `v1.0.0` (`c8900ca9b264b6e2b0e16f14fa84e06e940b85b1`) | `v1.0.0` | Shared `HYG-01` hygiene and secrets checks (`make check-hygiene`) |
 
@@ -35,6 +36,7 @@ reported as passed.
 | `xcodebuild` | `>=26.0,<27.0` | `Xcode 26.6` (`Build 17F113`) |
 | `swift` | `>=6.3.0,<7.0.0` | `Apple Swift 6.3.3` |
 | `xcrun swift-format` | `>=6.3.0,<7.0.0` | `6.3.0` |
+| `swiftlint` | `>=0.65.0,<1.0.0` | `0.65.1` (activated in task `010`) |
 | `xcodegen` | `>=2.44.0,<3.0.0` | `2.44.1` (activated in task `018`) |
 | `xcode-select` | Full Xcode developer directory (not CommandLineTools-only) | `/Applications/Xcode.app/Contents/Developer` |
 | Apple SDKs (`xcodebuild -showsdks`) | `macosx >= 26.0`, `iphoneos >= 26.0`, `iphonesimulator >= 26.0` | `macosx26.5`, `iphoneos26.5`, `iphonesimulator26.5` |
@@ -47,9 +49,14 @@ language/runtime installation until its owning task activates it:
 
 | Tool | Platform | Approved Pin | Verified Version | Activated In |
 |---|---|---|---|---|
-| `swiftlint` | Apple | `>=0.65.0,<1.0.0` | `0.65.1` | Task `010` |
 | `node` | Portable | `>=22.0.0,<26.0.0` | `25.8.2` (macOS), `24.22.3` (Linux CI) | Task `019` |
 | `pnpm` | Portable | `>=10.0.0,<12.0.0` | `11.9.0` (macOS) | Task `019` |
+
+Pinned parser grammars live under `parser_grammars` in
+[tools/repo/toolchain.json](../tools/repo/toolchain.json) (Python `3.12` stdlib
+`ast`/`tokenize` + `ruff 0.17.8`, Swift `swift-format 6.3.0` + `swiftlint 0.65.1`,
+and the explicit TypeScript introduction point `eslint.config.mjs` + `.prettierrc.json`
+activated in task `019`).
 
 Training, model-conversion, and Premium packages (`REL-01`) are explicitly
 excluded by `excluded_r1_packages` in
@@ -89,7 +96,7 @@ equivalent is listed below, or the GitHub Actions-only `policy-gate` /
 |---|---|---|---|
 | `uv sync --frozen --no-install-project` (environment setup across jobs) | Pinned `astral-sh/setup-uv` (`0.11.7`, Python `3.12`) + frozen `uv sync` | `make bootstrap` (and `make preflight`) | Portable |
 | `plan` | `make plan EVENT_NAME=... REF_NAME=... BEFORE_SHA=... BASE_SHA=...` | `make plan EVENT_NAME=pull_request BASE_SHA=origin/main` | Portable |
-| `check-fast-portable` | `make check-fast-portable BASE_SHA=...` (runs `tools/repo preflight` first, then `GEN-01`, `OWN-01`, `SKL-01`, `DOCS-01`, `OSS-01`, `TEST-01`) | `make check-fast-portable` (or `make check-fast`) | Portable (+ Apple preflight on macOS) |
+| `check-fast-portable` | `make check-fast-portable BASE_SHA=...` (runs `tools/repo preflight` first, then `GEN-01`, `OWN-01`, `REL-01`, `SKL-01`, `DOCS-01`, `OSS-01`, `FMT-01`, `LINT-01`, `SIZE-01`, `PERF-05`, `DEV-01`, `PURE-01`, `DEP-01`, `FREE-01`, `TEST-01`) | `make check-fast-portable` (or `make check-fast` / `make check-fast-swift` on macOS) | Portable (+ Apple preflight & SwiftSyntax format/lint on macOS) |
 | `check-changelog` | `make check-changelog BASE_SHA=...` | `make check-changelog` | Portable |
 | `check-behavioral-coverage` | `make check-behavioral-coverage BASE_SHA=... COMMIT=...` | `make check-behavioral-coverage` | Portable |
 | `hygiene` | Shared reusable workflow `bajor/github-workflows/.github/workflows/hygiene.yml@c8900ca9b264b6e2b0e16f14fa84e06e940b85b1` (`v1.0.0`) | `make check-hygiene` | Portable |

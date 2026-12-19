@@ -202,10 +202,7 @@ class AffectedSelection:
         """Render human-readable output for make impact."""
         lines = [
             f"Changed files ({len(self.changed_files)}):",
-            *(
-                _format_attribution_line(attr)
-                for attr in self.attributions
-            ),
+            *(_format_attribution_line(attr) for attr in self.attributions),
         ]
         if not self.attributions:
             lines.append("  (none)")
@@ -316,9 +313,7 @@ def _attribute_changed_files(
             if matched_pats:
                 matched_extras.append(mod.id)
                 for pat in matched_pats:
-                    extra_reasons.setdefault(mod.id, []).append(
-                        f"extra_input: {norm} (pattern: {pat})"
-                    )
+                    extra_reasons.setdefault(mod.id, []).append(f"extra_input: {norm} (pattern: {pat})")
         attributions.append(
             FileAttribution(
                 path=norm,
@@ -495,14 +490,9 @@ def select_affected(
     product_closure = _forward_dependency_closure(
         {mod.id for mod in registry.modules if mod.kind == "platform"}, module_by_id
     )
-    perf_closure = _forward_dependency_closure(
-        {mod.id for mod in registry.modules if mod.device_perf}, module_by_id
-    )
+    perf_closure = _forward_dependency_closure({mod.id for mod in registry.modules if mod.device_perf}, module_by_id)
     docs_only = (
-        bool(attributions)
-        and not root_set_files
-        and full_scope_reason is None
-        and selected_ids == frozenset({"docs"})
+        bool(attributions) and not root_set_files and full_scope_reason is None and selected_ids == frozenset({"docs"})
     )
     return (
         AffectedSelection(

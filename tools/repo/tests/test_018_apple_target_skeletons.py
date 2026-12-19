@@ -270,14 +270,17 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
 
     def test_b2_skeleton_launch_and_extension_are_inert_with_zero_network_or_collection(self) -> None:
         """@task-018 @REQ-FREE @REQ-NO-COLLECTION @entry-platform-apple-20261217-01 @entry-platform-apple-ios-20261217-01 @entry-platform-apple-macos-20261217-01 B2: skeleton app and extension are inert, enforce Team ID fail-closed App Group lookup, keep perf benchmarks decoupled (DEP-01), and request zero browser permissions."""
-        swift_sources = sorted(
-            p
-            for p in (REPO_ROOT / "platform/apple").rglob("*.swift")
-            if "Tests" not in p.parts
-        )
+        swift_sources = sorted(p for p in (REPO_ROOT / "platform/apple").rglob("*.swift") if "Tests" not in p.parts)
         self.assertGreaterEqual(len(swift_sources), 6)
         combined_swift = "\n".join(p.read_text(encoding="utf-8") for p in swift_sources)
-        for forbidden_api in ("URLSession", "StoreKit", "CloudKit", "CKContainer", "NLTagger", "NWConnection"):
+        for forbidden_api in (
+            "URLSession",
+            "StoreKit",
+            "CloudKit",
+            "CKContainer",
+            "NLTagger",
+            "NWConnection",
+        ):
             self.assertNotIn(forbidden_api, combined_swift)
 
         # Verify lowercase store/ path and macOS fail-closed Team ID + App Group entitlement checks.
@@ -324,9 +327,7 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         discovered, parse_errs = discover_tests_in_tree(REPO_ROOT)
         self.assertEqual(parse_errs, [])
         bench_tests = {
-            t.name: t
-            for t in discovered
-            if t.file_path == "perf/benchmarks/LaunchIdleSmokeBenchmarks.swift"
+            t.name: t for t in discovered if t.file_path == "perf/benchmarks/LaunchIdleSmokeBenchmarks.swift"
         }
         self.assertIn("testInertLaunchShowsStatusWithoutAccountOrPurchaseAndLeavesContainerEmpty", bench_tests)
         inert_ui = bench_tests["testInertLaunchShowsStatusWithoutAccountOrPurchaseAndLeavesContainerEmpty"]
@@ -389,8 +390,7 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         # the exact 5 audited files (M2 / N4; project.pbxproj is locked to project.yml by drift check).
         pbx_text = PBXPROJ.read_text(encoding="utf-8")
         declared_entitlements = {
-            m.group(1).strip('"')
-            for m in re.finditer(r"CODE_SIGN_ENTITLEMENTS\s*=\s*([^;]+);", pbx_text)
+            m.group(1).strip('"') for m in re.finditer(r"CODE_SIGN_ENTITLEMENTS\s*=\s*([^;]+);", pbx_text)
         }
         self.assertEqual(
             declared_entitlements,
@@ -757,7 +757,11 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         # Confirm check_xcodeproj_drift fails closed when toolchain.json range excludes installed xcodegen or has invalid max_exclusive (Round-5 N1 / Round-6 T1).
         for bad_label, mutator, expected_substr in (
             ("excluded-min", lambda cfg: cfg["apple"]["xcodegen"].update({"min": "2.99.0"}), ">=2.99.0"),
-            ("invalid-max", lambda cfg: cfg["apple"]["xcodegen"].update({"max_exclusive": "not-a-ver"}), "max_exclusive"),
+            (
+                "invalid-max",
+                lambda cfg: cfg["apple"]["xcodegen"].update({"max_exclusive": "not-a-ver"}),
+                "max_exclusive",
+            ),
         ):
             with tempfile.TemporaryDirectory() as tmp:
                 fake_root = Path(tmp) / bad_label

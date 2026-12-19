@@ -226,9 +226,7 @@ def _parse_module_entry(raw: Any, idx: int) -> tuple[ModuleEntry | None, list[st
     langs, lang_errs = _validate_languages(raw.get("languages"), label)
     deps, dep_err = _parse_str_list(raw.get("depends_on"), "depends_on", label)
     reqs, req_err = _parse_str_list(raw.get("requirements"), "requirements", label)
-    extra_inputs, extra_errs = _parse_pattern_list(
-        raw.get("extra_inputs"), "extra_inputs", label, required=False
-    )
+    extra_inputs, extra_errs = _parse_pattern_list(raw.get("extra_inputs"), "extra_inputs", label, required=False)
     sites, site_errs = _parse_sites(raw.get("sites"), mod_id, label)
     scalars, scalar_errs = _validate_module_scalars(raw, label)
     errors.extend(err for err in (path_err, dep_err, req_err) if err)
@@ -285,9 +283,7 @@ def validate_module_dependencies(modules: tuple[ModuleEntry, ...]) -> list[str]:
             if dep == mod.id:
                 errors.append(f"OWN-01: {REGISTRY_FILENAME}:modules.{mod.id}: module cannot depend on itself")
             elif dep not in known_ids:
-                errors.append(
-                    f"OWN-01: {REGISTRY_FILENAME}:modules.{mod.id}: unknown dependency '{dep}'"
-                )
+                errors.append(f"OWN-01: {REGISTRY_FILENAME}:modules.{mod.id}: unknown dependency '{dep}'")
     return errors
 
 
@@ -307,9 +303,7 @@ def _parse_registry_header(
     target_release = loaded.get("target_release")
     if not isinstance(target_release, str) or target_release not in VALID_RELEASES:
         errors.append(f"OWN-01: {REGISTRY_FILENAME}: invalid target_release '{target_release}'")
-    root_set, root_errs = _parse_pattern_list(
-        loaded.get("root_set"), "root_set", REGISTRY_FILENAME, required=True
-    )
+    root_set, root_errs = _parse_pattern_list(loaded.get("root_set"), "root_set", REGISTRY_FILENAME, required=True)
     errors.extend(root_errs)
     if errors or not root_set:
         return None, errors
@@ -394,11 +388,7 @@ def find_case_alias_errors(paths: list[str]) -> list[str]:
     for rel_path in paths:
         candidates = [
             rel_path,
-            *(
-                parent.as_posix()
-                for parent in PurePosixPath(rel_path).parents
-                if parent.as_posix() not in (".", "")
-            ),
+            *(parent.as_posix() for parent in PurePosixPath(rel_path).parents if parent.as_posix() not in (".", "")),
         ]
         for candidate in candidates:
             folded = candidate.casefold()
@@ -407,9 +397,7 @@ def find_case_alias_errors(paths: list[str]) -> list[str]:
                 pair = (first, candidate)
                 if pair not in reported:
                     reported.add(pair)
-                    errors.append(
-                        f"OWN-01: {candidate}: case-folding alias of '{first}' (case-alias rule)"
-                    )
+                    errors.append(f"OWN-01: {candidate}: case-folding alias of '{first}' (case-alias rule)")
             else:
                 seen_paths[folded] = candidate
     return errors
@@ -483,9 +471,7 @@ def _check_staged_symlinks(
     registry: ModuleRegistry,
     module_by_id: dict[str, ModuleEntry],
 ) -> list[str]:
-    symlink_paths = sorted(
-        rel for rel, mode in list_index_modes(root).items() if mode == SYMLINK_GIT_MODE
-    )
+    symlink_paths = sorted(rel for rel, mode in list_index_modes(root).items() if mode == SYMLINK_GIT_MODE)
     if not symlink_paths:
         return []
     blobs = read_staged_blobs_batch(root, symlink_paths)
@@ -531,19 +517,14 @@ def _validate_module_requirements(
         docs02_text = raw.decode("utf-8", errors="replace") if raw is not None else None
     else:
         docs02_path = root / DOCS_02_REL
-        docs02_text = (
-            docs02_path.read_text(encoding="utf-8", errors="replace")
-            if docs02_path.is_file()
-            else None
-        )
+        docs02_text = docs02_path.read_text(encoding="utf-8", errors="replace") if docs02_path.is_file() else None
     if docs02_text is None:
         return [f"OWN-01: missing authoritative REQ table '{DOCS_02_REL}'"]
     defined_reqs = extract_defined_reqs(docs02_text)
     if not defined_reqs:
         return [f"OWN-01: no REQ-* rows parsed from '{DOCS_02_REL}'"]
     return [
-        f"OWN-01: {REGISTRY_FILENAME}:modules.{mod.id}: unknown requirement ID '{req}' "
-        f"(not defined in {DOCS_02_REL})"
+        f"OWN-01: {REGISTRY_FILENAME}:modules.{mod.id}: unknown requirement ID '{req}' (not defined in {DOCS_02_REL})"
         for mod in modules
         for req in mod.requirements
         if req not in defined_reqs
@@ -603,9 +584,7 @@ def check_ownership(
 
     root_files = 0
     for rel_path in files:
-        is_root, file_err = _validate_file_entry(
-            root, rel_path, registry, module_by_id, staged=staged
-        )
+        is_root, file_err = _validate_file_entry(root, rel_path, registry, module_by_id, staged=staged)
         if file_err:
             errors.append(file_err)
         elif is_root:
@@ -628,11 +607,7 @@ def _index_modules(doc: dict[str, Any]) -> dict[str, dict[str, Any]]:
     raw_modules = doc.get("modules")
     if not isinstance(raw_modules, list):
         return {}
-    return {
-        item["id"]: item
-        for item in raw_modules
-        if isinstance(item, dict) and isinstance(item.get("id"), str)
-    }
+    return {item["id"]: item for item in raw_modules if isinstance(item, dict) and isinstance(item.get("id"), str)}
 
 
 def diff_protected_registry_fields(
@@ -649,9 +624,7 @@ def diff_protected_registry_fields(
         return [f"{REGISTRY_FILENAME}:<unparseable>"]
 
     changed = [
-        f"{REGISTRY_FILENAME}:{field}"
-        for field in top_level_fields
-        if base_doc.get(field) != head_doc.get(field)
+        f"{REGISTRY_FILENAME}:{field}" for field in top_level_fields if base_doc.get(field) != head_doc.get(field)
     ]
     base_mods, head_mods = _index_modules(base_doc), _index_modules(head_doc)
     for mod_id in sorted(set(base_mods) | set(head_mods)):

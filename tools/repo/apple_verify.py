@@ -21,6 +21,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .apple_audit_policy import (
+    FORBIDDEN_LINK_MARKERS,
+    FORBIDDEN_SIGNING_PATTERNS,
+    FORBIDDEN_SYMBOL_PATTERNS,
+    IOS_MACHO_ALLOWED_ENTITLEMENTS,
+    MACOS_DEBUG_ALLOWED_ENTITLEMENTS,
+    MACOS_DEBUG_ALLOWED_MACH_EXCEPTIONS,
+    MACOS_RELEASE_ALLOWED_ENTITLEMENTS,
+    MACOS_SOURCE_PLISTS,
+)
 from .toolchain import (
     XCODEGEN_VER_RE,
     VersionRange,
@@ -44,72 +54,6 @@ DEVICE_ONLY_PERF_BENCHMARKS: tuple[str, ...] = (
     "LaunchIdleSmokeBenchmarks/testApplicationLaunchSmokeMetric",
     "LaunchIdleSmokeBenchmarks/testApplicationWarmLaunchSmokeMetric",
     "LaunchIdleSmokeBenchmarks/testApplicationIdleMemorySmokeMetric",
-)
-
-FORBIDDEN_SIGNING_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("concrete DEVELOPMENT_TEAM", re.compile(r'DEVELOPMENT_TEAM\s*[:=]\s*"?[A-Z0-9]{10}"?')),
-    (
-        "private Apple signing identity",
-        re.compile(r"Apple (?:Development|Distribution):\s*[^\"'\n]+"),
-    ),
-    (
-        "private iPhone/Mac certificate",
-        re.compile(r"(?:iPhone|Mac|3rd Party Mac) (?:Developer|Distribution):\s*[^\"'\n]+"),
-    ),
-    (
-        "provisioning profile specifier",
-        re.compile(r'PROVISIONING_PROFILE_SPECIFIER\s*[:=]\s*"?[A-Za-z0-9._-]+"?'),
-    ),
-)
-
-FORBIDDEN_LINK_MARKERS: tuple[str, ...] = (
-    "StoreKit.framework",
-    "CloudKit.framework",
-    "/Network.framework",
-)
-
-FORBIDDEN_SYMBOL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("NSURLSession symbol", re.compile(r"\b_OBJC_CLASS_\$_NSURLSession\b")),
-    ("CKContainer symbol", re.compile(r"\b_OBJC_CLASS_\$_CKContainer\b")),
-    ("StoreKit symbol", re.compile(r"\bSKPaymentQueue\b|\$s8StoreKit")),
-    ("NWConnection symbol", re.compile(r"\bnw_connection_create\b")),
-)
-
-MACOS_DEBUG_ALLOWED_ENTITLEMENTS: frozenset[str] = frozenset(
-    {
-        "com.apple.security.app-sandbox",
-        "com.apple.security.application-groups",
-        "com.apple.security.get-task-allow",
-        "com.apple.security.temporary-exception.files.absolute-path.read-only",
-        "com.apple.security.temporary-exception.mach-lookup.global-name",
-    }
-)
-MACOS_DEBUG_ALLOWED_MACH_EXCEPTIONS: frozenset[str] = frozenset(
-    {
-        "com.apple.testmanagerd",
-        "com.apple.dt.testmanagerd.runner",
-        "com.apple.coresymbolicationd",
-    }
-)
-MACOS_RELEASE_ALLOWED_ENTITLEMENTS: frozenset[str] = frozenset(
-    {
-        "com.apple.security.app-sandbox",
-        "com.apple.security.application-groups",
-        "com.apple.security.get-task-allow",
-    }
-)
-IOS_MACHO_ALLOWED_ENTITLEMENTS: frozenset[str] = frozenset(
-    {
-        "application-identifier",
-        "com.apple.security.application-groups",
-        "keychain-access-groups",
-        "get-task-allow",
-    }
-)
-MACOS_SOURCE_PLISTS: tuple[str, ...] = (
-    "platform/apple/macos/App/Info.plist",
-    "platform/apple/macos/Extension/Info.plist",
-    "platform/apple/macos/InferenceXPC/Info.plist",
 )
 
 
@@ -209,14 +153,16 @@ def _resolve_xcodegen_bin(root: Path, *, allow_download: bool) -> tuple[str | No
     if cached_bin.is_file() and os.access(cached_bin, os.X_OK) and _xcodegen_matches_range(str(cached_bin), ver_range):
         return str(cached_bin), None
     if not allow_download:
-        return None, (
-            f"APPLE-01: xcodegen ({ver_range.spec}) is required for Unpolar.xcodeproj drift verification"
-        )
+        return None, (f"APPLE-01: xcodegen ({ver_range.spec}) is required for Unpolar.xcodeproj drift verification")
 
     cache_dir.mkdir(parents=True, exist_ok=True)
     with (cache_dir / ".download.lock").open("w", encoding="utf-8") as lock_fh:
         fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
-        if cached_bin.is_file() and os.access(cached_bin, os.X_OK) and _xcodegen_matches_range(str(cached_bin), ver_range):
+        if (
+            cached_bin.is_file()
+            and os.access(cached_bin, os.X_OK)
+            and _xcodegen_matches_range(str(cached_bin), ver_range)
+        ):
             return str(cached_bin), None
         archive_path = cache_dir / f"xcodegen-{XCODEGEN_VERSION}.zip"
         try:
@@ -305,7 +251,9 @@ def check_xcodeproj_drift(
                 f"APPLE-01: xcschemes drifted from project.yml (committed={sorted(cur_names)}, generated={sorted(gen_names)})"
             )
         for name in sorted(gen_names & cur_names):
-            if (gen_schemes_dir / name).read_text(encoding="utf-8") != (cur_schemes_dir / name).read_text(encoding="utf-8"):
+            if (gen_schemes_dir / name).read_text(encoding="utf-8") != (cur_schemes_dir / name).read_text(
+                encoding="utf-8"
+            ):
                 errors.append(
                     f"APPLE-01: Unpolar.xcodeproj/xcshareddata/xcschemes/{name} drifted from project.yml; run 'make generate-project'"
                 )
@@ -561,7 +509,11 @@ def _inspect_macho_entitlements(
     expected_groups: list[str],
 ) -> list[str]:
     """Parse iOS Simulator entitlements embedded in Mach-O __TEXT,__entitlements section."""
-    proc = _run(["otool", "-arch", "arm64", "-X", "-s", "__TEXT", "__entitlements", str(binary)], cwd=binary.parent, timeout=15)
+    proc = _run(
+        ["otool", "-arch", "arm64", "-X", "-s", "__TEXT", "__entitlements", str(binary)],
+        cwd=binary.parent,
+        timeout=15,
+    )
     if proc.returncode != 0:
         return [f"APPLE-01: otool __TEXT,__entitlements failed for {binary.name}: {proc.stderr.strip()}"]
     raw = bytearray()
@@ -603,7 +555,9 @@ def _inspect_plist_values(plist_path: Path, expected: dict[str, Any]) -> list[st
     errors: list[str] = []
     for key, exp_val in expected.items():
         if data.get(key) != exp_val:
-            errors.append(f"APPLE-01: {plist_path.parent.name} Info.plist {key}={data.get(key)!r}, expected {exp_val!r}")
+            errors.append(
+                f"APPLE-01: {plist_path.parent.name} Info.plist {key}={data.get(key)!r}, expected {exp_val!r}"
+            )
     return errors
 
 
@@ -625,7 +579,9 @@ def _inspect_macos_products(products_dir: Path, *, is_release: bool) -> list[str
     if (xpc / "Contents" / "Frameworks").exists():
         errors.append("ITMS-90206: macOS .xpc must not contain nested Frameworks/")
     if not (fw / "Versions" / "A" / "Resources" / "BundledModelManifest.json").is_file():
-        errors.append("APPLE-01: macOS UnpolarBundledModel.framework missing Versions/A/Resources/BundledModelManifest.json")
+        errors.append(
+            "APPLE-01: macOS UnpolarBundledModel.framework missing Versions/A/Resources/BundledModelManifest.json"
+        )
     for gguf in app.rglob("*.gguf"):
         errors.append(f"REL-01: unscheduled model weight in macOS skeleton product: {gguf.name}")
 
@@ -841,16 +797,24 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
     run_macos_xcuitest = _macos_automation_mode_ready(root)
     macos_commands: list[tuple[str, list[str]]] = []
     if run_macos_xcuitest:
-        macos_skip_flags = [
-            f"-skip-testing:UnpolarMacOSUITests/{bench}" for bench in DEVICE_ONLY_PERF_BENCHMARKS
-        ]
+        macos_skip_flags = [f"-skip-testing:UnpolarMacOSUITests/{bench}" for bench in DEVICE_ONLY_PERF_BENCHMARKS]
         macos_commands.append(
             (
                 "macOS Debug test (unit + XCUITest)",
                 [
-                    "xcodebuild", "-project", proj, "-scheme", "UnpolarMacOS",
-                    "-configuration", "Debug", "-destination", "platform=macOS,arch=arm64",
-                    "-derivedDataPath", str(dd), *macos_skip_flags, "test",
+                    "xcodebuild",
+                    "-project",
+                    proj,
+                    "-scheme",
+                    "UnpolarMacOS",
+                    "-configuration",
+                    "Debug",
+                    "-destination",
+                    "platform=macOS,arch=arm64",
+                    "-derivedDataPath",
+                    str(dd),
+                    *macos_skip_flags,
+                    "test",
                 ],
             )
         )
@@ -859,9 +823,18 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
             (
                 "macOS Debug build-for-testing (unit + XCUITest)",
                 [
-                    "xcodebuild", "-project", proj, "-scheme", "UnpolarMacOS",
-                    "-configuration", "Debug", "-destination", "platform=macOS,arch=arm64",
-                    "-derivedDataPath", str(dd), "build-for-testing",
+                    "xcodebuild",
+                    "-project",
+                    proj,
+                    "-scheme",
+                    "UnpolarMacOS",
+                    "-configuration",
+                    "Debug",
+                    "-destination",
+                    "platform=macOS,arch=arm64",
+                    "-derivedDataPath",
+                    str(dd),
+                    "build-for-testing",
                 ],
             )
         )
@@ -869,9 +842,18 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
             (
                 "macOS Debug unit tests (Swift Testing)",
                 [
-                    "xcodebuild", "-project", proj, "-scheme", "UnpolarMacOS",
-                    "-configuration", "Debug", "-destination", "platform=macOS,arch=arm64",
-                    "-derivedDataPath", str(dd), "test-without-building",
+                    "xcodebuild",
+                    "-project",
+                    proj,
+                    "-scheme",
+                    "UnpolarMacOS",
+                    "-configuration",
+                    "Debug",
+                    "-destination",
+                    "platform=macOS,arch=arm64",
+                    "-derivedDataPath",
+                    str(dd),
+                    "test-without-building",
                     "-only-testing:UnpolarMacOSTests",
                 ],
             )
@@ -880,9 +862,18 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
         (
             "macOS Release build",
             [
-                "xcodebuild", "-project", proj, "-scheme", "UnpolarMacOS",
-                "-configuration", "Release", "-destination", "platform=macOS,arch=arm64",
-                "-derivedDataPath", str(dd), "build",
+                "xcodebuild",
+                "-project",
+                proj,
+                "-scheme",
+                "UnpolarMacOS",
+                "-configuration",
+                "Release",
+                "-destination",
+                "platform=macOS,arch=arm64",
+                "-derivedDataPath",
+                str(dd),
+                "build",
             ],
         )
     )
@@ -902,25 +893,42 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
     if sim_err or sim_udid is None:
         return AppleVerifyResult((sim_err or "APPLE-01: no iOS Simulator available",), "", "", str(dd))
 
-    ios_skip_flags = [
-        f"-skip-testing:UnpolarIOSUITests/{bench}" for bench in DEVICE_ONLY_PERF_BENCHMARKS
-    ]
+    ios_skip_flags = [f"-skip-testing:UnpolarIOSUITests/{bench}" for bench in DEVICE_ONLY_PERF_BENCHMARKS]
     ios_commands: list[tuple[str, list[str], int]] = [
         (
             f"iOS Simulator Debug test ({sim_label})",
             [
-                "xcodebuild", "-project", proj, "-scheme", "UnpolarIOS",
-                "-configuration", "Debug", "-destination", f"platform=iOS Simulator,id={sim_udid}",
-                "-derivedDataPath", str(dd), *ios_skip_flags, "test",
+                "xcodebuild",
+                "-project",
+                proj,
+                "-scheme",
+                "UnpolarIOS",
+                "-configuration",
+                "Debug",
+                "-destination",
+                f"platform=iOS Simulator,id={sim_udid}",
+                "-derivedDataPath",
+                str(dd),
+                *ios_skip_flags,
+                "test",
             ],
             IOS_SIMULATOR_TEST_TIMEOUT_SECS,
         ),
         (
             "iOS Simulator Release build",
             [
-                "xcodebuild", "-project", proj, "-scheme", "UnpolarIOS",
-                "-configuration", "Release", "-destination", "generic/platform=iOS Simulator",
-                "-derivedDataPath", str(dd), "build",
+                "xcodebuild",
+                "-project",
+                proj,
+                "-scheme",
+                "UnpolarIOS",
+                "-configuration",
+                "Release",
+                "-destination",
+                "generic/platform=iOS Simulator",
+                "-derivedDataPath",
+                str(dd),
+                "build",
             ],
             360,
         ),

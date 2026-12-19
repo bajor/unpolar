@@ -41,9 +41,7 @@ def _match_segments(path_parts: tuple[str, ...], pat_parts: tuple[str, ...]) -> 
         if pat_idx == len(pat_parts):
             result = p_idx == len(path_parts)
         elif pat_parts[pat_idx] == "**":
-            result = _step(p_idx, pat_idx + 1) or (
-                p_idx < len(path_parts) and _step(p_idx + 1, pat_idx)
-            )
+            result = _step(p_idx, pat_idx + 1) or (p_idx < len(path_parts) and _step(p_idx + 1, pat_idx))
         elif p_idx < len(path_parts) and fnmatch.fnmatchcase(path_parts[p_idx], pat_parts[pat_idx]):
             result = _step(p_idx + 1, pat_idx + 1)
         else:
@@ -181,8 +179,7 @@ def resolve_merge_base_strict(
         base_verify = run_git(root, ["rev-parse", "--verify", f"{default_base}^{{commit}}"], check=False)
         if base_verify.returncode != 0:
             return None, (
-                f"{gate_id}: missing merge base — '{default_base}' does not exist; "
-                "fetch origin or pass --base <ref>"
+                f"{gate_id}: missing merge base — '{default_base}' does not exist; fetch origin or pass --base <ref>"
             )
         target_base = default_base
     else:
@@ -195,9 +192,7 @@ def resolve_merge_base_strict(
     if proc.returncode != 0 or not merge_base:
         stderr = proc.stderr.decode("utf-8", errors="replace").strip()
         detail = f" ({stderr})" if stderr else ""
-        return None, (
-            f"{gate_id}: missing merge base between '{target_base}' and '{head}'{detail}"
-        )
+        return None, (f"{gate_id}: missing merge base between '{target_base}' and '{head}'{detail}")
     return merge_base, None
 
 
@@ -252,7 +247,10 @@ def list_changed_files_strict(
     all_paths: set[str] = set(committed)
     if include_worktree and base is None and head == "HEAD":
         worktree_cmds = (
-            (["diff", "--cached", "--no-renames", "--name-only", f"--diff-filter={diff_filter}", "-z"], "diff --cached"),
+            (
+                ["diff", "--cached", "--no-renames", "--name-only", f"--diff-filter={diff_filter}", "-z"],
+                "diff --cached",
+            ),
             (["diff", "--no-renames", "--name-only", f"--diff-filter={diff_filter}", "-z"], "diff worktree"),
             (["ls-files", "--others", "--exclude-standard", "-z"], "ls-files --others"),
         )

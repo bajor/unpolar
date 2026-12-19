@@ -44,7 +44,8 @@ final class UnpolarMacOSUXAccessibilityTests: XCTestCase {
         let rootContainer = app.descendants(matching: .any).matching(rootPredicate).firstMatch
         XCTAssertTrue(
             rootContainer.waitForExistence(timeout: 15),
-            "Expected an identifiable unpolar.* root view in macOS accessibility tree. Hierarchy:\n\(app.debugDescription)"
+            "Expected an identifiable unpolar.* root view in macOS accessibility tree. "
+                + "Hierarchy:\n\(app.debugDescription)"
         )
         let rootIdentifier = rootContainer.identifier
         let screenName = rootIdentifier == "unpolar.inert.status" ? "UnpolarInertStatusView" : rootIdentifier
@@ -66,29 +67,38 @@ final class UnpolarMacOSUXAccessibilityTests: XCTestCase {
                 hittable: rootContainer.isHittable
             )
         ]
+        captured.append(contentsOf: collectStaticTextElements(app: app))
+        captured.append(contentsOf: collectInteractiveElements(app: app))
+        try attachUXArtifacts(app: app, screenName: screenName, captured: captured)
+    }
 
+    @MainActor private func collectStaticTextElements(app: XCUIApplication) -> [CapturedElement] {
         let staticTexts = app.staticTexts.allElementsBoundByIndex
         XCTAssertGreaterThanOrEqual(
             staticTexts.count,
             3,
             "Expected localized title, status, and privacy static texts in macOS accessibility tree"
         )
-        for textEl in staticTexts {
+        return staticTexts.map { textEl in
             let trimmed = (textEl.value as? String ?? textEl.label)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            XCTAssertFalse(trimmed.isEmpty, "Static text in macOS accessibility tree must carry readable copy")
-            captured.append(
-                CapturedElement(
-                    type: "staticText",
-                    identifier: textEl.identifier,
-                    label: trimmed,
-                    interactive: false,
-                    enabled: textEl.isEnabled,
-                    hittable: textEl.isHittable
-                )
+            XCTAssertFalse(
+                trimmed.isEmpty,
+                "Static text in macOS accessibility tree must carry readable copy"
+            )
+            return CapturedElement(
+                type: "staticText",
+                identifier: textEl.identifier,
+                label: trimmed,
+                interactive: false,
+                enabled: textEl.isEnabled,
+                hittable: textEl.isHittable
             )
         }
+    }
 
+    @MainActor private func collectInteractiveElements(app: XCUIApplication) -> [CapturedElement] {
+        var captured: [CapturedElement] = []
         let mainWindow = app.windows.firstMatch
         let interactiveQueries: [(String, XCUIElementQuery)] = [
             ("button", mainWindow.buttons),
@@ -107,7 +117,8 @@ final class UnpolarMacOSUXAccessibilityTests: XCTestCase {
                 }
                 XCTAssertFalse(
                     label.isEmpty,
-                    "Discoverability violation: interactive macOS \(kind) '\(element.identifier)' lacks an accessibility label"
+                    "Discoverability violation: interactive macOS \(kind) '\(element.identifier)' "
+                        + "lacks an accessibility label"
                 )
                 captured.append(
                     CapturedElement(
@@ -121,7 +132,14 @@ final class UnpolarMacOSUXAccessibilityTests: XCTestCase {
                 )
             }
         }
+        return captured
+    }
 
+    @MainActor private func attachUXArtifacts(
+        app: XCUIApplication,
+        screenName: String,
+        captured: [CapturedElement]
+    ) throws {
         let treeAttachment = XCTAttachment(string: app.debugDescription)
         treeAttachment.name = "ux-accessibility-tree.txt"
         treeAttachment.lifetime = .keepAlways
@@ -135,7 +153,7 @@ final class UnpolarMacOSUXAccessibilityTests: XCTestCase {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let snapshotData = try encoder.encode(snapshot)
-        let snapshotText = String(decoding: snapshotData, as: UTF8.self)
+        let snapshotText = String(bytes: snapshotData, encoding: .utf8) ?? ""
         let snapshotAttachment = XCTAttachment(string: snapshotText)
         snapshotAttachment.name = "ux-accessibility-snapshot.json"
         snapshotAttachment.lifetime = .keepAlways

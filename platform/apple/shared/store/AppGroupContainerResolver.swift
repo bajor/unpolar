@@ -1,6 +1,7 @@
 import Foundation
+
 #if os(macOS)
-import Security
+    import Security
 #endif
 
 /// Fail-closed App Group resolution error (task 018, ADR-0064).
@@ -47,8 +48,8 @@ public enum AppGroupContainerResolver {
     public static let teamIdentifierEntitlementKey = "com.apple.developer.team-identifier"
 
     #if DEBUG
-    public static let fixtureModeArgument = "--unpolar-fixture-mode"
-    public static let fixtureTempDirArgument = "--unpolar-app-group-temp-dir"
+        public static let fixtureModeArgument = "--unpolar-fixture-mode"
+        public static let fixtureTempDirArgument = "--unpolar-app-group-temp-dir"
     #endif
 
     public static func resolve(
@@ -64,16 +65,18 @@ public enum AppGroupContainerResolver {
         }
 
         #if DEBUG
-        if let debugResolution = resolveDebugFixtureDirectory(arguments: arguments) {
-            return debugResolution
-        }
+            if let debugResolution = resolveDebugFixtureDirectory(arguments: arguments) {
+                return debugResolution
+            }
         #else
-        _ = arguments
+            _ = arguments
         #endif
 
-        guard let groupID = resolveEntitlementGroupIdentifier(
-            entitlements: entitlementsProvider()
-        ) else {
+        guard
+            let groupID = resolveEntitlementGroupIdentifier(
+                entitlements: entitlementsProvider()
+            )
+        else {
             return .unavailable(.entitlementMissing)
         }
 
@@ -88,13 +91,13 @@ public enum AppGroupContainerResolver {
         entitlements: AppGroupEntitlementSnapshot = readLiveEntitlements()
     ) -> String? {
         #if os(iOS)
-        _ = entitlements
-        return iosGroupIdentifier
+            _ = entitlements
+            return iosGroupIdentifier
         #elseif os(macOS)
-        return validateMacOSAppGroupIdentifier(entitlements: entitlements)
+            return validateMacOSAppGroupIdentifier(entitlements: entitlements)
         #else
-        _ = entitlements
-        return nil
+            _ = entitlements
+            return nil
         #endif
     }
 
@@ -126,25 +129,25 @@ public enum AppGroupContainerResolver {
 
     public static func readLiveEntitlements() -> AppGroupEntitlementSnapshot {
         #if os(macOS)
-        guard let task = SecTaskCreateFromSelf(nil) else {
-            return AppGroupEntitlementSnapshot(applicationGroups: [], teamIdentifier: nil)
-        }
-        let rawGroups = SecTaskCopyValueForEntitlement(
-            task,
-            applicationGroupsEntitlementKey as CFString,
-            nil
-        )
-        let groups = (rawGroups as? [String]) ?? []
+            guard let task = SecTaskCreateFromSelf(nil) else {
+                return AppGroupEntitlementSnapshot(applicationGroups: [], teamIdentifier: nil)
+            }
+            let rawGroups = SecTaskCopyValueForEntitlement(
+                task,
+                applicationGroupsEntitlementKey as CFString,
+                nil
+            )
+            let groups = (rawGroups as? [String]) ?? []
 
-        let rawTeamID = SecTaskCopyValueForEntitlement(
-            task,
-            teamIdentifierEntitlementKey as CFString,
-            nil
-        )
-        let teamID = rawTeamID as? String
-        return AppGroupEntitlementSnapshot(applicationGroups: groups, teamIdentifier: teamID)
+            let rawTeamID = SecTaskCopyValueForEntitlement(
+                task,
+                teamIdentifierEntitlementKey as CFString,
+                nil
+            )
+            let teamID = rawTeamID as? String
+            return AppGroupEntitlementSnapshot(applicationGroups: groups, teamIdentifier: teamID)
         #else
-        return AppGroupEntitlementSnapshot(applicationGroups: [iosGroupIdentifier], teamIdentifier: nil)
+            return AppGroupEntitlementSnapshot(applicationGroups: [iosGroupIdentifier], teamIdentifier: nil)
         #endif
     }
 
@@ -158,15 +161,17 @@ public enum AppGroupContainerResolver {
             return 0
         }
         var enumerationError: Error?
-        guard let enumerator = fileManager.enumerator(
-            at: containerURL,
-            includingPropertiesForKeys: nil,
-            options: [],
-            errorHandler: { _, error in
-                enumerationError = error
-                return false
-            }
-        ) else {
+        guard
+            let enumerator = fileManager.enumerator(
+                at: containerURL,
+                includingPropertiesForKeys: nil,
+                options: [],
+                errorHandler: { _, error in
+                    enumerationError = error
+                    return false
+                }
+            )
+        else {
             throw CocoaError(.fileReadUnknown)
         }
         var count = 0
@@ -180,31 +185,31 @@ public enum AppGroupContainerResolver {
     }
 
     #if DEBUG
-    private static func resolveDebugFixtureDirectory(arguments: [String]) -> AppGroupResolution? {
-        guard arguments.contains(fixtureModeArgument) else {
-            return nil
-        }
-        let equalsPrefix = "\(fixtureTempDirArgument)="
-        if let combined = arguments.first(where: { $0.hasPrefix(equalsPrefix) }) {
-            let rawPath = String(combined.dropFirst(equalsPrefix.count))
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+        private static func resolveDebugFixtureDirectory(arguments: [String]) -> AppGroupResolution? {
+            guard arguments.contains(fixtureModeArgument) else {
+                return nil
+            }
+            let equalsPrefix = "\(fixtureTempDirArgument)="
+            if let combined = arguments.first(where: { $0.hasPrefix(equalsPrefix) }) {
+                let rawPath = String(combined.dropFirst(equalsPrefix.count))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !rawPath.isEmpty else {
+                    return .unavailable(.fixtureOverrideInvalid)
+                }
+                return .available(URL(fileURLWithPath: rawPath, isDirectory: true))
+            }
+            guard let flagIndex = arguments.firstIndex(of: fixtureTempDirArgument) else {
+                return .unavailable(.fixtureOverrideInvalid)
+            }
+            let valueIndex = arguments.index(after: flagIndex)
+            guard valueIndex < arguments.endIndex else {
+                return .unavailable(.fixtureOverrideInvalid)
+            }
+            let rawPath = arguments[valueIndex].trimmingCharacters(in: .whitespacesAndNewlines)
             guard !rawPath.isEmpty else {
                 return .unavailable(.fixtureOverrideInvalid)
             }
             return .available(URL(fileURLWithPath: rawPath, isDirectory: true))
         }
-        guard let flagIndex = arguments.firstIndex(of: fixtureTempDirArgument) else {
-            return .unavailable(.fixtureOverrideInvalid)
-        }
-        let valueIndex = arguments.index(after: flagIndex)
-        guard valueIndex < arguments.endIndex else {
-            return .unavailable(.fixtureOverrideInvalid)
-        }
-        let rawPath = arguments[valueIndex].trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !rawPath.isEmpty else {
-            return .unavailable(.fixtureOverrideInvalid)
-        }
-        return .available(URL(fileURLWithPath: rawPath, isDirectory: true))
-    }
     #endif
 }

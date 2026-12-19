@@ -138,7 +138,7 @@ def _extract_archive_tree(
             if file_obj is None:
                 continue
             git_mode = EXEC_GIT_MODE if (member.mode & 0o111) else REGULAR_GIT_MODE
-            extracted[member.name.lstrip("./")[len(prefix):]] = ArchivedFile(file_obj.read(), git_mode)
+            extracted[member.name.lstrip("./")[len(prefix) :]] = ArchivedFile(file_obj.read(), git_mode)
     return extracted
 
 
@@ -173,8 +173,7 @@ def _verify_local_source_provenance(local_dir: Path, commit: str) -> None:
     )
     if refs_proc.returncode != 0 or not refs_proc.stdout.decode("utf-8", errors="replace").strip():
         raise ValueError(
-            f"SKL-01: commit '{commit}' in local source '{local_dir}' is not reachable "
-            f"from refs/remotes/origin/*"
+            f"SKL-01: commit '{commit}' in local source '{local_dir}' is not reachable from refs/remotes/origin/*"
         )
 
 
@@ -254,10 +253,7 @@ def _write_archived_files(target_dir: Path, files: dict[str, ArchivedFile]) -> d
 
 
 def _serialize_file_entries(entries: dict[str, LockedFileEntry]) -> list[dict[str, str]]:
-    return [
-        {"path": rel, "sha256": entries[rel].sha256, "mode": entries[rel].mode}
-        for rel in sorted(entries)
-    ]
+    return [{"path": rel, "sha256": entries[rel].sha256, "mode": entries[rel].mode} for rel in sorted(entries)]
 
 
 def _stage_and_validate_upstream(
@@ -288,11 +284,7 @@ def _prune_dropped_vendored_dirs(root: Path, selected: set[str], local_skills: l
     if not dest_dir.is_dir():
         return
     prefix = f"{DEFAULT_DESTINATION}/"
-    local_names = {
-        path[len(prefix):].split("/", 1)[0]
-        for path in local_skills
-        if path.startswith(prefix)
-    }
+    local_names = {path[len(prefix) :].split("/", 1)[0] for path in local_skills if path.startswith(prefix)}
     for child in sorted(dest_dir.iterdir()):
         if child.name in selected or child.name in local_names:
             continue
@@ -375,9 +367,7 @@ def sync_skills(
         checkout_dir, commit, canonical_repo = _resolve_source_checkout(source, ref, Path(tmp))
         if not SHA40_RE.match(commit):
             raise ValueError(f"SKL-01: resolved ref '{ref}' is not a 40-char commit SHA: {commit}")
-        skills_entries, notice_entries = _vendor_skills_and_notices(
-            root, checkout_dir, commit, selected, local_skills
-        )
+        skills_entries, notice_entries = _vendor_skills_and_notices(root, checkout_dir, commit, selected, local_skills)
 
     lock_data = _build_lock_payload(canonical_repo, commit, skills_entries, notice_entries, local_skills)
     (root / SKILLS_LOCK_FILENAME).write_text(json.dumps(lock_data, indent=2) + "\n", encoding="utf-8")
@@ -507,12 +497,10 @@ def _read_staged_tree_files(
         return None, f"directory '{rel_dir}' has no staged files"
     for path in matched:
         if index_modes[path] == SYMLINK_GIT_MODE:
-            return None, f"unexpected symlink '{path[len(prefix):]}' inside '{rel_dir}'"
+            return None, f"unexpected symlink '{path[len(prefix) :]}' inside '{rel_dir}'"
     blobs = read_staged_blobs_batch(root, matched)
     return {
-        path[len(prefix):]: ArchivedFile(blobs[path], index_modes[path])
-        for path in matched
-        if path in blobs
+        path[len(prefix) :]: ArchivedFile(blobs[path], index_modes[path]) for path in matched if path in blobs
     }, None
 
 
@@ -525,7 +513,7 @@ def _read_worktree_files(root: Path, rel_dir: str) -> tuple[dict[str, ArchivedFi
     for repo_rel in _list_worktree_non_ignored_paths(root, rel_dir):
         if not repo_rel.startswith(prefix):
             continue
-        sub_rel = repo_rel[len(prefix):]
+        sub_rel = repo_rel[len(prefix) :]
         full_path = root / repo_rel
         if full_path.is_symlink():
             return None, f"unexpected symlink '{sub_rel}' inside '{rel_dir}'"
@@ -594,8 +582,7 @@ def _compare_locked_tree(
     if (
         not errors
         and expected_catalog_sha is not None
-        and compute_grouped_catalog_sha256({rel: af.data for rel, af in actual_files.items()})
-        != expected_catalog_sha
+        and compute_grouped_catalog_sha256({rel: af.data for rel, af in actual_files.items()}) != expected_catalog_sha
     ):
         errors.append(f"SKL-01: {label}: catalog_sha256 mismatch against {SKILLS_LOCK_FILENAME}")
     return errors
@@ -639,9 +626,7 @@ def _check_single_skill(
     expected_files, file_errs = _validate_manifest_files(entry.get("files"), f"skill '{name}'")
     if file_errs or expected_files is None:
         return file_errs, 0
-    actual_files, read_err = _read_tree_files(
-        root, f"{destination}/{name}", staged=staged, index_modes=index_modes
-    )
+    actual_files, read_err = _read_tree_files(root, f"{destination}/{name}", staged=staged, index_modes=index_modes)
     if read_err or actual_files is None:
         return [f"SKL-01: skill '{name}': {read_err}"], len(expected_files)
     catalog_sha = entry.get("catalog_sha256")
@@ -666,7 +651,7 @@ def _check_unregistered_destination_entries(
 ) -> list[str]:
     prefix = f"{destination}/"
     local_names = {
-        path[len(prefix):].split("/", 1)[0]
+        path[len(prefix) :].split("/", 1)[0]
         for path in (local_skills if isinstance(local_skills, list) else [])
         if isinstance(path, str) and path.startswith(prefix)
     }
@@ -676,10 +661,11 @@ def _check_unregistered_destination_entries(
         candidates = [p for p in index_modes if p.startswith(prefix)]
     else:
         candidates = [
-            p for p in _list_worktree_non_ignored_paths(root, destination)
+            p
+            for p in _list_worktree_non_ignored_paths(root, destination)
             if p.startswith(prefix) and ((root / p).exists() or (root / p).is_symlink())
         ]
-    observed = {path[len(prefix):].split("/", 1)[0] for path in candidates}
+    observed = {path[len(prefix) :].split("/", 1)[0] for path in candidates}
     return [
         f"SKL-01: unexpected entry '{destination}/{name}' is not locked in "
         f"{SKILLS_LOCK_FILENAME} or declared in local_skills"
@@ -721,8 +707,12 @@ def check_skills(root: Path, *, staged: bool = False) -> tuple[list[str], dict[s
     errors.extend(_check_local_skill_conflicts(destination, skills_map, lock_data.get("local_skills")))
     errors.extend(
         _check_unregistered_destination_entries(
-            root, destination, skills_map, lock_data.get("local_skills"),
-            staged=staged, index_modes=index_modes,
+            root,
+            destination,
+            skills_map,
+            lock_data.get("local_skills"),
+            staged=staged,
+            index_modes=index_modes,
         )
     )
     return errors, {"skills": len(skills_map), "files": total_files}

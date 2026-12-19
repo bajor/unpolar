@@ -134,9 +134,7 @@ def _collect_hook_commands(config_data: dict[str, Any], harness: HarnessKind) ->
             stop_list = entry.get("Stop")
             if isinstance(stop_list, list):
                 stop_cmds.extend(
-                    h["command"]
-                    for h in stop_list
-                    if isinstance(h, dict) and isinstance(h.get("command"), str)
+                    h["command"] for h in stop_list if isinstance(h, dict) and isinstance(h.get("command"), str)
                 )
         return pre_cmds, stop_cmds
 

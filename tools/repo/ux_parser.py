@@ -107,15 +107,9 @@ def parse_ux_decisions(decisions_path: Path) -> tuple[list[UXDecisionEntry], lis
     entries: list[UXDecisionEntry] = []
     errors: list[str] = []
     for name, fields in sections:
-        missing = [
-            req
-            for req in REQUIRED_DECISION_FIELDS
-            if fields.get(req, "").strip().lower() in PLACEHOLDER_VALUES
-        ]
+        missing = [req for req in REQUIRED_DECISION_FIELDS if fields.get(req, "").strip().lower() in PLACEHOLDER_VALUES]
         if missing:
-            errors.append(
-                f"UX-DECISIONS.md entry '{name}' is missing required non-empty fields: {', '.join(missing)}"
-            )
+            errors.append(f"UX-DECISIONS.md entry '{name}' is missing required non-empty fields: {', '.join(missing)}")
             continue
         entries.append(
             UXDecisionEntry(

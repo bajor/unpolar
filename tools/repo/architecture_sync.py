@@ -50,7 +50,7 @@ def _extract_archive_docs(source_repo: Path, commit: str) -> dict[str, bytes]:
                 continue
             file_obj = archive.extractfile(member)
             if file_obj is not None:
-                extracted[member_name[len(prefix):]] = file_obj.read()
+                extracted[member_name[len(prefix) :]] = file_obj.read()
     return extracted
 
 
@@ -130,13 +130,8 @@ def sync_architecture(
         "target_dir": TARGET_DIR,
         "file_count": len(file_hashes),
         "tree_sha256": compute_tree_sha256(file_hashes),
-        "upstream_external_targets": _collect_upstream_external_targets(
-            source_repo, commit, docs_blobs
-        ),
-        "files": [
-            {"path": rel_path, "sha256": file_hashes[rel_path]}
-            for rel_path in sorted(file_hashes)
-        ],
+        "upstream_external_targets": _collect_upstream_external_targets(source_repo, commit, docs_blobs),
+        "files": [{"path": rel_path, "sha256": file_hashes[rel_path]} for rel_path in sorted(file_hashes)],
     }
     (root / LOCK_FILENAME).write_text(json.dumps(lock_data, indent=2) + "\n", encoding="utf-8")
     return lock_data
@@ -188,8 +183,7 @@ def _compare_against_source(
     return [
         f"GEN-01: {TARGET_DIR}/{rel_path} bytes differ from pinned source commit {commit}"
         for rel_path, expected_bytes in sorted(source_blobs.items())
-        if not (target_root / rel_path).is_file()
-        or (target_root / rel_path).read_bytes() != expected_bytes
+        if not (target_root / rel_path).is_file() or (target_root / rel_path).read_bytes() != expected_bytes
     ]
 
 
@@ -201,9 +195,7 @@ def _diff_tree_hashes(expected: dict[str, str], actual: dict[str, str]) -> list[
         errors.append(f"GEN-01: {TARGET_DIR}/{extra} is unexpected (read-only snapshot edited)")
     for common in sorted(set(expected) & set(actual)):
         if actual[common] != expected[common]:
-            errors.append(
-                f"GEN-01: {TARGET_DIR}/{common} differs from {LOCK_FILENAME} (do not edit directly)"
-            )
+            errors.append(f"GEN-01: {TARGET_DIR}/{common} differs from {LOCK_FILENAME} (do not edit directly)")
     return errors
 
 
@@ -213,9 +205,7 @@ def check_architecture_sync(root: Path, *, source_repo: Path | None = None) -> l
     if errors or lock_data is None:
         return errors
 
-    expected_files: dict[str, str] = {
-        entry["path"]: entry["sha256"] for entry in lock_data["files"]
-    }
+    expected_files: dict[str, str] = {entry["path"]: entry["sha256"] for entry in lock_data["files"]}
     if lock_data.get("file_count") != len(expected_files):
         errors.append(f"GEN-01: {LOCK_FILENAME} file_count does not match len(files)")
     if lock_data.get("tree_sha256") != compute_tree_sha256(expected_files):
@@ -233,7 +223,5 @@ def check_architecture_sync(root: Path, *, source_repo: Path | None = None) -> l
     errors.extend(_diff_tree_hashes(expected_files, actual_files))
 
     if source_repo is not None and not errors:
-        errors.extend(
-            _compare_against_source(source_repo, lock_data["commit"], target_root, expected_files)
-        )
+        errors.extend(_compare_against_source(source_repo, lock_data["commit"], target_root, expected_files))
     return errors

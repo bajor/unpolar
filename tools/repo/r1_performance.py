@@ -99,9 +99,7 @@ def _validate_bootstrap_tolerances(budgets: dict[str, Any]) -> list[str]:
             continue
         reg = entry.get("max_regression_pct")
         if not is_number(reg) or reg <= 0:
-            errors.append(
-                f"PERF-09: bootstrap_tolerances.launch_idle.{metric}.max_regression_pct must be > 0"
-            )
+            errors.append(f"PERF-09: bootstrap_tolerances.launch_idle.{metric}.max_regression_pct must be > 0")
     return errors
 
 
@@ -245,9 +243,7 @@ def _validate_legacy_flat_record(
     else:
         outcome = raw_outcome.strip().lower()
         if outcome not in PASSING_OUTCOMES:
-            errors.append(
-                f"PERF-09: candidate record[{idx}] for '{raw_device}' has non-passing outcome '{outcome}'"
-            )
+            errors.append(f"PERF-09: candidate record[{idx}] for '{raw_device}' has non-passing outcome '{outcome}'")
 
     metric = str(rec.get("metric") or "").strip()
     if not metric:
@@ -424,9 +420,7 @@ def _check_committed_history_mode(
     head: str,
     include_worktree: bool,
 ) -> PerformanceCheckResult:
-    docs_only, scope_errs = _evaluate_docs_only_scope(
-        root, base=base, head=head, include_worktree=include_worktree
-    )
+    docs_only, scope_errs = _evaluate_docs_only_scope(root, base=base, head=head, include_worktree=include_worktree)
     if scope_errs:
         return PerformanceCheckResult(tuple(scope_errs), "", 0, (), "fail")
     if docs_only:
@@ -601,18 +595,14 @@ def check_r1_performance(
 
     if device_class is not None and device_class not in REQUIRED_FLOOR_DEVICE_NAMES:
         errors.append(
-            f"PERF-09: invalid DEVICE_CLASS '{device_class}' "
-            f"(expected one of {', '.join(REQUIRED_FLOOR_DEVICE_NAMES)})"
+            f"PERF-09: invalid DEVICE_CLASS '{device_class}' (expected one of {', '.join(REQUIRED_FLOOR_DEVICE_NAMES)})"
         )
     if payload_path is not None:
         errors.append(
-            "PERF-09: sealed release PAYLOAD validation is activated in task P17/063 "
-            "(not implemented in R1 bootstrap)"
+            "PERF-09: sealed release PAYLOAD validation is activated in task P17/063 (not implemented in R1 bootstrap)"
         )
 
-    r1_required_devices = (
-        (device_class,) if device_class in REQUIRED_FLOOR_DEVICE_NAMES else R1_REQUIRED_PERF_DEVICES
-    )
+    r1_required_devices = (device_class,) if device_class in REQUIRED_FLOOR_DEVICE_NAMES else R1_REQUIRED_PERF_DEVICES
     legacy_required_devices = (
         (device_class,) if device_class in REQUIRED_FLOOR_DEVICE_NAMES else REQUIRED_FLOOR_DEVICE_NAMES
     )
@@ -631,9 +621,7 @@ def check_r1_performance(
 
     if live_ci or records_path is not None:
         if base is not None:
-            docs_only, scope_errs = _evaluate_docs_only_scope(
-                root, base=base, head=head, include_worktree=False
-            )
+            docs_only, scope_errs = _evaluate_docs_only_scope(root, base=base, head=head, include_worktree=False)
             if scope_errs:
                 return PerformanceCheckResult(tuple(scope_errs), "", 0, (), "fail")
             if docs_only:

@@ -191,7 +191,13 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             # 2b. Two staged files differing only by case (works deterministically on case-insensitive FS).
             blob_sha = _git(fixture, "hash-object", "-w", "features/consent/README.md").stdout.strip()
             self.assertEqual(
-                _git(fixture, "update-index", "--add", "--cacheinfo", f"100644,{blob_sha},features/consent/readme.md").returncode,
+                _git(
+                    fixture,
+                    "update-index",
+                    "--add",
+                    "--cacheinfo",
+                    f"100644,{blob_sha},features/consent/readme.md",
+                ).returncode,
                 0,
             )
             res_case_file = _run_cli(fixture, "check-ownership", "--staged")
@@ -203,11 +209,23 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
 
             # 2c. Directory-level case-folding alias (Domain/A.swift vs domain/B.swift).
             self.assertEqual(
-                _git(fixture, "update-index", "--add", "--cacheinfo", f"100644,{blob_sha},features/consent/Domain/A.swift").returncode,
+                _git(
+                    fixture,
+                    "update-index",
+                    "--add",
+                    "--cacheinfo",
+                    f"100644,{blob_sha},features/consent/Domain/A.swift",
+                ).returncode,
                 0,
             )
             self.assertEqual(
-                _git(fixture, "update-index", "--add", "--cacheinfo", f"100644,{blob_sha},features/consent/domain/B.swift").returncode,
+                _git(
+                    fixture,
+                    "update-index",
+                    "--add",
+                    "--cacheinfo",
+                    f"100644,{blob_sha},features/consent/domain/B.swift",
+                ).returncode,
                 0,
             )
             res_case_dir = _run_cli(fixture, "check-ownership", "--staged")
@@ -215,7 +233,14 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             self.assertIn("OWN-01", res_case_dir.stderr)
             self.assertIn("features/consent/domain", res_case_dir.stderr)
             self.assertIn("case-folding alias", res_case_dir.stderr)
-            _git(fixture, "rm", "--cached", "-q", "features/consent/Domain/A.swift", "features/consent/domain/B.swift")
+            _git(
+                fixture,
+                "rm",
+                "--cached",
+                "-q",
+                "features/consent/Domain/A.swift",
+                "features/consent/domain/B.swift",
+            )
 
             # 3. Symlink escaping its owning module (working tree and staged).
             escape_link = fixture / "features/consent/escape.md"
@@ -284,8 +309,14 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             # 3. R2 Free admits R1-origin modules wiring Free R2 modules/REQs and canonical modules.example.yaml, while rejecting unpolar-premium.
             r2_free_base = (
                 MINIMAL_VALID_REGISTRY.replace("target_release: R1", "target_release: R2")
-                .replace("depends_on: [consent]", "depends_on: [consent, feedback-collection, device-sync, training-export]")
-                .replace("requirements: [REQ-AGENCY]", "requirements: [REQ-AGENCY, REQ-IMPORTED-SITES, REQ-USER-MODELS]")
+                .replace(
+                    "depends_on: [consent]",
+                    "depends_on: [consent, feedback-collection, device-sync, training-export]",
+                )
+                .replace(
+                    "requirements: [REQ-AGENCY]",
+                    "requirements: [REQ-AGENCY, REQ-IMPORTED-SITES, REQ-USER-MODELS]",
+                )
                 + "  - id: feedback-collection\n"
                 + "    path: features/feedback-collection\n"
                 + "    kind: feature\n"
@@ -359,7 +390,9 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             ent_file.unlink()
 
             proj_file = fixture / "project.yml"
-            proj_file.write_text("targets:\n  App:\n    dependencies:\n      - sdk: CloudKit.framework\n", encoding="utf-8")
+            proj_file.write_text(
+                "targets:\n  App:\n    dependencies:\n      - sdk: CloudKit.framework\n", encoding="utf-8"
+            )
             res_proj = _run_cli(fixture, "check-release")
             self.assertNotEqual(res_proj.returncode, 0)
             self.assertIn("REL-01", res_proj.stderr)

@@ -37,12 +37,7 @@ def staged_apple_paths_require_check(staged_paths: Sequence[str]) -> bool:
     xcodeproj_prefix = f"{XCODEPROJ_REL.as_posix()}/"
     for raw in staged_paths:
         norm = normalize_rel_path(raw)
-        if (
-            norm.startswith("platform/apple/")
-            or norm == project_spec
-            or norm.startswith(xcodeproj_prefix)
-            or norm == CI_WORKFLOW_REL
-        ):
+        if norm.startswith(("platform/apple/", xcodeproj_prefix)) or norm in (project_spec, CI_WORKFLOW_REL):
             return True
     return False
 
@@ -50,11 +45,7 @@ def staged_apple_paths_require_check(staged_paths: Sequence[str]) -> bool:
 def git_hook_scrub_vars(root: Path) -> tuple[str, ...]:
     """Return Git local hook env vars plus Make/hook vars to scrub before running xcodebuild."""
     proc = run_git(root, ["rev-parse", "--local-env-vars"], check=False)
-    git_vars = [
-        line.strip()
-        for line in proc.stdout.decode("utf-8", errors="replace").splitlines()
-        if line.strip()
-    ]
+    git_vars = [line.strip() for line in proc.stdout.decode("utf-8", errors="replace").splitlines() if line.strip()]
     return tuple(dict.fromkeys([*git_vars, *SCRUBBED_HOOK_ENV_VARS]))
 
 
@@ -103,11 +94,7 @@ def evaluate_ci_gate(
     if plan_outputs.get("run_device_lab") == "true":
         required.extend((job_id, "selected device-lab job") for job_id in DEVICE_LAB_JOBS)
 
-    return [
-        err
-        for job_id, reason in required
-        if (err := _require_job_success(needs, job_id, reason)) is not None
-    ]
+    return [err for job_id, reason in required if (err := _require_job_success(needs, job_id, reason)) is not None]
 
 
 def run_ci_gate_from_env() -> list[str]:

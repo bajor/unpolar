@@ -210,9 +210,15 @@ def _detect_floor_mobile(
     conn_props = selected.get("connectionProperties", {})
     pairing = str(conn_props.get("pairingState") or "").strip().lower()
     if pairing and pairing != "paired":
-        return None, f"PERF-09: BLOCKED — floor-mobile ({REQUIRED_MOBILE_PRODUCT_TYPE}) pairingState={pairing!r}"
+        return (
+            None,
+            f"PERF-09: BLOCKED — floor-mobile ({REQUIRED_MOBILE_PRODUCT_TYPE}) pairingState={pairing!r}",
+        )
     if dev_props.get("developerModeStatus") != "enabled":
-        return None, f"PERF-09: BLOCKED — floor-mobile ({REQUIRED_MOBILE_PRODUCT_TYPE}) Developer Mode is not enabled"
+        return (
+            None,
+            f"PERF-09: BLOCKED — floor-mobile ({REQUIRED_MOBILE_PRODUCT_TYPE}) Developer Mode is not enabled",
+        )
 
     os_ver = str(dev_props.get("osVersionNumber") or "").strip()
     os_build = str(dev_props.get("osBuildUpdate") or "").strip()
@@ -225,7 +231,17 @@ def _detect_floor_mobile(
         with tempfile.TemporaryDirectory(prefix="unpolar-lockstate-") as tmp:
             lock_json = Path(tmp) / "lock.json"
             lock_proc = _run_cmd(
-                ["xcrun", "devicectl", "device", "info", "lockState", "--device", core_id, "--json-output", str(lock_json)],
+                [
+                    "xcrun",
+                    "devicectl",
+                    "device",
+                    "info",
+                    "lockState",
+                    "--device",
+                    core_id,
+                    "--json-output",
+                    str(lock_json),
+                ],
                 cwd=root,
                 timeout=20,
             )
@@ -236,10 +252,20 @@ def _detect_floor_mobile(
                 )
             lock_res = json.loads(lock_json.read_text(encoding="utf-8")).get("result", {})
             if lock_res.get("passcodeRequired") is True:
-                return None, "PERF-09: BLOCKED — floor-mobile (iPad Air M3) is locked; unlock device with Auto-Lock off"
+                return (
+                    None,
+                    "PERF-09: BLOCKED — floor-mobile (iPad Air M3) is locked; unlock device with Auto-Lock off",
+                )
 
         dest_proc = _run_cmd(
-            ["xcodebuild", "-project", str(root / "Unpolar.xcodeproj"), "-scheme", "UnpolarIOS", "-showdestinations"],
+            [
+                "xcodebuild",
+                "-project",
+                str(root / "Unpolar.xcodeproj"),
+                "-scheme",
+                "UnpolarIOS",
+                "-showdestinations",
+            ],
             cwd=root,
             timeout=60,
         )
@@ -356,7 +382,16 @@ def compute_bundle_digest(app_bundle: Path) -> str:
 def extract_launch_idle_metrics(xcresult_path: Path) -> tuple[dict[str, tuple[list[float], str]], list[str]]:
     """Extract app_launch_cold_ms, app_launch_warm_ms, and app_idle_memory_mib from xcresult."""
     proc = _run_cmd(
-        ["xcrun", "xcresulttool", "get", "test-results", "metrics", "--path", str(xcresult_path), "--compact"],
+        [
+            "xcrun",
+            "xcresulttool",
+            "get",
+            "test-results",
+            "metrics",
+            "--path",
+            str(xcresult_path),
+            "--compact",
+        ],
         cwd=xcresult_path.parent,
         timeout=60,
     )
@@ -380,8 +415,7 @@ def extract_launch_idle_metrics(xcresult_path: Path) -> tuple[dict[str, tuple[li
                 if not raw:
                     continue
                 if "testApplicationLaunchSmokeMetric" in test_id and (
-                    "ApplicationLaunch" in m_id
-                    or ("Clock" in m_id and "app_launch_cold_ms" not in extracted)
+                    "ApplicationLaunch" in m_id or ("Clock" in m_id and "app_launch_cold_ms" not in extracted)
                 ):
                     scale = 1000.0 if unit == "s" else 1.0
                     extracted["app_launch_cold_ms"] = ([round(v * scale, 4) for v in raw], "ms")
@@ -575,7 +609,9 @@ def run_physical_benchmark(
 ) -> PerfRunResult:
     """Execute physical floor-device benchmarks under per-device OS lock and write a P09 record."""
     if workload != LAUNCH_IDLE_WORKLOAD:
-        return PerfRunResult(1, "fail", f"PERF-09: unsupported R1 workload '{workload}' (expected '{LAUNCH_IDLE_WORKLOAD}')")
+        return PerfRunResult(
+            1, "fail", f"PERF-09: unsupported R1 workload '{workload}' (expected '{LAUNCH_IDLE_WORKLOAD}')"
+        )
 
     budgets, budget_errs = validate_budgets(root)
     if budget_errs or budgets is None:
@@ -801,9 +837,7 @@ def write_sanitized_profile(
         else ""
     )
     if not norm_out.startswith(f"{PROFILES_DIR_REL.as_posix()}/"):
-        return None, [
-            f"PERF-09: sanitized profile output must live under '{PROFILES_DIR_REL.as_posix()}/'"
-        ]
+        return None, [f"PERF-09: sanitized profile output must live under '{PROFILES_DIR_REL.as_posix()}/'"]
     sanitized = sanitize_profile_text(input_path.read_text(encoding="utf-8", errors="replace"), max_paths=max_paths)
     if not sanitized.strip():
         return None, [f"PERF-09: no call paths parsed from '{input_path}'"]

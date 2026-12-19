@@ -480,15 +480,11 @@ def _check_discoverability(views: list[SwiftViewBlock]) -> list[UXCheckResult]:
             hidden_entries.append((rule_slug, desc, blocks))
 
         for rule_slug, desc, blocks in hidden_entries:
-            hidden_sigs = [
-                sig
-                for blk in blocks
-                for sig in _extract_button_signatures(blk, include_bare_calls=True)
-            ]
+            hidden_sigs = [sig for blk in blocks for sig in _extract_button_signatures(blk, include_bare_calls=True)]
             if not _has_visible_matching_action(visible_outside, hidden_sigs):
-                described = sorted(
-                    {lbl or ",".join(sorted(calls)) for lbl, calls in hidden_sigs if lbl or calls}
-                ) or ["gesture"]
+                described = sorted({lbl or ",".join(sorted(calls)) for lbl, calls in hidden_sigs if lbl or calls}) or [
+                    "gesture"
+                ]
                 results.append(
                     UXCheckResult(
                         check_id=f"discoverability-{rule_slug}-{view.name}",
@@ -556,7 +552,10 @@ def _classify_app_interactions(
         view_name_matches = bool(need_pattern.search(view.name))
         view_kinds: set[str] = set()
 
-        for kind, ctrl_re in (("switch", re.compile(r"\bToggle\s*\(")), ("picker", re.compile(r"\bPicker\s*\("))):
+        for kind, ctrl_re in (
+            ("switch", re.compile(r"\bToggle\s*\(")),
+            ("picker", re.compile(r"\bPicker\s*\(")),
+        ):
             for m in ctrl_re.finditer(view.body):
                 paren = _extract_balanced_parens(view.body, m.end() - 1)
                 end = m.end() - 1 + len(paren)

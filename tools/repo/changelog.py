@@ -21,12 +21,8 @@ UNRELEASED_HEADING = "Unreleased"
 ALLOWED_SUBSECTIONS: tuple[str, ...] = ("Added", "Changed", "Fixed", "Removed")
 ALLOWED_SUBSECTIONS_SET: frozenset[str] = frozenset(ALLOWED_SUBSECTIONS)
 
-RELEASED_HEADING_RE = re.compile(
-    r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)\s+-\s+(\d{4}-\d{2}-\d{2})$"
-)
-ENTRY_LINE_RE = re.compile(
-    r"^-\s+\[([a-z][a-z0-9-]*-\d{8}-\d{2,})\]\s+\(([A-Za-z0-9][A-Za-z0-9._-]*)\)\s+(.+)$"
-)
+RELEASED_HEADING_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)\s+-\s+(\d{4}-\d{2}-\d{2})$")
+ENTRY_LINE_RE = re.compile(r"^-\s+\[([a-z][a-z0-9-]*-\d{8}-\d{2,})\]\s+\(([A-Za-z0-9][A-Za-z0-9._-]*)\)\s+(.+)$")
 ENTRY_SUFFIX_RE = re.compile(r"^(\d{8})-(\d{2,})$")
 NO_BEHAVIOR_CHANGE_RE = re.compile(r"^No-Behavior-Change:\s*(.*)$", re.IGNORECASE)
 DECLARATION_BODY_RE = re.compile(r"^([a-z][a-z0-9-]*)\s*:\s*(.+)$")
@@ -309,9 +305,7 @@ def is_exempt_module_path(module: ModuleEntry, rel_path: str) -> bool:
     sub_rel = rel_path[len(prefix) :]
     if sub_rel.lower().endswith(".md"):
         return True
-    return sub_rel in (".agents/skills", ".claude/skills") or sub_rel.startswith(
-        (".agents/skills/", ".claude/skills/")
-    )
+    return sub_rel in (".agents/skills", ".claude/skills") or sub_rel.startswith((".agents/skills/", ".claude/skills/"))
 
 
 def _read_git_blob_text(root: Path, ref: str, rel_path: str) -> str | None:
@@ -431,13 +425,9 @@ def _parse_declaration_line(
         )
     mod_id, reason = body_match.group(1), body_match.group(2).strip()
     if mod_id not in non_docs_ids:
-        return None, (
-            f"CHG-01: commit {sha[:12]}: No-Behavior-Change references unknown or docs module '{mod_id}'"
-        )
+        return None, (f"CHG-01: commit {sha[:12]}: No-Behavior-Change references unknown or docs module '{mod_id}'")
     if len(reason) < MIN_REASON_LENGTH:
-        return None, (
-            f"CHG-01: commit {sha[:12]}: No-Behavior-Change for '{mod_id}' requires a descriptive reason"
-        )
+        return None, (f"CHG-01: commit {sha[:12]}: No-Behavior-Change for '{mod_id}' requires a descriptive reason")
     return NoBehaviorChangeDeclaration(mod_id, reason, sha), None
 
 
@@ -547,9 +537,7 @@ def collect_new_unreleased_entries(
         if parsed is None:
             continue
         base_ids = _base_unreleased_ids(root, merge_base, mod)
-        new_entries.extend(
-            entry for entry in parsed.unreleased.entries if entry.entry_id not in base_ids
-        )
+        new_entries.extend(entry for entry in parsed.unreleased.entries if entry.entry_id not in base_ids)
     return new_entries
 
 
@@ -560,11 +548,7 @@ def _evaluate_single_module(
     parsed: ParsedChangelog | None,
     mod_decls: list[NoBehaviorChangeDeclaration],
 ) -> tuple[str | None, list[NoBehaviorChangeDeclaration], int]:
-    new_ids = (
-        parsed.unreleased_ids - _base_unreleased_ids(root, merge_base, mod)
-        if parsed is not None
-        else frozenset()
-    )
+    new_ids = parsed.unreleased_ids - _base_unreleased_ids(root, merge_base, mod) if parsed is not None else frozenset()
     if new_ids and mod_decls:
         err = (
             f"CHG-01: module '{mod.id}' has both new changelog entries and a No-Behavior-Change "
@@ -625,9 +609,7 @@ def _check_diff_against_merge_base(
 ) -> ChangelogCheckResult:
     module_by_id = {mod.id: mod for mod in registry.modules}
     non_docs_ids = frozenset(mod.id for mod in registry.modules if mod.kind != "docs")
-    immut_errs = [
-        err for p in parsed_by_id.values() for err in _check_released_sections_immutable(root, merge_base, p)
-    ]
+    immut_errs = [err for p in parsed_by_id.values() for err in _check_released_sections_immutable(root, merge_base, p)]
     changed = (
         list_diff_paths(root, base=merge_base, head=head, include_deleted=True)
         if (base is not None or head != "HEAD")
@@ -660,9 +642,7 @@ def check_changelog(
 
     non_docs_modules = [mod for mod in registry.modules if mod.kind != "docs"]
     committed_mode = base is not None or head != "HEAD"
-    parsed_by_id, errors = load_all_changelogs(
-        root, non_docs_modules, head=head, use_git_blob=committed_mode
-    )
+    parsed_by_id, errors = load_all_changelogs(root, non_docs_modules, head=head, use_git_blob=committed_mode)
     merge_base, mb_err = resolve_merge_base(root, base=base, head=head)
     if mb_err is not None or merge_base is None:
         return _empty_result(

@@ -81,11 +81,7 @@ def _has_exec_bits(path: Path) -> bool:
 
 
 def _is_chaining_entire_shim(hook_name: str, text: str) -> bool:
-    return (
-        ENTIRE_SHIM_MARKER in text
-        and f"{hook_name}.pre-entire" in text
-        and ENTIRE_CHAIN_MARKER in text
-    )
+    return ENTIRE_SHIM_MARKER in text and f"{hook_name}.pre-entire" in text and ENTIRE_CHAIN_MARKER in text
 
 
 def _is_non_chaining_entire_shim(hook_name: str, text: str) -> bool:
@@ -135,9 +131,7 @@ def _plan_single_hook(
             hook_name, target, desired_content, chained, needs_write, needs_chmod, stale_backup
         ), None
 
-    return _HookInstallPlan(
-        hook_name, target, desired_content, chained, True, True, stale_backup
-    ), None
+    return _HookInstallPlan(hook_name, target, desired_content, chained, True, True, stale_backup), None
 
 
 def _check_hooks_path_unset(root: Path) -> str | None:
@@ -206,7 +200,5 @@ def install_hooks(root: Path) -> tuple[int, str]:
         installed = ", ".join(plan.target.name for plan in plans)
         return 0, f"Hooks already installed and up to date under {hooks_dir} ({installed}; unchanged)"
 
-    labels = ", ".join(
-        f"{plan.target.name} (chained)" if plan.chained else plan.target.name for plan in plans
-    )
+    labels = ", ".join(f"{plan.target.name} (chained)" if plan.chained else plan.target.name for plan in plans)
     return 0, f"Installed {labels} under {hooks_dir}"

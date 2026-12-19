@@ -423,9 +423,7 @@ def _parse_inference_derived_source(
     tag, tag_err = require_non_empty_str(raw_source, "producing_tag", scope)
     errors = [e for e in (repo_err, tag_err) if e is not None]
     if repo is not None and repo != INFERENCE_REPO:
-        errors.append(
-            f"REL-01: {artifact_owner} field 'model_source.repository' must be '{INFERENCE_REPO}' in R1"
-        )
+        errors.append(f"REL-01: {artifact_owner} field 'model_source.repository' must be '{INFERENCE_REPO}' in R1")
     if errors or repo is None or tag is None:
         return None, errors
     return InferenceDerivedModelSource(repository=repo, producing_tag=tag), []
@@ -439,14 +437,10 @@ def _parse_upstream_published_source(
     scope = f"{artifact_owner} model_source"
     up_repo, e1 = require_non_empty_str(raw_source, "upstream_repository", scope)
     up_rev, e2 = require_non_empty_str(raw_source, "upstream_revision", scope)
-    up_sha, e3 = require_hex(
-        raw_source, "upstream_sha256", scope, HEX_64_RE, "64-character lowercase hex SHA-256"
-    )
+    up_sha, e3 = require_hex(raw_source, "upstream_sha256", scope, HEX_64_RE, "64-character lowercase hex SHA-256")
     errors = [e for e in (e1, e2, e3) if e is not None]
     if up_sha is not None and artifact_sha256 is not None and up_sha != artifact_sha256:
-        errors.append(
-            f"REL-01: {artifact_owner} has mismatched 'model_source.upstream_sha256' and 'sha256'"
-        )
+        errors.append(f"REL-01: {artifact_owner} has mismatched 'model_source.upstream_sha256' and 'sha256'")
     if errors or up_repo is None or up_rev is None or up_sha is None:
         return None, errors
     return UpstreamPublishedModelSource(up_repo, up_rev, up_sha), []
@@ -466,9 +460,7 @@ def _parse_model_source(
         source_kind = ModelSourceKind(kind_raw)
     except ValueError:
         allowed = ", ".join(k.value for k in ModelSourceKind)
-        return None, [
-            f"REL-01: {artifact_owner} has invalid 'model_source.kind' '{kind_raw}' (allowed: {allowed})"
-        ]
+        return None, [f"REL-01: {artifact_owner} has invalid 'model_source.kind' '{kind_raw}' (allowed: {allowed})"]
     if source_kind is ModelSourceKind.INFERENCE_DERIVED:
         return _parse_inference_derived_source(raw_source, artifact_owner)
     return _parse_upstream_published_source(raw_source, artifact_owner, artifact_sha256)
@@ -630,9 +622,7 @@ def parse_manifest_component(raw: Any, idx: int) -> tuple[ComponentReleaseRecord
         errors.append(f"REL-01: {owner} has invalid 'version' '{ver_raw}'")
     prev_raw = raw.get("previous_version")
     prev_ver: SemVer | None = None
-    if prev_raw is not None and (
-        not isinstance(prev_raw, str) or (prev_ver := SemVer.parse(prev_raw)) is None
-    ):
+    if prev_raw is not None and (not isinstance(prev_raw, str) or (prev_ver := SemVer.parse(prev_raw)) is None):
         errors.append(f"REL-01: {owner} has invalid 'previous_version'")
     entries, entry_errs = parse_entry_records(raw.get("new_entries"), owner)
     errors.extend(entry_errs)

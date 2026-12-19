@@ -19,7 +19,7 @@ TOMLLIB: Any = importlib.import_module("tomllib") if sys.version_info >= (3, 11)
 TOML_SECTION_RE = re.compile(r"^\s*\[\[?([^\[\]]+)\]\]?\s*$")
 LOCK_NAME_RE = re.compile(r'(?m)^\s*name\s*=\s*"([^"]+)"')
 LOCK_VER_RE = re.compile(r'(?m)^\s*version\s*=\s*"([^"]+)"')
-LOCK_VIRTUAL_RE = re.compile(r'(?m)^\s*source\s*=\s*\{[^}]*\bvirtual\s*=')
+LOCK_VIRTUAL_RE = re.compile(r"(?m)^\s*source\s*=\s*\{[^}]*\bvirtual\s*=")
 
 GITHUB_WORKFLOWS_URL = "https://github.com/bajor/github-workflows.git"
 GITHUB_WORKFLOWS_TAG = "v1.0.0"
@@ -101,9 +101,7 @@ def _scan_lock_packages_pre311(text: str, *, include_virtual: bool) -> list[tupl
         if name_match is None:
             continue
         ver_match = LOCK_VER_RE.search(block)
-        found.append(
-            (normalize_package_name(name_match.group(1)), ver_match.group(1).strip() if ver_match else "")
-        )
+        found.append((normalize_package_name(name_match.group(1)), ver_match.group(1).strip() if ver_match else ""))
     return sorted(set(found))
 
 
@@ -275,9 +273,7 @@ def list_locked_yaml_parsers(
         return [], lock_errors
 
     found = [
-        name
-        for name, _ in packages
-        if name in KNOWN_YAML_PARSERS or ("yaml" in name and name != "unpolar-repo-tools")
+        name for name, _ in packages if name in KNOWN_YAML_PARSERS or ("yaml" in name and name != "unpolar-repo-tools")
     ]
     return sorted(set(found)), []
 
@@ -289,11 +285,7 @@ def _resolve_oss_module_prefixes(
 ) -> tuple[str, tuple[str, ...], list[str]]:
     from .ownership import REGISTRY_FILENAME, load_module_registry
 
-    registry_present = (
-        REGISTRY_FILENAME in list_index_files(root)
-        if staged
-        else (root / REGISTRY_FILENAME).is_file()
-    )
+    registry_present = REGISTRY_FILENAME in list_index_files(root) if staged else (root / REGISTRY_FILENAME).is_file()
     if not registry_present:
         return REGISTRY_FILENAME, OSS_DEFAULT_MODULE_PREFIXES, []
     registry, reg_errors = load_module_registry(root, staged=staged, check_deps=False)
@@ -311,9 +303,7 @@ def _list_oss_candidate_paths(root: Path, *, staged: bool) -> tuple[list[str], l
     all_paths = list_repo_files(root, staged=staged)
     if not all_paths and not staged:
         all_paths = sorted(
-            p.relative_to(root).as_posix()
-            for p in root.rglob("*")
-            if p.is_file() and ".git" not in p.parts
+            p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and ".git" not in p.parts
         )
     registry_name, module_prefixes, reg_errors = _resolve_oss_module_prefixes(root, staged=staged)
     root_scan_set = frozenset({registry_name, *OSS_ROOT_SCAN_FILES})
@@ -324,10 +314,7 @@ def _list_oss_candidate_paths(root: Path, *, staged: bool) -> tuple[list[str], l
         parts = PurePosixPath(rel).parts
         if any(seg in OSS_NON_CODE_EXCLUDED_SEGMENTS for seg in parts):
             continue
-        is_module_code = (
-            any(rel.startswith(prefix) for prefix in module_prefixes)
-            and not rel.lower().endswith(".md")
-        )
+        is_module_code = any(rel.startswith(prefix) for prefix in module_prefixes) and not rel.lower().endswith(".md")
         if (
             rel in root_scan_set
             or rel.endswith(OSS_LOCK_SUFFIXES)
@@ -366,8 +353,7 @@ def check_open_source(root: Path, *, staged: bool = False) -> list[str]:
     errors.extend(lock_errors)
     if not lock_errors and yaml_parsers != [APPROVED_YAML_PARSER]:
         errors.append(
-            f"OSS-01: uv.lock must pin exactly one YAML parser ('{APPROVED_YAML_PARSER}'); "
-            f"found {yaml_parsers}"
+            f"OSS-01: uv.lock must pin exactly one YAML parser ('{APPROVED_YAML_PARSER}'); found {yaml_parsers}"
         )
 
     scan_rels, reg_errors = _list_oss_candidate_paths(root, staged=staged)
@@ -379,9 +365,7 @@ def check_open_source(root: Path, *, staged: bool = False) -> list[str]:
             continue
         for label, pattern in FORBIDDEN_OSS_PATTERNS:
             if pattern.search(text):
-                errors.append(
-                    f"OSS-01: {rel_path}: forbidden private/non-GitHub reference '{label}'"
-                )
+                errors.append(f"OSS-01: {rel_path}: forbidden private/non-GitHub reference '{label}'")
     return errors
 
 
@@ -436,9 +420,7 @@ def resolve_github_workflows_dir() -> Path:
     if override:
         override_path = Path(override)
         if not (override_path / "checks" / "repo-hygiene.sh").is_file():
-            raise RuntimeError(
-                f"HYG-01: UNPOLAR_GITHUB_WORKFLOWS_DIR '{override_path}' missing checks/repo-hygiene.sh"
-            )
+            raise RuntimeError(f"HYG-01: UNPOLAR_GITHUB_WORKFLOWS_DIR '{override_path}' missing checks/repo-hygiene.sh")
         return override_path
 
     cache_root = Path.home() / ".cache" / "unpolar" / "github-workflows"
@@ -447,8 +429,7 @@ def resolve_github_workflows_dir() -> Path:
     with (cache_root / ".clone.lock").open("w", encoding="utf-8") as lock_fh:
         fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
         if not (
-            (target_dir / "checks" / "repo-hygiene.sh").is_file()
-            and _git_head_sha(target_dir) == GITHUB_WORKFLOWS_SHA
+            (target_dir / "checks" / "repo-hygiene.sh").is_file() and _git_head_sha(target_dir) == GITHUB_WORKFLOWS_SHA
         ):
             _clone_pinned_workflows(cache_root, target_dir)
     return target_dir

@@ -396,9 +396,7 @@ class P16ReleaseManifestAndNotesTests(unittest.TestCase):
             for case_name, mutated, expected_artifact, expected_field in cases:
                 with self.subTest(case=case_name):
                     in_path = _write_input(fixture, mutated, rel=f"build/release/{case_name}.json")
-                    proc = _run_repo_cli(
-                        fixture, "release-manifest", "--target", "ios", "--input", str(in_path)
-                    )
+                    proc = _run_repo_cli(fixture, "release-manifest", "--target", "ios", "--input", str(in_path))
                     self.assertNotEqual(proc.returncode, 0, f"{case_name} unexpectedly succeeded")
                     self.assertIn(expected_artifact, proc.stderr, proc.stderr)
                     self.assertIn(expected_field, proc.stderr, proc.stderr)
@@ -419,17 +417,13 @@ class P16ReleaseManifestAndNotesTests(unittest.TestCase):
             self.assertEqual(
                 _run_repo_cli(fixture, "release-manifest", "--target", "ios", "--out", str(m1)).returncode, 0
             )
-            self.assertEqual(
-                _run_repo_cli(fixture, "release-notes", "--target", "ios", "--out", str(n1)).returncode, 0
-            )
+            self.assertEqual(_run_repo_cli(fixture, "release-notes", "--target", "ios", "--out", str(n1)).returncode, 0)
             # Cross a 1-second wall-clock boundary so RFC 3339 / 1-second timestamps cannot hide.
             time.sleep(1.05)
             self.assertEqual(
                 _run_repo_cli(fixture, "release-manifest", "--target", "ios", "--out", str(m2)).returncode, 0
             )
-            self.assertEqual(
-                _run_repo_cli(fixture, "release-notes", "--target", "ios", "--out", str(n2)).returncode, 0
-            )
+            self.assertEqual(_run_repo_cli(fixture, "release-notes", "--target", "ios", "--out", str(n2)).returncode, 0)
 
             self.assertEqual(m1.read_bytes(), m2.read_bytes())
             self.assertEqual(n1.read_bytes(), n2.read_bytes())
@@ -507,8 +501,7 @@ class P16ReleaseManifestAndNotesTests(unittest.TestCase):
                 "# Changelog: consent\n\n"
                 "## Unreleased\n\n"
                 "### Added\n\n"
-                "- [consent-20261212-01] (cap-consent-v2) Add versioned consent banner.\n\n"
-                + released_tail,
+                "- [consent-20261212-01] (cap-consent-v2) Add versioned consent banner.\n\n" + released_tail,
                 encoding="utf-8",
             )
             filter_path = fixture / "features/filter-settings/CHANGELOG.md"
@@ -588,9 +581,7 @@ class P16ReleaseManifestAndNotesTests(unittest.TestCase):
             stripped_env = {k: v for k, v in _clean_env().items() if k != "PATH"}
             stripped_env["PATH"] = ""
 
-            cut_proc = _run_repo_cli(
-                fixture, "release-cut", "--date", "2026-12-12", env_override=stripped_env
-            )
+            cut_proc = _run_repo_cli(fixture, "release-cut", "--date", "2026-12-12", env_override=stripped_env)
             self.assertEqual(cut_proc.returncode, 0, cut_proc.stderr)
 
             manifest_out = fixture / "build/release/release-manifest.json"
@@ -649,7 +640,10 @@ class P16ReleaseManifestAndNotesTests(unittest.TestCase):
                 ("pin-changed-str", lambda d: d["pins"]["decision_kit"].update({"changed": "false"})),
                 ("bool-schema", lambda d: d.update({"schema_version": True})),
                 ("invalid-tier", lambda d: d.update({"target_tier": "Premium"})),
-                ("trailing-nl-sha", lambda d: d.update({"previous_manifest_sha256": SAMPLE_DIGEST_DK + "\n"})),
+                (
+                    "trailing-nl-sha",
+                    lambda d: d.update({"previous_manifest_sha256": SAMPLE_DIGEST_DK + "\n"}),
+                ),
             ):
                 bad_m = json.loads(m1_path.read_text(encoding="utf-8"))
                 mutate(bad_m)
@@ -659,14 +653,10 @@ class P16ReleaseManifestAndNotesTests(unittest.TestCase):
                 self.assertNotEqual(res.returncode, 0, f"{label} unexpectedly succeeded")
 
             # 2. release-notes --manifest rejects conflicting --target or assembly flags.
-            bad_target = _run_repo_cli(
-                fixture, "release-notes", "--manifest", str(m1_path), "--target", "macos"
-            )
+            bad_target = _run_repo_cli(fixture, "release-notes", "--manifest", str(m1_path), "--target", "macos")
             self.assertNotEqual(bad_target.returncode, 0)
             self.assertIn("does not match --target", bad_target.stderr)
-            bad_combo = _run_repo_cli(
-                fixture, "release-notes", "--manifest", str(m1_path), "--input", str(m1_path)
-            )
+            bad_combo = _run_repo_cli(fixture, "release-notes", "--manifest", str(m1_path), "--input", str(m1_path))
             self.assertNotEqual(bad_combo.returncode, 0)
             self.assertIn("cannot be combined", bad_combo.stderr)
 
@@ -707,9 +697,7 @@ class P16ReleaseManifestAndNotesTests(unittest.TestCase):
             )
             r1_proc = _run_repo_cli(fixture, "release-manifest", "--target", "ios")
             self.assertEqual(r1_proc.returncode, 0, r1_proc.stderr)
-            self.assertNotIn(
-                "training-export", [c["id"] for c in json.loads(r1_proc.stdout)["components"]]
-            )
+            self.assertNotIn("training-export", [c["id"] for c in json.loads(r1_proc.stdout)["components"]])
             r2_in_payload = _base_release_input()
             r2_in_payload["target_release"] = "R2"
             r2_in = _write_input(fixture, r2_in_payload, rel="build/release/r2-mismatch.json")

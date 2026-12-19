@@ -190,10 +190,7 @@ class P03SkillsLockAndDiscoveryTests(unittest.TestCase):
                 self.assertTrue(link_path.is_dir(), f"Dangling link: {link_rel}")
                 self.assertEqual(link_path.resolve(strict=True), expected_dir)
 
-        real_claude_copies = [
-            p.relative_to(REPO_ROOT).as_posix()
-            for p in (REPO_ROOT / ".claude").rglob("SKILL.md")
-        ]
+        real_claude_copies = [p.relative_to(REPO_ROOT).as_posix() for p in (REPO_ROOT / ".claude").rglob("SKILL.md")]
         self.assertEqual(real_claude_copies, [], f"Duplicate skill copies under .claude/: {real_claude_copies}")
 
     def test_a3_imported_architecture_documents_component_agents_skills(self) -> None:

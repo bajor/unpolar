@@ -14,6 +14,7 @@ root_set:
   - .python-version
   - .swiftlint.yml
   - .swift-format
+  - .prettierrc.json
   - eslint.config.*
   - tsconfig*.json
   - .claude/**

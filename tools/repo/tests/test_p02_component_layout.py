@@ -62,7 +62,12 @@ EXCLUDED_R2_AND_EXTERNAL_MODULES: frozenset[str] = frozenset(
 )
 
 FIXTURE_ROOT_FILES: tuple[str, ...] = (
+    ".gitattributes",
     ".gitignore",
+    ".swift-format",
+    ".swiftlint.yml",
+    ".prettierrc.json",
+    "eslint.config.mjs",
     "LICENSE",
     "Makefile",
     "AGENTS.md",
@@ -229,8 +234,8 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
     (repo / "tools/repo/tests/__init__.py").write_text("", encoding="utf-8")
     (repo / "tools/repo/tests/test_fixture_ownership.py").write_text(
         "import unittest\n"
-        "from pathlib import Path\n"
-        "from tools.repo.ownership import check_ownership\n\n"
+        "from pathlib import Path\n\n"
+        "from tools.repo.ownership import check_ownership\n\n\n"
         "class FixtureOwnershipTest(unittest.TestCase):\n"
         "    def test_clean_tree(self) -> None:\n"
         "        self.assertEqual(check_ownership(Path(__file__).resolve().parents[3])[0], [])\n",
@@ -295,9 +300,7 @@ class P02ComponentLayoutTests(unittest.TestCase):
         self.assertNotIn("## Hard R1 Guardrails", "\n".join(lines))
 
         if mod.kind != "docs" and not mod.languages:
-            entries = sorted(
-                p.relative_to(mod_dir).as_posix() for p in mod_dir.rglob("*") if p.is_file()
-            )
+            entries = sorted(p.relative_to(mod_dir).as_posix() for p in mod_dir.rglob("*") if p.is_file())
             self.assertEqual(
                 entries,
                 ["AGENTS.md", "CHANGELOG.md"],
@@ -382,9 +385,7 @@ class P02ComponentLayoutTests(unittest.TestCase):
             base_sha = _git(fixture, "rev-parse", "HEAD").stdout.strip()
 
             reg_path = fixture / REGISTRY_FILENAME
-            updated = reg_path.read_text(encoding="utf-8").replace(
-                "target_release: R1", "target_release: R2", 1
-            )
+            updated = reg_path.read_text(encoding="utf-8").replace("target_release: R1", "target_release: R2", 1)
             reg_path.write_text(updated, encoding="utf-8")
             _git(fixture, "add", REGISTRY_FILENAME)
             commit = _git(fixture, "commit", "-m", "test: mutate protected target_release")
@@ -453,9 +454,7 @@ class P02ComponentLayoutTests(unittest.TestCase):
         self.assertEqual(errors, [])
         assert registry is not None
 
-        apple_paths = {
-            mod.id: mod.path for mod in registry.modules if mod.id.startswith("platform-apple")
-        }
+        apple_paths = {mod.id: mod.path for mod in registry.modules if mod.id.startswith("platform-apple")}
         self.assertEqual(
             apple_paths,
             {

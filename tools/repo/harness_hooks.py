@@ -68,9 +68,7 @@ GIT_COMMIT_VALUE_FLAGS: frozenset[str] = frozenset(
 )
 GIT_COMMIT_SHORT_REQ_VALUE: frozenset[str] = frozenset("mFcCt")
 GIT_COMMIT_SHORT_OPT_VALUE: frozenset[str] = frozenset("uS")
-GIT_PUSH_VALUE_FLAGS: frozenset[str] = frozenset(
-    {"--repo", "--receive-pack", "--exec", "-o", "--push-option"}
-)
+GIT_PUSH_VALUE_FLAGS: frozenset[str] = frozenset({"--repo", "--receive-pack", "--exec", "-o", "--push-option"})
 GIT_CONFIG_READ_FLAGS: frozenset[str] = frozenset(
     {
         "--get",
@@ -94,9 +92,7 @@ ENTIRE_VALUE_FLAGS: frozenset[str] = frozenset(
 )
 
 SHELL_DELIMITERS: frozenset[str] = frozenset({";", "|", "&", "\n"})
-SHELL_CONTROL_INTRODUCERS: frozenset[str] = frozenset(
-    {"if", "then", "else", "elif", "do", "while", "until", "!"}
-)
+SHELL_CONTROL_INTRODUCERS: frozenset[str] = frozenset({"if", "then", "else", "elif", "do", "while", "until", "!"})
 SHELL_WRAPPERS: frozenset[str] = frozenset({"command", "exec", "nohup", "time", "rtk", "sudo"})
 SHELL_INTERPRETERS: frozenset[str] = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
 ENV_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=(.*)$")
@@ -938,10 +934,7 @@ def handle_pre_tool(harness: HarnessKind, raw_stdin: str) -> tuple[int, str, str
         repo_root = _resolve_repo_root(payload)
         ok, failure_output = _run_make_check_fast(repo_root)
         if not ok:
-            reason = (
-                "Denied `entire trail create` by unpolar safeguard (Task 015 / P14): "
-                f"{failure_output}"
-            )
+            reason = f"Denied `entire trail create` by unpolar safeguard (Task 015 / P14): {failure_output}"
             return _emit_pre_tool_result(harness, allow=False, reason=reason)
     return _emit_pre_tool_result(harness, allow=True)
 

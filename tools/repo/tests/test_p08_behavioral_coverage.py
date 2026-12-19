@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,81 +29,16 @@ from tools.repo.behavioral_tags import (
     parse_typescript_tests,
 )
 from tools.repo.policy import PROTECTED_PATHS_REL, run_policy_gate
-from tools.repo.skills_sync import SKILLS_LOCK_FILENAME
-from tools.repo.tests.test_p01_foundation import REPO_ROOT, _clean_env, _git
-from tools.repo.tests.test_p07_component_changelogs import (
-    _init_p07_fixture_repo,
-    _minimal_changelog,
+from tools.repo.tests._p08_fixtures import (
+    SCENARIO_SKILL_REL,
+    _commit_all,
+    _create_pinned_inference_repo,
+    _init_p08_fixture_repo,
+    _run_cli_coverage,
+    _write_consent_entry,
+    _write_vitest_disambiguation_json,
 )
-
-SCENARIO_SKILL_DIR = ".agents/skills/scenario-coverage"
-SCENARIO_SKILL_REL = f"{SCENARIO_SKILL_DIR}/SKILL.md"
-
-
-def _init_p08_fixture_repo(tmp_dir: Path, *, with_hooks: bool = False) -> tuple[Path, str]:
-    """Create a clean P08 fixture repository with changelogs, scenario-coverage skill, and origin/main."""
-    repo, _ = _init_p07_fixture_repo(tmp_dir, with_hooks=with_hooks)
-    skill_src = REPO_ROOT / SCENARIO_SKILL_DIR
-    skill_dst = repo / SCENARIO_SKILL_DIR
-    added: list[str] = []
-    if skill_src.is_dir() and not skill_dst.exists():
-        shutil.copytree(skill_src, skill_dst)
-        lock_path = repo / SKILLS_LOCK_FILENAME
-        lock_data = json.loads(lock_path.read_text(encoding="utf-8"))
-        local_skills = list(lock_data.get("local_skills", []))
-        if SCENARIO_SKILL_DIR not in local_skills:
-            local_skills.append(SCENARIO_SKILL_DIR)
-        lock_data["local_skills"] = sorted(local_skills)
-        lock_path.write_text(json.dumps(lock_data, indent=2) + "\n", encoding="utf-8")
-        added.extend([SCENARIO_SKILL_REL, SKILLS_LOCK_FILENAME])
-
-    # Tag the inherited fixture ownership test so host BDD-01 sees only valid behavioral tests.
-    (repo / "tools/repo/tests/test_fixture_ownership.py").write_text(
-        "import unittest\n"
-        "from pathlib import Path\n"
-        "from tools.repo.ownership import check_ownership\n\n"
-        "class FixtureOwnershipTest(unittest.TestCase):\n"
-        '    def test_clean_tree(self) -> None:\n'
-        '        """@task-P02 baseline ownership test."""\n'
-        "        self.assertEqual(check_ownership(Path(__file__).resolve().parents[3])[0], [])\n",
-        encoding="utf-8",
-    )
-    added.append("tools/repo/tests/test_fixture_ownership.py")
-    _git(repo, "add", *added)
-    commit = _git(repo, "commit", "-m", "chore: seed P08 fixture baseline")
-    assert commit.returncode == 0, commit.stderr
-    base_sha = _git(repo, "rev-parse", "HEAD").stdout.strip()
-    assert _git(repo, "update-ref", "refs/remotes/origin/main", base_sha).returncode == 0
-    return repo, base_sha
-
-
-def _write_consent_entry(repo: Path, entry_id: str, summary: str = "Add consent behavior.") -> None:
-    (repo / "features/consent/CHANGELOG.md").write_text(
-        _minimal_changelog("consent", f"\n### Added\n\n- [{entry_id}] (cap-consent) {summary}\n"),
-        encoding="utf-8",
-    )
-
-
-def _run_cli_coverage(
-    repo: Path,
-    *extra_args: str,
-) -> subprocess.CompletedProcess[str]:
-    cmd = [sys.executable, "-m", "tools.repo", "--root", str(repo), "check-behavioral-coverage", *extra_args]
-    return subprocess.run(
-        cmd,
-        cwd=REPO_ROOT,
-        env=_clean_env(),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-def _commit_all(repo: Path, message: str) -> str:
-    assert _git(repo, "add", ".").returncode == 0
-    proc = _git(repo, "commit", "-m", message)
-    assert proc.returncode == 0, proc.stderr
-    return _git(repo, "rev-parse", "HEAD").stdout.strip()
+from tools.repo.tests.test_p01_foundation import REPO_ROOT, _clean_env, _git
 
 
 class P08BehavioralCoverageTests(unittest.TestCase):
@@ -227,22 +161,41 @@ class P08BehavioralCoverageTests(unittest.TestCase):
                         TestExecutionRecord(
                             "features/consent/tests/test_failing_consent.py::FailingConsentTest::test_consent_fails",
                             "features/consent/tests/test_failing_consent.py",
-                            "test_consent_fails", "unittest", TestOutcomeStatus.PASSED, ("P08",), (entry_id,),
+                            "test_consent_fails",
+                            "unittest",
+                            TestOutcomeStatus.PASSED,
+                            ("P08",),
+                            (entry_id,),
                         ),
                         TestExecutionRecord(
                             "features/consent/tests/ConsentTests.swift::ConsentSuite::swiftConsentCheck",
                             "features/consent/tests/ConsentTests.swift",
-                            "swiftConsentCheck", "swift-test", TestOutcomeStatus.FAILED, ("P08",), (entry_id,), "expectation failed",
+                            "swiftConsentCheck",
+                            "swift-test",
+                            TestOutcomeStatus.FAILED,
+                            ("P08",),
+                            (entry_id,),
+                            "expectation failed",
                         ),
                         TestExecutionRecord(
                             f"features/consent/tests/consent.test.ts::@task-P08 @entry-{entry_id} vitest check",
                             "features/consent/tests/consent.test.ts",
-                            f"@task-P08 @entry-{entry_id} vitest check", "vitest", TestOutcomeStatus.FAILED, ("P08",), (entry_id,), "assertion failed",
+                            f"@task-P08 @entry-{entry_id} vitest check",
+                            "vitest",
+                            TestOutcomeStatus.FAILED,
+                            ("P08",),
+                            (entry_id,),
+                            "assertion failed",
                         ),
                         TestExecutionRecord(
                             "features/consent/tests/test_pytest_style.py::test_pytest_consent",
                             "features/consent/tests/test_pytest_style.py",
-                            "test_pytest_consent", "pytest", TestOutcomeStatus.FAILED, ("P08",), (entry_id,), "assert False",
+                            "test_pytest_consent",
+                            "pytest",
+                            TestOutcomeStatus.FAILED,
+                            ("P08",),
+                            (entry_id,),
+                            "assert False",
                         ),
                     ),
                 ),
@@ -340,7 +293,14 @@ class P08BehavioralCoverageTests(unittest.TestCase):
 
             # Verify-results passes on C1 itself.
             verify_c1 = _run_cli_coverage(
-                fixture, "--base", base_sha, "--verify-results", "--commit", commit_c1, "--results-dir", str(results_dir)
+                fixture,
+                "--base",
+                base_sha,
+                "--verify-results",
+                "--commit",
+                commit_c1,
+                "--results-dir",
+                str(results_dir),
             )
             self.assertEqual(verify_c1.returncode, 0, verify_c1.stderr)
 
@@ -348,7 +308,14 @@ class P08BehavioralCoverageTests(unittest.TestCase):
             (fixture / "features/consent/notes.md").write_text("# Note on child commit\n", encoding="utf-8")
             commit_c2 = _commit_all(fixture, "docs: child commit reusing parent results")
             verify_c2 = _run_cli_coverage(
-                fixture, "--base", base_sha, "--verify-results", "--commit", commit_c2, "--results-dir", str(results_dir)
+                fixture,
+                "--base",
+                base_sha,
+                "--verify-results",
+                "--commit",
+                commit_c2,
+                "--results-dir",
+                str(results_dir),
             )
             self.assertNotEqual(verify_c2.returncode, 0)
             self.assertIn(commit_c1, verify_c2.stderr)
@@ -382,7 +349,9 @@ class P08BehavioralCoverageTests(unittest.TestCase):
             fixture, _ = _init_p08_fixture_repo(Path(tmp))
             entry_id = "consent-20261210-01"
             _write_consent_entry(fixture, entry_id, "Prior released behavior.")
-            (fixture / "features/consent/logic.py").write_text("def is_allowed() -> bool:\n    return True\n", encoding="utf-8")
+            (fixture / "features/consent/logic.py").write_text(
+                "def is_allowed() -> bool:\n    return True\n", encoding="utf-8"
+            )
             tests_dir = fixture / "features/consent/tests"
             tests_dir.mkdir(parents=True)
             (tests_dir / "test_existing_consent.py").write_text(
@@ -398,7 +367,9 @@ class P08BehavioralCoverageTests(unittest.TestCase):
             old_base = _commit_all(fixture, "feat: baseline existing behavior and test")
 
             # Now break logic.py without adding any new changelog entry (entry_id is NOT new).
-            (fixture / "features/consent/logic.py").write_text("def is_allowed() -> bool:\n    return False\n", encoding="utf-8")
+            (fixture / "features/consent/logic.py").write_text(
+                "def is_allowed() -> bool:\n    return False\n", encoding="utf-8"
+            )
             _commit_all(fixture, "refactor: break consent logic\n\nNo-Behavior-Change: consent: internal edit")
 
             proc = _run_cli_coverage(fixture, "--base", old_base)
@@ -634,7 +605,14 @@ class P08BehavioralCoverageTests(unittest.TestCase):
         bdd_lines = [line for line in enforcement.splitlines() if line.startswith("| BDD-01 |")]
         self.assertEqual(len(bdd_lines), 1)
         bdd_row = bdd_lines[0]
-        for token in ("make check", "@Test", "Vitest", "XCUITest", "pytest", "tools/repo check-behavioral-coverage"):
+        for token in (
+            "make check",
+            "@Test",
+            "Vitest",
+            "XCUITest",
+            "pytest",
+            "tools/repo check-behavioral-coverage",
+        ):
             self.assertIn(token, bdd_row)
         self.assertIn("replacing the unqualified Swift 6 Gherkin", bdd_row)
 
@@ -707,7 +685,10 @@ class P08BehavioralCoverageTests(unittest.TestCase):
 
             # Foreign --head in execution mode must fail closed instead of stamping foreign SHA.
             res_foreign_head = check_behavioral_coverage(fixture, base=base_sha, head=base_sha)
-            self.assertTrue(any("cannot execute working-tree tests" in e for e in res_foreign_head.errors), res_foreign_head.errors)
+            self.assertTrue(
+                any("cannot execute working-tree tests" in e for e in res_foreign_head.errors),
+                res_foreign_head.errors,
+            )
 
             # --verify-results with --commit != HEAD must fail closed instead of validating parent results for HEAD.
             res_mismatch = check_behavioral_coverage(
@@ -786,26 +767,14 @@ class P08BehavioralCoverageTests(unittest.TestCase):
             self.assertIn("Alpha", t_arg)
             self.assertNotIn("dev only", t_arg)
 
-            vitest_json = root / "vitest.json"
-            vitest_json.write_text(
-                json.dumps(
-                    {
-                        "testResults": [
-                            {
-                                "name": str((root / "features/consent/a.test.ts").resolve()),
-                                "assertionResults": [
-                                    {"title": "@task-P08 shared title", "ancestorTitles": ["Alpha"], "status": "passed", "failureMessages": []},
-                                    {"title": "@task-P08 shared title", "ancestorTitles": ["Beta"], "status": "failed", "failureMessages": ["beta boom"]},
-                                ],
-                            }
-                        ]
-                    }
-                ),
-                encoding="utf-8",
-            )
+            vitest_json = _write_vitest_disambiguation_json(root, "features/consent/a.test.ts")
             v_recs = {r.test_id: r.status for r in _parse_vitest_json(root, vitest_json, plain_ts)}
-            self.assertEqual(v_recs["features/consent/a.test.ts::Alpha > @task-P08 shared title"], TestOutcomeStatus.PASSED)
-            self.assertEqual(v_recs["features/consent/a.test.ts::Beta > @task-P08 shared title"], TestOutcomeStatus.FAILED)
+            self.assertEqual(
+                v_recs["features/consent/a.test.ts::Alpha > @task-P08 shared title"], TestOutcomeStatus.PASSED
+            )
+            self.assertEqual(
+                v_recs["features/consent/a.test.ts::Beta > @task-P08 shared title"], TestOutcomeStatus.FAILED
+            )
 
             swift_src = (
                 "import Testing\n"
@@ -819,7 +788,9 @@ class P08BehavioralCoverageTests(unittest.TestCase):
             plain_sw = [t for t in sw_tests if t.is_plain_host_test]
             sw_filters = build_swift_filter_args(plain_sw)
             self.assertEqual(sw_filters, ["--filter", r"(?:^|\.)SampleTests/consentCheck\("])
-            out_recs = _parse_swift_text_output('✘ Test "consentCheck_device()" failed after 0.001 seconds.\n', plain_sw)
+            out_recs = _parse_swift_text_output(
+                '✘ Test "consentCheck_device()" failed after 0.001 seconds.\n', plain_sw
+            )
             self.assertEqual(out_recs, [])
 
             junit_xml = root / "junit.xml"
@@ -846,7 +817,9 @@ class P08BehavioralCoverageTests(unittest.TestCase):
             # 1. Corrupted JSON fails closed.
             (fixture / "Package.resolved").write_text("{not-json", encoding="utf-8")
             res_bad_json = check_behavioral_coverage(fixture, base=base_sha)
-            self.assertTrue(any("Package.resolved failed to parse" in e for e in res_bad_json.errors), res_bad_json.errors)
+            self.assertTrue(
+                any("Package.resolved failed to parse" in e for e in res_bad_json.errors), res_bad_json.errors
+            )
 
             # 2. Missing state.revision on unpolar-* pin fails closed.
             (fixture / "Package.resolved").write_text(
@@ -857,22 +830,13 @@ class P08BehavioralCoverageTests(unittest.TestCase):
             self.assertTrue(any("state.revision" in e for e in res_no_rev.errors), res_no_rev.errors)
 
             # 3. Malformed @task token in pinned repo fails closed.
-            pinned_repo = tmp_path / "unpolar-inference"
-            pinned_repo.mkdir()
-            _git(pinned_repo, "init", "-b", "main")
-            _git(pinned_repo, "config", "user.name", "Fixture User")
-            _git(pinned_repo, "config", "user.email", "fixture@unpolar.invalid")
-            (pinned_repo / "Tests").mkdir()
-            (pinned_repo / "Tests/BadTaskTests.swift").write_text(
+            _create_pinned_inference_repo(
+                tmp_path,
+                fixture,
+                "Tests/BadTaskTests.swift",
                 'import Testing\nstruct BadTaskTests {\n    @Test("@task-bad_id check") func bad() {}\n}\n',
-                encoding="utf-8",
-            )
-            rev = _commit_all(pinned_repo, "test: malformed task tag in pinned repo")
-            (fixture / "Package.resolved").write_text(
-                json.dumps(
-                    {"pins": [{"identity": "unpolar-inference", "location": str(pinned_repo), "state": {"revision": rev}}], "version": 2}
-                ),
-                encoding="utf-8",
+                commit_msg="test: malformed task tag in pinned repo",
+                include_version=True,
             )
             res_bad_task = check_behavioral_coverage(fixture, base=base_sha)
             self.assertTrue(
@@ -945,7 +909,16 @@ class P08BehavioralCoverageTests(unittest.TestCase):
             caller_sentinel.parent.mkdir(parents=True)
             caller_sentinel.write_text('{"keep": true}\n', encoding="utf-8")
             proc = subprocess.run(
-                [sys.executable, "-m", "tools.repo", "--root", str(fixture), "run-python-tests", "--results-dir", "build/results"],
+                [
+                    sys.executable,
+                    "-m",
+                    "tools.repo",
+                    "--root",
+                    str(fixture),
+                    "run-python-tests",
+                    "--results-dir",
+                    "build/results",
+                ],
                 cwd=sentinel_dir,
                 env=_clean_env({"PYTHONPATH": str(REPO_ROOT)}),
                 capture_output=True,
@@ -1007,20 +980,12 @@ class P08BehavioralCoverageTests(unittest.TestCase):
             self.assertEqual(j_recs[0].status, TestOutcomeStatus.PASSED)
 
             # Pinned repo malformed Swift .task_bad trait fails closed.
-            pinned_repo = tmp_path / "unpolar-inference"
-            pinned_repo.mkdir()
-            _git(pinned_repo, "init", "-b", "main")
-            _git(pinned_repo, "config", "user.name", "Fixture User")
-            _git(pinned_repo, "config", "user.email", "fixture@unpolar.invalid")
-            (pinned_repo / "Tests").mkdir()
-            (pinned_repo / "Tests/TraitTests.swift").write_text(
+            _create_pinned_inference_repo(
+                tmp_path,
+                fixture,
+                "Tests/TraitTests.swift",
                 'import Testing\nstruct TraitTests {\n    @Test("bad", .tags(.task_bad)) func t() {}\n}\n',
-                encoding="utf-8",
-            )
-            rev = _commit_all(pinned_repo, "test: bad swift task trait")
-            (fixture / "Package.resolved").write_text(
-                json.dumps({"pins": [{"identity": "unpolar-inference", "location": str(pinned_repo), "state": {"revision": rev}}]}),
-                encoding="utf-8",
+                commit_msg="test: bad swift task trait",
             )
             pin_res = check_behavioral_coverage(fixture, base=base_sha)
             self.assertTrue(any(".task_bad" in e and "unpolar-inference" in e for e in pin_res.errors), pin_res.errors)
