@@ -9,8 +9,11 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tools.repo.architecture_sync import check_architecture_sync
+from tools.repo.behavioral_runners import TestOutcomeStatus, run_python_unittest_subprocess
+from tools.repo.behavioral_tags import BehavioralTest, TestLanguage, TestRunner
 from tools.repo.ownership import (
     REGISTRY_FILENAME,
     OwnerKind,
@@ -568,6 +571,47 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
         assert doc_cls is not None
         self.assertEqual(doc_cls.owner_kind, OwnerKind.MODULE)
         self.assertEqual(doc_cls.module_id, "docs")
+
+    def test_ci_commit_and_reuse_results_do_not_leak_into_nested_tests(self) -> None:
+        """@task-008: outer CI COMMIT/REUSE_RESULTS env vars are scrubbed for child unittest subprocesses."""
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = Path(tmp) / "env-probe-repo"
+            probe = fixture / "tests/test_env_probe.py"
+            probe.parent.mkdir(parents=True)
+            os.symlink(REPO_ROOT / "tools", fixture / "tools")
+            probe.write_text(
+                "import os, unittest\n"
+                "class ProbeTest(unittest.TestCase):\n"
+                "    def test_scrubbed(self):\n"
+                "        self.assertNotIn('COMMIT', os.environ)\n"
+                "        self.assertNotIn('REUSE_RESULTS', os.environ)\n"
+                "        self.assertNotIn('BEFORE_SHA', os.environ)\n",
+                encoding="utf-8",
+            )
+            test_spec = BehavioralTest(
+                test_id="tests/test_env_probe.py::ProbeTest::test_scrubbed",
+                file_path="tests/test_env_probe.py",
+                line=3,
+                language=TestLanguage.PYTHON,
+                runner=TestRunner.UNITTEST,
+                name="ProbeTest.test_scrubbed",
+                task_ids=("008",),
+                entry_ids=(),
+                req_ids=(),
+                scope_tags=frozenset(),
+                malformed_tags=(),
+            )
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "COMMIT": "0" * 40,
+                    "REUSE_RESULTS": "/tmp/stale-results.json",
+                    "BEFORE_SHA": "1" * 40,
+                },
+            ):
+                records = run_python_unittest_subprocess(fixture, [test_spec])
+            self.assertEqual(len(records), 1, records)
+            self.assertEqual(records[0].status, TestOutcomeStatus.PASSED, records[0].message)
 
 
 if __name__ == "__main__":
