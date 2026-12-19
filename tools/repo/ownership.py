@@ -387,33 +387,31 @@ def _path_is_case_alias(rel_path: str, module_path: str) -> bool:
 
 
 def find_case_alias_errors(paths: list[str]) -> list[str]:
-    """Detect any pair of repository file or ancestor directory paths differing only by case."""
-    seen_files: dict[str, str] = {}
-    seen_dirs: dict[str, str] = {}
-    reported_dirs: set[tuple[str, str]] = set()
+    """Detect any pair of repository file or directory paths differing only by case."""
+    seen_paths: dict[str, str] = {}
+    reported: set[tuple[str, str]] = set()
     errors: list[str] = []
     for rel_path in paths:
-        folded = rel_path.casefold()
-        first = seen_files.get(folded)
-        if first is not None and first != rel_path:
-            errors.append(f"OWN-01: {rel_path}: case-folding alias of '{first}' (case-alias rule)")
-        else:
-            seen_files[folded] = rel_path
-        for parent in PurePosixPath(rel_path).parents:
-            parent_str = parent.as_posix()
-            if parent_str in (".", ""):
-                continue
-            p_folded = parent_str.casefold()
-            first_dir = seen_dirs.get(p_folded)
-            if first_dir is not None and first_dir != parent_str:
-                pair = (first_dir, parent_str)
-                if pair not in reported_dirs:
-                    reported_dirs.add(pair)
+        candidates = [
+            rel_path,
+            *(
+                parent.as_posix()
+                for parent in PurePosixPath(rel_path).parents
+                if parent.as_posix() not in (".", "")
+            ),
+        ]
+        for candidate in candidates:
+            folded = candidate.casefold()
+            first = seen_paths.get(folded)
+            if first is not None and first != candidate:
+                pair = (first, candidate)
+                if pair not in reported:
+                    reported.add(pair)
                     errors.append(
-                        f"OWN-01: {parent_str}: case-folding alias of '{first_dir}' (case-alias rule)"
+                        f"OWN-01: {candidate}: case-folding alias of '{first}' (case-alias rule)"
                     )
             else:
-                seen_dirs[p_folded] = parent_str
+                seen_paths[folded] = candidate
     return errors
 
 

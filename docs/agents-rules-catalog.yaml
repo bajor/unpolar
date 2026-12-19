@@ -8,16 +8,7 @@ rules:
 - id: root-preamble-01
   file: AGENTS.md
   section: Preamble
-  rule: 'unpolar is a privacy-preserving Safari extension and Apple app that lets each user filter content
-    they find polarizing. Requirements: `docs/architecture/02-product-business-architecture.md`. The user
-    writes the filters (a question, the answers that hide an item and a threshold); only basal decision
-    models run, on the device, asked at run time; filtered content is always revealable. Release scope
-    is `docs/architecture/25-roadmap.md` section 25.4. Until the owner''s talk in June 2027, R1 is inference
-    only: it filters with local inference and the prebuilt defaults (ADR-0034, ADR-0055). Collection,
-    imported sites, model import, export and training are R2, the release after the talk; never build
-    them, nor run a `Deferred` or `Withdrawn` card. R1 has no iCloud sync, and no setting syncs in any
-    release; from R2 iCloud carries only Premium collected data (ADR-0063). Respect protected `modules.yaml`
-    `target_release` and REL-01; never import later-release modules to implement an earlier milestone.'
+  rule: 'unpolar is a privacy-preserving Safari extension and Apple app that lets each user filter content they find polarizing. Requirements: `docs/architecture/02-product-business-architecture.md`. The user writes the filters (a question, the answers that hide an item and a threshold); only basal decision models run, on the device, asked at run time; filtered content is always revealable. Release scope is `docs/architecture/25-roadmap.md` section 25.4. Until the owner''s talk in June 2027, R1 is inference only: it filters with local inference and the prebuilt defaults (ADR-0034, ADR-0055). Collection, imported sites, model import, export and training are R2, the release after the talk; never build them, nor run a `Deferred` or `Withdrawn` card. R1 has no iCloud sync, and no setting syncs in any release; from R2 iCloud carries only Premium collected data (ADR-0063). Respect protected `modules.yaml` `target_release` and REL-01; never import later-release modules to implement an earlier milestone.'
   classification: automated
   gate: REL-01
   command: make check-fast
@@ -25,8 +16,7 @@ rules:
 - id: root-guardrails-01
   file: AGENTS.md
   section: Hard R1 Guardrails (NEVER IN R1)
-  rule: 'Zero collection/training: never add minus/undo UI, OK-sample pool, redaction/`NLTagger`, `feedback-collection`,
-    `training-export`, or StoreKit/Premium imports (`ADR-0055`, `ADR-0058`).'
+  rule: 'Zero collection/training: never add minus/undo UI, OK-sample pool, redaction/`NLTagger`, `feedback-collection`, `training-export`, or StoreKit/Premium imports (`ADR-0055`, `ADR-0058`).'
   classification: automated
   gate: REL-01
   command: make check-fast
@@ -34,8 +24,7 @@ rules:
 - id: root-guardrails-02
   file: AGENTS.md
   section: Hard R1 Guardrails (NEVER IN R1)
-  rule: 'Zero iCloud/sync: never add CloudKit imports, iCloud containers/entitlements, or setting sync
-    (`ADR-0063`).'
+  rule: 'Zero iCloud/sync: never add CloudKit imports, iCloud containers/entitlements, or setting sync (`ADR-0063`).'
   classification: automated
   gate: REL-01
   command: make check-fast
@@ -76,10 +65,7 @@ rules:
 - id: root-guardrails-07
   file: AGENTS.md
   section: Hard R1 Guardrails (NEVER IN R1)
-  rule: 'Never put site plugin code in `unpolar`: zero `features/content-filtering/sites/` directory;
-    bundled `x` and `instagram` plugins live exclusively in `github.com/bajor/unpolar-sites` and arrive
-    via immutable HTTPS tarball pins from `github.com/bajor/unpolar-sites` in `package.json` and `pnpm-lock.yaml`
-    (`ADR-0068`).'
+  rule: 'Never put site plugin code in `unpolar`: zero `features/content-filtering/sites/` directory; bundled `x` and `instagram` plugins live exclusively in `github.com/bajor/unpolar-sites` and arrive via immutable HTTPS tarball pins from `github.com/bajor/unpolar-sites` in `package.json` and `pnpm-lock.yaml` (`ADR-0068`).'
   classification: automated
   gate: REL-01
   command: make check-fast
@@ -588,8 +574,7 @@ rules:
 - id: content-filtering-02
   file: features/content-filtering/AGENTS.md
   section: Local red lines
-  rule: Never put site plugin source under `features/content-filtering/sites/`; bundled plugins live in
-    `github.com/bajor/unpolar-sites` (`ADR-0068`).
+  rule: Never put site plugin source under `features/content-filtering/sites/`; bundled plugins live in `github.com/bajor/unpolar-sites` (`ADR-0068`).
   classification: automated
   gate: REL-01
   command: make check-fast
@@ -693,8 +678,7 @@ rules:
 - id: model-management-05
   file: features/model-management/AGENTS.md
   section: Local red lines
-  rule: Never add model import UI, non-basal models, or training paths in R1; `features/model-management/trust/**`
-    is protected.
+  rule: Never add model import UI, non-basal models, or training paths in R1; `features/model-management/trust/**` is protected.
   classification: automated
   gate: REL-01
   command: make check-fast
@@ -709,8 +693,7 @@ rules:
 - id: perf-02
   file: perf/AGENTS.md
   section: Local red lines
-  rule: 'Apply R1 scope only: inference and bundled-model budgets before R1; no collection/redaction/training/export
-    benchmarks (`ADR-0055`, `ADR-0058`).'
+  rule: 'Apply R1 scope only: inference and bundled-model budgets before R1; no collection/redaction/training/export benchmarks (`ADR-0055`, `ADR-0058`).'
   classification: automated
   gate: REL-01
   command: make check-fast
@@ -849,8 +832,7 @@ rules:
 - id: platform-apple-02
   file: platform/apple/shared/AGENTS.md
   section: Local red lines
-  rule: 'Wiring only: no domain decisions, no persistence rules, no training/collection/CloudKit/iCloud
-    dependencies.'
+  rule: 'Wiring only: no domain decisions, no persistence rules, no training/collection/CloudKit/iCloud dependencies.'
   classification: automated
   gate: REL-01
   command: make check-fast

@@ -284,7 +284,6 @@ def list_locked_yaml_parsers(
 
 def _resolve_oss_module_prefixes(
     root: Path,
-    all_paths: list[str],
     *,
     staged: bool,
 ) -> tuple[str, tuple[str, ...], list[str]]:
@@ -316,9 +315,7 @@ def _list_oss_candidate_paths(root: Path, *, staged: bool) -> tuple[list[str], l
             for p in root.rglob("*")
             if p.is_file() and ".git" not in p.parts
         )
-    registry_name, module_prefixes, reg_errors = _resolve_oss_module_prefixes(
-        root, all_paths, staged=staged
-    )
+    registry_name, module_prefixes, reg_errors = _resolve_oss_module_prefixes(root, staged=staged)
     root_scan_set = frozenset({registry_name, *OSS_ROOT_SCAN_FILES})
     selected: set[str] = set()
     for rel in all_paths:
