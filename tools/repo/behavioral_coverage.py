@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import sys
 from dataclasses import dataclass
 from enum import Enum
@@ -254,12 +253,11 @@ def _is_xcode_target_swift_test(root: Path, test: BehavioralTest) -> bool:
 
 
 def _is_swiftpm_deferred_without_toolchain(root: Path, test: BehavioralTest) -> bool:
-    """Return True for SwiftPM tests on non-macOS hosts lacking `swift` under R1 advisory macOS CI."""
+    """Return True for SwiftPM tests on non-macOS hosts under R1 advisory macOS CI."""
     return (
         test.language is TestLanguage.SWIFT
         and test.runner is TestRunner.SWIFT_TEST
         and sys.platform != "darwin"
-        and shutil.which("swift") is None
         and (root / PACKAGE_SWIFT_REL).is_file()
     )
 

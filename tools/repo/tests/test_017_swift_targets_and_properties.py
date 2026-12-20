@@ -384,9 +384,38 @@ class Task017SwiftTargetsAndPropertiesTests(unittest.TestCase):
             self.assertIsNotNone(shrunk, f"Property failure must emit shrunk counterexample:\n{first_out}")
             assert seed is not None
 
-            # Seeded deviation #3: dropping the recorded seed from the failure output breaks B4 seed extraction.
-            dropped_seed_out = FIXED_SEED_RE.sub("", first_out)
-            self.assertIsNone(_extract_seeded_failure(dropped_seed_out)[0])
+            # Seeded deviation #3: mutating PropertyCheck.swift to omit the recorded seed causes B4 to fail.
+            spb_no_seed = Path(tmp) / "spb-no-seed"
+            shutil.copytree(
+                local_spb,
+                spb_no_seed,
+                ignore=shutil.ignore_patterns(".git", ".build"),
+                copy_function=shutil.copy,
+            )
+            prop_check_file = spb_no_seed / "Sources/PropertyBased/PropertyCheck.swift"
+            prop_check_file.chmod(0o644)
+            prop_check_src = prop_check_file.read_text(encoding="utf-8")
+            mutated_prop_check = prop_check_src.replace(
+                "\\(failureMessage)\\n\\nAdd `.fixedSeed\\(seed)` to the Test to reproduce this issue.",
+                "\\(failureMessage)",
+            )
+            self.assertNotEqual(prop_check_src, mutated_prop_check)
+            prop_check_file.write_text(mutated_prop_check, encoding="utf-8")
+            no_seed_repo = _init_swiftpm_fixture(
+                Path(tmp),
+                name="prop-no-seed-deviation",
+                swift_settings=".swiftLanguageMode(.v6), .treatAllWarnings(as: .error)",
+                source_code=failing_invariant_source,
+                test_code=unseeded_test,
+                extra_package_dep=f'.package(path: "{spb_no_seed.as_posix()}")',
+                extra_test_dep=', .product(name: "PropertyBased", package: "spb-no-seed")',
+            )
+            dev_rc, dev_out = _run_swift_test(no_seed_repo)
+            self.assertNotEqual(dev_rc, 0, f"Mutated property test should still fail:\n{dev_out}")
+            self.assertIsNone(
+                _extract_seeded_failure(dev_out)[0],
+                f"Dropping seed reporting must break B4 seed extraction:\n{dev_out}",
+            )
 
             seeded_test = unseeded_test.replace(
                 "@Test func seededSumInvariant() async {",

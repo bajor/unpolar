@@ -6,7 +6,7 @@ public enum ContractSchemaVersionError: Error, Equatable, Sendable {
 }
 
 /// Pure semantic schema version shared across native and web-extension contract boundaries.
-public struct ContractSchemaVersion: Hashable, Sendable, Comparable, Codable {
+public struct ContractSchemaVersion: Hashable, Sendable, Comparable {
     public static let current = ContractSchemaVersion(uncheckedMajor: 1, minor: 0, patch: 0)
 
     public let major: Int

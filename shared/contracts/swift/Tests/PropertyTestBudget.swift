@@ -1,10 +1,10 @@
 import Foundation
 
-/// Resolves property-test sample counts from `PROP_BUDGET` (`pr` default, `nightly` expanded).
 enum PropertyTestBudgetError: Error, Equatable, Sendable {
     case unsupportedBudget(String)
 }
 
+/// Resolves property-test sample counts from `PROP_BUDGET` (`pr` default, `nightly` expanded).
 enum PropertyTestBudget {
     static let prSampleCount = 100
     static let nightlySampleCount = 1000
