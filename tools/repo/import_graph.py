@@ -749,12 +749,8 @@ def _check_tooling_import_name(rel: str, lineno: int, full_name: str, top: str) 
 
 
 def _has_forbidden_swift_target_scope(name: str, rel_path: str) -> str | None:
-    combined = f"{name} {rel_path}".lower()
-    collapsed = re.sub(r"[^a-z0-9]+", "", combined)
-    for token in sorted(FORBIDDEN_SWIFT_PACKAGE_TARGET_TOKENS):
-        if token in collapsed:
-            return token
-    return None
+    collapsed = re.sub(r"[^a-z0-9]+", "", f"{name} {rel_path}".lower())
+    return next((token for token in sorted(FORBIDDEN_SWIFT_PACKAGE_TARGET_TOKENS) if token in collapsed), None)
 
 
 def _resolve_manifest_target_ref(

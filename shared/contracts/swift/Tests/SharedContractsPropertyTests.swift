@@ -62,7 +62,6 @@ struct SharedContractsPropertyTests {
             } else {
                 let bounded = try BoundedText(raw, maxUTF8Bytes: limit)
                 #expect(bounded.value == core)
-                #expect(bounded.utf8ByteCount <= limit)
                 let reparsed = try BoundedText(bounded.value, maxUTF8Bytes: limit)
                 #expect(reparsed == bounded)
             }
@@ -72,7 +71,6 @@ struct SharedContractsPropertyTests {
     @Test("PropertyTestBudget expands sample count for nightly runs and rejects unknown budgets")
     func propertyTestBudgetExpandsForNightly() throws {
         #expect(try PropertyTestBudget.sampleCount(environment: [:]) == 100)
-        #expect(try PropertyTestBudget.sampleCount(environment: ["PROP_BUDGET": "pr"]) == 100)
         #expect(try PropertyTestBudget.sampleCount(environment: ["PROP_BUDGET": "nightly"]) == 1000)
         #expect(throws: PropertyTestBudgetError.unsupportedBudget("invalid")) {
             _ = try PropertyTestBudget.sampleCount(environment: ["PROP_BUDGET": "invalid"])

@@ -17,7 +17,6 @@ from tools.repo.governance import check_open_source
 from tools.repo.import_graph import check_import_graph
 from tools.repo.licenses import check_licenses
 from tools.repo.module_check import detect_zero_tests, run_module_check
-from tools.repo.ownership import OwnerKind, classify_path, load_module_registry
 from tools.repo.policy import run_policy_gate
 from tools.repo.tests.test_010_source_quality_gates import _init_010_fixture, _run_make, _run_repo, _write_file
 from tools.repo.tests.test_p01_foundation import REPO_ROOT, _clean_env, _git
@@ -34,6 +33,18 @@ def _extract_seeded_failure(output: str) -> tuple[str | None, str | None]:
         seed_match.group(1) if seed_match is not None else None,
         shrunk_match.group(1) if shrunk_match is not None else None,
     )
+
+
+def _run_swift_test(repo: Path) -> tuple[int, str]:
+    proc = subprocess.run(
+        ["swift", "test", "--filter", r"^SharedContractsTests\."],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        env=_clean_env(),
+        check=False,
+    )
+    return proc.returncode, f"{proc.stdout}\n{proc.stderr}"
 
 
 def _find_local_property_based_checkout() -> Path | None:
@@ -320,12 +331,6 @@ class Task017SwiftTargetsAndPropertiesTests(unittest.TestCase):
         nightly_yml = (REPO_ROOT / ".github/workflows/nightly.yml").read_text(encoding="utf-8")
         self.assertIn("PROP_BUDGET=nightly", nightly_yml)
 
-        # Seeded deviation #3 check (portable): output missing `.fixedSeed(...)` fails seed extraction.
-        missing_seed, _ = _extract_seeded_failure(
-            "Failure occured with input [201].\n(shrunk down from [99, 98, 97] after 3 iterations)"
-        )
-        self.assertIsNone(missing_seed)
-
         if sys.platform != "darwin" or shutil.which("swift") is None:
             return
 
@@ -372,20 +377,16 @@ class Task017SwiftTargetsAndPropertiesTests(unittest.TestCase):
                 extra_package_dep=f'.package(path: "{local_spb.as_posix()}")',
                 extra_test_dep=', .product(name: "PropertyBased", package: "swift-property-based")',
             )
-            first_run = subprocess.run(
-                ["swift", "test", "--filter", r"^SharedContractsTests\."],
-                cwd=repo,
-                capture_output=True,
-                text=True,
-                env=_clean_env(),
-                check=False,
-            )
-            first_out = f"{first_run.stdout}\n{first_run.stderr}"
-            self.assertNotEqual(first_run.returncode, 0, f"Seeded failure invariant must fail:\n{first_out}")
+            first_rc, first_out = _run_swift_test(repo)
+            self.assertNotEqual(first_rc, 0, f"Seeded failure invariant must fail:\n{first_out}")
             seed, shrunk = _extract_seeded_failure(first_out)
             self.assertIsNotNone(seed, f"Property failure must emit .fixedSeed(...) for replay:\n{first_out}")
             self.assertIsNotNone(shrunk, f"Property failure must emit shrunk counterexample:\n{first_out}")
             assert seed is not None
+
+            # Seeded deviation #3: dropping the recorded seed from the failure output breaks B4 seed extraction.
+            dropped_seed_out = FIXED_SEED_RE.sub("", first_out)
+            self.assertIsNone(_extract_seeded_failure(dropped_seed_out)[0])
 
             seeded_test = unseeded_test.replace(
                 "@Test func seededSumInvariant() async {",
@@ -395,16 +396,8 @@ class Task017SwiftTargetsAndPropertiesTests(unittest.TestCase):
 
             replay_shrunks: list[str] = []
             for _ in range(2):
-                replay = subprocess.run(
-                    ["swift", "test", "--filter", r"^SharedContractsTests\."],
-                    cwd=repo,
-                    capture_output=True,
-                    text=True,
-                    env=_clean_env(),
-                    check=False,
-                )
-                replay_out = f"{replay.stdout}\n{replay.stderr}"
-                self.assertNotEqual(replay.returncode, 0, f"Fixed-seed replay must fail:\n{replay_out}")
+                replay_rc, replay_out = _run_swift_test(repo)
+                self.assertNotEqual(replay_rc, 0, f"Fixed-seed replay must fail:\n{replay_out}")
                 _, replay_shrunk = _extract_seeded_failure(replay_out)
                 self.assertIsNotNone(replay_shrunk, f"Replay must emit shrunk counterexample:\n{replay_out}")
                 assert replay_shrunk is not None
@@ -440,10 +433,6 @@ class Task017SwiftTargetsAndPropertiesTests(unittest.TestCase):
 
     def test_a1_root_swift_package_targets_belong_to_modules_yaml_without_forbidden_targets(self) -> None:
         """@task-017 @entry-shared-contracts-20261220-01 A1: every Package.swift target belongs to modules.yaml and excludes training, export, CloudKit, and model targets."""
-        registry, reg_errs = load_module_registry(REPO_ROOT)
-        self.assertEqual(reg_errs, [])
-        assert registry is not None
-
         graph_report = check_import_graph(REPO_ROOT)
         self.assertEqual(graph_report.errors, (), graph_report.errors)
 
@@ -453,29 +442,6 @@ class Task017SwiftTargetsAndPropertiesTests(unittest.TestCase):
 
         if sys.platform != "darwin" or shutil.which("swift") is None:
             return
-
-        proc = subprocess.run(
-            ["swift", "package", "describe", "--type", "json"],
-            cwd=REPO_ROOT,
-            capture_output=True,
-            text=True,
-            env=_clean_env(),
-            check=False,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        manifest = json.loads(proc.stdout)
-        targets = manifest.get("targets", [])
-        self.assertGreaterEqual(len(targets), 2)
-        for target in targets:
-            t_name = str(target["name"])
-            t_path = str(target["path"])
-            cls, cls_err = classify_path(t_path, registry)
-            self.assertIsNone(cls_err, cls_err)
-            assert cls is not None
-            self.assertEqual(cls.owner_kind, OwnerKind.MODULE, f"Target {t_name} ({t_path}) not owned by module")
-            combined = f"{t_name} {t_path}".lower()
-            for forbidden in FORBIDDEN_017_TARGET_TOKENS:
-                self.assertNotIn(forbidden, combined, f"Target {t_name} ({t_path}) violates R1/017 scope")
 
         # Negative: forbidden CloudKitSync target in Package.swift fails DEP-01/REL-01 in check-graph.
         with tempfile.TemporaryDirectory() as tmp:

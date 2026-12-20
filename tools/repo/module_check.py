@@ -120,8 +120,6 @@ def _swiftpm_targets_for_module(manifest: dict[str, Any], mod: ModuleEntry) -> t
     prod_targets: list[str] = []
     test_targets: list[str] = []
     for target in manifest.get("targets", []) or []:
-        if not isinstance(target, dict):
-            continue
         t_name = str(target.get("name", "")).strip()
         t_path = normalize_rel_path(str(target.get("path", "")).strip())
         if not t_name or not (t_path == mod_prefix or t_path.startswith(f"{mod_prefix}/")):

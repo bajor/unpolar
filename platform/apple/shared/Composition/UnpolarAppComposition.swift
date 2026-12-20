@@ -5,14 +5,10 @@ import SharedContracts
 /// Performs zero App Group writes, zero network calls, and zero account/purchase prompts.
 public struct UnpolarAppSnapshot: Equatable, Sendable {
     public let appGroupStatus: AppGroupResolution
-    public let contractSchemaVersion: ContractSchemaVersion
+    public let contractSchemaVersion = ContractSchemaVersion.current
 
-    public init(
-        appGroupStatus: AppGroupResolution,
-        contractSchemaVersion: ContractSchemaVersion = .current
-    ) {
+    public init(appGroupStatus: AppGroupResolution) {
         self.appGroupStatus = appGroupStatus
-        self.contractSchemaVersion = contractSchemaVersion
     }
 }
 
@@ -26,10 +22,7 @@ public enum UnpolarAppComposition {
             overrideDirectory: appGroupOverride,
             arguments: arguments
         )
-        return UnpolarAppSnapshot(
-            appGroupStatus: resolution,
-            contractSchemaVersion: .current
-        )
+        return UnpolarAppSnapshot(appGroupStatus: resolution)
     }
 
     public static func inertExtensionReplyPayload() -> [String: String] {

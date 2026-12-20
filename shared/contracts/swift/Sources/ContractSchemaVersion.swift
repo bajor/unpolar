@@ -55,12 +55,6 @@ public struct ContractSchemaVersion: Hashable, Sendable, Comparable, Codable {
     }
 
     public static func < (lhs: ContractSchemaVersion, rhs: ContractSchemaVersion) -> Bool {
-        if lhs.major != rhs.major {
-            return lhs.major < rhs.major
-        }
-        if lhs.minor != rhs.minor {
-            return lhs.minor < rhs.minor
-        }
-        return lhs.patch < rhs.patch
+        (lhs.major, lhs.minor, lhs.patch) < (rhs.major, rhs.minor, rhs.patch)
     }
 }
