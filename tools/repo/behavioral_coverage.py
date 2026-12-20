@@ -467,12 +467,46 @@ def _evaluate_outcomes(
     return errors
 
 
+def _validate_module_check_record(
+    path: Path,
+    expected_commit: str,
+) -> tuple[bool, list[str]]:
+    """Validate optional module-check JSON artifact emitted by make module-check."""
+    if not path.name.startswith("module-check-"):
+        return False, []
+    try:
+        loaded: Any = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return True, [f"BDD-01: {path.name}: failed to parse module-check JSON ({exc})"]
+    if not isinstance(loaded, dict):
+        return True, [f"BDD-01: {path.name}: module-check payload must be a JSON object"]
+    errors: list[str] = []
+    commit = loaded.get("commit")
+    if commit != expected_commit:
+        errors.append(
+            f"BDD-01: {path.name}: module-check results are for commit '{commit}', "
+            f"expected exact commit '{expected_commit}'"
+        )
+    if loaded.get("dirty"):
+        errors.append(
+            f"BDD-01: {path.name}: module-check results were produced from a dirty working tree, "
+            f"not exact commit '{expected_commit}'"
+        )
+    if loaded.get("status") != "pass":
+        errors.append(f"BDD-01: {path.name}: module-check status is '{loaded.get('status')}' (expected 'pass')")
+    return True, errors
+
+
 def _load_verified_results(
     results_dir: Path,
     expected_commit: str,
     has_selected_tests: bool,
+    *,
+    smoke_dir: Path | None = None,
 ) -> tuple[dict[str, TestExecutionRecord], list[str]]:
     json_files = sorted(results_dir.rglob("*.json")) if results_dir.is_dir() else []
+    if smoke_dir is not None and smoke_dir.is_dir():
+        json_files = sorted({*json_files, *smoke_dir.rglob("*.json")})
     if not json_files:
         if has_selected_tests:
             return {}, [f"BDD-01: no test result files found under '{results_dir}' for commit {expected_commit}"]
@@ -481,6 +515,10 @@ def _load_verified_results(
     errors: list[str] = []
     all_records: list[TestExecutionRecord] = []
     for path in json_files:
+        handled, mod_errs = _validate_module_check_record(path, expected_commit)
+        if handled:
+            errors.extend(mod_errs)
+            continue
         bundle, load_errs = load_result_bundle(path)
         errors.extend(load_errs)
         if bundle is None:
@@ -607,7 +645,12 @@ def _collect_execution_outcomes(
     mode: CoverageMode,
 ) -> tuple[dict[str, TestExecutionRecord], Path | None, list[str]]:
     if verify_results:
-        outcomes, verify_errs = _load_verified_results(resolved_results_dir, expected_commit, bool(selected))
+        outcomes, verify_errs = _load_verified_results(
+            resolved_results_dir,
+            expected_commit,
+            bool(selected),
+            smoke_dir=root / "build/smoke",
+        )
         return outcomes, None, verify_errs
     is_dirty, fingerprint = compute_worktree_state(root)
     reusable = _load_reusable_clean_records(reuse_results, expected_commit=expected_commit, is_dirty=is_dirty)
@@ -685,7 +728,7 @@ def check_behavioral_coverage(
     )
     xcode_deferred: list[BehavioralTest] = []
     executable_selected = selected
-    if not verify_results and mode is CoverageMode.HOST and tag_filter is None:
+    if mode is CoverageMode.HOST and tag_filter is None:
         xcode_deferred = [t for t in selected if _is_xcode_target_swift_test(root, t)]
         if xcode_deferred:
             executable_selected = [t for t in selected if not _is_xcode_target_swift_test(root, t)]
@@ -701,11 +744,18 @@ def check_behavioral_coverage(
     )
     outcome_errs = _evaluate_outcomes(executable_selected, outcomes)
     for xtest in xcode_deferred:
+        prefix = _format_entry_prefix(xtest)
         if xtest.statically_skipped:
-            prefix = _format_entry_prefix(xtest)
             outcome_errs.append(
                 f"BDD-01: {prefix}test '{xtest.test_id}' ({xtest.file_path}:{xtest.line}): "
                 "state=skipped (skipped native behavioral tests are forbidden)"
+            )
+            continue
+        recorded = outcomes.get(xtest.test_id)
+        if recorded is not None and recorded.status is not TestOutcomeStatus.PASSED:
+            outcome_errs.append(
+                f"BDD-01: {prefix}test '{xtest.test_id}' ({xtest.file_path}:{xtest.line}): "
+                f"state={recorded.status.value}"
             )
     all_errors = [*chg_errs, *parse_errs, *tag_errs, *link_errs, *pin_errs, *runner_errs, *outcome_errs]
     stats = {

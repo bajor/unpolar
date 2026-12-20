@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -12,10 +13,33 @@ from pathlib import Path
 from typing import Any
 
 from .apple_verify import PROJECT_SPEC_REL, XCODEPROJ_REL, check_apple
+from .behavioral_runners import compute_worktree_state, resolve_commit_sha
 from .ownership import REGISTRY_FILENAME, VALID_LANGUAGES, ModuleEntry, load_module_registry
 
 VALID_PROP_BUDGETS: frozenset[str] = frozenset({"pr", "nightly"})
 RESULTS_BASE_REL = Path("build/results")
+PYTHON_ZERO_TESTS_RE = re.compile(r"\bRan 0 tests\b")
+SWIFTPM_TEST_COUNT_RE = re.compile(r"\b(?:Executed|Test run with)\s+(\d+)\s+test(?:s)?\b")
+VITEST_NO_FILES_RE = re.compile(r"\bNo test files found\b", re.IGNORECASE)
+VITEST_PASSED_COUNT_RE = re.compile(r"\b(\d+)\s+passed\b")
+VITEST_ZERO_TESTS_RE = re.compile(r"\bTests\s+0\b")
+
+
+def detect_zero_tests(runner: str, output: str) -> bool:
+    """Return True when a runner completed with zero executed tests (B5, fail-closed)."""
+    if runner == "python-unittest":
+        return PYTHON_ZERO_TESTS_RE.search(output) is not None
+    if runner == "swiftpm":
+        counts = [int(match.group(1)) for match in SWIFTPM_TEST_COUNT_RE.finditer(output)]
+        return bool(counts) and sum(counts) == 0
+    if runner == "vitest":
+        if VITEST_NO_FILES_RE.search(output) is not None:
+            return True
+        passed = [int(match.group(1)) for match in VITEST_PASSED_COUNT_RE.finditer(output)]
+        if passed:
+            return sum(passed) == 0
+        return VITEST_ZERO_TESTS_RE.search(output) is not None
+    return False
 
 
 @dataclass(frozen=True)
@@ -153,15 +177,23 @@ def _write_result_record(
     out_dir = root / RESULTS_BASE_REL / plan.module_id
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"module-check-{plan.language}.json"
+    commit_sha, _ = resolve_commit_sha(root, "HEAD")
+    is_dirty, fingerprint = compute_worktree_state(root) if commit_sha is not None else (True, "unknown")
     payload = {
         "schema_version": 1,
+        "kind": "module-check",
+        "commit": commit_sha or "",
+        "dirty": is_dirty,
+        "worktree_fingerprint": fingerprint,
         "module": plan.module_id,
         "language": plan.language,
         "runner": plan.runner,
+        "mode": "host",
         "command": list(plan.command),
         "prop_budget": plan.prop_budget,
         "status": status,
         "detail": detail,
+        "results": [],
     }
     out_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     return out_path
@@ -190,7 +222,7 @@ def _execute_subprocess_plan(root: Path, plan: ModuleCheckPlan) -> ModuleCheckRe
         res_file = _write_result_record(root, plan, status="fail", detail=err)
         return ModuleCheckResult(plan, (err,), "", res_file)
     combined = "\n".join(part for part in (proc.stdout.strip(), proc.stderr.strip()) if part)
-    zero_tests = plan.runner == "python-unittest" and "Ran 0 tests" in combined
+    zero_tests = detect_zero_tests(plan.runner, combined)
     ok = proc.returncode == 0 and not zero_tests
     res_file = _write_result_record(root, plan, status="pass" if ok else "fail", detail=combined)
     if not ok:

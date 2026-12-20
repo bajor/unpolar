@@ -32,7 +32,9 @@ from .git_ops import (
 from .ownership import (
     REGISTRY_FILENAME,
     diff_protected_registry_fields,
+    load_module_registry,
 )
+from .release_scope import validate_env_release_scope
 
 PROTECTED_PATHS_REL = Path("tools/repo/protected-paths.yaml")
 PROTECTED_PATHS_KEY = "protected_paths"
@@ -569,6 +571,12 @@ def run_plan(
     device_lab_enabled: bool = DEVICE_LAB_ENABLED,
 ) -> tuple[int, list[str], str]:
     """Compute fail-fast and affected-closure CI outputs for GitHub Actions."""
+    registry, reg_errs = load_module_registry(root, staged=staged, registry_path=registry_path)
+    if reg_errs or registry is None:
+        return 1, reg_errs, ""
+    env_errs = validate_env_release_scope(registry)
+    if env_errs:
+        return 1, env_errs, ""
     if event_name or (root / PROTECTED_PATHS_REL).is_file():
         patterns, errors = load_protected_patterns(root)
         if errors:

@@ -16,13 +16,14 @@ from .ownership import load_module_registry
 MAKEFILE_TARGET_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:")
 PINNED_USES_RE = re.compile(r"^([^@\s]+)@[0-9a-f]{40}$")
 ALLOWED_STEP_USES_REPOS: frozenset[str] = frozenset(
-    {"actions/checkout", "actions/upload-artifact", "astral-sh/setup-uv"}
+    {"actions/checkout", "actions/upload-artifact", "actions/download-artifact", "astral-sh/setup-uv"}
 )
 ALLOWED_STEP_USES_PREFIX = "bajor/github-workflows/"
 ALLOWED_SHELLS: frozenset[str] = frozenset({"bash", "sh"})
 ALLOWED_WORKFLOW_ENV_KEYS: frozenset[str] = frozenset(
     {
         "UNPOLAR_RELEASE",
+        "UNPOLAR_TIER",
         "EVENT_NAME",
         "REF_NAME",
         "BEFORE_SHA",
@@ -67,7 +68,7 @@ ALLOWED_UV_SYNC_LINES: frozenset[str] = frozenset(
 )
 STRICT_MAKE_LINE_RE = re.compile(
     r"^make\s+([A-Za-z0-9][A-Za-z0-9_.-]*)"
-    r"(?:\s+(?:STAGED|BASE_SHA|BEFORE_SHA|EVENT_NAME|REF_NAME|COMMIT|DEVICE_CLASS|INSTALL_ACTIONLINT|MODULE|LANG|MODULE_LANG|FORMAT|PROP_BUDGET|MODE|PAYLOAD)="
+    r"(?:\s+(?:STAGED|BASE_SHA|BEFORE_SHA|EVENT_NAME|REF_NAME|COMMIT|DEVICE_CLASS|INSTALL_ACTIONLINT|MODULE|LANG|MODULE_LANG|FORMAT|PROP_BUDGET|MODE|PAYLOAD|RESULTS_DIR|REGISTRY)="
     r'(?:[A-Za-z0-9_./:-]*|"\$[A-Za-z_][A-Za-z0-9_]*"|"\$\{[A-Za-z_][A-Za-z0-9_]*\}"))*$'
 )
 ARTIFACT_UPLOAD_PREFIX = "build/"

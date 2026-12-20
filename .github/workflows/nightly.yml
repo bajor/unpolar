@@ -1,0 +1,118 @@
+# Generated from the live module registry by `tools/repo gen-steps` (GEN-01). Do not edit by hand.
+# Nightly shell for R1: tasks 025 (MUT-01, FORM-01), P11/061b (STYLE-01), P03b (DIAG-01), and 017b plug in here.
+name: Nightly
+'on':
+  schedule:
+    - cron: 0 2 * * *
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  UNPOLAR_TIER: nightly
+  UNPOLAR_RELEASE: R1
+jobs:
+  check-all-portable:
+    name: nightly portable verification (GEN-01 OWN-01 REL-01 DOCS-01 SKL-01 HYG-01 LIC-01 SEC-01 CHG-01 BDD-01)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Run full portable checks
+        run: make check-all-portable
+  check-all-macos:
+    name: nightly macOS verification (FMT-01 LINT-01 APL-01 DEV-01)
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Run full macOS checks
+        run: make check-all-macos
+  device-lab-floor-mobile:
+    name: device-lab floor-mobile (disabled until 017b; PERF-09 BDD-01)
+    if: ${{ false && !failure() && !cancelled() }}
+    runs-on:
+      - self-hosted
+      - macOS
+      - ARM64
+      - device-lab
+      - floor-mobile
+    concurrency:
+      group: device-lab-floor-mobile
+      cancel-in-progress: false
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Run floor-mobile device-lab checks (activated in 017b)
+        env:
+          PLAN_BASE_SHA: ''
+          COMMIT: ${{ github.sha }}
+        run: |
+          if [ -n "$PLAN_BASE_SHA" ]; then
+            make check-device-lab DEVICE_CLASS=floor-mobile BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT"
+          else
+            make check-device-lab DEVICE_CLASS=floor-mobile BASE_SHA= COMMIT="$COMMIT"
+          fi
+  device-lab-floor-mac:
+    name: device-lab floor-mac (disabled until 017b; PERF-09 BDD-01)
+    if: ${{ false && !failure() && !cancelled() }}
+    runs-on:
+      - self-hosted
+      - macOS
+      - ARM64
+      - device-lab
+      - floor-mac
+    concurrency:
+      group: device-lab-floor-mac
+      cancel-in-progress: false
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Run floor-mac device-lab checks (activated in 017b)
+        env:
+          PLAN_BASE_SHA: ''
+          COMMIT: ${{ github.sha }}
+        run: |
+          if [ -n "$PLAN_BASE_SHA" ]; then
+            make check-device-lab DEVICE_CLASS=floor-mac BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT"
+          else
+            make check-device-lab DEVICE_CLASS=floor-mac BASE_SHA= COMMIT="$COMMIT"
+          fi

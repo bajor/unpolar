@@ -17,6 +17,7 @@ import yaml
 from tools.repo.agents_catalog import CATALOG_REL_PATH, check_agents_catalog
 from tools.repo.architecture_sync import compute_tree_sha256
 from tools.repo.docs_check import check_docs
+from tools.repo.gen_steps import write_generated_workflows
 from tools.repo.hooks_audit import check_hooks_and_ci
 from tools.repo.install_hooks import (
     ENTIRE_SHIM_MARKER,
@@ -43,6 +44,7 @@ SENSITIVE_ENV_KEYS = (
     "MFLAGS",
     "MAKELEVEL",
     "STAGED",
+    "UNPOLAR_RELEASE",
     "GITHUB_EVENT_NAME",
     "GITHUB_REF",
     "GITHUB_STEP_SUMMARY",
@@ -283,7 +285,8 @@ def _init_p14_fixture(
         encoding="utf-8",
     )
     (repo / ".github/workflows").mkdir(parents=True)
-    shutil.copy2(REPO_ROOT / ".github/workflows/ci.yml", repo / ".github/workflows/ci.yml")
+    wf_errors, _ = write_generated_workflows(repo)
+    assert wf_errors == [], wf_errors
     shutil.copy2(REPO_ROOT / ".github/actionlint.yaml", repo / ".github/actionlint.yaml")
     fixture_licenses = (
         (REPO_ROOT / "licenses.yaml")

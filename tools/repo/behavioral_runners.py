@@ -49,6 +49,7 @@ SUBPROCESS_SCRUB_KEYS: tuple[str, ...] = (
     "MFLAGS",
     "MAKELEVEL",
     "STAGED",
+    "UNPOLAR_RELEASE",
     "GITHUB_EVENT_NAME",
     "GITHUB_REF",
     "GITHUB_STEP_SUMMARY",
