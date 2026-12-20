@@ -290,6 +290,26 @@ def _build_stage2_evidence_jobs() -> dict[str, dict[str, Any]]:
                 },
             ],
         },
+        "check-traceability": {
+            "name": "make check-traceability (TRACE-01 TINV-01)",
+            "needs": list(stage1_gate),
+            "runs-on": "ubuntu-latest",
+            "timeout-minutes": 5,
+            "steps": [
+                *_uv_setup_steps(fetch_depth=0),
+                {
+                    "name": "Run requirement traceability and test-inventory gate",
+                    "env": {"PLAN_BASE_SHA": "${{ needs.plan.outputs.base_sha }}"},
+                    "run": (
+                        'if [ -n "$PLAN_BASE_SHA" ]; then\n'
+                        '  make check-traceability BASE_SHA="$PLAN_BASE_SHA"\n'
+                        "else\n"
+                        "  make check-traceability BASE_SHA=\n"
+                        "fi\n"
+                    ),
+                },
+            ],
+        },
     }
 
 
@@ -516,7 +536,7 @@ def build_nightly_workflow_doc(
     has_swift = any("swift" in mod.languages for mod in in_scope)
     jobs: dict[str, dict[str, Any]] = {
         "check-all-portable": {
-            "name": "nightly portable verification (GEN-01 OWN-01 REL-01 DOCS-01 SKL-01 HYG-01 LIC-01 SEC-01 CHG-01 BDD-01)",
+            "name": "nightly portable verification (GEN-01 OWN-01 REL-01 DOCS-01 SKL-01 HYG-01 LIC-01 SEC-01 CHG-01 BDD-01 TRACE-01 TINV-01)",
             "runs-on": "ubuntu-latest",
             "timeout-minutes": 60,
             "steps": [

@@ -36,6 +36,7 @@ from .ownership import (
     load_module_registry,
 )
 from .release_scope import validate_env_release_scope
+from .traceability import RemovedTest, diff_test_inventory
 
 PROTECTED_PATHS_REL = Path("tools/repo/protected-paths.yaml")
 PROTECTED_PATHS_KEY = "protected_paths"
@@ -383,8 +384,11 @@ def run_policy_gate(
     protected_matches = match_protected_path_patterns(changed, effective.all_protected_patterns)
     matched_skills = match_protected_paths(changed, list(effective.verification_skill_patterns))
     protected_fields = _changed_registry_fields(root, base, head, changed, effective)
+    removed_tests, tinv_errors = diff_test_inventory(root, base=base, head=head, use_worktree=False)
+    if tinv_errors:
+        return 1, tinv_errors, ""
 
-    needs_approval = "true" if (protected_matches or protected_fields) else "false"
+    needs_approval = "true" if (protected_matches or protected_fields or removed_tests) else "false"
     _write_github_outputs(github_output, {"needs_maintainer_approval": needs_approval})
     _append_step_summary(
         _format_policy_summary(
@@ -394,6 +398,7 @@ def run_policy_gate(
             protected_matches=protected_matches,
             matched_skills=matched_skills,
             protected_fields=protected_fields,
+            removed_tests=removed_tests,
             needs_approval=needs_approval,
         )
     )
@@ -403,6 +408,7 @@ def run_policy_gate(
         *(f"protected_match={item.path} pattern={pat}" for item in protected_matches for pat in item.patterns),
         *(f"verification_skill={path}" for path in matched_skills),
         *(f"protected_field={field}" for field in protected_fields),
+        *(f"removed_test={item.test_id} file={item.file_path}" for item in removed_tests),
     ]
     return 0, [], "\n".join(lines)
 
@@ -415,26 +421,31 @@ def _format_policy_summary(
     protected_matches: list[PolicyMatch],
     matched_skills: list[str],
     protected_fields: list[str],
+    removed_tests: tuple[RemovedTest, ...],
     needs_approval: str,
 ) -> list[str]:
     summary_lines = [
-        "## Policy Gate (POL-01 / PKG-01 / SKL-02)",
+        "## Policy Gate (POL-01 / PKG-01 / SKL-02 / TINV-01)",
         "",
         f"- Base: `{base}`",
         f"- Head: `{head}`",
         f"- Changed files: `{changed_count}`",
         f"- Protected matches: `{len(protected_matches)}`",
         f"- Verification skill matches (SKL-02): `{len(matched_skills)}`",
+        f"- Removed tests (TINV-01): `{len(removed_tests)}`",
         f"- `needs_maintainer_approval`: `{needs_approval}`",
         "",
     ]
-    if protected_matches or protected_fields:
+    if protected_matches or protected_fields or removed_tests:
         summary_lines.extend(
             f"- Protected: `{item.path}` (pattern: {', '.join(f'`{pat}`' for pat in item.patterns)})"
             for item in protected_matches
         )
         summary_lines.extend(f"- Verification skill (SKL-02): `{path}`" for path in matched_skills)
         summary_lines.extend(f"- Protected field: `{field}`" for field in protected_fields)
+        summary_lines.extend(
+            f"- Removed test (TINV-01): `{item.test_id}` (`{item.file_path}:{item.line}`)" for item in removed_tests
+        )
         summary_lines.append("")
     return summary_lines
 

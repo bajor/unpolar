@@ -231,7 +231,16 @@ def _init_p14_fixture(
     (repo / "docs/architecture/r1-delivery/tasks").mkdir(parents=True)
     (repo / "docs/architecture/specs").mkdir(parents=True)
     (repo / "docs/architecture/02-product-business-architecture.md").write_text(
-        "# 02. Product\n\n| ID | Requirement |\n|---|---|\n| REQ-OPEN-SOURCE | Public repo builds the free app. |\n",
+        "# 02. Product\n\n### Stable requirement references\n\n| ID | Required behavior |\n|---|---|\n"
+        "| REQ-OPEN-SOURCE | Public repo builds free app. |\n| REQ-LOCAL-INFERENCE | On-device inference. |\n"
+        "| REQ-COLLECTION-CHOICE | R2 opt-in collection. |\n",
+        encoding="utf-8",
+    )
+    (repo / "docs/architecture/specs/r1-delivery-contract.yaml").write_text(
+        "schema: 1\n"
+        "r1_core_obligations: [{req_id: REQ-OPEN-SOURCE, portion: shipped, owner_module: platform-apple, owner_repositories: [github.com/bajor/unpolar]}]\n"
+        "r1_group_i_obligations: [{req_id: REQ-LOCAL-INFERENCE, portion: on-device, owner_module: model-management, owner_repositories: [github.com/bajor/unpolar, github.com/bajor/unpolar-inference]}]\n"
+        "excluded_r2_and_premium_obligations: [{req_id: REQ-COLLECTION-CHOICE, portion: opt-in, release: R2, tier: Free, category: collection}]\n",
         encoding="utf-8",
     )
     (repo / "docs/architecture/20-enforcement.md").write_text(
@@ -245,6 +254,8 @@ def _init_p14_fixture(
         "| TEST-01 | Unit tests | run-python-tests | `make check` | P B |\n"
         "| CHG-01 | Changelogs | check-changelog | `make check` | P B |\n"
         "| BDD-01 | Behavioral coverage | check-behavioral-coverage | `make check` | P B |\n"
+        "| TRACE-01 | Traceability | check-traceability | `make check` | P B |\n"
+        "| TINV-01 | Test inventory | check-traceability | `make check` | P B |\n"
         "| POL-01 | Protected paths | policy-gate | GitHub Actions | B |\n",
         encoding="utf-8",
     )
@@ -924,6 +935,7 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             "check-fast-portable": {"result": "success"},
             "check-changelog": {"result": "success"},
             "check-behavioral-coverage": {"result": "success"},
+            "check-traceability": {"result": "success"},
             "hygiene": {"result": "success"},
             "policy-gate": {"result": "success"},
             "policy-approval": {"result": "skipped"},

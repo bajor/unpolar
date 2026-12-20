@@ -264,6 +264,7 @@ def _audit_ci_evidence_requirements(rel_path: str, jobs: dict[str, Any]) -> list
     return [
         *_audit_evidence_job(rel_path, jobs, "check-changelog", "check-changelog"),
         *_audit_evidence_job(rel_path, jobs, "check-behavioral-coverage", "check-behavioral-coverage"),
+        *_audit_evidence_job(rel_path, jobs, "check-traceability", "check-traceability"),
         *check_ci_device_lab_jobs(rel_path, jobs),
         *_audit_ci_gate_needs(rel_path, jobs),
     ]

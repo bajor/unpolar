@@ -216,6 +216,34 @@ jobs:
           else
             make check-behavioral-coverage BASE_SHA= COMMIT="$COMMIT" REUSE_RESULTS=build/results/python-unittest.json
           fi
+  check-traceability:
+    name: make check-traceability (TRACE-01 TINV-01)
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Run requirement traceability and test-inventory gate
+        env:
+          PLAN_BASE_SHA: ${{ needs.plan.outputs.base_sha }}
+        run: |
+          if [ -n "$PLAN_BASE_SHA" ]; then
+            make check-traceability BASE_SHA="$PLAN_BASE_SHA"
+          else
+            make check-traceability BASE_SHA=
+          fi
   check-fast-swift:
     name: make check-fast-swift (FMT-01 LINT-01 PURE-01 PERF-05 DEV-01; manual macos-26 advisory)
     needs:
@@ -463,6 +491,7 @@ jobs:
       - check-fast-portable
       - check-changelog
       - check-behavioral-coverage
+      - check-traceability
       - hygiene
   device-lab-floor-mac:
     name: device-lab floor-mac (disabled until 017b; PERF-09 BDD-01)
@@ -503,6 +532,7 @@ jobs:
       - check-fast-portable
       - check-changelog
       - check-behavioral-coverage
+      - check-traceability
       - hygiene
   ci-gate:
     name: ci-gate
@@ -516,6 +546,7 @@ jobs:
       - actionlint
       - check-changelog
       - check-behavioral-coverage
+      - check-traceability
       - check-fast-swift
       - platform-apple-swift
       - platform-apple-ios-swift

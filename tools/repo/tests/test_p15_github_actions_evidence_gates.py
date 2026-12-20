@@ -352,6 +352,7 @@ class P15GitHubActionsEvidenceGatesTests(unittest.TestCase):
                 "check-fast-portable": {"result": "success"},
                 "check-changelog": {"result": "success"},
                 "check-behavioral-coverage": {"result": "success"},
+                "check-traceability": {"result": "success"},
                 "hygiene": {"result": "success"},
                 "policy-gate": {"result": "success"},
                 "policy-approval": {"result": "skipped"},

@@ -30,6 +30,7 @@ CI_DEVICE_LAB_NEEDS: tuple[str, ...] = (
     "check-fast-portable",
     "check-changelog",
     "check-behavioral-coverage",
+    "check-traceability",
     "hygiene",
 )
 

@@ -85,6 +85,8 @@ performance skill drafts are not R1 prerequisites.
 | `make check-harness-safeguards` | Verify harness hook configs and confirm every command named in this guide exists (`A2`) |
 | `make check-changelog` | Enforce `CHG-01` component changelog entries or `No-Behavior-Change` trailers |
 | `make check-behavioral-coverage` | Enforce `BDD-01` changelog-to-test links and exact-commit native test runs |
+| `make check-traceability` | Enforce `TRACE-01` REQ traceability and `TINV-01` test-inventory removal reporting |
+| `make check-repo` | Maintained repository check (`CHG-01`, `BDD-01`, `TRACE-01`, `TINV-01`) |
 | `make check-hygiene` | Run pinned `bajor/github-workflows` `HYG-01` secrets and repo-hygiene checks |
 | `make check-workflows` | Validate GitHub Actions workflow YAML and `actionlint` |
 | `make check-apple` | Run macOS/iOS Simulator builds, unit tests, and product audits on macOS |
@@ -103,4 +105,4 @@ Direct `tools/repo` entry points used by these checks and hooks:
 - `tools/repo policy-gate` (evaluate `tools/repo/protected-paths.yaml`)
 - `tools/repo check-skills` and `tools/repo gen-skill-links` (`SKL-01` and `GEN-01` skill discovery)
 - `tools/repo sync-architecture` (verify or refresh read-only `docs/architecture/`)
-- `tools/repo check-changelog` and `tools/repo check-behavioral-coverage` (`CHG-01` and `BDD-01`)
+- `tools/repo check-changelog`, `tools/repo check-behavioral-coverage`, and `tools/repo check-traceability` (`CHG-01`, `BDD-01`, `TRACE-01`, and `TINV-01`)

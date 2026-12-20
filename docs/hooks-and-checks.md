@@ -134,9 +134,11 @@ Re-verified via the GitHub API on `2026-12-20`:
     reports each matched path with its matching pattern (`protected_match=`),
     flags lockfiles (`Package.resolved`, `pnpm-lock.yaml`, `uv.lock`,
     `skills.lock.json`, `architecture.lock.json`, `perf/bundled-models.lock.json`)
-    and `modules.yaml` `protected_registry_fields`, and triggers
+    and `modules.yaml` `protected_registry_fields` plus test removals detected by
+    `TINV-01` (`tools/repo/traceability.py`, Task `016`), and triggers
     `policy-approval` on GitHub Environment `protected-paths` (ID `30405190612`).
-    Actual test-removal inventory (`TINV-01`) connects in task `016`.
+    `make check-traceability` (`TRACE-01`, `TINV-01`) runs inside `make check-repo`
+    (`make check`) and in the unconditional CI `check-traceability` job.
   - The implementation agent's `GH_TOKEN` cannot administer repository Actions
     permissions (`GET /repos/bajor/unpolar/actions/permissions` returns HTTP
     `403 Resource not accessible by personal access token`) and cannot bypass
