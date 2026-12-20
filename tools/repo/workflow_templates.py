@@ -547,12 +547,15 @@ def build_nightly_workflow_doc(
     }
     if has_swift:
         jobs["check-all-macos"] = {
-            "name": "nightly macOS verification (FMT-01 LINT-01 APL-01 DEV-01)",
+            "name": "nightly macOS verification (FMT-01 LINT-01 TYPE-01 PROP-01 APL-01 DEV-01)",
             "runs-on": "macos-26",
             "timeout-minutes": 90,
             "steps": [
                 *_uv_setup_steps(fetch_depth=0),
-                {"name": "Run full macOS checks", "run": "make check-all-macos"},
+                {
+                    "name": "Run full macOS checks (nightly property budget)",
+                    "run": "make check-all-macos PROP_BUDGET=nightly",
+                },
             ],
         }
     jobs.update(generate_device_lab_jobs(surface=WorkflowSurface.NIGHTLY, enabled=device_lab_enabled))

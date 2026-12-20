@@ -284,7 +284,8 @@ class P02ComponentLayoutTests(unittest.TestCase):
     def _assert_module_folder_and_agents(self, mod: ModuleEntry) -> None:
         self.assertEqual(mod.release, "R1")
         expected_populated: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {
-            "platform-apple": ((), (), ("swift",)),
+            "shared-contracts": ((), (), ("swift",)),
+            "platform-apple": (("shared-contracts",), (), ("swift",)),
             "platform-apple-ios": (("platform-apple",), (), ("swift",)),
             "platform-apple-macos": (("platform-apple",), (), ("swift",)),
             "perf": ((), (), ("swift",)),

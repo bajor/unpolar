@@ -38,6 +38,7 @@ reported as passed.
 | `xcrun swift-format` | `>=6.3.0,<7.0.0` | `6.3.0` |
 | `swiftlint` | `>=0.65.0,<1.0.0` | `0.65.1` (activated in task `010`) |
 | `xcodegen` | `>=2.44.0,<3.0.0` | `2.44.1` (activated in task `018`) |
+| `swift-property-based` | `2.1.0` (`Package.resolved`, MIT, test-only) | `2.1.0` (`fbc0b8b83afc91e159ed62ba2024da8029ab7c97`, activated in task `017`) |
 | `xcode-select` | Full Xcode developer directory (not CommandLineTools-only) | `/Applications/Xcode.app/Contents/Developer` |
 | Apple SDKs (`xcodebuild -showsdks`) | `macosx >= 26.0`, `iphoneos >= 26.0`, `iphonesimulator >= 26.0` | `macosx26.5`, `iphoneos26.5`, `iphonesimulator26.5` |
 | Official `xcrun` tools (`xcrun --find`) | `xcodebuild`, `simctl`, `devicectl`, `xcresulttool`, `xctrace`, `swift`, `swift-format`, `mcpbridge` | All 8 resolved under active Xcode |
@@ -105,6 +106,7 @@ equivalent is listed below, or the GitHub Actions-only `policy-gate` /
 | `policy-approval` | GitHub Environment `protected-paths` approval step | GitHub Actions-only (`protected-paths` environment gate, section 24.4) | GitHub Actions only |
 | `actionlint` | `make check-workflows` | `make check-workflows` | Portable |
 | `check-fast-swift` | `make check-fast-swift BASE_SHA=...` (diff-scoped Swift format/lint/purity/static guards on PRs, full on `main`/`root_set`; R1 `workflow_dispatch` advisory per `CI-R2-01`) | `make check-fast-swift` (enforced locally in `pre-commit`/`pre-push` on macOS) | Apple (`macos-26`) |
+| `shared-contracts-swift` | `make module-check MODULE=shared-contracts LANG=swift` + `actions/upload-artifact` (`build/results/shared-contracts/**/*`; R1 `workflow_dispatch` advisory per `CI-R2-01`) | `make module-check MODULE=shared-contracts LANG=swift` (or `make check-swift`, `PROP_BUDGET=nightly` for expanded property sample counts) | Apple (`macos-26`) |
 | `platform-apple-swift` | `make module-check MODULE=platform-apple LANG=swift` + `actions/upload-artifact` (`build/results/platform-apple/**/*`; R1 `workflow_dispatch` advisory per `CI-R2-01`) | `make module-check MODULE=platform-apple LANG=swift` | Apple (`macos-26`) |
 | `platform-apple-ios-swift` | `make module-check MODULE=platform-apple-ios LANG=swift` + `actions/upload-artifact` (`build/results/platform-apple-ios/**/*`; R1 `workflow_dispatch` advisory per `CI-R2-01`) | `make module-check MODULE=platform-apple-ios LANG=swift` | Apple (`macos-26`) |
 | `platform-apple-macos-swift` | `make module-check MODULE=platform-apple-macos LANG=swift` + `actions/upload-artifact` (`build/results/platform-apple-macos/**/*`; R1 `workflow_dispatch` advisory per `CI-R2-01`) | `make module-check MODULE=platform-apple-macos LANG=swift` | Apple (`macos-26`) |
@@ -115,4 +117,4 @@ equivalent is listed below, or the GitHub Actions-only `policy-gate` /
 | `device-lab-floor-mac` | `make check-device-lab DEVICE_CLASS=floor-mac ...` (disabled until task `017b`) | `make check-device-lab DEVICE_CLASS=floor-mac` (and `make device-lab-select DEVICE_CLASS=floor-mac`) | Apple self-hosted `device-lab` (`floor-mac`) |
 | `ci-gate` | `make ci-gate` (aggregates GitHub Actions `needs` JSON) | `make check` (runs all local portable checks; `make ci-gate` evaluates `NEEDS_JSON`/`PLAN_JSON`/`POLICY_JSON`) | Portable / GitHub Actions aggregate |
 | `check-all-portable` (`.github/workflows/nightly.yml`) | Scheduled nightly `make check-all-portable` (`0 2 * * *` UTC) | `make check-all-portable` | Portable |
-| `check-all-macos` (`.github/workflows/nightly.yml`) | Scheduled nightly `make check-all-macos` (`0 2 * * *` UTC) | `make check-all-macos` | Apple (`macos-26`) |
+| `check-all-macos` (`.github/workflows/nightly.yml`) | Scheduled nightly `make check-all-macos PROP_BUDGET=nightly` (`0 2 * * *` UTC) | `make check-all-macos PROP_BUDGET=nightly` | Apple (`macos-26`) |

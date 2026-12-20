@@ -40,6 +40,7 @@ jobs:
       run_platform_apple: ${{ steps.scope.outputs.run_platform_apple }}
       run_platform_apple_ios: ${{ steps.scope.outputs.run_platform_apple_ios }}
       run_platform_apple_macos: ${{ steps.scope.outputs.run_platform_apple_macos }}
+      run_shared_contracts: ${{ steps.scope.outputs.run_shared_contracts }}
       run_perf: ${{ steps.scope.outputs.run_perf }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -354,6 +355,33 @@ jobs:
           name: results-platform-apple-macos-swift-${{ github.sha }}
           path: build/results/platform-apple-macos/**/*
           if-no-files-found: error
+  shared-contracts-swift:
+    name: 'shared-contracts: swift module-check (TYPE-01 TEST-01 CON-01 PROP-01; manual macos-26 advisory)'
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
+      - check-fast-swift
+    if: github.event_name == 'workflow_dispatch' && !failure() && !cancelled() && needs.plan.outputs.run_shared_contracts == 'true'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Run shared-contracts (swift) module check
+        run: make module-check MODULE=shared-contracts LANG=swift
+      - name: Upload shared-contracts (swift) test results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-shared-contracts-swift-${{ github.sha }}
+          path: build/results/shared-contracts/**/*
+          if-no-files-found: error
   perf-swift:
     name: 'perf: swift module-check (TYPE-01 TEST-01; manual macos-26 advisory)'
     needs:
@@ -421,6 +449,7 @@ jobs:
       - platform-apple-swift
       - platform-apple-ios-swift
       - platform-apple-macos-swift
+      - shared-contracts-swift
       - perf-swift
     if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_behavioral_evidence == 'true' }}
     runs-on: ubuntu-latest
@@ -551,6 +580,7 @@ jobs:
       - platform-apple-swift
       - platform-apple-ios-swift
       - platform-apple-macos-swift
+      - shared-contracts-swift
       - perf-swift
       - check-apple
       - check-behavioral-evidence

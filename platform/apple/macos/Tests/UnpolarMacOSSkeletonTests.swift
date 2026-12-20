@@ -15,6 +15,7 @@ struct UnpolarMacOSSkeletonTests {
 
         let snapshot = UnpolarAppComposition.makeInertSnapshot(appGroupOverride: tempDir)
         #expect(snapshot.appGroupStatus == .available(tempDir))
+        #expect(snapshot.contractSchemaVersion.canonicalString == "1.0.0")
         #expect(try AppGroupContainerResolver.containerEntryCount(in: tempDir) == 0)
     }
 

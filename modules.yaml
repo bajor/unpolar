@@ -82,7 +82,7 @@ modules:
     path: platform/apple/shared
     kind: platform
     languages: [swift]
-    depends_on: []
+    depends_on: [shared-contracts]
     requirements: []
     release: R1
     device_perf: true
@@ -113,7 +113,7 @@ modules:
   - id: shared-contracts
     path: shared/contracts
     kind: shared
-    languages: []
+    languages: [swift]
     depends_on: []
     requirements: []
     release: R1

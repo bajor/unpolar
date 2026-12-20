@@ -713,9 +713,10 @@ rules:
   file: platform/apple/shared/AGENTS.md
   section: Local red lines
   rule: Swift 6 strict concurrency with warnings as errors; never use blanket `@MainActor` or `@unchecked Sendable`.
-  classification: later_task
-  task: '017'
+  classification: automated
   gate: TYPE-01
+  command: make check
+  stage: P B
 - id: platform-apple-04
   file: platform/apple/shared/AGENTS.md
   section: Local red lines
