@@ -28,6 +28,7 @@ protected_paths:
   - perf/budgets.yaml
   - perf/memory-ledger.yaml
   - perf/bundled-models.lock.json
+  - "**/BundledModelManifest.json"
   - AGENTS.md
   - "**/AGENTS.md"
   - CLAUDE.md
@@ -41,6 +42,7 @@ protected_paths:
   - docs/architecture/32-secure-training-model-delivery.md
   - docs/architecture/specs/secure-delivery.schema.json
   - platform/apple/shared/legal/**
+  - "**/PrivacyInfo.xcprivacy"
   - project.yml
   - "*.xcodeproj/**"
   - features/model-management/trust/**

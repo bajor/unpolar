@@ -18,6 +18,8 @@
 /.python-version @bajor
 /skills.lock.json @bajor
 /.agents/skills/ @bajor
+/platform/apple/ios/.agents/skills/ @bajor
+/platform/apple/macos/.agents/skills/ @bajor
 /.swiftlint.yml @bajor
 /.swift-format @bajor
 /.prettierrc.json @bajor
@@ -27,6 +29,7 @@
 /perf/budgets.yaml @bajor
 /perf/memory-ledger.yaml @bajor
 /perf/bundled-models.lock.json @bajor
+**/BundledModelManifest.json @bajor
 /AGENTS.md @bajor
 **/AGENTS.md @bajor
 /CLAUDE.md @bajor
@@ -40,6 +43,7 @@
 /docs/architecture/32-secure-training-model-delivery.md @bajor
 /docs/architecture/specs/secure-delivery.schema.json @bajor
 /platform/apple/shared/legal/ @bajor
+**/PrivacyInfo.xcprivacy @bajor
 /project.yml @bajor
 /*.xcodeproj/ @bajor
 /features/model-management/trust/ @bajor

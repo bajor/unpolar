@@ -12,6 +12,7 @@ from .device_lab import check_ci_device_lab_jobs
 from .git_ops import list_index_files, read_staged_blobs_batch
 from .governance import check_hygiene_pin_parity
 from .ownership import load_module_registry
+from .policy import PROTECTED_PATHS_REL, load_policy_config
 
 MAKEFILE_TARGET_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:")
 PINNED_USES_RE = re.compile(r"^([^@\s]+)@[0-9a-f]{40}$")
@@ -60,6 +61,11 @@ SHELL_CONTROL_LINES: tuple[re.Pattern[str], ...] = (
     re.compile(r"^base_ref=\"\$\{PLAN_BASE_SHA:-origin/main\}\"$"),
 )
 POLICY_APPROVAL_LINE = 'echo "Protected-path change approved by maintainer."'
+POLICY_APPROVAL_ENV = "protected-paths"
+POLICY_APPROVAL_IF = "needs.policy-gate.outputs.needs_maintainer_approval == 'true'"
+DUPLICATE_POLICY_KEY_RE = re.compile(
+    r"(?m)^\s*(?:protected_paths|verification_skills|protected_registry_fields)\s*[:=]"
+)
 ALLOWED_UV_SYNC_LINES: frozenset[str] = frozenset(
     {
         "uv sync --frozen --no-install-project",
@@ -358,12 +364,105 @@ def _audit_ci_selection_single_source(
     return errors
 
 
+def _find_policy_gate_step_id(gate_job: dict[str, Any]) -> tuple[bool, str | None]:
+    steps = gate_job.get("steps")
+    if not isinstance(steps, list):
+        return False, None
+    for step in steps:
+        if not isinstance(step, dict) or not isinstance(step.get("run"), str):
+            continue
+        lines = [line.strip() for line in step["run"].splitlines() if line.strip()]
+        if any(_extract_make_target(line) == "policy-gate" for line in lines):
+            raw_id = step.get("id")
+            step_id = raw_id.strip() if isinstance(raw_id, str) and raw_id.strip() else None
+            return True, step_id
+    return False, None
+
+
+def _strip_gh_expr_wrapper(expr: str) -> str:
+    trimmed = expr.strip()
+    if trimmed.startswith("${{") and trimmed.endswith("}}"):
+        return trimmed[3:-2].strip()
+    return trimmed
+
+
+def _audit_policy_gate_job(rel_path: str, jobs: dict[str, Any]) -> list[str]:
+    gate_job = jobs.get("policy-gate")
+    if not isinstance(gate_job, dict):
+        return [f"POL-01: {rel_path}: missing required job 'policy-gate'"]
+    errors: list[str] = []
+    if gate_job.get("if") is not None:
+        errors.append(f"POL-01: {rel_path}: job 'policy-gate' must run unconditionally")
+    found_step, step_id = _find_policy_gate_step_id(gate_job)
+    if not found_step:
+        errors.append(f"POL-01: {rel_path}: job 'policy-gate' must invoke 'make policy-gate'")
+    elif step_id is None:
+        errors.append(f"POL-01: {rel_path}: job 'policy-gate' step running 'make policy-gate' must set an 'id'")
+    outputs = gate_job.get("outputs")
+    raw_out = outputs.get("needs_maintainer_approval") if isinstance(outputs, dict) else None
+    if not isinstance(raw_out, str) or not step_id:
+        errors.append(f"POL-01: {rel_path}: job 'policy-gate' must expose output 'needs_maintainer_approval'")
+    else:
+        expected_re = re.compile(
+            rf"^\$\{{\{{\s*steps\.{re.escape(step_id)}\.outputs\.needs_maintainer_approval\s*\}}\}}$"
+        )
+        if expected_re.fullmatch(raw_out.strip()) is None:
+            errors.append(
+                f"POL-01: {rel_path}: job 'policy-gate' output 'needs_maintainer_approval' must bind to steps.{step_id}.outputs.needs_maintainer_approval"
+            )
+    return errors
+
+
+def _audit_policy_approval_job(rel_path: str, jobs: dict[str, Any]) -> list[str]:
+    approval_job = jobs.get("policy-approval")
+    if not isinstance(approval_job, dict):
+        return [f"POL-01: {rel_path}: missing required job 'policy-approval'"]
+    errors: list[str] = []
+    raw_needs = approval_job.get("needs")
+    needs_list = [raw_needs] if isinstance(raw_needs, str) else (raw_needs if isinstance(raw_needs, list) else [])
+    if "policy-gate" not in needs_list:
+        errors.append(f"POL-01: {rel_path}: job 'policy-approval' must depend on 'policy-gate'")
+    normalized_cond = _strip_gh_expr_wrapper(str(approval_job.get("if") or ""))
+    if normalized_cond != POLICY_APPROVAL_IF:
+        errors.append(f"POL-01: {rel_path}: job 'policy-approval' must gate strictly on '{POLICY_APPROVAL_IF}'")
+    env_cfg = approval_job.get("environment")
+    env_name = env_cfg.get("name") if isinstance(env_cfg, dict) else env_cfg
+    if env_name != POLICY_APPROVAL_ENV:
+        errors.append(f"POL-01: {rel_path}: job 'policy-approval' must target environment '{POLICY_APPROVAL_ENV}'")
+    return errors
+
+
+def _audit_ci_policy_single_source(
+    rel_path: str,
+    text: str,
+    jobs: dict[str, Any],
+    protected_patterns: tuple[str, ...],
+) -> list[str]:
+    """Enforce Task 013 A1: CI runs policy-gate/policy-approval and never hardcodes protected patterns."""
+    if rel_path != CI_WORKFLOW_REL:
+        return []
+    errors = [*_audit_policy_gate_job(rel_path, jobs), *_audit_policy_approval_job(rel_path, jobs)]
+    if DUPLICATE_POLICY_KEY_RE.search(text):
+        errors.append(
+            f"POL-01: {rel_path}: hardcodes policy pattern list; read {PROTECTED_PATHS_REL.as_posix()} via make policy-gate"
+        )
+    for pat in protected_patterns:
+        regex = re.compile(rf"(?<![A-Za-z0-9_./-]){re.escape(pat)}(?![A-Za-z0-9_./-])")
+        if regex.search(text):
+            errors.append(
+                f"POL-01: {rel_path}: hardcodes protected pattern '{pat}'; "
+                f"read {PROTECTED_PATHS_REL.as_posix()} via make policy-gate"
+            )
+    return errors
+
+
 def _audit_single_workflow(
     rel_path: str,
     text: str,
     make_targets: set[str],
     *,
     module_paths: tuple[str, ...] = (),
+    protected_patterns: tuple[str, ...] = (),
 ) -> list[str]:
     try:
         doc = yaml.safe_load(text)
@@ -406,6 +505,7 @@ def _audit_single_workflow(
                 errors.extend(_audit_workflow_step(rel_path, str(job_id), step, make_targets))
     errors.extend(_audit_ci_evidence_requirements(rel_path, jobs))
     errors.extend(_audit_ci_selection_single_source(rel_path, doc, jobs, module_paths))
+    errors.extend(_audit_ci_policy_single_source(rel_path, text, jobs, protected_patterns))
     return errors
 
 
@@ -476,10 +576,20 @@ def check_hooks_and_ci(
         errors.append(f"GEN-01: {history_rel}: standalone verification-history files are forbidden (ADR-0064)")
     registry, reg_errs = load_module_registry(root, staged=staged)
     module_paths = tuple(mod.path for mod in registry.modules) if not reg_errs and registry is not None else ()
+    policy_cfg, policy_errs = load_policy_config(root, staged=staged)
+    protected_patterns = policy_cfg.all_protected_patterns if not policy_errs and policy_cfg is not None else ()
     for rel_path, text in sorted(hooks.items()):
         errors.extend(_audit_single_hook(rel_path, text, make_targets))
     for rel_path, text in sorted(workflows.items()):
-        errors.extend(_audit_single_workflow(rel_path, text, make_targets, module_paths=module_paths))
+        errors.extend(
+            _audit_single_workflow(
+                rel_path,
+                text,
+                make_targets,
+                module_paths=module_paths,
+                protected_patterns=protected_patterns,
+            )
+        )
     if CI_WORKFLOW_REL in workflows:
         errors.extend(check_hygiene_pin_parity(root, staged=staged))
 

@@ -219,6 +219,7 @@ def _build_parser() -> argparse.ArgumentParser:
     p_policy.add_argument("--base", required=True)
     p_policy.add_argument("--head", default="HEAD")
     p_policy.add_argument("--github-output", default=None)
+    p_policy.add_argument("--policy", type=Path, default=None, help="Optional override protected-paths.yaml path")
 
     p_plan = sub.add_parser("plan", help="Compute fail-fast and diff-scoped CI outputs")
     p_plan.add_argument("--event", default="")
@@ -656,6 +657,7 @@ def _cmd_policy_gate(root: Path, args: argparse.Namespace) -> int:
         base=args.base,
         head=args.head,
         github_output=args.github_output,
+        policy_path=_resolve_opt_path(root, args.policy),
     )
     if errors:
         return _print_errors(errors)

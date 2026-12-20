@@ -113,3 +113,38 @@ Observed via the GitHub API on `2026-12-12`:
   mutual exclusion in `tools/repo/device_lab.py`, eligible only on `main`,
   `perf/*`, `bump/*`, `nightly`, and `release` with `docs-only` excluded, and
   kept disabled until task `017b` provisions the runners).
+
+## Observed Protected-Path & Merge Safeguards Recheck (Task 013)
+
+Re-verified via the GitHub API on `2026-12-20`:
+
+- **Workflows:** 2 active workflows — `CI` (`.github/workflows/ci.yml`, ID
+  `450007228`) and `Nightly` (`.github/workflows/nightly.yml`, ID `461050648`).
+- **Branch Ruleset & bypass policy:** `#29292824` (`main-protection`, `active`,
+  `~DEFAULT_BRANCH`), `bypass_actors: []`, `current_user_can_bypass: "never"`,
+  `required_status_checks`: `ci-gate` (`integration_id: 15368`,
+  `strict_required_status_checks_policy: true`), `allowed_merge_methods: ["rebase"]`,
+  and repository merge policy `allow_rebase_merge: true`,
+  `allow_merge_commit: false`, `allow_squash_merge: false`,
+  `delete_branch_on_merge: true`.
+- **Protected-paths policy & permissions reconciliation:**
+  - `tools/repo/protected-paths.yaml` is the sole policy file read by
+    `tools/repo policy-gate` (`POL-01`, `PKG-01`, `SKL-02`), mirrored statically
+    in `.github/CODEOWNERS`. `policy-gate` runs unconditionally in `CI`,
+    reports each matched path with its matching pattern (`protected_match=`),
+    flags lockfiles (`Package.resolved`, `pnpm-lock.yaml`, `uv.lock`,
+    `skills.lock.json`, `architecture.lock.json`, `perf/bundled-models.lock.json`)
+    and `modules.yaml` `protected_registry_fields`, and triggers
+    `policy-approval` on GitHub Environment `protected-paths` (ID `30405190612`).
+    Actual test-removal inventory (`TINV-01`) connects in task `016`.
+  - The implementation agent's `GH_TOKEN` cannot administer repository Actions
+    permissions (`GET /repos/bajor/unpolar/actions/permissions` returns HTTP
+    `403 Resource not accessible by personal access token`) and cannot bypass
+    Ruleset `#29292824` (`current_user_can_bypass: "never"`).
+  - Per the owner's R1 automation instruction (`2026-12-18`, tracked for R2
+    restoration in [POL-R2-01](architecture/r2-delivery/tasks/POL-R2-01-reenable-protected-paths-manual-approval.md)),
+    `protection_rules` on Environment `protected-paths` is `[]` during
+    single-owner R1 while `policy-gate`, `policy-approval`, `CODEOWNERS`, and
+    `tools/repo/protected-paths.yaml` stay active in CI; restoring
+    `required_reviewers = owner` at the start of R2 holds `policy-approval` in
+    `waiting` until a maintainer approves in GitHub.
