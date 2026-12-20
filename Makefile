@@ -33,10 +33,10 @@ REF ?=
 PERF_REPO ?= $(UNPOLAR_PERFORMANCE_REPO)
 REPORT_COMMIT ?= HEAD
 
-.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps check-release generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-graph check-licenses check-security check-fast-portable check-fast-swift check-fast-staged check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check check-all-portable check-all-macos check-all test
+.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps check-release generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-graph check-licenses check-security check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check check-all-portable check-all-macos check-all test
 
 help:
-	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, check-release, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-graph, check-licenses, check-security, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, check-all-portable, check-all-macos, check-all, test"
+	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, check-release, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-graph, check-licenses, check-security, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, check-all-portable, check-all-macos, check-all, test"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -341,6 +341,15 @@ check-ux-reports:
 	fi; \
 	test "$$ios_rc" -eq 0 && test "$$macos_rc" -eq 0
 
+check-swift:
+	@if [ "$$(uname -s)" != "Darwin" ]; then \
+		echo "TYPE-01/PROP-01: make check-swift requires macOS (Darwin); never passes as a stub on Linux" >&2; \
+		exit 1; \
+	fi
+	@set -- tools/repo module-check --all-swiftpm; \
+	if [ -n "$(PROP_BUDGET)" ]; then set -- "$$@" --prop-budget "$(PROP_BUDGET)"; fi; \
+	$(REPO_PY) "$$@"
+
 check-apple:
 	@$(REPO_PY) tools/repo check-apple
 
@@ -388,9 +397,10 @@ check-all-macos:
 		exit 1; \
 	fi
 	@$(MAKE) check-all-portable BASE_SHA="$(BASE_SHA)"
-	@if [ -f project.yml ]; then \
+	@if [ -f project.yml ] || [ -f Package.swift ]; then \
 		$(MAKE) check-fast-swift && \
-		$(MAKE) check-apple; \
+		{ [ ! -f Package.swift ] || $(MAKE) check-swift PROP_BUDGET="$(PROP_BUDGET)"; } && \
+		{ [ ! -f project.yml ] || $(MAKE) check-apple; }; \
 	fi
 
 check-all:
@@ -398,13 +408,14 @@ check-all:
 		$(MAKE) check-all-macos BASE_SHA="$(BASE_SHA)"; \
 	else \
 		$(MAKE) check-all-portable BASE_SHA="$(BASE_SHA)" && \
-		echo "Notice: Apple-only tasks omitted on $$(uname -s) (run on macOS): make check-fast-swift, make check-apple"; \
+		echo "Notice: Apple-only tasks omitted on $$(uname -s) (run on macOS): make check-fast-swift, make check-swift, make check-apple"; \
 	fi
 
 check: check-all-portable
-	@if [ "$$(uname -s)" = "Darwin" ] && [ -f project.yml ]; then \
+	@if [ "$$(uname -s)" = "Darwin" ] && { [ -f project.yml ] || [ -f Package.swift ]; }; then \
 		$(MAKE) check-fast-swift && \
-		$(MAKE) check-apple; \
+		{ [ ! -f Package.swift ] || $(MAKE) check-swift PROP_BUDGET="$(PROP_BUDGET)"; } && \
+		{ [ ! -f project.yml ] || $(MAKE) check-apple; }; \
 	fi
 
 test: check

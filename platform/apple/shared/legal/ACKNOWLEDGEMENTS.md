@@ -171,6 +171,20 @@ Notice (Apache-2.0 License (swift-format)):
 > Copyright (c) Apple Inc. and the Swift project authors
 > Licensed under the Apache License v2.0 with Runtime Library Exception.
 
+### swift-property-based
+
+- **License:** `MIT`
+- **Kind / Scope:** `package` / `testing`
+- **Source:** <https://github.com/x-sheep/swift-property-based>
+- **Pinned revision:** version `2.1.0`, revision `fbc0b8b83afc91e159ed62ba2024da8029ab7c97`
+- **Use:** Swift 6 Swift Testing property-based generation, shrinking, and fixed-seed replay (PROP-01, task 017)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-20`, source: `https://github.com/x-sheep/swift-property-based/blob/2.1.0/LICENSE`)
+
+Notice (MIT License (swift-property-based)):
+
+> Copyright (c) 2025-2026 Lennard Sprong. Portions copyright Point-Free, Inc.
+> Licensed under the MIT License.
+
 ### swiftlint
 
 - **License:** `MIT`

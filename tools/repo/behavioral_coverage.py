@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import sys
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -47,6 +49,7 @@ from .changelog import (
     resolve_merge_base,
 )
 from .git_ops import list_changed_files, list_diff_paths, run_git
+from .import_graph import PACKAGE_SWIFT_REL
 from .ownership import (
     ModuleRegistry,
     OwnerKind,
@@ -247,6 +250,17 @@ def _is_xcode_target_swift_test(root: Path, test: BehavioralTest) -> bool:
         test.language is TestLanguage.SWIFT
         and test.file_path.startswith(("platform/apple/", "perf/benchmarks/"))
         and (root / "Unpolar.xcodeproj").is_dir()
+    )
+
+
+def _is_swiftpm_deferred_without_toolchain(root: Path, test: BehavioralTest) -> bool:
+    """Return True for SwiftPM tests on non-macOS hosts lacking `swift` under R1 advisory macOS CI."""
+    return (
+        test.language is TestLanguage.SWIFT
+        and test.runner is TestRunner.SWIFT_TEST
+        and sys.platform != "darwin"
+        and shutil.which("swift") is None
+        and (root / PACKAGE_SWIFT_REL).is_file()
     )
 
 
@@ -728,9 +742,14 @@ def check_behavioral_coverage(
     xcode_deferred: list[BehavioralTest] = []
     executable_selected = selected
     if mode is CoverageMode.HOST and tag_filter is None:
-        xcode_deferred = [t for t in selected if _is_xcode_target_swift_test(root, t)]
+        xcode_deferred = [
+            t
+            for t in selected
+            if _is_xcode_target_swift_test(root, t) or _is_swiftpm_deferred_without_toolchain(root, t)
+        ]
         if xcode_deferred:
-            executable_selected = [t for t in selected if not _is_xcode_target_swift_test(root, t)]
+            deferred_ids = {t.test_id for t in xcode_deferred}
+            executable_selected = [t for t in selected if t.test_id not in deferred_ids]
 
     outcomes, results_file, runner_errs = _collect_execution_outcomes(
         root,

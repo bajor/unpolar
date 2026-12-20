@@ -216,7 +216,9 @@ def check_xcodeproj_drift(
         return [tool_err or "APPLE-01: xcodegen is required"] if require_tool else []
 
     with tempfile.TemporaryDirectory(prefix="unpolar-xcodegen-check-") as tmp:
-        tmp_dir = Path(tmp)
+        # XcodeGen names local `path: .` Swift packages after the workspace directory basename.
+        tmp_dir = Path(tmp) / "unpolar"
+        tmp_dir.mkdir()
         shutil.copy2(spec_path, tmp_dir / PROJECT_SPEC_REL)
         for child in root.iterdir():
             if child.name in {PROJECT_SPEC_REL.name, XCODEPROJ_REL.name, ".git", "build", ".venv"}:

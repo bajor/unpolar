@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -14,6 +15,7 @@ from typing import Any
 
 from .apple_verify import PROJECT_SPEC_REL, XCODEPROJ_REL, check_apple
 from .behavioral_runners import compute_worktree_state, resolve_commit_sha
+from .git_ops import normalize_rel_path
 from .ownership import REGISTRY_FILENAME, VALID_LANGUAGES, ModuleEntry, load_module_registry
 
 VALID_PROP_BUDGETS: frozenset[str] = frozenset({"pr", "nightly"})
@@ -31,7 +33,7 @@ def detect_zero_tests(runner: str, output: str) -> bool:
         return PYTHON_ZERO_TESTS_RE.search(output) is not None
     if runner == "swiftpm":
         counts = [int(match.group(1)) for match in SWIFTPM_TEST_COUNT_RE.finditer(output)]
-        return bool(counts) and sum(counts) == 0
+        return not counts or sum(counts) == 0
     if runner == "vitest":
         if VITEST_NO_FILES_RE.search(output) is not None:
             return True
@@ -91,9 +93,74 @@ def _plan_python(root: Path, mod: ModuleEntry, prop_budget: str | None) -> tuple
     return ModuleCheckPlan(mod.id, mod.path, "python", "python-unittest", cmd, prop_budget), None
 
 
+def _describe_swift_package(root: Path) -> tuple[dict[str, Any] | None, str | None]:
+    if not (root / "Package.swift").is_file():
+        return None, None
+    if shutil.which("swift") is None:
+        return None, "MODULE-CHECK: missing required tool 'swift' for Package.swift"
+    proc = subprocess.run(
+        ["swift", "package", "describe", "--type", "json"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        detail = (proc.stderr or proc.stdout).strip()
+        return None, f"MODULE-CHECK: swift package describe failed ({detail})"
+    try:
+        loaded = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
+        return None, f"MODULE-CHECK: invalid swift package describe JSON ({exc})"
+    return loaded if isinstance(loaded, dict) else None, None
+
+
+def _swiftpm_targets_for_module(manifest: dict[str, Any], mod: ModuleEntry) -> tuple[list[str], list[str]]:
+    mod_prefix = normalize_rel_path(mod.path)
+    prod_targets: list[str] = []
+    test_targets: list[str] = []
+    for target in manifest.get("targets", []) or []:
+        if not isinstance(target, dict):
+            continue
+        t_name = str(target.get("name", "")).strip()
+        t_path = normalize_rel_path(str(target.get("path", "")).strip())
+        if not t_name or not (t_path == mod_prefix or t_path.startswith(f"{mod_prefix}/")):
+            continue
+        if str(target.get("type", "")) == "test":
+            test_targets.append(t_name)
+        else:
+            prod_targets.append(t_name)
+    return sorted(prod_targets), sorted(test_targets)
+
+
 def _plan_swift(root: Path, mod: ModuleEntry, prop_budget: str | None) -> tuple[ModuleCheckPlan | None, str | None]:
-    if (root / "Package.swift").is_file():
-        return ModuleCheckPlan(mod.id, mod.path, "swift", "swiftpm", ("swift", "test"), prop_budget), None
+    has_package = (root / "Package.swift").is_file()
+    if has_package:
+        manifest, desc_err = _describe_swift_package(root)
+        if desc_err is not None:
+            return None, desc_err
+        if manifest is not None:
+            prod_targets, test_targets = _swiftpm_targets_for_module(manifest, mod)
+            if prod_targets or test_targets:
+                if not test_targets:
+                    return None, (
+                        f"MODULE-CHECK: SwiftPM module '{mod.id}' declares targets under '{mod.path}' "
+                        "but has no test target in Package.swift"
+                    )
+                filter_args: list[str] = []
+                for target_name in test_targets:
+                    filter_args.extend(["--filter", f"^{re.escape(target_name)}\\."])
+                return (
+                    ModuleCheckPlan(
+                        mod.id,
+                        mod.path,
+                        "swift",
+                        "swiftpm",
+                        ("swift", "test", *filter_args),
+                        prop_budget,
+                    ),
+                    None,
+                )
     has_xcode = (root / PROJECT_SPEC_REL).is_file() and (root / XCODEPROJ_REL).is_dir()
     has_swift = _has_matching_files(root / mod.path, ("*.swift",))
     if has_xcode and has_swift:
@@ -102,6 +169,11 @@ def _plan_swift(root: Path, mod: ModuleEntry, prop_budget: str | None) -> tuple[
         return (
             ModuleCheckPlan(mod.id, mod.path, "swift", "apple-xcode", ("make", "check-apple"), prop_budget),
             None,
+        )
+    if has_package:
+        return None, (
+            f"MODULE-CHECK: swift module '{mod.id}' under '{mod.path}' has no matching target "
+            "in Package.swift or Xcode sources"
         )
     return None, (
         f"MODULE-CHECK: no SwiftPM Package.swift or Xcode Swift sources found for module '{mod.id}' under '{mod.path}'"
@@ -262,10 +334,54 @@ def run_module_check(
     return _execute_subprocess_plan(root, plan)
 
 
+def run_all_swiftpm_checks(
+    root: Path,
+    *,
+    prop_budget: str | None = None,
+    dry_run: bool = False,
+    registry_path: Path | None = None,
+) -> tuple[list[ModuleCheckResult], list[str]]:
+    """Run `module-check` across every Swift module owning targets in root Package.swift."""
+    if not (root / "Package.swift").is_file():
+        return [], ["MODULE-CHECK: Package.swift is missing at repository root"]
+    registry, reg_errors = load_module_registry(root, registry_path=registry_path)
+    if reg_errors or registry is None:
+        return [], reg_errors
+    manifest, desc_err = _describe_swift_package(root)
+    if desc_err is not None or manifest is None:
+        return [], [desc_err or "MODULE-CHECK: failed to inspect Package.swift"]
+
+    swiftpm_mods = [
+        mod for mod in registry.modules if "swift" in mod.languages and any(_swiftpm_targets_for_module(manifest, mod))
+    ]
+    if not swiftpm_mods:
+        return [], [f"MODULE-CHECK: Package.swift declares zero targets owned by Swift modules in {REGISTRY_FILENAME}"]
+
+    results: list[ModuleCheckResult] = []
+    errors: list[str] = []
+    for mod in swiftpm_mods:
+        res = run_module_check(
+            root,
+            module_id=mod.id,
+            language="swift",
+            prop_budget=prop_budget,
+            dry_run=dry_run,
+            registry_path=registry_path,
+        )
+        results.append(res)
+        errors.extend(res.errors)
+    return results, errors
+
+
 def configure_module_check_parser(parser: argparse.ArgumentParser) -> None:
     """Register CLI flags for `tools/repo module-check`."""
-    parser.add_argument("--module", required=True, help="Module ID declared in the module registry")
-    parser.add_argument("--lang", required=True, help="Language declared for the module")
+    parser.add_argument("--module", default=None, help="Module ID declared in the module registry")
+    parser.add_argument("--lang", default=None, help="Language declared for the module")
+    parser.add_argument(
+        "--all-swiftpm",
+        action="store_true",
+        help="Run module-check for every Swift module owning targets in Package.swift",
+    )
     parser.add_argument("--prop-budget", default=None, help="Optional property budget (pr or nightly)")
     parser.add_argument("--dry-run", action="store_true", help="Validate and print dispatch plan without running")
     parser.add_argument("--registry", type=Path, default=None, help="Override module registry path")
@@ -273,6 +389,24 @@ def configure_module_check_parser(parser: argparse.ArgumentParser) -> None:
 
 def run_module_check_cli(root: Path, args: argparse.Namespace) -> int:
     """Execute `tools/repo module-check` from CLI arguments."""
+    if args.all_swiftpm:
+        results, errors = run_all_swiftpm_checks(
+            root,
+            prop_budget=args.prop_budget,
+            dry_run=args.dry_run,
+            registry_path=args.registry,
+        )
+        if errors:
+            for err in errors:
+                print(err, file=sys.stderr)
+            return 1
+        for res in results:
+            if res.summary:
+                print(res.summary)
+        return 0
+    if not args.module or not args.lang:
+        print("MODULE-CHECK: --module and --lang (or --all-swiftpm) are required", file=sys.stderr)
+        return 1
     result = run_module_check(
         root,
         module_id=args.module,

@@ -15,6 +15,7 @@ struct UnpolarIOSSkeletonTests {
 
         let snapshot = UnpolarAppComposition.makeInertSnapshot(appGroupOverride: tempDir)
         #expect(snapshot.appGroupStatus == .available(tempDir))
+        #expect(snapshot.contractSchemaVersion.canonicalString == "1.0.0")
         #expect(try AppGroupContainerResolver.containerEntryCount(in: tempDir) == 0)
     }
 
@@ -29,6 +30,7 @@ struct UnpolarIOSSkeletonTests {
         let reply = UnpolarAppComposition.inertExtensionReplyPayload()
         #expect(reply["status"] == "inert")
         #expect(reply["filtering"] == "off")
+        #expect(reply["contractSchemaVersion"] == "1.0.0")
     }
 
     @Test("iOS App Group identifier is locked to group.app.unpolar.shared")

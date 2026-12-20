@@ -95,9 +95,11 @@ DEV_01_TS_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("navigator.userAgentData", re.compile(r"\bnavigator\s*\.\s*userAgentData\b")),
 )
 
-PURE_SWIFT_PATH_RE = re.compile(r"^(?:features/[^/]+/swift/(?:Domain|Application)/|shared/contracts/)")
+PURE_SWIFT_PATH_RE = re.compile(r"^(?:features/[^/]+/swift/(?:Domain|Application)/|shared/contracts/(?!swift/Tests/))")
 PURE_TS_PATH_RE = re.compile(r"^(?:features/[^/]+/ts/src/(?:Domain|Application)/|shared/contracts/)")
 PURE_PY_PATH_RE = re.compile(r"^features/[^/]+/python/(?:Domain|Application)/")
+
+SWIFT_UNCHECKED_SENDABLE_RE = re.compile(r"@unchecked\s+Sendable\b")
 
 PURE_SWIFT_BANNED_IMPORTS = frozenset(
     {
@@ -118,13 +120,29 @@ PURE_SWIFT_BANNED_IMPORTS = frozenset(
         "SwiftData",
     }
 )
+PURE_SWIFT_REEXPORT_BANNED_IMPORTS = PURE_SWIFT_BANNED_IMPORTS | frozenset(
+    {
+        "Foundation",
+        "CoreFoundation",
+        "CryptoKit",
+        "Metal",
+        "MetalKit",
+        "QuartzCore",
+        "CoreGraphics",
+        "CoreServices",
+        "UniformTypeIdentifiers",
+    }
+)
 PURE_SWIFT_IMPORT_RE = re.compile(
-    r"(?:^|[;{}])[ \t]*(?:(?:public|package|internal|fileprivate|private)\s+)?import\s+"
-    r"(?:(?:typealias|struct|class|enum|protocol|let|var|func|actor)\s+)?(`?[A-Za-z_]\w*`?)",
+    r"(?:^|[;{}])[ \t]*(?P<attrs>(?:@[A-Za-z_]\w*(?:\([^)]*\))?\s+)*)"
+    r"(?P<access>(?:public|package|internal|fileprivate|private)\s+)?import\s+"
+    r"(?:(?:typealias|struct|class|enum|protocol|let|var|func|actor)\s+)?(?P<module>`?[A-Za-z_]\w*`?)",
     re.MULTILINE,
 )
 PURE_SWIFT_IMPURE_APIS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("Date()", re.compile(r"\bDate(?:\s*\(|\s*\.\s*now\b|\s*\.\s*init\s*\()")),
+    ("ContinuousClock/SuspendingClock", re.compile(r"\b(?:ContinuousClock|SuspendingClock)\b")),
+    ("CFAbsoluteTimeGetCurrent/CACurrentMediaTime", re.compile(r"\b(?:CFAbsoluteTimeGetCurrent|CACurrentMediaTime)\b")),
     ("UUID()", re.compile(r"\bUUID(?:\s*\(|\s*\.\s*init\s*\()")),
     ("FileManager", re.compile(r"\bFileManager\b")),
     ("URLSession", re.compile(r"\bURLSession\b")),
@@ -134,6 +152,26 @@ PURE_SWIFT_IMPURE_APIS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("DispatchQueue", re.compile(r"\bDispatchQueue\b")),
     (".random", re.compile(r"\.\s*random(?:Element)?\b|\barc4random\w*\b")),
     ("print", re.compile(r"\b(?:debugPrint|print)\b")),
+)
+PURE_SWIFT_MUTATION_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("inout parameter", re.compile(r"\binout\b")),
+    ("mutating method", re.compile(r"\bmutating\s+(?:func|get|set)\b")),
+    (
+        "reference type declaration (class/actor)",
+        re.compile(
+            r"(?:^|[;{}])[ \t]*(?:@[A-Za-z_]\w*(?:\([^)]*\))?\s+)*"
+            r"(?:(?:public|package|internal|fileprivate|private|open|final|indirect|nonisolated)\s+)*"
+            r"(?:class|actor)\s+[A-Za-z_]\w*\b",
+            re.MULTILINE,
+        ),
+    ),
+    ("AnyObject reference constraint", re.compile(r"\bAnyObject\b")),
+    (
+        "unsafe pointer API",
+        re.compile(r"\b(?:Unsafe(?:Mutable)?(?:Raw|Buffer)?Pointer|Unmanaged|withUnsafeMutable\w*)\b"),
+    ),
+    ("mutable reference collection", re.compile(r"\b(?:NS|CF)Mutable\w+\b")),
+    ("mutable static or nonisolated(unsafe) state", re.compile(r"\b(?:static\s+var|nonisolated\s*\(\s*unsafe\s*\))\b")),
 )
 PURE_TS_IMPURE_APIS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("Date", re.compile(r"\b(?:Date\s*\.\s*now\b|new\s+Date\b)")),
@@ -341,15 +379,32 @@ def _check_swift_source(rel_path: str, text: str) -> list[str]:
                     "outside perf/ (ADR-0026)"
                 )
 
+    for lineno in _match_lines(code, SWIFT_UNCHECKED_SENDABLE_RE):
+        errors.append(
+            f"TYPE-01: {rel_path}:{lineno}: forbidden '@unchecked Sendable' "
+            "(use immutable value types or explicit actor isolation)"
+        )
+
     if PURE_SWIFT_PATH_RE.match(rel_path):
         for match in PURE_SWIFT_IMPORT_RE.finditer(lexed.code):
-            mod_name = match.group(1).strip("`")
-            if mod_name in PURE_SWIFT_BANNED_IMPORTS:
-                lineno = lexed.code.count("\n", 0, match.start(1)) + 1
+            mod_name = match.group("module").strip("`")
+            attrs = match.group("attrs") or ""
+            access = (match.group("access") or "").strip()
+            lineno = lexed.code.count("\n", 0, match.start("module")) + 1
+            is_reexport = "@_exported" in attrs or access == "public"
+            if is_reexport and mod_name in PURE_SWIFT_REEXPORT_BANNED_IMPORTS:
+                modifier = "@_exported import" if "@_exported" in attrs else "public import"
+                errors.append(
+                    f"PURE-01: {rel_path}:{lineno}: forbidden re-exported IO dependency '{modifier} {mod_name}'"
+                )
+            elif mod_name in PURE_SWIFT_BANNED_IMPORTS:
                 errors.append(f"PURE-01: {rel_path}:{lineno}: forbidden impure import '{mod_name}'")
         for label, pattern in PURE_SWIFT_IMPURE_APIS:
             for lineno in _match_lines(lexed.code, pattern):
                 errors.append(f"PURE-01: {rel_path}:{lineno}: forbidden impure API '{label}'")
+        for label, pattern in PURE_SWIFT_MUTATION_RULES:
+            for lineno in _match_lines(lexed.code, pattern):
+                errors.append(f"PURE-01: {rel_path}:{lineno}: forbidden aliased mutation / non-pure subset '{label}'")
     return errors
 
 

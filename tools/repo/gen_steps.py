@@ -60,12 +60,12 @@ FOUNDATION_STAGE_B_GATES: frozenset[str] = frozenset(
     }
 )
 MODULE_EXTRA_GATES: dict[tuple[str, str], tuple[str, ...]] = {
-    ("shared-contracts", "swift"): ("CON-01",),
+    ("shared-contracts", "swift"): ("CON-01", "PROP-01"),
     ("shared-contracts", "typescript"): ("CON-01",),
-    ("model-management", "swift"): ("MODEL-03", "MODEL-04", "PERF-08", "DEC-01", "DEC-02"),
-    ("consent", "swift"): ("LEGAL-01",),
-    ("filter-settings", "swift"): ("SITE-01", "FILTER-01", "PRIV-03"),
-    ("content-filtering", "swift"): ("PERF-06", "FILTER-01", "DEC-02", "BUDGET-04"),
+    ("model-management", "swift"): ("MODEL-03", "MODEL-04", "PERF-08", "DEC-01", "DEC-02", "PROP-01"),
+    ("consent", "swift"): ("LEGAL-01", "PROP-01"),
+    ("filter-settings", "swift"): ("SITE-01", "FILTER-01", "PRIV-03", "PROP-01"),
+    ("content-filtering", "swift"): ("PERF-06", "FILTER-01", "DEC-02", "BUDGET-04", "PROP-01"),
     ("content-filtering", "typescript"): ("PERF-06", "SITE-01"),
     ("website", "typescript"): ("WEB-01",),
 }

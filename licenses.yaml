@@ -243,6 +243,30 @@ inputs:
     notices:
       - .agents/LICENSES/dimillian-skills-MIT.txt
 
+  - id: swift-property-based
+    package: swift-property-based
+    kind: package
+    scope: testing
+    lockfile: Package.resolved
+    source: https://github.com/x-sheep/swift-property-based
+    version: "2.1.0"
+    revision: fbc0b8b83afc91e159ed62ba2024da8029ab7c97
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-20"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/x-sheep/swift-property-based/blob/2.1.0/LICENSE
+      notes: MIT license permits commercial testing and distribution with copyright and permission notice preserved; zero transitive dependencies; test-only package never linked into shipped app binaries.
+    uses:
+      - Swift 6 Swift Testing property-based generation, shrinking, and fixed-seed replay (PROP-01, task 017)
+    notices:
+      - MIT License (swift-property-based)
+    notice_text: |
+      Copyright (c) 2025-2026 Lennard Sprong. Portions copyright Point-Free, Inc.
+      Licensed under the MIT License.
+
   - id: basal-2.0-mini
     kind: model
     scope: app

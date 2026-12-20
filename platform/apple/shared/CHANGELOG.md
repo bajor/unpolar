@@ -5,5 +5,6 @@ Format: [Component changelogs and versions](../../../docs/architecture/11-versio
 ## Unreleased
 
 ### Added
+- [platform-apple-20261220-01] (swift-targets-and-properties) Integrate root Swift package product SharedContracts into iOS and macOS app and Safari extension targets via UnpolarAppComposition under Swift 6 strict concurrency with warnings as errors (task 017).
 - [platform-apple-20261219-01] (hygiene-and-licensing) Generate deterministic packaged Acknowledgements artifact from root licenses.yaml and dependency lockfiles via tools/repo gen-acknowledgements (LIC-01, GEN-01).
 - [platform-apple-20261217-01] (apple-skeleton-shared) Add shared Apple inert composition, fail-closed App Group resolver with macOS SecTask entitlement lookup and Debug fixture override, EN/PL Localizable.xcstrings, and UnpolarBundledModel.framework dynamic Mach-O skeleton with cross-volume-safe APFS clonefile packaging.

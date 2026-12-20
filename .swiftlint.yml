@@ -71,10 +71,44 @@ custom_rules:
 
   pure01_impure_apis:
     name: "PURE-01 No impure clock, random, or IO APIs in Domain/Application"
-    included: "(?:^|/)(?:features/[^/]+/swift/(?:Domain|Application)|shared/contracts)/.*\\.swift$"
-    regex: "(?:\\bDate(?:\\s*\\(|\\.now\\b|\\.init\\s*\\()|\\bUUID(?:\\s*\\(|\\.init\\s*\\()|\\bFileManager\\b|\\bURLSession\\b|\\bProcessInfo\\b|\\bUserDefaults\\b|\\bNotificationCenter\\b|\\bDispatchQueue\\b|\\.random\\b|\\.randomElement\\b|\\barc4random\\w*\\b)"
+    included: "(?:^|/)(?:features/[^/]+/swift/(?:Domain|Application)|shared/contracts/(?!swift/Tests/))/.*\\.swift$"
+    regex: "(?:\\bDate(?:\\s*\\(|\\.now\\b|\\.init\\s*\\()|\\bContinuousClock\\b|\\bSuspendingClock\\b|\\bCFAbsoluteTimeGetCurrent\\b|\\bCACurrentMediaTime\\b|\\bUUID(?:\\s*\\(|\\.init\\s*\\()|\\bFileManager\\b|\\bURLSession\\b|\\bProcessInfo\\b|\\bUserDefaults\\b|\\bNotificationCenter\\b|\\bDispatchQueue\\b|\\.random\\b|\\.randomElement\\b|\\barc4random\\w*\\b)"
     match_kinds:
       - identifier
       - typeidentifier
     message: "PURE-01: Domain and Application layers must remain pure (no clocks, randomness, IO, or singletons)."
+    severity: error
+
+  pure01_reexported_io_import:
+    name: "PURE-01 No re-exported IO dependencies or impure imports in Domain/Application"
+    included: "(?:^|/)(?:features/[^/]+/swift/(?:Domain|Application)|shared/contracts/(?!swift/Tests/))/.*\\.swift$"
+    regex: "(?:@_exported\\s+import\\s+(?:Foundation|CoreFoundation|Darwin|Dispatch|Network|Security|OSLog|os|UIKit|AppKit|SwiftUI|SafariServices|Combine|MetricKit|CoreData|SwiftData)\\b|\\bpublic\\s+import\\s+(?:Foundation|CoreFoundation|Darwin|Dispatch|Network|Security|OSLog|os|UIKit|AppKit|SwiftUI|SafariServices|Combine|MetricKit|CoreData|SwiftData)\\b|\\bimport\\s+(?:Darwin|Dispatch|Network|Security|OSLog|os|UIKit|AppKit|SwiftUI|SafariServices|Combine|MetricKit|CoreData|SwiftData)\\b)"
+    match_kinds:
+      - attribute.builtin
+      - keyword
+      - identifier
+      - typeidentifier
+    message: "PURE-01: Domain and Application layers must not import or re-export IO or platform dependencies."
+    severity: error
+
+  pure01_aliased_mutation:
+    name: "PURE-01 No inout, mutating methods, reference types, unsafe pointers, or mutable static state in Domain/Application"
+    included: "(?:^|/)(?:features/[^/]+/swift/(?:Domain|Application)|shared/contracts/(?!swift/Tests/))/.*\\.swift$"
+    regex: "(?:\\binout\\b|\\bmutating\\s+(?:func|get|set)\\b|\\b(?:class|actor)\\s+[A-Za-z_]\\w*\\b|\\bAnyObject\\b|\\bUnsafe(?:Mutable)?(?:Raw|Buffer)?Pointer\\b|\\bUnmanaged\\b|\\bwithUnsafeMutable\\w*\\b|\\b(?:NS|CF)Mutable\\w+\\b|\\bstatic\\s+var\\b|\\bnonisolated\\s*\\(\\s*unsafe\\s*\\))"
+    match_kinds:
+      - keyword
+      - identifier
+      - typeidentifier
+    message: "PURE-01: Domain and Application layers must stay in the immutable value subset (no inout, mutating, classes/actors, unsafe pointers, or mutable static state)."
+    severity: error
+
+  type01_no_unchecked_sendable:
+    name: "TYPE-01 No @unchecked Sendable"
+    included: "(?:^|/)(?:features|platform|shared|perf)/.*\\.swift$"
+    regex: "@unchecked\\s+Sendable\\b"
+    match_kinds:
+      - attribute.builtin
+      - identifier
+      - typeidentifier
+    message: "TYPE-01: @unchecked Sendable is forbidden; use immutable value types or explicit actor isolation."
     severity: error

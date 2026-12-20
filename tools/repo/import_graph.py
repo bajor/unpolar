@@ -72,7 +72,18 @@ APPROVED_APPLE_SYSTEM_MODULES = frozenset(
         "os",
     }
 )
+APPROVED_SWIFT_TEST_EXTERNAL_MODULES = frozenset({"PropertyBased"})
 APPROVED_TS_EXTERNAL_PACKAGES = frozenset({"@unpolar/sites", "@unpolar/sites-contract", "vitest", "fast-check"})
+FORBIDDEN_SWIFT_PACKAGE_TARGET_TOKENS = frozenset(
+    {
+        "training",
+        "export",
+        "cloudkit",
+        "devicesync",
+        "feedbackcollection",
+        "premium",
+    }
+)
 FORBIDDEN_TOOLING_YAML_MODULES = frozenset({"ruamel", "strictyaml", "oyaml", "yamlcore", "pyaml"})
 FORBIDDEN_TOOLING_ML_MODULES = frozenset(
     {
@@ -425,6 +436,13 @@ def _check_swift_file_imports(
             continue
         if imported in APPROVED_APPLE_SYSTEM_MODULES:
             continue
+        if imported in APPROVED_SWIFT_TEST_EXTERNAL_MODULES:
+            if not is_test:
+                errors.append(
+                    f"DEP-01: {rel_path}:{lineno}: test-only Swift module '{imported}' "
+                    "cannot be imported by production code"
+                )
+            continue
         if imported in ALL_DECISIONKIT_MODULES:
             dk_err = _check_decisionkit_import(src_mod, src_layer, imported, rel_path, lineno)
             if dk_err is not None:
@@ -730,9 +748,48 @@ def _check_tooling_import_name(rel: str, lineno: int, full_name: str, top: str) 
     return []
 
 
+def _has_forbidden_swift_target_scope(name: str, rel_path: str) -> str | None:
+    combined = f"{name} {rel_path}".lower()
+    collapsed = re.sub(r"[^a-z0-9]+", "", combined)
+    for token in sorted(FORBIDDEN_SWIFT_PACKAGE_TARGET_TOKENS):
+        if token in collapsed:
+            return token
+    return None
+
+
+def _resolve_manifest_target_ref(
+    target: dict[str, Any],
+    registry: ModuleRegistry,
+    swift_targets: dict[str, SourceRef],
+) -> tuple[SourceRef | None, str | None]:
+    t_name = str(target.get("name", "")).strip()
+    t_path = normalize_rel_path(str(target.get("path", "")).strip())
+    is_test = str(target.get("type", "")) == "test"
+    bad_scope = _has_forbidden_swift_target_scope(t_name, t_path)
+    if bad_scope is not None:
+        return None, (
+            f"REL-01: {PACKAGE_SWIFT_REL}: target '{t_name}' (path '{t_path}') "
+            f"violates R1 scope (forbidden '{bad_scope}' target)"
+        )
+    if not t_path:
+        return None, f"DEP-01: {PACKAGE_SWIFT_REL}: target '{t_name}' has no path"
+    cls, cls_err = classify_path(t_path, registry)
+    if cls_err is not None or cls is None or cls.owner_kind is not OwnerKind.MODULE or not cls.module_id:
+        return None, (
+            f"DEP-01: {PACKAGE_SWIFT_REL}: target '{t_name}' at '{t_path}' "
+            f"does not belong to any module in {REGISTRY_FILENAME}"
+        )
+    mapped = swift_targets.get(t_name)
+    if mapped is not None and mapped.module_id == cls.module_id:
+        return mapped, None
+    layer = "Tests" if is_test else _detect_layer_from_path(t_path, {m.id: m for m in registry.modules}[cls.module_id])
+    return SourceRef(cls.module_id, layer), None
+
+
 def _check_swift_package_manifest(
     root: Path,
     blobs: dict[str, bytes],
+    registry: ModuleRegistry,
     swift_targets: dict[str, SourceRef],
     module_by_id: dict[str, ModuleEntry],
     *,
@@ -770,10 +827,20 @@ def _check_swift_package_manifest(
     except json.JSONDecodeError as exc:
         return [*errors, f"DEP-01: {PACKAGE_SWIFT_REL}: invalid swift package describe JSON ({exc})"]
 
-    target_adj: dict[str, list[str]] = defaultdict(list)
-    for target in manifest.get("targets", []) or []:
+    manifest_refs: dict[str, SourceRef] = {}
+    targets = manifest.get("targets", []) or []
+    for target in targets:
         t_name = str(target.get("name", ""))
-        src_ref = swift_targets.get(t_name)
+        resolved_ref, target_err = _resolve_manifest_target_ref(target, registry, swift_targets)
+        if target_err is not None:
+            errors.append(target_err)
+        elif resolved_ref is not None:
+            manifest_refs[t_name] = resolved_ref
+
+    target_adj: dict[str, list[str]] = defaultdict(list)
+    for target in targets:
+        t_name = str(target.get("name", ""))
+        src_ref = manifest_refs.get(t_name) or swift_targets.get(t_name)
         is_test = str(target.get("type", "")) == "test"
         for dep_name in (
             *(target.get("target_dependencies", []) or []),
@@ -783,8 +850,15 @@ def _check_swift_package_manifest(
             if _is_free_01_banned(dep_str):
                 errors.append(f"FREE-01: {PACKAGE_SWIFT_REL}: target '{t_name}' depends on forbidden '{dep_str}'")
                 continue
+            if dep_str in APPROVED_SWIFT_TEST_EXTERNAL_MODULES:
+                if not is_test:
+                    errors.append(
+                        f"DEP-01: {PACKAGE_SWIFT_REL}: production target '{t_name}' "
+                        f"cannot depend on test-only product '{dep_str}'"
+                    )
+                continue
             target_adj[t_name].append(dep_str)
-            dst_ref = swift_targets.get(dep_str)
+            dst_ref = manifest_refs.get(dep_str) or swift_targets.get(dep_str)
             if src_ref is not None and dst_ref is not None:
                 edge_err = _validate_layer_edge(
                     module_by_id[src_ref.module_id],
@@ -854,7 +928,7 @@ def check_import_graph(
     swift_targets = _build_swift_target_map(registry)
     project_targets, proj_errs = _load_project_yml_info(blobs, registry)
     errors.extend(proj_errs)
-    errors.extend(_check_swift_package_manifest(root, blobs, swift_targets, module_by_id, staged=staged))
+    errors.extend(_check_swift_package_manifest(root, blobs, registry, swift_targets, module_by_id, staged=staged))
 
     tooling_errs, tooling_count = _check_tooling_python_graph(blobs)
     errors.extend(tooling_errs)
