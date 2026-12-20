@@ -18,6 +18,7 @@ UNCONDITIONAL_JOBS: tuple[str, ...] = (
     "check-fast-portable",
     "check-changelog",
     "check-behavioral-coverage",
+    "check-traceability",
     "hygiene",
     "policy-gate",
 )

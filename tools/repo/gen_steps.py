@@ -55,6 +55,8 @@ FOUNDATION_STAGE_B_GATES: frozenset[str] = frozenset(
         "HYG-01",
         "CHG-01",
         "BDD-01",
+        "TRACE-01",
+        "TINV-01",
     }
 )
 MODULE_EXTRA_GATES: dict[tuple[str, str], tuple[str, ...]] = {

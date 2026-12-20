@@ -33,10 +33,10 @@ REF ?=
 PERF_REPO ?= $(UNPOLAR_PERFORMANCE_REPO)
 REPORT_COMMIT ?= HEAD
 
-.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps check-release generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-graph check-licenses check-security check-fast-portable check-fast-swift check-fast-staged check-changelog check-behavioral-coverage check-behavioral-evidence check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check check-all-portable check-all-macos check-all test
+.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps check-release generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-graph check-licenses check-security check-fast-portable check-fast-swift check-fast-staged check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check check-all-portable check-all-macos check-all test
 
 help:
-	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, check-release, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-graph, check-licenses, check-security, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, check-all-portable, check-all-macos, check-all, test"
+	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, check-release, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-graph, check-licenses, check-security, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, check-all-portable, check-all-macos, check-all, test"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -344,7 +344,14 @@ check-ux-reports:
 check-apple:
 	@$(REPO_PY) tools/repo check-apple
 
-check-repo: check-changelog check-behavioral-coverage
+check-traceability:
+	@set -- tools/repo check-traceability; \
+	if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
+	if [ -n "$(HEAD_REF)" ]; then set -- "$$@" --head "$(HEAD_REF)"; fi; \
+	if [ -n "$(REGISTRY)" ]; then set -- "$$@" --registry "$(REGISTRY)"; fi; \
+	$(REPO_PY) "$$@"
+
+check-repo: check-changelog check-behavioral-coverage check-traceability
 
 check-hygiene:
 	@if [ "$(STAGED)" = "1" ]; then \

@@ -84,6 +84,7 @@ from .skills_sync import (
 )
 from .source_quality import configure_source_quality_parser, run_source_quality_cli
 from .toolchain import PlatformKind, run_preflight
+from .traceability import configure_traceability_parser, run_traceability_cli
 from .workflows_check import check_workflows
 
 
@@ -213,6 +214,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     configure_check_security_parser(
         sub.add_parser("check-security", help="Verify R1 SEC-01 non-network security baseline (Task 011)")
+    )
+    configure_traceability_parser(
+        sub.add_parser("check-traceability", help="Verify TRACE-01 requirement traceability and TINV-01 inventory")
     )
 
     p_policy = sub.add_parser("policy-gate", help="Check protected paths (POL-01, PKG-01, SKL-02)")
@@ -947,6 +951,7 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "ci-gate": _cmd_ci_gate,
     "check-changelog": _cmd_check_changelog,
     "check-behavioral-coverage": _cmd_check_behavioral_coverage,
+    "check-traceability": run_traceability_cli,
     "run-python-tests": _cmd_run_python_tests,
     "_exec-unittest": _cmd_exec_unittest,
     "check-ownership": _cmd_check_ownership,

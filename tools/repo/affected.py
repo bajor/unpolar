@@ -98,7 +98,7 @@ ALWAYS_RUN_CHECKS: tuple[AlwaysRunCheck, ...] = (
     AlwaysRunCheck(
         name="check-repo",
         command="make check-repo",
-        reason="always-run: unconditional changelog and behavioral coverage gates (CHG-01, BDD-01; section 5.5 / 24.2)",
+        reason="always-run: unconditional changelog, behavioral coverage, traceability, and test-inventory gates (CHG-01, BDD-01, TRACE-01, TINV-01; section 5.5 / 24.2)",
     ),
     AlwaysRunCheck(
         name="check-hygiene",

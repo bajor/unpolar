@@ -136,6 +136,7 @@ def _healthy_ci_needs(*, policy_approval_result: str = "skipped") -> dict[str, d
         "actionlint": {"result": "skipped"},
         "check-changelog": {"result": "success"},
         "check-behavioral-coverage": {"result": "success"},
+        "check-traceability": {"result": "success"},
         "check-behavioral-evidence": {"result": "success"},
     }
 

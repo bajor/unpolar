@@ -199,9 +199,10 @@ rules:
   file: AGENTS.md
   section: While you work
   rule: Tag every test that covers a requirement with its REQ ID.
-  classification: later_task
-  task: '016'
+  classification: automated
   gate: TRACE-01
+  command: make check
+  stage: P B
 - id: root-work-16
   file: AGENTS.md
   section: While you work
@@ -214,9 +215,10 @@ rules:
   file: AGENTS.md
   section: While you work
   rule: Never delete or weaken a test, property, budget or check to make a build pass. Fix the code, or stop and report the conflict.
-  classification: later_task
-  task: '016'
+  classification: automated
   gate: TINV-01
+  command: make check
+  stage: P B
 - id: root-work-18
   file: AGENTS.md
   section: While you work

@@ -15,7 +15,7 @@ env:
   UNPOLAR_RELEASE: R1
 jobs:
   check-all-portable:
-    name: nightly portable verification (GEN-01 OWN-01 REL-01 DOCS-01 SKL-01 HYG-01 LIC-01 SEC-01 CHG-01 BDD-01)
+    name: nightly portable verification (GEN-01 OWN-01 REL-01 DOCS-01 SKL-01 HYG-01 LIC-01 SEC-01 CHG-01 BDD-01 TRACE-01 TINV-01)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
