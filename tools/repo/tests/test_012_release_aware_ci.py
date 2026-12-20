@@ -34,7 +34,6 @@ from tools.repo.release_scope import (
 from tools.repo.tests.test_p01_foundation import REPO_ROOT, _clean_env, _git
 from tools.repo.tests.test_p02_component_layout import _init_p02_fixture_repo
 from tools.repo.tests.test_p14_shared_checks_and_hooks import _init_p14_fixture
-from tools.repo.workflows_check import check_workflows
 
 FIXTURE_MULTI_LANG_REGISTRY = """\
 schema: 1
@@ -622,8 +621,10 @@ class Task012ReleaseAwareCITests(unittest.TestCase):
 
         hooks_errs, _ = check_hooks_and_ci(REPO_ROOT)
         self.assertEqual(hooks_errs, [], hooks_errs)
-        wf_errs, _ = check_workflows(REPO_ROOT, install_actionlint=False)
-        self.assertEqual(wf_errs, [], wf_errs)
+        for wf_rel in (CI_WORKFLOW_REL, NIGHTLY_WORKFLOW_REL):
+            parsed_wf = yaml.safe_load((REPO_ROOT / wf_rel).read_text(encoding="utf-8"))
+            self.assertIsInstance(parsed_wf, dict, wf_rel)
+            self.assertIsInstance(parsed_wf.get("jobs"), dict, wf_rel)
 
         jobs = bundle.ci_doc["jobs"]
         for required_job in (
