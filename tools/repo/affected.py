@@ -607,6 +607,7 @@ def format_github_outputs(
         "run_swift_checks": "true" if selection.swift_checks_needed else "false",
         "run_product_closure": "true" if selection.product_closure_selected else "false",
         "run_perf_closure": "true" if selection.perf_closure_selected else "false",
+        "run_behavioral_evidence": "true",
         "device_lab_eligible": "true" if device_lab_eligible else "false",
         "device_lab_enabled": "true" if device_lab_enabled else "false",
         "run_device_lab": "true" if run_device_lab else "false",

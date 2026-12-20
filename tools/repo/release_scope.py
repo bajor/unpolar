@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import os
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -66,6 +69,30 @@ C_COMMENT_OR_STRING_RE = re.compile(
     r"|(?P<block_comment>/\*[\s\S]*?\*/)"
     r'|(?P<string>"""[\s\S]*?"""|"(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\'|`(?:\\.|[^`\\])*`)'
 )
+
+
+ENV_RELEASE_VAR = "UNPOLAR_RELEASE"
+MODULE_ROLE_PORTIONS: dict[str, str] = {
+    "shared-contracts": "Swift/TypeScript message contract and golden fixtures (CON-01)",
+    "tokens": "shared design token definitions and generated UI tokens (STYLE-01)",
+    "consent": "R1 local-inference mandatory agreement (REQ-INFORMED-CONSENT)",
+    "filter-settings": "user-written EN/PL domain filters and site controls (REQ-AGENCY, REQ-USER-FILTERS)",
+    "content-filtering": "bundled X/Instagram plugins, dimming, and reveal precedence (REQ-SITE-CHOICE, REQ-REVEAL-PRECEDENCE)",
+    "model-management": "on-device basal inference and prepared defaults (REQ-LOCAL-INFERENCE, REQ-MODEL-ATOMIC)",
+    "platform-apple": "shared Apple app/extension composition and privacy stores (REQ-DEVICE-FLOOR, REQ-FREE, REQ-OPEN-SOURCE)",
+    "platform-apple-ios": "iOS/iPadOS host app and Safari Web Extension targets (REQ-DEVICE-FLOOR, APL-01)",
+    "platform-apple-macos": "macOS host app, Safari Web Extension, and XPC inference service (REQ-DEVICE-FLOOR, APL-01)",
+    "platform-web-extension": "Safari Web Extension scripts and bounded feed bridge (REQ-SITE-CHOICE, PERF-06)",
+    "perf": "on-device performance budgets, memory ledger, and benchmarks (REQ-EFFICIENCY)",
+    "website": "static R1 project website, legal pages, and TestFlight links (WEB-01, LEGAL-01)",
+}
+
+
+class ReleaseValidationMode(Enum):
+    """Validation scope for tools/repo check-release (REL-01)."""
+
+    FOUNDATION = "foundation"
+    RELEASE = "release"
 
 
 @dataclass(frozen=True)
@@ -449,28 +476,147 @@ def _check_repo_tree_scope(
     return errors, scanned
 
 
+def validate_env_release_scope(
+    registry: ModuleRegistry,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> list[str]:
+    """Fail if UNPOLAR_RELEASE attempts to lower or alter protected registry target_release (REL-01)."""
+    environ = os.environ if env is None else env
+    raw_override = environ.get(ENV_RELEASE_VAR)
+    if raw_override is None or not raw_override.strip():
+        return []
+    override = raw_override.strip()
+    if override not in VALID_RELEASES:
+        return [
+            f"REL-01: {ENV_RELEASE_VAR}='{override}' is invalid and cannot alter protected "
+            f"{REGISTRY_FILENAME} target_release='{registry.target_release}' "
+            f"(target_tier='{registry.target_tier}')"
+        ]
+    if RELEASE_ORDER[override] < RELEASE_ORDER[registry.target_release]:
+        return [
+            f"REL-01: {ENV_RELEASE_VAR}='{override}' cannot lower protected "
+            f"{REGISTRY_FILENAME} target_release='{registry.target_release}' "
+            f"(target_tier='{registry.target_tier}'); update protected scope via POL-01 instead"
+        ]
+    if override != registry.target_release:
+        return [
+            f"REL-01: {ENV_RELEASE_VAR}='{override}' does not match protected "
+            f"{REGISTRY_FILENAME} target_release='{registry.target_release}' "
+            f"(target_tier='{registry.target_tier}'); environment overrides cannot alter protected scope"
+        ]
+    return []
+
+
+def _format_missing_module_portions(
+    mod_id: str,
+    obligations_by_module: dict[str, list[str]],
+) -> str:
+    portions = obligations_by_module.get(mod_id, [])
+    if portions:
+        return "; ".join(portions)
+    return MODULE_ROLE_PORTIONS.get(mod_id, f"R1 deliverable module '{mod_id}'")
+
+
+def check_r1_release_completeness(
+    root: Path,
+    registry: ModuleRegistry,
+    *,
+    staged: bool = False,
+) -> list[str]:
+    """Verify final release mode rejects any missing required R1 module or bundled site (REL-01)."""
+    raw = _read_repo_bytes(root, CONTRACT_REL, staged=staged)
+    if raw is None:
+        return [f"REL-01: release validation requires delivery contract '{CONTRACT_REL}'"]
+    try:
+        doc: Any = yaml.safe_load(raw.decode("utf-8"))
+    except (UnicodeDecodeError, yaml.YAMLError) as exc:
+        return [f"REL-01: {CONTRACT_REL} failed to parse ({exc})"]
+    if not isinstance(doc, dict):
+        return [f"REL-01: {CONTRACT_REL} must be a YAML mapping"]
+
+    policy = doc.get("release_selection_policy")
+    r1_policy = policy.get("r1_release") if isinstance(policy, dict) else None
+    if not isinstance(r1_policy, dict):
+        return [f"REL-01: {CONTRACT_REL} missing release_selection_policy.r1_release"]
+
+    raw_req_mods = r1_policy.get("requires_complete_r1_modules")
+    if not isinstance(raw_req_mods, list) or not raw_req_mods:
+        return [f"REL-01: {CONTRACT_REL} missing requires_complete_r1_modules list"]
+
+    obligations_by_module: dict[str, list[str]] = {}
+    for section_key in ("r1_core_obligations", "r1_group_i_obligations"):
+        for item in doc.get(section_key) or ():
+            if not isinstance(item, dict):
+                continue
+            owner = item.get("owner_module")
+            req_id = item.get("req_id")
+            portion = item.get("portion")
+            if isinstance(owner, str) and isinstance(req_id, str) and isinstance(portion, str):
+                obligations_by_module.setdefault(owner, []).append(f"{req_id} ({portion})")
+
+    target_rank = RELEASE_ORDER[registry.target_release]
+    in_scope_by_id = {mod.id: mod for mod in registry.modules if RELEASE_ORDER[mod.release] <= target_rank}
+
+    errors: list[str] = []
+    for raw_mod in raw_req_mods:
+        mod_id = str(raw_mod).strip()
+        if not mod_id:
+            continue
+        if mod_id not in in_scope_by_id:
+            portion_desc = _format_missing_module_portions(mod_id, obligations_by_module)
+            errors.append(
+                f"REL-01: final R1 release validation failed: missing required R1 module '{mod_id}' "
+                f"(missing R1 portion: {portion_desc}); incomplete R1 cannot pass even when no work is selected"
+            )
+
+    raw_req_sites = r1_policy.get("requires_bundled_sites") or ()
+    declared_sites = {
+        site.id for mod in in_scope_by_id.values() for site in mod.sites if RELEASE_ORDER[site.release] <= target_rank
+    }
+    for raw_site in raw_req_sites:
+        site_id = str(raw_site).strip()
+        if site_id and site_id not in declared_sites:
+            errors.append(
+                f"REL-01: final R1 release validation failed: missing required R1 bundled site '{site_id}' "
+                "(missing R1 portion: REQ-SITE-CHOICE (bundled plugins))"
+            )
+    return errors
+
+
 def check_release_scope(
     root: Path,
     *,
     staged: bool = False,
     registry_path: Path | None = None,
+    mode: ReleaseValidationMode = ReleaseValidationMode.FOUNDATION,
+    env: Mapping[str, str] | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
     """Verify REL-01 release/tier scope on the module registry and repository files."""
     raw_bytes, load_errs = _load_raw_registry(root, staged=staged, registry_path=registry_path)
     if load_errs or raw_bytes is None:
-        return load_errs, {"target_release": "", "target_tier": "", "modules": 0, "files_scanned": 0}
+        return load_errs, {
+            "target_release": "",
+            "target_tier": "",
+            "modules": 0,
+            "files_scanned": 0,
+            "mode": mode.value,
+        }
 
     header_errs = _check_raw_header_scope(raw_bytes)
     registry, parse_errs = parse_module_registry(raw_bytes, check_deps=False)
     if header_errs or registry is None:
         combined = header_errs if header_errs else parse_errs
-        return combined, {"target_release": "", "target_tier": "", "modules": 0, "files_scanned": 0}
+        return combined, {"target_release": "", "target_tier": "", "modules": 0, "files_scanned": 0, "mode": mode.value}
 
     errors: list[str] = []
+    errors.extend(validate_env_release_scope(registry, env=env))
     errors.extend(_check_module_identities(registry))
     errors.extend(_check_module_dependencies(registry))
     errors.extend(_check_sites_scope(registry))
     errors.extend(_check_module_requirements_scope(root, registry, staged=staged))
+    if mode is ReleaseValidationMode.RELEASE:
+        errors.extend(check_r1_release_completeness(root, registry, staged=staged))
     tree_errs, files_scanned = _check_repo_tree_scope(root, registry, staged=staged)
     errors.extend(tree_errs)
     return errors, {
@@ -478,4 +624,5 @@ def check_release_scope(
         "target_tier": registry.target_tier,
         "modules": len(registry.modules),
         "files_scanned": files_scanned,
+        "mode": mode.value,
     }

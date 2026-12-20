@@ -255,7 +255,7 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         self.assertEqual(ci_wf["jobs"]["check-apple"]["runs-on"], "macos-26")
         self.assertEqual(
             ci_wf["jobs"]["check-apple"]["if"],
-            "github.event_name == 'workflow_dispatch' && needs.plan.outputs.run_apple == 'true'",
+            "github.event_name == 'workflow_dispatch' && !failure() && !cancelled() && needs.plan.outputs.run_apple == 'true'",
         )
 
         # On macOS, verify xcodebuild -list succeeds on the generated project.

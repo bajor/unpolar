@@ -231,7 +231,8 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
     shutil.copytree(REPO_ROOT / "docs", repo / "docs", symlinks=True)
     shutil.copytree(REPO_ROOT / ".githooks", repo / ".githooks")
     (repo / ".github/workflows").mkdir(parents=True, exist_ok=True)
-    shutil.copy2(REPO_ROOT / ".github/workflows/ci.yml", repo / ".github/workflows/ci.yml")
+    for wf_file in sorted((REPO_ROOT / ".github/workflows").glob("*.yml")):
+        shutil.copy2(wf_file, repo / ".github/workflows" / wf_file.name)
     shutil.copytree(
         REPO_ROOT / "tools/repo",
         repo / "tools/repo",

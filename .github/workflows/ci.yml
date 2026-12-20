@@ -1,27 +1,24 @@
+# Generated from the live module registry by `tools/repo gen-steps` (GEN-01). Do not edit by hand.
+# Scope: target_release=R1, target_tier=Free, foundation_bootstrap (claims_r1_readiness=false).
 name: CI
-
-on:
+'on':
   pull_request:
   push:
     branches:
       - main
-      - "perf/**"
-      - "bump/**"
+      - perf/**
+      - bump/**
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
-
 env:
   UNPOLAR_RELEASE: R1
-
 jobs:
   plan:
-    name: "plan affected scope"
+    name: plan affected scope
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -31,19 +28,27 @@ jobs:
       run_apple: ${{ steps.scope.outputs.run_apple }}
       docs_only: ${{ steps.scope.outputs.docs_only }}
       root_set_changed: ${{ steps.scope.outputs.root_set_changed }}
+      run_swift_checks: ${{ steps.scope.outputs.run_swift_checks }}
+      run_product_closure: ${{ steps.scope.outputs.run_product_closure }}
+      run_perf_closure: ${{ steps.scope.outputs.run_perf_closure }}
+      run_behavioral_evidence: ${{ steps.scope.outputs.run_behavioral_evidence }}
       affected_modules: ${{ steps.scope.outputs.affected_modules }}
       affected_reasons: ${{ steps.scope.outputs.affected_reasons }}
       device_lab_eligible: ${{ steps.scope.outputs.device_lab_eligible }}
       device_lab_enabled: ${{ steps.scope.outputs.device_lab_enabled }}
       run_device_lab: ${{ steps.scope.outputs.run_device_lab }}
+      run_platform_apple: ${{ steps.scope.outputs.run_platform_apple }}
+      run_platform_apple_ios: ${{ steps.scope.outputs.run_platform_apple_ios }}
+      run_platform_apple_macos: ${{ steps.scope.outputs.run_platform_apple_macos }}
+      run_perf: ${{ steps.scope.outputs.run_perf }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.11.7"
-          python-version: "3.12"
+          version: 0.11.7
+          python-version: '3.12'
           enable-cache: true
       - name: Sync tooling environment
         run: uv sync --frozen --no-install-project
@@ -55,11 +60,10 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: make plan EVENT_NAME="$EVENT_NAME" REF_NAME="$REF_NAME" BEFORE_SHA="$BEFORE_SHA" BASE_SHA="$BASE_SHA"
-
-  # Stage 1 (fail-fast, ubuntu-latest): diff-scoped on PRs unless protected files change.
   check-fast-portable:
-    name: "make check-fast-portable (GEN-01 OWN-01 REL-01 SKL-01 DOCS-01 OSS-01 LIC-01 SEC-01 FMT-01 LINT-01 SIZE-01 DEP-01 FREE-01 PERF-05 DEV-01 PURE-01)"
-    needs: [plan]
+    name: make check-fast-portable (GEN-01 OWN-01 REL-01 SKL-01 DOCS-01 OSS-01 LIC-01 SEC-01 FMT-01 LINT-01 SIZE-01 DEP-01 FREE-01 PERF-05 DEV-01 PURE-01)
+    needs:
+      - plan
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -68,8 +72,8 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.11.7"
-          python-version: "3.12"
+          version: 0.11.7
+          python-version: '3.12'
           enable-cache: true
       - name: Sync tooling environment
         run: uv sync --frozen --no-install-project
@@ -82,10 +86,80 @@ jobs:
           else
             make check-fast-portable BASE_SHA=
           fi
-
+      - name: Upload exact-commit portable test results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-portable-${{ github.sha }}
+          path: build/results/**/*
+          if-no-files-found: error
+  hygiene:
+    name: shared secrets and repo-hygiene (HYG-01)
+    needs:
+      - plan
+    uses: bajor/github-workflows/.github/workflows/hygiene.yml@c8900ca9b264b6e2b0e16f14fa84e06e940b85b1 # v1.0.0
+    with:
+      base_sha: ${{ needs.plan.outputs.diff_scoped == 'true' && needs.plan.outputs.base_sha || '' }}
+  policy-gate:
+    name: policy gate (POL-01 PKG-01 SKL-02)
+    needs:
+      - plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needs_maintainer_approval: ${{ steps.gate.outputs.needs_maintainer_approval }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - id: gate
+        name: Evaluate protected paths from single authoritative file
+        env:
+          PLAN_BASE_SHA: ${{ needs.plan.outputs.base_sha }}
+        run: |
+          base_ref="${PLAN_BASE_SHA:-origin/main}"
+          make policy-gate BASE_SHA="$base_ref"
+  policy-approval:
+    name: maintainer approval for protected paths (POL-01 PKG-01 SKL-02)
+    needs:
+      - policy-gate
+    if: needs.policy-gate.outputs.needs_maintainer_approval == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: protected-paths
+    steps:
+      - name: Record protected-path approval
+        run: echo "Protected-path change approved by maintainer."
+  actionlint:
+    name: make check-workflows (GEN-01 actionlint)
+    needs:
+      - plan
+    if: needs.plan.outputs.run_actionlint == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Validate workflow YAML and actionlint via make target
+        run: make check-workflows
   check-changelog:
-    name: "make check-changelog (CHG-01)"
-    needs: [plan]
+    name: make check-changelog (CHG-01)
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -94,8 +168,8 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.11.7"
-          python-version: "3.12"
+          version: 0.11.7
+          python-version: '3.12'
           enable-cache: true
       - name: Sync tooling environment
         run: uv sync --frozen --no-install-project
@@ -108,10 +182,12 @@ jobs:
           else
             make check-changelog BASE_SHA=
           fi
-
   check-behavioral-coverage:
-    name: "make check-behavioral-coverage (BDD-01)"
-    needs: [plan]
+    name: make check-behavioral-coverage (BDD-01)
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -120,8 +196,8 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.11.7"
-          python-version: "3.12"
+          version: 0.11.7
+          python-version: '3.12'
           enable-cache: true
       - name: Sync tooling environment
         run: uv sync --frozen --no-install-project
@@ -135,91 +211,166 @@ jobs:
           else
             make check-behavioral-coverage BASE_SHA= COMMIT="$COMMIT"
           fi
-
-  hygiene:
-    name: "shared secrets and repo-hygiene (HYG-01)"
-    needs: [plan]
-    uses: bajor/github-workflows/.github/workflows/hygiene.yml@c8900ca9b264b6e2b0e16f14fa84e06e940b85b1 # v1.0.0
-    with:
-      base_sha: ${{ needs.plan.outputs.diff_scoped == 'true' && needs.plan.outputs.base_sha || '' }}
-
-  policy-gate:
-    name: "policy gate (POL-01 PKG-01 SKL-02)"
-    needs: [plan]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      needs_maintainer_approval: ${{ steps.gate.outputs.needs_maintainer_approval }}
+  check-fast-swift:
+    name: make check-fast-swift (FMT-01 LINT-01 PURE-01 PERF-05 DEV-01; manual macos-26 advisory)
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
+    if: github.event_name == 'workflow_dispatch' && needs.plan.outputs.run_swift_checks == 'true'
+    runs-on: macos-26
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.11.7"
-          python-version: "3.12"
+          version: 0.11.7
+          python-version: '3.12'
           enable-cache: true
       - name: Sync tooling environment
         run: uv sync --frozen --no-install-project
-      - id: gate
-        name: Evaluate protected paths from single authoritative file
+      - name: Run Swift format, lint, and static guards
         env:
-          PLAN_BASE_SHA: ${{ needs.plan.outputs.base_sha }}
+          PLAN_BASE_SHA: ${{ needs.plan.outputs.diff_scoped == 'true' && needs.plan.outputs.base_sha || '' }}
         run: |
-          base_ref="${PLAN_BASE_SHA:-origin/main}"
-          make policy-gate BASE_SHA="$base_ref"
-
-  policy-approval:
-    name: "maintainer approval for protected paths (POL-01 PKG-01 SKL-02)"
-    needs: [policy-gate]
-    if: needs.policy-gate.outputs.needs_maintainer_approval == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    environment: protected-paths
-    steps:
-      - name: Record protected-path approval
-        run: echo "Protected-path change approved by maintainer."
-
-  actionlint:
-    name: "make check-workflows (GEN-01 actionlint)"
-    needs: [plan]
-    if: needs.plan.outputs.run_actionlint == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+          if [ -n "$PLAN_BASE_SHA" ]; then
+            make check-fast-swift BASE_SHA="$PLAN_BASE_SHA"
+          else
+            make check-fast-swift BASE_SHA=
+          fi
+  platform-apple-swift:
+    name: 'platform-apple: swift module-check (TYPE-01 TEST-01; manual macos-26 advisory)'
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
+      - check-fast-swift
+    if: github.event_name == 'workflow_dispatch' && !failure() && !cancelled() && needs.plan.outputs.run_platform_apple == 'true'
+    runs-on: macos-26
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.11.7"
-          python-version: "3.12"
+          version: 0.11.7
+          python-version: '3.12'
           enable-cache: true
       - name: Sync tooling environment
         run: uv sync --frozen --no-install-project
-      - name: Validate workflow YAML and actionlint via make target
-        run: make check-workflows
-
-  # Optional manual macos-26 Apple verification (non-mandatory in CI due to limited
-  # GitHub-hosted macos-26 runner capacity; enforced locally on macOS by
-  # make check-fast STAGED=1 via .githooks/pre-commit and make check via .githooks/pre-push).
+      - name: Run platform-apple (swift) module check
+        run: make module-check MODULE=platform-apple LANG=swift
+      - name: Upload platform-apple (swift) test results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-platform-apple-swift-${{ github.sha }}
+          path: build/results/platform-apple/**/*
+          if-no-files-found: error
+  platform-apple-ios-swift:
+    name: 'platform-apple-ios: swift module-check (TYPE-01 TEST-01; manual macos-26 advisory)'
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
+      - check-fast-swift
+    if: github.event_name == 'workflow_dispatch' && !failure() && !cancelled() && needs.plan.outputs.run_platform_apple_ios == 'true'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Run platform-apple-ios (swift) module check
+        run: make module-check MODULE=platform-apple-ios LANG=swift
+      - name: Upload platform-apple-ios (swift) test results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-platform-apple-ios-swift-${{ github.sha }}
+          path: build/results/platform-apple-ios/**/*
+          if-no-files-found: error
+  platform-apple-macos-swift:
+    name: 'platform-apple-macos: swift module-check (TYPE-01 TEST-01; manual macos-26 advisory)'
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
+      - check-fast-swift
+    if: github.event_name == 'workflow_dispatch' && !failure() && !cancelled() && needs.plan.outputs.run_platform_apple_macos == 'true'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Run platform-apple-macos (swift) module check
+        run: make module-check MODULE=platform-apple-macos LANG=swift
+      - name: Upload platform-apple-macos (swift) test results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-platform-apple-macos-swift-${{ github.sha }}
+          path: build/results/platform-apple-macos/**/*
+          if-no-files-found: error
+  perf-swift:
+    name: 'perf: swift module-check (TYPE-01 TEST-01; manual macos-26 advisory)'
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
+      - check-fast-swift
+    if: github.event_name == 'workflow_dispatch' && !failure() && !cancelled() && needs.plan.outputs.run_perf == 'true'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Run perf (swift) module check
+        run: make module-check MODULE=perf LANG=swift
+      - name: Upload perf (swift) test results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-perf-swift-${{ github.sha }}
+          path: build/results/perf/**/*
+          if-no-files-found: error
   check-apple:
-    name: "make check-apple (manual macos-26 advisory)"
-    needs: [plan]
-    if: github.event_name == 'workflow_dispatch' && needs.plan.outputs.run_apple == 'true'
+    name: make check-apple (APL-01 DEV-01; manual macos-26 advisory)
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
+      - check-fast-swift
+    if: github.event_name == 'workflow_dispatch' && !failure() && !cancelled() && needs.plan.outputs.run_apple == 'true'
     runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.11.7"
-          python-version: "3.12"
+          version: 0.11.7
+          python-version: '3.12'
           enable-cache: true
       - name: Sync tooling environment
         run: uv sync --frozen --no-install-project
       - name: Build and verify Apple target skeletons (warnings as errors)
         run: make check-apple
-      - name: Generate per-app UX verification reports (P10)
-        id: ux-reports
+      - id: ux-reports
+        name: Generate per-app UX verification reports (P10)
         run: make check-ux-reports
       - name: Upload per-app UX verification reports and captures (P10)
         if: ${{ !cancelled() && (steps.ux-reports.outcome == 'success' || steps.ux-reports.outcome == 'failure') }}
@@ -228,12 +379,55 @@ jobs:
           name: ux-verification-reports
           path: build/ux-verification/
           if-no-files-found: error
-
+  check-behavioral-evidence:
+    name: behavioral test result verification on exact commit (BDD-01)
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
+      - platform-apple-swift
+      - platform-apple-ios-swift
+      - platform-apple-macos-swift
+      - perf-swift
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_behavioral_evidence == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Download exact-commit test result artifacts
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: results-*-${{ github.sha }}
+          path: build/results
+          merge-multiple: false
+      - name: Verify exact-commit behavioral coverage evidence
+        env:
+          PLAN_BASE_SHA: ${{ needs.plan.outputs.base_sha }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          if [ -n "$PLAN_BASE_SHA" ]; then
+            make check-behavioral-evidence BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT"
+          else
+            make check-behavioral-evidence BASE_SHA= COMMIT="$COMMIT"
+          fi
   device-lab-floor-mobile:
-    name: "device-lab floor-mobile (disabled until 017b; PERF-09 BDD-01)"
-    needs: [plan, check-fast-portable, check-changelog, check-behavioral-coverage, hygiene]
+    name: device-lab floor-mobile (disabled until 017b; PERF-09 BDD-01)
     if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_device_lab == 'true' }}
-    runs-on: [self-hosted, macOS, ARM64, device-lab, floor-mobile]
+    runs-on:
+      - self-hosted
+      - macOS
+      - ARM64
+      - device-lab
+      - floor-mobile
     concurrency:
       group: device-lab-floor-mobile
       cancel-in-progress: false
@@ -244,8 +438,8 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.11.7"
-          python-version: "3.12"
+          version: 0.11.7
+          python-version: '3.12'
           enable-cache: true
       - name: Sync tooling environment
         run: uv sync --frozen --no-install-project
@@ -259,12 +453,21 @@ jobs:
           else
             make check-device-lab DEVICE_CLASS=floor-mobile BASE_SHA= COMMIT="$COMMIT"
           fi
-
+    needs:
+      - plan
+      - check-fast-portable
+      - check-changelog
+      - check-behavioral-coverage
+      - hygiene
   device-lab-floor-mac:
-    name: "device-lab floor-mac (disabled until 017b; PERF-09 BDD-01)"
-    needs: [plan, check-fast-portable, check-changelog, check-behavioral-coverage, hygiene]
+    name: device-lab floor-mac (disabled until 017b; PERF-09 BDD-01)
     if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_device_lab == 'true' }}
-    runs-on: [self-hosted, macOS, ARM64, device-lab, floor-mac]
+    runs-on:
+      - self-hosted
+      - macOS
+      - ARM64
+      - device-lab
+      - floor-mac
     concurrency:
       group: device-lab-floor-mac
       cancel-in-progress: false
@@ -275,8 +478,8 @@ jobs:
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.11.7"
-          python-version: "3.12"
+          version: 0.11.7
+          python-version: '3.12'
           enable-cache: true
       - name: Sync tooling environment
         run: uv sync --frozen --no-install-project
@@ -290,20 +493,31 @@ jobs:
           else
             make check-device-lab DEVICE_CLASS=floor-mac BASE_SHA= COMMIT="$COMMIT"
           fi
-
-  ci-gate:
-    name: "ci-gate"
-    if: always()
     needs:
       - plan
       - check-fast-portable
       - check-changelog
       - check-behavioral-coverage
       - hygiene
+  ci-gate:
+    name: ci-gate
+    if: always()
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
       - policy-gate
       - policy-approval
       - actionlint
+      - check-changelog
+      - check-behavioral-coverage
+      - check-fast-swift
+      - platform-apple-swift
+      - platform-apple-ios-swift
+      - platform-apple-macos-swift
+      - perf-swift
       - check-apple
+      - check-behavioral-evidence
       - device-lab-floor-mobile
       - device-lab-floor-mac
     runs-on: ubuntu-latest
@@ -312,8 +526,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.11.7"
-          python-version: "3.12"
+          version: 0.11.7
+          python-version: '3.12'
           enable-cache: true
       - name: Sync tooling environment
         run: uv sync --frozen --no-install-project

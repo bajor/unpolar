@@ -1,0 +1,578 @@
+"""Pure GitHub Actions CI and Nightly workflow template builders and YAML renderer (Task 012)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+import yaml
+
+from .affected import module_output_key
+from .device_lab import (
+    CHECKOUT_ACTION,
+    PYTHON_VERSION,
+    SETUP_UV_ACTION,
+    UV_VERSION,
+    WorkflowSurface,
+    generate_device_lab_jobs,
+)
+from .governance import GITHUB_WORKFLOWS_SHA, GITHUB_WORKFLOWS_TAG
+from .ownership import ModuleEntry, ModuleRegistry
+from .release_cut import is_module_in_target_release
+
+UPLOAD_ARTIFACT_ACTION = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
+DOWNLOAD_ARTIFACT_ACTION = "actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131"
+HYGIENE_REUSABLE_ACTION = f"bajor/github-workflows/.github/workflows/hygiene.yml@{GITHUB_WORKFLOWS_SHA}"
+
+ACTION_VERSION_COMMENTS: dict[str, str] = {
+    CHECKOUT_ACTION: "v7.0.1",
+    SETUP_UV_ACTION: "v10.4.2",
+    UPLOAD_ARTIFACT_ACTION: "v7.0.2",
+    DOWNLOAD_ARTIFACT_ACTION: "v7.0.0",
+    HYGIENE_REUSABLE_ACTION: GITHUB_WORKFLOWS_TAG,
+}
+
+FOUNDATION_PORTABLE_GATES: tuple[str, ...] = (
+    "GEN-01",
+    "OWN-01",
+    "REL-01",
+    "SKL-01",
+    "DOCS-01",
+    "OSS-01",
+    "LIC-01",
+    "SEC-01",
+    "FMT-01",
+    "LINT-01",
+    "SIZE-01",
+    "DEP-01",
+    "FREE-01",
+    "PERF-05",
+    "DEV-01",
+    "PURE-01",
+)
+FOUNDATION_SWIFT_GATES: tuple[str, ...] = (
+    "FMT-01",
+    "LINT-01",
+    "PURE-01",
+    "PERF-05",
+    "DEV-01",
+)
+POLICY_GATES: tuple[str, ...] = ("POL-01", "PKG-01", "SKL-02")
+
+
+@dataclass(frozen=True)
+class ModuleJobSpec:
+    """One generated language-specific module check job."""
+
+    job_id: str
+    module_id: str
+    language: str
+    gates: tuple[str, ...]
+    runner: str
+    advisory: bool
+
+
+def in_scope_modules(registry: ModuleRegistry) -> tuple[ModuleEntry, ...]:
+    """Return modules admitted under registry.target_release in registry order."""
+    return tuple(mod for mod in registry.modules if is_module_in_target_release(mod.release, registry.target_release))
+
+
+def _uv_setup_steps(*, fetch_depth: int | None = None) -> list[dict[str, Any]]:
+    checkout: dict[str, Any] = {"uses": CHECKOUT_ACTION}
+    if fetch_depth is not None:
+        checkout["with"] = {"fetch-depth": fetch_depth}
+    return [
+        checkout,
+        {
+            "uses": SETUP_UV_ACTION,
+            "with": {
+                "version": UV_VERSION,
+                "python-version": PYTHON_VERSION,
+                "enable-cache": True,
+            },
+        },
+        {"name": "Sync tooling environment", "run": "uv sync --frozen --no-install-project"},
+    ]
+
+
+def _build_plan_job(module_jobs: tuple[ModuleJobSpec, ...]) -> dict[str, Any]:
+    outputs: dict[str, str] = {
+        "base_sha": "${{ steps.scope.outputs.base_sha }}",
+        "diff_scoped": "${{ steps.scope.outputs.diff_scoped }}",
+        "run_actionlint": "${{ steps.scope.outputs.run_actionlint }}",
+        "run_apple": "${{ steps.scope.outputs.run_apple }}",
+        "docs_only": "${{ steps.scope.outputs.docs_only }}",
+        "root_set_changed": "${{ steps.scope.outputs.root_set_changed }}",
+        "run_swift_checks": "${{ steps.scope.outputs.run_swift_checks }}",
+        "run_product_closure": "${{ steps.scope.outputs.run_product_closure }}",
+        "run_perf_closure": "${{ steps.scope.outputs.run_perf_closure }}",
+        "run_behavioral_evidence": "${{ steps.scope.outputs.run_behavioral_evidence }}",
+        "affected_modules": "${{ steps.scope.outputs.affected_modules }}",
+        "affected_reasons": "${{ steps.scope.outputs.affected_reasons }}",
+        "device_lab_eligible": "${{ steps.scope.outputs.device_lab_eligible }}",
+        "device_lab_enabled": "${{ steps.scope.outputs.device_lab_enabled }}",
+        "run_device_lab": "${{ steps.scope.outputs.run_device_lab }}",
+    }
+    seen_mods: set[str] = set()
+    for spec in module_jobs:
+        if spec.module_id in seen_mods:
+            continue
+        seen_mods.add(spec.module_id)
+        key = module_output_key(spec.module_id)
+        outputs[key] = f"${{{{ steps.scope.outputs.{key} }}}}"
+    return {
+        "name": "plan affected scope",
+        "runs-on": "ubuntu-latest",
+        "timeout-minutes": 5,
+        "outputs": outputs,
+        "steps": [
+            *_uv_setup_steps(fetch_depth=0),
+            {
+                "id": "scope",
+                "name": "Compute fail-fast and diff-scoped CI plan",
+                "env": {
+                    "EVENT_NAME": "${{ github.event_name }}",
+                    "REF_NAME": "${{ github.ref }}",
+                    "BEFORE_SHA": "${{ github.event.before }}",
+                    "BASE_SHA": "${{ github.event.pull_request.base.sha }}",
+                },
+                "run": 'make plan EVENT_NAME="$EVENT_NAME" REF_NAME="$REF_NAME" BEFORE_SHA="$BEFORE_SHA" BASE_SHA="$BASE_SHA"',
+            },
+        ],
+    }
+
+
+def _build_stage1_jobs() -> dict[str, dict[str, Any]]:
+    portable_gates = " ".join(FOUNDATION_PORTABLE_GATES)
+    policy_gates = " ".join(POLICY_GATES)
+    return {
+        "check-fast-portable": {
+            "name": f"make check-fast-portable ({portable_gates})",
+            "needs": ["plan"],
+            "runs-on": "ubuntu-latest",
+            "timeout-minutes": 20,
+            "steps": [
+                *_uv_setup_steps(fetch_depth=0),
+                {
+                    "name": "Run portable foundation checks and tests",
+                    "env": {
+                        "PLAN_BASE_SHA": "${{ needs.plan.outputs.diff_scoped == 'true' && needs.plan.outputs.base_sha || '' }}",
+                    },
+                    "run": (
+                        'if [ -n "$PLAN_BASE_SHA" ]; then\n'
+                        '  make check-fast-portable BASE_SHA="$PLAN_BASE_SHA"\n'
+                        "else\n"
+                        "  make check-fast-portable BASE_SHA=\n"
+                        "fi\n"
+                    ),
+                },
+                {
+                    "name": "Upload exact-commit portable test results",
+                    "uses": UPLOAD_ARTIFACT_ACTION,
+                    "with": {
+                        "name": "results-portable-${{ github.sha }}",
+                        "path": "build/results/**/*",
+                        "if-no-files-found": "error",
+                    },
+                },
+            ],
+        },
+        "hygiene": {
+            "name": "shared secrets and repo-hygiene (HYG-01)",
+            "needs": ["plan"],
+            "uses": HYGIENE_REUSABLE_ACTION,
+            "with": {
+                "base_sha": "${{ needs.plan.outputs.diff_scoped == 'true' && needs.plan.outputs.base_sha || '' }}",
+            },
+        },
+        "policy-gate": {
+            "name": f"policy gate ({policy_gates})",
+            "needs": ["plan"],
+            "runs-on": "ubuntu-latest",
+            "timeout-minutes": 5,
+            "outputs": {
+                "needs_maintainer_approval": "${{ steps.gate.outputs.needs_maintainer_approval }}",
+            },
+            "steps": [
+                *_uv_setup_steps(fetch_depth=0),
+                {
+                    "id": "gate",
+                    "name": "Evaluate protected paths from single authoritative file",
+                    "env": {"PLAN_BASE_SHA": "${{ needs.plan.outputs.base_sha }}"},
+                    "run": 'base_ref="${PLAN_BASE_SHA:-origin/main}"\nmake policy-gate BASE_SHA="$base_ref"\n',
+                },
+            ],
+        },
+        "policy-approval": {
+            "name": f"maintainer approval for protected paths ({policy_gates})",
+            "needs": ["policy-gate"],
+            "if": "needs.policy-gate.outputs.needs_maintainer_approval == 'true'",
+            "runs-on": "ubuntu-latest",
+            "timeout-minutes": 5,
+            "environment": "protected-paths",
+            "steps": [
+                {
+                    "name": "Record protected-path approval",
+                    "run": 'echo "Protected-path change approved by maintainer."',
+                },
+            ],
+        },
+        "actionlint": {
+            "name": "make check-workflows (GEN-01 actionlint)",
+            "needs": ["plan"],
+            "if": "needs.plan.outputs.run_actionlint == 'true'",
+            "runs-on": "ubuntu-latest",
+            "timeout-minutes": 5,
+            "steps": [
+                *_uv_setup_steps(),
+                {
+                    "name": "Validate workflow YAML and actionlint via make target",
+                    "run": "make check-workflows",
+                },
+            ],
+        },
+    }
+
+
+def _build_stage2_evidence_jobs() -> dict[str, dict[str, Any]]:
+    stage1_gate = ["plan", "check-fast-portable", "hygiene"]
+    return {
+        "check-changelog": {
+            "name": "make check-changelog (CHG-01)",
+            "needs": list(stage1_gate),
+            "runs-on": "ubuntu-latest",
+            "timeout-minutes": 5,
+            "steps": [
+                *_uv_setup_steps(fetch_depth=0),
+                {
+                    "name": "Run component changelog gate",
+                    "env": {"PLAN_BASE_SHA": "${{ needs.plan.outputs.base_sha }}"},
+                    "run": (
+                        'if [ -n "$PLAN_BASE_SHA" ]; then\n'
+                        '  make check-changelog BASE_SHA="$PLAN_BASE_SHA"\n'
+                        "else\n"
+                        "  make check-changelog BASE_SHA=\n"
+                        "fi\n"
+                    ),
+                },
+            ],
+        },
+        "check-behavioral-coverage": {
+            "name": "make check-behavioral-coverage (BDD-01)",
+            "needs": list(stage1_gate),
+            "runs-on": "ubuntu-latest",
+            "timeout-minutes": 20,
+            "steps": [
+                *_uv_setup_steps(fetch_depth=0),
+                {
+                    "name": "Run changelog-to-behavioral-test coverage gate",
+                    "env": {
+                        "PLAN_BASE_SHA": "${{ needs.plan.outputs.base_sha }}",
+                        "COMMIT": "${{ github.sha }}",
+                    },
+                    "run": (
+                        'if [ -n "$PLAN_BASE_SHA" ]; then\n'
+                        '  make check-behavioral-coverage BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT"\n'
+                        "else\n"
+                        '  make check-behavioral-coverage BASE_SHA= COMMIT="$COMMIT"\n'
+                        "fi\n"
+                    ),
+                },
+            ],
+        },
+    }
+
+
+def _build_check_fast_swift_job(*, macos_ci_advisory: bool) -> dict[str, Any]:
+    gates = " ".join(FOUNDATION_SWIFT_GATES)
+    suffix = "; manual macos-26 advisory" if macos_ci_advisory else ""
+    if_expr = (
+        "github.event_name == 'workflow_dispatch' && needs.plan.outputs.run_swift_checks == 'true'"
+        if macos_ci_advisory
+        else "needs.plan.outputs.run_swift_checks == 'true'"
+    )
+    return {
+        "name": f"make check-fast-swift ({gates}{suffix})",
+        "needs": ["plan", "check-fast-portable", "hygiene"],
+        "if": if_expr,
+        "runs-on": "macos-26",
+        "timeout-minutes": 15,
+        "steps": [
+            *_uv_setup_steps(fetch_depth=0),
+            {
+                "name": "Run Swift format, lint, and static guards",
+                "env": {
+                    "PLAN_BASE_SHA": "${{ needs.plan.outputs.diff_scoped == 'true' && needs.plan.outputs.base_sha || '' }}",
+                },
+                "run": (
+                    'if [ -n "$PLAN_BASE_SHA" ]; then\n'
+                    '  make check-fast-swift BASE_SHA="$PLAN_BASE_SHA"\n'
+                    "else\n"
+                    "  make check-fast-swift BASE_SHA=\n"
+                    "fi\n"
+                ),
+            },
+        ],
+    }
+
+
+def _build_module_job(spec: ModuleJobSpec) -> dict[str, Any]:
+    flag = module_output_key(spec.module_id)
+    gates = " ".join(spec.gates)
+    suffix = "; manual macos-26 advisory" if spec.advisory else ""
+    is_swift = spec.language == "swift"
+    needs = (
+        ["plan", "check-fast-portable", "hygiene", "check-fast-swift"]
+        if is_swift
+        else ["plan", "check-fast-portable", "hygiene"]
+    )
+    if is_swift:
+        if_expr = (
+            f"github.event_name == 'workflow_dispatch' && !failure() && !cancelled() && needs.plan.outputs.{flag} == 'true'"
+            if spec.advisory
+            else f"${{{{ !failure() && !cancelled() && needs.plan.outputs.{flag} == 'true' }}}}"
+        )
+    else:
+        if_expr = f"needs.plan.outputs.{flag} == 'true'"
+    return {
+        "name": f"{spec.module_id}: {spec.language} module-check ({gates}{suffix})",
+        "needs": needs,
+        "if": if_expr,
+        "runs-on": spec.runner,
+        "timeout-minutes": 20,
+        "steps": [
+            *_uv_setup_steps(),
+            {
+                "name": f"Run {spec.module_id} ({spec.language}) module check",
+                "run": f"make module-check MODULE={spec.module_id} LANG={spec.language}",
+            },
+            {
+                "name": f"Upload {spec.module_id} ({spec.language}) test results",
+                "uses": UPLOAD_ARTIFACT_ACTION,
+                "with": {
+                    "name": f"results-{spec.job_id}-${{{{ github.sha }}}}",
+                    "path": f"build/results/{spec.module_id}/**/*",
+                    "if-no-files-found": "error",
+                },
+            },
+        ],
+    }
+
+
+def _build_check_apple_job(*, macos_ci_advisory: bool) -> dict[str, Any]:
+    suffix = "; manual macos-26 advisory" if macos_ci_advisory else ""
+    if_expr = (
+        "github.event_name == 'workflow_dispatch' && !failure() && !cancelled() && needs.plan.outputs.run_apple == 'true'"
+        if macos_ci_advisory
+        else "${{ !failure() && !cancelled() && needs.plan.outputs.run_apple == 'true' }}"
+    )
+    return {
+        "name": f"make check-apple (APL-01 DEV-01{suffix})",
+        "needs": ["plan", "check-fast-portable", "hygiene", "check-fast-swift"],
+        "if": if_expr,
+        "runs-on": "macos-26",
+        "timeout-minutes": 30,
+        "steps": [
+            *_uv_setup_steps(),
+            {"name": "Build and verify Apple target skeletons (warnings as errors)", "run": "make check-apple"},
+            {
+                "id": "ux-reports",
+                "name": "Generate per-app UX verification reports (P10)",
+                "run": "make check-ux-reports",
+            },
+            {
+                "name": "Upload per-app UX verification reports and captures (P10)",
+                "if": "${{ !cancelled() && (steps.ux-reports.outcome == 'success' || steps.ux-reports.outcome == 'failure') }}",
+                "uses": UPLOAD_ARTIFACT_ACTION,
+                "with": {
+                    "name": "ux-verification-reports",
+                    "path": "build/ux-verification/",
+                    "if-no-files-found": "error",
+                },
+            },
+        ],
+    }
+
+
+def _build_behavioral_evidence_fanin_job(module_jobs: tuple[ModuleJobSpec, ...]) -> dict[str, Any]:
+    needs = ["plan", "check-fast-portable", "hygiene", *(spec.job_id for spec in module_jobs)]
+    return {
+        "name": "behavioral test result verification on exact commit (BDD-01)",
+        "needs": needs,
+        "if": "${{ !failure() && !cancelled() && needs.plan.outputs.run_behavioral_evidence == 'true' }}",
+        "runs-on": "ubuntu-latest",
+        "timeout-minutes": 10,
+        "steps": [
+            *_uv_setup_steps(fetch_depth=0),
+            {
+                "name": "Download exact-commit test result artifacts",
+                "uses": DOWNLOAD_ARTIFACT_ACTION,
+                "with": {
+                    "pattern": "results-*-${{ github.sha }}",
+                    "path": "build/results",
+                    "merge-multiple": False,
+                },
+            },
+            {
+                "name": "Verify exact-commit behavioral coverage evidence",
+                "env": {
+                    "PLAN_BASE_SHA": "${{ needs.plan.outputs.base_sha }}",
+                    "COMMIT": "${{ github.sha }}",
+                },
+                "run": (
+                    'if [ -n "$PLAN_BASE_SHA" ]; then\n'
+                    '  make check-behavioral-evidence BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT"\n'
+                    "else\n"
+                    '  make check-behavioral-evidence BASE_SHA= COMMIT="$COMMIT"\n'
+                    "fi\n"
+                ),
+            },
+        ],
+    }
+
+
+def _build_ci_gate_job(all_job_ids: list[str]) -> dict[str, Any]:
+    return {
+        "name": "ci-gate",
+        "if": "always()",
+        "needs": all_job_ids,
+        "runs-on": "ubuntu-latest",
+        "timeout-minutes": 5,
+        "steps": [
+            *_uv_setup_steps(),
+            {
+                "name": "Verify all required and selected jobs succeeded",
+                "env": {
+                    "NEEDS_JSON": "${{ toJSON(needs) }}",
+                    "PLAN_JSON": "${{ toJSON(needs.plan.outputs) }}",
+                    "POLICY_JSON": "${{ toJSON(needs.policy-gate.outputs) }}",
+                },
+                "run": "make ci-gate",
+            },
+        ],
+    }
+
+
+def build_ci_workflow_doc(
+    registry: ModuleRegistry,
+    module_jobs: tuple[ModuleJobSpec, ...],
+    *,
+    macos_ci_advisory: bool,
+    device_lab_enabled: bool,
+) -> dict[str, Any]:
+    """Assemble the complete release-aware CI workflow dictionary from registry and module specs."""
+    in_scope = in_scope_modules(registry)
+    has_swift = any("swift" in mod.languages for mod in in_scope)
+    has_swift_platform = any(mod.kind == "platform" and "swift" in mod.languages for mod in in_scope)
+
+    jobs: dict[str, dict[str, Any]] = {"plan": _build_plan_job(module_jobs)}
+    jobs.update(_build_stage1_jobs())
+    jobs.update(_build_stage2_evidence_jobs())
+    if has_swift:
+        jobs["check-fast-swift"] = _build_check_fast_swift_job(macos_ci_advisory=macos_ci_advisory)
+    for spec in module_jobs:
+        jobs[spec.job_id] = _build_module_job(spec)
+    if has_swift_platform:
+        jobs["check-apple"] = _build_check_apple_job(macos_ci_advisory=macos_ci_advisory)
+    if module_jobs:
+        jobs["check-behavioral-evidence"] = _build_behavioral_evidence_fanin_job(module_jobs)
+    jobs.update(generate_device_lab_jobs(surface=WorkflowSurface.CI, enabled=device_lab_enabled))
+    jobs["ci-gate"] = _build_ci_gate_job(list(jobs.keys()))
+
+    return {
+        "name": "CI",
+        "on": {
+            "pull_request": None,
+            "push": {"branches": ["main", "perf/**", "bump/**"]},
+            "workflow_dispatch": None,
+        },
+        "permissions": {"contents": "read"},
+        "concurrency": {
+            "group": "${{ github.workflow }}-${{ github.ref }}",
+            "cancel-in-progress": "${{ github.ref != 'refs/heads/main' }}",
+        },
+        "env": {"UNPOLAR_RELEASE": registry.target_release},
+        "jobs": jobs,
+    }
+
+
+def build_nightly_workflow_doc(
+    registry: ModuleRegistry,
+    *,
+    device_lab_enabled: bool,
+) -> dict[str, Any]:
+    """Assemble the scheduled R1 Nightly workflow shell (tasks 025, P11, P03b, 017b extend this)."""
+    in_scope = in_scope_modules(registry)
+    has_swift = any("swift" in mod.languages for mod in in_scope)
+    jobs: dict[str, dict[str, Any]] = {
+        "check-all-portable": {
+            "name": "nightly portable verification (GEN-01 OWN-01 REL-01 DOCS-01 SKL-01 HYG-01 LIC-01 SEC-01 CHG-01 BDD-01)",
+            "runs-on": "ubuntu-latest",
+            "timeout-minutes": 60,
+            "steps": [
+                *_uv_setup_steps(fetch_depth=0),
+                {"name": "Run full portable checks", "run": "make check-all-portable"},
+            ],
+        },
+    }
+    if has_swift:
+        jobs["check-all-macos"] = {
+            "name": "nightly macOS verification (FMT-01 LINT-01 APL-01 DEV-01)",
+            "runs-on": "macos-26",
+            "timeout-minutes": 90,
+            "steps": [
+                *_uv_setup_steps(fetch_depth=0),
+                {"name": "Run full macOS checks", "run": "make check-all-macos"},
+            ],
+        }
+    jobs.update(generate_device_lab_jobs(surface=WorkflowSurface.NIGHTLY, enabled=device_lab_enabled))
+    return {
+        "name": "Nightly",
+        "on": {"schedule": [{"cron": "0 2 * * *"}], "workflow_dispatch": None},
+        "permissions": {"contents": "read"},
+        "concurrency": {"group": "${{ github.workflow }}-${{ github.ref }}", "cancel-in-progress": False},
+        "env": {"UNPOLAR_TIER": "nightly", "UNPOLAR_RELEASE": registry.target_release},
+        "jobs": jobs,
+    }
+
+
+def _annotate_pinned_action_comments(rendered: str) -> str:
+    lines: list[str] = []
+    for line in rendered.splitlines():
+        updated = line
+        for action_ref, version_tag in ACTION_VERSION_COMMENTS.items():
+            if f"uses: {action_ref}" in line and "#" not in line:
+                updated = f"{line} # {version_tag}"
+                break
+        lines.append(updated)
+    return "\n".join(lines) + "\n"
+
+
+def render_workflow_yaml(doc: dict[str, Any], header_lines: tuple[str, ...]) -> str:
+    """Render a workflow dictionary to deterministic 2-space YAML with pinned action version comments."""
+
+    class _WorkflowDumper(yaml.SafeDumper):
+        def increase_indent(self, flow: bool = False, indentless: bool = False) -> Any:
+            return super().increase_indent(flow, False)
+
+    def _repr_str(dumper: yaml.SafeDumper, data: str) -> yaml.ScalarNode:
+        if "\n" in data:
+            return dumper.represent_scalar("tag:yaml.org,2002:str", data, style="|")
+        return dumper.represent_scalar("tag:yaml.org,2002:str", data)
+
+    def _repr_none(dumper: yaml.SafeDumper, _data: None) -> yaml.ScalarNode:
+        return dumper.represent_scalar("tag:yaml.org,2002:null", "")
+
+    _WorkflowDumper.add_representer(str, _repr_str)
+    _WorkflowDumper.add_representer(type(None), _repr_none)
+
+    body = yaml.dump(
+        doc,
+        Dumper=_WorkflowDumper,
+        sort_keys=False,
+        default_flow_style=False,
+        indent=2,
+        width=160,
+        allow_unicode=False,
+    )
+    return "\n".join(header_lines) + "\n" + _annotate_pinned_action_comments(body)

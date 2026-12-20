@@ -89,8 +89,17 @@ def evaluate_ci_gate(
         required.append(("policy-approval", "protected-path approval required but"))
     if plan_outputs.get("run_actionlint") == "true":
         required.append(("actionlint", "selected job"))
-    # check-apple (macos-26) is manual/advisory on workflow_dispatch (enforced locally on
-    # macOS in pre-commit/pre-push); any failure when manually run is still caught by `bad`.
+    if "check-behavioral-evidence" in needs and plan_outputs.get("run_behavioral_evidence") == "true":
+        required.append(("check-behavioral-evidence", "selected evidence fan-in job"))
+    for job_id in sorted(needs):
+        for suffix in ("-ts", "-python"):
+            if job_id.endswith(suffix):
+                mod_id = job_id[: -len(suffix)]
+                flag = f"run_{mod_id.replace('-', '_')}"
+                if plan_outputs.get(flag) == "true":
+                    required.append((job_id, f"selected module job ({flag}=true)"))
+    # Advisory R1 macos-26 jobs (check-fast-swift, *-swift, check-apple) skip cleanly when
+    # not dispatched on PR/push (CI-R2-01); any failure when manually run is still caught by `bad`.
     if plan_outputs.get("run_device_lab") == "true":
         required.extend((job_id, "selected device-lab job") for job_id in DEVICE_LAB_JOBS)
 

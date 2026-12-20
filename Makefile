@@ -22,6 +22,8 @@ MODULE_LANG ?=
 PROP_BUDGET ?=
 DRY_RUN ?= 0
 REUSE_RESULTS ?=
+RESULTS_DIR ?=
+REGISTRY ?=
 _EFFECTIVE_MODULE_LANG = $(if $(filter command line,$(origin LANG)),$(LANG),$(MODULE_LANG))
 INSTALL_ACTIONLINT ?= 1
 ARCH_SOURCE ?= ../unpolar-architecture
@@ -31,10 +33,10 @@ REF ?=
 PERF_REPO ?= $(UNPOLAR_PERFORMANCE_REPO)
 REPORT_COMMIT ?= HEAD
 
-.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-graph check-licenses check-security check-fast-portable check-fast-swift check-fast-staged check-changelog check-behavioral-coverage check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check check-all-portable check-all-macos check-all test
+.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps check-release generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-graph check-licenses check-security check-fast-portable check-fast-swift check-fast-staged check-changelog check-behavioral-coverage check-behavioral-evidence check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check check-all-portable check-all-macos check-all test
 
 help:
-	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-graph, check-licenses, check-security, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-changelog, check-behavioral-coverage, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, check-all-portable, check-all-macos, check-all, test"
+	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, check-release, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-graph, check-licenses, check-security, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, check-all-portable, check-all-macos, check-all, test"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -69,6 +71,24 @@ gen-skill-links:
 
 gen-acknowledgements:
 	@$(REPO_PY) tools/repo gen-acknowledgements
+
+gen-steps:
+	@set -- tools/repo gen-steps; \
+	if [ -n "$(REGISTRY)" ]; then set -- "$$@" --registry "$(REGISTRY)"; fi; \
+	$(REPO_PY) "$$@"
+
+check-steps:
+	@set -- tools/repo gen-steps --check; \
+	if [ "$(STAGED)" = "1" ]; then set -- "$$@" --staged; fi; \
+	if [ -n "$(REGISTRY)" ]; then set -- "$$@" --registry "$(REGISTRY)"; fi; \
+	$(REPO_PY) "$$@"
+
+check-release:
+	@set -- tools/repo check-release; \
+	if [ "$(STAGED)" = "1" ]; then set -- "$$@" --staged; fi; \
+	if [ -n "$(MODE)" ]; then set -- "$$@" --mode "$(MODE)"; fi; \
+	if [ -n "$(REGISTRY)" ]; then set -- "$$@" --registry "$(REGISTRY)"; fi; \
+	$(REPO_PY) "$$@"
 
 generate-project:
 	@xcodegen generate --spec project.yml
@@ -186,6 +206,8 @@ check-fast-swift:
 	fi
 	@if [ "$(STAGED)" = "1" ]; then \
 		$(REPO_PY) tools/repo check-source-quality --staged --swift-tools; \
+	elif [ -n "$(BASE_SHA)" ]; then \
+		$(REPO_PY) tools/repo check-source-quality --base "$(BASE_SHA)" --swift-tools; \
 	else \
 		$(REPO_PY) tools/repo check-source-quality --swift-tools; \
 	fi
@@ -194,6 +216,7 @@ check-fast-portable: preflight
 	@$(REPO_PY) tools/repo sync-architecture --check
 	@$(REPO_PY) tools/repo check-ownership
 	@$(REPO_PY) tools/repo check-release
+	@$(REPO_PY) tools/repo gen-steps --check
 	@$(REPO_PY) tools/repo check-skills
 	@$(REPO_PY) tools/repo gen-skill-links --check
 	@if [ -n "$(BASE_SHA)" ]; then \
@@ -211,7 +234,7 @@ check-fast-portable: preflight
 	@$(REPO_PY) tools/repo check-source-quality
 	@$(REPO_PY) tools/repo check-graph
 	@env -u BASE_SHA -u BEFORE_SHA -u COMMIT -u REUSE_RESULTS -u HEAD_REF \
-		-u DEVICE_CLASS -u EVENT_NAME -u REF_NAME \
+		-u DEVICE_CLASS -u EVENT_NAME -u REF_NAME -u UNPOLAR_RELEASE \
 		-u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u STAGED \
 		-u GITHUB_EVENT_NAME -u GITHUB_REF -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT \
 		UNPOLAR_IN_TEST=1 $(REPO_PY) tools/repo run-python-tests --results-dir build/results
@@ -224,6 +247,7 @@ check-fast-staged:
 	@$(REPO_PY) tools/repo check-harness-safeguards --staged
 	@$(REPO_PY) tools/repo check-ownership --staged
 	@$(REPO_PY) tools/repo check-release --staged
+	@$(REPO_PY) tools/repo gen-steps --check --staged
 	@$(REPO_PY) tools/repo check-skills --staged
 	@$(REPO_PY) tools/repo gen-skill-links --check --staged
 	@$(REPO_PY) tools/repo check-open-source --staged
@@ -248,6 +272,13 @@ check-changelog:
 check-behavioral-coverage:
 	@set -- tools/repo check-behavioral-coverage; \
 	if [ -n "$(REUSE_RESULTS)" ]; then set -- "$$@" --reuse-results "$(REUSE_RESULTS)"; fi; \
+	if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
+	if [ -n "$(COMMIT)" ]; then set -- "$$@" --commit "$(COMMIT)"; fi; \
+	$(REPO_PY) "$$@"
+
+check-behavioral-evidence:
+	@set -- tools/repo check-behavioral-coverage --verify-results; \
+	if [ -n "$(RESULTS_DIR)" ]; then set -- "$$@" --results-dir "$(RESULTS_DIR)"; fi; \
 	if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
 	if [ -n "$(COMMIT)" ]; then set -- "$$@" --commit "$(COMMIT)"; fi; \
 	$(REPO_PY) "$$@"

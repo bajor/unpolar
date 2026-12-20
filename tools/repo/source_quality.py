@@ -13,7 +13,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from .git_ops import list_index_modes, list_repo_files, read_staged_blobs_batch
+from .git_ops import list_diff_paths, list_index_modes, list_repo_files, read_staged_blobs_batch
 from .ownership import load_module_registry
 from .source_lexers import (
     GitAttributeRule,
@@ -615,11 +615,15 @@ def check_source_quality(
     root: Path,
     *,
     staged: bool = False,
+    base: str | None = None,
     swift_tools_only: bool = False,
 ) -> SourceQualityReport:
     """Run SIZE-01, FMT-01, LINT-01, PERF-05, DEV-01, and PURE-01 over owned files."""
     attr_rules: tuple[GitAttributeRule, ...] = load_gitattributes(root, staged=staged)
     blobs = _read_candidate_files(root, staged=staged)
+    changed_scope: frozenset[str] | None = None
+    if base and not staged:
+        changed_scope = frozenset(list_diff_paths(root, base=base, head="HEAD", include_deleted=False))
 
     errors: list[str] = []
     py_paths: list[str] = []
@@ -634,9 +638,11 @@ def check_source_quality(
             continue
         if not _is_checked_text_file(rel_path, raw):
             continue
+        suffix = PurePosixPath(rel_path).suffix.lower()
+        if changed_scope is not None and swift_tools_only and rel_path not in changed_scope:
+            continue
         checked += 1
         text = raw.decode("utf-8", errors="replace")
-        suffix = PurePosixPath(rel_path).suffix.lower()
 
         if suffix in PY_EXTS:
             py_paths.append(rel_path)
@@ -659,7 +665,8 @@ def check_source_quality(
             errors.extend(_check_ts_js_source(rel_path, text))
 
     if swift_tools_only:
-        errors.extend(_run_swift_tools_gates(root, swift_paths, staged=staged, blobs=blobs))
+        if swift_paths:
+            errors.extend(_run_swift_tools_gates(root, swift_paths, staged=staged, blobs=blobs))
         return SourceQualityReport(
             errors=tuple(errors),
             files_checked=len(swift_paths),
@@ -696,6 +703,7 @@ def check_source_quality(
 def configure_source_quality_parser(parser: argparse.ArgumentParser) -> None:
     """Register CLI flags for `tools/repo check-source-quality`."""
     parser.add_argument("--staged", action="store_true", help="Inspect staged git index blobs")
+    parser.add_argument("--base", default=None, help="Optional git base ref for diff-scoped Swift tool runs")
     parser.add_argument(
         "--swift-tools",
         action="store_true",
@@ -705,7 +713,7 @@ def configure_source_quality_parser(parser: argparse.ArgumentParser) -> None:
 
 def run_source_quality_cli(root: Path, args: argparse.Namespace) -> int:
     """Execute `tools/repo check-source-quality` and print deterministic summary or errors."""
-    report = check_source_quality(root, staged=args.staged, swift_tools_only=args.swift_tools)
+    report = check_source_quality(root, staged=args.staged, base=args.base, swift_tools_only=args.swift_tools)
     if not report.ok:
         for err in report.errors:
             print(err, file=sys.stderr)

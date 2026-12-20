@@ -44,6 +44,7 @@ from .device_lab import (
     select_device_lab_targets,
 )
 from .docs_check import check_docs
+from .gen_steps import configure_gen_steps_parser, run_gen_steps_cli
 from .git_ops import list_staged_paths
 from .governance import check_open_source, check_runtime_pins, run_hygiene
 from .harness_check import check_harness_safeguards
@@ -72,7 +73,7 @@ from .release_manifest import (
     load_release_manifest,
     render_release_notes,
 )
-from .release_scope import check_release_scope
+from .release_scope import ReleaseValidationMode, check_release_scope
 from .security_check import configure_check_security_parser, run_check_security_cli
 from .skills_sync import (
     SKILLS_LOCK_FILENAME,
@@ -166,6 +167,15 @@ def _build_parser() -> argparse.ArgumentParser:
     p_rel = sub.add_parser("check-release", help="Verify release and tier scope boundaries (REL-01)")
     p_rel.add_argument("--staged", action="store_true", help="Check staged git index files")
     p_rel.add_argument("--registry", type=Path, default=None, help="Override module registry path")
+    p_rel.add_argument(
+        "--mode",
+        choices=[m.value for m in ReleaseValidationMode],
+        default=ReleaseValidationMode.FOUNDATION.value,
+        help="Validation mode: foundation (bootstrap) or release (complete R1 required)",
+    )
+    configure_gen_steps_parser(
+        sub.add_parser("gen-steps", help="Generate or check release-aware GitHub Actions workflows (GEN-01)")
+    )
 
     p_skills_sync = sub.add_parser("skills-sync", help="Vendor locked generic skills from bajor/skills")
     p_skills_sync.add_argument("--ref", required=True, help="Git commit SHA or ref in bajor/skills")
@@ -594,11 +604,16 @@ def _cmd_check_ownership(root: Path, args: argparse.Namespace) -> int:
 
 
 def _cmd_check_release(root: Path, args: argparse.Namespace) -> int:
-    errors, stats = check_release_scope(root, staged=args.staged, registry_path=args.registry)
+    errors, stats = check_release_scope(
+        root,
+        staged=args.staged,
+        registry_path=args.registry,
+        mode=ReleaseValidationMode(args.mode),
+    )
     if errors:
         return _print_errors(errors)
     print(
-        f"REL-01: OK (tier={stats['target_tier']}, release={stats['target_release']}, "
+        f"REL-01: OK (mode={stats['mode']}, tier={stats['target_tier']}, release={stats['target_release']}, "
         f"modules={stats['modules']}, scanned={stats['files_scanned']})"
     )
     return 0
@@ -934,6 +949,7 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "_exec-unittest": _cmd_exec_unittest,
     "check-ownership": _cmd_check_ownership,
     "check-release": _cmd_check_release,
+    "gen-steps": run_gen_steps_cli,
     "skills-sync": _cmd_skills_sync,
     "check-skills": _cmd_check_skills,
     "gen-skill-links": _cmd_gen_skill_links,
