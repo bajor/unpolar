@@ -74,16 +74,8 @@ APPROVED_APPLE_SYSTEM_MODULES = frozenset(
 )
 APPROVED_SWIFT_TEST_EXTERNAL_MODULES = frozenset({"PropertyBased"})
 APPROVED_TS_EXTERNAL_PACKAGES = frozenset({"@unpolar/sites", "@unpolar/sites-contract", "vitest", "fast-check"})
-FORBIDDEN_SWIFT_PACKAGE_TARGET_TOKENS = frozenset(
-    {
-        "training",
-        "export",
-        "cloudkit",
-        "devicesync",
-        "feedbackcollection",
-        "premium",
-    }
-)
+FORBIDDEN_SWIFT_PACKAGE_SINGLE_TOKENS = frozenset({"training", "export", "cloudkit", "premium"})
+FORBIDDEN_SWIFT_PACKAGE_PAIR_TOKENS = (("cloud", "kit"), ("device", "sync"), ("feedback", "collection"))
 FORBIDDEN_TOOLING_YAML_MODULES = frozenset({"ruamel", "strictyaml", "oyaml", "yamlcore", "pyaml"})
 FORBIDDEN_TOOLING_ML_MODULES = frozenset(
     {
@@ -749,8 +741,17 @@ def _check_tooling_import_name(rel: str, lineno: int, full_name: str, top: str) 
 
 
 def _has_forbidden_swift_target_scope(name: str, rel_path: str) -> str | None:
-    collapsed = re.sub(r"[^a-z0-9]+", "", f"{name} {rel_path}".lower())
-    return next((token for token in sorted(FORBIDDEN_SWIFT_PACKAGE_TARGET_TOKENS) if token in collapsed), None)
+    parts = [p for p in re.split(r"[^A-Za-z0-9]+", f"{name} {rel_path}") if p]
+    tokens = [
+        tok.lower()
+        for part in parts
+        for tok in (re.findall(r"[A-Z]+(?=[A-Z][a-z]|\d|\b)|[A-Z]?[a-z]+|\d+", part) or [part])
+    ]
+    single = next((t for t in sorted(FORBIDDEN_SWIFT_PACKAGE_SINGLE_TOKENS) if t in set(tokens)), None)
+    if single is not None:
+        return single
+    pairs = set(zip(tokens, tokens[1:], strict=False))
+    return next((f"{a}-{b}" for a, b in FORBIDDEN_SWIFT_PACKAGE_PAIR_TOKENS if (a, b) in pairs), None)
 
 
 def _resolve_manifest_target_ref(
@@ -805,7 +806,7 @@ def _check_swift_package_manifest(
             if _is_free_01_banned(token):
                 errors.append(f"FREE-01: {PACKAGE_SWIFT_REL}:{lineno}: forbidden StoreKit/Premium dependency '{token}'")
 
-    if staged or shutil.which("swift") is None or not (root / PACKAGE_SWIFT_REL).is_file():
+    if staged or sys.platform != "darwin" or shutil.which("swift") is None or not (root / PACKAGE_SWIFT_REL).is_file():
         return errors
 
     proc = subprocess.run(

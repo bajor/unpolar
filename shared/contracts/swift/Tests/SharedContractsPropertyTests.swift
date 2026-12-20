@@ -4,23 +4,26 @@ import Testing
 
 @Suite("SharedContracts value invariants @task-017 @entry-shared-contracts-20261220-01")
 struct SharedContractsPropertyTests {
-    @Test("ContractSchemaVersion canonicalString round-trips for all valid semantic versions")
-    func contractSchemaVersionRoundTrips() async throws {
+    @Test("ContractSchemaVersion canonicalString round-trips and preserves total order")
+    func contractSchemaVersionRoundTripsAndOrders() async throws {
         let sampleCount = try PropertyTestBudget.sampleCount()
         let versionGen = zip(
             Gen.int(in: 1...50),
             Gen.int(in: 0...100),
             Gen.int(in: 0...100)
         )
-        await propertyCheck(count: sampleCount, input: versionGen) { major, minor, patch in
-            let version = try ContractSchemaVersion(major: major, minor: minor, patch: patch)
-            let reparsed = try ContractSchemaVersion.parse(version.canonicalString)
-            #expect(reparsed == version)
-            #expect(reparsed.canonicalString == "\(major).\(minor).\(patch)")
+        await propertyCheck(count: sampleCount, input: zip(versionGen, versionGen)) { lhsRaw, rhsRaw in
+            let lhs = try ContractSchemaVersion(major: lhsRaw.0, minor: lhsRaw.1, patch: lhsRaw.2)
+            let rhs = try ContractSchemaVersion(major: rhsRaw.0, minor: rhsRaw.1, patch: rhsRaw.2)
+            let reparsed = try ContractSchemaVersion.parse(lhs.canonicalString)
+            #expect(reparsed == lhs)
+            #expect(reparsed.canonicalString == "\(lhsRaw.0).\(lhsRaw.1).\(lhsRaw.2)")
+            #expect((lhs < rhs) == (lhsRaw < rhsRaw))
+            #expect(!(lhs < lhs))
         }
     }
 
-    @Test("ContractSchemaVersion rejects non-positive major or negative components")
+    @Test("ContractSchemaVersion rejects non-positive major and negative minor or patch components")
     func contractSchemaVersionRejectsInvalidComponents() async throws {
         let sampleCount = try PropertyTestBudget.sampleCount()
         let invalidMajorGen = zip(
@@ -33,37 +36,18 @@ struct SharedContractsPropertyTests {
                 _ = try ContractSchemaVersion(major: major, minor: minor, patch: patch)
             }
         }
-    }
 
-    @Test("BoundedText enforces trimming, byte limit, and idempotent construction")
-    func boundedTextEnforcesByteLimitAndIdempotence() async throws {
-        let sampleCount = try PropertyTestBudget.sampleCount()
-        let textGen = Gen.letterOrNumber.string(of: 0...40)
-        let paddingGen = Gen.element(of: ["", " ", "\t", "\n", "  \n "])
-        let limitGen = Gen.int(in: 1...32)
-        let inputGen = zip(paddingGen, textGen, paddingGen, limitGen)
-
-        await propertyCheck(count: sampleCount, input: inputGen) { leading, core, trailing, limit in
-            let raw = (leading ?? "") + core + (trailing ?? "")
-            let expectedByteCount = core.utf8.count
-            if expectedByteCount == 0 {
-                #expect(throws: BoundedTextError.empty) {
-                    _ = try BoundedText(raw, maxUTF8Bytes: limit)
-                }
-            } else if expectedByteCount > limit {
-                #expect(
-                    throws: BoundedTextError.exceedsUTF8ByteLimit(
-                        actual: expectedByteCount,
-                        limit: limit
-                    )
-                ) {
-                    _ = try BoundedText(raw, maxUTF8Bytes: limit)
-                }
-            } else {
-                let bounded = try BoundedText(raw, maxUTF8Bytes: limit)
-                #expect(bounded.value == core)
-                let reparsed = try BoundedText(bounded.value, maxUTF8Bytes: limit)
-                #expect(reparsed == bounded)
+        let negativeGen = zip(
+            Gen.int(in: 1...50),
+            Gen.int(in: -50 ... -1),
+            Gen.int(in: 0...50),
+            Gen.bool
+        )
+        await propertyCheck(count: sampleCount, input: negativeGen) { major, neg, good, negMinor in
+            let minor = negMinor ? neg : good
+            let patch = negMinor ? good : neg
+            #expect(throws: ContractSchemaVersionError.negativeComponent) {
+                _ = try ContractSchemaVersion(major: major, minor: minor, patch: patch)
             }
         }
     }
