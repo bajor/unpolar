@@ -689,10 +689,21 @@ def _parse_swift_text_output(output: str, tests: list[BehavioralTest]) -> list[T
     ]
 
 
+def _vitest_name_candidates(test: BehavioralTest) -> tuple[str, ...]:
+    candidates: list[str] = []
+    if "::" in test.test_id:
+        candidates.append(test.test_id.split("::", 1)[1])
+    if test.display_name:
+        candidates.append(test.display_name)
+    if not candidates:
+        candidates.append(test.name)
+    return tuple(dict.fromkeys(candidates))
+
+
 def build_vitest_command(tests: list[BehavioralTest], out_path: Path) -> list[str]:
-    """Build a scoped Vitest command anchored to exact selected full test names."""
+    """Build a scoped Vitest command anchored to exact selected full test names (Vitest v4 & v5)."""
     files = sorted({t.file_path for t in tests})
-    patterns = [re.escape(t.display_name or t.name) for t in tests]
+    patterns = [re.escape(candidate) for t in tests for candidate in _vitest_name_candidates(t)]
     name_regex = f"^({'|'.join(patterns)})$"
     return [
         "pnpm",
@@ -714,14 +725,22 @@ def run_vitest_tests(root: Path, tests: list[BehavioralTest]) -> tuple[list[Test
     with tempfile.TemporaryDirectory(prefix="unpolar-vitest-") as tmp:
         out_path = Path(tmp) / "vitest.json"
         cmd = build_vitest_command(tests, out_path)
-        proc = subprocess.run(
-            cmd,
-            cwd=root,
-            env=_clean_runner_env(root),
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        local_vitest = root / "node_modules" / ".bin" / "vitest"
+        if cmd[:3] == ["pnpm", "exec", "vitest"] and local_vitest.is_file():
+            cmd = [str(local_vitest), *cmd[3:]]
+        try:
+            proc = subprocess.run(
+                cmd,
+                cwd=root,
+                env=_clean_runner_env(root),
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=120,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return [], ["BDD-01: vitest timed out after 120s"]
         if not out_path.is_file():
             detail = (proc.stderr or proc.stdout).strip()
             return [], [f"BDD-01: vitest failed to produce JSON results: {detail}"]
@@ -731,7 +750,11 @@ def run_vitest_tests(root: Path, tests: list[BehavioralTest]) -> tuple[list[Test
 def _parse_vitest_json(root: Path, out_path: Path, tests: list[BehavioralTest]) -> list[TestExecutionRecord]:
     data = json.loads(out_path.read_text(encoding="utf-8"))
     resolved_root = root.resolve()
-    by_key = {((resolved_root / t.file_path).resolve(), t.display_name or t.name): t for t in tests}
+    by_key = {
+        ((resolved_root / t.file_path).resolve(), candidate): t
+        for t in tests
+        for candidate in _vitest_name_candidates(t)
+    }
     records: list[TestExecutionRecord] = []
     for suite in data.get("testResults", []):
         raw_suite = str(suite.get("name", ""))

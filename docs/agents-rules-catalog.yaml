@@ -171,9 +171,10 @@ rules:
   file: AGENTS.md
   section: While you work
   rule: Domain decisions are written once, in Swift. TypeScript extracts page text, applies presentation commands and relays messages. It does not decide.
-  classification: later_task
-  task: 019
+  classification: automated
   gate: DEP-01
+  command: make check-fast
+  stage: C P B
 - id: root-work-12
   file: AGENTS.md
   section: While you work

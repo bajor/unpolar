@@ -221,6 +221,13 @@ def _copy_ux_fixture(tmp_dir: Path, name: str = "unpolar-ux-fixture") -> Path:
     fixture.mkdir(parents=True, exist_ok=True)
     shutil.copytree(REPO_ROOT / "platform/apple", fixture / "platform/apple", symlinks=True)
     shutil.copytree(
+        REPO_ROOT / "platform/web-extension",
+        fixture / "platform/web-extension",
+        ignore=shutil.ignore_patterns("dist", "node_modules"),
+    )
+    for app in ("ios", "macos"):
+        (fixture / f"platform/apple/{app}/Extension/Resources").mkdir(parents=True, exist_ok=True)
+    shutil.copytree(
         REPO_ROOT / "tools/repo",
         fixture / "tools/repo",
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "tests"),

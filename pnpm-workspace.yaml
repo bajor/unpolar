@@ -1,0 +1,6 @@
+packages:
+  - "shared/contracts/ts"
+  - "platform/web-extension"
+
+allowBuilds:
+  esbuild: true

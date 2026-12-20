@@ -14,7 +14,15 @@ from pathlib import Path
 from typing import Any
 
 from .apple_verify import PROJECT_SPEC_REL, XCODEPROJ_REL, check_apple
-from .behavioral_runners import compute_worktree_state, resolve_commit_sha
+from .behavioral_runners import (
+    RESULT_SCHEMA_VERSION,
+    ResultBundle,
+    compute_worktree_state,
+    resolve_commit_sha,
+    run_vitest_tests,
+    write_result_bundle,
+)
+from .behavioral_tags import TestRunner, discover_tests_in_tree
 from .git_ops import normalize_rel_path
 from .ownership import REGISTRY_FILENAME, VALID_LANGUAGES, ModuleEntry, load_module_registry
 
@@ -178,6 +186,21 @@ def _plan_swift(root: Path, mod: ModuleEntry, prop_budget: str | None) -> tuple[
     )
 
 
+def _resolve_ts_package_filter(root: Path, mod: ModuleEntry) -> str:
+    for rel_pkg in (Path(mod.path) / "package.json", Path(mod.path) / "ts" / "package.json"):
+        pkg_file = root / rel_pkg
+        if not pkg_file.is_file():
+            continue
+        try:
+            loaded = json.loads(pkg_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        name = loaded.get("name") if isinstance(loaded, dict) else None
+        if isinstance(name, str) and name.strip():
+            return name.strip()
+    return mod.id
+
+
 def _plan_typescript(
     root: Path,
     mod: ModuleEntry,
@@ -190,7 +213,8 @@ def _plan_typescript(
         )
     if not _has_matching_files(root / mod.path, ("*.ts", "*.tsx")):
         return None, f"MODULE-CHECK: no TypeScript sources found for module '{mod.id}' under '{mod.path}'"
-    cmd = ("pnpm", "--filter", mod.id, "test")
+    pkg_filter = _resolve_ts_package_filter(root, mod)
+    cmd = ("pnpm", "--filter", pkg_filter, "test")
     return ModuleCheckPlan(mod.id, mod.path, "typescript", "vitest", cmd, prop_budget), None
 
 
@@ -281,12 +305,53 @@ def _execute_apple_plan(root: Path, plan: ModuleCheckPlan) -> ModuleCheckResult:
     )
 
 
+def _write_vitest_behavioral_bundle(root: Path, plan: ModuleCheckPlan) -> None:
+    """Emit structured exact-commit Vitest behavioral results for CI fan-in verification."""
+    discovered, parse_errs = discover_tests_in_tree(root)
+    if parse_errs:
+        return
+    mod_prefix = f"{normalize_rel_path(plan.module_path)}/"
+    vitest_tests = [
+        t
+        for t in discovered
+        if t.runner is TestRunner.VITEST
+        and t.is_plain_host_test
+        and (t.task_ids or t.entry_ids)
+        and normalize_rel_path(t.file_path).startswith(mod_prefix)
+    ]
+    if not vitest_tests:
+        return
+    records, run_errs = run_vitest_tests(root, vitest_tests)
+    if run_errs or not records:
+        return
+    commit_sha, _ = resolve_commit_sha(root, "HEAD")
+    is_dirty, fingerprint = compute_worktree_state(root) if commit_sha is not None else (True, "unknown")
+    bundle = ResultBundle(
+        schema_version=RESULT_SCHEMA_VERSION,
+        commit=commit_sha or "",
+        dirty=is_dirty,
+        worktree_fingerprint=fingerprint,
+        runner=TestRunner.VITEST.value,
+        mode="host",
+        results=tuple(records),
+    )
+    write_result_bundle(root / RESULTS_BASE_REL / plan.module_id / "vitest-results.json", bundle)
+
+
 def _execute_subprocess_plan(root: Path, plan: ModuleCheckPlan) -> ModuleCheckResult:
     env = dict(os.environ)
     if plan.prop_budget is not None:
         env["PROP_BUDGET"] = plan.prop_budget
     try:
-        proc = subprocess.run(list(plan.command), cwd=root, capture_output=True, text=True, env=env, check=False)
+        proc = subprocess.run(
+            list(plan.command),
+            cwd=root,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
     except FileNotFoundError as exc:
         err = f"MODULE-CHECK: {plan.module_id}/{plan.language} missing required executable '{plan.command[0]}' ({exc})"
         res_file = _write_result_record(root, plan, status="fail", detail=err)
@@ -295,6 +360,8 @@ def _execute_subprocess_plan(root: Path, plan: ModuleCheckPlan) -> ModuleCheckRe
     zero_tests = detect_zero_tests(plan.runner, combined)
     ok = proc.returncode == 0 and not zero_tests
     res_file = _write_result_record(root, plan, status="pass" if ok else "fail", detail=combined)
+    if ok and plan.runner == "vitest":
+        _write_vitest_behavioral_bundle(root, plan)
     if not ok:
         reason = "executed 0 tests" if zero_tests else f"failed (exit {proc.returncode})"
         err = f"MODULE-CHECK: {plan.module_id}/{plan.language} {reason}"

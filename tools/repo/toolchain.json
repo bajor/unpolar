@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "verified_date": "2026-12-19",
+  "verified_date": "2026-12-20",
   "portable": {
     "python": {
       "min": "3.12.0",
@@ -26,6 +26,19 @@
       "verified_macos": "2.50.1",
       "verified_linux_ci": "2.56.1",
       "purpose": "Git diff, staged inspection, and hook installation"
+    },
+    "node": {
+      "min": "22.0.0",
+      "max_exclusive": "26.0.0",
+      "verified_macos": "25.8.2",
+      "verified_linux_ci": "24.22.3",
+      "purpose": "TypeScript and Safari Web Extension workspace runtime (activated in task 019)"
+    },
+    "pnpm": {
+      "min": "10.0.0",
+      "max_exclusive": "12.0.0",
+      "verified": "11.9.0",
+      "purpose": "Frozen TypeScript workspace dependency manager (activated in task 019)"
     },
     "pyyaml": {
       "min": "6.0.2",
@@ -74,13 +87,21 @@
       "activated_in": "010"
     },
     "typescript": {
-      "parser": "typescript-eslint+prettier",
+      "parser": "typescript-eslint+eslint-plugin-functional+prettier",
       "typescript_version": "6.0.3",
       "eslint_version": "10.17.0",
       "typescript_eslint_version": "8.76.0",
+      "eslint_plugin_functional_version": "10.0.1",
       "prettier_version": "3.10.3",
       "license": "Apache-2.0+MIT",
-      "status": "introduction_point",
+      "status": "active",
+      "activated_in": "019"
+    },
+    "css": {
+      "parser": "postcss",
+      "postcss_version": "8.5.35",
+      "license": "MIT",
+      "status": "active",
       "activated_in": "019"
     }
   },
@@ -141,25 +162,7 @@
       "mcpbridge"
     ]
   },
-  "deferred": {
-    "node": {
-      "platform": "portable",
-      "activated_in": "019",
-      "min": "22.0.0",
-      "max_exclusive": "26.0.0",
-      "verified_macos": "25.8.2",
-      "verified_linux_ci": "24.22.3",
-      "purpose": "Future TypeScript and web-extension toolchain (activated in task 019)"
-    },
-    "pnpm": {
-      "platform": "portable",
-      "activated_in": "019",
-      "min": "10.0.0",
-      "max_exclusive": "12.0.0",
-      "verified": "11.9.0",
-      "purpose": "Future TypeScript package manager (activated in task 019)"
-    }
-  },
+  "deferred": {},
   "excluded_r1_packages": [
     "accelerate",
     "bitsandbytes",

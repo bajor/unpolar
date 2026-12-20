@@ -40,6 +40,7 @@ jobs:
       run_platform_apple: ${{ steps.scope.outputs.run_platform_apple }}
       run_platform_apple_ios: ${{ steps.scope.outputs.run_platform_apple_ios }}
       run_platform_apple_macos: ${{ steps.scope.outputs.run_platform_apple_macos }}
+      run_platform_web_extension: ${{ steps.scope.outputs.run_platform_web_extension }}
       run_shared_contracts: ${{ steps.scope.outputs.run_shared_contracts }}
       run_perf: ${{ steps.scope.outputs.run_perf }}
     steps:
@@ -62,7 +63,7 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: make plan EVENT_NAME="$EVENT_NAME" REF_NAME="$REF_NAME" BEFORE_SHA="$BEFORE_SHA" BASE_SHA="$BASE_SHA"
   check-fast-portable:
-    name: make check-fast-portable (GEN-01 OWN-01 REL-01 SKL-01 DOCS-01 OSS-01 LIC-01 SEC-01 FMT-01 LINT-01 SIZE-01 DEP-01 FREE-01 PERF-05 DEV-01 PURE-01)
+    name: make check-fast-portable (GEN-01 OWN-01 REL-01 SKL-01 DOCS-01 OSS-01 LIC-01 SEC-01 FMT-01 LINT-01 SIZE-01 DEP-01 FREE-01 PERF-05 DEV-01 PURE-01 PERF-04)
     needs:
       - plan
     runs-on: ubuntu-latest
@@ -78,6 +79,13 @@ jobs:
           enable-cache: true
       - name: Sync tooling environment
         run: uv sync --frozen --no-install-project
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Sync TypeScript workspace dependencies
+        run: make sync-ts
       - name: Run portable foundation checks and tests
         env:
           PLAN_BASE_SHA: ${{ needs.plan.outputs.diff_scoped == 'true' && needs.plan.outputs.base_sha || '' }}
@@ -202,6 +210,13 @@ jobs:
           enable-cache: true
       - name: Sync tooling environment
         run: uv sync --frozen --no-install-project
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Sync TypeScript workspace dependencies
+        run: make sync-ts
       - name: Download exact-commit portable test results
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
@@ -355,6 +370,39 @@ jobs:
           name: results-platform-apple-macos-swift-${{ github.sha }}
           path: build/results/platform-apple-macos/**/*
           if-no-files-found: error
+  platform-web-extension-ts:
+    name: 'platform-web-extension: typescript module-check (TYPE-01 TEST-01 PERF-04 SITE-01 PROP-01)'
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
+    if: needs.plan.outputs.run_platform_web_extension == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Sync TypeScript workspace dependencies
+        run: make sync-ts
+      - name: Run platform-web-extension (typescript) module check
+        run: make module-check MODULE=platform-web-extension LANG=typescript
+      - name: Upload platform-web-extension (typescript) test results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-platform-web-extension-ts-${{ github.sha }}
+          path: build/results/platform-web-extension/**/*
+          if-no-files-found: error
   shared-contracts-swift:
     name: 'shared-contracts: swift module-check (TYPE-01 TEST-01 CON-01 PROP-01; manual macos-26 advisory)'
     needs:
@@ -380,6 +428,39 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: results-shared-contracts-swift-${{ github.sha }}
+          path: build/results/shared-contracts/**/*
+          if-no-files-found: error
+  shared-contracts-ts:
+    name: 'shared-contracts: typescript module-check (TYPE-01 TEST-01 CON-01 PROP-01)'
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
+    if: needs.plan.outputs.run_shared_contracts == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Sync TypeScript workspace dependencies
+        run: make sync-ts
+      - name: Run shared-contracts (typescript) module check
+        run: make module-check MODULE=shared-contracts LANG=typescript
+      - name: Upload shared-contracts (typescript) test results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-shared-contracts-ts-${{ github.sha }}
           path: build/results/shared-contracts/**/*
           if-no-files-found: error
   perf-swift:
@@ -428,6 +509,13 @@ jobs:
           enable-cache: true
       - name: Sync tooling environment
         run: uv sync --frozen --no-install-project
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Sync TypeScript workspace dependencies
+        run: make sync-ts
       - name: Build and verify Apple target skeletons (warnings as errors)
         run: make check-apple
       - id: ux-reports
@@ -449,7 +537,9 @@ jobs:
       - platform-apple-swift
       - platform-apple-ios-swift
       - platform-apple-macos-swift
+      - platform-web-extension-ts
       - shared-contracts-swift
+      - shared-contracts-ts
       - perf-swift
     if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_behavioral_evidence == 'true' }}
     runs-on: ubuntu-latest
@@ -580,7 +670,9 @@ jobs:
       - platform-apple-swift
       - platform-apple-ios-swift
       - platform-apple-macos-swift
+      - platform-web-extension-ts
       - shared-contracts-swift
+      - shared-contracts-ts
       - perf-swift
       - check-apple
       - check-behavioral-evidence

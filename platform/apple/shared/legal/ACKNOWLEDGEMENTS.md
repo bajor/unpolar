@@ -70,6 +70,76 @@ Notice file `.agents/LICENSES/dimillian-skills-MIT.txt`:
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
 
+### esbuild
+
+- **License:** `MIT`
+- **Kind / Scope:** `tool` / `tooling`
+- **Source:** <https://github.com/evanw/esbuild>
+- **Pinned revision:** version `0.28.2`
+- **Use:** Deterministic Safari Web Extension bundling and PERF-04 metafile byte reporting (task 019)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-20`, source: `https://github.com/evanw/esbuild/blob/v0.28.2/LICENSE.md`)
+
+Notice (MIT License (esbuild)):
+
+> Copyright (c) 2020 Evan Wallace
+> Licensed under the MIT License.
+
+### eslint
+
+- **License:** `MIT`
+- **Kind / Scope:** `tool` / `tooling`
+- **Source:** <https://github.com/eslint/eslint>
+- **Pinned revision:** version `10.17.0`
+- **Use:** TypeScript LINT-01, PERF-05, DEV-01, PURE-01, and storage-boundary static lint (task 019)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-20`, source: `https://github.com/eslint/eslint/blob/main/LICENSE`)
+
+Notice (MIT License (ESLint)):
+
+> Copyright OpenJS Foundation and other contributors, <www.openjsf.org>
+> Licensed under the MIT License.
+
+### eslint-js
+
+- **License:** `MIT`
+- **Kind / Scope:** `package` / `tooling`
+- **Source:** <https://github.com/eslint/eslint>
+- **Pinned revision:** version `10.0.1`
+- **Use:** ESLint recommended JavaScript ruleset for TypeScript workspace checks (LINT-01, task 019)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-20`, source: `https://github.com/eslint/eslint/blob/main/LICENSE`)
+
+Notice (MIT License (eslint-js)):
+
+> Copyright OpenJS Foundation and other contributors, <www.openjsf.org>
+> Licensed under the MIT License.
+
+### eslint-plugin-functional
+
+- **License:** `MIT`
+- **Kind / Scope:** `package` / `tooling`
+- **Source:** <https://github.com/eslint-functional/eslint-plugin-functional>
+- **Pinned revision:** version `10.0.1`
+- **Use:** TypeScript PURE-01 immutability and functional-subset rules in pure targets (task 019)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-20`, source: `https://github.com/eslint-functional/eslint-plugin-functional/blob/main/LICENSE`)
+
+Notice (MIT License (eslint-plugin-functional)):
+
+> Copyright (c) Rebecca Stevens
+> Licensed under the MIT License.
+
+### fast-check
+
+- **License:** `MIT`
+- **Kind / Scope:** `package` / `testing`
+- **Source:** <https://github.com/dubzzz/fast-check>
+- **Pinned revision:** version `5.0.1`
+- **Use:** TypeScript property-based testing and shrinking (PROP-01, task 019)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-20`, source: `https://github.com/dubzzz/fast-check/blob/main/LICENSE`)
+
+Notice (MIT License (fast-check)):
+
+> Copyright (c) 2018-present Nicolas Dubien
+> Licensed under the MIT License.
+
 ### github-workflows
 
 - **License:** `Apache-2.0`
@@ -93,6 +163,34 @@ First-party Apache License, Version 2.0 (see repository root `LICENSE`).
 Notice (MIT License (gitleaks)):
 
 > Copyright (c) 2019 Zachary Rice
+> Licensed under the MIT License.
+
+### postcss
+
+- **License:** `MIT`
+- **Kind / Scope:** `package` / `tooling`
+- **Source:** <https://github.com/postcss/postcss>
+- **Pinned revision:** version `8.5.35`
+- **Use:** Maintained CSS AST parser for extension CSS validation and P11 make visual-check (STYLE-01, task 019)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-20`, source: `https://github.com/postcss/postcss/blob/main/LICENSE`)
+
+Notice (MIT License (PostCSS)):
+
+> Copyright 2013 Andrey Sitnik <andrey@sitnik.ru>
+> Licensed under the MIT License.
+
+### prettier
+
+- **License:** `MIT`
+- **Kind / Scope:** `tool` / `tooling`
+- **Source:** <https://github.com/prettier/prettier>
+- **Pinned revision:** version `3.10.3`
+- **Use:** Deterministic TypeScript, JSON, HTML, and CSS formatting checks (FMT-01, task 019)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-20`, source: `https://github.com/prettier/prettier/blob/main/LICENSE`)
+
+Notice (MIT License (Prettier)):
+
+> Copyright (c) James Long and contributors
 > Licensed under the MIT License.
 
 ### pstack-skills
@@ -197,6 +295,62 @@ Notice (MIT License (swift-property-based)):
 Notice (MIT License (SwiftLint)):
 
 > Copyright (c) 2015 Realm Inc.
+> Licensed under the MIT License.
+
+### types-node
+
+- **License:** `MIT`
+- **Kind / Scope:** `package` / `tooling`
+- **Source:** <https://github.com/DefinitelyTyped/DefinitelyTyped>
+- **Pinned revision:** version `26.6.12`
+- **Use:** TypeScript type definitions for Node workspace tooling and Vitest config (TYPE-01, task 019)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-20`, source: `https://github.com/DefinitelyTyped/DefinitelyTyped/blob/master/LICENSE`)
+
+Notice (MIT License (types-node)):
+
+> Copyright Microsoft Corporation and DefinitelyTyped contributors.
+> Licensed under the MIT License.
+
+### typescript
+
+- **License:** `Apache-2.0`
+- **Kind / Scope:** `tool` / `tooling`
+- **Source:** <https://github.com/microsoft/TypeScript>
+- **Pinned revision:** version `6.0.3`
+- **Use:** Strict TypeScript compilation and type verification (TYPE-01, task 019)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-20`, source: `https://github.com/microsoft/TypeScript/blob/main/LICENSE.txt`)
+
+Notice (Apache-2.0 License (TypeScript)):
+
+> Copyright (c) Microsoft Corporation. All rights reserved.
+> Licensed under the Apache License, Version 2.0.
+
+### typescript-eslint
+
+- **License:** `MIT`
+- **Kind / Scope:** `package` / `tooling`
+- **Source:** <https://github.com/typescript-eslint/typescript-eslint>
+- **Pinned revision:** version `8.76.0`
+- **Use:** TypeScript strict-type-checked ESLint parser and rules (TYPE-01, LINT-01, task 019)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-20`, source: `https://github.com/typescript-eslint/typescript-eslint/blob/main/LICENSE`)
+
+Notice (MIT License (typescript-eslint)):
+
+> Copyright JS Foundation and other contributors, https://js.foundation
+> Licensed under the MIT License.
+
+### vitest
+
+- **License:** `MIT`
+- **Kind / Scope:** `tool` / `testing`
+- **Source:** <https://github.com/vitest-dev/vitest>
+- **Pinned revision:** version `5.1.2`
+- **Use:** Native TypeScript unit, property, and behavioral test runner (TEST-01, BDD-01, PROP-01, task 019)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-20`, source: `https://github.com/vitest-dev/vitest/blob/main/LICENSE`)
+
+Notice (MIT License (Vitest)):
+
+> Copyright (c) 2021-Present VoidZero Inc. & Vitest contributors
 > Licensed under the MIT License.
 
 ### xcodegen

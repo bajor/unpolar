@@ -1,0 +1,15 @@
+{
+  "name": "@unpolar/platform-web-extension",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "dependencies": {
+    "@unpolar/shared-contracts": "workspace:*"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "node ../../tools/repo/web_extension_build.mjs --root ../..",
+    "test": "tsc --noEmit -p tsconfig.json && vitest run --config ../../vitest.config.ts platform/web-extension/test"
+  }
+}

@@ -430,7 +430,7 @@ class P01FoundationTests(unittest.TestCase):
         # Only files that legitimately open a specific config/lock as their own runtime input.
         allowed_direct_refs: dict[str, set[str]] = {
             "tools/repo/agents_catalog.py": {"AGENTS.md"},
-            "tools/repo/apple_verify.py": {"project.yml"},
+            "tools/repo/apple_verify.py": {"project.yml", "package.json"},
             "tools/repo/architecture_sync.py": {"architecture.lock.json"},
             "tools/repo/behavioral_coverage.py": {"Package.resolved"},
             "tools/repo/docs_check.py": {"docs/architecture/02-product-business-architecture.md"},
@@ -482,6 +482,11 @@ class P01FoundationTests(unittest.TestCase):
                 "pnpm-lock.yaml",
                 "licenses.yaml",
                 "perf/bundled-models.lock.json",
+            },
+            "tools/repo/web_extension.py": {
+                "package.json",
+                "pnpm-lock.yaml",
+                "perf/budgets.yaml",
             },
         }
         pattern_regexes = {

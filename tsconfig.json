@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"]
+  },
+  "include": [
+    "vitest.config.ts",
+    "shared/contracts/ts/src/**/*.ts",
+    "shared/contracts/ts/test/**/*.ts",
+    "platform/web-extension/src/**/*.ts",
+    "platform/web-extension/test/**/*.ts"
+  ],
+  "exclude": ["node_modules", "**/dist/**", "build"]
+}

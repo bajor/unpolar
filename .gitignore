@@ -3,6 +3,9 @@ __pycache__/
 *.py[cod]
 .ruff_cache/
 .pytest_cache/
+.vitest/
+node_modules/
+platform/web-extension/dist/
 build/
 .build/
 .swiftpm/
