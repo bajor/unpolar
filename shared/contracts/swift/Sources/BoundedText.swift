@@ -30,22 +30,11 @@ public struct BoundedText: Hashable, Sendable, Codable {
 
     private static func trimWhitespaceAndNewlines(_ input: String) -> String {
         let scalars = input.unicodeScalars
-        var start = scalars.startIndex
-        var end = scalars.endIndex
-        while start < end, isTrimmedScalar(scalars[start]) {
-            start = scalars.index(after: start)
+        guard let first = scalars.firstIndex(where: { !$0.properties.isWhitespace }),
+            let last = scalars.lastIndex(where: { !$0.properties.isWhitespace })
+        else {
+            return ""
         }
-        while end > start {
-            let prev = scalars.index(before: end)
-            if !isTrimmedScalar(scalars[prev]) {
-                break
-            }
-            end = prev
-        }
-        return String(scalars[start..<end])
-    }
-
-    private static func isTrimmedScalar(_ scalar: Unicode.Scalar) -> Bool {
-        scalar.properties.isWhitespace || scalar == "\r" || scalar == "\n"
+        return String(scalars[first...last])
     }
 }
