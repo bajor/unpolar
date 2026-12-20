@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -48,6 +49,14 @@ DUPLICATE_VERIFICATION_SKILLS_RE = re.compile(r"(?m)^\s*verification_skills\s*[:
 
 
 @dataclass(frozen=True)
+class PolicyMatch:
+    """One changed path and every authoritative policy pattern that matched it."""
+
+    path: str
+    patterns: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class PolicyConfig:
     """Validated protected-path, verification-skill, and registry-field policy."""
 
@@ -62,8 +71,7 @@ class PolicyConfig:
         return tuple(dict.fromkeys((*self.protected_path_patterns, *self.verification_skill_patterns)))
 
 
-def _parse_policy_bytes(raw: bytes) -> tuple[dict[str, Any] | None, list[str]]:
-    rel_str = PROTECTED_PATHS_REL.as_posix()
+def _parse_policy_bytes(raw: bytes, rel_str: str) -> tuple[dict[str, Any] | None, list[str]]:
     try:
         loaded: Any = yaml.safe_load(raw.decode("utf-8"))
     except (UnicodeDecodeError, yaml.YAMLError) as exc:
@@ -73,22 +81,35 @@ def _parse_policy_bytes(raw: bytes) -> tuple[dict[str, Any] | None, list[str]]:
     return loaded, []
 
 
-def _load_policy_doc(root: Path, *, staged: bool = False) -> tuple[dict[str, Any] | None, list[str]]:
-    rel_str = PROTECTED_PATHS_REL.as_posix()
-    if staged:
+def _policy_display_path(root: Path, policy_path: Path | None) -> str:
+    if policy_path is None:
+        return PROTECTED_PATHS_REL.as_posix()
+    try:
+        return policy_path.relative_to(root).as_posix()
+    except ValueError:
+        return policy_path.as_posix()
+
+
+def _load_policy_doc(
+    root: Path,
+    *,
+    staged: bool = False,
+    policy_path: Path | None = None,
+) -> tuple[dict[str, Any] | None, list[str]]:
+    rel_str = _policy_display_path(root, policy_path)
+    if staged and policy_path is None:
         blobs = read_staged_blobs_batch(root, [rel_str])
         raw = blobs.get(rel_str)
         if raw is None:
             return None, [f"POL-01: {rel_str} is missing from the git index"]
-        return _parse_policy_bytes(raw)
-    config_path = root / PROTECTED_PATHS_REL
+        return _parse_policy_bytes(raw, rel_str)
+    config_path = policy_path if policy_path is not None else (root / PROTECTED_PATHS_REL)
     if not config_path.is_file():
         return None, [f"POL-01: {rel_str} is missing"]
-    return _parse_policy_bytes(config_path.read_bytes())
+    return _parse_policy_bytes(config_path.read_bytes(), rel_str)
 
 
-def _parse_pattern_list(loaded: dict[str, Any], key: str) -> tuple[tuple[str, ...], list[str]]:
-    rel_str = PROTECTED_PATHS_REL.as_posix()
+def _parse_pattern_list(loaded: dict[str, Any], key: str, rel_str: str) -> tuple[tuple[str, ...], list[str]]:
     raw_patterns = loaded.get(key)
     if not isinstance(raw_patterns, list) or not raw_patterns:
         return (), [f"POL-01: {rel_str} must define non-empty {key}"]
@@ -108,8 +129,8 @@ def _parse_pattern_list(loaded: dict[str, Any], key: str) -> tuple[tuple[str, ..
 
 def _parse_registry_fields(
     loaded: dict[str, Any],
+    rel_str: str,
 ) -> tuple[tuple[str, ...], tuple[str, ...], list[str]]:
-    rel_str = PROTECTED_PATHS_REL.as_posix()
     raw_fields = loaded.get("protected_registry_fields")
     if not isinstance(raw_fields, dict):
         return (), (), []
@@ -126,14 +147,20 @@ def _parse_registry_fields(
     )
 
 
-def load_policy_config(root: Path, *, staged: bool = False) -> tuple[PolicyConfig | None, list[str]]:
+def load_policy_config(
+    root: Path,
+    *,
+    staged: bool = False,
+    policy_path: Path | None = None,
+) -> tuple[PolicyConfig | None, list[str]]:
     """Load and validate tools/repo/protected-paths.yaml as a typed PolicyConfig."""
-    loaded, errors = _load_policy_doc(root, staged=staged)
+    rel_str = _policy_display_path(root, policy_path)
+    loaded, errors = _load_policy_doc(root, staged=staged, policy_path=policy_path)
     if errors or loaded is None:
         return None, errors
-    path_pats, path_errs = _parse_pattern_list(loaded, PROTECTED_PATHS_KEY)
-    skill_pats, skill_errs = _parse_pattern_list(loaded, VERIFICATION_SKILLS_KEY)
-    top_fields, mod_fields, field_errs = _parse_registry_fields(loaded)
+    path_pats, path_errs = _parse_pattern_list(loaded, PROTECTED_PATHS_KEY, rel_str)
+    skill_pats, skill_errs = _parse_pattern_list(loaded, VERIFICATION_SKILLS_KEY, rel_str)
+    top_fields, mod_fields, field_errs = _parse_registry_fields(loaded, rel_str)
     all_errors = [*path_errs, *skill_errs, *field_errs]
     if all_errors:
         return None, all_errors
@@ -183,21 +210,61 @@ def _read_git_blob(root: Path, ref: str, rel_path: str) -> bytes | None:
     return proc.stdout if proc.returncode == 0 else None
 
 
-def _load_base_verification_skill_patterns(root: Path, base: str) -> tuple[str, ...]:
-    """Read verification_skills from base ref when present so removing a pattern cannot hide edits."""
-    raw = _read_git_blob(root, base, PROTECTED_PATHS_REL.as_posix())
+def _load_base_policy_config(root: Path, base: str) -> PolicyConfig | None:
+    """Read tools/repo/protected-paths.yaml from base ref so a PR cannot unprotect its own edits."""
+    rel_str = PROTECTED_PATHS_REL.as_posix()
+    raw = _read_git_blob(root, base, rel_str)
     if raw is None:
-        return ()
-    loaded, errors = _parse_policy_bytes(raw)
-    if errors or loaded is None or VERIFICATION_SKILLS_KEY not in loaded:
-        return ()
-    patterns, pat_errors = _parse_pattern_list(loaded, VERIFICATION_SKILLS_KEY)
-    return () if pat_errors else patterns
+        return None
+    loaded, errors = _parse_policy_bytes(raw, rel_str)
+    if errors or loaded is None:
+        return None
+    path_pats, path_errs = _parse_pattern_list(loaded, PROTECTED_PATHS_KEY, rel_str)
+    skill_pats, skill_errs = _parse_pattern_list(loaded, VERIFICATION_SKILLS_KEY, rel_str)
+    top_fields, mod_fields, field_errs = _parse_registry_fields(loaded, rel_str)
+    if path_errs and skill_errs:
+        return None
+    return PolicyConfig(
+        protected_path_patterns=() if path_errs else path_pats,
+        verification_skill_patterns=() if skill_errs else skill_pats,
+        top_level_fields=() if field_errs else top_fields,
+        module_level_fields=() if field_errs else mod_fields,
+    )
+
+
+def _merge_policy_configs(head_cfg: PolicyConfig, base_cfg: PolicyConfig | None) -> PolicyConfig:
+    """Union head and base policy rules so dropping patterns in HEAD cannot bypass protection."""
+    if base_cfg is None:
+        return head_cfg
+    return PolicyConfig(
+        protected_path_patterns=tuple(
+            dict.fromkeys((*head_cfg.protected_path_patterns, *base_cfg.protected_path_patterns))
+        ),
+        verification_skill_patterns=tuple(
+            dict.fromkeys((*head_cfg.verification_skill_patterns, *base_cfg.verification_skill_patterns))
+        ),
+        top_level_fields=tuple(dict.fromkeys((*head_cfg.top_level_fields, *base_cfg.top_level_fields))),
+        module_level_fields=tuple(dict.fromkeys((*head_cfg.module_level_fields, *base_cfg.module_level_fields))),
+    )
+
+
+def match_protected_path_patterns(
+    changed_paths: Sequence[str],
+    patterns: Sequence[str],
+) -> list[PolicyMatch]:
+    """Return sorted PolicyMatch entries pairing each protected path with its matching patterns."""
+    deduped_patterns = tuple(dict.fromkeys(patterns))
+    matches: list[PolicyMatch] = []
+    for path in sorted(set(changed_paths)):
+        hit = tuple(pat for pat in deduped_patterns if match_glob(path, pat))
+        if hit:
+            matches.append(PolicyMatch(path=path, patterns=hit))
+    return matches
 
 
 def match_protected_paths(changed_paths: list[str], patterns: list[str]) -> list[str]:
     """Return sorted changed paths matching any protected-path pattern."""
-    return sorted(path for path in changed_paths if any(match_glob(path, pattern) for pattern in patterns))
+    return [item.path for item in match_protected_path_patterns(changed_paths, patterns)]
 
 
 def _is_single_source_scan_target(rel_path: str) -> bool:
@@ -283,10 +350,10 @@ def _changed_registry_fields(
     root: Path,
     base: str,
     head: str,
-    matched: list[str],
+    changed: list[str],
     config: PolicyConfig,
 ) -> list[str]:
-    if REGISTRY_FILENAME not in matched:
+    if REGISTRY_FILENAME not in changed:
         return []
     return diff_protected_registry_fields(
         _read_git_blob(root, base, REGISTRY_FILENAME),
@@ -296,43 +363,35 @@ def _changed_registry_fields(
     )
 
 
-def _effective_skill_patterns(root: Path, base: str, config: PolicyConfig) -> list[str]:
-    return list(
-        dict.fromkeys(
-            (
-                *config.verification_skill_patterns,
-                *_load_base_verification_skill_patterns(root, base),
-            )
-        )
-    )
-
-
 def run_policy_gate(
     root: Path,
     *,
     base: str,
     head: str = "HEAD",
     github_output: str | None = None,
+    policy_path: Path | None = None,
 ) -> tuple[int, list[str], str]:
     """Evaluate POL-01/PKG-01/SKL-02 protected paths for base..head and write CI outputs."""
-    config, errors = load_policy_config(root)
+    config, errors = load_policy_config(root, policy_path=policy_path)
     if errors or config is None:
         return 1, errors, ""
 
+    effective = (
+        config if policy_path is not None else _merge_policy_configs(config, _load_base_policy_config(root, base))
+    )
     changed = list_diff_paths(root, base=base, head=head, include_deleted=True)
-    matched_protected = match_protected_paths(changed, list(config.protected_path_patterns))
-    matched_skills = match_protected_paths(changed, _effective_skill_patterns(root, base, config))
-    matched = sorted(set(matched_protected) | set(matched_skills))
-    protected_fields = _changed_registry_fields(root, base, head, matched, config)
+    protected_matches = match_protected_path_patterns(changed, effective.all_protected_patterns)
+    matched_skills = match_protected_paths(changed, list(effective.verification_skill_patterns))
+    protected_fields = _changed_registry_fields(root, base, head, changed, effective)
 
-    needs_approval = "true" if matched else "false"
+    needs_approval = "true" if (protected_matches or protected_fields) else "false"
     _write_github_outputs(github_output, {"needs_maintainer_approval": needs_approval})
     _append_step_summary(
         _format_policy_summary(
             base=base,
             head=head,
             changed_count=len(changed),
-            matched=matched,
+            protected_matches=protected_matches,
             matched_skills=matched_skills,
             protected_fields=protected_fields,
             needs_approval=needs_approval,
@@ -340,7 +399,8 @@ def run_policy_gate(
     )
     lines = [
         f"needs_maintainer_approval={needs_approval}",
-        *(f"protected={path}" for path in matched),
+        *(f"protected={item.path}" for item in protected_matches),
+        *(f"protected_match={item.path} pattern={pat}" for item in protected_matches for pat in item.patterns),
         *(f"verification_skill={path}" for path in matched_skills),
         *(f"protected_field={field}" for field in protected_fields),
     ]
@@ -352,7 +412,7 @@ def _format_policy_summary(
     base: str,
     head: str,
     changed_count: int,
-    matched: list[str],
+    protected_matches: list[PolicyMatch],
     matched_skills: list[str],
     protected_fields: list[str],
     needs_approval: str,
@@ -363,13 +423,16 @@ def _format_policy_summary(
         f"- Base: `{base}`",
         f"- Head: `{head}`",
         f"- Changed files: `{changed_count}`",
-        f"- Protected matches: `{len(matched)}`",
+        f"- Protected matches: `{len(protected_matches)}`",
         f"- Verification skill matches (SKL-02): `{len(matched_skills)}`",
         f"- `needs_maintainer_approval`: `{needs_approval}`",
         "",
     ]
-    if matched:
-        summary_lines.extend(f"- Protected: `{path}`" for path in matched)
+    if protected_matches or protected_fields:
+        summary_lines.extend(
+            f"- Protected: `{item.path}` (pattern: {', '.join(f'`{pat}`' for pat in item.patterns)})"
+            for item in protected_matches
+        )
         summary_lines.extend(f"- Verification skill (SKL-02): `{path}`" for path in matched_skills)
         summary_lines.extend(f"- Protected field: `{field}`" for field in protected_fields)
         summary_lines.append("")
@@ -395,7 +458,9 @@ def _resolve_pr_selection(
     )
     if errs or selection is None:
         return None, False, False, False, errs
-    effective_patterns = list(dict.fromkeys((*patterns, *_load_base_verification_skill_patterns(root, base))))
+    base_cfg = _load_base_policy_config(root, base)
+    base_patterns = base_cfg.all_protected_patterns if base_cfg is not None else ()
+    effective_patterns = list(dict.fromkeys((*patterns, *base_patterns)))
     touches_protected = bool(match_protected_paths(list(selection.changed_files), effective_patterns))
     diff_scoped = (not touches_protected) and (not selection.root_set_files)
     run_actionlint = (
