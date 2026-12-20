@@ -201,15 +201,20 @@ jobs:
           enable-cache: true
       - name: Sync tooling environment
         run: uv sync --frozen --no-install-project
+      - name: Download exact-commit portable test results
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: results-portable-${{ github.sha }}
+          path: build/results
       - name: Run changelog-to-behavioral-test coverage gate
         env:
           PLAN_BASE_SHA: ${{ needs.plan.outputs.base_sha }}
           COMMIT: ${{ github.sha }}
         run: |
           if [ -n "$PLAN_BASE_SHA" ]; then
-            make check-behavioral-coverage BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT"
+            make check-behavioral-coverage BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT" REUSE_RESULTS=build/results/python-unittest.json
           else
-            make check-behavioral-coverage BASE_SHA= COMMIT="$COMMIT"
+            make check-behavioral-coverage BASE_SHA= COMMIT="$COMMIT" REUSE_RESULTS=build/results/python-unittest.json
           fi
   check-fast-swift:
     name: make check-fast-swift (FMT-01 LINT-01 PURE-01 PERF-05 DEV-01; manual macos-26 advisory)

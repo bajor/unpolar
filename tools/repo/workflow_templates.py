@@ -265,6 +265,14 @@ def _build_stage2_evidence_jobs() -> dict[str, dict[str, Any]]:
             "steps": [
                 *_uv_setup_steps(fetch_depth=0),
                 {
+                    "name": "Download exact-commit portable test results",
+                    "uses": DOWNLOAD_ARTIFACT_ACTION,
+                    "with": {
+                        "name": "results-portable-${{ github.sha }}",
+                        "path": "build/results",
+                    },
+                },
+                {
                     "name": "Run changelog-to-behavioral-test coverage gate",
                     "env": {
                         "PLAN_BASE_SHA": "${{ needs.plan.outputs.base_sha }}",
@@ -272,9 +280,11 @@ def _build_stage2_evidence_jobs() -> dict[str, dict[str, Any]]:
                     },
                     "run": (
                         'if [ -n "$PLAN_BASE_SHA" ]; then\n'
-                        '  make check-behavioral-coverage BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT"\n'
+                        '  make check-behavioral-coverage BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT" '
+                        "REUSE_RESULTS=build/results/python-unittest.json\n"
                         "else\n"
-                        '  make check-behavioral-coverage BASE_SHA= COMMIT="$COMMIT"\n'
+                        '  make check-behavioral-coverage BASE_SHA= COMMIT="$COMMIT" '
+                        "REUSE_RESULTS=build/results/python-unittest.json\n"
                         "fi\n"
                     ),
                 },

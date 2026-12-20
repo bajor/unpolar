@@ -22,11 +22,10 @@ from .behavioral_runners import (
     TestExecutionRecord,
     TestOutcomeStatus,
     compute_worktree_state,
-    execute_unittest_in_process,
     load_result_bundle,
     resolve_commit_sha,
     run_python_pytest,
-    run_python_unittest_subprocess,
+    run_python_unittest_parallel,
     run_swift_tests,
     run_vitest_tests,
     write_result_bundle,
@@ -405,7 +404,7 @@ def _execute_selected_tests(
 
     records: list[TestExecutionRecord] = []
     errors: list[str] = []
-    records.extend(run_python_unittest_subprocess(root, by_runner.get(TestRunner.UNITTEST, [])))
+    records.extend(run_python_unittest_parallel(root, by_runner.get(TestRunner.UNITTEST, []), isolate_single=True))
 
     for runner_key, runner_fn in (
         (TestRunner.PYTEST, run_python_pytest),
@@ -787,7 +786,7 @@ def run_python_tests(
         for t in tests
         if t.language is TestLanguage.PYTHON and t.runner is TestRunner.UNITTEST and t.is_plain_host_test
     ]
-    records = execute_unittest_in_process(root, plain_python)
+    records = run_python_unittest_parallel(root, plain_python, isolate_single=False)
     by_id = _merge_records(records)
     is_dirty, fingerprint = compute_worktree_state(root)
     out_dir = results_dir if results_dir is not None else (root / DEFAULT_RESULTS_DIR)
