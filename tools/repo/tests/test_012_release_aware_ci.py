@@ -14,6 +14,12 @@ import yaml
 
 from tools.repo.affected import compute_affected_for_repo, module_output_key
 from tools.repo.behavioral_coverage import check_behavioral_coverage
+from tools.repo.behavioral_runners import (
+    TestOutcomeStatus,
+    default_unittest_workers,
+    run_python_unittest_parallel,
+)
+from tools.repo.behavioral_tags import discover_tests_in_tree
 from tools.repo.ci_gate import evaluate_ci_gate
 from tools.repo.gen_steps import (
     CI_WORKFLOW_REL,
@@ -668,6 +674,16 @@ class Task012ReleaseAwareCITests(unittest.TestCase):
             any("make check-behavioral-evidence" in str(step.get("run", "")) for step in fanin_steps),
             fanin_steps,
         )
+        # check-behavioral-coverage downloads exact-commit portable results and passes REUSE_RESULTS.
+        cov_steps = jobs["check-behavioral-coverage"]["steps"]
+        cov_dl = [step for step in cov_steps if "actions/download-artifact@" in str(step.get("uses", ""))]
+        self.assertEqual(len(cov_dl), 1, cov_steps)
+        self.assertEqual(cov_dl[0]["with"]["name"], "results-portable-${{ github.sha }}")
+        self.assertEqual(cov_dl[0]["with"]["path"], "build/results")
+        self.assertTrue(
+            any("REUSE_RESULTS=build/results/python-unittest.json" in str(step.get("run", "")) for step in cov_steps),
+            cov_steps,
+        )
         self.assertIn("!failure() && !cancelled()", jobs["check-apple"]["if"])
         strict_bundle, strict_errs = build_workflows(REPO_ROOT, env={}, macos_ci_advisory=False)
         self.assertEqual(strict_errs, [], strict_errs)
@@ -831,6 +847,39 @@ class Task012ReleaseAwareCITests(unittest.TestCase):
             p02_fixture = _init_p02_fixture_repo(Path(tmp))
             steps_proc = _run_make(p02_fixture, "check-steps")
             self.assertEqual(steps_proc.returncode, 0, steps_proc.stderr)
+
+    def test_parallel_unittest_runner_preserves_order_and_isolates_failures(self) -> None:
+        """@task-012: parallel per-file unittest execution preserves deterministic order and isolates file failures."""
+        self.assertEqual(default_unittest_workers(1), 1)
+        self.assertGreaterEqual(default_unittest_workers(4), 1)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = _init_p02_fixture_repo(Path(tmp))
+            tests_dir = fixture / "tools/repo/tests"
+            tests_dir.mkdir(parents=True, exist_ok=True)
+            (tests_dir / "__init__.py").write_text("", encoding="utf-8")
+            (tests_dir / "test_alpha.py").write_text(
+                "import unittest\n"
+                "class AlphaTests(unittest.TestCase):\n"
+                '    def test_pass_one(self) -> None:\n        """@task-012 pass."""\n        self.assertEqual(1, 1)\n',
+                encoding="utf-8",
+            )
+            (tests_dir / "test_beta.py").write_text(
+                "import unittest\n"
+                "class BetaTests(unittest.TestCase):\n"
+                '    def test_fail_one(self) -> None:\n        """@task-012 fail."""\n        self.assertEqual(1, 2)\n',
+                encoding="utf-8",
+            )
+            discovered, parse_errs = discover_tests_in_tree(fixture)
+            self.assertEqual(parse_errs, [])
+            selected = [t for t in discovered if t.file_path.endswith(("test_alpha.py", "test_beta.py"))]
+            self.assertEqual(len(selected), 2)
+
+            records = run_python_unittest_parallel(fixture, selected, max_workers=2)
+            self.assertEqual([r.test_id for r in records], [t.test_id for t in selected])
+            by_name = {r.name: r.status for r in records}
+            self.assertEqual(by_name["test_pass_one"], TestOutcomeStatus.PASSED)
+            self.assertEqual(by_name["test_fail_one"], TestOutcomeStatus.FAILED)
 
 
 if __name__ == "__main__":

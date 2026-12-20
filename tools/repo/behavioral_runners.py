@@ -13,6 +13,7 @@ import tempfile
 import traceback
 import unittest
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -452,6 +453,56 @@ def run_python_unittest_subprocess(
             return _failed_records_for_runner_crash(tests, detail)
         raw_records = json.loads(out_path.read_text(encoding="utf-8"))
         return [rec for item in raw_records if (rec := _parse_record_dict(item, "unittest-subprocess")[0]) is not None]
+
+
+def default_unittest_workers(group_count: int) -> int:
+    """Choose bounded worker parallelism for isolated per-file unittest subprocesses."""
+    if group_count <= 1:
+        return 1
+    cap = 4 if os.environ.get("UNPOLAR_IN_B5_CLEAN_CLONE") == "1" else 6
+    return min(group_count, max(1, min(os.cpu_count() or 2, cap)))
+
+
+def _schedule_unittest_groups(tests: list[BehavioralTest]) -> list[list[BehavioralTest]]:
+    """Group unittest cases by file path and schedule heaviest files first (LPT)."""
+    by_file: dict[str, list[BehavioralTest]] = {}
+    for test in tests:
+        by_file.setdefault(test.file_path, []).append(test)
+    # Schedule clean-clone P01 suite first so all sibling files finish while it runs.
+    return [
+        by_file[file_path]
+        for file_path in sorted(
+            by_file,
+            key=lambda fp: (0 if fp.endswith("test_p01_foundation.py") else 1, -len(by_file[fp]), fp),
+        )
+    ]
+
+
+def run_python_unittest_parallel(
+    root: Path,
+    tests: list[BehavioralTest],
+    *,
+    max_workers: int | None = None,
+    isolate_single: bool = False,
+) -> list[TestExecutionRecord]:
+    """Run Python unittest files in parallel isolated subprocesses with deterministic output order."""
+    if not tests:
+        return []
+    groups = _schedule_unittest_groups(tests)
+    workers = default_unittest_workers(len(groups)) if max_workers is None else max(1, min(len(groups), max_workers))
+    if len(groups) == 1 or workers <= 1:
+        return (
+            run_python_unittest_subprocess(root, tests) if isolate_single else execute_unittest_in_process(root, tests)
+        )
+
+    collected: list[TestExecutionRecord] = []
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(run_python_unittest_subprocess, root, group) for group in groups]
+        for fut in futures:
+            collected.extend(fut.result())
+
+    order_index = {test.test_id: idx for idx, test in enumerate(tests)}
+    return sorted(collected, key=lambda rec: (order_index.get(rec.test_id, len(order_index)), rec.test_id))
 
 
 def _match_junit_testcase(
