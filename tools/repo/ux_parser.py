@@ -310,7 +310,11 @@ def _discover_extension_ui_files(root: Path, app: AppPlatform) -> list[tuple[str
             continue
         for ext in ("*.html", "*.htm", "*.js", "*.ts", "*.tsx", "*.jsx"):
             for path in sorted(base.rglob(ext)):
-                found.append((path.relative_to(root).as_posix(), path.read_text(encoding="utf-8")))
+                rel = path.relative_to(root).as_posix()
+                parts = set(path.relative_to(base).parts)
+                if parts & {"dist", "node_modules", "test", "tests", "__tests__"}:
+                    continue
+                found.append((rel, path.read_text(encoding="utf-8")))
     return found
 
 

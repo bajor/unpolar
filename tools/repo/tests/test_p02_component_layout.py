@@ -73,6 +73,12 @@ FIXTURE_ROOT_FILES: tuple[str, ...] = (
     "AGENTS.md",
     "CLAUDE.md",
     "README.md",
+    "package.json",
+    "pnpm-workspace.yaml",
+    "pnpm-lock.yaml",
+    "tsconfig.base.json",
+    "tsconfig.json",
+    "vitest.config.ts",
     "pyproject.toml",
     "uv.lock",
     ".python-version",
@@ -258,6 +264,14 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
     ack_rel = Path("platform/apple/shared/legal/ACKNOWLEDGEMENTS.md")
     (repo / ack_rel).parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(REPO_ROOT / ack_rel, repo / ack_rel)
+    shutil.copy2(REPO_ROOT / "perf/budgets.yaml", repo / "perf/budgets.yaml")
+    shutil.copytree(REPO_ROOT / "shared/contracts/ts", repo / "shared/contracts/ts")
+    shutil.copytree(
+        REPO_ROOT / "platform/web-extension",
+        repo / "platform/web-extension",
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns("dist"),
+    )
 
     _seed_minimal_skills_lock(repo)
     for harness_rel in (".claude/settings.json", ".codex/hooks.json", ".agents/hooks.json"):
@@ -268,13 +282,14 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
     commit = _git(repo, "commit", "-m", "chore: p02 fixture baseline")
     assert commit.returncode == 0, commit.stderr
 
-    # Exclude symlinked .venv ('.venv/' in .gitignore matches directories only, not symlinks).
+    # Exclude symlinked .venv and node_modules (directory patterns in .gitignore do not match symlinks).
     exclude_file = repo / ".git/info/exclude"
     exclude_file.write_text(
-        exclude_file.read_text(encoding="utf-8") + "\n.venv\n",
+        exclude_file.read_text(encoding="utf-8") + "\n.venv\nnode_modules\n",
         encoding="utf-8",
     )
     os.symlink(REPO_ROOT / ".venv", repo / ".venv")
+    os.symlink(REPO_ROOT / "node_modules", repo / "node_modules")
     return repo
 
 
@@ -284,7 +299,8 @@ class P02ComponentLayoutTests(unittest.TestCase):
     def _assert_module_folder_and_agents(self, mod: ModuleEntry) -> None:
         self.assertEqual(mod.release, "R1")
         expected_populated: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {
-            "shared-contracts": ((), (), ("swift",)),
+            "shared-contracts": ((), (), ("swift", "typescript")),
+            "platform-web-extension": (("shared-contracts",), (), ("typescript",)),
             "platform-apple": (("shared-contracts",), (), ("swift",)),
             "platform-apple-ios": (("platform-apple",), (), ("swift",)),
             "platform-apple-macos": (("platform-apple",), (), ("swift",)),

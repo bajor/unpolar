@@ -1,0 +1,18 @@
+{
+  "extension_name": {
+    "message": "unpolar",
+    "description": "Display name of the unpolar Safari Web Extension."
+  },
+  "extension_description": {
+    "message": "Local, user-defined content filtering for Safari.",
+    "description": "Short description of the unpolar Safari Web Extension."
+  },
+  "popup_heading": {
+    "message": "unpolar",
+    "description": "Heading displayed in the extension popup."
+  },
+  "popup_no_sites_status": {
+    "message": "No sites are configured in this build.",
+    "description": "Explicit status line shown when the site catalog is empty."
+  }
+}

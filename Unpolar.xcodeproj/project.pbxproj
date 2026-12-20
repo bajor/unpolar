@@ -39,7 +39,6 @@
 		975B5054F00A2F7700545FDE /* AppGroupContainerResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = E21A71E4F5E90EE8C0655457 /* AppGroupContainerResolver.swift */; };
 		97AA7A8D646986BAF207DDBF /* UnpolarAppComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3828FBDCF43258DA6ABC5784 /* UnpolarAppComposition.swift */; };
 		9EBFB01AA1F45B2AE7D374F2 /* LaunchIdleSmokeBenchmarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43ED71E34D3174FA35E68980 /* LaunchIdleSmokeBenchmarks.swift */; };
-		A313980C4C3B1EDFD220DAB7 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 9C187FE68A9FE63BB3589D9A /* manifest.json */; };
 		A7F5F26DE45E296E38CC85D8 /* AppGroupContainerResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = E21A71E4F5E90EE8C0655457 /* AppGroupContainerResolver.swift */; };
 		AA419E8F832C8FF6E97EEF16 /* UnpolarAppComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3828FBDCF43258DA6ABC5784 /* UnpolarAppComposition.swift */; };
 		B06740702E71F0A3486A73D1 /* UnpolarBundledModelmacOS.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 0544FF39151EA85A78CE4779 /* UnpolarBundledModelmacOS.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -55,7 +54,6 @@
 		E58F2E367D7497FDF244D654 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 911BB8DAF90F3B5FC9610761 /* PrivacyInfo.xcprivacy */; };
 		E7893515ADBDC72D18D9830B /* BundledModelMarker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91D6051057AE4539442DC8D1 /* BundledModelMarker.swift */; };
 		E84012A28E36C9E677EF9447 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BDCC9696B452A1AA0925026 /* SafariWebExtensionHandler.swift */; };
-		ECB9E6C5DB6DEE39A1947937 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = CC640D8385D2C03A730CF3DA /* manifest.json */; };
 		EF866B76D1940F0DCF0FAE18 /* SharedContracts in Frameworks */ = {isa = PBXBuildFile; productRef = 42F3793E7376FAFAD2682368 /* SharedContracts */; };
 		F190A0A0BF0C9D8AB2E9DF17 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 2A2CE7D28086550CF06AEBE6 /* PrivacyInfo.xcprivacy */; };
 		F6DBDC6081C22220DFD16E00 /* UnpolarMacOSSkeletonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43F88F57394C30753C537694 /* UnpolarMacOSSkeletonTests.swift */; };
@@ -244,11 +242,9 @@
 		956B3313449C2A2BD0541A58 /* UnpolarIOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarIOSApp.swift; sourceTree = "<group>"; };
 		977A9B5A33EE3FC1AAF5E69C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		991E25029F65492A4C5B6983 /* UnpolarMacOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarMacOSApp.swift; sourceTree = "<group>"; };
-		9C187FE68A9FE63BB3589D9A /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
 		AF4F9220FF2E073632D70990 /* UnpolarMacOSTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UnpolarMacOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B41D8605C682A7CB99A3DB57 /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
 		BB769F2F788D591C89334B70 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
-		CC640D8385D2C03A730CF3DA /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
 		CEEE3C2ED71B35AF50572745 /* unpolar */ = {isa = PBXFileReference; lastKnownFileType = folder; name = unpolar; path = .; sourceTree = SOURCE_ROOT; };
 		CFB238060E5E8C573A078AD8 /* UnpolarIOSTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = UnpolarIOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		DB57FE86149973E449834226 /* UnpolarIOSUXAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarIOSUXAccessibilityTests.swift; sourceTree = "<group>"; };
@@ -332,14 +328,6 @@
 			path = UI;
 			sourceTree = "<group>";
 		};
-		1E695E2433D9978F639CE197 /* Resources */ = {
-			isa = PBXGroup;
-			children = (
-				CC640D8385D2C03A730CF3DA /* manifest.json */,
-			);
-			path = Resources;
-			sourceTree = "<group>";
-		};
 		2C010B7ED3624CFBE4DC7A3F = {
 			isa = PBXGroup;
 			children = (
@@ -370,17 +358,8 @@
 			children = (
 				911BB8DAF90F3B5FC9610761 /* PrivacyInfo.xcprivacy */,
 				7BDCC9696B452A1AA0925026 /* SafariWebExtensionHandler.swift */,
-				45F6A734A8D73FB02E9780A4 /* Resources */,
 			);
 			path = Extension;
-			sourceTree = "<group>";
-		};
-		45F6A734A8D73FB02E9780A4 /* Resources */ = {
-			isa = PBXGroup;
-			children = (
-				9C187FE68A9FE63BB3589D9A /* manifest.json */,
-			);
-			path = Resources;
 			sourceTree = "<group>";
 		};
 		48A76CBD2AC9912C22C45AF0 /* apple */ = {
@@ -458,7 +437,6 @@
 			children = (
 				2810C42FA44939B45A6F9290 /* PrivacyInfo.xcprivacy */,
 				B41D8605C682A7CB99A3DB57 /* SafariWebExtensionHandler.swift */,
-				1E695E2433D9978F639CE197 /* Resources */,
 			);
 			path = Extension;
 			sourceTree = "<group>";
@@ -626,6 +604,7 @@
 				4D91F3E3D352661A76DB4037 /* Sources */,
 				05E75ED071019BFBD4055A29 /* Resources */,
 				1CD20987D25D8F64F206D9FE /* Frameworks */,
+				1A17672F4AB5F6228E896712 /* Copy Web Extension Resources */,
 			);
 			buildRules = (
 			);
@@ -747,6 +726,7 @@
 				23158051FB2E9B8E733CE83E /* Sources */,
 				DE99DB3E00D2ACAE15F457DF /* Resources */,
 				34BDDBAF88AC8E96E0F1C303 /* Frameworks */,
+				F8F7FC67A7FEC61AE563DE36 /* Copy Web Extension Resources */,
 			);
 			buildRules = (
 			);
@@ -895,7 +875,6 @@
 			buildActionMask = 2147483647;
 			files = (
 				84ED93C39577D8125915DCD9 /* PrivacyInfo.xcprivacy in Resources */,
-				ECB9E6C5DB6DEE39A1947937 /* manifest.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -948,13 +927,32 @@
 			buildActionMask = 2147483647;
 			files = (
 				E58F2E367D7497FDF244D654 /* PrivacyInfo.xcprivacy in Resources */,
-				A313980C4C3B1EDFD220DAB7 /* manifest.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		1A17672F4AB5F6228E896712 /* Copy Web Extension Resources */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+				"platform/web-extension/WebExtensionInputs.xcfilelist",
+			);
+			inputPaths = (
+			);
+			name = "Copy Web Extension Resources";
+			outputFileListPaths = (
+				"platform/web-extension/WebExtensionOutputs.xcfilelist",
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "#!/bin/sh\nset -eu\n\n# Copy built Safari Web Extension resources into the signed .appex bundle (Task 019).\n# Preserves nested icons/ and _locales/{en,pl}/ directories cleanly under Xcode user script sandboxing.\nSRC_DIR=\"${SRCROOT}/platform/web-extension/dist\"\nDST_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\nif [ ! -f \"${SRC_DIR}/manifest.json\" ]; then\n    echo \"error: missing built web-extension resources under platform/web-extension/dist (run 'make build-web-extension')\" >&2\n    exit 1\nfi\n\nfor rel in \\\n    manifest.json \\\n    background.js \\\n    popup.html \\\n    popup.js \\\n    popup.css \\\n    content.js \\\n    _locales/en/messages.json \\\n    _locales/pl/messages.json \\\n    icons/icon-16.png \\\n    icons/icon-32.png \\\n    icons/icon-48.png \\\n    icons/icon-96.png \\\n    icons/icon-128.png\ndo\n    mkdir -p \"$(dirname \"${DST_DIR}/${rel}\")\"\n    cp -f \"${SRC_DIR}/${rel}\" \"${DST_DIR}/${rel}\"\ndone\n";
+		};
 		971D8F4C61F093D7BD57739B /* Copy Bundled Model Resources */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
@@ -994,6 +992,26 @@
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
 			shellScript = "#!/bin/sh\nset -eu\n\n# Cross-volume-safe APFS clonefile packaging for UnpolarBundledModel.framework (task 018).\n# Task 018 ships only the tiny skeleton manifest (zero GGUF weights).\n# Task 071a will append weight clonefile steps below the UNPOLAR_SKIP_BUNDLED_WEIGHTS=1 guard.\nSRC_DIR=\"${SRCROOT}/platform/apple/shared/BundledModel\"\nDST_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\ncopy_clonefile() {\n    src=\"$1\"\n    dst=\"$2\"\n    rm -f \"${dst}\"\n    cp -c \"${src}\" \"${dst}\" 2>/dev/null || cp \"${src}\" \"${dst}\"\n}\n\nmkdir -p \"${DST_DIR}\"\ncopy_clonefile \"${SRC_DIR}/BundledModelManifest.json\" \"${DST_DIR}/BundledModelManifest.json\"\n\nif [ \"${UNPOLAR_SKIP_BUNDLED_WEIGHTS:-0}\" = \"1\" ]; then\n    exit 0\nfi\n";
+		};
+		F8F7FC67A7FEC61AE563DE36 /* Copy Web Extension Resources */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+				"platform/web-extension/WebExtensionInputs.xcfilelist",
+			);
+			inputPaths = (
+			);
+			name = "Copy Web Extension Resources";
+			outputFileListPaths = (
+				"platform/web-extension/WebExtensionOutputs.xcfilelist",
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "#!/bin/sh\nset -eu\n\n# Copy built Safari Web Extension resources into the signed .appex bundle (Task 019).\n# Preserves nested icons/ and _locales/{en,pl}/ directories cleanly under Xcode user script sandboxing.\nSRC_DIR=\"${SRCROOT}/platform/web-extension/dist\"\nDST_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\nif [ ! -f \"${SRC_DIR}/manifest.json\" ]; then\n    echo \"error: missing built web-extension resources under platform/web-extension/dist (run 'make build-web-extension')\" >&2\n    exit 1\nfi\n\nfor rel in \\\n    manifest.json \\\n    background.js \\\n    popup.html \\\n    popup.js \\\n    popup.css \\\n    content.js \\\n    _locales/en/messages.json \\\n    _locales/pl/messages.json \\\n    icons/icon-16.png \\\n    icons/icon-32.png \\\n    icons/icon-48.png \\\n    icons/icon-96.png \\\n    icons/icon-128.png\ndo\n    mkdir -p \"$(dirname \"${DST_DIR}/${rel}\")\"\n    cp -f \"${SRC_DIR}/${rel}\" \"${DST_DIR}/${rel}\"\ndone\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 

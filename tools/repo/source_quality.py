@@ -71,6 +71,23 @@ TS_UNBOUNDED_CACHE_RE = re.compile(
     r"(?:new\s+(?:Map|Set)\s*(?:<[^>]+>)?\s*\(|\{\s*\})"
 )
 TS_INTERVAL_RE = re.compile(r"\bsetInterval\s*\(")
+REVEAL_LRU_REL_PATH = "platform/web-extension/src/background/revealLru.ts"
+
+
+def _storage_area_pattern(area: str) -> re.Pattern[str]:
+    return re.compile(
+        rf"(?:\b(?:browser|chrome)\s*\.\s*storage\s*(?:\.\s*{area}\b|\[\s*['\"`]{area}['\"`]\s*\])"
+        rf"|\{{[^}}]*\b{area}\b[^}}]*\}}\s*=\s*(?:browser|chrome)\s*\.\s*storage\b)"
+    )
+
+
+TS_ALWAYS_FORBIDDEN_STORAGE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("localStorage", re.compile(r"\blocalStorage\b|['\"`]localStorage['\"`]")),
+    ("sessionStorage", re.compile(r"\bsessionStorage\b|['\"`]sessionStorage['\"`]")),
+    ("browser.storage.local", _storage_area_pattern("local")),
+    ("browser.storage.sync", _storage_area_pattern("sync")),
+)
+TS_SESSION_STORAGE_RE = _storage_area_pattern("session")
 
 DEV_01_NATIVE_CODE_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("ProcessInfo.physicalMemory", re.compile(r"\.\s*physicalMemory\b")),
@@ -435,6 +452,16 @@ def _check_ts_js_source(rel_path: str, text: str) -> list[str]:
     if in_extension:
         for lineno in _match_lines(code, TS_INTERVAL_RE):
             errors.append(f"PERF-05: {rel_path}:{lineno}: polling timer setInterval is forbidden in extension")
+
+    for label, pattern in TS_ALWAYS_FORBIDDEN_STORAGE_RULES:
+        for lineno in _match_lines(code, pattern):
+            errors.append(f"STORAGE-01: {rel_path}:{lineno}: forbidden browser storage access '{label}'")
+    if rel_path != REVEAL_LRU_REL_PATH:
+        for lineno in _match_lines(code, TS_SESSION_STORAGE_RE):
+            errors.append(
+                f"STORAGE-01: {rel_path}:{lineno}: forbidden browser.storage.session access "
+                f"(allowed only in '{REVEAL_LRU_REL_PATH}')"
+            )
 
     if not rel_path.startswith("perf/"):
         for label, pattern in DEV_01_TS_RULES:

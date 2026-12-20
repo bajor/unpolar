@@ -1,0 +1,32 @@
+{
+  "name": "unpolar-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": ">=22.0.0 <26.0.0"
+  },
+  "scripts": {
+    "format:check": "prettier --check \"shared/contracts/ts/**/*.{ts,json}\" \"platform/web-extension/**/*.{ts,json,html,css}\" \"tools/repo/web_extension_build.mjs\" package.json tsconfig.base.json tsconfig.json .prettierrc.json eslint.config.mjs vitest.config.ts",
+    "lint": "eslint --no-inline-config \"shared/contracts/ts/**/*.ts\" \"platform/web-extension/**/*.ts\" \"tools/repo/web_extension_build.mjs\" \"vitest.config.ts\"",
+    "typecheck": "tsc --noEmit -p shared/contracts/ts/tsconfig.json && tsc --noEmit -p platform/web-extension/tsconfig.json",
+    "build:extension": "node tools/repo/web_extension_build.mjs",
+    "test": "vitest run",
+    "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run build:extension && pnpm run test"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "eslint-plugin-functional": "10.0.1",
+    "fast-check": "5.0.1",
+    "postcss": "8.5.35",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  }
+}

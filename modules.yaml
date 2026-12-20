@@ -17,6 +17,7 @@ root_set:
   - .prettierrc.json
   - eslint.config.*
   - tsconfig*.json
+  - vitest.config.ts
   - .claude/**
   - .codex/**
   - .agents/**
@@ -105,15 +106,15 @@ modules:
   - id: platform-web-extension
     path: platform/web-extension
     kind: platform
-    languages: []
-    depends_on: []
+    languages: [typescript]
+    depends_on: [shared-contracts]
     requirements: []
     release: R1
     device_perf: true
   - id: shared-contracts
     path: shared/contracts
     kind: shared
-    languages: [swift]
+    languages: [swift, typescript]
     depends_on: []
     requirements: []
     release: R1

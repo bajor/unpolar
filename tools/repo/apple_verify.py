@@ -37,6 +37,7 @@ from .toolchain import (
     build_version_range,
     load_toolchain_config,
 )
+from .web_extension import audit_apple_appex_web_extension, build_and_check_web_extension
 
 PROJECT_SPEC_REL = Path("project.yml")
 XCODEPROJ_REL = Path("Unpolar.xcodeproj")
@@ -662,6 +663,13 @@ def _inspect_macos_products(products_dir: Path, *, is_release: bool) -> list[str
     for lproj in ("en.lproj", "pl.lproj"):
         if not (app / "Contents" / "Resources" / lproj).is_dir():
             errors.append(f"APPLE-01: missing compiled localization '{lproj}' in macOS Unpolar.app")
+    errors.extend(
+        audit_apple_appex_web_extension(
+            ext,
+            platform="macos",
+            label=f"macOS {products_dir.name} UnpolarSafariExtension.appex",
+        )
+    )
     return errors
 
 
@@ -738,6 +746,13 @@ def _inspect_ios_products(products_dir: Path, *, is_release: bool) -> list[str]:
     for lproj in ("en.lproj", "pl.lproj"):
         if not (app / lproj).is_dir():
             errors.append(f"APPLE-01: missing compiled localization '{lproj}' in iOS Unpolar.app")
+    errors.extend(
+        audit_apple_appex_web_extension(
+            ext,
+            platform="ios",
+            label=f"iOS {products_dir.name} UnpolarSafariExtension.appex",
+        )
+    )
     return errors
 
 
@@ -791,6 +806,11 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
     errors = check_xcodeproj_drift(root, require_tool=True, allow_download=True)
     if errors:
         return AppleVerifyResult(tuple(errors), "", "", "")
+
+    if (root / "package.json").is_file():
+        web_res = build_and_check_web_extension(root)
+        if not web_res.ok:
+            return AppleVerifyResult(web_res.errors, "", "", "")
 
     dd = derived_data or resolve_apple_build_root(root)
     dd.mkdir(parents=True, exist_ok=True)

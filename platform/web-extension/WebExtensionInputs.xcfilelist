@@ -1,0 +1,13 @@
+$(SRCROOT)/platform/web-extension/dist/manifest.json
+$(SRCROOT)/platform/web-extension/dist/background.js
+$(SRCROOT)/platform/web-extension/dist/popup.html
+$(SRCROOT)/platform/web-extension/dist/popup.js
+$(SRCROOT)/platform/web-extension/dist/popup.css
+$(SRCROOT)/platform/web-extension/dist/content.js
+$(SRCROOT)/platform/web-extension/dist/_locales/en/messages.json
+$(SRCROOT)/platform/web-extension/dist/_locales/pl/messages.json
+$(SRCROOT)/platform/web-extension/dist/icons/icon-16.png
+$(SRCROOT)/platform/web-extension/dist/icons/icon-32.png
+$(SRCROOT)/platform/web-extension/dist/icons/icon-48.png
+$(SRCROOT)/platform/web-extension/dist/icons/icon-96.png
+$(SRCROOT)/platform/web-extension/dist/icons/icon-128.png

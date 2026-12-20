@@ -75,16 +75,11 @@ from .release_manifest import (
 )
 from .release_scope import ReleaseValidationMode, check_release_scope
 from .security_check import configure_check_security_parser, run_check_security_cli
-from .skills_sync import (
-    SKILLS_LOCK_FILENAME,
-    check_skill_links,
-    check_skills,
-    sync_skill_links,
-    sync_skills,
-)
+from .skills_sync import SKILLS_LOCK_FILENAME, check_skill_links, check_skills, sync_skill_links, sync_skills
 from .source_quality import configure_source_quality_parser, run_source_quality_cli
 from .toolchain import PlatformKind, run_preflight
 from .traceability import configure_traceability_parser, run_traceability_cli
+from .web_extension import configure_web_extension_parser, run_web_extension_cli
 from .workflows_check import check_workflows
 
 
@@ -200,6 +195,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     configure_source_quality_parser(
         sub.add_parser("check-source-quality", help="Run FMT-01, LINT-01, SIZE-01, PERF-05, DEV-01, PURE-01")
+    )
+    configure_web_extension_parser(
+        sub.add_parser("check-web-extension", help="Build and audit web-extension bundle (PERF-04, SITE-01, A1)")
     )
     configure_check_graph_parser(
         sub.add_parser("check-graph", help="Verify DEP-01 import graph and FREE-01 banned imports (Task 010)")
@@ -964,6 +962,7 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "changed-files": emit_changed_files_cli,
     "module-check": run_module_check_cli,
     "check-source-quality": run_source_quality_cli,
+    "check-web-extension": run_web_extension_cli,
     "check-graph": run_check_graph_cli,
     "check-licenses": run_check_licenses_cli,
     "gen-acknowledgements": run_gen_acknowledgements_cli,

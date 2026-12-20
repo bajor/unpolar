@@ -17,7 +17,14 @@ from .policy import PROTECTED_PATHS_REL, load_policy_config
 MAKEFILE_TARGET_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:")
 PINNED_USES_RE = re.compile(r"^([^@\s]+)@[0-9a-f]{40}$")
 ALLOWED_STEP_USES_REPOS: frozenset[str] = frozenset(
-    {"actions/checkout", "actions/upload-artifact", "actions/download-artifact", "astral-sh/setup-uv"}
+    {
+        "actions/checkout",
+        "actions/upload-artifact",
+        "actions/download-artifact",
+        "actions/setup-node",
+        "astral-sh/setup-uv",
+        "pnpm/action-setup",
+    }
 )
 ALLOWED_STEP_USES_PREFIX = "bajor/github-workflows/"
 ALLOWED_SHELLS: frozenset[str] = frozenset({"bash", "sh"})

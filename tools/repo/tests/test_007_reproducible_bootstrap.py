@@ -380,7 +380,11 @@ class ReproducibleBootstrapTests(unittest.TestCase):
             tmp_path = Path(tmp)
             fixture = _init_bootstrap_fixture(tmp_path, link_venv=True)
             linux_bin = tmp_path / "bin-linux-no-xcode"
-            _build_isolated_bin(linux_bin, include=("sh", "make", "git", "uv"))
+            _build_isolated_bin(
+                linux_bin,
+                include=("sh", "make", "git", "uv", "node"),
+                stubs={"pnpm": "#!/bin/sh\necho '11.9.0'\n"},
+            )
             env = _clean_env({"PATH": str(linux_bin)})
             py_bin = str(fixture / ".venv/bin/python")
 

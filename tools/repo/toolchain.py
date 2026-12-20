@@ -498,6 +498,8 @@ def _run_portable_checks(
         ("uv", ["uv", "--version"], UV_VER_RE, None),
         ("make", ["make", "--version"], GNU_MAKE_VER_RE, "GNU Make"),
         ("git", ["git", "--version"], GIT_VER_RE, None),
+        ("node", ["node", "--version"], SEMVER_RE, None),
+        ("pnpm", ["pnpm", "--version"], SEMVER_RE, None),
     )
     for tool, cmd, pattern, label_prefix in cli_specs:
         vrange, range_err = build_version_range(portable_cfg.get(tool, {}), f"portable.{tool}")
@@ -815,6 +817,8 @@ def _format_summary_line(
         f"uv={by_name.get('uv', 'unknown')}, "
         f"make={by_name.get('make', 'unknown')}, "
         f"git={by_name.get('git', 'unknown')}, "
+        f"node={by_name.get('node', 'unknown')}, "
+        f"pnpm={by_name.get('pnpm', 'unknown')}, "
         f"pyyaml={by_name.get('pyyaml', 'unknown')}, "
         f"ruff={by_name.get('ruff', 'unknown')})"
     )

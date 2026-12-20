@@ -19,8 +19,13 @@ parser (`PyYAML`, `yaml.safe_load`, section 5.3).
 | `uv` | `>=0.11.7,<0.12.0` (`pyproject.toml`) | `0.11.7` (macOS & Linux CI) | Frozen `.venv` sync (`uv.lock`) |
 | GNU Make | `>=3.81` | `3.81` (macOS), `4.4.1` (Linux CI) | Maintained check and bootstrap entry points |
 | Git | `>=2.39.0` | `2.50.1` (macOS), `2.56.1` (Linux CI) | Diff inspection, staged checks, and hook installation |
+| Node.js | `>=22.0.0,<26.0.0` (`package.json`) | `25.8.2` (macOS), `24.22.3` (Linux CI) | TypeScript workspace and Safari Web Extension bundler runtime (`019`) |
+| `pnpm` | `>=10.0.0,<12.0.0` (`packageManager: pnpm@11.9.0`) | `11.9.0` (macOS & Linux CI) | Frozen TypeScript workspace dependency sync (`pnpm-lock.yaml`, `019`) |
 | `PyYAML` | `>=6.0.2,<7.0.0` (locked `6.0.4`, MIT) | `6.0.4` (macOS & Linux CI) | Single approved YAML parser (`yaml.safe_load`) |
 | `ruff` | `>=0.17.6,<0.18.0` (locked `0.17.8`, MIT) | `0.17.8` (macOS & Linux CI) | Python `FMT-01` formatting and `LINT-01` / `PURE-01` checks (`010`) |
+| `typescript` + `typescript-eslint` + `eslint` + `eslint-plugin-functional` + `prettier` | `6.0.3` / `8.76.0` / `10.17.0` / `10.0.1` / `3.10.3` (`pnpm-lock.yaml`) | Exact pinned (`019`) | Strict TypeScript `TYPE-01`, `FMT-01`, `LINT-01`, `PURE-01`, `PERF-05`, `DEV-01`, and storage-boundary checks |
+| `vitest` + `fast-check` | `5.1.2` / `5.0.1` (`pnpm-lock.yaml`, MIT) | Exact pinned (`019`) | Native TypeScript unit, property (`PROP-01`), and behavioral (`BDD-01`) tests |
+| `esbuild` + `postcss` | `0.28.2` / `8.5.35` (`pnpm-lock.yaml`, MIT) | Exact pinned (`019`) | Deterministic Safari Web Extension bundling (`PERF-04` metafile) and maintained CSS AST parsing for `P11` `make visual-check` |
 | `actionlint` | `1.7.12` (SHA-256 verified) | `1.7.12` | Workflow validation (`make check-workflows`) |
 | `bajor/github-workflows` | `v1.0.0` (`c8900ca9b264b6e2b0e16f14fa84e06e940b85b1`) | `v1.0.0` | Shared `HYG-01` hygiene and secrets checks (`make check-hygiene`) |
 
@@ -45,18 +50,13 @@ reported as passed.
 
 ### Deferred Toolchains (Recorded Only; Not Installed Until Used)
 
-R1 foundation bootstrap pins only currently used dependencies and defers
-language/runtime installation until its owning task activates it:
-
-| Tool | Platform | Approved Pin | Verified Version | Activated In |
-|---|---|---|---|---|
-| `node` | Portable | `>=22.0.0,<26.0.0` | `25.8.2` (macOS), `24.22.3` (Linux CI) | Task `019` |
-| `pnpm` | Portable | `>=10.0.0,<12.0.0` | `11.9.0` (macOS) | Task `019` |
+All portable foundation and TypeScript toolchains (`python`, `uv`, `make`, `git`, `node`, `pnpm`) are now active (`deferred: {}` in [tools/repo/toolchain.json](../tools/repo/toolchain.json)).
 
 Pinned parser grammars live under `parser_grammars` in
 [tools/repo/toolchain.json](../tools/repo/toolchain.json) (Python `3.12` stdlib
 `ast`/`tokenize` + `ruff 0.17.8`, Swift `swift-format 6.3.0` + `swiftlint 0.65.1`,
-and the explicit TypeScript introduction point `eslint.config.mjs` + `.prettierrc.json`
+TypeScript `typescript 6.0.3` + `eslint 10.17.0` + `typescript-eslint 8.76.0` +
+`eslint-plugin-functional 10.0.1` + `prettier 3.10.3`, and CSS `postcss 8.5.35`
 activated in task `019`).
 
 Training, model-conversion, and Premium packages (`REL-01`) are explicitly
@@ -95,9 +95,9 @@ equivalent is listed below, or the GitHub Actions-only `policy-gate` /
 
 | CI Job / Step (`.github/workflows/ci.yml`) | CI Execution | Local Equivalent | Platform / Scope |
 |---|---|---|---|
-| `uv sync --frozen --no-install-project` (environment setup across jobs) | Pinned `astral-sh/setup-uv` (`0.11.7`, Python `3.12`) + frozen `uv sync` | `make bootstrap` (and `make preflight`) | Portable |
+| `uv sync --frozen --no-install-project` (environment setup across jobs) | Pinned `astral-sh/setup-uv` (`0.11.7`, Python `3.12`) + frozen `uv sync`; pinned `pnpm/action-setup` (`v6.1.1`) + `actions/setup-node` (`v6`, Node `24`) + `make sync-ts` | `make bootstrap` (and `make sync-ts`, `make preflight`) | Portable |
 | `plan` | `make plan EVENT_NAME=... REF_NAME=... BEFORE_SHA=... BASE_SHA=...` | `make plan EVENT_NAME=pull_request BASE_SHA=origin/main` | Portable |
-| `check-fast-portable` | `make check-fast-portable BASE_SHA=...` (runs `tools/repo preflight` first, then `GEN-01`, `OWN-01`, `REL-01`, `SKL-01`, `DOCS-01`, `OSS-01`, `LIC-01`, `SEC-01`, `FMT-01`, `LINT-01`, `SIZE-01`, `PERF-05`, `DEV-01`, `PURE-01`, `DEP-01`, `FREE-01`, `TEST-01`) | `make check-fast-portable` (or `make check-fast` / `make check-fast-swift` / `make check-licenses` / `make check-security` on macOS) | Portable (+ Apple preflight & SwiftSyntax format/lint on macOS) |
+| `check-fast-portable` | `make check-fast-portable BASE_SHA=...` (runs `tools/repo preflight` first, then `GEN-01`, `OWN-01`, `REL-01`, `SKL-01`, `DOCS-01`, `OSS-01`, `LIC-01`, `SEC-01`, `FMT-01`, `LINT-01`, `SIZE-01`, `PERF-04`, `PERF-05`, `DEV-01`, `PURE-01`, `DEP-01`, `FREE-01`, `TEST-01`) | `make check-fast-portable` (or `make check-fast` / `make check-web-extension` / `make check-ts` / `make check-fast-swift` / `make check-licenses` / `make check-security` on macOS) | Portable (+ Apple preflight & SwiftSyntax format/lint on macOS) |
 | `check-changelog` | `make check-changelog BASE_SHA=...` | `make check-changelog` | Portable |
 | `check-behavioral-coverage` | `make check-behavioral-coverage BASE_SHA=... COMMIT=...` | `make check-behavioral-coverage` | Portable |
 | `check-traceability` | `make check-traceability BASE_SHA=...` (`TRACE-01` requirement traceability and `TINV-01` test-inventory removal reporting) | `make check-traceability` (invoked by `make check-repo` and `make check`) | Portable |
@@ -107,6 +107,8 @@ equivalent is listed below, or the GitHub Actions-only `policy-gate` /
 | `actionlint` | `make check-workflows` | `make check-workflows` | Portable |
 | `check-fast-swift` | `make check-fast-swift BASE_SHA=...` (diff-scoped Swift format/lint/purity/static guards on PRs, full on `main`/`root_set`; R1 `workflow_dispatch` advisory per `CI-R2-01`) | `make check-fast-swift` (enforced locally in `pre-commit`/`pre-push` on macOS) | Apple (`macos-26`) |
 | `shared-contracts-swift` | `make module-check MODULE=shared-contracts LANG=swift` + `actions/upload-artifact` (`build/results/shared-contracts/**/*`; R1 `workflow_dispatch` advisory per `CI-R2-01`) | `make module-check MODULE=shared-contracts LANG=swift` (or `make check-swift`, `PROP_BUDGET=nightly` for expanded property sample counts) | Apple (`macos-26`) |
+| `shared-contracts-ts` | `make module-check MODULE=shared-contracts LANG=typescript` + `actions/upload-artifact` (`build/results/shared-contracts/**/*`) | `make module-check MODULE=shared-contracts LANG=typescript` (or `make check-ts`, `PROP_BUDGET=nightly` for expanded property sample counts) | Portable (`ubuntu-latest`) |
+| `platform-web-extension-ts` | `make module-check MODULE=platform-web-extension LANG=typescript` + `actions/upload-artifact` (`build/results/platform-web-extension/**/*`) | `make module-check MODULE=platform-web-extension LANG=typescript` (or `make check-ts` / `make check-web-extension`) | Portable (`ubuntu-latest`) |
 | `platform-apple-swift` | `make module-check MODULE=platform-apple LANG=swift` + `actions/upload-artifact` (`build/results/platform-apple/**/*`; R1 `workflow_dispatch` advisory per `CI-R2-01`) | `make module-check MODULE=platform-apple LANG=swift` | Apple (`macos-26`) |
 | `platform-apple-ios-swift` | `make module-check MODULE=platform-apple-ios LANG=swift` + `actions/upload-artifact` (`build/results/platform-apple-ios/**/*`; R1 `workflow_dispatch` advisory per `CI-R2-01`) | `make module-check MODULE=platform-apple-ios LANG=swift` | Apple (`macos-26`) |
 | `platform-apple-macos-swift` | `make module-check MODULE=platform-apple-macos LANG=swift` + `actions/upload-artifact` (`build/results/platform-apple-macos/**/*`; R1 `workflow_dispatch` advisory per `CI-R2-01`) | `make module-check MODULE=platform-apple-macos LANG=swift` | Apple (`macos-26`) |

@@ -370,17 +370,14 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
                 skip_cov.errors,
             )
 
-        # Verify inert Safari Web Extension manifests request zero host or optional permissions.
-        for manifest_rel in (
-            "platform/apple/ios/Extension/Resources/manifest.json",
-            "platform/apple/macos/Extension/Resources/manifest.json",
-        ):
-            manifest = json.loads((REPO_ROOT / manifest_rel).read_text(encoding="utf-8"))
-            self.assertEqual(manifest.get("manifest_version"), 3)
-            self.assertEqual(manifest.get("permissions"), [])
-            self.assertNotIn("host_permissions", manifest)
-            self.assertNotIn("optional_host_permissions", manifest)
-            self.assertNotIn("content_scripts", manifest)
+        # Verify inert Safari Web Extension manifest (single source in platform/web-extension/manifest.json since task 019)
+        # declares MV3 non-host permissions only with zero host permissions, optional_host_permissions, or site content_scripts.
+        manifest = json.loads((REPO_ROOT / "platform/web-extension/manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest.get("manifest_version"), 3)
+        self.assertEqual(manifest.get("permissions"), ["nativeMessaging", "storage", "tabs"])
+        self.assertNotIn("host_permissions", manifest)
+        self.assertNotIn("optional_host_permissions", manifest)
+        self.assertNotIn("content_scripts", manifest)
 
     def test_b3_packaging_metadata_entitlements_privacy_and_seeded_deviations(self) -> None:
         """@task-018 @entry-platform-apple-ios-20261217-01 @entry-platform-apple-macos-20261217-01 B3: Info.plist, strict entitlement allowlists, XPC service, UnpolarBundledModel, AppIcon, Localizable.xcstrings, and PrivacyInfo.xcprivacy satisfy all R1 requirements and fail on seeded model weight, CloudKit, or iCloud ubiquity entitlement."""

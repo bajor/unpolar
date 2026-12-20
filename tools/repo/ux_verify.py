@@ -715,7 +715,7 @@ def _check_platform_conventions_and_defaults(
                 f"{view.file_rel}:{view.start_line} uses fixed .font(.system(size:)) instead of Dynamic Type text styles"
             )
 
-    manifest_path = root / "platform/apple" / app / "Extension/Resources/manifest.json"
+    manifest_path = root / "platform/web-extension/manifest.json"
     if not manifest_path.is_file():
         conv_issues.append(f"Missing Safari extension manifest at {manifest_path.relative_to(root).as_posix()}")
     else:

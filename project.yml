@@ -101,9 +101,6 @@ targets:
         excludes:
           - Info.plist
           - "*.entitlements"
-          - "Resources/**"
-      - path: platform/apple/ios/Extension/Resources
-        buildPhase: resources
       - path: platform/apple/shared/store
       - path: platform/apple/shared/Composition
     dependencies:
@@ -111,6 +108,13 @@ targets:
         embed: false
       - package: Unpolar
         product: SharedContracts
+    postBuildScripts:
+      - name: Copy Web Extension Resources
+        path: platform/web-extension/copy-extension-resources.sh
+        inputFileLists:
+          - platform/web-extension/WebExtensionInputs.xcfilelist
+        outputFileLists:
+          - platform/web-extension/WebExtensionOutputs.xcfilelist
     settings:
       base:
         PRODUCT_NAME: UnpolarSafariExtension
@@ -231,9 +235,6 @@ targets:
         excludes:
           - Info.plist
           - "*.entitlements"
-          - "Resources/**"
-      - path: platform/apple/macos/Extension/Resources
-        buildPhase: resources
       - path: platform/apple/shared/store
       - path: platform/apple/shared/Composition
     dependencies:
@@ -241,6 +242,13 @@ targets:
         embed: false
       - package: Unpolar
         product: SharedContracts
+    postBuildScripts:
+      - name: Copy Web Extension Resources
+        path: platform/web-extension/copy-extension-resources.sh
+        inputFileLists:
+          - platform/web-extension/WebExtensionInputs.xcfilelist
+        outputFileLists:
+          - platform/web-extension/WebExtensionOutputs.xcfilelist
     settings:
       base:
         PRODUCT_NAME: UnpolarSafariExtension

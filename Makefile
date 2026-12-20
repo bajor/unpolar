@@ -33,10 +33,10 @@ REF ?=
 PERF_REPO ?= $(UNPOLAR_PERFORMANCE_REPO)
 REPORT_COMMIT ?= HEAD
 
-.PHONY: help bootstrap preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps check-release generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-graph check-licenses check-security check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check check-all-portable check-all-macos check-all test
+.PHONY: help bootstrap sync-ts preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps check-release generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts check-graph check-licenses check-security check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check check-all-portable check-all-macos check-all test
 
 help:
-	@echo "Targets: bootstrap, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, check-release, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-graph, check-licenses, check-security, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, check-all-portable, check-all-macos, check-all, test"
+	@echo "Targets: bootstrap, sync-ts, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, check-release, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, check-all-portable, check-all-macos, check-all, test"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -48,10 +48,16 @@ preflight:
 		$(UV) run --isolated --frozen --link-mode=copy --quiet python tools/repo preflight; \
 	fi
 
+sync-ts:
+	@if [ -f package.json ]; then \
+		pnpm install --frozen-lockfile; \
+	fi
+
 bootstrap:
 	@command -v $(PRE_SYNC_PY) >/dev/null 2>&1 || { echo "BOOTSTRAP: missing required tool 'python3' (expected >=3.12.0,<3.15.0). Safe next step: install python3 and re-run 'make bootstrap'." >&2; exit 1; }
 	@$(PRE_SYNC_PY) -m tools.repo.toolchain --root . --pre-sync --quiet
 	@$(UV) sync --frozen --no-install-project --link-mode=copy --quiet
+	@if [ -f package.json ]; then pnpm install --frozen-lockfile --silent; fi
 	@.venv/bin/python tools/repo preflight
 	@.venv/bin/python tools/repo install-hooks
 
@@ -173,6 +179,24 @@ check-source-quality:
 		$(REPO_PY) tools/repo check-source-quality; \
 	fi
 
+check-web-extension:
+	@if [ "$(STAGED)" = "1" ]; then \
+		$(REPO_PY) tools/repo check-web-extension --staged; \
+	else \
+		$(REPO_PY) tools/repo check-web-extension; \
+	fi
+
+check-ts:
+	@if [ ! -f package.json ]; then \
+		echo "TYPE-01: missing root package.json for make check-ts" >&2; \
+		exit 1; \
+	fi
+	@pnpm run format:check
+	@pnpm run lint
+	@pnpm run typecheck
+	@$(REPO_PY) tools/repo check-web-extension
+	@PROP_BUDGET="$(PROP_BUDGET)" pnpm run test
+
 check-graph:
 	@if [ "$(STAGED)" = "1" ]; then \
 		$(REPO_PY) tools/repo check-graph --staged; \
@@ -232,6 +256,7 @@ check-fast-portable: preflight
 	@$(REPO_PY) tools/repo gen-acknowledgements --check
 	@$(REPO_PY) tools/repo check-security
 	@$(REPO_PY) tools/repo check-source-quality
+	@if [ -f package.json ]; then $(REPO_PY) tools/repo check-web-extension; fi
 	@$(REPO_PY) tools/repo check-graph
 	@env -u BASE_SHA -u BEFORE_SHA -u COMMIT -u REUSE_RESULTS -u HEAD_REF \
 		-u DEVICE_CLASS -u EVENT_NAME -u REF_NAME -u UNPOLAR_RELEASE \
@@ -255,6 +280,7 @@ check-fast-staged:
 	@$(REPO_PY) tools/repo gen-acknowledgements --check --staged
 	@$(REPO_PY) tools/repo check-security --staged
 	@$(REPO_PY) tools/repo check-source-quality --staged
+	@if [ -f package.json ]; then $(REPO_PY) tools/repo check-web-extension --staged; fi
 	@$(REPO_PY) tools/repo check-graph --staged
 	@$(REPO_PY) tools/repo check-hygiene --staged
 	@if [ "$$(uname -s)" = "Darwin" ]; then \
@@ -387,6 +413,9 @@ check-fast:
 	fi
 
 check-all-portable: check-fast-portable
+	@if [ -f package.json ]; then \
+		$(MAKE) check-ts PROP_BUDGET="$(PROP_BUDGET)"; \
+	fi
 	@$(MAKE) check-repo BASE_SHA="$(BASE_SHA)" REUSE_RESULTS=build/results/python-unittest.json
 	@$(MAKE) check-hygiene BASE_SHA="$(BASE_SHA)"
 	@$(MAKE) check-workflows

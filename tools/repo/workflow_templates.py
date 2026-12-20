@@ -22,11 +22,16 @@ from .release_cut import is_module_in_target_release
 
 UPLOAD_ARTIFACT_ACTION = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
 DOWNLOAD_ARTIFACT_ACTION = "actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131"
+SETUP_NODE_ACTION = "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38"
+SETUP_PNPM_ACTION = "pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115"
 HYGIENE_REUSABLE_ACTION = f"bajor/github-workflows/.github/workflows/hygiene.yml@{GITHUB_WORKFLOWS_SHA}"
+NODE_VERSION = "24"
 
 ACTION_VERSION_COMMENTS: dict[str, str] = {
     CHECKOUT_ACTION: "v7.0.1",
     SETUP_UV_ACTION: "v10.4.2",
+    SETUP_NODE_ACTION: "v6",
+    SETUP_PNPM_ACTION: "v6.1.1",
     UPLOAD_ARTIFACT_ACTION: "v7.0.2",
     DOWNLOAD_ARTIFACT_ACTION: "v7.0.0",
     HYGIENE_REUSABLE_ACTION: GITHUB_WORKFLOWS_TAG,
@@ -77,11 +82,11 @@ def in_scope_modules(registry: ModuleRegistry) -> tuple[ModuleEntry, ...]:
     return tuple(mod for mod in registry.modules if is_module_in_target_release(mod.release, registry.target_release))
 
 
-def _uv_setup_steps(*, fetch_depth: int | None = None) -> list[dict[str, Any]]:
+def _uv_setup_steps(*, fetch_depth: int | None = None, with_ts: bool = False) -> list[dict[str, Any]]:
     checkout: dict[str, Any] = {"uses": CHECKOUT_ACTION}
     if fetch_depth is not None:
         checkout["with"] = {"fetch-depth": fetch_depth}
-    return [
+    steps: list[dict[str, Any]] = [
         checkout,
         {
             "uses": SETUP_UV_ACTION,
@@ -93,6 +98,18 @@ def _uv_setup_steps(*, fetch_depth: int | None = None) -> list[dict[str, Any]]:
         },
         {"name": "Sync tooling environment", "run": "uv sync --frozen --no-install-project"},
     ]
+    if with_ts:
+        steps.extend(
+            [
+                {"uses": SETUP_PNPM_ACTION},
+                {
+                    "uses": SETUP_NODE_ACTION,
+                    "with": {"node-version": NODE_VERSION, "cache": "pnpm"},
+                },
+                {"name": "Sync TypeScript workspace dependencies", "run": "make sync-ts"},
+            ]
+        )
+    return steps
 
 
 def _build_plan_job(module_jobs: tuple[ModuleJobSpec, ...]) -> dict[str, Any]:
@@ -142,8 +159,8 @@ def _build_plan_job(module_jobs: tuple[ModuleJobSpec, ...]) -> dict[str, Any]:
     }
 
 
-def _build_stage1_jobs() -> dict[str, dict[str, Any]]:
-    portable_gates = " ".join(FOUNDATION_PORTABLE_GATES)
+def _build_stage1_jobs(*, has_ts: bool) -> dict[str, dict[str, Any]]:
+    portable_gates = " ".join((*FOUNDATION_PORTABLE_GATES, "PERF-04") if has_ts else FOUNDATION_PORTABLE_GATES)
     policy_gates = " ".join(POLICY_GATES)
     return {
         "check-fast-portable": {
@@ -152,7 +169,7 @@ def _build_stage1_jobs() -> dict[str, dict[str, Any]]:
             "runs-on": "ubuntu-latest",
             "timeout-minutes": 20,
             "steps": [
-                *_uv_setup_steps(fetch_depth=0),
+                *_uv_setup_steps(fetch_depth=0, with_ts=has_ts),
                 {
                     "name": "Run portable foundation checks and tests",
                     "env": {
@@ -234,7 +251,7 @@ def _build_stage1_jobs() -> dict[str, dict[str, Any]]:
     }
 
 
-def _build_stage2_evidence_jobs() -> dict[str, dict[str, Any]]:
+def _build_stage2_evidence_jobs(*, has_ts: bool) -> dict[str, dict[str, Any]]:
     stage1_gate = ["plan", "check-fast-portable", "hygiene"]
     return {
         "check-changelog": {
@@ -263,7 +280,7 @@ def _build_stage2_evidence_jobs() -> dict[str, dict[str, Any]]:
             "runs-on": "ubuntu-latest",
             "timeout-minutes": 20,
             "steps": [
-                *_uv_setup_steps(fetch_depth=0),
+                *_uv_setup_steps(fetch_depth=0, with_ts=has_ts),
                 {
                     "name": "Download exact-commit portable test results",
                     "uses": DOWNLOAD_ARTIFACT_ACTION,
@@ -371,7 +388,7 @@ def _build_module_job(spec: ModuleJobSpec) -> dict[str, Any]:
         "runs-on": spec.runner,
         "timeout-minutes": 20,
         "steps": [
-            *_uv_setup_steps(),
+            *_uv_setup_steps(with_ts=spec.language == "typescript"),
             {
                 "name": f"Run {spec.module_id} ({spec.language}) module check",
                 "run": f"make module-check MODULE={spec.module_id} LANG={spec.language}",
@@ -389,7 +406,7 @@ def _build_module_job(spec: ModuleJobSpec) -> dict[str, Any]:
     }
 
 
-def _build_check_apple_job(*, macos_ci_advisory: bool) -> dict[str, Any]:
+def _build_check_apple_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str, Any]:
     suffix = "; manual macos-26 advisory" if macos_ci_advisory else ""
     if_expr = (
         "github.event_name == 'workflow_dispatch' && !failure() && !cancelled() && needs.plan.outputs.run_apple == 'true'"
@@ -403,7 +420,7 @@ def _build_check_apple_job(*, macos_ci_advisory: bool) -> dict[str, Any]:
         "runs-on": "macos-26",
         "timeout-minutes": 30,
         "steps": [
-            *_uv_setup_steps(),
+            *_uv_setup_steps(with_ts=has_ts),
             {"name": "Build and verify Apple target skeletons (warnings as errors)", "run": "make check-apple"},
             {
                 "id": "ux-reports",
@@ -493,17 +510,18 @@ def build_ci_workflow_doc(
     """Assemble the complete release-aware CI workflow dictionary from registry and module specs."""
     in_scope = in_scope_modules(registry)
     has_swift = any("swift" in mod.languages for mod in in_scope)
+    has_ts = any("typescript" in mod.languages for mod in in_scope)
     has_swift_platform = any(mod.kind == "platform" and "swift" in mod.languages for mod in in_scope)
 
     jobs: dict[str, dict[str, Any]] = {"plan": _build_plan_job(module_jobs)}
-    jobs.update(_build_stage1_jobs())
-    jobs.update(_build_stage2_evidence_jobs())
+    jobs.update(_build_stage1_jobs(has_ts=has_ts))
+    jobs.update(_build_stage2_evidence_jobs(has_ts=has_ts))
     if has_swift:
         jobs["check-fast-swift"] = _build_check_fast_swift_job(macos_ci_advisory=macos_ci_advisory)
     for spec in module_jobs:
         jobs[spec.job_id] = _build_module_job(spec)
     if has_swift_platform:
-        jobs["check-apple"] = _build_check_apple_job(macos_ci_advisory=macos_ci_advisory)
+        jobs["check-apple"] = _build_check_apple_job(macos_ci_advisory=macos_ci_advisory, has_ts=has_ts)
     if module_jobs:
         jobs["check-behavioral-evidence"] = _build_behavioral_evidence_fanin_job(module_jobs)
     jobs.update(generate_device_lab_jobs(surface=WorkflowSurface.CI, enabled=device_lab_enabled))
@@ -534,14 +552,15 @@ def build_nightly_workflow_doc(
     """Assemble the scheduled R1 Nightly workflow shell (tasks 025, P11, P03b, 017b extend this)."""
     in_scope = in_scope_modules(registry)
     has_swift = any("swift" in mod.languages for mod in in_scope)
+    has_ts = any("typescript" in mod.languages for mod in in_scope)
     jobs: dict[str, dict[str, Any]] = {
         "check-all-portable": {
             "name": "nightly portable verification (GEN-01 OWN-01 REL-01 DOCS-01 SKL-01 HYG-01 LIC-01 SEC-01 CHG-01 BDD-01 TRACE-01 TINV-01)",
             "runs-on": "ubuntu-latest",
             "timeout-minutes": 60,
             "steps": [
-                *_uv_setup_steps(fetch_depth=0),
-                {"name": "Run full portable checks", "run": "make check-all-portable"},
+                *_uv_setup_steps(fetch_depth=0, with_ts=has_ts),
+                {"name": "Run full portable checks", "run": "make check-all-portable PROP_BUDGET=nightly"},
             ],
         },
     }
@@ -551,7 +570,7 @@ def build_nightly_workflow_doc(
             "runs-on": "macos-26",
             "timeout-minutes": 90,
             "steps": [
-                *_uv_setup_steps(fetch_depth=0),
+                *_uv_setup_steps(fetch_depth=0, with_ts=has_ts),
                 {
                     "name": "Run full macOS checks (nightly property budget)",
                     "run": "make check-all-macos PROP_BUDGET=nightly",

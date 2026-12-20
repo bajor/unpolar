@@ -1,0 +1,18 @@
+{
+  "extension_name": {
+    "message": "unpolar",
+    "description": "Nazwa rozszerzenia Safari unpolar."
+  },
+  "extension_description": {
+    "message": "Lokalne filtrowanie treści definiowane przez użytkownika w Safari.",
+    "description": "Krótki opis rozszerzenia Safari unpolar."
+  },
+  "popup_heading": {
+    "message": "unpolar",
+    "description": "Nagłówek wyświetlany w oknie popup rozszerzenia."
+  },
+  "popup_no_sites_status": {
+    "message": "W tej kompilacji nie skonfigurowano żadnych stron.",
+    "description": "Jawny komunikat stanu, gdy katalog stron jest pusty."
+  }
+}

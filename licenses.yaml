@@ -267,6 +267,259 @@ inputs:
       Copyright (c) 2025-2026 Lennard Sprong. Portions copyright Point-Free, Inc.
       Licensed under the MIT License.
 
+  - id: eslint-js
+    package: "@eslint/js"
+    kind: package
+    scope: tooling
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/eslint/eslint
+    version: "10.0.1"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-20"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/eslint/eslint/blob/main/LICENSE
+      notes: MIT license permits commercial tooling use with notice preserved.
+    uses:
+      - ESLint recommended JavaScript ruleset for TypeScript workspace checks (LINT-01, task 019)
+    notices:
+      - MIT License (eslint-js)
+    notice_text: |
+      Copyright OpenJS Foundation and other contributors, <www.openjsf.org>
+      Licensed under the MIT License.
+
+  - id: types-node
+    package: "@types/node"
+    kind: package
+    scope: tooling
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/DefinitelyTyped/DefinitelyTyped
+    version: "26.6.12"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-20"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/DefinitelyTyped/DefinitelyTyped/blob/master/LICENSE
+      notes: MIT license permits commercial type-checking use with notice preserved; dev-only type definitions.
+    uses:
+      - TypeScript type definitions for Node workspace tooling and Vitest config (TYPE-01, task 019)
+    notices:
+      - MIT License (types-node)
+    notice_text: |
+      Copyright Microsoft Corporation and DefinitelyTyped contributors.
+      Licensed under the MIT License.
+
+  - id: esbuild
+    package: esbuild
+    kind: tool
+    scope: tooling
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/evanw/esbuild
+    version: "0.28.2"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-20"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/evanw/esbuild/blob/v0.28.2/LICENSE.md
+      notes: MIT license permits commercial bundling and metafile analysis with notice preserved.
+    uses:
+      - Deterministic Safari Web Extension bundling and PERF-04 metafile byte reporting (task 019)
+    notices:
+      - MIT License (esbuild)
+    notice_text: |
+      Copyright (c) 2020 Evan Wallace
+      Licensed under the MIT License.
+
+  - id: eslint
+    package: eslint
+    kind: tool
+    scope: tooling
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/eslint/eslint
+    version: "10.17.0"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-20"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/eslint/eslint/blob/main/LICENSE
+      notes: MIT license permits commercial static analysis with notice preserved.
+    uses:
+      - TypeScript LINT-01, PERF-05, DEV-01, PURE-01, and storage-boundary static lint (task 019)
+    notices:
+      - MIT License (ESLint)
+    notice_text: |
+      Copyright OpenJS Foundation and other contributors, <www.openjsf.org>
+      Licensed under the MIT License.
+
+  - id: eslint-plugin-functional
+    package: eslint-plugin-functional
+    kind: package
+    scope: tooling
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/eslint-functional/eslint-plugin-functional
+    version: "10.0.1"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-20"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/eslint-functional/eslint-plugin-functional/blob/main/LICENSE
+      notes: MIT license permits commercial static purity enforcement with notice preserved.
+    uses:
+      - TypeScript PURE-01 immutability and functional-subset rules in pure targets (task 019)
+    notices:
+      - MIT License (eslint-plugin-functional)
+    notice_text: |
+      Copyright (c) Rebecca Stevens
+      Licensed under the MIT License.
+
+  - id: fast-check
+    package: fast-check
+    kind: package
+    scope: testing
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/dubzzz/fast-check
+    version: "5.0.1"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-20"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/dubzzz/fast-check/blob/main/LICENSE
+      notes: MIT license permits commercial property-based testing with notice preserved; test-only package.
+    uses:
+      - TypeScript property-based testing and shrinking (PROP-01, task 019)
+    notices:
+      - MIT License (fast-check)
+    notice_text: |
+      Copyright (c) 2018-present Nicolas Dubien
+      Licensed under the MIT License.
+
+  - id: postcss
+    package: postcss
+    kind: package
+    scope: tooling
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/postcss/postcss
+    version: "8.5.35"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-20"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/postcss/postcss/blob/main/LICENSE
+      notes: MIT license permits commercial CSS AST parsing with notice preserved; pure JS with minimal dependencies.
+    uses:
+      - Maintained CSS AST parser for extension CSS validation and P11 make visual-check (STYLE-01, task 019)
+    notices:
+      - MIT License (PostCSS)
+    notice_text: |
+      Copyright 2013 Andrey Sitnik <andrey@sitnik.ru>
+      Licensed under the MIT License.
+
+  - id: prettier
+    package: prettier
+    kind: tool
+    scope: tooling
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/prettier/prettier
+    version: "3.10.3"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-20"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/prettier/prettier/blob/main/LICENSE
+      notes: MIT license permits commercial code formatting verification with notice preserved.
+    uses:
+      - Deterministic TypeScript, JSON, HTML, and CSS formatting checks (FMT-01, task 019)
+    notices:
+      - MIT License (Prettier)
+    notice_text: |
+      Copyright (c) James Long and contributors
+      Licensed under the MIT License.
+
+  - id: typescript
+    package: typescript
+    kind: tool
+    scope: tooling
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/microsoft/TypeScript
+    version: "6.0.3"
+    license: Apache-2.0
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-20"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/microsoft/TypeScript/blob/main/LICENSE.txt
+      notes: Apache-2.0 license permits commercial compilation and strict type-checking with notice preserved.
+    uses:
+      - Strict TypeScript compilation and type verification (TYPE-01, task 019)
+    notices:
+      - Apache-2.0 License (TypeScript)
+    notice_text: |
+      Copyright (c) Microsoft Corporation. All rights reserved.
+      Licensed under the Apache License, Version 2.0.
+
+  - id: typescript-eslint
+    package: typescript-eslint
+    kind: package
+    scope: tooling
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/typescript-eslint/typescript-eslint
+    version: "8.76.0"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-20"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/typescript-eslint/typescript-eslint/blob/main/LICENSE
+      notes: MIT license permits commercial type-aware TypeScript linting with notice preserved.
+    uses:
+      - TypeScript strict-type-checked ESLint parser and rules (TYPE-01, LINT-01, task 019)
+    notices:
+      - MIT License (typescript-eslint)
+    notice_text: |
+      Copyright JS Foundation and other contributors, https://js.foundation
+      Licensed under the MIT License.
+
+  - id: vitest
+    package: vitest
+    kind: tool
+    scope: testing
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/vitest-dev/vitest
+    version: "5.1.2"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-20"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/vitest-dev/vitest/blob/main/LICENSE
+      notes: MIT license permits commercial unit and behavioral testing with notice preserved; test-only tool.
+    uses:
+      - Native TypeScript unit, property, and behavioral test runner (TEST-01, BDD-01, PROP-01, task 019)
+    notices:
+      - MIT License (Vitest)
+    notice_text: |
+      Copyright (c) 2021-Present VoidZero Inc. & Vitest contributors
+      Licensed under the MIT License.
+
   - id: basal-2.0-mini
     kind: model
     scope: app
