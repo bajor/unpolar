@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_012gEWLdxuJULjswycVBApxs",
+  "agent_id": "a9c5c121cd34392f2",
+  "subagent_type": "Explore",
+  "task_description": "Hashimoto pass TS sources",
+  "token_usage": {
+    "input_tokens": 26,
+    "cache_creation_tokens": 106262,
+    "cache_read_tokens": 988972,
+    "output_tokens": 12794,
+    "api_call_count": 13
+  },
+  "started_at": "2026-12-21T08:44:31.030659+01:00",
+  "completed_at": "2026-12-21T08:46:28.438863+01:00"
+}
