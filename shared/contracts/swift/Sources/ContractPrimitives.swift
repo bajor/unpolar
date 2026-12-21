@@ -243,38 +243,84 @@ public struct RegistrableDomain: Hashable, Sendable {
     }
 }
 
-/// Validated web origin (`https://<host>` or isolated loopback fixture origin).
+/// Validated web origin (`https://<host>[:<port>]` or loopback `http://127.0.0.1[:<port>]`).
 public struct OriginString: Hashable, Sendable {
     public let rawValue: String
 
     public init(_ rawValue: String) throws(ContractDecodeError) {
-        let bytes = Array(rawValue.utf8)
-        guard !bytes.isEmpty, bytes.count <= 256 else {
-            throw ContractDecodeError(
-                code: .invalidIdentifier,
-                field: "origin",
-                detail: "Origin must be 1...256 UTF-8 bytes."
-            )
-        }
-        let isHttps = rawValue.hasPrefix("https://") && rawValue.count > 8
-        let isLoopback = rawValue.hasPrefix("http://127.0.0.1")
-        guard isHttps || isLoopback else {
-            throw ContractDecodeError(
-                code: .invalidIdentifier,
-                field: "origin",
-                detail: "Origin must use https:// or loopback http://127.0.0.1."
-            )
-        }
-        for byte in bytes {
-            guard byte >= 0x21 && byte <= 0x7e else {
+        try Self.validatePrintableAscii(rawValue)
+        let (authority, isLoopback) = try Self.splitScheme(rawValue)
+        let host = try Self.extractValidatedHost(from: authority)
+        if isLoopback {
+            guard host == "127.0.0.1" else {
                 throw ContractDecodeError(
                     code: .invalidIdentifier,
                     field: "origin",
-                    detail: "Origin must contain printable ASCII characters only."
+                    detail: "HTTP origin is permitted only for exact loopback 127.0.0.1."
+                )
+            }
+        } else {
+            _ = try RegistrableDomain(host)
+        }
+        self.rawValue = rawValue
+    }
+
+    private static func validatePrintableAscii(_ rawValue: String) throws(ContractDecodeError) {
+        let bytes = Array(rawValue.utf8)
+        guard !bytes.isEmpty, bytes.count <= 256, bytes.allSatisfy({ $0 >= 0x21 && $0 <= 0x7e }) else {
+            throw ContractDecodeError(
+                code: .invalidIdentifier,
+                field: "origin",
+                detail: "Origin must be 1...256 printable ASCII bytes."
+            )
+        }
+    }
+
+    private static func splitScheme(_ rawValue: String) throws(ContractDecodeError) -> (String, Bool) {
+        if rawValue.hasPrefix("https://") {
+            return (String(rawValue.dropFirst(8)), false)
+        }
+        if rawValue.hasPrefix("http://") {
+            return (String(rawValue.dropFirst(7)), true)
+        }
+        throw ContractDecodeError(
+            code: .invalidIdentifier,
+            field: "origin",
+            detail: "Origin must use https:// or loopback http://127.0.0.1."
+        )
+    }
+
+    private static func extractValidatedHost(from authority: String) throws(ContractDecodeError) -> String {
+        let forbidden: [Character] = ["/", "?", "#", "@"]
+        guard !authority.isEmpty, !forbidden.contains(where: { authority.contains($0) }) else {
+            throw ContractDecodeError(
+                code: .invalidIdentifier,
+                field: "origin",
+                detail: "Origin must not contain path, query, fragment, or userinfo."
+            )
+        }
+        let parts = authority.split(separator: ":", omittingEmptySubsequences: false)
+        guard parts.count == 1 || parts.count == 2 else {
+            throw ContractDecodeError(
+                code: .invalidIdentifier,
+                field: "origin",
+                detail: "Origin authority has malformed port."
+            )
+        }
+        if parts.count == 2 {
+            let portStr = parts[1]
+            guard !portStr.hasPrefix("0"),
+                portStr.allSatisfy({ $0.isASCII && $0.isNumber }),
+                let port = Int(portStr), port >= 1, port <= 65535
+            else {
+                throw ContractDecodeError(
+                    code: .invalidIdentifier,
+                    field: "origin",
+                    detail: "Origin port must be 1...65535."
                 )
             }
         }
-        self.rawValue = rawValue
+        return String(parts[0])
     }
 }
 
@@ -388,6 +434,8 @@ public struct EffectiveStateRevision: Hashable, Sendable {
     public let decisionSettingsRevision: Int64
     public let modelGeneration: Int64
 
+    public static let maxSafeRevision: Int64 = 9_007_199_254_740_991
+
     public init(
         preferencesRevision: Int64,
         consentRevision: Int64,
@@ -402,11 +450,11 @@ public struct EffectiveStateRevision: Hashable, Sendable {
             ("decisionSettingsRevision", decisionSettingsRevision),
             ("modelGeneration", modelGeneration),
         ]
-        for (name, value) in pairs where value < 0 {
+        for (name, value) in pairs where value < 0 || value > Self.maxSafeRevision {
             throw ContractDecodeError(
                 code: .invalidNumber,
                 field: name,
-                detail: "\(name) must be >= 0."
+                detail: "\(name) must be in 0...\(Self.maxSafeRevision)."
             )
         }
         self.preferencesRevision = preferencesRevision
@@ -418,11 +466,11 @@ public struct EffectiveStateRevision: Hashable, Sendable {
 
     /// Produces the strictly monotonic `previousRevision + 1` revision on reset (no `resetEpoch`).
     public func nextAfterReset() throws(ContractDecodeError) -> EffectiveStateRevision {
-        guard preferencesRevision < Int64.max,
-            consentRevision < Int64.max,
-            filterRevision < Int64.max,
-            decisionSettingsRevision < Int64.max,
-            modelGeneration < Int64.max
+        guard preferencesRevision < Self.maxSafeRevision,
+            consentRevision < Self.maxSafeRevision,
+            filterRevision < Self.maxSafeRevision,
+            decisionSettingsRevision < Self.maxSafeRevision,
+            modelGeneration < Self.maxSafeRevision
         else {
             throw ContractDecodeError(
                 code: .invalidNumber,
@@ -441,11 +489,20 @@ public struct EffectiveStateRevision: Hashable, Sendable {
 }
 
 /// Bounded item payload mirroring `InferencePort`'s `BoundedItem` DTO (`shared/contracts`, section 7).
-public struct BoundedItem: Hashable, Sendable {
+public struct BoundedItem: Hashable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
     public let stateText: String
     public let itemDigest: SHA256Digest
     public let contextRevision: Int64
     public let normalizationRevision: Int64
+
+    public var description: String {
+        let digestPrefix = itemDigest.rawValue.prefix(12)
+        let byteCount = stateText.utf8.count
+        return
+            "BoundedItem(digest=\(digestPrefix), bytes=\(byteCount), rev=\(contextRevision)/\(normalizationRevision))"
+    }
+
+    public var debugDescription: String { description }
 
     public init(
         stateText: String,
@@ -514,11 +571,18 @@ public struct ModelTuple: Hashable, Sendable {
 }
 
 /// Mirror DTO for a single prompt question sent across `InferencePort` / `FilterPreviewPort`.
-public struct PromptQuestion: Hashable, Sendable {
+public struct PromptQuestion: Hashable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
     public let questionId: QuestionId
     public let question: String
     public let answers: [String]
     public let questionDigest: SHA256Digest
+
+    public var description: String {
+        let digestPrefix = questionDigest.rawValue.prefix(12)
+        return "PromptQuestion(id=\(questionId.rawValue), answers=\(answers.count), digest=\(digestPrefix))"
+    }
+
+    public var debugDescription: String { description }
 
     public init(
         questionId: QuestionId,
@@ -568,10 +632,16 @@ public struct PromptQuestion: Hashable, Sendable {
 }
 
 /// Mirror DTO for `FilterPreviewPort` ("Try it" preview without leaking `filter-settings.Domain`).
-public struct PreviewQuestionDTO: Hashable, Sendable {
+public struct PreviewQuestionDTO: Hashable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
     public let promptQuestion: PromptQuestion
     public let hidingAnswerIndices: [Int]
     public let threshold: Threshold
+
+    public var description: String {
+        "PreviewQuestionDTO(\(promptQuestion), hiding=\(hidingAnswerIndices), threshold=\(threshold.value))"
+    }
+
+    public var debugDescription: String { description }
 
     public init(
         promptQuestion: PromptQuestion,

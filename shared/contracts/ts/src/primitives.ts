@@ -86,21 +86,72 @@ export function validateRegistrableDomain(raw: string): ContractResult<string> {
   return contractOk(raw);
 }
 
+const PORT_RE = /^[1-9][0-9]{0,4}$/;
+
+function parseOriginAuthority(authority: string): ContractResult<string> {
+  if (
+    authority.length === 0 ||
+    authority.includes("/") ||
+    authority.includes("?") ||
+    authority.includes("#") ||
+    authority.includes("@")
+  ) {
+    return contractErr(
+      "invalid_identifier",
+      "origin",
+      "Origin must contain scheme and host[:port] only.",
+    );
+  }
+  const colonIdx = authority.indexOf(":");
+  if (colonIdx === -1) {
+    return contractOk(authority);
+  }
+  if (authority.indexOf(":", colonIdx + 1) !== -1) {
+    return contractErr("invalid_identifier", "origin", "Origin authority has multiple colons.");
+  }
+  const host = authority.slice(0, colonIdx);
+  const portText = authority.slice(colonIdx + 1);
+  if (!PORT_RE.test(portText) || Number(portText) > 65535) {
+    return contractErr("invalid_identifier", "origin", "Origin port must be 1..65535.");
+  }
+  return contractOk(host);
+}
+
 export function validateOrigin(raw: string): ContractResult<string> {
   const bytes = utf8ByteLength(raw);
   if (bytes === 0 || bytes > 256 || !PRINTABLE_ASCII_RE.test(raw)) {
     return contractErr("invalid_identifier", "origin", "Invalid origin.");
   }
-  const isHttps = raw.startsWith("https://") && raw.length > 8;
-  const isLoopback = raw.startsWith("http://127.0.0.1");
-  if (!isHttps && !isLoopback) {
-    return contractErr(
-      "invalid_identifier",
-      "origin",
-      "Origin must use https:// or loopback http://127.0.0.1.",
-    );
+  if (raw.startsWith("https://")) {
+    const hostRes = parseOriginAuthority(raw.slice("https://".length));
+    if (!hostRes.ok) return hostRes;
+    const domainRes = validateRegistrableDomain(hostRes.value);
+    if (!domainRes.ok) {
+      return contractErr(
+        "invalid_identifier",
+        "origin",
+        "HTTPS origin host must be a valid domain.",
+      );
+    }
+    return contractOk(raw);
   }
-  return contractOk(raw);
+  if (raw.startsWith("http://")) {
+    const hostRes = parseOriginAuthority(raw.slice("http://".length));
+    if (!hostRes.ok) return hostRes;
+    if (hostRes.value !== "127.0.0.1") {
+      return contractErr(
+        "invalid_identifier",
+        "origin",
+        "HTTP origin is allowed only for 127.0.0.1.",
+      );
+    }
+    return contractOk(raw);
+  }
+  return contractErr(
+    "invalid_identifier",
+    "origin",
+    "Origin must use https:// or loopback http://127.0.0.1.",
+  );
 }
 
 export function validateBoundedText(

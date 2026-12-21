@@ -194,6 +194,12 @@
       "kind": "message"
     },
     {
+      "name": "char_bound_exceeded",
+      "path": "invalid/char_bound_exceeded.json",
+      "expectedError": "char_bound_exceeded",
+      "kind": "message"
+    },
+    {
       "name": "unknown_required_capability",
       "path": "invalid/unknown_required_capability.json",
       "expectedError": "unknown_required_capability",

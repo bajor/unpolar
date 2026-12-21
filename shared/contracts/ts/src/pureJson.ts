@@ -138,6 +138,9 @@ interface JsonToken {
 const JSON_TOKEN_RE =
   /([ \t\r\n]+)|([{}[\]:,])|("(?:[^"\\]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*")|(-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)|(true)|(false)|(null)|([\s\S])/g;
 
+const MAX_JSON_TOKENS = 2048;
+const MAX_CONTAINER_ELEMENTS = 600;
+
 function tokenizeJson(text: string): ContractResult<readonly JsonToken[]> {
   const tokens: readonly JsonToken[] = Array.from(text.matchAll(JSON_TOKEN_RE))
     .map<JsonToken | null>((m) => {
@@ -152,6 +155,9 @@ function tokenizeJson(text: string): ContractResult<readonly JsonToken[]> {
     })
     .filter((tok): tok is JsonToken => tok !== null);
 
+  if (tokens.length > MAX_JSON_TOKENS) {
+    return contractErr("malformed_json", null, "JSON token count exceeded.");
+  }
   if (tokens.some((tok) => tok.kind === "invalid")) {
     return contractErr("malformed_json", null, "Malformed token in JSON input.");
   }
@@ -313,6 +319,9 @@ function parseObjectAt(
   if (current.kind !== "string") {
     return contractErr("malformed_json", null, "Expected string key in JSON object.");
   }
+  if (Object.keys(acc).length >= MAX_CONTAINER_ELEMENTS) {
+    return contractErr("malformed_json", null, "JSON object entry bound exceeded.");
+  }
   const keyRes = decodeJsonStringLiteral(current.raw);
   if (!keyRes.ok) return keyRes;
   if (Object.prototype.hasOwnProperty.call(acc, keyRes.value)) {
@@ -360,6 +369,9 @@ function parseArrayAt(
   }
   if (current.kind === "punct" && current.raw === "]" && acc.length === 0) {
     return contractOk({ value: Object.freeze({ kind: "array", value: acc }), next: index + 1 });
+  }
+  if (acc.length >= MAX_CONTAINER_ELEMENTS) {
+    return contractErr("malformed_json", null, "JSON array element bound exceeded.");
   }
   const valRes = parseValueAt(tokens, index, depth);
   if (!valRes.ok) return valRes;

@@ -15,6 +15,7 @@ import {
   decodeContractMessage,
   decodeModelTuple,
   decodePreviewQuestionDTO,
+  encodeCanonicalJsonString,
   encodeContractMessage,
   encodeModelTuple,
   encodePreviewQuestionDTO,
@@ -24,6 +25,7 @@ import {
   parseStrictJsonUtf8,
   resolveContractLimits,
   siteStatusPrecedenceRank,
+  validateOrigin,
   validateThreshold,
 } from "../src/index.js";
 
@@ -255,5 +257,44 @@ describe("020 R1 message contracts CON-01 @task-020", () => {
       }),
       { numRuns: propertyNumRuns() },
     );
+  });
+
+  it("enforces canonical float parity, hostile flat JSON bounds, safe integers, and strict origins", () => {
+    expect(encodeCanonicalJsonString({ kind: "double", value: 0.00001 })).toBe("0.00001");
+    expect(encodeCanonicalJsonString({ kind: "double", value: 0.000001 })).toBe("0.000001");
+    expect(encodeCanonicalJsonString({ kind: "double", value: 1e-7 })).toBe("1e-7");
+    expect(encodeCanonicalJsonString({ kind: "double", value: 0.0000005 })).toBe("5e-7");
+    expect(encodeCanonicalJsonString({ kind: "double", value: 1.0 })).toBe("1");
+    expect(encodeCanonicalJsonString({ kind: "double", value: -0.0 })).toBe("0");
+
+    const hostile = encodeStrictUtf8(`[${Array.from({ length: 8000 }, () => "0").join(",")}]`);
+    const hostileRes = parseStrictJsonUtf8(hostile);
+    expect(hostileRes.ok).toBe(false);
+    if (!hostileRes.ok) {
+      expect(hostileRes.error.code).toBe("malformed_json");
+    }
+
+    const unsafeRev = createEffectiveStateRevision({
+      preferencesRevision: 9_007_199_254_740_992,
+      consentRevision: 0,
+      filterRevision: 0,
+      decisionSettingsRevision: 0,
+      modelGeneration: 0,
+    });
+    expect(unsafeRev.ok).toBe(false);
+
+    expect(validateOrigin("https://x.com").ok).toBe(true);
+    expect(validateOrigin("https://x.com:8443").ok).toBe(true);
+    expect(validateOrigin("http://127.0.0.1:4173").ok).toBe(true);
+    for (const badOrigin of [
+      "http://127.0.0.1.evil.example",
+      "https://x.com/path",
+      "https://x.com?q=1",
+      "https://user@x.com",
+      "https://x.com:0",
+      "https://x.com:70000",
+    ]) {
+      expect(validateOrigin(badOrigin).ok).toBe(false);
+    }
   });
 });
