@@ -188,11 +188,8 @@ extension PureJSON {
             }
             return (scalar, afterFirst + 6)
         }
-        if codeUnit >= 0xdc00 && codeUnit <= 0xdfff {
-            throw utf8Error("Unpaired UTF-16 low surrogate escape in JSON string.")
-        }
         guard let scalar = Unicode.Scalar(UInt32(codeUnit)) else {
-            throw utf8Error("Invalid Unicode scalar escape.")
+            throw utf8Error("Invalid or unpaired UTF-16 scalar escape.")
         }
         return (scalar, afterFirst)
     }

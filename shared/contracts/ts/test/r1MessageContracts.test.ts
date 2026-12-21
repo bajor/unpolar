@@ -37,20 +37,15 @@ interface InvalidFixtureEntry {
   readonly name: string;
   readonly path: string;
   readonly expectedError: string;
-  readonly kind: string;
 }
 
 interface FixtureManifest {
-  readonly schemaVersion: string;
   readonly valid: readonly ValidFixtureEntry[];
   readonly invalid: readonly InvalidFixtureEntry[];
 }
 
-const NIGHTLY_RUNS = 1000;
-const PR_RUNS = 100;
-
 function propertyNumRuns(): number {
-  return process.env["PROP_BUDGET"] === "nightly" ? NIGHTLY_RUNS : PR_RUNS;
+  return process.env["PROP_BUDGET"] === "nightly" ? 1000 : 100;
 }
 
 const TEST_DIR = dirname(fileURLToPath(import.meta.url));

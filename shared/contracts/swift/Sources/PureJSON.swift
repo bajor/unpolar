@@ -13,25 +13,18 @@ public enum PureJSONValue: Equatable, Hashable, Sendable {
 public enum PureJSON: Sendable {
     static let maxNestingDepth = 32
 
-    /// Strictly validates UTF-8 bytes (rejecting truncated multi-byte sequences, overlongs, and surrogates).
     public static func validateUTF8(_ bytes: [UInt8]) throws(ContractDecodeError) -> String {
-        var idx = 0
-        var scalars = String.UnicodeScalarView()
-        scalars.reserveCapacity(bytes.count)
-        while idx < bytes.count {
-            let (scalar, nextIdx) = try decodeUTF8Scalar(bytes, at: idx)
-            scalars.append(scalar)
-            idx = nextIdx
+        guard let decoded = String(validating: bytes, as: UTF8.self) else {
+            throw utf8Error("Invalid or truncated UTF-8 byte sequence.")
         }
-        return String(scalars)
+        return decoded
     }
 
     /// Parses strict UTF-8 JSON bytes rejecting duplicate keys, lone surrogates, and trailing tokens.
     public static func parse(utf8Bytes: [UInt8]) throws(ContractDecodeError) -> PureJSONValue {
         let text = try validateUTF8(utf8Bytes)
         let scalars = Array(text.unicodeScalars)
-        let start = skipWhitespace(scalars, from: 0)
-        let (value, afterValue) = try parseValue(scalars, at: start, depth: 0)
+        let (value, afterValue) = try parseValue(scalars, at: 0, depth: 0)
         let end = skipWhitespace(scalars, from: afterValue)
         guard end == scalars.count else {
             throw jsonError("Unexpected trailing data after JSON root value.")
@@ -54,7 +47,7 @@ public enum PureJSON: Sendable {
         case .array(let elements):
             return "[" + elements.map { encodeCanonicalString($0) }.joined(separator: ",") + "]"
         case .object(let entries):
-            let sorted = entries.sorted { compareUTF16CodeUnits($0.key, $1.key) }
+            let sorted = entries.sorted { $0.key.utf16.lexicographicallyPrecedes($1.key.utf16) }
             let pairs = sorted.map { escapeString($0.key) + ":" + encodeCanonicalString($0.value) }
             return "{" + pairs.joined(separator: ",") + "}"
         }
@@ -66,103 +59,6 @@ public enum PureJSON: Sendable {
 
     static func jsonError(_ detail: String) -> ContractDecodeError {
         ContractDecodeError(code: .malformedJson, field: nil, detail: detail)
-    }
-
-    private static func decodeUTF8Scalar(
-        _ bytes: [UInt8],
-        at idx: Int
-    ) throws(ContractDecodeError) -> (Unicode.Scalar, Int) {
-        let lead = bytes[idx]
-        if lead < 0x80 {
-            guard let scalar = Unicode.Scalar(UInt32(lead)) else {
-                throw utf8Error("Invalid ASCII byte.")
-            }
-            return (scalar, idx + 1)
-        }
-        if lead >= 0xc2 && lead <= 0xdf {
-            return try decodeTwoByteUTF8(bytes, at: idx, lead: lead)
-        }
-        if lead >= 0xe0 && lead <= 0xef {
-            return try decodeThreeByteUTF8(bytes, at: idx, lead: lead)
-        }
-        if lead >= 0xf0 && lead <= 0xf4 {
-            return try decodeFourByteUTF8(bytes, at: idx, lead: lead)
-        }
-        throw utf8Error("Invalid UTF-8 lead byte.")
-    }
-
-    private static func decodeTwoByteUTF8(
-        _ bytes: [UInt8],
-        at idx: Int,
-        lead: UInt8
-    ) throws(ContractDecodeError) -> (Unicode.Scalar, Int) {
-        guard idx + 1 < bytes.count else {
-            throw utf8Error("Truncated 2-byte UTF-8 sequence.")
-        }
-        let byte1 = bytes[idx + 1]
-        guard (byte1 & 0xc0) == 0x80 else {
-            throw utf8Error("Invalid 2-byte UTF-8 continuation byte.")
-        }
-        let codepoint = (UInt32(lead & 0x1f) << 6) | UInt32(byte1 & 0x3f)
-        guard let scalar = Unicode.Scalar(codepoint) else {
-            throw utf8Error("Invalid 2-byte Unicode scalar.")
-        }
-        return (scalar, idx + 2)
-    }
-
-    private static func decodeThreeByteUTF8(
-        _ bytes: [UInt8],
-        at idx: Int,
-        lead: UInt8
-    ) throws(ContractDecodeError) -> (Unicode.Scalar, Int) {
-        guard idx + 2 < bytes.count else {
-            throw utf8Error("Truncated 3-byte UTF-8 sequence.")
-        }
-        let byte1 = bytes[idx + 1]
-        let byte2 = bytes[idx + 2]
-        guard (byte1 & 0xc0) == 0x80, (byte2 & 0xc0) == 0x80 else {
-            throw utf8Error("Invalid 3-byte UTF-8 continuation byte.")
-        }
-        if lead == 0xe0 && byte1 < 0xa0 {
-            throw utf8Error("Overlong 3-byte UTF-8 encoding.")
-        }
-        if lead == 0xed && byte1 >= 0xa0 {
-            throw utf8Error("UTF-16 surrogate codepoint forbidden in UTF-8.")
-        }
-        let codepoint =
-            (UInt32(lead & 0x0f) << 12) | (UInt32(byte1 & 0x3f) << 6) | UInt32(byte2 & 0x3f)
-        guard let scalar = Unicode.Scalar(codepoint) else {
-            throw utf8Error("Invalid 3-byte Unicode scalar.")
-        }
-        return (scalar, idx + 3)
-    }
-
-    private static func decodeFourByteUTF8(
-        _ bytes: [UInt8],
-        at idx: Int,
-        lead: UInt8
-    ) throws(ContractDecodeError) -> (Unicode.Scalar, Int) {
-        guard idx + 3 < bytes.count else {
-            throw utf8Error("Truncated 4-byte UTF-8 sequence.")
-        }
-        let byte1 = bytes[idx + 1]
-        let byte2 = bytes[idx + 2]
-        let byte3 = bytes[idx + 3]
-        guard (byte1 & 0xc0) == 0x80, (byte2 & 0xc0) == 0x80, (byte3 & 0xc0) == 0x80 else {
-            throw utf8Error("Invalid 4-byte UTF-8 continuation byte.")
-        }
-        if (lead == 0xf0 && byte1 < 0x90) || (lead == 0xf4 && byte1 > 0x8f) {
-            throw utf8Error("Overlong or out-of-range 4-byte UTF-8 sequence.")
-        }
-        let codepoint =
-            (UInt32(lead & 0x07) << 18)
-            | (UInt32(byte1 & 0x3f) << 12)
-            | (UInt32(byte2 & 0x3f) << 6)
-            | UInt32(byte3 & 0x3f)
-        guard let scalar = Unicode.Scalar(codepoint) else {
-            throw utf8Error("Invalid 4-byte Unicode scalar.")
-        }
-        return (scalar, idx + 4)
     }
 
     private static func formatCanonicalDouble(_ value: Double) -> String {
@@ -177,20 +73,6 @@ public enum PureJSON: Sendable {
             return String(Int64(value))
         }
         return String(value)
-    }
-
-    private static func compareUTF16CodeUnits(_ lhs: String, _ rhs: String) -> Bool {
-        var leftIter = lhs.utf16.makeIterator()
-        var rightIter = rhs.utf16.makeIterator()
-        while true {
-            switch (leftIter.next(), rightIter.next()) {
-            case (nil, nil): return false
-            case (nil, .some): return true
-            case (.some, nil): return false
-            case (.some(let left), .some(let right)) where left != right: return left < right
-            default: continue
-            }
-        }
     }
 
     private static func escapeString(_ text: String) -> String {

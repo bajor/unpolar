@@ -4,7 +4,6 @@ import SharedContracts
 import Testing
 
 private struct FixtureManifest: Decodable {
-    let schemaVersion: String
     let valid: [ValidFixtureEntry]
     let invalid: [InvalidFixtureEntry]
 }
@@ -19,7 +18,6 @@ private struct InvalidFixtureEntry: Decodable {
     let name: String
     let path: String
     let expectedError: String
-    let kind: String
 }
 
 private func sharedFixturesDir() -> URL {

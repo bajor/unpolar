@@ -5,9 +5,7 @@ extension ContractCodec {
             "requiredCapabilities": .array(message.requiredCapabilities.map { .string($0.rawValue) }),
             "schemaVersion": .string(message.schemaVersion.canonicalString),
         ]
-        for (key, value) in encodeBodyFields(message.body) {
-            fields[key] = value
-        }
+        fields.merge(encodeBodyFields(message.body)) { _, bodyValue in bodyValue }
         return .object(fields)
     }
 

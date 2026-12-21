@@ -474,7 +474,7 @@ def _resolve_ts_specifier(
     registry: ModuleRegistry,
     module_by_id: dict[str, ModuleEntry],
     *,
-    is_test: bool = False,
+    is_test: bool,
 ) -> tuple[SourceRef | None, str | None]:
     if specifier in APPROVED_TS_EXTERNAL_PACKAGES or any(
         specifier.startswith(f"{pkg}/") for pkg in APPROVED_TS_EXTERNAL_PACKAGES

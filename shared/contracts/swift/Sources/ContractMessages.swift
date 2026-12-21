@@ -196,27 +196,19 @@ public struct GetSiteStatusRequest: Hashable, Sendable {
         safariAccess: [SiteSafariAccess],
         pluginHealth: [SitePluginHealth]
     ) throws(ContractDecodeError) {
-        var seenAccess: Set<SiteId> = []
-        for entry in safariAccess {
-            guard !seenAccess.contains(entry.siteId) else {
-                throw ContractDecodeError(
-                    code: .invariantViolation,
-                    field: "safariAccess",
-                    detail: "Duplicate siteId in safariAccess."
-                )
-            }
-            seenAccess.insert(entry.siteId)
+        guard Set(safariAccess.map(\.siteId)).count == safariAccess.count else {
+            throw ContractDecodeError(
+                code: .invariantViolation,
+                field: "safariAccess",
+                detail: "Duplicate siteId in safariAccess."
+            )
         }
-        var seenHealth: Set<SiteId> = []
-        for entry in pluginHealth {
-            guard !seenHealth.contains(entry.siteId) else {
-                throw ContractDecodeError(
-                    code: .invariantViolation,
-                    field: "pluginHealth",
-                    detail: "Duplicate siteId in pluginHealth."
-                )
-            }
-            seenHealth.insert(entry.siteId)
+        guard Set(pluginHealth.map(\.siteId)).count == pluginHealth.count else {
+            throw ContractDecodeError(
+                code: .invariantViolation,
+                field: "pluginHealth",
+                detail: "Duplicate siteId in pluginHealth."
+            )
         }
         self.requestId = requestId
         self.safariAccess = safariAccess
@@ -243,16 +235,12 @@ public struct GetSiteStatusResponse: Hashable, Sendable {
         waitSettings: DecisionWaitSettingsDTO,
         sites: [SiteStatusEntry]
     ) throws(ContractDecodeError) {
-        var seen: Set<SiteId> = []
-        for site in sites {
-            guard !seen.contains(site.siteId) else {
-                throw ContractDecodeError(
-                    code: .invariantViolation,
-                    field: "sites",
-                    detail: "Duplicate siteId in GetSiteStatusResponse."
-                )
-            }
-            seen.insert(site.siteId)
+        guard Set(sites.map(\.siteId)).count == sites.count else {
+            throw ContractDecodeError(
+                code: .invariantViolation,
+                field: "sites",
+                detail: "Duplicate siteId in GetSiteStatusResponse."
+            )
         }
         self.requestId = requestId
         self.effectiveRevision = effectiveRevision
@@ -362,16 +350,12 @@ public struct MarkSeenRequest: Hashable, Sendable {
                 detail: "MarkSeen siteIds must contain 1...32 unique entries."
             )
         }
-        var seen: Set<SiteId> = []
-        for siteId in siteIds {
-            guard !seen.contains(siteId) else {
-                throw ContractDecodeError(
-                    code: .invariantViolation,
-                    field: "siteIds",
-                    detail: "Duplicate siteId in MarkSeen."
-                )
-            }
-            seen.insert(siteId)
+        guard Set(siteIds).count == siteIds.count else {
+            throw ContractDecodeError(
+                code: .invariantViolation,
+                field: "siteIds",
+                detail: "Duplicate siteId in MarkSeen."
+            )
         }
         self.requestId = requestId
         self.siteIds = siteIds
@@ -743,14 +727,8 @@ public struct ContractMessage: Hashable, Sendable {
                 detail: "Unsupported contract schemaVersion '\(schemaVersion.canonicalString)'."
             )
         }
-        var unique: [ContractCapability] = []
-        var seen: Set<ContractCapability> = []
-        for capability in requiredCapabilities where !seen.contains(capability) {
-            seen.insert(capability)
-            unique.append(capability)
-        }
         self.schemaVersion = schemaVersion
-        self.requiredCapabilities = unique.sorted()
+        self.requiredCapabilities = Array(Set(requiredCapabilities)).sorted()
         self.body = body
     }
 }
