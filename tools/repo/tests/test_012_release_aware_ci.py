@@ -685,10 +685,24 @@ class Task012ReleaseAwareCITests(unittest.TestCase):
             cov_steps,
         )
         self.assertIn("!failure() && !cancelled()", jobs["check-apple"]["if"])
+        for macos_job in (
+            jobs["check-fast-swift"],
+            jobs["check-apple"],
+            bundle.nightly_doc["jobs"]["check-all-macos"],
+        ):
+            self.assertTrue(
+                any("make sync-macos-tools" in str(step.get("run", "")) for step in macos_job["steps"]),
+                macos_job,
+            )
+        self.assertEqual(
+            bundle.nightly_doc["jobs"]["check-all-macos"].get("if"),
+            "github.event_name == 'workflow_dispatch'",
+        )
         strict_bundle, strict_errs = build_workflows(REPO_ROOT, env={}, macos_ci_advisory=False)
         self.assertEqual(strict_errs, [], strict_errs)
         assert strict_bundle is not None
         self.assertIn("!failure() && !cancelled()", strict_bundle.ci_doc["jobs"]["check-apple"]["if"])
+        self.assertNotIn("if", strict_bundle.nightly_doc["jobs"]["check-all-macos"])
 
         # End-to-end exact-commit fan-in verification (--verify-results) across nested artifact directories
         # with Unpolar.xcodeproj Xcode Swift tests deferred to check-apple and zero filename collisions.

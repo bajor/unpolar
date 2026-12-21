@@ -39,7 +39,7 @@ jobs:
       - name: Run full portable checks
         run: make check-all-portable PROP_BUDGET=nightly
   check-all-macos:
-    name: nightly macOS verification (FMT-01 LINT-01 TYPE-01 PROP-01 APL-01 DEV-01)
+    name: nightly macOS verification (FMT-01 LINT-01 TYPE-01 PROP-01 APL-01 DEV-01; manual macos-26 advisory)
     runs-on: macos-26
     timeout-minutes: 90
     steps:
@@ -60,8 +60,11 @@ jobs:
           cache: pnpm
       - name: Sync TypeScript workspace dependencies
         run: make sync-ts
+      - name: Sync macOS Apple CLI tools (swiftlint, xcodegen)
+        run: make sync-macos-tools
       - name: Run full macOS checks (nightly property budget)
         run: make check-all-macos PROP_BUDGET=nightly
+    if: github.event_name == 'workflow_dispatch'
   device-lab-floor-mobile:
     name: device-lab floor-mobile (disabled until 017b; PERF-09 BDD-01)
     if: ${{ false && !failure() && !cancelled() }}

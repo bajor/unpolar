@@ -266,7 +266,11 @@ def build_workflows(
         device_lab_enabled=device_lab_enabled,
     )
 
-    nightly_doc = build_nightly_workflow_doc(registry, device_lab_enabled=device_lab_enabled)
+    nightly_doc = build_nightly_workflow_doc(
+        registry,
+        macos_ci_advisory=macos_ci_advisory,
+        device_lab_enabled=device_lab_enabled,
+    )
     ci_header = (
         "# Generated from the live module registry by `tools/repo gen-steps` (GEN-01). Do not edit by hand.",
         f"# Scope: target_release={registry.target_release}, target_tier={registry.target_tier}, "
