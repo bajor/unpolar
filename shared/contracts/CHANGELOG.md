@@ -5,5 +5,6 @@ Format: [Component changelogs and versions](../../docs/architecture/11-versionin
 ## Unreleased
 
 ### Added
+- [shared-contracts-20261221-01] (r1-message-contracts) Add R1 JS<->Native and JS<->JS message schemas, strict handwritten Swift/TypeScript decoders and canonical encoders, 5-field effective state revisions, fixture-only release limit guard, and shared CON-01 golden fixtures (task 020).
 - [shared-contracts-20261220-02] (typescript-workspace) Add pinned `@unpolar/shared-contracts` strict TypeScript package mirroring `ContractSchemaVersion` (`1.0.0`) and explicit `EMPTY_SITE_CATALOG_STATE` with `fast-check` property tests (`PROP_BUDGET=nightly` support) and `eslint-plugin-functional` purity enforcement (task 019).
 - [shared-contracts-20261220-01] (swift-targets-and-properties) Add root Swift 6 package target SharedContracts with pure immutable ContractSchemaVersion value type, pinned swift-property-based 2.1.0 property tests with PROP_BUDGET=nightly support, and strict TYPE-01/PURE-01/PROP-01/DEV-01 native validation (task 017).

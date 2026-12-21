@@ -1,0 +1,1 @@
+{"effectiveRevision":{"consentRevision":2,"decisionSettingsRevision":1,"filterRevision":5,"modelGeneration":1,"preferencesRevision":3},"readiness":{"kind":"ready"},"requestId":"req-warmup-ios","requiredCapabilities":["r1.inference.core"],"schemaVersion":"1.0.0","token":{"counter":7,"instanceId":"bg-01"},"type":"WarmupResponse"}

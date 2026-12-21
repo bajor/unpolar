@@ -1,0 +1,257 @@
+{
+  "schemaVersion": "1.0.0",
+  "valid": [
+    {
+      "name": "activated",
+      "path": "valid/activated.json",
+      "kind": "message"
+    },
+    {
+      "name": "get_page_state",
+      "path": "valid/get_page_state.json",
+      "kind": "message"
+    },
+    {
+      "name": "get_revealed_items",
+      "path": "valid/get_revealed_items.json",
+      "kind": "message"
+    },
+    {
+      "name": "get_site_status",
+      "path": "valid/get_site_status.json",
+      "kind": "message"
+    },
+    {
+      "name": "get_site_status_paused_variants",
+      "path": "valid/get_site_status_paused_variants.json",
+      "kind": "message"
+    },
+    {
+      "name": "get_site_status_response",
+      "path": "valid/get_site_status_response.json",
+      "kind": "message"
+    },
+    {
+      "name": "item_batch",
+      "path": "valid/item_batch.json",
+      "kind": "message"
+    },
+    {
+      "name": "item_batch_response",
+      "path": "valid/item_batch_response.json",
+      "kind": "message"
+    },
+    {
+      "name": "mark_seen",
+      "path": "valid/mark_seen.json",
+      "kind": "message"
+    },
+    {
+      "name": "mark_seen_ack",
+      "path": "valid/mark_seen_ack.json",
+      "kind": "message"
+    },
+    {
+      "name": "page_state_response",
+      "path": "valid/page_state_response.json",
+      "kind": "message"
+    },
+    {
+      "name": "presentation_command_clear_dim",
+      "path": "valid/presentation_command_clear_dim.json",
+      "kind": "message"
+    },
+    {
+      "name": "presentation_command_dim",
+      "path": "valid/presentation_command_dim.json",
+      "kind": "message"
+    },
+    {
+      "name": "presentation_command_reveal_all",
+      "path": "valid/presentation_command_reveal_all.json",
+      "kind": "message"
+    },
+    {
+      "name": "report_plugin_health",
+      "path": "valid/report_plugin_health.json",
+      "kind": "message"
+    },
+    {
+      "name": "reveal_item",
+      "path": "valid/reveal_item.json",
+      "kind": "message"
+    },
+    {
+      "name": "revealed_items_response",
+      "path": "valid/revealed_items_response.json",
+      "kind": "message"
+    },
+    {
+      "name": "set_filtering",
+      "path": "valid/set_filtering.json",
+      "kind": "message"
+    },
+    {
+      "name": "set_filtering_response_committed",
+      "path": "valid/set_filtering_response_committed.json",
+      "kind": "message"
+    },
+    {
+      "name": "set_filtering_response_conflict",
+      "path": "valid/set_filtering_response_conflict.json",
+      "kind": "message"
+    },
+    {
+      "name": "set_site_filtering",
+      "path": "valid/set_site_filtering.json",
+      "kind": "message"
+    },
+    {
+      "name": "site_state_changed_reevaluate",
+      "path": "valid/site_state_changed_reevaluate.json",
+      "kind": "message"
+    },
+    {
+      "name": "site_state_changed_stop",
+      "path": "valid/site_state_changed_stop.json",
+      "kind": "message"
+    },
+    {
+      "name": "supersede",
+      "path": "valid/supersede.json",
+      "kind": "message"
+    },
+    {
+      "name": "supersede_ack",
+      "path": "valid/supersede_ack.json",
+      "kind": "message"
+    },
+    {
+      "name": "warmup_ios",
+      "path": "valid/warmup_ios.json",
+      "kind": "message"
+    },
+    {
+      "name": "warmup_macos",
+      "path": "valid/warmup_macos.json",
+      "kind": "message"
+    },
+    {
+      "name": "warmup_response",
+      "path": "valid/warmup_response.json",
+      "kind": "message"
+    },
+    {
+      "name": "window_ack",
+      "path": "valid/window_ack.json",
+      "kind": "message"
+    },
+    {
+      "name": "window_update",
+      "path": "valid/window_update.json",
+      "kind": "message"
+    },
+    {
+      "name": "model_tuple_dto",
+      "path": "valid/model_tuple_dto.json",
+      "kind": "modelTuple"
+    },
+    {
+      "name": "preview_question_dto",
+      "path": "valid/preview_question_dto.json",
+      "kind": "previewQuestion"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "malformed_enum_site_status",
+      "path": "invalid/malformed_enum_site_status.json",
+      "expectedError": "invalid_enum",
+      "kind": "message"
+    },
+    {
+      "name": "malformed_number_numeric_string",
+      "path": "invalid/malformed_number_numeric_string.json",
+      "expectedError": "invalid_type",
+      "kind": "message"
+    },
+    {
+      "name": "malformed_number_float_revision",
+      "path": "invalid/malformed_number_float_revision.json",
+      "expectedError": "invalid_type",
+      "kind": "message"
+    },
+    {
+      "name": "malformed_number_negative_remaining_ms",
+      "path": "invalid/malformed_number_negative_remaining_ms.json",
+      "expectedError": "invalid_number",
+      "kind": "message"
+    },
+    {
+      "name": "utf8_byte_bound_exceeded",
+      "path": "invalid/utf8_byte_bound_exceeded.json",
+      "expectedError": "utf8_byte_bound_exceeded",
+      "kind": "message"
+    },
+    {
+      "name": "unknown_required_capability",
+      "path": "invalid/unknown_required_capability.json",
+      "expectedError": "unknown_required_capability",
+      "kind": "message"
+    },
+    {
+      "name": "unsupported_version_major",
+      "path": "invalid/unsupported_version_major.json",
+      "expectedError": "unsupported_version",
+      "kind": "message"
+    },
+    {
+      "name": "unsupported_version_minor",
+      "path": "invalid/unsupported_version_minor.json",
+      "expectedError": "unsupported_version",
+      "kind": "message"
+    },
+    {
+      "name": "generic_command_envelope",
+      "path": "invalid/generic_command_envelope.json",
+      "expectedError": "generic_envelope_forbidden",
+      "kind": "message"
+    },
+    {
+      "name": "forbidden_r2_export_provider",
+      "path": "invalid/forbidden_r2_export_provider.json",
+      "expectedError": "forbidden_r2_field",
+      "kind": "message"
+    },
+    {
+      "name": "forbidden_r2_reset_epoch",
+      "path": "invalid/forbidden_r2_reset_epoch.json",
+      "expectedError": "forbidden_r2_field",
+      "kind": "message"
+    },
+    {
+      "name": "renamed_field_incompatible",
+      "path": "invalid/renamed_field_incompatible.json",
+      "expectedError": "unknown_field",
+      "kind": "message"
+    },
+    {
+      "name": "duplicate_json_key",
+      "path": "invalid/duplicate_json_key.json",
+      "expectedError": "malformed_json",
+      "kind": "message"
+    },
+    {
+      "name": "truncated_utf8_multibyte",
+      "path": "invalid/truncated_utf8_multibyte.raw",
+      "expectedError": "invalid_utf8",
+      "kind": "message"
+    },
+    {
+      "name": "unpaired_utf16_surrogate",
+      "path": "invalid/unpaired_utf16_surrogate.json",
+      "expectedError": "invalid_utf8",
+      "kind": "message"
+    }
+  ]
+}

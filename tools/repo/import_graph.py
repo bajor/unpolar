@@ -74,6 +74,7 @@ APPROVED_APPLE_SYSTEM_MODULES = frozenset(
 )
 APPROVED_SWIFT_TEST_EXTERNAL_MODULES = frozenset({"PropertyBased"})
 APPROVED_TS_EXTERNAL_PACKAGES = frozenset({"@unpolar/sites", "@unpolar/sites-contract", "vitest", "fast-check"})
+APPROVED_TS_TEST_NODE_BUILTINS = frozenset({"node:fs", "node:path", "node:url"})
 FORBIDDEN_SWIFT_PACKAGE_SINGLE_TOKENS = frozenset({"training", "export", "cloudkit", "premium"})
 FORBIDDEN_SWIFT_PACKAGE_PAIR_TOKENS = (("cloud", "kit"), ("device", "sync"), ("feedback", "collection"))
 FORBIDDEN_TOOLING_YAML_MODULES = frozenset({"ruamel", "strictyaml", "oyaml", "yamlcore", "pyaml"})
@@ -472,10 +473,14 @@ def _resolve_ts_specifier(
     specifier: str,
     registry: ModuleRegistry,
     module_by_id: dict[str, ModuleEntry],
+    *,
+    is_test: bool = False,
 ) -> tuple[SourceRef | None, str | None]:
     if specifier in APPROVED_TS_EXTERNAL_PACKAGES or any(
         specifier.startswith(f"{pkg}/") for pkg in APPROVED_TS_EXTERNAL_PACKAGES
     ):
+        return None, None
+    if is_test and specifier in APPROVED_TS_TEST_NODE_BUILTINS:
         return None, None
     if specifier.startswith("@unpolar/"):
         tail = specifier.removeprefix("@unpolar/")
@@ -551,7 +556,7 @@ def _check_ts_file_imports(
         if _is_free_01_banned(spec):
             errors.append(f"FREE-01: {rel_path}:{lineno}: forbidden StoreKit/Premium import '{spec}'")
             continue
-        target_ref, res_err = _resolve_ts_specifier(rel_path, spec, registry, module_by_id)
+        target_ref, res_err = _resolve_ts_specifier(rel_path, spec, registry, module_by_id, is_test=is_test)
         if res_err is not None:
             errors.append(f"DEP-01: {rel_path}:{lineno}: {res_err}")
             continue

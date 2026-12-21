@@ -1,0 +1,1 @@
+{"effectiveRevision":{"consentRevision":2,"decisionSettingsRevision":1,"filterRevision":5,"modelGeneration":1,"preferencesRevision":3},"requestId":"req-act-1","requiredCapabilities":[],"schemaVersion":"1.0.0","token":{"counter":7,"instanceId":"bg-01"},"type":"Activated","waitSettings":{"cacheEntries":2000,"lookaheadItems":3,"timeoutMs":5000,"windowItems":10}}

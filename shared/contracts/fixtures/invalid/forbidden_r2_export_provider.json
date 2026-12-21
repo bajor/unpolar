@@ -1,0 +1,1 @@
+{"enabled":true,"expectedRevision":3,"exportProvider":"cloud-trainer","requestId":"req-set-all-1","requiredCapabilities":["r1.control.bypass"],"schemaVersion":"1.0.0","type":"SetFiltering"}

@@ -1,0 +1,1 @@
+{"pluginHealth":[{"health":{"kind":"degraded","reason":"extractionBroken"},"siteId":"instagram"},{"health":{"kind":"ok"},"siteId":"x"}],"requestId":"req-status-1","requiredCapabilities":["r1.control.bypass"],"safariAccess":[{"access":"notGranted","siteId":"instagram"},{"access":"granted","siteId":"x"}],"schemaVersion":"1.0.0","type":"GetSiteStatus"}
