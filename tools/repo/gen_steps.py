@@ -278,7 +278,7 @@ def build_workflows(
     )
     nightly_header = (
         "# Generated from the live module registry by `tools/repo gen-steps` (GEN-01). Do not edit by hand.",
-        "# Nightly shell for R1: tasks 025 (MUT-01, FORM-01), P11/061b (STYLE-01), P03b (DIAG-01), and 017b plug in here.",
+        "# Nightly workflow for R1: DIAG-01 (P03b) active; tasks 025 (MUT-01, FORM-01), P11/061b (STYLE-01), and 017b plug in here.",
     )
     ci_yaml = render_workflow_yaml(ci_doc, ci_header)
     nightly_yaml = render_workflow_yaml(nightly_doc, nightly_header)

@@ -357,9 +357,9 @@ rules:
 - id: root-done-02i
   file: AGENTS.md
   section: Before you say you are done
-  rule: 'Advisory/post-push: `architecture-diagram` (`make check-arch-diagram`, task `P03b`).'
-  classification: later_task
-  task: P03b
+  rule: '`.agents/skills/architecture-diagram/SKILL.md` (active, advisory/nightly, task `P03b`, `DIAG-01`): regenerates `docs/diagrams/architecture.svg` from `modules.yaml`, `Package.swift`, TypeScript workspace manifests, and Python import manifests (`make gen-arch-diagram`, `make check-arch-diagram`); never hand-edit the SVG and never block `make check-fast` or `pre-commit`.'
+  classification: judgment
+  skill: architecture-diagram
 - id: root-done-03
   file: AGENTS.md
   section: Before you say you are done

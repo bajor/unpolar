@@ -576,6 +576,15 @@ def build_nightly_workflow_doc(
                 {"name": "Run full portable checks", "run": "make check-all-portable PROP_BUDGET=nightly"},
             ],
         },
+        "check-arch-diagram": {
+            "name": "nightly architecture diagram check (DIAG-01; advisory)",
+            "runs-on": "ubuntu-latest",
+            "timeout-minutes": 10,
+            "steps": [
+                *_uv_setup_steps(),
+                {"name": "Check committed architecture diagram against manifests", "run": "make check-arch-diagram"},
+            ],
+        },
     }
     if has_swift:
         suffix = "; manual macos-26 advisory" if macos_ci_advisory else ""

@@ -2293,6 +2293,7 @@
     }
   },
   "local_skills": [
+    ".agents/skills/architecture-diagram",
     ".agents/skills/changelog-entry",
     ".agents/skills/perf-check",
     ".agents/skills/perf-report",
