@@ -59,6 +59,7 @@ def _init_ts_workspace_fixture(tmp_dir: Path, *, name: str) -> Path:
         shutil.copy2(REPO_ROOT / rel, repo / rel)
 
     shutil.copytree(REPO_ROOT / "shared/contracts/ts", repo / "shared/contracts/ts")
+    shutil.copytree(REPO_ROOT / "shared/contracts/fixtures", repo / "shared/contracts/fixtures")
     shutil.copytree(
         REPO_ROOT / "platform/web-extension",
         repo / "platform/web-extension",

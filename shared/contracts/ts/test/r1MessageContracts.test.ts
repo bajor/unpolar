@@ -65,7 +65,7 @@ function readFixtureBytes(relPath: string): Uint8Array {
   return new Uint8Array(readFileSync(resolve(FIXTURES_DIR, relPath)));
 }
 
-describe("020 R1 message contracts CON-01 @task-020 @entry-shared-contracts-20261221-01", () => {
+describe("020 R1 message contracts CON-01 @task-020", () => {
   it("B1 every golden fixture decodes and re-encodes to exact canonical bytes @REQ-EFFICIENCY", () => {
     const manifest = loadManifest();
     expect(manifest.valid.length).toBeGreaterThan(0);
