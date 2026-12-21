@@ -67,7 +67,9 @@ export function decodeContractMessage(
   if (!capsRes.ok) return capsRes;
   const typeRes = requireString(rootRes.value, "type");
   if (!typeRes.ok) return typeRes;
-  const allowed = R1_MESSAGE_FIELD_REGISTRY[typeRes.value];
+  const allowed = Object.prototype.hasOwnProperty.call(R1_MESSAGE_FIELD_REGISTRY, typeRes.value)
+    ? R1_MESSAGE_FIELD_REGISTRY[typeRes.value]
+    : undefined;
   if (allowed === undefined) {
     return contractErr("invalid_enum", "type", `Unknown R1 message type '${typeRes.value}'.`);
   }

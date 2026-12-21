@@ -11,21 +11,43 @@ extension PureJSON {
         return cursor
     }
 
+    struct ParseStep: Sendable {
+        let value: PureJSONValue
+        let next: Int
+        let remainingNodes: Int
+    }
+
     static func parseValue(
         _ scalars: [Unicode.Scalar],
         at index: Int,
-        depth: Int
-    ) throws(ContractDecodeError) -> (PureJSONValue, Int) {
+        depth: Int,
+        remainingNodes: Int
+    ) throws(ContractDecodeError) -> ParseStep {
         guard depth <= maxNestingDepth else {
             throw jsonError("JSON nesting depth exceeds \(maxNestingDepth).")
         }
+        guard remainingNodes > 0 else {
+            throw jsonError("JSON total node count exceeds \(maxTotalNodes).")
+        }
+        let budget = remainingNodes - 1
         let cursor = skipWhitespace(scalars, from: index)
         guard cursor < scalars.count else {
             throw jsonError("Unexpected end of JSON input.")
         }
         switch scalars[cursor].value {
-        case 0x7b: return try parseObject(scalars, at: cursor, depth: depth + 1)
-        case 0x5b: return try parseArray(scalars, at: cursor, depth: depth + 1)
+        case 0x7b: return try parseObject(scalars, at: cursor, depth: depth + 1, remainingNodes: budget)
+        case 0x5b: return try parseArray(scalars, at: cursor, depth: depth + 1, remainingNodes: budget)
+        default:
+            let (value, next) = try parsePrimitiveValue(scalars, at: cursor)
+            return ParseStep(value: value, next: next, remainingNodes: budget)
+        }
+    }
+
+    private static func parsePrimitiveValue(
+        _ scalars: [Unicode.Scalar],
+        at cursor: Int
+    ) throws(ContractDecodeError) -> (PureJSONValue, Int) {
+        switch scalars[cursor].value {
         case 0x22:
             let (strVal, next) = try parseString(scalars, at: cursor)
             return (.string(strVal), next)
@@ -58,12 +80,14 @@ extension PureJSON {
     private static func parseObject(
         _ scalars: [Unicode.Scalar],
         at index: Int,
-        depth: Int
-    ) throws(ContractDecodeError) -> (PureJSONValue, Int) {
+        depth: Int,
+        remainingNodes: Int
+    ) throws(ContractDecodeError) -> ParseStep {
         var cursor = skipWhitespace(scalars, from: index + 1)
         var entries: [String: PureJSONValue] = [:]
+        var budget = remainingNodes
         if cursor < scalars.count && scalars[cursor].value == 0x7d {
-            return (.object(entries), cursor + 1)
+            return ParseStep(value: .object(entries), next: cursor + 1, remainingNodes: budget)
         }
         while true {
             guard entries.count < maxContainerElements else {
@@ -81,14 +105,20 @@ extension PureJSON {
             guard cursor < scalars.count && scalars[cursor].value == 0x3a else {
                 throw jsonError("Expected ':' after JSON object key.")
             }
-            let (value, afterVal) = try parseValue(scalars, at: cursor + 1, depth: depth)
-            entries[key] = value
-            cursor = skipWhitespace(scalars, from: afterVal)
+            let step = try parseValue(
+                scalars,
+                at: cursor + 1,
+                depth: depth,
+                remainingNodes: budget
+            )
+            budget = step.remainingNodes
+            entries[key] = step.value
+            cursor = skipWhitespace(scalars, from: step.next)
             guard cursor < scalars.count else {
                 throw jsonError("Unterminated JSON object.")
             }
             if scalars[cursor].value == 0x7d {
-                return (.object(entries), cursor + 1)
+                return ParseStep(value: .object(entries), next: cursor + 1, remainingNodes: budget)
             }
             guard scalars[cursor].value == 0x2c else {
                 throw jsonError("Expected ',' or '}' in JSON object.")
@@ -100,25 +130,33 @@ extension PureJSON {
     private static func parseArray(
         _ scalars: [Unicode.Scalar],
         at index: Int,
-        depth: Int
-    ) throws(ContractDecodeError) -> (PureJSONValue, Int) {
+        depth: Int,
+        remainingNodes: Int
+    ) throws(ContractDecodeError) -> ParseStep {
         var cursor = skipWhitespace(scalars, from: index + 1)
         var elements: [PureJSONValue] = []
+        var budget = remainingNodes
         if cursor < scalars.count && scalars[cursor].value == 0x5d {
-            return (.array(elements), cursor + 1)
+            return ParseStep(value: .array(elements), next: cursor + 1, remainingNodes: budget)
         }
         while true {
             guard elements.count < maxContainerElements else {
                 throw jsonError("JSON array exceeds maximum element count (\(maxContainerElements)).")
             }
-            let (val, afterVal) = try parseValue(scalars, at: cursor, depth: depth)
-            elements.append(val)
-            cursor = skipWhitespace(scalars, from: afterVal)
+            let step = try parseValue(
+                scalars,
+                at: cursor,
+                depth: depth,
+                remainingNodes: budget
+            )
+            budget = step.remainingNodes
+            elements.append(step.value)
+            cursor = skipWhitespace(scalars, from: step.next)
             guard cursor < scalars.count else {
                 throw jsonError("Unterminated JSON array.")
             }
             if scalars[cursor].value == 0x5d {
-                return (.array(elements), cursor + 1)
+                return ParseStep(value: .array(elements), next: cursor + 1, remainingNodes: budget)
             }
             guard scalars[cursor].value == 0x2c else {
                 throw jsonError("Expected ',' or ']' in JSON array.")
@@ -292,7 +330,8 @@ extension PureJSON {
             cursor = next
         }
         let token = String(String.UnicodeScalarView(scalars[index..<cursor]))
-        if !isFloat, let intValue = Int64(token), abs(intValue) <= maxSafeInteger {
+        let safeRange = (-maxSafeInteger)...maxSafeInteger
+        if !isFloat, let intValue = Int64(token), safeRange.contains(intValue) {
             return (.int(intValue), cursor)
         }
         guard let doubleValue = Double(token), doubleValue.isFinite else {

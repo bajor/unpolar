@@ -12,6 +12,7 @@ public enum PureJSONValue: Equatable, Hashable, Sendable {
 /// Pure strict UTF-8 / JSON parser and deterministic canonical serializer matching TypeScript byte-for-byte.
 public enum PureJSON: Sendable {
     static let maxNestingDepth = 32
+    static let maxTotalNodes = 4096
 
     public static func validateUTF8(_ bytes: [UInt8]) throws(ContractDecodeError) -> String {
         guard let decoded = String(validating: bytes, as: UTF8.self) else {
@@ -24,12 +25,17 @@ public enum PureJSON: Sendable {
     public static func parse(utf8Bytes: [UInt8]) throws(ContractDecodeError) -> PureJSONValue {
         let text = try validateUTF8(utf8Bytes)
         let scalars = Array(text.unicodeScalars)
-        let (value, afterValue) = try parseValue(scalars, at: 0, depth: 0)
-        let end = skipWhitespace(scalars, from: afterValue)
+        let step = try parseValue(
+            scalars,
+            at: 0,
+            depth: 0,
+            remainingNodes: maxTotalNodes
+        )
+        let end = skipWhitespace(scalars, from: step.next)
         guard end == scalars.count else {
             throw jsonError("Unexpected trailing data after JSON root value.")
         }
-        return value
+        return step.value
     }
 
     /// Encodes a `PureJSONValue` deterministically as compact UTF-8 JSON with sorted keys.
@@ -79,7 +85,7 @@ public enum PureJSON: Sendable {
 
     private static func normalizeECMAScriptNumber(_ raw: String) -> String {
         guard let expIdx = raw.firstIndex(where: { $0 == "e" || $0 == "E" }) else {
-            return raw
+            return raw.hasSuffix(".0") ? String(raw.dropLast(2)) : raw
         }
         let mantissa = String(raw[..<expIdx])
         let expStr = String(raw[raw.index(after: expIdx)...])
