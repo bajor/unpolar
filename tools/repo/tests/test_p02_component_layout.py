@@ -266,6 +266,7 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
     shutil.copy2(REPO_ROOT / ack_rel, repo / ack_rel)
     shutil.copy2(REPO_ROOT / "perf/budgets.yaml", repo / "perf/budgets.yaml")
     shutil.copytree(REPO_ROOT / "shared/contracts/ts", repo / "shared/contracts/ts")
+    shutil.copytree(REPO_ROOT / "shared/contracts/fixtures", repo / "shared/contracts/fixtures")
     shutil.copytree(
         REPO_ROOT / "platform/web-extension",
         repo / "platform/web-extension",
