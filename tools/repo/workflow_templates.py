@@ -585,6 +585,15 @@ def build_nightly_workflow_doc(
                 {"name": "Check committed architecture diagram against manifests", "run": "make check-arch-diagram"},
             ],
         },
+        "check-visual": {
+            "name": "nightly typography check (STYLE-01; advisory)",
+            "runs-on": "macos-26",
+            "timeout-minutes": 10,
+            "steps": [
+                *_uv_setup_steps(with_ts=has_ts),
+                {"name": "Run AST-based per-app typography check", "run": "make visual-check"},
+            ],
+        },
     }
     if has_swift:
         suffix = "; manual macos-26 advisory" if macos_ci_advisory else ""

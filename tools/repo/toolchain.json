@@ -54,6 +54,20 @@
       "locked": "0.17.8",
       "license": "MIT",
       "purpose": "Python FMT-01 formatting and LINT-01 / PURE-01 static checks (Task 010)"
+    },
+    "tree_sitter": {
+      "min": "0.27.0",
+      "max_exclusive": "0.28.0",
+      "locked": "0.27.0",
+      "license": "MIT",
+      "purpose": "Maintained AST parser runtime for Swift visual-check analysis (STYLE-01, Task P11)"
+    },
+    "tree_sitter_swift": {
+      "min": "0.7.4",
+      "max_exclusive": "0.8.0",
+      "locked": "0.7.4",
+      "license": "MIT",
+      "purpose": "Maintained Swift AST grammar for STYLE-01 make visual-check (PKG-01, Task P11)"
     }
   },
   "pinned_check_tools": {
@@ -80,6 +94,7 @@
     },
     "swift": {
       "parser": "swift-syntax-via-swift-format-and-swiftlint",
+      "ast_parser": "tree-sitter-swift",
       "swift_format_version": "6.3.0",
       "swiftlint_version": "0.65.1",
       "license": "Apache-2.0+MIT",

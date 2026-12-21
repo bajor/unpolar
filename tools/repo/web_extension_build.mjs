@@ -19,6 +19,7 @@ const ENTRY_SPECS = [
 const STATIC_ASSETS = [
   { src: "platform/web-extension/manifest.json", dst: "manifest.json" },
   { src: "platform/web-extension/static/popup.html", dst: "popup.html" },
+  { src: "shared/tokens/css/tokens.css", dst: "tokens.css" },
   { src: "platform/web-extension/static/popup.css", dst: "popup.css" },
   {
     src: "platform/web-extension/static/_locales/en/messages.json",
@@ -152,6 +153,7 @@ async function main() {
     fs.copyFileSync(srcAbs, dstAbs);
   }
 
+  validateExtensionCss(path.join(outDirAbs, "tokens.css"));
   validateExtensionCss(path.join(outDirAbs, "popup.css"));
 
   const normalizedMeta = normalizeMetafilePaths(result.metafile, outDirAbs, rootAbs);

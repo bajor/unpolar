@@ -52,6 +52,52 @@ inputs:
       Copyright (c) 2022 Charles Marsh and Astral Software Inc.
       Licensed under the MIT License.
 
+  - id: tree-sitter
+    package: tree-sitter
+    kind: package
+    scope: tooling
+    lockfile: uv.lock
+    source: https://github.com/tree-sitter/py-tree-sitter
+    version: "0.27.0"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-21"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/tree-sitter/py-tree-sitter/blob/v0.27.0/LICENSE
+      notes: MIT license permits commercial static AST parsing with copyright and permission notice preserved; tooling-only package never linked into shipped app binaries.
+    uses:
+      - Maintained AST parser runtime for Swift UI visual-check analysis (STYLE-01, PKG-01, task P11)
+    notices:
+      - MIT License (py-tree-sitter)
+    notice_text: |
+      Copyright (c) 2019 Max Brunsfeld, GitHub
+      Licensed under the MIT License.
+
+  - id: tree-sitter-swift
+    package: tree-sitter-swift
+    kind: package
+    scope: tooling
+    lockfile: uv.lock
+    source: https://github.com/alex-pinkus/tree-sitter-swift
+    version: "0.7.4"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-21"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/alex-pinkus/tree-sitter-swift/blob/0.7.4/LICENSE
+      notes: MIT license permits commercial Swift grammar AST parsing with copyright and permission notice preserved; tooling-only package never linked into shipped app binaries.
+    uses:
+      - Maintained Swift AST grammar for STYLE-01 make visual-check (PKG-01, task P11)
+    notices:
+      - MIT License (tree-sitter-swift)
+    notice_text: |
+      Copyright (c) 2021 alex-pinkus
+      Licensed under the MIT License.
+
   - id: actionlint
     tool_key: actionlint
     kind: tool

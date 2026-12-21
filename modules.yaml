@@ -83,7 +83,7 @@ modules:
     path: platform/apple/shared
     kind: platform
     languages: [swift]
-    depends_on: [shared-contracts]
+    depends_on: [shared-contracts, tokens]
     requirements: []
     release: R1
     device_perf: true
@@ -107,7 +107,7 @@ modules:
     path: platform/web-extension
     kind: platform
     languages: [typescript]
-    depends_on: [shared-contracts]
+    depends_on: [shared-contracts, tokens]
     requirements: []
     release: R1
     device_perf: true
@@ -119,6 +119,14 @@ modules:
     requirements: []
     release: R1
     device_perf: true
+  - id: tokens
+    path: shared/tokens
+    kind: shared
+    languages: [swift]
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: false
   - id: perf
     path: perf
     kind: perf

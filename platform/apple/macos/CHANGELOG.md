@@ -5,6 +5,7 @@ Format: [Component changelogs and versions](../../../docs/architecture/11-versio
 ## Unreleased
 
 ### Added
+- [platform-apple-macos-20261221-01] (typography-tokens-and-visual-check) Link root Swift package product `Tokens` into `UnpolarMacOS` and add native `Font.TextStyle` shell hierarchy verification plus extension popup `rem` text-scaling screenshot-pair tests (`UnpolarMacOSTypographyScalingTests`, B5, task P11).
 - [platform-apple-macos-20261220-02] (typescript-workspace) Bundle built inert MV3 Safari Web Extension assets (scripts, icons, EN/PL `_locales`, and `manifest.json`) into `UnpolarMacOSSafariExtension.appex` via sandbox-safe `Copy Web Extension Resources` build phase and verify resource membership in `make check-apple` (task 019).
 - [platform-apple-macos-20261220-01] (swift-targets-and-properties) Link root Swift package product `SharedContracts` into `UnpolarMacOS` and `UnpolarMacOSSafariExtension` under Swift 6 strict concurrency with warnings as errors and assert `contractSchemaVersion` in `UnpolarMacOSSkeletonTests` (task 017).
 - [platform-apple-macos-20261217-01] (macos-target-skeletons) Add inert arm64-only macOS containing app (`app.unpolar.macos`), Safari Web Extension (`app.unpolar.macos.safari`), embedded sandboxed persistent XPC service (`app.unpolar.macos.inference-xpc`, ADR-0072), `$(TeamIdentifierPrefix)app.unpolar.shared` entitlements with zero network access, Required Reason privacy manifests, and native Swift Testing skeleton suite with XCUITest launch/idle smoke target.

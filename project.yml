@@ -151,6 +151,8 @@ targets:
         codeSign: true
       - package: Unpolar
         product: SharedContracts
+      - package: Unpolar
+        product: Tokens
     settings:
       base:
         PRODUCT_NAME: Unpolar
@@ -289,6 +291,8 @@ targets:
         codeSign: true
       - package: Unpolar
         product: SharedContracts
+      - package: Unpolar
+        product: Tokens
     settings:
       base:
         PRODUCT_NAME: Unpolar

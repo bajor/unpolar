@@ -409,6 +409,7 @@ def audit_apple_appex_web_extension(ext_bundle: Path, *, platform: str, label: s
 STAGED_BUILD_PREFIXES: tuple[str, ...] = (
     "platform/web-extension/",
     "shared/contracts/ts/",
+    "shared/tokens/",
 )
 STAGED_BUILD_EXACT_FILES: frozenset[str] = frozenset(
     {

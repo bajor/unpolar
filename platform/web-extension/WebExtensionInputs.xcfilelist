@@ -2,6 +2,7 @@ $(SRCROOT)/platform/web-extension/dist/manifest.json
 $(SRCROOT)/platform/web-extension/dist/background.js
 $(SRCROOT)/platform/web-extension/dist/popup.html
 $(SRCROOT)/platform/web-extension/dist/popup.js
+$(SRCROOT)/platform/web-extension/dist/tokens.css
 $(SRCROOT)/platform/web-extension/dist/popup.css
 $(SRCROOT)/platform/web-extension/dist/content.js
 $(SRCROOT)/platform/web-extension/dist/_locales/en/messages.json

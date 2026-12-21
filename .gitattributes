@@ -12,6 +12,8 @@ uv.lock linguist-generated
 Package.resolved linguist-generated
 pnpm-lock.yaml linguist-generated
 platform/apple/shared/legal/ACKNOWLEDGEMENTS.md linguist-generated
+shared/tokens/swift/Sources/UnpolarTokens.swift linguist-generated
+shared/tokens/css/tokens.css linguist-generated
 
 # Vendored third-party skills synced from github.com/bajor/skills (SKL-01)
 .agents/LICENSES/** linguist-vendored

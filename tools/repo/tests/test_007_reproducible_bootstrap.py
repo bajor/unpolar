@@ -492,7 +492,7 @@ class ReproducibleBootstrapTests(unittest.TestCase):
             self.assertEqual(dist_proc.returncode, 0, dist_proc.stderr)
             installed = set(json.loads(dist_proc.stdout))
             self.assertEqual(installed & excluded, set(), f"Forbidden R1 packages installed: {installed & excluded}")
-            self.assertEqual(installed, {"pyyaml", "ruff"})
+            self.assertEqual(installed, {"pyyaml", "ruff", "tree-sitter", "tree-sitter-swift"})
 
             # Verify global Git config, personal harness configs, and selected Xcode are unchanged.
             self.assertEqual(global_git_cfg.read_text(encoding="utf-8"), "[user]\n\tname = Stable Owner\n")
@@ -571,15 +571,19 @@ class ReproducibleBootstrapTests(unittest.TestCase):
         locked_pairs, lock_errs = list_locked_packages(REPO_ROOT)
         self.assertEqual(decl_errs, [])
         self.assertEqual(lock_errs, [])
-        self.assertEqual(declared, sorted([APPROVED_YAML_PARSER, "ruff"]))
-        self.assertEqual([name for name, _ in locked_pairs], sorted([APPROVED_YAML_PARSER, "ruff"]))
+        expected_py_deps = sorted([APPROVED_YAML_PARSER, "ruff", "tree-sitter", "tree-sitter-swift"])
+        self.assertEqual(declared, expected_py_deps)
+        self.assertEqual([name for name, _ in locked_pairs], expected_py_deps)
 
-        # Verify pyyaml and ruff are actively used in current tools/repo sources and locked versions match toolchain.json.
+        # Verify pyyaml, ruff, and tree-sitter-swift are actively used in current tools/repo sources
+        # and locked versions match toolchain.json.
         repo_sources = "\n".join(
             path.read_text(encoding="utf-8") for path in sorted((REPO_ROOT / "tools/repo").glob("*.py"))
         )
         self.assertRegex(repo_sources, r"(?m)^import yaml\b")
         self.assertIn('"ruff"', repo_sources)
+        self.assertRegex(repo_sources, r"(?m)^import tree_sitter\b")
+        self.assertRegex(repo_sources, r"(?m)^import tree_sitter_swift\b")
 
         config, cfg_errs = load_toolchain_config(REPO_ROOT)
         self.assertEqual(cfg_errs, [])
@@ -587,6 +591,8 @@ class ReproducibleBootstrapTests(unittest.TestCase):
         locked_by_name = dict(locked_pairs)
         self.assertEqual(locked_by_name[APPROVED_YAML_PARSER], config["portable"]["pyyaml"]["locked"])
         self.assertEqual(locked_by_name["ruff"], config["portable"]["ruff"]["locked"])
+        self.assertEqual(locked_by_name["tree-sitter"], config["portable"]["tree_sitter"]["locked"])
+        self.assertEqual(locked_by_name["tree-sitter-swift"], config["portable"]["tree_sitter_swift"]["locked"])
 
         makefile_text = (REPO_ROOT / "Makefile").read_text(encoding="utf-8")
         make_targets = set(MAKEFILE_TARGET_RE.findall(makefile_text))

@@ -16,6 +16,7 @@ for rel in \
     background.js \
     popup.html \
     popup.js \
+    tokens.css \
     popup.css \
     content.js \
     _locales/en/messages.json \

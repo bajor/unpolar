@@ -822,7 +822,7 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
         """@task-P14 A2: every root and nested AGENTS.md rule (including preamble/unstructured) classified once; missing fails."""
         errors, stats = check_agents_catalog(REPO_ROOT)
         self.assertEqual(errors, [], errors)
-        self.assertEqual(stats["agents_files"], 13)
+        self.assertEqual(stats["agents_files"], 14)
         self.assertEqual(stats["rules_extracted"], stats["catalog_entries"])
         self.assertGreaterEqual(stats["rules_extracted"], 107)
 

@@ -45,6 +45,7 @@ EXPECTED_P02_MODULES: tuple[tuple[str, str, str], ...] = (
     ("platform-apple-macos", "platform/apple/macos", "platform"),
     ("platform-web-extension", "platform/web-extension", "platform"),
     ("shared-contracts", "shared/contracts", "shared"),
+    ("tokens", "shared/tokens", "shared"),
     ("perf", "perf", "perf"),
     ("performance", "performance", "docs"),
     ("docs", "docs", "docs"),
@@ -269,6 +270,12 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
     shutil.copytree(REPO_ROOT / "shared/contracts/ts", repo / "shared/contracts/ts")
     shutil.copytree(REPO_ROOT / "shared/contracts/fixtures", repo / "shared/contracts/fixtures")
     shutil.copytree(
+        REPO_ROOT / "shared/tokens",
+        repo / "shared/tokens",
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns("Tests", "test", "CHANGELOG.md"),
+    )
+    shutil.copytree(
         REPO_ROOT / "platform/web-extension",
         repo / "platform/web-extension",
         dirs_exist_ok=True,
@@ -302,8 +309,9 @@ class P02ComponentLayoutTests(unittest.TestCase):
         self.assertEqual(mod.release, "R1")
         expected_populated: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {
             "shared-contracts": ((), (), ("swift", "typescript")),
-            "platform-web-extension": (("shared-contracts",), (), ("typescript",)),
-            "platform-apple": (("shared-contracts",), (), ("swift",)),
+            "tokens": ((), (), ("swift",)),
+            "platform-web-extension": (("shared-contracts", "tokens"), (), ("typescript",)),
+            "platform-apple": (("shared-contracts", "tokens"), (), ("swift",)),
             "platform-apple-ios": (("platform-apple",), (), ("swift",)),
             "platform-apple-macos": (("platform-apple",), (), ("swift",)),
             "perf": ((), (), ("swift",)),

@@ -19,36 +19,19 @@ from .affected import (
 from .agents_catalog import check_agents_catalog
 from .apple_verify import PROJECT_SPEC_REL, XCODEPROJ_REL, check_apple
 from .arch_diagram import configure_gen_arch_diagram_parser, run_gen_arch_diagram_cli
-from .architecture_sync import (
-    DEFAULT_REPOSITORY_URL,
-    LOCK_FILENAME,
-    check_architecture_sync,
-    sync_architecture,
-)
+from .architecture_sync import DEFAULT_REPOSITORY_URL, LOCK_FILENAME, check_architecture_sync, sync_architecture
 from .behavioral_coverage import CoverageMode, check_behavioral_coverage, run_python_tests
 from .behavioral_runners import execute_unittest_in_process
 from .behavioral_tags import BehavioralTest, TestLanguage, TestRunner
 from .changelog import check_changelog
-from .ci_gate import (
-    git_hook_scrub_vars,
-    run_ci_gate_from_env,
-    staged_apple_paths_require_check,
-)
-from .device_lab import (
-    FloorDevice,
-    WorkflowSurface,
-    run_device_lab,
-    select_device_lab_targets,
-)
+from .ci_gate import git_hook_scrub_vars, run_ci_gate_from_env, staged_apple_paths_require_check
+from .device_lab import FloorDevice, WorkflowSurface, run_device_lab, select_device_lab_targets
 from .docs_check import check_docs
 from .gen_steps import configure_gen_steps_parser, run_gen_steps_cli
 from .git_ops import list_staged_paths
 from .governance import check_open_source, check_runtime_pins, run_hygiene
 from .harness_check import check_harness_safeguards
-from .harness_hooks import (
-    HarnessKind,
-    dispatch_hook_event,
-)
+from .harness_hooks import HarnessKind, dispatch_hook_event
 from .hooks_audit import check_hooks_and_ci
 from .import_graph import configure_check_graph_parser, run_check_graph_cli
 from .install_hooks import install_hooks
@@ -74,8 +57,10 @@ from .release_scope import ReleaseValidationMode, check_release_scope
 from .security_check import configure_check_security_parser, run_check_security_cli
 from .skills_sync import SKILLS_LOCK_FILENAME, check_skill_links, check_skills, sync_skill_links, sync_skills
 from .source_quality import configure_source_quality_parser, run_source_quality_cli
+from .tokens_gen import configure_gen_tokens_parser, run_gen_tokens_cli
 from .toolchain import PlatformKind, run_preflight
 from .traceability import configure_traceability_parser, run_traceability_cli
+from .visual_check_types import configure_visual_check_parser, run_visual_check_cli_lazy
 from .web_extension import configure_web_extension_parser, run_web_extension_cli
 from .workflows_check import check_workflows
 
@@ -202,6 +187,10 @@ def _build_parser() -> argparse.ArgumentParser:
     configure_gen_arch_diagram_parser(
         sub.add_parser("gen-arch-diagram", help="Generate or check deterministic architecture SVG (DIAG-01, P03b)")
     )
+    configure_gen_tokens_parser(
+        sub.add_parser("gen-tokens", help="Generate or check shared typography tokens (GEN-01, P11)")
+    )
+    configure_visual_check_parser(sub.add_parser("visual-check", help="Run AST typography check (STYLE-01, P11)"))
     configure_check_licenses_parser(
         sub.add_parser("check-licenses", help="Verify commercial-use license register (LIC-01, Task 011)")
     )
@@ -965,6 +954,8 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "check-web-extension": run_web_extension_cli,
     "check-graph": run_check_graph_cli,
     "gen-arch-diagram": run_gen_arch_diagram_cli,
+    "gen-tokens": run_gen_tokens_cli,
+    "visual-check": run_visual_check_cli_lazy,
     "check-licenses": run_check_licenses_cli,
     "gen-acknowledgements": run_gen_acknowledgements_cli,
     "check-security": run_check_security_cli,
