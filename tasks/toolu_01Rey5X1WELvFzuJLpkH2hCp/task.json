@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01Rey5X1WELvFzuJLpkH2hCp",
+  "agent_id": "ada7f660e3ada67b5",
+  "subagent_type": "fork",
+  "task_description": "Hashimoto pass Swift codec",
+  "token_usage": {
+    "input_tokens": 20,
+    "cache_creation_tokens": 50746,
+    "cache_read_tokens": 751809,
+    "output_tokens": 9386,
+    "api_call_count": 9
+  },
+  "started_at": "2026-12-21T07:16:00.938539+01:00",
+  "completed_at": "2026-12-21T07:17:17.939129+01:00"
+}

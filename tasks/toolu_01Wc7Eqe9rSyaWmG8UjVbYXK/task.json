@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01Wc7Eqe9rSyaWmG8UjVbYXK",
+  "agent_id": "adf7b8798d2fc15c7",
+  "subagent_type": "fork",
+  "task_description": "Hashimoto pass TS codec",
+  "token_usage": {
+    "input_tokens": 22,
+    "cache_creation_tokens": 55124,
+    "cache_read_tokens": 868486,
+    "output_tokens": 11190,
+    "api_call_count": 10
+  },
+  "started_at": "2026-12-21T07:16:00.929262+01:00",
+  "completed_at": "2026-12-21T07:17:33.934154+01:00"
+}

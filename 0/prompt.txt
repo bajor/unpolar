@@ -1,0 +1,170 @@
+Use the simplify-hashimoto skill on git diff origin/main...HEAD: list each candidate with file, line and lines saved, and edit no files.
+
+---
+
+<task-notification>
+<task-id>ada7f660e3ada67b5</task-id>
+<tool-use-id>toolu_01Rey5X1WELvFzuJLpkH2hCp</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-m-repos-current-unpolar/43d519d8-4025-4587-b0ec-e43243932170/tasks/ada7f660e3ada67b5.output</output-file>
+<status>completed</status>
+<summary>Agent "Hashimoto pass Swift codec" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Scope: simplify-hashimoto candidate listing for the Swift codec and PureJSON files in `origin/main...HEAD`. Read-only; I edited nothing. For each candidate: file:line, what to remove, why it is safe, approximate lines saved, and whether it is confident or open.
+
+**1. Over-defensive validation**
+- `PureJSON.swift:172-174`: remove the `value == 0.0 → "0"` branch. The integral branch at :176 already returns `String(Int64(±0.0)) == "0"`, so the output bytes stay the same. About 3 lines. **Confident.**
+- `PureJSON.swift:169-171`: remove the `isFinite → "null"` guard in `formatCanonicalDouble`. Only two places produce `.double`: `Probability.value` (finite check at `ContractPrimitives.swift:308`) and `Threshold.value` (finite check at :339). The parser also rejects non-finite numbers (`PureJSONParser.swift:292`). About 3 lines. **Open:** `PureJSONValue` is `public`, so outside code could still build `.double(.nan)`.
+- `PureJSON.swift:77-79`: the ASCII path guards `Unicode.Scalar(UInt32(lead))`, but that conversion never fails for a byte below 0x80. Replace it with the non-failable `Unicode.Scalar(lead)`. About 3 lines. **Confident.** This goes away anyway if the stdlib candidate below is taken.
+- `PureJSON.swift:33`: `skipWhitespace(scalars, from: 0)` before `parseValue` is redundant because `parseValue` skips whitespace itself (`PureJSONParser.swift:22`). Pass `0` instead. 1 line. **Confident.**
+- `ContractCodec.swift:356-359` (`requireInt`): the `Int(exactly:)` guard can never fail, because `Int` is 64-bit on the only targets (iOS 26 and macOS 26 arm64, `Package.swift:13-14`). The same applies to `ContractCodecDecoders.swift:766`. About 5 lines. **Open:** this is a portability judgement.
+
+**2. Over-generalized functions / reuse of the standard library**
+- `PureJSON.swift:17-27, 71-166`: replace `validateUTF8` and its four helpers (`decodeUTF8Scalar`, `decodeTwo/Three/FourByteUTF8`) with `String(validating: utf8Bytes, as: UTF8.self)`, throwing `utf8Error` on `nil`. The stdlib check also rejects truncated sequences, overlong encodings and encoded surrogates. The test (`R1MessageContractsTests.swift:104`) and `manifest.json` (`invalid_utf8`) check only the error code, not the detail message. `validateUTF8` is `public`, but nothing outside `parse` calls it. About 95 lines. **Open:** you lose the per-case detail strings. Re-run the CON-01 invalid fixtures afterwards.
+- `PureJSON.swift:182-194`: replace `compareUTF16CodeUnits` with `lhs.utf16.lexicographicallyPrecedes(rhs.utf16)`, which has the same ordering, including shorter prefix first. About 12 lines. **Confident.**
+- `ContractCodecDecoders.swift`, everywhere: change the `var out = []; for elem in raw { …append }` loops to `try raw.map { … }` (Swift 6 `map` supports typed throws). Sites: :8-26, :87-102, :218-222, :256-259, :268-271, :315-339, :360-372, :398-420, :433-446, :485-492, :556-563, :747-754, :764-774. About 3 lines each, roughly 35 in total. **Confident.**
+- The same "array of strings → ID type" loop appears five times: `visible`/`below` (:87-102), `decodeSiteIds` (:480-493), `itemIds` (:555-563) and `answers` (:746-754). Generalize `decodeSiteIds` into one `decodeStrings(_:field:) -&gt; [String]` and map that to each ID type. About 25 lines. **Confident.**
+- The "nullable required key" pattern (`guard let raw … missingField` followed by `raw == .null ? nil : …`) appears six times: :373-383, :461-471, :499-509, :527-537, :584-595 (twice) and :609-612. One helper `requireNullable(obj, key) -&gt; PureJSONValue?` would cover them all. About 25 lines net. **Confident.**
+- `ContractCodec.swift:310-349`: `requireString`, `requireBool` and `requireInt64` each repeat the same missing-key and wrong-type checks. One generic `require(obj, key, typeName, extract:)` would replace them. About 20 lines. **Open:** this trades explicit code for a closure.
+
+**3. One-use helpers**
+- `ContractCodecEncoders.swift:14-23`: `encodeBodyFields` has one caller. Inline its switch into `encodeMessageToJSON`, and swap the merge loop at :8-10 for `fields.merge(…) { $1 }`. About 5 lines. **Confident.**
+- `PureJSON.swift:215-220`: inline `formatLowControlEscape` into `escapeString` as `String(scalar.value, radix: 16)` plus zero padding. About 4 lines. **Open:** whether that reads more clearly is a judgement call.
+- `ContractCodec.swift:95-198`: `decodeMessageBody` plus its two switch functions returning optionals could become one switch, saving about 20 lines. **Open, not recommended:** the one switch would break the global rule of functions under ~30 lines. The same reasoning applies to the private `encode*Fields` helpers in the encoders file: leave them.
+
+**4. Low-value tests**
+- I found nothing in the tests that drive these files. B1 (round-trip) and B3 (invalid fixtures with exact codes) are the only coverage of the codec and PureJSON, and each checks a distinct behaviour.
+
+**Total:** about 115 lines from the confident candidates alone. With the open ones taken as well (above all the stdlib UTF-8 swap), about 260.
+
+I kept every check that guards untrusted input: unknown and forbidden keys, byte caps, depth limit, duplicate keys, surrogate escapes, leading zeros, and the non-finite check in the parser.
+
+One out-of-scope note: `ContractCodec.swift:10` and `:22` scan the root object's keys for forbidden fields twice. That is extra work, not extra lines, so I did not count it.</result>
+<usage><subagent_tokens>112597</subagent_tokens><tool_uses>8</tool_uses><duration_ms>77188</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a3dacb65a4f485041</task-id>
+<tool-use-id>toolu_01GvRTxRTNvd6h937gw1WDkJ</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-m-repos-current-unpolar/43d519d8-4025-4587-b0ec-e43243932170/tasks/a3dacb65a4f485041.output</output-file>
+<status>completed</status>
+<summary>Agent "Hashimoto pass Swift types" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Zadanie: lista kandydatów simplify-hashimoto (tylko do odczytu) dla ContractErrorsAndLimits, ContractMessages, ContractPrimitives, ContractStatusTypes i R1MessageContractsTests.swift. Żaden plik nie został zmieniony.
+
+**1. Nadmiarowa walidacja (over-defensive validation)**
+- Brak pewnych kandydatów. Sprawdzenia, które wyglądają na nadmiarowe, trzeba zostawić:
+  - `ContractPrimitives.swift:339`: zakres w `Threshold.init(_ Double)` chroni przed `Int(scaled.rounded())`, które przy ogromnej wartości kończy się `trap`.
+  - `ContractPrimitives.swift:442`: overflow guard w `nextAfterReset` jest potrzebny, bo bez niego `Int64 + 1` kończy się `trap`.
+  - `ContractErrorsAndLimits.swift:278`: `positiveLimit` sprawdza wartości `overrides`.
+- Do drobnej uwagi, bez oszczędności linii: `ContractMessages.swift:672` sprawdza i `coveringFilterId`, i `coveringQuestionId`. `PresentationTarget.init` (`ContractStatusTypes.swift:391`) już wymusza „oba albo żaden”, więc wystarczy jedno z nich.
+
+**2. Zbyt ogólne funkcje (over-generalized functions)**
+- `ContractErrorsAndLimits.swift:255-257`, otwarte, ok. 3 linie. Pętla dodaje `overrides` o nieznanych nazwach. Nigdy ich nie odczytujemy, poza odrzuceniem w `.release`, gdy nieznany `override` jest `fixtureOnly`. Usunięcie lekko zmienia to zachowanie, więc decyzja należy do Ciebie.
+- `ContractPrimitives.swift:7` (`lowercaseSlugOnly`) ma jeden caller (`SiteId`). Wydzielenie tego do `SiteId` nie zmniejsza liczby linii, więc pomijam.
+
+**3. Jednorazowe helpery (one-use helpers) i duplikacja, którą da się zwinąć**
+- `ContractErrorsAndLimits.swift:60-65`, pewne, ok. 6 linii. `isFixtureOnly` ma jedno użycie (`:265`). Można je zastąpić przez `if case .fixtureOnly = spec.qualification` w pętli.
+- `ContractMessages.swift:746-753`, pewne, ok. 5 linii. Pętla ze zbiorem `seen` przed `.sorted()` wystarczy zastąpić przez `Array(Set(requiredCapabilities)).sorted()`. Wynik jest identyczny, bo i tak sortujemy.
+- `ContractMessages.swift:199-220, 246-256, 365-375`, pewne, ok. 12 linii (3 × ~4). Pętle `seen`, które wykrywają duplikaty `siteId`, można zastąpić przez `guard Set(x.map(\.siteId)).count == x.count`. Kod błędu i pole zostają te same.
+- `ContractPrimitives.swift:566-586`, pewne, ok. 5 linii. `validatedAnswers` to kopia `answers`, bo `validateBoundedText` zwraca wejście bez zmian. Wystarczy walidować w pętli, przypisać `self.answers = answers` i sprawdzić unikalność przez `Set(answers).count == answers.count`.
+- `ContractMessages.swift:331-344`, raczej pewne, ok. 7 linii. Dwa `if` da się połączyć w `guard committed == (conflictReason == nil)`. Zmienia się tylko tekst `detail`; nic nie sprawdza `detail` dla tego typu.
+- `ContractPrimitives.swift:398-432`, otwarte, ok. 20 linii. Pięć niemal identycznych guardów `&gt;= 0` w `EffectiveStateRevision` można zamienić na pętlę po parach `(name, value)`. Pytanie, czy czytelność na tym nie straci.
+- Powtarzane guardy, otwarte, ok. 10 + 8 linii. Sprawdzenie `activeQuestions` występuje 3 razy (`ContractStatusTypes.swift:330`, `ContractMessages.swift:474`, `:534`). Sprawdzenie `contentRevision &gt;= 1` też 3 razy (`ContractStatusTypes.swift:250`, `:280`, `:384`). Wspólny helper oszczędza linie, ale to konsolidacja, a nie usunięcie kodu.
+
+**4. Mało wartościowe testy (low-value tests)**
+- `R1MessageContractsTests.swift:70-86` (B2), pewne, ok. 17 linii. Test robi tę samą mutację (`"enabled"` → `"enabledFlag"` w `set_filtering.json`) co fixture `invalid/renamed_field_incompatible.json`. B3 już go sprawdza, i to dokładniej (`expectedError: unknown_field` zamiast `unknownField || missingField`).
+- Zostają: property test dla `nextAfterReset` (`:239-244`) i asercje `bypassesSerialExecutor` oraz `precedenceRank`. `previousRevision + 1` wymaga specyfikacja (`docs/architecture/r1-delivery/tasks/020-r1-message-contracts.md:41`), a pozostałe asercje wyłapią błąd w mapowaniu.
+
+**Podsumowanie:** pewne kandydaty dają ok. 52 linie, otwarte ok. 41 linii.
+
+Poza moim zakresem: `ContractCodec.swift:83` powtarza sprawdzenie wersji z `ContractMessage.init` (`ContractMessages.swift:737`). Prawdopodobnie jedno z nich jest zbędne, jeśli dekoder zawsze buduje wiadomość przez ten `init`.</result>
+<usage><subagent_tokens>116009</subagent_tokens><tool_uses>9</tool_uses><duration_ms>81667</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>a71f6ed9576996dcc</task-id>
+<tool-use-id>toolu_01N8UTPLoQpwbxQKxGPCfSUY</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-m-repos-current-unpolar/43d519d8-4025-4587-b0ec-e43243932170/tasks/a71f6ed9576996dcc.output</output-file>
+<status>completed</status>
+<summary>Agent "Hashimoto pass TS types" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Zakres: lista kandydatów simplify-hashimoto (tylko odczyt) dla `ts/src/errorsAndLimits.ts`, `messages.ts`, `primitives.ts`, `index.ts` i `ts/test/r1MessageContracts.test.ts`. Żadnych plików nie edytowałem.
+
+**1. Over-defensive validation**
+- `primitives.ts:44-46`: usunąć sprawdzenie `raw.length === 0` w `validateIdentifier`. Oba regexy (`SLUG_ID_RE` `{0,63}` po pierwszym znaku, `OPAQUE_ID_RE` `{1,128}`) już odrzucają pusty string z tym samym kodem `invalid_identifier`. Zmienia się tylko tekst `detail`. Oszczędność ok. 3 linie. **Confident.**
+- `primitives.ts:47-54`: check bajtów w `validateIdentifier` jest zbędny, gdy `maxUtf8Bytes &gt;= 128` albo `lowercaseSlugOnly`, bo regexy dopuszczają tylko ASCII i ograniczają długość do ≤64/≤128 znaków. Realnie działa tylko dla `instanceId` (64 bajty w `createActivationToken`). Usunięcie zmienia kod błędu dla za długich id z `utf8_byte_bound_exceeded` na `invalid_identifier`, a to wpływa na parytet ze Swiftem. Oszczędność ok. 6 linii. **Open.**
+- `primitives.ts:30-36` + `113-115`: `hasUnpairedSurrogate` i jego check w `validateBoundedText`. Wszystkie obecne wywołania idą przez `parseStrictJsonUtf8`, który już odrzuca niesparowane surogaty (`pureJson.ts:214-229`, `:254`, ta sama wartość `invalid_utf8`). Ale `createBoundedItem`/`createPromptQuestion` są eksportowanymi konstruktorami, więc check jest też granicą publicznego API. Oszczędność ok. 10 linii. **Open.**
+- `primitives.ts:159-166` (`validateThreshold`): człon `rounded &lt; 1 || rounded &gt; 19` wynika już z wcześniejszego range checka. Oba checki dałoby się zlać w jeden, ale to zmienia komunikaty błędów. Oszczędność ok. 3 linie. **Open.**
+
+**2. Over-generalized functions**
+- `errorsAndLimits.ts:235-238`: `extraEntries` scala override'y o nieznanych nazwach. Jedyny caller (test, linia 136) nadpisuje tylko znane nazwy. Bez tego `merged` = `defaultEntries`. Uwaga: nieznany override byłby wtedy po cichu ignorowany, a dziś przechodzi checki fixture-only i positivity. Oszczędność ok. 4 linie. **Open.**
+- Domyślne wartości parametrów, których żaden caller nie używa: `validateSha256` `field = "sha256"`, `validateProbability` `field = "probability"`, `validateRemainingMs` `maxTimeoutMs = 30000`. Każdy caller podaje wartość jawnie, ale usunięcie nie skraca kodu (0 linii). Pomijam.
+
+**3. Small one-time-use helpers / martwy kod**
+- `errorsAndLimits.ts:299-326`: literał fallback w `FIXTURE_CONTRACT_LIMITS`. To martwa gałąź, bo `resolveContractLimits("test")` nie może zwrócić błędu: wszystkie wartości domyślne to dodatnie inty, a check fixture-only działa tylko dla `release`. Dodatkowo literał duplikuje `DEFAULT_CONTRACT_LIMIT_SPECS`, czyli łamie zasadę jednego źródła prawdy. Zamiana na `throw` przy `!ok` daje ok. 22 linie. **Confident.**
+- `errorsAndLimits.ts:265-268`: `get` z fallbackiem `0` jest nieosiągalny, bo `merged` zawsze zawiera każdą domyślną nazwę. Oszczędność ok. 1 linia, a uproszczenie wymagałoby `!`, który lint może blokować. **Open.**
+- `primitives.ts:210-220` (`nextEffectiveStateRevisionAfterReset`) i `:413-428` (`siteStatusPrecedenceRank`): używane tylko w testach, brak callera w produkcji. Mogą być celowym API kontraktu z sekcji 6/7. **Open**: zostawić albo usunąć razem z testami, ok. 30 linii łącznie.
+- `messages.ts:221-234` (`nativeRequestBypassesSerialExecutor`): też tylko w testach. Koduje regułę z sekcji 30.2, więc zostawiam (**open**, ok. 14 linii).
+- `index.ts`: diff to wyłącznie re-eksporty, nic do zrobienia.
+
+**4. Redundant / low-value tests**
+- `test:96-106`: test B2 robi dokładnie tę samą mutację (`"enabled"` → `"enabledFlag"` w `SetFiltering`), co fixture `invalid/renamed_field_incompatible.json`. Ten fixture B3 sprawdza już ściślej (dokładnie `unknown_field`, a B2 dopuszcza też `missing_field`). Usunąć B2 i przenieść tag `@REQ-SITE-CHOICE` do nazwy B3, żeby nie złamać BDD-01/traceability. Oszczędność ok. 10 linii. **Confident.**
+- `test:36-41`: `InvalidFixtureEntry` może być `extends ValidFixtureEntry { readonly expectedError: string }`. Oszczędność ok. 3 linie. **Confident.**
+- `test:125-126`: dwie asercje `ok` dla `debug` i `test` sprawdzają tę samą gałąź. Wystarczy jedna (ok. 1 linia). **Confident**, choć zysk jest mały.
+- `test:217-251`: property test resetu rewizji sprawdza tylko `+1` dla każdego pola funkcji używanej wyłącznie w testach. Jeśli usunąć funkcję (patrz punkt 3), znika też ten test, ok. 35 linii. **Open.**
+
+Suma pewnych kandydatów: ok. 39 linii. Otwarte kandydaty, zależne od decyzji: ok. 100 linii.</result>
+<usage><subagent_tokens>109168</subagent_tokens><tool_uses>11</tool_uses><duration_ms>83180</duration_ms></usage>
+</task-notification>
+
+---
+
+<task-notification>
+<task-id>adf7b8798d2fc15c7</task-id>
+<tool-use-id>toolu_01Wc7Eqe9rSyaWmG8UjVbYXK</tool-use-id>
+<output-file>/private/tmp/claude-501/-Users-m-repos-current-unpolar/43d519d8-4025-4587-b0ec-e43243932170/tasks/adf7b8798d2fc15c7.output</output-file>
+<status>completed</status>
+<summary>Agent "Hashimoto pass TS codec" finished</summary>
+<note>A task-notification fires each time this agent stops with no live background children of its own. The user can send it another message and resume it, so the same task-id may notify more than once.</note>
+<result>Simplify-hashimoto candidate list (read-only, no edits) for the TS codec files `codec.ts`, `codecHelpers.ts`, `codecMessages.ts` and `pureJson.ts` in `origin/main...HEAD`. I edited no files.
+
+**1. Over-defensive validation**
+- **`pureJson.ts:357-361` and `:393-397`: drop the trailing-comma pre-checks.** The recursive call already rejects the same input with the same code, `malformed_json`. In an object, a `}` after a comma fails at `:329` ("Expected string key", because `acc` is non-empty), and end of input fails at `:323`. In an array, `]` fails at `parseValueAt :313` and end of input at `:271`. Only the detail text changes. The tests check only `error.code` (`r1MessageContracts.test.ts:117`). Saves about 8 lines. Confident.
+- **`codec.ts:189-191`: drop the -0 normalization `value === 0 ? 0 : value`.** In the encoder, `String(-0) === "0"`, and -0 counts as a safe integer, so it always takes the `int` branch. `pureJson.ts:453-456` can then merge `case "int": case "double": return String(value.value);`. Saves about 3 lines. Confident. Leave the normalization in the parser at `:304/:309`, because that is the decode boundary.
+- **Not counted (saves 0 lines):** `requireInt :139` `isSafeInteger`, `requireFiniteNumber :152` `isFinite` and `codec.ts:135` `isSafeInteger` are already guaranteed by the parser (`pureJson.ts:299-302`). Each is on the same line as the kind check, so removing it saves nothing.
+
+**2. Over-generalized functions**
+- **`codecHelpers.ts`: drop the `field` parameter where every caller passes the same value.** This covers `decodeWindow` (always `"window"`), `decodeWaitSettings` (`"waitSettings"`), `decodeSiteStatus` (`"status"`), `decodePluginHealth` (`"health"`) and `decodeBoundedItem` (`"item"`). Saves about 1–2 lines per function, about 6 in total. **Open:** it breaks the uniform `(value, field)` shape the other decoders share.
+
+**3. Small one-time-use helpers / duplication**
+- **`pureJson.ts:435-444`: replace `compareUtf16` with plain `.sort()`.** The default `Array.prototype.sort` comparator already compares by UTF-16 code units. Saves about 10 lines. Confident.
+- **`pureJson.ts:36-46` `utf8Fail`: write it as `({ ...INITIAL_UTF8_STATE, ok: false, error })`.** The completion state at `:84-92` can become `{ ...INITIAL_UTF8_STATE, chunks: [...] }`, and `:94-100` does not need to set `minNext`/`maxNext` again. Saves about 14 lines. Confident.
+- **`codec.ts:207-213`: merge `encodePreviewQuestionDTO` and `encodeModelTuple` into `encodeContractMessage`.** All three have the same body. Saves about 6 lines. **Open:** the tests use them, and removing them changes the public API (and parity with Swift).
+
+**Net-less consolidations outside the four headings (all open: each adds a helper)**
+- **`requireIdentifier(obj, key, kind, max?, slug?)` helper.** It replaces about 20 `requireString` + `validateIdentifier` pairs:
+  - `codecMessages.ts`: `requestId :60`, `siteId` ×9, `pageSessionId` ×5, `itemId :577`.
+  - `codecHelpers.ts`: `:537-544`, `:619-635`, `:665-672`, `:716-732`.
+  - The same pattern for `requireString` + `validateSha256` appears at `codec.ts:160-171` and `codecHelpers.ts:493-500`.
+  - Saves about 35–40 lines.
+- **`requireNullable(obj, key, decode)` helper.** The "missing field, else null, else decode" pattern repeats at `codecHelpers.ts:733-754` (×2) and `codecMessages.ts:165-173`, `:373-381`, `:463-469`, `:502-512`, `:672-677`. Saves about 13 lines.
+- **`decodeSiteStatus :372-399`: replace three identical `kind` + `reason` cases with a reason-list table.** The cases differ only in the list of allowed reasons. Saves about 12 lines. The same shape appears in `decodeModelReadiness`, `decodePluginHealth`, `decodeFilterObservation` and `decodeItemDecision`.
+- **`decodeWindow :308-329`: turn the duplicated `visible`/`below` blocks into one local function.** Saves about 8 lines.
+- **Small repeated checks.** `activeQuestions` bounds ×3 (`codecMessages.ts:294/456/517`), `contentRevision &gt;= 1` ×3 (`codecHelpers.ts:629/675/726`) and siteId uniqueness through a `Set` ×3 (`codecMessages.ts:232/251/309`). Saves about 2–4 lines each if shared.
+
+**4. Redundant or low-value tests:** none, because no test files are in this slice.
+
+**Keep (checked, not redundant)**
+- `rejectForbiddenKeys` inside `requireExactKeys`: `invalid/forbidden_r2_reset_epoch.json` has a nested `resetEpoch` and expects `forbidden_r2_field`, not `unknown_field`.
+- The control-character check at `pureJson.ts:181`: the token regex lets raw control characters through.
+- The `isFinite` check at `:299`: an input like `1e400` parses to `Infinity`.
+- Chunking in `decodeStrictUtf8`: it limits the quadratic cost of copying the `chunks` array.
+- `decodeSiteIds(requireUnique)`: its two callers pass different values.
+
+**Totals:** confident about 35 lines; open about 80 more.</result>
+<usage><subagent_tokens>118855</subagent_tokens><tool_uses>8</tool_uses><duration_ms>93106</duration_ms></usage>
+</task-notification>
