@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="1012" viewBox="0 0 1140 1012" role="img" aria-label="unpolar architecture diagram">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+    </marker>
+  </defs>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
+  </style>
+  <rect x="0" y="0" width="1140" height="1012" fill="#ffffff" />
+  <text x="40" y="34" font-size="18" font-weight="700" fill="#0f172a">unpolar — Module &amp; Manifest Architecture (R1)</text>
+  <text x="40" y="54" font-size="12" fill="#475569">Generated from modules.yaml, Package.swift, TypeScript, and Python manifests (DIAG-01; do not hand-edit)</text>
+  <g id="layer-platform" data-layer="platform">
+    <rect x="40" y="72" width="1060" height="132" rx="12" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.8" />
+    <text x="56" y="96" font-size="13" font-weight="700" fill="#1d4ed8">Platform Shells</text>
+    <g class="module" id="module-platform-apple" data-module="platform-apple" data-layer="platform" data-languages="swift" data-manifests="">
+      <rect x="68" y="110" width="224" height="72" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" />
+      <text x="180" y="134" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">platform-apple</text>
+      <text x="180" y="152" text-anchor="middle" font-size="10.5" fill="#475569">swift</text>
+      <text x="180" y="168" text-anchor="middle" font-size="9.5" fill="#64748b">declared module</text>
+    </g>
+    <g class="module" id="module-platform-apple-ios" data-module="platform-apple-ios" data-layer="platform" data-languages="swift" data-manifests="">
+      <rect x="328" y="110" width="224" height="72" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" />
+      <text x="440" y="134" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">platform-apple-ios</text>
+      <text x="440" y="152" text-anchor="middle" font-size="10.5" fill="#475569">swift</text>
+      <text x="440" y="168" text-anchor="middle" font-size="9.5" fill="#64748b">declared module</text>
+    </g>
+    <g class="module" id="module-platform-apple-macos" data-module="platform-apple-macos" data-layer="platform" data-languages="swift" data-manifests="">
+      <rect x="588" y="110" width="224" height="72" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" />
+      <text x="700" y="134" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">platform-apple-macos</text>
+      <text x="700" y="152" text-anchor="middle" font-size="10.5" fill="#475569">swift</text>
+      <text x="700" y="168" text-anchor="middle" font-size="9.5" fill="#64748b">declared module</text>
+    </g>
+    <g class="module" id="module-platform-web-extension" data-module="platform-web-extension" data-layer="platform" data-languages="typescript" data-manifests="ts:@unpolar/platform-web-extension">
+      <rect x="848" y="110" width="224" height="72" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.6" />
+      <text x="960" y="134" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">platform-web-extension</text>
+      <text x="960" y="152" text-anchor="middle" font-size="10.5" fill="#475569">typescript</text>
+      <text x="960" y="168" text-anchor="middle" font-size="9.5" fill="#64748b">ts:@unpolar/platform-web-extension</text>
+    </g>
+  </g>
+  <g id="layer-feature" data-layer="feature">
+    <rect x="40" y="260" width="1060" height="132" rx="12" fill="#f5f3ff" stroke="#6d28d9" stroke-width="1.8" />
+    <text x="56" y="284" font-size="13" font-weight="700" fill="#6d28d9">Feature Modules</text>
+    <g class="module" id="module-consent" data-module="consent" data-layer="feature" data-languages="" data-manifests="">
+      <rect x="68" y="298" width="224" height="72" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" />
+      <text x="180" y="322" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">consent</text>
+      <text x="180" y="340" text-anchor="middle" font-size="10.5" fill="#475569">feature</text>
+      <text x="180" y="356" text-anchor="middle" font-size="9.5" fill="#64748b">declared module</text>
+    </g>
+    <g class="module" id="module-content-filtering" data-module="content-filtering" data-layer="feature" data-languages="" data-manifests="">
+      <rect x="328" y="298" width="224" height="72" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" />
+      <text x="440" y="322" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">content-filtering</text>
+      <text x="440" y="340" text-anchor="middle" font-size="10.5" fill="#475569">feature</text>
+      <text x="440" y="356" text-anchor="middle" font-size="9.5" fill="#64748b">declared module</text>
+    </g>
+    <g class="module" id="module-filter-settings" data-module="filter-settings" data-layer="feature" data-languages="" data-manifests="">
+      <rect x="588" y="298" width="224" height="72" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" />
+      <text x="700" y="322" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">filter-settings</text>
+      <text x="700" y="340" text-anchor="middle" font-size="10.5" fill="#475569">feature</text>
+      <text x="700" y="356" text-anchor="middle" font-size="9.5" fill="#64748b">declared module</text>
+    </g>
+    <g class="module" id="module-model-management" data-module="model-management" data-layer="feature" data-languages="" data-manifests="">
+      <rect x="848" y="298" width="224" height="72" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" />
+      <text x="960" y="322" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">model-management</text>
+      <text x="960" y="340" text-anchor="middle" font-size="10.5" fill="#475569">feature</text>
+      <text x="960" y="356" text-anchor="middle" font-size="9.5" fill="#64748b">declared module</text>
+    </g>
+  </g>
+  <g id="layer-shared" data-layer="shared" data-gate="PURE-01">
+    <rect x="40" y="448" width="1060" height="132" rx="12" fill="#ecfdf5" stroke="#047857" stroke-width="1.8" />
+    <text x="56" y="472" font-size="13" font-weight="700" fill="#047857">Shared Libraries (PURE-01)</text>
+    <g class="module" id="module-shared-contracts" data-module="shared-contracts" data-layer="shared" data-languages="swift,typescript" data-manifests="swiftpm:SharedContracts,swiftpm:SharedContractsTests,ts:@unpolar/shared-contracts">
+      <rect x="458" y="486" width="224" height="72" rx="8" fill="#ffffff" stroke="#059669" stroke-width="1.6" />
+      <text x="570" y="510" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">shared-contracts</text>
+      <text x="570" y="528" text-anchor="middle" font-size="10.5" fill="#475569">swift, typescript</text>
+      <text x="570" y="544" text-anchor="middle" font-size="9.5" fill="#64748b">swiftpm:SharedContracts, swiftp...</text>
+    </g>
+  </g>
+  <g id="layer-perf" data-layer="perf">
+    <rect x="40" y="636" width="1060" height="132" rx="12" fill="#fff7ed" stroke="#c2410c" stroke-width="1.8" />
+    <text x="56" y="660" font-size="13" font-weight="700" fill="#c2410c">Performance &amp; Benchmarks</text>
+    <g class="module" id="module-perf" data-module="perf" data-layer="perf" data-languages="swift" data-manifests="">
+      <rect x="458" y="674" width="224" height="72" rx="8" fill="#ffffff" stroke="#ea580c" stroke-width="1.6" />
+      <text x="570" y="698" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">perf</text>
+      <text x="570" y="716" text-anchor="middle" font-size="10.5" fill="#475569">swift</text>
+      <text x="570" y="732" text-anchor="middle" font-size="9.5" fill="#64748b">declared module</text>
+    </g>
+  </g>
+  <g id="layer-docs" data-layer="docs">
+    <rect x="40" y="824" width="1060" height="132" rx="12" fill="#f8fafc" stroke="#475569" stroke-width="1.8" />
+    <text x="56" y="848" font-size="13" font-weight="700" fill="#475569">Documentation</text>
+    <g class="module" id="module-docs" data-module="docs" data-layer="docs" data-languages="" data-manifests="">
+      <rect x="328" y="862" width="224" height="72" rx="8" fill="#ffffff" stroke="#64748b" stroke-width="1.6" />
+      <text x="440" y="886" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">docs</text>
+      <text x="440" y="904" text-anchor="middle" font-size="10.5" fill="#475569">docs</text>
+      <text x="440" y="920" text-anchor="middle" font-size="9.5" fill="#64748b">declared module</text>
+    </g>
+    <g class="module" id="module-performance" data-module="performance" data-layer="docs" data-languages="" data-manifests="">
+      <rect x="588" y="862" width="224" height="72" rx="8" fill="#ffffff" stroke="#64748b" stroke-width="1.6" />
+      <text x="700" y="886" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">performance</text>
+      <text x="700" y="904" text-anchor="middle" font-size="10.5" fill="#475569">docs</text>
+      <text x="700" y="920" text-anchor="middle" font-size="9.5" fill="#64748b">declared module</text>
+    </g>
+  </g>
+  <g id="edges" fill="none" stroke="#475569" stroke-width="1.6">
+    <path class="edge" data-from="platform-apple" data-to="shared-contracts" data-sources="modules.yaml" d="M 180 182 C 180 334, 532 334, 532 486" marker-end="url(#arrow)" />
+    <path class="edge" data-from="platform-apple-ios" data-to="platform-apple" data-sources="modules.yaml" d="M 328 146 L 292 146" marker-end="url(#arrow)" />
+    <path class="edge" data-from="platform-apple-macos" data-to="platform-apple" data-sources="modules.yaml" d="M 700 182 C 700 200, 217 200, 217 182" marker-end="url(#arrow)" />
+    <path class="edge" data-from="platform-web-extension" data-to="shared-contracts" data-sources="modules.yaml,typescript" d="M 960 182 C 960 334, 607 334, 607 486" marker-end="url(#arrow)" />
+  </g>
+  <text x="40" y="994" font-size="11" fill="#64748b">Legend: Arrow A -&gt; B means A depends on B (union of modules.yaml, SwiftPM, TypeScript, and Python manifests).</text>
+</svg>

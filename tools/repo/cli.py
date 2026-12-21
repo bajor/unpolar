@@ -18,17 +18,14 @@ from .affected import (
 )
 from .agents_catalog import check_agents_catalog
 from .apple_verify import PROJECT_SPEC_REL, XCODEPROJ_REL, check_apple
+from .arch_diagram import configure_gen_arch_diagram_parser, run_gen_arch_diagram_cli
 from .architecture_sync import (
     DEFAULT_REPOSITORY_URL,
     LOCK_FILENAME,
     check_architecture_sync,
     sync_architecture,
 )
-from .behavioral_coverage import (
-    CoverageMode,
-    check_behavioral_coverage,
-    run_python_tests,
-)
+from .behavioral_coverage import CoverageMode, check_behavioral_coverage, run_python_tests
 from .behavioral_runners import execute_unittest_in_process
 from .behavioral_tags import BehavioralTest, TestLanguage, TestRunner
 from .changelog import check_changelog
@@ -201,6 +198,9 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     configure_check_graph_parser(
         sub.add_parser("check-graph", help="Verify DEP-01 import graph and FREE-01 banned imports (Task 010)")
+    )
+    configure_gen_arch_diagram_parser(
+        sub.add_parser("gen-arch-diagram", help="Generate or check deterministic architecture SVG (DIAG-01, P03b)")
     )
     configure_check_licenses_parser(
         sub.add_parser("check-licenses", help="Verify commercial-use license register (LIC-01, Task 011)")
@@ -964,6 +964,7 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "check-source-quality": run_source_quality_cli,
     "check-web-extension": run_web_extension_cli,
     "check-graph": run_check_graph_cli,
+    "gen-arch-diagram": run_gen_arch_diagram_cli,
     "check-licenses": run_check_licenses_cli,
     "gen-acknowledgements": run_gen_acknowledgements_cli,
     "check-security": run_check_security_cli,

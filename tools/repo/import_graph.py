@@ -157,7 +157,7 @@ class SourceRef:
     layer: str | None
 
 
-def _module_id_to_pascal(module_id: str) -> str:
+def module_id_to_pascal(module_id: str) -> str:
     return "".join(part.capitalize() for part in module_id.split("-") if part)
 
 
@@ -315,7 +315,7 @@ def _validate_layer_edge(
 def _build_swift_target_map(registry: ModuleRegistry) -> dict[str, SourceRef]:
     mapping: dict[str, SourceRef] = {}
     for mod in registry.modules:
-        pascal = _module_id_to_pascal(mod.id)
+        pascal = module_id_to_pascal(mod.id)
         if mod.kind == "feature":
             for layer in FEATURE_LAYERS:
                 mapping[f"{pascal}{layer}"] = SourceRef(mod.id, layer)
@@ -580,7 +580,7 @@ def _check_ts_file_imports(
     return errors
 
 
-def _resolve_python_import_from(rel_path: str, node: ast.ImportFrom) -> tuple[list[tuple[str, str]], str | None]:
+def resolve_python_import_from(rel_path: str, node: ast.ImportFrom) -> tuple[list[tuple[str, str]], str | None]:
     if node.level > 0:
         parent_parts = list(PurePosixPath(rel_path).parent.parts)
         up = node.level - 1
@@ -629,7 +629,7 @@ def _check_python_module_imports(
             for alias in node.names:
                 targets.append((node.lineno, alias.name, alias.name.replace(".", "/")))
         elif isinstance(node, ast.ImportFrom):
-            resolved, err = _resolve_python_import_from(rel_path, node)
+            resolved, err = resolve_python_import_from(rel_path, node)
             if err is not None:
                 errors.append(err)
                 continue

@@ -219,11 +219,14 @@ REL-01; never import later-release modules to implement an earlier milestone.
      native-first controls against `platform/apple/macos/UX-DECISIONS.md`,
      focus preservation, discoverability, shared app/extension interaction
      parity, and R1 screen presence (`not_present` for unbuilt screens).
+   - `.agents/skills/architecture-diagram/SKILL.md` (**active, advisory/nightly**,
+     task `P03b`, `DIAG-01`): regenerates `docs/diagrams/architecture.svg` from
+     `modules.yaml`, `Package.swift`, TypeScript workspace manifests, and Python
+     import manifests (`make gen-arch-diagram`, `make check-arch-diagram`); never
+     hand-edit the SVG and never block `make check-fast` or `pre-commit`.
    - Once added by their cards:
      - `ios-app-visual`/`macos-app-visual` (`P12`), and `verify-unpolar` (`022`)
        whenever touching UI, Safari, or model changes.
-     - Advisory/post-push: `architecture-diagram` (`make check-arch-diagram`, task
-       `P03b`).
 3. You ran the behavior you changed using native Swift Testing (`@Test`),
    Vitest, or XCUITest acceptance tests (never skipping `@task-*`/`REQ-*` tags).
 4. Obtain an independent code review against `<ID>-bdd` scenarios and stop
@@ -240,6 +243,8 @@ REL-01; never import later-release modules to implement an earlier milestone.
 | `make check` | Pre-push checks for the affected closure |
 | `make check-r1-performance` | PERF-09 physical comparisons and scoped exploration before R1 publication |
 | `make check-perf-reports` | Advisory/weekly PERF-12 check verifying `unpolar-performance` reports cover `HEAD` |
+| `make gen-arch-diagram` | Regenerate deterministic `docs/diagrams/architecture.svg` from build manifests (`DIAG-01`) |
+| `make check-arch-diagram` | Advisory/nightly `DIAG-01` byte-equality check for `docs/diagrams/architecture.svg` |
 | `make check-all` | Everything, as on `main`; on Linux the Apple-only tasks are listed as left out and run on macOS |
 | `make check-all-portable` | Tasks that need no Apple framework (Linux nightly) |
 | `make skills-sync REF=<commit>` | Update vendored generic skills |

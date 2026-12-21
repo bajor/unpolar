@@ -157,6 +157,7 @@ def _seed_minimal_skills_lock(repo: Path) -> None:
     """Seed minimal vendored/local skills referenced by AGENTS.md and generated discovery links."""
     vendored_names = ("simplicity-and-reuse", "test-unit-review")
     local_names = (
+        "architecture-diagram",
         "verify-performance-sync",
         "verify-r1-boundaries",
         "changelog-entry",
