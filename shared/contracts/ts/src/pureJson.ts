@@ -34,15 +34,7 @@ const INITIAL_UTF8_STATE: Utf8DfaState = Object.freeze({
 });
 
 function utf8Fail(error: string): Utf8DfaState {
-  return Object.freeze({
-    ok: false,
-    error,
-    remaining: 0,
-    codepoint: 0,
-    minNext: 0x80,
-    maxNext: 0xbf,
-    chunks: Object.freeze([]),
-  });
+  return Object.freeze({ ...INITIAL_UTF8_STATE, ok: false, error });
 }
 
 function stepUtf8Byte(state: Utf8DfaState, byte: number): Utf8DfaState {
@@ -81,15 +73,7 @@ function stepUtf8Byte(state: Utf8DfaState, byte: number): Utf8DfaState {
   const nextCp = (state.codepoint << 6) | (byte & 0x3f);
   const nextRem = state.remaining - 1;
   if (nextRem === 0) {
-    return {
-      ok: true,
-      error: "",
-      remaining: 0,
-      codepoint: 0,
-      minNext: 0x80,
-      maxNext: 0xbf,
-      chunks: [...state.chunks, String.fromCodePoint(nextCp)],
-    };
+    return { ...INITIAL_UTF8_STATE, chunks: [...state.chunks, String.fromCodePoint(nextCp)] };
   }
   return {
     ...state,

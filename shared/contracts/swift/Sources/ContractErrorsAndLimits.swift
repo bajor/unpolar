@@ -107,107 +107,31 @@ public struct ResolvedContractLimits: Equatable, Hashable, Sendable {
 
 /// Authoritative R1 contract limits, including fixture-only limits blocked in `.release` (B5).
 public enum ContractLimits: Sendable {
+    private static let measuredM1209 = LimitQualification.measured(source: "M-2026-12-09")
+    private static let budgets = LimitQualification.designChoice(source: "perf/budgets.yaml")
+    private static let adr0066 = LimitQualification.designChoice(source: "ADR-0066")
+
     public static let defaultSpecs: [ContractLimitSpec] = [
-        ContractLimitSpec(
-            name: "storage_char_limit",
-            value: 1200,
-            qualification: .measured(source: "M-2026-12-09")
-        ),
-        ContractLimitSpec(
-            name: "item_text_byte_cap",
-            value: 2400,
-            qualification: .measured(source: "M-2026-12-09")
-        ),
-        ContractLimitSpec(
-            name: "native_batch_max_items",
-            value: 8,
-            qualification: .designChoice(source: "perf/budgets.yaml")
-        ),
-        ContractLimitSpec(
-            name: "native_batch_max_bytes",
-            value: 32768,
-            qualification: .designChoice(source: "perf/budgets.yaml")
-        ),
-        ContractLimitSpec(
-            name: "window_max_visible_items",
-            value: 16,
-            qualification: .designChoice(source: "perf/budgets.yaml")
-        ),
-        ContractLimitSpec(
-            name: "window_max_below_items",
-            value: 10,
-            qualification: .designChoice(source: "perf/budgets.yaml")
-        ),
-        ContractLimitSpec(
-            name: "timeout_ms_min",
-            value: 3000,
-            qualification: .designChoice(source: "perf/budgets.yaml")
-        ),
-        ContractLimitSpec(
-            name: "timeout_ms_max",
-            value: 30000,
-            qualification: .designChoice(source: "perf/budgets.yaml")
-        ),
-        ContractLimitSpec(
-            name: "timeout_ms_default",
-            value: 5000,
-            qualification: .designChoice(source: "perf/budgets.yaml")
-        ),
-        ContractLimitSpec(
-            name: "timeout_ms_step",
-            value: 1000,
-            qualification: .designChoice(source: "perf/budgets.yaml")
-        ),
-        ContractLimitSpec(
-            name: "load_warmup_timeout_ms_macos",
-            value: 15000,
-            qualification: .designChoice(source: "perf/budgets.yaml")
-        ),
-        ContractLimitSpec(
-            name: "cache_entries_min",
-            value: 100,
-            qualification: .designChoice(source: "perf/budgets.yaml")
-        ),
-        ContractLimitSpec(
-            name: "cache_entries_max",
-            value: 10000,
-            qualification: .designChoice(source: "perf/budgets.yaml")
-        ),
-        ContractLimitSpec(
-            name: "cache_entries_default",
-            value: 2000,
-            qualification: .designChoice(source: "perf/budgets.yaml")
-        ),
-        ContractLimitSpec(
-            name: "questions_max_ios",
-            value: 3,
-            qualification: .designChoice(source: "ADR-0066")
-        ),
-        ContractLimitSpec(
-            name: "questions_max_macos",
-            value: 9,
-            qualification: .designChoice(source: "ADR-0066")
-        ),
-        ContractLimitSpec(
-            name: "question_chars_max",
-            value: 300,
-            qualification: .designChoice(source: "perf/budgets.yaml")
-        ),
-        ContractLimitSpec(
-            name: "answers_min",
-            value: 2,
-            qualification: .designChoice(source: "perf/budgets.yaml")
-        ),
-        ContractLimitSpec(
-            name: "answers_max",
-            value: 5,
-            qualification: .designChoice(source: "perf/budgets.yaml")
-        ),
-        ContractLimitSpec(
-            name: "answer_chars_max",
-            value: 60,
-            qualification: .designChoice(source: "perf/budgets.yaml")
-        ),
+        ContractLimitSpec(name: "storage_char_limit", value: 1200, qualification: measuredM1209),
+        ContractLimitSpec(name: "item_text_byte_cap", value: 2400, qualification: measuredM1209),
+        ContractLimitSpec(name: "native_batch_max_items", value: 8, qualification: budgets),
+        ContractLimitSpec(name: "native_batch_max_bytes", value: 32768, qualification: budgets),
+        ContractLimitSpec(name: "window_max_visible_items", value: 16, qualification: budgets),
+        ContractLimitSpec(name: "window_max_below_items", value: 10, qualification: budgets),
+        ContractLimitSpec(name: "timeout_ms_min", value: 3000, qualification: budgets),
+        ContractLimitSpec(name: "timeout_ms_max", value: 30000, qualification: budgets),
+        ContractLimitSpec(name: "timeout_ms_default", value: 5000, qualification: budgets),
+        ContractLimitSpec(name: "timeout_ms_step", value: 1000, qualification: budgets),
+        ContractLimitSpec(name: "load_warmup_timeout_ms_macos", value: 15000, qualification: budgets),
+        ContractLimitSpec(name: "cache_entries_min", value: 100, qualification: budgets),
+        ContractLimitSpec(name: "cache_entries_max", value: 10000, qualification: budgets),
+        ContractLimitSpec(name: "cache_entries_default", value: 2000, qualification: budgets),
+        ContractLimitSpec(name: "questions_max_ios", value: 3, qualification: adr0066),
+        ContractLimitSpec(name: "questions_max_macos", value: 9, qualification: adr0066),
+        ContractLimitSpec(name: "question_chars_max", value: 300, qualification: budgets),
+        ContractLimitSpec(name: "answers_min", value: 2, qualification: budgets),
+        ContractLimitSpec(name: "answers_max", value: 5, qualification: budgets),
+        ContractLimitSpec(name: "answer_chars_max", value: 60, qualification: budgets),
         ContractLimitSpec(
             name: "ios_sync_warmup_cap_ms",
             value: 3000,

@@ -352,12 +352,7 @@ extension ContractCodec {
         _ obj: [String: PureJSONValue],
         key: String
     ) throws(ContractDecodeError) -> Int {
-        let int64 = try requireInt64(obj, key: key)
-        guard let narrow = Int(exactly: int64) else {
-            throw ContractDecodeError(
-                code: .invalidNumber, field: key, detail: "Integer out of range for '\(key)'.")
-        }
-        return narrow
+        Int(try requireInt64(obj, key: key))
     }
 
     static func requireFiniteDouble(

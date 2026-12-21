@@ -98,131 +98,69 @@ export interface ResolvedContractLimits {
   readonly revealLruMaxEntries: number;
 }
 
+const MEASURED_M1209: LimitQualification = Object.freeze({
+  kind: "measured",
+  source: "M-2026-12-09",
+});
+const BUDGETS: LimitQualification = Object.freeze({
+  kind: "designChoice",
+  source: "perf/budgets.yaml",
+});
+const ADR0066: LimitQualification = Object.freeze({ kind: "designChoice", source: "ADR-0066" });
+
+function limitSpec(
+  name: string,
+  value: number,
+  qualification: LimitQualification,
+): ContractLimitSpec {
+  return Object.freeze({ name, value, qualification });
+}
+
 export const DEFAULT_CONTRACT_LIMIT_SPECS: readonly ContractLimitSpec[] = Object.freeze([
-  Object.freeze({
-    name: "storage_char_limit",
-    value: 1200,
-    qualification: Object.freeze({ kind: "measured", source: "M-2026-12-09" }),
-  }),
-  Object.freeze({
-    name: "item_text_byte_cap",
-    value: 2400,
-    qualification: Object.freeze({ kind: "measured", source: "M-2026-12-09" }),
-  }),
-  Object.freeze({
-    name: "native_batch_max_items",
-    value: 8,
-    qualification: Object.freeze({ kind: "designChoice", source: "perf/budgets.yaml" }),
-  }),
-  Object.freeze({
-    name: "native_batch_max_bytes",
-    value: 32768,
-    qualification: Object.freeze({ kind: "designChoice", source: "perf/budgets.yaml" }),
-  }),
-  Object.freeze({
-    name: "window_max_visible_items",
-    value: 16,
-    qualification: Object.freeze({ kind: "designChoice", source: "perf/budgets.yaml" }),
-  }),
-  Object.freeze({
-    name: "window_max_below_items",
-    value: 10,
-    qualification: Object.freeze({ kind: "designChoice", source: "perf/budgets.yaml" }),
-  }),
-  Object.freeze({
-    name: "timeout_ms_min",
-    value: 3000,
-    qualification: Object.freeze({ kind: "designChoice", source: "perf/budgets.yaml" }),
-  }),
-  Object.freeze({
-    name: "timeout_ms_max",
-    value: 30000,
-    qualification: Object.freeze({ kind: "designChoice", source: "perf/budgets.yaml" }),
-  }),
-  Object.freeze({
-    name: "timeout_ms_default",
-    value: 5000,
-    qualification: Object.freeze({ kind: "designChoice", source: "perf/budgets.yaml" }),
-  }),
-  Object.freeze({
-    name: "timeout_ms_step",
-    value: 1000,
-    qualification: Object.freeze({ kind: "designChoice", source: "perf/budgets.yaml" }),
-  }),
-  Object.freeze({
-    name: "load_warmup_timeout_ms_macos",
-    value: 15000,
-    qualification: Object.freeze({ kind: "designChoice", source: "perf/budgets.yaml" }),
-  }),
-  Object.freeze({
-    name: "cache_entries_min",
-    value: 100,
-    qualification: Object.freeze({ kind: "designChoice", source: "perf/budgets.yaml" }),
-  }),
-  Object.freeze({
-    name: "cache_entries_max",
-    value: 10000,
-    qualification: Object.freeze({ kind: "designChoice", source: "perf/budgets.yaml" }),
-  }),
-  Object.freeze({
-    name: "cache_entries_default",
-    value: 2000,
-    qualification: Object.freeze({ kind: "designChoice", source: "perf/budgets.yaml" }),
-  }),
-  Object.freeze({
-    name: "questions_max_ios",
-    value: 3,
-    qualification: Object.freeze({ kind: "designChoice", source: "ADR-0066" }),
-  }),
-  Object.freeze({
-    name: "questions_max_macos",
-    value: 9,
-    qualification: Object.freeze({ kind: "designChoice", source: "ADR-0066" }),
-  }),
-  Object.freeze({
-    name: "question_chars_max",
-    value: 300,
-    qualification: Object.freeze({ kind: "designChoice", source: "perf/budgets.yaml" }),
-  }),
-  Object.freeze({
-    name: "answers_min",
-    value: 2,
-    qualification: Object.freeze({ kind: "designChoice", source: "perf/budgets.yaml" }),
-  }),
-  Object.freeze({
-    name: "answers_max",
-    value: 5,
-    qualification: Object.freeze({ kind: "designChoice", source: "perf/budgets.yaml" }),
-  }),
-  Object.freeze({
-    name: "answer_chars_max",
-    value: 60,
-    qualification: Object.freeze({ kind: "designChoice", source: "perf/budgets.yaml" }),
-  }),
-  Object.freeze({
-    name: "ios_sync_warmup_cap_ms",
-    value: 3000,
-    qualification: Object.freeze({
+  limitSpec("storage_char_limit", 1200, MEASURED_M1209),
+  limitSpec("item_text_byte_cap", 2400, MEASURED_M1209),
+  limitSpec("native_batch_max_items", 8, BUDGETS),
+  limitSpec("native_batch_max_bytes", 32768, BUDGETS),
+  limitSpec("window_max_visible_items", 16, BUDGETS),
+  limitSpec("window_max_below_items", 10, BUDGETS),
+  limitSpec("timeout_ms_min", 3000, BUDGETS),
+  limitSpec("timeout_ms_max", 30000, BUDGETS),
+  limitSpec("timeout_ms_default", 5000, BUDGETS),
+  limitSpec("timeout_ms_step", 1000, BUDGETS),
+  limitSpec("load_warmup_timeout_ms_macos", 15000, BUDGETS),
+  limitSpec("cache_entries_min", 100, BUDGETS),
+  limitSpec("cache_entries_max", 10000, BUDGETS),
+  limitSpec("cache_entries_default", 2000, BUDGETS),
+  limitSpec("questions_max_ios", 3, ADR0066),
+  limitSpec("questions_max_macos", 9, ADR0066),
+  limitSpec("question_chars_max", 300, BUDGETS),
+  limitSpec("answers_min", 2, BUDGETS),
+  limitSpec("answers_max", 5, BUDGETS),
+  limitSpec("answer_chars_max", 60, BUDGETS),
+  limitSpec(
+    "ios_sync_warmup_cap_ms",
+    3000,
+    Object.freeze({
       kind: "fixtureOnly",
       reason: "unmeasured until task 023 and 078 iPad qualification",
     }),
-  }),
-  Object.freeze({
-    name: "max_native_control_payload_bytes",
-    value: 16384,
-    qualification: Object.freeze({
+  ),
+  limitSpec(
+    "max_native_control_payload_bytes",
+    16384,
+    Object.freeze({
       kind: "fixtureOnly",
       reason: "unmeasured until task 023 and 079 qualification",
     }),
-  }),
-  Object.freeze({
-    name: "reveal_lru_max_entries",
-    value: 512,
-    qualification: Object.freeze({
+  ),
+  limitSpec(
+    "reveal_lru_max_entries",
+    512,
+    Object.freeze({
       kind: "fixtureOnly",
       reason: "unmeasured until task 023 and 075 qualification",
     }),
-  }),
+  ),
 ]);
 
 /** Resolve contract limits; fails in release configuration naming any fixture-only limit (B5). */
@@ -262,10 +200,7 @@ export function resolveContractLimits(
     );
   }
 
-  const get = (name: string): number => {
-    const spec = merged[name];
-    return spec === undefined ? 0 : spec.value;
-  };
+  const get = (name: string): number => merged[name]?.value ?? 0;
 
   return contractOk(
     Object.freeze({
@@ -297,33 +232,10 @@ export function resolveContractLimits(
 }
 
 const DEFAULT_FIXTURE_RESULT = resolveContractLimits("test");
-export const FIXTURE_CONTRACT_LIMITS: ResolvedContractLimits = DEFAULT_FIXTURE_RESULT.ok
-  ? DEFAULT_FIXTURE_RESULT.value
-  : Object.freeze({
-      storageCharLimit: 1200,
-      itemTextByteCap: 2400,
-      nativeBatchMaxItems: 8,
-      nativeBatchMaxBytes: 32768,
-      windowMaxVisibleItems: 16,
-      windowMaxBelowItems: 10,
-      timeoutMsMin: 3000,
-      timeoutMsMax: 30000,
-      timeoutMsDefault: 5000,
-      timeoutMsStep: 1000,
-      loadWarmupTimeoutMsMacOS: 15000,
-      cacheEntriesMin: 100,
-      cacheEntriesMax: 10000,
-      cacheEntriesDefault: 2000,
-      questionsMaxIOS: 3,
-      questionsMaxMacOS: 9,
-      questionCharsMax: 300,
-      answersMin: 2,
-      answersMax: 5,
-      answerCharsMax: 60,
-      iosSyncWarmupCapMs: 3000,
-      maxNativeControlPayloadBytes: 16384,
-      revealLruMaxEntries: 512,
-    });
+if (!DEFAULT_FIXTURE_RESULT.ok) {
+  throw new Error(DEFAULT_FIXTURE_RESULT.error.detail);
+}
+export const FIXTURE_CONTRACT_LIMITS: ResolvedContractLimits = DEFAULT_FIXTURE_RESULT.value;
 
 export const SUPPORTED_CONTRACT_MAJOR = 1;
 export const MAX_SUPPORTED_CONTRACT_MINOR = 0;
@@ -367,223 +279,79 @@ export const GENERIC_ENVELOPE_FIELDS: ReadonlySet<string> = new Set([
   "rpc",
 ]);
 
+const ENVELOPE_FIELDS = Object.freeze([
+  "requestId",
+  "requiredCapabilities",
+  "schemaVersion",
+  "type",
+] as const);
+
+function msgFields(...extra: readonly string[]): readonly string[] {
+  return Object.freeze([...ENVELOPE_FIELDS, ...extra]);
+}
+
 export const R1_MESSAGE_FIELD_REGISTRY: Readonly<Record<string, readonly string[]>> = Object.freeze(
   {
-    Warmup: Object.freeze([
-      "expectedEffectiveRevision",
-      "platform",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
-      "token",
-      "type",
-      "warmupTimeoutMs",
-    ]),
-    WarmupResponse: Object.freeze([
-      "effectiveRevision",
-      "readiness",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
-      "token",
-      "type",
-    ]),
-    ItemBatch: Object.freeze([
+    Warmup: msgFields("expectedEffectiveRevision", "platform", "token", "warmupTimeoutMs"),
+    WarmupResponse: msgFields("effectiveRevision", "readiness", "token"),
+    ItemBatch: msgFields(
       "domain",
       "expectedEffectiveRevision",
       "items",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
       "siteId",
       "token",
-      "type",
       "window",
-    ]),
-    ItemBatchResponse: Object.freeze([
-      "effectiveRevision",
-      "requestId",
-      "requiredCapabilities",
-      "results",
-      "schemaVersion",
-      "stateTransition",
-      "token",
-      "type",
-    ]),
-    Window: Object.freeze(["requestId", "requiredCapabilities", "schemaVersion", "type", "window"]),
-    WindowAck: Object.freeze([
-      "acceptedSequence",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
-      "token",
-      "type",
-    ]),
-    Supersede: Object.freeze([
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
-      "token",
-      "type",
-    ]),
-    SupersedeAck: Object.freeze([
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
-      "token",
-      "type",
-    ]),
-    GetSiteStatus: Object.freeze([
-      "pluginHealth",
-      "requestId",
-      "requiredCapabilities",
-      "safariAccess",
-      "schemaVersion",
-      "type",
-    ]),
-    GetSiteStatusResponse: Object.freeze([
+    ),
+    ItemBatchResponse: msgFields("effectiveRevision", "results", "stateTransition", "token"),
+    Window: msgFields("window"),
+    WindowAck: msgFields("acceptedSequence", "token"),
+    Supersede: msgFields("token"),
+    SupersedeAck: msgFields("token"),
+    GetSiteStatus: msgFields("pluginHealth", "safariAccess"),
+    GetSiteStatusResponse: msgFields(
       "consentStatus",
       "effectiveRevision",
       "globalFilteringEnabled",
       "modelReadiness",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
       "sites",
-      "type",
       "waitSettings",
-    ]),
-    SetSiteFiltering: Object.freeze([
-      "enabled",
-      "expectedRevision",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
-      "siteId",
-      "type",
-    ]),
-    SetFiltering: Object.freeze([
-      "enabled",
-      "expectedRevision",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
-      "type",
-    ]),
-    SetFilteringResponse: Object.freeze([
-      "committed",
-      "conflictReason",
-      "effectiveRevision",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
-      "type",
-    ]),
-    MarkSeen: Object.freeze([
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
-      "siteIds",
-      "type",
-    ]),
-    MarkSeenAck: Object.freeze([
-      "markedSiteIds",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
-      "type",
-    ]),
-    GetPageState: Object.freeze([
-      "origin",
-      "pageSessionId",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
-      "siteId",
-      "type",
-    ]),
-    PageStateResponse: Object.freeze([
+    ),
+    SetSiteFiltering: msgFields("enabled", "expectedRevision", "siteId"),
+    SetFiltering: msgFields("enabled", "expectedRevision"),
+    SetFilteringResponse: msgFields("committed", "conflictReason", "effectiveRevision"),
+    MarkSeen: msgFields("siteIds"),
+    MarkSeenAck: msgFields("markedSiteIds"),
+    GetPageState: msgFields("origin", "pageSessionId", "siteId"),
+    PageStateResponse: msgFields(
       "activationToken",
       "activeQuestions",
       "effectiveRevision",
       "pageSessionId",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
       "siteId",
       "status",
-      "type",
       "waitSettings",
-    ]),
-    Activated: Object.freeze([
-      "effectiveRevision",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
-      "token",
-      "type",
-      "waitSettings",
-    ]),
-    SiteStateChanged: Object.freeze([
+    ),
+    Activated: msgFields("effectiveRevision", "token", "waitSettings"),
+    SiteStateChanged: msgFields(
       "activeQuestions",
       "effectiveRevision",
       "reSubmitVisibleItems",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
       "siteId",
       "status",
       "transition",
-      "type",
       "waitSettings",
-    ]),
-    ReportPluginHealth: Object.freeze([
-      "health",
-      "pageSessionId",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
-      "siteId",
-      "type",
-    ]),
-    RevealItem: Object.freeze([
-      "itemId",
-      "origin",
-      "pageSessionId",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
-      "siteId",
-      "type",
-    ]),
-    GetRevealedItems: Object.freeze([
-      "origin",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
-      "siteId",
-      "type",
-    ]),
-    RevealedItemsResponse: Object.freeze([
-      "itemIds",
-      "origin",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
-      "siteId",
-      "type",
-    ]),
-    PresentationCommand: Object.freeze([
+    ),
+    ReportPluginHealth: msgFields("health", "pageSessionId", "siteId"),
+    RevealItem: msgFields("itemId", "origin", "pageSessionId", "siteId"),
+    GetRevealedItems: msgFields("origin", "siteId"),
+    RevealedItemsResponse: msgFields("itemIds", "origin", "siteId"),
+    PresentationCommand: msgFields(
       "action",
       "activationToken",
       "effectiveRevision",
       "pageSessionId",
       "requestGeneration",
-      "requestId",
-      "requiredCapabilities",
-      "schemaVersion",
       "target",
-      "type",
-    ]),
+    ),
   },
 );

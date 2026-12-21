@@ -395,39 +395,18 @@ public struct EffectiveStateRevision: Hashable, Sendable {
         decisionSettingsRevision: Int64,
         modelGeneration: Int64
     ) throws(ContractDecodeError) {
-        guard preferencesRevision >= 0 else {
+        let pairs: [(String, Int64)] = [
+            ("preferencesRevision", preferencesRevision),
+            ("consentRevision", consentRevision),
+            ("filterRevision", filterRevision),
+            ("decisionSettingsRevision", decisionSettingsRevision),
+            ("modelGeneration", modelGeneration),
+        ]
+        for (name, value) in pairs where value < 0 {
             throw ContractDecodeError(
                 code: .invalidNumber,
-                field: "preferencesRevision",
-                detail: "preferencesRevision must be >= 0."
-            )
-        }
-        guard consentRevision >= 0 else {
-            throw ContractDecodeError(
-                code: .invalidNumber,
-                field: "consentRevision",
-                detail: "consentRevision must be >= 0."
-            )
-        }
-        guard filterRevision >= 0 else {
-            throw ContractDecodeError(
-                code: .invalidNumber,
-                field: "filterRevision",
-                detail: "filterRevision must be >= 0."
-            )
-        }
-        guard decisionSettingsRevision >= 0 else {
-            throw ContractDecodeError(
-                code: .invalidNumber,
-                field: "decisionSettingsRevision",
-                detail: "decisionSettingsRevision must be >= 0."
-            )
-        }
-        guard modelGeneration >= 0 else {
-            throw ContractDecodeError(
-                code: .invalidNumber,
-                field: "modelGeneration",
-                detail: "modelGeneration must be >= 0."
+                field: name,
+                detail: "\(name) must be >= 0."
             )
         }
         self.preferencesRevision = preferencesRevision
