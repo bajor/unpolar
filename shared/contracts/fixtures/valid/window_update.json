@@ -1,0 +1,1 @@
+{"requestId":"req-win-1","requiredCapabilities":["r1.window.piggyback"],"schemaVersion":"1.0.0","type":"Window","window":{"below":["sight-3"],"sequence":4,"token":{"counter":7,"instanceId":"bg-01"},"visible":["sight-1","sight-2"]}}

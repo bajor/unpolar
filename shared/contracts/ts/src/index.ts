@@ -1,5 +1,6 @@
 /**
- * Pure TypeScript contract primitives mirrored with Swift `SharedContracts` (Task 019).
+ * Pure TypeScript contract primitives and R1 message schemas mirrored with Swift `SharedContracts`
+ * (Tasks 019 & 020, CON-01).
  */
 
 export type ContractSchemaVersionErrorCode =
@@ -80,3 +81,9 @@ export const EMPTY_SITE_CATALOG_STATE: SiteCatalogState = Object.freeze({
   sites: Object.freeze([] as const),
   contractSchemaVersion: formatContractSchemaVersion(CURRENT_CONTRACT_SCHEMA_VERSION),
 });
+
+export * from "./errorsAndLimits.js";
+export * from "./primitives.js";
+export * from "./messages.js";
+export * from "./pureJson.js";
+export * from "./codec.js";

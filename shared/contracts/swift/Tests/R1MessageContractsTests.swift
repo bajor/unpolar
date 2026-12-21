@@ -1,0 +1,253 @@
+import Foundation
+import PropertyBased
+import SharedContracts
+import Testing
+
+private struct FixtureManifest: Decodable {
+    let schemaVersion: String
+    let valid: [ValidFixtureEntry]
+    let invalid: [InvalidFixtureEntry]
+}
+
+private struct ValidFixtureEntry: Decodable {
+    let name: String
+    let path: String
+    let kind: String
+}
+
+private struct InvalidFixtureEntry: Decodable {
+    let name: String
+    let path: String
+    let expectedError: String
+    let kind: String
+}
+
+private func sharedFixturesDir() -> URL {
+    URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appendingPathComponent("fixtures", isDirectory: true)
+}
+
+private func loadManifest() throws -> FixtureManifest {
+    let url = sharedFixturesDir().appendingPathComponent("manifest.json")
+    let data = try Data(contentsOf: url)
+    return try JSONDecoder().decode(FixtureManifest.self, from: data)
+}
+
+@Suite(
+    "020 R1 message contracts CON-01 @task-020 @entry-shared-contracts-20261221-01"
+)
+struct R1MessageContractsTests {
+    @Test("B1 every golden fixture decodes and re-encodes to exact canonical bytes @REQ-EFFICIENCY")
+    func b1GoldenFixturesRoundTripByteIdentically() throws {
+        let manifest = try loadManifest()
+        #expect(!manifest.valid.isEmpty)
+        let baseDir = sharedFixturesDir()
+
+        for entry in manifest.valid {
+            let rawBytes = Array(try Data(contentsOf: baseDir.appendingPathComponent(entry.path)))
+            let reencoded: [UInt8]
+            switch entry.kind {
+            case "message":
+                let decoded = try ContractCodec.decodeMessage(utf8Bytes: rawBytes)
+                reencoded = ContractCodec.encodeMessage(decoded)
+            case "previewQuestion":
+                let decoded = try ContractCodec.decodePreviewQuestion(utf8Bytes: rawBytes)
+                reencoded = ContractCodec.encodePreviewQuestion(decoded)
+            case "modelTuple":
+                let decoded = try ContractCodec.decodeModelTuple(utf8Bytes: rawBytes)
+                reencoded = ContractCodec.encodeModelTuple(decoded)
+            default:
+                Issue.record("Unexpected fixture kind '\(entry.kind)' for \(entry.name)")
+                continue
+            }
+            #expect(reencoded == rawBytes, "Byte mismatch for fixture '\(entry.name)'")
+        }
+    }
+
+    @Test("B2 renamed fixture field is rejected as incompatible @REQ-SITE-CHOICE")
+    func b2RenamedFieldIsRejected() throws {
+        let baseDir = sharedFixturesDir()
+        let rawBytes = Array(
+            try Data(contentsOf: baseDir.appendingPathComponent("valid/set_filtering.json"))
+        )
+        let original = try #require(String(bytes: rawBytes, encoding: .utf8))
+        let mutated = original.replacingOccurrences(of: "\"enabled\":", with: "\"enabledFlag\":")
+        #expect(mutated != original)
+
+        do {
+            _ = try ContractCodec.decodeMessage(utf8Bytes: Array(mutated.utf8))
+            Issue.record("Expected renamed field candidate to fail decoding")
+        } catch let err {
+            #expect(err.code == .unknownField || err.code == .missingField)
+        }
+    }
+
+    @Test("B3 B4 A1 A2 invalid fixtures fail with exact explicit rejection codes @REQ-INFORMED-CONSENT")
+    func b3B4A1A2InvalidFixturesReturnExplicitRejections() throws {
+        let manifest = try loadManifest()
+        #expect(!manifest.invalid.isEmpty)
+        let baseDir = sharedFixturesDir()
+
+        for entry in manifest.invalid {
+            let rawBytes = Array(try Data(contentsOf: baseDir.appendingPathComponent(entry.path)))
+            guard let expectedCode = ContractDecodeErrorCode(rawValue: entry.expectedError) else {
+                Issue.record("Unknown expectedError '\(entry.expectedError)' in manifest")
+                continue
+            }
+            do {
+                _ = try ContractCodec.decodeMessage(utf8Bytes: rawBytes)
+                Issue.record("Expected invalid fixture '\(entry.name)' to fail with \(expectedCode)")
+            } catch let err {
+                #expect(
+                    err.code == expectedCode,
+                    "Fixture '\(entry.name)' returned \(err.code), expected \(expectedCode)"
+                )
+            }
+        }
+    }
+
+    @Test("B5 fixture-only limits fail release build resolution naming the limit @REQ-EFFICIENCY")
+    func b5FixtureOnlyLimitsFailInReleaseConfiguration() throws {
+        _ = try ContractLimits.resolve(for: .debug)
+        _ = try ContractLimits.resolve(for: .test)
+
+        do {
+            _ = try ContractLimits.resolve(for: .release)
+            Issue.record("Release configuration must fail while fixture-only limits exist")
+        } catch let err {
+            #expect(err.code == .fixtureOnlyLimitInRelease)
+            #expect(err.field == "ios_sync_warmup_cap_ms")
+            #expect(err.detail.contains("ios_sync_warmup_cap_ms"))
+        }
+
+        let measuredOverrides: [String: ContractLimitSpec] = [
+            "ios_sync_warmup_cap_ms": ContractLimitSpec(
+                name: "ios_sync_warmup_cap_ms",
+                value: 3000,
+                qualification: .measured(source: "test-override")
+            ),
+            "max_native_control_payload_bytes": ContractLimitSpec(
+                name: "max_native_control_payload_bytes",
+                value: 16384,
+                qualification: .measured(source: "test-override")
+            ),
+            "reveal_lru_max_entries": ContractLimitSpec(
+                name: "reveal_lru_max_entries",
+                value: 512,
+                qualification: .measured(source: "test-override")
+            ),
+        ]
+        let releaseResolved = try ContractLimits.resolve(
+            for: .release,
+            overrides: measuredOverrides
+        )
+        #expect(releaseResolved.iosSyncWarmupCapMs == 3000)
+    }
+
+    @Test("A1 A3 single contract field registry excludes all R2 fields and covers all valid fixtures")
+    func a1A3RegistryExcludesR2FieldsAndCoversGoldenFixtures() throws {
+        let forbidden = ContractBoundaryPolicy.forbiddenR2Fields
+        let generic = ContractBoundaryPolicy.genericEnvelopeFields
+        for (msgType, fields) in ContractBoundaryPolicy.r1MessageFields {
+            for field in fields {
+                #expect(!forbidden.contains(field), "R2 field '\(field)' leaked into \(msgType)")
+                #expect(!generic.contains(field), "Generic key '\(field)' leaked into \(msgType)")
+            }
+        }
+
+        let manifest = try loadManifest()
+        let baseDir = sharedFixturesDir()
+        var coveredTypes: Set<String> = []
+        for entry in manifest.valid where entry.kind == "message" {
+            let rawBytes = Array(try Data(contentsOf: baseDir.appendingPathComponent(entry.path)))
+            let parsed = try PureJSON.parse(utf8Bytes: rawBytes)
+            if case .object(let dict) = parsed, case .string(let typeName) = dict["type"] {
+                coveredTypes.insert(typeName)
+            }
+        }
+        #expect(coveredTypes == Set(ContractBoundaryPolicy.r1MessageFields.keys))
+    }
+
+    @Test("R1 control bypass and SiteStatus ordering @REQ-REVEAL-PRECEDENCE @REQ-SITE-CHOICE")
+    func r1ControlBypassAndSiteStatusOrdering() throws {
+        #expect(SiteStatus.off.precedenceRank < SiteStatus.modelUnavailable(.memory).precedenceRank)
+        #expect(SiteStatus.paused(.locked).precedenceRank < SiteStatus.off.precedenceRank)
+
+        let token = try ActivationToken(instanceId: "bg-1", counter: 1)
+        let rev = try EffectiveStateRevision(
+            preferencesRevision: 1,
+            consentRevision: 1,
+            filterRevision: 1,
+            decisionSettingsRevision: 1,
+            modelGeneration: 1
+        )
+        let controlReqs: [NativeRequest] = [
+            .supersede(SupersedeRequest(requestId: try RequestId("r1"), token: token)),
+            .getSiteStatus(
+                try GetSiteStatusRequest(requestId: try RequestId("r2"), safariAccess: [], pluginHealth: [])),
+            .setSiteFiltering(
+                try SetSiteFilteringRequest(
+                    requestId: try RequestId("r3"),
+                    siteId: try SiteId("x"),
+                    enabled: false,
+                    expectedRevision: 1
+                )
+            ),
+            .setFiltering(
+                try SetFilteringRequest(
+                    requestId: try RequestId("r4"),
+                    enabled: false,
+                    expectedRevision: 1
+                )
+            ),
+            .markSeen(try MarkSeenRequest(requestId: try RequestId("r5"), siteIds: [try SiteId("x")])),
+        ]
+        for req in controlReqs {
+            #expect(req.bypassesSerialExecutor == true)
+        }
+        let warmup = try WarmupRequest(
+            requestId: try RequestId("r6"),
+            token: token,
+            expectedEffectiveRevision: rev,
+            platform: .ios,
+            warmupTimeoutMs: 3000
+        )
+        #expect(NativeRequest.warmup(warmup).bypassesSerialExecutor == false)
+    }
+
+    @Test("5-field monotonic revision and Threshold step property checks @REQ-USER-FILTERS")
+    func r1RevisionAndThresholdPropertyChecks() async throws {
+        let sampleCount = try PropertyTestBudget.sampleCount()
+        let revGen = zip(
+            Gen.int(in: 0...1000),
+            Gen.int(in: 0...1000),
+            Gen.int(in: 0...1000),
+            Gen.int(in: 0...1000),
+            Gen.int(in: 0...1000)
+        )
+        await propertyCheck(count: sampleCount, input: revGen) { pref, consent, filt, dec, model in
+            let current = try EffectiveStateRevision(
+                preferencesRevision: Int64(pref),
+                consentRevision: Int64(consent),
+                filterRevision: Int64(filt),
+                decisionSettingsRevision: Int64(dec),
+                modelGeneration: Int64(model)
+            )
+            let reset = try current.nextAfterReset()
+            #expect(reset.preferencesRevision == current.preferencesRevision + 1)
+            #expect(reset.consentRevision == current.consentRevision + 1)
+            #expect(reset.filterRevision == current.filterRevision + 1)
+            #expect(reset.decisionSettingsRevision == current.decisionSettingsRevision + 1)
+            #expect(reset.modelGeneration == current.modelGeneration + 1)
+        }
+
+        await propertyCheck(count: sampleCount, input: Gen.int(in: 1...19)) { twentieths in
+            let threshold = try Threshold(twentieths: twentieths)
+            let reparsed = try Threshold(threshold.value)
+            #expect(reparsed == threshold)
+        }
+    }
+}

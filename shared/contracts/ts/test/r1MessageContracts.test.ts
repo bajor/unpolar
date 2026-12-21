@@ -1,0 +1,264 @@
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import * as fc from "fast-check";
+import { describe, expect, it } from "vitest";
+
+import {
+  FORBIDDEN_R2_FIELDS,
+  GENERIC_ENVELOPE_FIELDS,
+  R1_MESSAGE_FIELD_REGISTRY,
+  type ContractLimitSpec,
+  type NativeRequestMessage,
+  createEffectiveStateRevision,
+  decodeContractMessage,
+  decodeModelTuple,
+  decodePreviewQuestionDTO,
+  encodeContractMessage,
+  encodeModelTuple,
+  encodePreviewQuestionDTO,
+  encodeStrictUtf8,
+  nativeRequestBypassesSerialExecutor,
+  nextEffectiveStateRevisionAfterReset,
+  parseStrictJsonUtf8,
+  resolveContractLimits,
+  siteStatusPrecedenceRank,
+  validateThreshold,
+} from "../src/index.js";
+
+interface ValidFixtureEntry {
+  readonly name: string;
+  readonly path: string;
+  readonly kind: string;
+}
+
+interface InvalidFixtureEntry {
+  readonly name: string;
+  readonly path: string;
+  readonly expectedError: string;
+  readonly kind: string;
+}
+
+interface FixtureManifest {
+  readonly schemaVersion: string;
+  readonly valid: readonly ValidFixtureEntry[];
+  readonly invalid: readonly InvalidFixtureEntry[];
+}
+
+const NIGHTLY_RUNS = 1000;
+const PR_RUNS = 100;
+
+function propertyNumRuns(): number {
+  return process.env["PROP_BUDGET"] === "nightly" ? NIGHTLY_RUNS : PR_RUNS;
+}
+
+const TEST_DIR = dirname(fileURLToPath(import.meta.url));
+const FIXTURES_DIR = resolve(TEST_DIR, "../../fixtures");
+
+function loadManifest(): FixtureManifest {
+  const raw = readFileSync(resolve(FIXTURES_DIR, "manifest.json"), "utf8");
+  return JSON.parse(raw) as FixtureManifest;
+}
+
+function readFixtureBytes(relPath: string): Uint8Array {
+  return new Uint8Array(readFileSync(resolve(FIXTURES_DIR, relPath)));
+}
+
+describe("020 R1 message contracts CON-01 @task-020 @entry-shared-contracts-20261221-01", () => {
+  it("B1 every golden fixture decodes and re-encodes to exact canonical bytes @REQ-EFFICIENCY", () => {
+    const manifest = loadManifest();
+    expect(manifest.valid.length).toBeGreaterThan(0);
+
+    for (const entry of manifest.valid) {
+      const rawBytes = readFixtureBytes(entry.path);
+      if (entry.kind === "message") {
+        const decoded = decodeContractMessage(rawBytes);
+        expect(decoded.ok, `Expected valid fixture '${entry.name}' to decode`).toBe(true);
+        if (!decoded.ok) continue;
+        expect(encodeContractMessage(decoded.value)).toEqual(rawBytes);
+      } else if (entry.kind === "previewQuestion") {
+        const decoded = decodePreviewQuestionDTO(rawBytes);
+        expect(decoded.ok, `Expected valid DTO '${entry.name}' to decode`).toBe(true);
+        if (!decoded.ok) continue;
+        expect(encodePreviewQuestionDTO(decoded.value)).toEqual(rawBytes);
+      } else if (entry.kind === "modelTuple") {
+        const decoded = decodeModelTuple(rawBytes);
+        expect(decoded.ok, `Expected valid DTO '${entry.name}' to decode`).toBe(true);
+        if (!decoded.ok) continue;
+        expect(encodeModelTuple(decoded.value)).toEqual(rawBytes);
+      } else {
+        throw new Error(`Unexpected fixture kind '${entry.kind}'`);
+      }
+    }
+  });
+
+  it("B2 renamed fixture field is rejected as incompatible @REQ-SITE-CHOICE", () => {
+    const original = readFileSync(resolve(FIXTURES_DIR, "valid/set_filtering.json"), "utf8");
+    const mutated = original.replace('"enabled":', '"enabledFlag":');
+    expect(mutated).not.toBe(original);
+
+    const decoded = decodeContractMessage(encodeStrictUtf8(mutated));
+    expect(decoded.ok).toBe(false);
+    if (!decoded.ok) {
+      expect(["unknown_field", "missing_field"]).toContain(decoded.error.code);
+    }
+  });
+
+  it("B3 B4 A1 A2 invalid fixtures fail with exact explicit rejection codes @REQ-INFORMED-CONSENT", () => {
+    const manifest = loadManifest();
+    expect(manifest.invalid.length).toBeGreaterThan(0);
+
+    for (const entry of manifest.invalid) {
+      const rawBytes = readFixtureBytes(entry.path);
+      const decoded = decodeContractMessage(rawBytes);
+      expect(decoded.ok, `Expected invalid fixture '${entry.name}' to fail`).toBe(false);
+      if (!decoded.ok) {
+        expect(decoded.error.code, `Mismatch for fixture '${entry.name}'`).toBe(
+          entry.expectedError,
+        );
+      }
+    }
+  });
+
+  it("B5 fixture-only limits fail release build resolution naming the limit @REQ-EFFICIENCY", () => {
+    expect(resolveContractLimits("debug").ok).toBe(true);
+    expect(resolveContractLimits("test").ok).toBe(true);
+
+    const releaseRes = resolveContractLimits("release");
+    expect(releaseRes.ok).toBe(false);
+    if (!releaseRes.ok) {
+      expect(releaseRes.error.code).toBe("fixture_only_limit_in_release");
+      expect(releaseRes.error.field).toBe("ios_sync_warmup_cap_ms");
+      expect(releaseRes.error.detail).toContain("ios_sync_warmup_cap_ms");
+    }
+
+    const measuredOverrides: Record<string, ContractLimitSpec> = {
+      ios_sync_warmup_cap_ms: {
+        name: "ios_sync_warmup_cap_ms",
+        value: 3000,
+        qualification: { kind: "measured", source: "test-override" },
+      },
+      max_native_control_payload_bytes: {
+        name: "max_native_control_payload_bytes",
+        value: 16384,
+        qualification: { kind: "measured", source: "test-override" },
+      },
+      reveal_lru_max_entries: {
+        name: "reveal_lru_max_entries",
+        value: 512,
+        qualification: { kind: "measured", source: "test-override" },
+      },
+    };
+    const resolved = resolveContractLimits("release", measuredOverrides);
+    expect(resolved.ok).toBe(true);
+    if (resolved.ok) {
+      expect(resolved.value.iosSyncWarmupCapMs).toBe(3000);
+    }
+  });
+
+  it("A1 A3 single contract field registry excludes all R2 fields and covers all valid fixtures", () => {
+    for (const [msgType, fields] of Object.entries(R1_MESSAGE_FIELD_REGISTRY)) {
+      for (const field of fields) {
+        expect(FORBIDDEN_R2_FIELDS.has(field), `${msgType}.${field} is forbidden`).toBe(false);
+        expect(GENERIC_ENVELOPE_FIELDS.has(field), `${msgType}.${field} is generic`).toBe(false);
+      }
+    }
+
+    const manifest = loadManifest();
+    const covered = new Set<string>();
+    for (const entry of manifest.valid) {
+      if (entry.kind !== "message") continue;
+      const parsed = parseStrictJsonUtf8(readFixtureBytes(entry.path));
+      expect(parsed.ok).toBe(true);
+      if (parsed.ok && parsed.value.kind === "object") {
+        const typeVal = parsed.value.value["type"];
+        if (typeVal?.kind === "string") {
+          covered.add(typeVal.value);
+        }
+      }
+    }
+    expect(Array.from(covered).sort()).toEqual(Object.keys(R1_MESSAGE_FIELD_REGISTRY).sort());
+  });
+
+  it("R1 control bypass, SiteStatus ordering, and 5-field monotonic revision @REQ-REVEAL-PRECEDENCE @REQ-USER-FILTERS", async () => {
+    expect(siteStatusPrecedenceRank({ kind: "off" })).toBeLessThan(
+      siteStatusPrecedenceRank({ kind: "modelUnavailable", reason: "memory" }),
+    );
+    expect(siteStatusPrecedenceRank({ kind: "paused", reason: "locked" })).toBeLessThan(
+      siteStatusPrecedenceRank({ kind: "off" }),
+    );
+
+    const controlFixtures = [
+      "valid/supersede.json",
+      "valid/get_site_status.json",
+      "valid/set_site_filtering.json",
+      "valid/set_filtering.json",
+      "valid/mark_seen.json",
+    ];
+    for (const path of controlFixtures) {
+      const decoded = decodeContractMessage(readFixtureBytes(path));
+      expect(decoded.ok).toBe(true);
+      if (decoded.ok) {
+        expect(nativeRequestBypassesSerialExecutor(decoded.value as NativeRequestMessage)).toBe(
+          true,
+        );
+      }
+    }
+
+    const warmupDecoded = decodeContractMessage(readFixtureBytes("valid/warmup_ios.json"));
+    expect(warmupDecoded.ok).toBe(true);
+    if (warmupDecoded.ok) {
+      expect(nativeRequestBypassesSerialExecutor(warmupDecoded.value as NativeRequestMessage)).toBe(
+        false,
+      );
+    }
+
+    await fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 1000 }),
+        fc.integer({ min: 0, max: 1000 }),
+        fc.integer({ min: 0, max: 1000 }),
+        fc.integer({ min: 0, max: 1000 }),
+        fc.integer({ min: 0, max: 1000 }),
+        (
+          preferencesRevision,
+          consentRevision,
+          filterRevision,
+          decisionSettingsRevision,
+          modelGeneration,
+        ) => {
+          const rev = createEffectiveStateRevision({
+            preferencesRevision,
+            consentRevision,
+            filterRevision,
+            decisionSettingsRevision,
+            modelGeneration,
+          });
+          expect(rev.ok).toBe(true);
+          if (!rev.ok) return;
+          const next = nextEffectiveStateRevisionAfterReset(rev.value);
+          expect(next.ok).toBe(true);
+          if (!next.ok) return;
+          expect(next.value.preferencesRevision).toBe(preferencesRevision + 1);
+          expect(next.value.consentRevision).toBe(consentRevision + 1);
+          expect(next.value.filterRevision).toBe(filterRevision + 1);
+          expect(next.value.decisionSettingsRevision).toBe(decisionSettingsRevision + 1);
+          expect(next.value.modelGeneration).toBe(modelGeneration + 1);
+        },
+      ),
+      { numRuns: propertyNumRuns() },
+    );
+
+    await fc.assert(
+      fc.property(fc.integer({ min: 1, max: 19 }), (twentieths) => {
+        const res = validateThreshold(twentieths / 20);
+        expect(res.ok).toBe(true);
+        if (res.ok) {
+          expect(Math.round(res.value * 20)).toBe(twentieths);
+        }
+      }),
+      { numRuns: propertyNumRuns() },
+    );
+  });
+});

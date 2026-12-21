@@ -1,0 +1,1 @@
+{"committed":true,"conflictReason":null,"effectiveRevision":{"consentRevision":2,"decisionSettingsRevision":1,"filterRevision":5,"modelGeneration":1,"preferencesRevision":3},"requestId":"req-set-all-1","requiredCapabilities":["r1.control.bypass"],"schemaVersion":"1.0.0","type":"SetFilteringResponse"}
