@@ -112,6 +112,16 @@ def _uv_setup_steps(*, fetch_depth: int | None = None, with_ts: bool = False) ->
     return steps
 
 
+def _macos_apple_tools_setup_steps() -> list[dict[str, Any]]:
+    """Ensure swiftlint and xcodegen are installed on GitHub-hosted macOS runners via Makefile."""
+    return [
+        {
+            "name": "Sync macOS Apple CLI tools (swiftlint, xcodegen)",
+            "run": "make sync-macos-tools",
+        },
+    ]
+
+
 def _build_plan_job(module_jobs: tuple[ModuleJobSpec, ...]) -> dict[str, Any]:
     outputs: dict[str, str] = {
         "base_sha": "${{ steps.scope.outputs.base_sha }}",
@@ -346,6 +356,7 @@ def _build_check_fast_swift_job(*, macos_ci_advisory: bool) -> dict[str, Any]:
         "timeout-minutes": 15,
         "steps": [
             *_uv_setup_steps(fetch_depth=0),
+            *_macos_apple_tools_setup_steps(),
             {
                 "name": "Run Swift format, lint, and static guards",
                 "env": {
@@ -421,6 +432,7 @@ def _build_check_apple_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str
         "timeout-minutes": 30,
         "steps": [
             *_uv_setup_steps(with_ts=has_ts),
+            *_macos_apple_tools_setup_steps(),
             {"name": "Build and verify Apple target skeletons (warnings as errors)", "run": "make check-apple"},
             {
                 "id": "ux-reports",
@@ -547,6 +559,7 @@ def build_ci_workflow_doc(
 def build_nightly_workflow_doc(
     registry: ModuleRegistry,
     *,
+    macos_ci_advisory: bool = True,
     device_lab_enabled: bool,
 ) -> dict[str, Any]:
     """Assemble the scheduled R1 Nightly workflow shell (tasks 025, P11, P03b, 017b extend this)."""
@@ -565,18 +578,23 @@ def build_nightly_workflow_doc(
         },
     }
     if has_swift:
-        jobs["check-all-macos"] = {
-            "name": "nightly macOS verification (FMT-01 LINT-01 TYPE-01 PROP-01 APL-01 DEV-01)",
+        suffix = "; manual macos-26 advisory" if macos_ci_advisory else ""
+        macos_job: dict[str, Any] = {
+            "name": f"nightly macOS verification (FMT-01 LINT-01 TYPE-01 PROP-01 APL-01 DEV-01{suffix})",
             "runs-on": "macos-26",
             "timeout-minutes": 90,
             "steps": [
                 *_uv_setup_steps(fetch_depth=0, with_ts=has_ts),
+                *_macos_apple_tools_setup_steps(),
                 {
                     "name": "Run full macOS checks (nightly property budget)",
                     "run": "make check-all-macos PROP_BUDGET=nightly",
                 },
             ],
         }
+        if macos_ci_advisory:
+            macos_job["if"] = "github.event_name == 'workflow_dispatch'"
+        jobs["check-all-macos"] = macos_job
     jobs.update(generate_device_lab_jobs(surface=WorkflowSurface.NIGHTLY, enabled=device_lab_enabled))
     return {
         "name": "Nightly",

@@ -280,6 +280,8 @@ jobs:
           enable-cache: true
       - name: Sync tooling environment
         run: uv sync --frozen --no-install-project
+      - name: Sync macOS Apple CLI tools (swiftlint, xcodegen)
+        run: make sync-macos-tools
       - name: Run Swift format, lint, and static guards
         env:
           PLAN_BASE_SHA: ${{ needs.plan.outputs.diff_scoped == 'true' && needs.plan.outputs.base_sha || '' }}
@@ -516,6 +518,8 @@ jobs:
           cache: pnpm
       - name: Sync TypeScript workspace dependencies
         run: make sync-ts
+      - name: Sync macOS Apple CLI tools (swiftlint, xcodegen)
+        run: make sync-macos-tools
       - name: Build and verify Apple target skeletons (warnings as errors)
         run: make check-apple
       - id: ux-reports
