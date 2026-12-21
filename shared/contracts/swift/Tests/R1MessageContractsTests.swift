@@ -262,18 +262,25 @@ struct R1ContractBoundaryHardeningTests {
         #expect(PureJSON.encodeCanonicalString(.double(-0.0)) == "0")
 
         let hostileArray = "[" + Array(repeating: "0", count: 8_000).joined(separator: ",") + "]"
-        do {
-            _ = try PureJSON.parse(utf8Bytes: Array(hostileArray.utf8))
-            Issue.record("Expected hostile 8,000-element JSON array to be rejected")
-        } catch let err {
-            #expect(err.code == .malformedJson)
+        let nestedRow = "[" + Array(repeating: "0", count: 100).joined(separator: ",") + "]"
+        let nestedHostile = "[" + Array(repeating: nestedRow, count: 60).joined(separator: ",") + "]"
+        for hostile in [hostileArray, nestedHostile] {
+            do {
+                _ = try PureJSON.parse(utf8Bytes: Array(hostile.utf8))
+                Issue.record("Expected hostile JSON payload to be rejected")
+            } catch let err {
+                #expect(err.code == .malformedJson)
+            }
         }
 
-        let unsafeIntJson = "{\"v\":9007199254740992}"
-        let parsedUnsafe = try PureJSON.parse(utf8Bytes: Array(unsafeIntJson.utf8))
-        if case .object(let dict) = parsedUnsafe, case .int = dict["v"] {
-            Issue.record("Expected 9007199254740992 not to decode as exact safe integer")
+        // Int64.min (-9223372036854775808) must not trap; unsafe ints decode as double, not int.
+        for unsafeLiteral in ["9007199254740992", "-9223372036854775808"] {
+            let parsedUnsafe = try PureJSON.parse(utf8Bytes: Array("{\"v\":\(unsafeLiteral)}".utf8))
+            if case .object(let dict) = parsedUnsafe, case .int = dict["v"] {
+                Issue.record("Expected \(unsafeLiteral) not to decode as exact safe integer")
+            }
         }
+        #expect(PureJSON.encodeCanonicalString(.double(9_007_199_254_740_992.0)) == "9007199254740992")
         #expect(throws: ContractDecodeError.self) {
             _ = try EffectiveStateRevision(
                 preferencesRevision: 9_007_199_254_740_992,
@@ -285,7 +292,57 @@ struct R1ContractBoundaryHardeningTests {
         }
     }
 
-    @Test("Strict origin validation and privacy-safe descriptions @REQ-ZERO-TELEMETRY")
+    @Test("Max-size macOS ItemBatchResponse round-trips and Object.prototype type names fail cleanly")
+    func maxSizeMacOSBatchAndPrototypeTypes() throws {
+        let digest = try SHA256Digest(String(repeating: "a", count: 64), field: "digest")
+        let probs = try [0.1, 0.2, 0.3, 0.2, 0.2].map { try Probability($0) }
+        let obs = try FilterObservation.makeAnswered(
+            probabilities: probs,
+            questionDigest: digest,
+            modelTupleSha256: digest
+        )
+        let results = try (1...8).map { idx in
+            try BatchItemResult(
+                itemId: try ItemId("post-\(idx)"),
+                sightingId: try SightingId("sight-\(idx)"),
+                contentRevision: 1,
+                decision: .visible(observations: Array(repeating: obs, count: 9))
+            )
+        }
+        let response = try ItemBatchResponse(
+            requestId: try RequestId("req-max"),
+            token: try ActivationToken(instanceId: "bg-1", counter: 1),
+            effectiveRevision: try EffectiveStateRevision(
+                preferencesRevision: 1,
+                consentRevision: 1,
+                filterRevision: 1,
+                decisionSettingsRevision: 1,
+                modelGeneration: 1
+            ),
+            results: results,
+            stateTransition: nil
+        )
+        let envelope = try ContractMessage(
+            requiredCapabilities: [.r1InferenceCore],
+            body: .nativeResponse(.itemBatch(response))
+        )
+        let encoded = ContractCodec.encodeMessage(envelope)
+        let decoded = try ContractCodec.decodeMessage(utf8Bytes: encoded)
+        #expect(decoded == envelope)
+
+        for badType in ["toString", "constructor", "__proto__"] {
+            let payload =
+                "{\"schemaVersion\":\"1.0.0\",\"requiredCapabilities\":[],\"type\":\"\(badType)\"}"
+            do {
+                _ = try ContractCodec.decodeMessage(utf8Bytes: Array(payload.utf8))
+                Issue.record("Expected '\(badType)' to be rejected")
+            } catch let err {
+                #expect(err.code == .invalidEnum)
+            }
+        }
+    }
+
+    @Test("Strict origin validation and privacy-safe descriptions @REQ-NO-COLLECTION")
     func strictOriginAndPrivacyRedactionChecks() throws {
         #expect((try? OriginString("https://x.com")) != nil)
         #expect((try? OriginString("https://x.com:8443")) != nil)

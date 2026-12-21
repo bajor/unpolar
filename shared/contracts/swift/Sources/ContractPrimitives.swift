@@ -260,7 +260,15 @@ public struct OriginString: Hashable, Sendable {
                 )
             }
         } else {
-            _ = try RegistrableDomain(host)
+            do {
+                _ = try RegistrableDomain(host)
+            } catch {
+                throw ContractDecodeError(
+                    code: .invalidIdentifier,
+                    field: "origin",
+                    detail: "HTTPS origin host must be a valid domain."
+                )
+            }
         }
         self.rawValue = rawValue
     }

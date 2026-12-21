@@ -517,11 +517,11 @@ extension ContractCodec {
         field: String
     ) throws(ContractDecodeError) -> [SiteId] {
         let raw = try requireArray(value, field: field)
-        if raw.count > 64 {
+        if raw.isEmpty || raw.count > 32 {
             throw ContractDecodeError(
                 code: .collectionBoundExceeded,
                 field: field,
-                detail: "\(field) exceeds 64 entries."
+                detail: "\(field) must contain 1...32 entries."
             )
         }
         var out: [SiteId] = []

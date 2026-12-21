@@ -138,8 +138,9 @@ interface JsonToken {
 const JSON_TOKEN_RE =
   /([ \t\r\n]+)|([{}[\]:,])|("(?:[^"\\]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*")|(-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)|(true)|(false)|(null)|([\s\S])/g;
 
-const MAX_JSON_TOKENS = 2048;
+const MAX_JSON_TOKENS = 8192;
 const MAX_CONTAINER_ELEMENTS = 600;
+const MAX_JSON_NODES = 4096;
 
 function tokenizeJson(text: string): ContractResult<readonly JsonToken[]> {
   const tokens: readonly JsonToken[] = Array.from(text.matchAll(JSON_TOKEN_RE))
@@ -248,23 +249,34 @@ function decodeJsonStringLiteral(raw: string): ContractResult<string> {
 
 const MAX_NESTING_DEPTH = 32;
 
+interface ParseStep {
+  readonly value: PureJsonValue;
+  readonly next: number;
+  readonly remainingNodes: number;
+}
+
 function parseValueAt(
   tokens: readonly JsonToken[],
   index: number,
   depth: number,
-): ContractResult<{ readonly value: PureJsonValue; readonly next: number }> {
+  remainingNodes: number,
+): ContractResult<ParseStep> {
   if (depth > MAX_NESTING_DEPTH) {
     return contractErr("malformed_json", null, "JSON nesting depth exceeded.");
   }
+  if (remainingNodes <= 0) {
+    return contractErr("malformed_json", null, "JSON total node count exceeded.");
+  }
+  const budget = remainingNodes - 1;
   const tok = tokens[index];
   if (tok === undefined) {
     return contractErr("malformed_json", null, "Unexpected end of JSON input.");
   }
   if (tok.kind === "punct" && tok.raw === "{") {
-    return parseObjectAt(tokens, index + 1, depth + 1, Object.freeze({}));
+    return parseObjectAt(tokens, index + 1, depth + 1, Object.freeze({}), budget);
   }
   if (tok.kind === "punct" && tok.raw === "[") {
-    return parseArrayAt(tokens, index + 1, depth + 1, Object.freeze([]));
+    return parseArrayAt(tokens, index + 1, depth + 1, Object.freeze([]), budget);
   }
   if (tok.kind === "string") {
     const strRes = decodeJsonStringLiteral(tok.raw);
@@ -272,16 +284,29 @@ function parseValueAt(
     return contractOk({
       value: Object.freeze({ kind: "string", value: strRes.value }),
       next: index + 1,
+      remainingNodes: budget,
     });
   }
   if (tok.kind === "true") {
-    return contractOk({ value: Object.freeze({ kind: "bool", value: true }), next: index + 1 });
+    return contractOk({
+      value: Object.freeze({ kind: "bool", value: true }),
+      next: index + 1,
+      remainingNodes: budget,
+    });
   }
   if (tok.kind === "false") {
-    return contractOk({ value: Object.freeze({ kind: "bool", value: false }), next: index + 1 });
+    return contractOk({
+      value: Object.freeze({ kind: "bool", value: false }),
+      next: index + 1,
+      remainingNodes: budget,
+    });
   }
   if (tok.kind === "null") {
-    return contractOk({ value: Object.freeze({ kind: "null" }), next: index + 1 });
+    return contractOk({
+      value: Object.freeze({ kind: "null" }),
+      next: index + 1,
+      remainingNodes: budget,
+    });
   }
   if (tok.kind === "number") {
     const isFloat = tok.raw.includes(".") || tok.raw.includes("e") || tok.raw.includes("E");
@@ -293,11 +318,13 @@ function parseValueAt(
       return contractOk({
         value: Object.freeze({ kind: "int", value: num === 0 ? 0 : num }),
         next: index + 1,
+        remainingNodes: budget,
       });
     }
     return contractOk({
       value: Object.freeze({ kind: "double", value: num === 0 ? 0 : num }),
       next: index + 1,
+      remainingNodes: budget,
     });
   }
   return contractErr("malformed_json", null, `Unexpected JSON token '${tok.raw}'.`);
@@ -308,13 +335,18 @@ function parseObjectAt(
   index: number,
   depth: number,
   acc: Readonly<Record<string, PureJsonValue>>,
-): ContractResult<{ readonly value: PureJsonValue; readonly next: number }> {
+  remainingNodes: number,
+): ContractResult<ParseStep> {
   const current = tokens[index];
   if (current === undefined) {
     return contractErr("malformed_json", null, "Unterminated JSON object.");
   }
   if (current.kind === "punct" && current.raw === "}" && Object.keys(acc).length === 0) {
-    return contractOk({ value: Object.freeze({ kind: "object", value: acc }), next: index + 1 });
+    return contractOk({
+      value: Object.freeze({ kind: "object", value: acc }),
+      next: index + 1,
+      remainingNodes,
+    });
   }
   if (current.kind !== "string") {
     return contractErr("malformed_json", null, "Expected string key in JSON object.");
@@ -331,7 +363,7 @@ function parseObjectAt(
   if (colon === undefined || colon.kind !== "punct" || colon.raw !== ":") {
     return contractErr("malformed_json", null, "Expected ':' after JSON object key.");
   }
-  const valRes = parseValueAt(tokens, index + 2, depth);
+  const valRes = parseValueAt(tokens, index + 2, depth, remainingNodes);
   if (!valRes.ok) return valRes;
   const nextAcc: Readonly<Record<string, PureJsonValue>> = Object.freeze({
     ...acc,
@@ -345,6 +377,7 @@ function parseObjectAt(
     return contractOk({
       value: Object.freeze({ kind: "object", value: nextAcc }),
       next: valRes.value.next + 1,
+      remainingNodes: valRes.value.remainingNodes,
     });
   }
   if (sep.raw === ",") {
@@ -352,7 +385,13 @@ function parseObjectAt(
     if (afterComma === undefined || (afterComma.kind === "punct" && afterComma.raw === "}")) {
       return contractErr("malformed_json", null, "Trailing comma forbidden in JSON object.");
     }
-    return parseObjectAt(tokens, valRes.value.next + 1, depth, nextAcc);
+    return parseObjectAt(
+      tokens,
+      valRes.value.next + 1,
+      depth,
+      nextAcc,
+      valRes.value.remainingNodes,
+    );
   }
   return contractErr("malformed_json", null, "Expected ',' or '}' in JSON object.");
 }
@@ -362,18 +401,23 @@ function parseArrayAt(
   index: number,
   depth: number,
   acc: readonly PureJsonValue[],
-): ContractResult<{ readonly value: PureJsonValue; readonly next: number }> {
+  remainingNodes: number,
+): ContractResult<ParseStep> {
   const current = tokens[index];
   if (current === undefined) {
     return contractErr("malformed_json", null, "Unterminated JSON array.");
   }
   if (current.kind === "punct" && current.raw === "]" && acc.length === 0) {
-    return contractOk({ value: Object.freeze({ kind: "array", value: acc }), next: index + 1 });
+    return contractOk({
+      value: Object.freeze({ kind: "array", value: acc }),
+      next: index + 1,
+      remainingNodes,
+    });
   }
   if (acc.length >= MAX_CONTAINER_ELEMENTS) {
     return contractErr("malformed_json", null, "JSON array element bound exceeded.");
   }
-  const valRes = parseValueAt(tokens, index, depth);
+  const valRes = parseValueAt(tokens, index, depth, remainingNodes);
   if (!valRes.ok) return valRes;
   const nextAcc = Object.freeze([...acc, valRes.value.value]);
   const sep = tokens[valRes.value.next];
@@ -384,6 +428,7 @@ function parseArrayAt(
     return contractOk({
       value: Object.freeze({ kind: "array", value: nextAcc }),
       next: valRes.value.next + 1,
+      remainingNodes: valRes.value.remainingNodes,
     });
   }
   if (sep.raw === ",") {
@@ -391,7 +436,7 @@ function parseArrayAt(
     if (afterComma === undefined || (afterComma.kind === "punct" && afterComma.raw === "]")) {
       return contractErr("malformed_json", null, "Trailing comma forbidden in JSON array.");
     }
-    return parseArrayAt(tokens, valRes.value.next + 1, depth, nextAcc);
+    return parseArrayAt(tokens, valRes.value.next + 1, depth, nextAcc, valRes.value.remainingNodes);
   }
   return contractErr("malformed_json", null, "Expected ',' or ']' in JSON array.");
 }
@@ -402,7 +447,7 @@ export function parseStrictJsonUtf8(bytes: Uint8Array): ContractResult<PureJsonV
   if (!textRes.ok) return textRes;
   const tokRes = tokenizeJson(textRes.value);
   if (!tokRes.ok) return tokRes;
-  const valRes = parseValueAt(tokRes.value, 0, 0);
+  const valRes = parseValueAt(tokRes.value, 0, 0, MAX_JSON_NODES);
   if (!valRes.ok) return valRes;
   if (valRes.value.next !== tokRes.value.length) {
     return contractErr("malformed_json", null, "Unexpected trailing data after JSON root value.");
@@ -449,6 +494,7 @@ export function encodeCanonicalJsonString(value: PureJsonValue): string {
     case "int":
       return String(value.value);
     case "double":
+      if (!Number.isFinite(value.value)) return "null";
       return value.value === 0 ? "0" : String(value.value);
     case "string":
       return escapeJsonString(value.value);

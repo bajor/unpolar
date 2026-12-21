@@ -266,13 +266,70 @@ describe("020 R1 message contracts CON-01 @task-020", () => {
     expect(encodeCanonicalJsonString({ kind: "double", value: 0.0000005 })).toBe("5e-7");
     expect(encodeCanonicalJsonString({ kind: "double", value: 1.0 })).toBe("1");
     expect(encodeCanonicalJsonString({ kind: "double", value: -0.0 })).toBe("0");
+    expect(encodeCanonicalJsonString({ kind: "double", value: 9_007_199_254_740_992 })).toBe(
+      "9007199254740992",
+    );
+    expect(encodeCanonicalJsonString({ kind: "double", value: Number.NaN })).toBe("null");
 
     const hostile = encodeStrictUtf8(`[${Array.from({ length: 8000 }, () => "0").join(",")}]`);
-    const hostileRes = parseStrictJsonUtf8(hostile);
-    expect(hostileRes.ok).toBe(false);
-    if (!hostileRes.ok) {
-      expect(hostileRes.error.code).toBe("malformed_json");
+    const nestedRow = `[${Array.from({ length: 100 }, () => "0").join(",")}]`;
+    const nestedHostile = encodeStrictUtf8(
+      `[${Array.from({ length: 60 }, () => nestedRow).join(",")}]`,
+    );
+    for (const payload of [hostile, nestedHostile]) {
+      const hostileRes = parseStrictJsonUtf8(payload);
+      expect(hostileRes.ok).toBe(false);
+      if (!hostileRes.ok) {
+        expect(hostileRes.error.code).toBe("malformed_json");
+      }
     }
+
+    for (const badType of ["toString", "constructor", "__proto__"]) {
+      const res = decodeContractMessage(
+        encodeStrictUtf8(
+          JSON.stringify({ schemaVersion: "1.0.0", requiredCapabilities: [], type: badType }),
+        ),
+      );
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error.code).toBe("invalid_enum");
+      }
+    }
+
+    const digest = "a".repeat(64);
+    const maxMacOSBatch = encodeStrictUtf8(
+      JSON.stringify({
+        schemaVersion: "1.0.0",
+        requiredCapabilities: ["r1.inference.core"],
+        type: "ItemBatchResponse",
+        requestId: "req-max",
+        token: { instanceId: "bg-1", counter: 1 },
+        effectiveRevision: {
+          preferencesRevision: 1,
+          consentRevision: 1,
+          filterRevision: 1,
+          decisionSettingsRevision: 1,
+          modelGeneration: 1,
+        },
+        results: Array.from({ length: 8 }, (_, idx) => ({
+          itemId: `post-${String(idx + 1)}`,
+          sightingId: `sight-${String(idx + 1)}`,
+          contentRevision: 1,
+          decision: {
+            kind: "visible",
+            observations: Array.from({ length: 9 }, () => ({
+              kind: "answered",
+              probabilities: [0.1, 0.2, 0.3, 0.2, 0.2],
+              questionDigest: digest,
+              modelTupleSha256: digest,
+            })),
+          },
+        })),
+        stateTransition: null,
+      }),
+    );
+    const maxBatchDecoded = decodeContractMessage(maxMacOSBatch);
+    expect(maxBatchDecoded.ok).toBe(true);
 
     const unsafeRev = createEffectiveStateRevision({
       preferencesRevision: 9_007_199_254_740_992,
