@@ -854,3 +854,35 @@ rules:
   gate: PERF-09
   command: make check-r1-performance CHECK_COMMITTED_HISTORY=1
   stage: B (`main`/`perf/*`/`bump/*`)
+- id: tokens-01
+  file: shared/tokens/AGENTS.md
+  section: Layers & dependencies
+  rule: Shared token definitions; zero dependencies on features, `platform/*`, or `perf`. May be imported by `platform/*`, `website/`, and UI targets.
+  classification: automated
+  gate: DEP-01
+  command: make check-fast
+  stage: C P B
+- id: tokens-02
+  file: shared/tokens/AGENTS.md
+  section: Local red lines
+  rule: Never define more than three base typography sizes in `tokens.json` (`STYLE-01`).
+  classification: automated
+  gate: STYLE-01
+  command: make visual-check
+  stage: N
+- id: tokens-03
+  file: shared/tokens/AGENTS.md
+  section: Local red lines
+  rule: Never hand-edit generated Swift or CSS token files; regenerate with `make gen-tokens` and verify with `make check-tokens` (`GEN-01`).
+  classification: automated
+  gate: GEN-01
+  command: make check-tokens
+  stage: C P B
+- id: tokens-04
+  file: shared/tokens/AGENTS.md
+  section: Local red lines
+  rule: Every typography size must bind to a platform text style (Dynamic Type / system text size) and a relative CSS `rem` unit (`STYLE-01`).
+  classification: automated
+  gate: STYLE-01
+  command: make visual-check
+  stage: N

@@ -87,6 +87,7 @@ def _init_p09_fixture_repo(tmp_dir: Path) -> tuple[Path, str]:
         "platform/apple/macos",
         "platform/web-extension",
         "shared/contracts",
+        "shared/tokens",
         "performance/measurements",
         "performance/profiles",
         "docs",

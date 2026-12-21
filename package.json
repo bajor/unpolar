@@ -9,8 +9,8 @@
     "node": ">=22.0.0 <26.0.0"
   },
   "scripts": {
-    "format:check": "prettier --check \"shared/contracts/ts/**/*.{ts,json}\" \"platform/web-extension/**/*.{ts,json,html,css}\" \"tools/repo/web_extension_build.mjs\" package.json tsconfig.base.json tsconfig.json .prettierrc.json eslint.config.mjs vitest.config.ts",
-    "lint": "eslint --no-inline-config \"shared/contracts/ts/**/*.ts\" \"platform/web-extension/**/*.ts\" \"tools/repo/web_extension_build.mjs\" \"vitest.config.ts\"",
+    "format:check": "prettier --check \"shared/contracts/ts/**/*.{ts,json}\" \"shared/tokens/**/*.{json,css}\" \"platform/web-extension/**/*.{ts,json,html,css}\" \"tools/repo/web_extension_build.mjs\" \"tools/repo/css_visual_parse.mjs\" package.json tsconfig.base.json tsconfig.json .prettierrc.json eslint.config.mjs vitest.config.ts",
+    "lint": "eslint --no-inline-config \"shared/contracts/ts/**/*.ts\" \"platform/web-extension/**/*.ts\" \"tools/repo/web_extension_build.mjs\" \"tools/repo/css_visual_parse.mjs\" \"vitest.config.ts\"",
     "typecheck": "tsc --noEmit -p shared/contracts/ts/tsconfig.json && tsc --noEmit -p platform/web-extension/tsconfig.json",
     "build:extension": "node tools/repo/web_extension_build.mjs",
     "test": "vitest run",

@@ -1,0 +1,7 @@
+/* Generated from shared/tokens/tokens.json by `tools/repo gen-tokens` (GEN-01). Do not edit by hand. */
+:root {
+  --font: -apple-system, BlinkMacSystemFont, sans-serif;
+  --size-title: 2.25rem;
+  --size-text: 1.125rem;
+  --size-note: 0.875rem;
+}

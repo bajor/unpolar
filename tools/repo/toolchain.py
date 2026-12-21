@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import importlib.metadata
 import json
 import platform
 import re
@@ -347,20 +348,46 @@ def _check_runtime_pyyaml(expected_locked: str, vrange: VersionRange) -> tuple[s
     return observed or "missing", errors
 
 
+def _resolve_locked_pin(
+    root: Path,
+    portable_cfg: dict[str, Any],
+    *,
+    config_key: str,
+    dist_name: str,
+) -> tuple[VersionRange | None, str, str, list[str]]:
+    """Validate toolchain pin config and compare the tooling lock against expected locked version."""
+    pkg_cfg = portable_cfg.get(config_key, {})
+    vrange, range_err = build_version_range(pkg_cfg, f"portable.{config_key}")
+    expected_locked = str(pkg_cfg.get("locked", "")).strip()
+    if range_err or vrange is None or not expected_locked:
+        err = range_err or f"BOOTSTRAP: toolchain config 'portable.{config_key}' is missing 'locked' version"
+        return None, "", "error", [err]
+
+    locked_pkgs, pkg_errors = list_locked_packages(root)
+    errors = list(pkg_errors)
+    locked_ver = next((ver for name, ver in locked_pkgs if name == dist_name), "")
+    if not pkg_errors:
+        parsed_locked = parse_version(locked_ver)
+        if parsed_locked is None or not vrange.contains(parsed_locked) or locked_ver != expected_locked:
+            errors.append(
+                f"BOOTSTRAP: locked '{dist_name}' version '{locked_ver or 'missing'}' does not match "
+                f"authoritative pin '{expected_locked}' ({vrange.spec})"
+            )
+    return vrange, expected_locked, locked_ver or "missing", errors
+
+
 def _check_pyyaml_pin(
     root: Path,
     portable_cfg: dict[str, Any],
     *,
     pre_sync: bool,
 ) -> tuple[ToolCheckResult, list[str]]:
-    yaml_cfg = portable_cfg.get("pyyaml", {})
-    vrange, range_err = build_version_range(yaml_cfg, "portable.pyyaml")
-    expected_locked = str(yaml_cfg.get("locked", "")).strip()
-    if range_err or vrange is None or not expected_locked:
-        err = range_err or "BOOTSTRAP: toolchain config 'portable.pyyaml' is missing 'locked' version"
-        return ToolCheckResult("pyyaml", "portable", CheckStatus.FAIL, "error", "unknown", err), [err]
+    vrange, expected_locked, observed, errors = _resolve_locked_pin(
+        root, portable_cfg, config_key="pyyaml", dist_name=APPROVED_YAML_PARSER
+    )
+    if vrange is None:
+        return ToolCheckResult("pyyaml", "portable", CheckStatus.FAIL, "error", "unknown", errors[0]), errors
 
-    errors: list[str] = []
     parsers, lock_errors = list_locked_yaml_parsers(root)
     errors.extend(lock_errors)
     if not lock_errors and parsers != [APPROVED_YAML_PARSER]:
@@ -368,18 +395,6 @@ def _check_pyyaml_pin(
             f"OSS-01: tooling lock must pin exactly one YAML parser ('{APPROVED_YAML_PARSER}'); found {parsers}"
         )
 
-    locked_pkgs, pkg_errors = list_locked_packages(root)
-    errors.extend(pkg_errors)
-    locked_ver = next((ver for name, ver in locked_pkgs if name == APPROVED_YAML_PARSER), "")
-    if not pkg_errors:
-        parsed_locked = parse_version(locked_ver)
-        if parsed_locked is None or not vrange.contains(parsed_locked) or locked_ver != expected_locked:
-            errors.append(
-                f"BOOTSTRAP: locked 'pyyaml' version '{locked_ver or 'missing'}' does not match "
-                f"authoritative pin '{expected_locked}' ({vrange.spec})"
-            )
-
-    observed = locked_ver or "missing"
     if not pre_sync:
         observed, rt_errors = _check_runtime_pyyaml(expected_locked, vrange)
         errors.extend(rt_errors)
@@ -407,26 +422,12 @@ def _check_ruff_pin(
     *,
     pre_sync: bool,
 ) -> tuple[ToolCheckResult, list[str]]:
-    ruff_cfg = portable_cfg.get("ruff", {})
-    vrange, range_err = build_version_range(ruff_cfg, "portable.ruff")
-    expected_locked = str(ruff_cfg.get("locked", "")).strip()
-    if range_err or vrange is None or not expected_locked:
-        err = range_err or "BOOTSTRAP: toolchain config 'portable.ruff' is missing 'locked' version"
-        return ToolCheckResult("ruff", "portable", CheckStatus.FAIL, "error", "unknown", err), [err]
+    vrange, expected_locked, observed, errors = _resolve_locked_pin(
+        root, portable_cfg, config_key="ruff", dist_name="ruff"
+    )
+    if vrange is None:
+        return ToolCheckResult("ruff", "portable", CheckStatus.FAIL, "error", "unknown", errors[0]), errors
 
-    errors: list[str] = []
-    locked_pkgs, pkg_errors = list_locked_packages(root)
-    errors.extend(pkg_errors)
-    locked_ver = next((ver for name, ver in locked_pkgs if name == "ruff"), "")
-    if not pkg_errors:
-        parsed_locked = parse_version(locked_ver)
-        if parsed_locked is None or not vrange.contains(parsed_locked) or locked_ver != expected_locked:
-            errors.append(
-                f"BOOTSTRAP: locked 'ruff' version '{locked_ver or 'missing'}' does not match "
-                f"authoritative pin '{expected_locked}' ({vrange.spec})"
-            )
-
-    observed = locked_ver or "missing"
     if not pre_sync:
         ruff_bin = _resolve_ruff_binary(root)
         if ruff_bin is None:
@@ -479,6 +480,41 @@ def _check_r1_dependency_boundary(
     ), errors
 
 
+def _check_locked_python_pkg_pin(
+    root: Path,
+    portable_cfg: dict[str, Any],
+    *,
+    config_key: str,
+    module_name: str,
+    dist_name: str,
+    pre_sync: bool,
+) -> tuple[ToolCheckResult, list[str]]:
+    vrange, expected_locked, observed, errors = _resolve_locked_pin(
+        root, portable_cfg, config_key=config_key, dist_name=dist_name
+    )
+    if vrange is None:
+        return ToolCheckResult(dist_name, "portable", CheckStatus.FAIL, "error", "unknown", errors[0]), errors
+
+    if not pre_sync:
+        try:
+            importlib.import_module(module_name)
+            observed = str(importlib.metadata.version(dist_name)).strip()
+            parsed_rt = parse_version(observed)
+            if parsed_rt is None or not vrange.contains(parsed_rt) or observed != expected_locked:
+                errors.append(
+                    f"BOOTSTRAP: runtime '{dist_name}' version '{observed}' does not match locked '{expected_locked}'"
+                )
+        except (ImportError, importlib.metadata.PackageNotFoundError) as exc:
+            observed = "missing"
+            errors.append(f"BOOTSTRAP: {dist_name} import failed ({exc}); run 'make bootstrap'")
+
+    expected_label = f"{vrange.spec}; locked {expected_locked}"
+    status = CheckStatus.FAIL if errors else CheckStatus.PASS
+    return ToolCheckResult(
+        dist_name, "portable", status, observed, expected_label, "; ".join(errors) or observed
+    ), errors
+
+
 def _run_portable_checks(
     root: Path,
     config: dict[str, Any],
@@ -528,6 +564,21 @@ def _run_portable_checks(
     ruff_res, ruff_errs = _check_ruff_pin(root, portable_cfg, pre_sync=pre_sync)
     results.append(ruff_res)
     errors.extend(ruff_errs)
+
+    for cfg_key, module_name, dist_name in (
+        ("tree_sitter", "tree_sitter", "tree-sitter"),
+        ("tree_sitter_swift", "tree_sitter_swift", "tree-sitter-swift"),
+    ):
+        pkg_res, pkg_errs = _check_locked_python_pkg_pin(
+            root,
+            portable_cfg,
+            config_key=cfg_key,
+            module_name=module_name,
+            dist_name=dist_name,
+            pre_sync=pre_sync,
+        )
+        results.append(pkg_res)
+        errors.extend(pkg_errs)
 
     rel_res, rel_errs = _check_r1_dependency_boundary(root, config["excluded_r1_packages"])
     results.append(rel_res)

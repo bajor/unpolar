@@ -17,7 +17,11 @@ let package = Package(
         .library(
             name: "SharedContracts",
             targets: ["SharedContracts"]
-        )
+        ),
+        .library(
+            name: "Tokens",
+            targets: ["Tokens"]
+        ),
     ],
     dependencies: [
         .package(
@@ -38,6 +42,19 @@ let package = Package(
                 .product(name: "PropertyBased", package: "swift-property-based"),
             ],
             path: "shared/contracts/swift/Tests",
+            swiftSettings: strictSwiftSettings
+        ),
+        .target(
+            name: "Tokens",
+            path: "shared/tokens/swift/Sources",
+            swiftSettings: strictSwiftSettings
+        ),
+        .testTarget(
+            name: "TokensTests",
+            dependencies: [
+                "Tokens"
+            ],
+            path: "shared/tokens/swift/Tests",
             swiftSettings: strictSwiftSettings
         ),
     ]

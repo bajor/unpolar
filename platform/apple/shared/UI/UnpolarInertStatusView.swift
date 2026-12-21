@@ -1,7 +1,9 @@
 import SwiftUI
+import Tokens
 
 /// Minimal inert status view shown by both iOS/iPadOS and macOS skeleton apps.
-/// Displays localized EN/PL copy with zero account, purchase, or network prompts.
+/// Displays localized EN/PL copy using shared typography tokens that scale with
+/// Dynamic Type and system text size, with zero account, purchase, or network prompts.
 public struct UnpolarInertStatusView: View {
     public let snapshot: UnpolarAppSnapshot
 
@@ -12,16 +14,19 @@ public struct UnpolarInertStatusView: View {
     public var body: some View {
         VStack(spacing: 12) {
             Text("app.title")
-                .font(.largeTitle)
+                .unpolarFont(.title)
                 .fontWeight(.semibold)
+                .accessibilityIdentifier("unpolar.inert.title")
             Text("app.skeleton.status")
-                .font(.body)
+                .unpolarFont(.text)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+                .accessibilityIdentifier("unpolar.inert.status.body")
             Text("app.skeleton.privacy")
-                .font(.footnote)
+                .unpolarFont(.note)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+                .accessibilityIdentifier("unpolar.inert.privacy")
         }
         .padding(24)
         .accessibilityElement(children: .contain)

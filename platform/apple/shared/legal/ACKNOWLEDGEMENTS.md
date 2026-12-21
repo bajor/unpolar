@@ -297,6 +297,34 @@ Notice (MIT License (SwiftLint)):
 > Copyright (c) 2015 Realm Inc.
 > Licensed under the MIT License.
 
+### tree-sitter
+
+- **License:** `MIT`
+- **Kind / Scope:** `package` / `tooling`
+- **Source:** <https://github.com/tree-sitter/py-tree-sitter>
+- **Pinned revision:** version `0.27.0`
+- **Use:** Maintained AST parser runtime for Swift UI visual-check analysis (STYLE-01, PKG-01, task P11)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-21`, source: `https://github.com/tree-sitter/py-tree-sitter/blob/v0.27.0/LICENSE`)
+
+Notice (MIT License (py-tree-sitter)):
+
+> Copyright (c) 2019 Max Brunsfeld, GitHub
+> Licensed under the MIT License.
+
+### tree-sitter-swift
+
+- **License:** `MIT`
+- **Kind / Scope:** `package` / `tooling`
+- **Source:** <https://github.com/alex-pinkus/tree-sitter-swift>
+- **Pinned revision:** version `0.7.4`
+- **Use:** Maintained Swift AST grammar for STYLE-01 make visual-check (PKG-01, task P11)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-21`, source: `https://github.com/alex-pinkus/tree-sitter-swift/blob/0.7.4/LICENSE`)
+
+Notice (MIT License (tree-sitter-swift)):
+
+> Copyright (c) 2021 alex-pinkus
+> Licensed under the MIT License.
+
 ### types-node
 
 - **License:** `MIT`

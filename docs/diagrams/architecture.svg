@@ -71,10 +71,16 @@
     <rect x="40" y="448" width="1060" height="132" rx="12" fill="#ecfdf5" stroke="#047857" stroke-width="1.8" />
     <text x="56" y="472" font-size="13" font-weight="700" fill="#047857">Shared Libraries (PURE-01)</text>
     <g class="module" id="module-shared-contracts" data-module="shared-contracts" data-layer="shared" data-languages="swift,typescript" data-manifests="swiftpm:SharedContracts,swiftpm:SharedContractsTests,ts:@unpolar/shared-contracts">
-      <rect x="458" y="486" width="224" height="72" rx="8" fill="#ffffff" stroke="#059669" stroke-width="1.6" />
-      <text x="570" y="510" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">shared-contracts</text>
-      <text x="570" y="528" text-anchor="middle" font-size="10.5" fill="#475569">swift, typescript</text>
-      <text x="570" y="544" text-anchor="middle" font-size="9.5" fill="#64748b">swiftpm:SharedContracts, swiftp...</text>
+      <rect x="328" y="486" width="224" height="72" rx="8" fill="#ffffff" stroke="#059669" stroke-width="1.6" />
+      <text x="440" y="510" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">shared-contracts</text>
+      <text x="440" y="528" text-anchor="middle" font-size="10.5" fill="#475569">swift, typescript</text>
+      <text x="440" y="544" text-anchor="middle" font-size="9.5" fill="#64748b">swiftpm:SharedContracts, swiftp...</text>
+    </g>
+    <g class="module" id="module-tokens" data-module="tokens" data-layer="shared" data-languages="swift" data-manifests="swiftpm:Tokens,swiftpm:TokensTests">
+      <rect x="588" y="486" width="224" height="72" rx="8" fill="#ffffff" stroke="#059669" stroke-width="1.6" />
+      <text x="700" y="510" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">tokens</text>
+      <text x="700" y="528" text-anchor="middle" font-size="10.5" fill="#475569">swift</text>
+      <text x="700" y="544" text-anchor="middle" font-size="9.5" fill="#64748b">swiftpm:Tokens, swiftpm:TokensT...</text>
     </g>
   </g>
   <g id="layer-perf" data-layer="perf">
@@ -104,10 +110,12 @@
     </g>
   </g>
   <g id="edges" fill="none" stroke="#475569" stroke-width="1.6">
-    <path class="edge" data-from="platform-apple" data-to="shared-contracts" data-sources="modules.yaml" d="M 180 182 C 180 334, 532 334, 532 486" marker-end="url(#arrow)" />
+    <path class="edge" data-from="platform-apple" data-to="shared-contracts" data-sources="modules.yaml" d="M 142 182 C 142 334, 402 334, 402 486" marker-end="url(#arrow)" />
+    <path class="edge" data-from="platform-apple" data-to="tokens" data-sources="modules.yaml" d="M 217 182 C 217 334, 662 334, 662 486" marker-end="url(#arrow)" />
     <path class="edge" data-from="platform-apple-ios" data-to="platform-apple" data-sources="modules.yaml" d="M 328 146 L 292 146" marker-end="url(#arrow)" />
     <path class="edge" data-from="platform-apple-macos" data-to="platform-apple" data-sources="modules.yaml" d="M 700 182 C 700 200, 217 200, 217 182" marker-end="url(#arrow)" />
-    <path class="edge" data-from="platform-web-extension" data-to="shared-contracts" data-sources="modules.yaml,typescript" d="M 960 182 C 960 334, 607 334, 607 486" marker-end="url(#arrow)" />
+    <path class="edge" data-from="platform-web-extension" data-to="shared-contracts" data-sources="modules.yaml,typescript" d="M 922 182 C 922 334, 477 334, 477 486" marker-end="url(#arrow)" />
+    <path class="edge" data-from="platform-web-extension" data-to="tokens" data-sources="modules.yaml" d="M 997 182 C 997 334, 737 334, 737 486" marker-end="url(#arrow)" />
   </g>
   <text x="40" y="994" font-size="11" fill="#64748b">Legend: Arrow A -&gt; B means A depends on B (union of modules.yaml, SwiftPM, TypeScript, and Python manifests).</text>
 </svg>
