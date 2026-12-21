@@ -144,9 +144,34 @@ public enum ObservationUnavailableReason: String, Equatable, Hashable, Sendable,
     case inferenceFailed
 }
 
+/// Validated answered observation payload guaranteeing bounded probability count at construction.
+public struct AnsweredObservation: Hashable, Sendable {
+    public let probabilities: [Probability]
+    public let questionDigest: SHA256Digest
+    public let modelTupleSha256: SHA256Digest
+
+    public init(
+        probabilities: [Probability],
+        questionDigest: SHA256Digest,
+        modelTupleSha256: SHA256Digest,
+        limits: ResolvedContractLimits = ContractLimits.fixtureDefaults
+    ) throws(ContractDecodeError) {
+        guard probabilities.count >= limits.answersMin, probabilities.count <= limits.answersMax else {
+            throw ContractDecodeError(
+                code: .collectionBoundExceeded,
+                field: "probabilities",
+                detail: "probabilities must contain \(limits.answersMin)...\(limits.answersMax) items."
+            )
+        }
+        self.probabilities = probabilities
+        self.questionDigest = questionDigest
+        self.modelTupleSha256 = modelTupleSha256
+    }
+}
+
 /// Pure observation returned for one asked question.
 public enum FilterObservation: Hashable, Sendable {
-    case answered(probabilities: [Probability], questionDigest: SHA256Digest, modelTupleSha256: SHA256Digest)
+    case answered(AnsweredObservation)
     case unavailable(ObservationUnavailableReason)
 
     public static func makeAnswered(
@@ -155,17 +180,13 @@ public enum FilterObservation: Hashable, Sendable {
         modelTupleSha256: SHA256Digest,
         limits: ResolvedContractLimits = ContractLimits.fixtureDefaults
     ) throws(ContractDecodeError) -> FilterObservation {
-        guard probabilities.count >= limits.answersMin, probabilities.count <= limits.answersMax else {
-            throw ContractDecodeError(
-                code: .collectionBoundExceeded,
-                field: "probabilities",
-                detail: "probabilities must contain \(limits.answersMin)...\(limits.answersMax) items."
+        .answered(
+            try AnsweredObservation(
+                probabilities: probabilities,
+                questionDigest: questionDigest,
+                modelTupleSha256: modelTupleSha256,
+                limits: limits
             )
-        }
-        return .answered(
-            probabilities: probabilities,
-            questionDigest: questionDigest,
-            modelTupleSha256: modelTupleSha256
         )
     }
 }

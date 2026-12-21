@@ -249,3 +249,87 @@ struct R1MessageContractsTests {
         }
     }
 }
+
+@Suite("020 boundary hardening regressions @task-020 @entry-shared-contracts-20261221-01")
+struct R1ContractBoundaryHardeningTests {
+    @Test("Canonical float parity, hostile flat JSON, and IEEE-754 safe integer bounds")
+    func canonicalFloatHostileArrayAndSafeIntChecks() throws {
+        #expect(PureJSON.encodeCanonicalString(.double(0.00001)) == "0.00001")
+        #expect(PureJSON.encodeCanonicalString(.double(0.000001)) == "0.000001")
+        #expect(PureJSON.encodeCanonicalString(.double(1e-7)) == "1e-7")
+        #expect(PureJSON.encodeCanonicalString(.double(0.0000005)) == "5e-7")
+        #expect(PureJSON.encodeCanonicalString(.double(1.0)) == "1")
+        #expect(PureJSON.encodeCanonicalString(.double(-0.0)) == "0")
+
+        let hostileArray = "[" + Array(repeating: "0", count: 8_000).joined(separator: ",") + "]"
+        do {
+            _ = try PureJSON.parse(utf8Bytes: Array(hostileArray.utf8))
+            Issue.record("Expected hostile 8,000-element JSON array to be rejected")
+        } catch let err {
+            #expect(err.code == .malformedJson)
+        }
+
+        let unsafeIntJson = "{\"v\":9007199254740992}"
+        let parsedUnsafe = try PureJSON.parse(utf8Bytes: Array(unsafeIntJson.utf8))
+        if case .object(let dict) = parsedUnsafe, case .int = dict["v"] {
+            Issue.record("Expected 9007199254740992 not to decode as exact safe integer")
+        }
+        #expect(throws: ContractDecodeError.self) {
+            _ = try EffectiveStateRevision(
+                preferencesRevision: 9_007_199_254_740_992,
+                consentRevision: 0,
+                filterRevision: 0,
+                decisionSettingsRevision: 0,
+                modelGeneration: 0
+            )
+        }
+    }
+
+    @Test("Strict origin validation and privacy-safe descriptions @REQ-ZERO-TELEMETRY")
+    func strictOriginAndPrivacyRedactionChecks() throws {
+        #expect((try? OriginString("https://x.com")) != nil)
+        #expect((try? OriginString("https://x.com:8443")) != nil)
+        #expect((try? OriginString("http://127.0.0.1:4173")) != nil)
+        for badOrigin in [
+            "http://127.0.0.1.evil.example",
+            "https://x.com/path",
+            "https://x.com?q=1",
+            "https://user@x.com",
+            "https://x.com:0",
+            "https://x.com:080",
+            "https://x.com:70000",
+        ] {
+            #expect(throws: ContractDecodeError.self) {
+                _ = try OriginString(badOrigin)
+            }
+        }
+
+        let secretPost = "PRIVATE_POST_BODY_SHOULD_NEVER_LOG"
+        let secretQuestion = "PRIVATE_QUESTION_SHOULD_NEVER_LOG"
+        let digest = try SHA256Digest(String(repeating: "a", count: 64), field: "digest")
+        let bounded = try BoundedItem(
+            stateText: secretPost,
+            itemDigest: digest,
+            contextRevision: 1,
+            normalizationRevision: 1
+        )
+        #expect(!String(describing: bounded).contains(secretPost))
+        #expect(!String(reflecting: bounded).contains(secretPost))
+
+        let prompt = try PromptQuestion(
+            questionId: try QuestionId("q-1"),
+            question: secretQuestion,
+            answers: ["Yes", "No"],
+            questionDigest: digest
+        )
+        let preview = try PreviewQuestionDTO(
+            promptQuestion: prompt,
+            hidingAnswerIndices: [0],
+            threshold: try Threshold(0.6)
+        )
+        #expect(!String(describing: prompt).contains(secretQuestion))
+        #expect(!String(reflecting: prompt).contains(secretQuestion))
+        #expect(!String(describing: preview).contains(secretQuestion))
+        #expect(!String(reflecting: preview).contains(secretQuestion))
+    }
+}

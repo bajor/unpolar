@@ -247,15 +247,16 @@ extension ContractCodec {
         _ obj: [String: PureJSONValue],
         isRoot: Bool
     ) throws(ContractDecodeError) {
-        for key in obj.keys.sorted() {
-            if ContractBoundaryPolicy.forbiddenR2Fields.contains(key) {
-                throw ContractDecodeError(
-                    code: .forbiddenR2Field,
-                    field: key,
-                    detail: "R2/R3 field '\(key)' is forbidden in R1 contracts (REL-01)."
-                )
-            }
-            if isRoot, ContractBoundaryPolicy.genericEnvelopeFields.contains(key) {
+        let sortedKeys = obj.keys.sorted()
+        for key in sortedKeys where ContractBoundaryPolicy.forbiddenR2Fields.contains(key) {
+            throw ContractDecodeError(
+                code: .forbiddenR2Field,
+                field: key,
+                detail: "R2/R3 field '\(key)' is forbidden in R1 contracts (REL-01)."
+            )
+        }
+        if isRoot {
+            for key in sortedKeys where ContractBoundaryPolicy.genericEnvelopeFields.contains(key) {
                 throw ContractDecodeError(
                     code: .genericEnvelopeForbidden,
                     field: key,

@@ -83,7 +83,21 @@ extension ContractCodec {
         let obj = try requireObject(value, field: field)
         try requireExactKeys(obj, allowed: ["below", "sequence", "token", "visible"])
         let visibleRaw = try requireArray(obj["visible"], field: "visible")
+        if visibleRaw.count > limits.windowMaxVisibleItems {
+            throw ContractDecodeError(
+                code: .collectionBoundExceeded,
+                field: "visible",
+                detail: "visible exceeds \(limits.windowMaxVisibleItems)."
+            )
+        }
         let belowRaw = try requireArray(obj["below"], field: "below")
+        if belowRaw.count > limits.windowMaxBelowItems {
+            throw ContractDecodeError(
+                code: .collectionBoundExceeded,
+                field: "below",
+                detail: "below exceeds \(limits.windowMaxBelowItems)."
+            )
+        }
         var visible: [SightingId] = []
         for elem in visibleRaw {
             guard case .string(let sightingRaw) = elem else {
@@ -215,6 +229,13 @@ extension ContractCodec {
             try requireExactKeys(
                 obj, allowed: ["kind", "modelTupleSha256", "probabilities", "questionDigest"])
             let rawProbs = try requireArray(obj["probabilities"], field: "probabilities")
+            if rawProbs.count < limits.answersMin || rawProbs.count > limits.answersMax {
+                throw ContractDecodeError(
+                    code: .collectionBoundExceeded,
+                    field: "probabilities",
+                    detail: "probabilities must have \(limits.answersMin)...\(limits.answersMax) values."
+                )
+            }
             var probs: [Probability] = []
             for elem in rawProbs {
                 let num = try requireFiniteDouble(elem, field: "probabilities")
@@ -312,6 +333,13 @@ extension ContractCodec {
         limits: ResolvedContractLimits
     ) throws(ContractDecodeError) -> ItemBatchRequest {
         let rawItems = try requireArray(obj["items"], field: "items")
+        if rawItems.isEmpty || rawItems.count > limits.nativeBatchMaxItems {
+            throw ContractDecodeError(
+                code: .collectionBoundExceeded,
+                field: "items",
+                detail: "items must contain 1...\(limits.nativeBatchMaxItems) entries."
+            )
+        }
         var items: [BatchItem] = []
         for elem in rawItems {
             let itemObj = try requireObject(elem, field: "items")
@@ -357,6 +385,13 @@ extension ContractCodec {
         limits: ResolvedContractLimits
     ) throws(ContractDecodeError) -> ItemBatchResponse {
         let rawResults = try requireArray(obj["results"], field: "results")
+        if rawResults.count > limits.nativeBatchMaxItems {
+            throw ContractDecodeError(
+                code: .collectionBoundExceeded,
+                field: "results",
+                detail: "results exceeds \(limits.nativeBatchMaxItems)."
+            )
+        }
         var results: [BatchItemResult] = []
         for elem in rawResults {
             let resObj = try requireObject(elem, field: "results")
@@ -482,6 +517,13 @@ extension ContractCodec {
         field: String
     ) throws(ContractDecodeError) -> [SiteId] {
         let raw = try requireArray(value, field: field)
+        if raw.count > 64 {
+            throw ContractDecodeError(
+                code: .collectionBoundExceeded,
+                field: field,
+                detail: "\(field) exceeds 64 entries."
+            )
+        }
         var out: [SiteId] = []
         for elem in raw {
             guard case .string(let siteRaw) = elem else {
@@ -553,6 +595,13 @@ extension ContractCodec {
         limits: ResolvedContractLimits
     ) throws(ContractDecodeError) -> RevealedItemsResponseMessage {
         let rawIds = try requireArray(obj["itemIds"], field: "itemIds")
+        if rawIds.count > limits.revealLruMaxEntries {
+            throw ContractDecodeError(
+                code: .collectionBoundExceeded,
+                field: "itemIds",
+                detail: "itemIds exceeds \(limits.revealLruMaxEntries)."
+            )
+        }
         var ids: [ItemId] = []
         for elem in rawIds {
             guard case .string(let itemRaw) = elem else {

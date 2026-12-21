@@ -72,7 +72,47 @@ public enum PureJSON: Sendable {
         if value.rounded(.towardZero) == value && value >= -maxSafe && value <= maxSafe {
             return String(Int64(value))
         }
-        return String(value)
+        let sign = value < 0 ? "-" : ""
+        let raw = String(abs(value))
+        return sign + normalizeECMAScriptNumber(raw)
+    }
+
+    private static func normalizeECMAScriptNumber(_ raw: String) -> String {
+        guard let expIdx = raw.firstIndex(where: { $0 == "e" || $0 == "E" }) else {
+            return raw
+        }
+        let mantissa = String(raw[..<expIdx])
+        let expStr = String(raw[raw.index(after: expIdx)...])
+        guard let exponent = Int(expStr) else {
+            return raw
+        }
+        let digits = String(mantissa.filter { $0 != "." })
+        let dotOffset: Int =
+            mantissa.firstIndex(of: ".").map {
+                mantissa.distance(from: mantissa.startIndex, to: $0)
+            } ?? digits.count
+        let decimalPos: Int = dotOffset + exponent
+
+        if exponent >= -6 && exponent < 21 {
+            return formatFixedECMAScript(digits: digits, decimalPos: decimalPos)
+        }
+        let expSign = exponent >= 0 ? "+" : "-"
+        let expMag = abs(exponent)
+        if digits.count == 1 {
+            return "\(digits)e\(expSign)\(expMag)"
+        }
+        return "\(digits.prefix(1)).\(digits.dropFirst())e\(expSign)\(expMag)"
+    }
+
+    private static func formatFixedECMAScript(digits: String, decimalPos: Int) -> String {
+        if decimalPos <= 0 {
+            return "0." + String(repeating: "0", count: 0 - decimalPos) + digits
+        }
+        if decimalPos >= digits.count {
+            return digits + String(repeating: "0", count: decimalPos - digits.count)
+        }
+        let split = digits.index(digits.startIndex, offsetBy: decimalPos)
+        return String(digits[..<split]) + "." + String(digits[split...])
     }
 
     private static func escapeString(_ text: String) -> String {

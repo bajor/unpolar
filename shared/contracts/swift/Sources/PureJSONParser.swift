@@ -52,6 +52,9 @@ extension PureJSON {
         return index + expected.count
     }
 
+    private static let maxContainerElements = 600
+    private static let maxSafeInteger: Int64 = 9_007_199_254_740_991
+
     private static func parseObject(
         _ scalars: [Unicode.Scalar],
         at index: Int,
@@ -63,6 +66,9 @@ extension PureJSON {
             return (.object(entries), cursor + 1)
         }
         while true {
+            guard entries.count < maxContainerElements else {
+                throw jsonError("JSON object exceeds maximum key count (\(maxContainerElements)).")
+            }
             cursor = skipWhitespace(scalars, from: cursor)
             guard cursor < scalars.count && scalars[cursor].value == 0x22 else {
                 throw jsonError("Expected string key in JSON object.")
@@ -102,6 +108,9 @@ extension PureJSON {
             return (.array(elements), cursor + 1)
         }
         while true {
+            guard elements.count < maxContainerElements else {
+                throw jsonError("JSON array exceeds maximum element count (\(maxContainerElements)).")
+            }
             let (val, afterVal) = try parseValue(scalars, at: cursor, depth: depth)
             elements.append(val)
             cursor = skipWhitespace(scalars, from: afterVal)
@@ -283,7 +292,7 @@ extension PureJSON {
             cursor = next
         }
         let token = String(String.UnicodeScalarView(scalars[index..<cursor]))
-        if !isFloat, let intValue = Int64(token) {
+        if !isFloat, let intValue = Int64(token), abs(intValue) <= maxSafeInteger {
             return (.int(intValue), cursor)
         }
         guard let doubleValue = Double(token), doubleValue.isFinite else {

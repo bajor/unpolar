@@ -401,12 +401,12 @@ extension ContractCodec {
 
     static func encodeFilterObservation(_ obs: FilterObservation) -> PureJSONValue {
         switch obs {
-        case .answered(let probs, let qDigest, let tupleHash):
+        case .answered(let answered):
             return .object([
                 "kind": .string("answered"),
-                "modelTupleSha256": .string(tupleHash.rawValue),
-                "probabilities": .array(probs.map { .double($0.value) }),
-                "questionDigest": .string(qDigest.rawValue),
+                "modelTupleSha256": .string(answered.modelTupleSha256.rawValue),
+                "probabilities": .array(answered.probabilities.map { .double($0.value) }),
+                "questionDigest": .string(answered.questionDigest.rawValue),
             ])
         case .unavailable(let reason):
             return .object(["kind": .string("unavailable"), "reason": .string(reason.rawValue)])
