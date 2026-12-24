@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import XCTest
+import os
 
 /// Construction errors enforcing strict loopback-only, non-ephemeral fixture host bounds (Task 020a).
 enum FixtureEndpointError: Error, Equatable, Sendable {
@@ -30,12 +31,7 @@ struct FixtureLoopbackEndpoint: Equatable, Sendable {
     }
 
     static func defaultEndpoint() throws -> FixtureLoopbackEndpoint {
-        let rawPort = ProcessInfo.processInfo.environment["UNPOLAR_FIXTURE_PORT"]?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if let rawPort, let parsed = UInt16(rawPort) {
-            return try FixtureLoopbackEndpoint(port: parsed)
-        }
-        return try FixtureLoopbackEndpoint()
+        try FixtureLoopbackEndpoint()
     }
 
     var hostPortHeader: String {
@@ -111,7 +107,6 @@ actor SafariFixtureHost {
             throw SafariFixtureHostError.invalidPort(endpoint.port)
         }
         let parameters = NWParameters.tcp
-        parameters.allowLocalEndpointReuse = true
         parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: nwPort)
 
         let newListener = try NWListener(using: parameters)
@@ -129,7 +124,8 @@ actor SafariFixtureHost {
                 switch state {
                 case .ready:
                     gate.succeed()
-                case .failed(let error):
+                case .waiting(let error), .failed(let error):
+                    newListener.cancel()
                     gate.fail(SafariFixtureHostError.listenerFailed(error.localizedDescription))
                 case .cancelled:
                     gate.fail(SafariFixtureHostError.listenerCancelled)
@@ -166,6 +162,9 @@ actor SafariFixtureHost {
         requestLog
     }
 
+    private static let maxHeaderBytes = 16_384
+    private static let headerTerminator = Data("\r\n\r\n".utf8)
+
     private func accept(_ connection: NWConnection) {
         let key = ObjectIdentifier(connection)
         activeConnections[key] = connection
@@ -178,21 +177,64 @@ actor SafariFixtureHost {
             }
         }
         connection.start(queue: queue)
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { [weak self] data, _, _, _ in
+        receiveNextChunk(connection: connection, key: key, accumulated: Data())
+    }
+
+    private func receiveNextChunk(connection: NWConnection, key: ObjectIdentifier, accumulated: Data) {
+        let remaining = Self.maxHeaderBytes - accumulated.count
+        guard remaining > 0 else {
+            handleCompletedRequest(data: accumulated, connection: connection, key: key)
+            return
+        }
+        let onReceive: ReceiveHandler = { [weak self] data, _, done, err in
+            let chunk = ReceivedChunk(data: data, isComplete: done, error: err)
             Task {
-                await self?.handleReceive(data: data, connection: connection, key: key)
+                await self?.handleChunk(chunk, connection: connection, key: key, accumulated: accumulated)
             }
         }
+        connection.receive(minimumIncompleteLength: 1, maximumLength: remaining, completion: onReceive)
+    }
+
+    private func handleChunk(
+        _ chunk: ReceivedChunk,
+        connection: NWConnection,
+        key: ObjectIdentifier,
+        accumulated: Data
+    ) {
+        if chunk.error != nil {
+            connection.cancel()
+            removeConnection(key)
+            return
+        }
+        var buffer = accumulated
+        if let data = chunk.data, !data.isEmpty {
+            buffer.append(data)
+        }
+        if buffer.range(of: Self.headerTerminator) != nil || buffer.count >= Self.maxHeaderBytes {
+            handleCompletedRequest(data: buffer, connection: connection, key: key)
+            return
+        }
+        if chunk.isComplete || chunk.data == nil || chunk.data?.isEmpty == true {
+            // Safari speculative preconnect closed without sending an HTTP request.
+            if buffer.isEmpty {
+                connection.cancel()
+                removeConnection(key)
+                return
+            }
+            handleCompletedRequest(data: buffer, connection: connection, key: key)
+            return
+        }
+        receiveNextChunk(connection: connection, key: key, accumulated: buffer)
     }
 
     private func removeConnection(_ key: ObjectIdentifier) {
         activeConnections.removeValue(forKey: key)
     }
 
-    private func handleReceive(data: Data?, connection: NWConnection, key: ObjectIdentifier) {
-        let rawRequest = data.flatMap { String(bytes: $0, encoding: .utf8) } ?? ""
-        let parsed = Self.parseHTTPRequest(rawRequest, expectedHostPort: endpoint.hostPortHeader)
-        let response = Self.buildHTTPResponse(for: parsed)
+    private func handleCompletedRequest(data: Data, connection: NWConnection, key: ObjectIdentifier) {
+        let rawRequest = String(bytes: data, encoding: .utf8) ?? ""
+        let parsed = SafariFixtureHTTP.parseRequest(rawRequest, expectedHostPort: endpoint.hostPortHeader)
+        let response = SafariFixtureHTTP.buildResponse(for: parsed, syntheticHTML: Self.syntheticFeedHTML)
         requestLog.append(
             FixtureRequestRecord(
                 method: parsed.method,
@@ -212,8 +254,19 @@ actor SafariFixtureHost {
             }
         )
     }
+}
 
-    private struct ParsedHTTPRequest {
+private typealias ReceiveHandler = @Sendable (Data?, NWConnection.ContentContext?, Bool, NWError?) -> Void
+
+private struct ReceivedChunk: Sendable {
+    let data: Data?
+    let isComplete: Bool
+    let error: NWError?
+}
+
+/// Pure HTTP request parsing and synthetic response formatting for `SafariFixtureHost`.
+private enum SafariFixtureHTTP {
+    struct ParsedRequest {
         let method: String
         let path: String
         let hostHeader: String
@@ -221,12 +274,12 @@ actor SafariFixtureHost {
         let hasBody: Bool
     }
 
-    private struct BuiltHTTPResponse {
+    struct BuiltResponse {
         let statusCode: Int
         let wireData: Data
     }
 
-    private static func parseHTTPRequest(_ raw: String, expectedHostPort: String) -> ParsedHTTPRequest {
+    static func parseRequest(_ raw: String, expectedHostPort: String) -> ParsedRequest {
         let sections = raw.components(separatedBy: "\r\n\r\n")
         let headerBlock = sections.first ?? ""
         let bodyText = sections.count > 1 ? sections.dropFirst().joined(separator: "\r\n\r\n") : ""
@@ -245,7 +298,7 @@ actor SafariFixtureHost {
             }
         }
         let allowedHosts: Set<String> = [expectedHostPort, FixtureLoopbackEndpoint.loopbackHost]
-        return ParsedHTTPRequest(
+        return ParsedRequest(
             method: method,
             path: path,
             hostHeader: hostHeader,
@@ -254,9 +307,9 @@ actor SafariFixtureHost {
         )
     }
 
-    private static func buildHTTPResponse(for request: ParsedHTTPRequest) -> BuiltHTTPResponse {
+    static func buildResponse(for request: ParsedRequest, syntheticHTML: String) -> BuiltResponse {
         guard request.method == "GET" || request.method == "HEAD" else {
-            return BuiltHTTPResponse(
+            return BuiltResponse(
                 statusCode: 405,
                 wireData: formatWireResponse(
                     status: "405 Method Not Allowed",
@@ -266,7 +319,7 @@ actor SafariFixtureHost {
             )
         }
         guard request.path == "/" || request.path == "/feed" else {
-            return BuiltHTTPResponse(
+            return BuiltResponse(
                 statusCode: 404,
                 wireData: formatWireResponse(
                     status: "404 Not Found",
@@ -275,8 +328,8 @@ actor SafariFixtureHost {
                 )
             )
         }
-        let body = request.method == "HEAD" ? "" : syntheticFeedHTML
-        return BuiltHTTPResponse(
+        let body = request.method == "HEAD" ? "" : syntheticHTML
+        return BuiltResponse(
             statusCode: 200,
             wireData: formatWireResponse(
                 status: "200 OK",
@@ -311,32 +364,42 @@ enum SafariFixtureRouteRunner {
         XCTAssertThrowsError(try FixtureLoopbackEndpoint(host: "127.0.0.1", port: 0))
 
         let endpoint = try FixtureLoopbackEndpoint.defaultEndpoint()
+        let url = try endpoint.pageURL(path: "/feed")
+
         let host = SafariFixtureHost(endpoint: endpoint)
         try await host.start()
+        do {
+            let (data, response) = try await URLSession.shared.data(from: url)
+            let httpResponse = try XCTUnwrap(response as? HTTPURLResponse)
+            XCTAssertEqual(httpResponse.statusCode, 200)
+            XCTAssertEqual(httpResponse.value(forHTTPHeaderField: "Cache-Control"), "no-store")
+            XCTAssertTrue(
+                (httpResponse.value(forHTTPHeaderField: "Content-Security-Policy") ?? "")
+                    .contains("connect-src 'none'")
+            )
 
-        let url = try endpoint.pageURL(path: "/feed")
-        let (data, response) = try await URLSession.shared.data(from: url)
-        let httpResponse = try XCTUnwrap(response as? HTTPURLResponse)
-        XCTAssertEqual(httpResponse.statusCode, 200)
-        XCTAssertEqual(httpResponse.value(forHTTPHeaderField: "Cache-Control"), "no-store")
-        XCTAssertTrue(
-            (httpResponse.value(forHTTPHeaderField: "Content-Security-Policy") ?? "")
-                .contains("connect-src 'none'")
-        )
+            let body = String(bytes: data, encoding: .utf8) ?? ""
+            XCTAssertTrue(body.contains(SafariFixtureHost.syntheticHeading))
+            XCTAssertTrue(body.contains(SafariFixtureHost.syntheticMarkerAttribute))
 
-        let body = String(bytes: data, encoding: .utf8) ?? ""
-        XCTAssertTrue(body.contains(SafariFixtureHost.syntheticHeading))
-        XCTAssertTrue(body.contains(SafariFixtureHost.syntheticMarkerAttribute))
-
-        let requests = await host.recordedRequests()
-        XCTAssertEqual(requests.count, 1)
-        XCTAssertTrue(requests.allSatisfy { $0.isLoopbackHost && !$0.hasRequestBody })
+            let requests = await host.recordedRequests()
+            XCTAssertEqual(requests.count, 1)
+            XCTAssertTrue(requests.allSatisfy { $0.isLoopbackHost && !$0.hasRequestBody })
+        } catch {
+            await host.stop()
+            throw error
+        }
         await host.stop()
 
         let secondHost = SafariFixtureHost(endpoint: endpoint)
         try await secondHost.start()
-        let (_, secondResponse) = try await URLSession.shared.data(from: url)
-        XCTAssertEqual((secondResponse as? HTTPURLResponse)?.statusCode, 200)
+        do {
+            let (_, secondResponse) = try await URLSession.shared.data(from: url)
+            XCTAssertEqual((secondResponse as? HTTPURLResponse)?.statusCode, 200)
+        } catch {
+            await secondHost.stop()
+            throw error
+        }
         await secondHost.stop()
     }
 
@@ -348,6 +411,8 @@ enum SafariFixtureRouteRunner {
         attachmentName: String
     ) async throws {
         let endpoint = try FixtureLoopbackEndpoint.defaultEndpoint()
+        let feedURL = try endpoint.pageURL(path: "/feed")
+        let rootURL = try endpoint.pageURL(path: "/")
         let host = SafariFixtureHost(endpoint: endpoint)
         try await host.start()
 
@@ -355,9 +420,8 @@ enum SafariFixtureRouteRunner {
         if terminateBeforeOpen {
             safari.terminate()
         }
-        let feedURL = try endpoint.pageURL(path: "/feed")
-        let rootURL = try endpoint.pageURL(path: "/")
 
+        var missingHeadingURL: String?
         var missingCanaryURL: String?
         for pageURL in [feedURL, rootURL] {
             safari.open(pageURL)
@@ -366,9 +430,8 @@ enum SafariFixtureRouteRunner {
             }
             let heading = safari.webViews.staticTexts[SafariFixtureHost.syntheticHeading].firstMatch
             if !heading.waitForExistence(timeout: 20) {
-                await host.stop()
-                XCTFail("Safari did not render synthetic fixture page at \(pageURL.absoluteString)")
-                return
+                missingHeadingURL = pageURL.absoluteString
+                break
             }
             let inertMarker = safari.webViews.staticTexts[SafariFixtureHost.inertCanaryMarkerText].firstMatch
             if !inertMarker.waitForExistence(timeout: 15) {
@@ -379,17 +442,12 @@ enum SafariFixtureRouteRunner {
 
         let requests = await host.recordedRequests()
         await host.stop()
+        attachRequestLog(requests, name: attachmentName, to: testCase)
 
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let jsonData = try? encoder.encode(requests)
-        if let jsonData, let jsonText = String(bytes: jsonData, encoding: .utf8) {
-            let attachment = XCTAttachment(string: jsonText)
-            attachment.name = attachmentName
-            attachment.lifetime = .keepAlways
-            testCase.add(attachment)
+        if let missingHeadingURL {
+            XCTFail("Safari did not render synthetic fixture page at \(missingHeadingURL)")
+            return
         }
-
         if let missingCanaryURL {
             XCTFail(
                 "Signed Debug extension inert content script did not load on \(missingCanaryURL). "
@@ -404,33 +462,51 @@ enum SafariFixtureRouteRunner {
             "Fixture host observed unexpected non-loopback or non-synthetic traffic: \(requests)"
         )
     }
+
+    @MainActor private static func attachRequestLog(
+        _ requests: [FixtureRequestRecord],
+        name: String,
+        to testCase: XCTestCase
+    ) {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        guard let jsonData = try? encoder.encode(requests) else {
+            return
+        }
+        guard let jsonText = String(bytes: jsonData, encoding: .utf8) else {
+            return
+        }
+        let attachment = XCTAttachment(string: jsonText)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        testCase.add(attachment)
+    }
 }
 
 /// Ensures `CheckedContinuation` resumes at most once across `NWListener` cancellation.
 private final class ListenerStopGate: Sendable {
-    private let lock = NSLock()
-    private nonisolated(unsafe) var continuation: CheckedContinuation<Void, Never>?
+    private let continuation: OSAllocatedUnfairLock<CheckedContinuation<Void, Never>?>
 
     init(continuation: CheckedContinuation<Void, Never>) {
-        self.continuation = continuation
+        self.continuation = OSAllocatedUnfairLock(initialState: continuation)
     }
 
     func complete() {
-        lock.lock()
-        let current = continuation
-        continuation = nil
-        lock.unlock()
+        let current = continuation.withLock { slot -> CheckedContinuation<Void, Never>? in
+            let existing = slot
+            slot = nil
+            return existing
+        }
         current?.resume()
     }
 }
 
 /// Ensures `CheckedContinuation` resumes at most once across `NWListener` state transitions.
 private final class ListenerStartGate: Sendable {
-    private let lock = NSLock()
-    private nonisolated(unsafe) var continuation: CheckedContinuation<Void, Error>?
+    private let continuation: OSAllocatedUnfairLock<CheckedContinuation<Void, Error>?>
 
     init(continuation: CheckedContinuation<Void, Error>) {
-        self.continuation = continuation
+        self.continuation = OSAllocatedUnfairLock(initialState: continuation)
     }
 
     func succeed() {
@@ -442,10 +518,10 @@ private final class ListenerStartGate: Sendable {
     }
 
     private func takeContinuation() -> CheckedContinuation<Void, Error>? {
-        lock.lock()
-        defer { lock.unlock() }
-        let current = continuation
-        continuation = nil
-        return current
+        continuation.withLock { slot -> CheckedContinuation<Void, Error>? in
+            let existing = slot
+            slot = nil
+            return existing
+        }
     }
 }

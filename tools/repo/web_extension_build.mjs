@@ -224,9 +224,18 @@ async function main() {
       fs.mkdirSync(path.dirname(dstAbs), { recursive: true });
       fs.copyFileSync(srcAbs, dstAbs);
     }
-    fs.copyFileSync(
-      path.join(rootAbs, FIXTURE_MANIFEST_SRC),
+    const prodManifest = JSON.parse(fs.readFileSync(path.join(outDirAbs, "manifest.json"), "utf8"));
+    const fixtureOverlay = JSON.parse(
+      fs.readFileSync(path.join(rootAbs, FIXTURE_MANIFEST_SRC), "utf8"),
+    );
+    const mergedFixtureManifest = {
+      ...prodManifest,
+      ...fixtureOverlay,
+    };
+    fs.writeFileSync(
       path.join(fixtureOutDirAbs, "manifest.json"),
+      `${JSON.stringify(mergedFixtureManifest, null, 2)}\n`,
+      "utf8",
     );
     const canaryResult = await esbuild.build({
       absWorkingDir: rootAbs,

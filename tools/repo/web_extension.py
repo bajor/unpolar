@@ -46,7 +46,8 @@ FIXTURE_RESOURCE_NAMES: frozenset[str] = frozenset(
 )
 FIXTURE_CANARY_FORBIDDEN_PAGE_READ_RE = re.compile(
     r"\b(?:textContent|innerText|innerHTML|outerHTML|querySelector|querySelectorAll"
-    r"|getElementById|getElementsBy\w+|cookie|sendNativeMessage)\b"
+    r"|getElementById|getElementsBy\w+|cookie|sendNativeMessage"
+    r"|runtime\.(?:sendMessage|connect))\b"
 )
 
 
