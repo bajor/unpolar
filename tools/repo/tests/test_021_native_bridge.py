@@ -62,7 +62,11 @@ class Task021NativeBridgeTests(unittest.TestCase):
                 check=False,
             )
             self.assertNotEqual(proc.returncode, 0, f"Seeded deviation '{name}' must fail Vitest")
-            self.assertIn(expected_snippet, proc.stdout + proc.stderr)
+            combined = proc.stdout + proc.stderr
+            self.assertTrue(
+                any(("FAIL" in line or "×" in line) and expected_snippet in line for line in combined.splitlines()),
+                f"Expected failing test line containing '{expected_snippet}' for '{name}', got:\n{combined}",
+            )
 
     def test_seeded_deviation_1_trust_declared_origin_fails_b2(self) -> None:
         """@task-021 @REQ-SITE-CHOICE B2 seeded deviation: trusting the page's declared origin fails B2."""
