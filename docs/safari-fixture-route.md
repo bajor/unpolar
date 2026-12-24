@@ -33,8 +33,6 @@ Authoritative route record for real-Safari synthetic fixture testing in
     strictly for Debug/Test builds. Reads zero page content, sends zero network
     or native messages, and emits one write-only accessible marker
     (`unpolar-fixture-inert-loaded`).
-  - `platform/web-extension/test/fixtures/pages/synthetic-feed.html` (synthetic
-    HTML fixture page containing zero personal or real-site content).
 - **Debug/Test vs Release build separation (`A3`, `SITE-01`, `REL-01`):**
   - Both configurations use the exact same native build tooling
     (`tools/repo/web_extension_build.mjs`,

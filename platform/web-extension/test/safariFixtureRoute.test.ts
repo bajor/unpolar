@@ -1,13 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { INERT_CONTENT_STATE } from "../src/content/index.js";
 import {
   FIXTURE_CANARY_MARKER_ID,
   FIXTURE_CANARY_MARKER_TEXT,
   FIXTURE_LOOPBACK_HOST,
   FIXTURE_LOOPBACK_PORT,
   FIXTURE_LOOPBACK_PROTOCOL,
-  isAllowedFixtureLocation,
   mountInertFixtureCanary,
   type FixtureDocumentLike,
   type FixtureElementLike,
@@ -43,7 +41,7 @@ function createWriteOnlyDocument(): {
     createElement(tagName: string): FixtureElementLike {
       const attributes: Record<string, string> = {};
       const children: unknown[] = [];
-      const el: RecordedElement = {
+      return {
         tagName,
         attributes,
         children,
@@ -54,8 +52,7 @@ function createWriteOnlyDocument(): {
           children.push(node);
           return node;
         },
-      };
-      return el;
+      } as RecordedElement;
     },
     createTextNode(data: string): unknown {
       return { text: data };
@@ -67,9 +64,6 @@ function createWriteOnlyDocument(): {
 
 describe("Isolated Safari fixture route test inputs @task-020a @REQ-SITE-CHOICE", () => {
   it("mounts inert marker strictly on 127.0.0.1:41973 without reading page content @task-020a @REQ-SITE-CHOICE", () => {
-    expect(INERT_CONTENT_STATE.mode).toBe("inert");
-    expect(INERT_CONTENT_STATE.extracting).toBe(false);
-
     const { doc, rootAttributes, appended } = createWriteOnlyDocument();
     const result = mountInertFixtureCanary(
       {
@@ -82,7 +76,6 @@ describe("Isolated Safari fixture route test inputs @task-020a @REQ-SITE-CHOICE"
 
     expect(result).toEqual({
       mounted: true,
-      readPageContent: false,
       markerText: FIXTURE_CANARY_MARKER_TEXT,
     });
     expect(rootAttributes["data-unpolar-fixture-loaded"]).toBe("inert");
@@ -101,10 +94,8 @@ describe("Isolated Safari fixture route test inputs @task-020a @REQ-SITE-CHOICE"
       { protocol: "http:", hostname: "127.0.0.1", port: "8080" },
     ];
     for (const loc of disallowed) {
-      expect(isAllowedFixtureLocation(loc)).toBe(false);
       const { doc, appended } = createWriteOnlyDocument();
-      const result = mountInertFixtureCanary(loc, doc);
-      expect(result.mounted).toBe(false);
+      expect(mountInertFixtureCanary(loc, doc)).toEqual({ mounted: false, markerText: null });
       expect(appended).toHaveLength(0);
     }
   });

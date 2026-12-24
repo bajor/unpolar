@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
+from .apple_audit_policy import FORBIDDEN_SIGNING_PATTERNS
 from .apple_verify import (
-    FORBIDDEN_SIGNING_PATTERNS,
     _select_ios_simulator_udid,
     resolve_apple_build_root,
 )

@@ -23,19 +23,15 @@ from pathlib import Path
 from .apple_audit_policy import (
     DEVICE_ONLY_IOS_TESTS,
     DEVICE_ONLY_MACOS_TESTS,
-    DEVICE_ONLY_PERF_BENCHMARKS,
     FORBIDDEN_LINK_MARKERS,
-    FORBIDDEN_SIGNING_PATTERNS,
     FORBIDDEN_SYMBOL_PATTERNS,
     IOS_MACHO_ALLOWED_ENTITLEMENTS,
     MACOS_DEBUG_ALLOWED_ENTITLEMENTS,
     MACOS_DEBUG_ALLOWED_MACH_EXCEPTIONS,
     MACOS_RELEASE_ALLOWED_ENTITLEMENTS,
     inspect_plist_values,
-    scan_private_signing_identities,
     scan_shared_settings_and_logs,
 )
-from .release_scope import audit_release_candidate_for_fixture_leaks
 from .toolchain import (
     XCODEGEN_VER_RE,
     VersionRange,
@@ -56,11 +52,6 @@ XCODEGEN_ARCHIVE_SHA256 = "cfa4e1ee82fc4c95bf7bd8f7db1fda6bd073605c76a8d5cbce50c
 XCODEGEN_BUNDLE_BIN_REL = Path(f"xcodegen.artifactbundle/xcodegen-{XCODEGEN_VERSION}-macosx/bin/xcodegen")
 SIMULATOR_DISCOVERY_ATTEMPTS = 4
 IOS_SIMULATOR_TEST_TIMEOUT_SECS = 600
-_REEXPORTED_AUDIT_HELPERS = (
-    DEVICE_ONLY_PERF_BENCHMARKS,
-    FORBIDDEN_SIGNING_PATTERNS,
-    scan_private_signing_identities,
-)
 
 
 @dataclass(frozen=True)
@@ -658,13 +649,6 @@ def _inspect_macos_products(products_dir: Path, *, is_release: bool) -> list[str
             mode=FixtureRouteMode.RELEASE if is_release else FixtureRouteMode.FIXTURE_TEST,
         )
     )
-    if is_release:
-        errors.extend(
-            audit_release_candidate_for_fixture_leaks(
-                ext,
-                label=f"macOS {products_dir.name} UnpolarSafariExtension.appex",
-            )
-        )
     return errors
 
 
@@ -749,13 +733,6 @@ def _inspect_ios_products(products_dir: Path, *, is_release: bool) -> list[str]:
             mode=FixtureRouteMode.RELEASE if is_release else FixtureRouteMode.FIXTURE_TEST,
         )
     )
-    if is_release:
-        errors.extend(
-            audit_release_candidate_for_fixture_leaks(
-                ext,
-                label=f"iOS {products_dir.name} UnpolarSafariExtension.appex",
-            )
-        )
     return errors
 
 

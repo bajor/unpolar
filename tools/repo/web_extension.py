@@ -42,7 +42,6 @@ FIXTURE_RESOURCE_NAMES: frozenset[str] = frozenset(
         FIXTURE_CANARY_SCRIPT,
         "fixture-catalog.json",
         "manifest.fixture.json",
-        "synthetic-feed.html",
     }
 )
 FIXTURE_CANARY_FORBIDDEN_PAGE_READ_RE = re.compile(
@@ -622,7 +621,6 @@ def build_and_check_web_extension(
     root: Path,
     *,
     out_dir: Path | None = None,
-    fixture_out_dir: Path | None = None,
     report_dir: Path | None = None,
     staged: bool = False,
 ) -> WebExtensionCheckResult:
@@ -643,14 +641,12 @@ def build_and_check_web_extension(
             staged_root = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="unpolar-webext-staged-")))
             build_root = _materialize_staged_build_root(root, staged_root / "repo")
             dist_path = out_dir or (staged_root / "dist")
-            fix_path = fixture_out_dir or (staged_root / "dist-fixture")
+            fix_path = staged_root / "dist-fixture"
             rep_path = report_dir or (staged_root / "report")
         else:
             build_root = root
             dist_path = out_dir or (root / WEB_EXT_DIST_REL)
-            fix_path = fixture_out_dir or (
-                (out_dir.parent / "dist-fixture") if out_dir is not None else (root / FIXTURE_WEB_EXT_DIST_REL)
-            )
+            fix_path = (out_dir.parent / "dist-fixture") if out_dir is not None else (root / FIXTURE_WEB_EXT_DIST_REL)
             rep_path = report_dir or (root / WEB_EXT_REPORT_REL)
 
         proc = subprocess.run(
