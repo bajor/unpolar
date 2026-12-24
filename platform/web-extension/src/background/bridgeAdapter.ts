@@ -1,0 +1,325 @@
+/**
+ * Background-side native bridge adapter validating trusted sender origin, CON-01 schema,
+ * bounds, deadlines, duplicates, bounded retry ownership, and nonpersistent restarts (Task 021).
+ */
+
+import {
+  CURRENT_CONTRACT_SCHEMA_VERSION,
+  type ExtensionMessage,
+  type NativeRequestMessage,
+  type NativeResponseMessage,
+  decodeExtensionMessageObject,
+  encodeContractMessageObject,
+  formatContractSchemaVersion,
+  validateOrigin,
+} from "@unpolar/shared-contracts";
+
+import {
+  type BridgeError,
+  type BridgeOutcome,
+  type BridgeRejectionWire,
+  createBoundedRequestRing,
+  createBridgeError,
+  mapContractDecodeError,
+  toBridgeRejectionWire,
+} from "../bridgeTypes.js";
+import type { ExtensionMessageSender } from "../browserApi.js";
+import type { NativeTransport } from "./batching/nativeTransport.js";
+
+export const DEFAULT_BRIDGE_TIMEOUT_MS = 5000;
+export const BACKGROUND_MAX_IDEMPOTENT_RETRIES = 1;
+
+export type TrustedOriginResult =
+  | { readonly ok: true; readonly origin: string; readonly host: string }
+  | { readonly ok: false; readonly error: BridgeError };
+
+function parseOriginFromUrl(rawUrl: string | undefined): string | null {
+  if (typeof rawUrl !== "string" || rawUrl.length === 0) return null;
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Derive trusted sender origin strictly from Safari `runtime.MessageSender`, never message fields (B2). */
+export function extractTrustedSenderOrigin(
+  sender: ExtensionMessageSender | undefined,
+  expectedExtensionId?: string,
+): TrustedOriginResult {
+  if (
+    expectedExtensionId !== undefined &&
+    expectedExtensionId.length > 0 &&
+    sender?.id !== undefined &&
+    sender.id !== expectedExtensionId
+  ) {
+    return { ok: false, error: createBridgeError("untrusted_sender", "sender.id") };
+  }
+
+  const fromOrigin = parseOriginFromUrl(sender?.origin);
+  const fromUrl = parseOriginFromUrl(sender?.url);
+  const fromTabUrl = parseOriginFromUrl(sender?.tab?.url);
+
+  if (fromOrigin !== null && fromUrl !== null && fromOrigin !== fromUrl) {
+    return { ok: false, error: createBridgeError("origin_mismatch", "origin") };
+  }
+
+  const candidate = fromOrigin ?? fromUrl ?? fromTabUrl;
+  if (candidate === null) {
+    return { ok: false, error: createBridgeError("origin_unavailable", "origin") };
+  }
+
+  const validated = validateOrigin(candidate);
+  if (!validated.ok) {
+    return { ok: false, error: createBridgeError("origin_mismatch", "origin") };
+  }
+
+  let host: string;
+  try {
+    host = new URL(validated.value).hostname.toLowerCase();
+  } catch {
+    host = "";
+  }
+  return { ok: true, origin: validated.value, host };
+}
+
+function isRetryableNativeOperation(request: NativeRequestMessage): boolean {
+  return (
+    request.type === "GetSiteStatus" ||
+    request.type === "Window" ||
+    request.type === "Supersede" ||
+    request.type === "MarkSeen"
+  );
+}
+
+export interface BackgroundBridgeOptions {
+  readonly transport: NativeTransport;
+  readonly instanceId: string;
+  readonly expectedExtensionId?: string | undefined;
+  readonly defaultTimeoutMs?: number | undefined;
+  readonly maxIdempotentRetries?: number | undefined;
+  readonly dedupCapacity?: number | undefined;
+  readonly nowMs?: (() => number) | undefined;
+  readonly onLateReply?: ((requestId: string) => void) | undefined;
+}
+
+export interface BridgeCallOptions {
+  readonly timeoutMs?: number | undefined;
+  readonly deadlineEpochMs?: number | undefined;
+  readonly signal?: AbortSignal | undefined;
+}
+
+export interface NativeRequestRunner {
+  isShutdown(): boolean;
+  sendWithRetry(
+    request: NativeRequestMessage,
+    options?: BridgeCallOptions,
+  ): Promise<BridgeOutcome<NativeResponseMessage>>;
+  shutdownForRestart(): void;
+}
+
+function resolveEffectiveTimeout(
+  defaultTimeoutMs: number,
+  options: BridgeCallOptions | undefined,
+  nowMs: () => number,
+): number | null {
+  const base = options?.timeoutMs ?? defaultTimeoutMs;
+  if (options?.deadlineEpochMs === undefined) return base > 0 ? base : null;
+  const remaining = options.deadlineEpochMs - nowMs();
+  return remaining > 0 ? Math.min(base, remaining) : null;
+}
+
+/** Shared bounded-retry, timeout, cancellation, and restart runner for native requests (B4). */
+export function createNativeRequestRunner(config: BackgroundBridgeOptions): NativeRequestRunner {
+  const defaultTimeoutMs = config.defaultTimeoutMs ?? DEFAULT_BRIDGE_TIMEOUT_MS;
+  const maxIdempotentRetries = config.maxIdempotentRetries ?? BACKGROUND_MAX_IDEMPOTENT_RETRIES;
+  const nowMs = config.nowMs ?? (() => Date.now());
+  const activeControllers = new Set<AbortController>();
+  const lifecycle = { shutdown: false };
+  const isShutdown = (): boolean => lifecycle.shutdown;
+
+  async function sendWithRetry(
+    request: NativeRequestMessage,
+    options?: BridgeCallOptions,
+  ): Promise<BridgeOutcome<NativeResponseMessage>> {
+    const maxAttempts = (isRetryableNativeOperation(request) ? maxIdempotentRetries : 0) + 1;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      if (isShutdown()) {
+        return {
+          kind: "restarted",
+          error: createBridgeError("background_restarted", null, request.requestId, true),
+          attempts: attempt - 1,
+          saved: false,
+        };
+      }
+      if (options?.signal?.aborted === true) {
+        return {
+          kind: "cancelled",
+          error: createBridgeError("cancelled", null, request.requestId),
+          attempts: attempt - 1,
+          saved: false,
+        };
+      }
+      const timeoutMs = resolveEffectiveTimeout(defaultTimeoutMs, options, nowMs);
+      if (timeoutMs === null) {
+        return {
+          kind: "rejected",
+          error: createBridgeError("deadline_expired", "deadline", request.requestId),
+          attempts: attempt - 1,
+          saved: false,
+        };
+      }
+
+      const controller = new AbortController();
+      const onAbort = (): void => {
+        controller.abort();
+      };
+      options?.signal?.addEventListener("abort", onAbort, { once: true });
+      activeControllers.add(controller);
+
+      let outcome: BridgeOutcome<NativeResponseMessage>;
+      try {
+        outcome = await config.transport.send(request, {
+          timeoutMs,
+          signal: controller.signal,
+          onLateReply: config.onLateReply,
+        });
+      } finally {
+        activeControllers.delete(controller);
+        options?.signal?.removeEventListener("abort", onAbort);
+      }
+
+      if (isShutdown()) {
+        return {
+          kind: "restarted",
+          error: createBridgeError("background_restarted", null, request.requestId, true),
+          attempts: attempt,
+          saved: false,
+        };
+      }
+      if (outcome.kind === "ok") return { kind: "ok", value: outcome.value, attempts: attempt };
+      if (outcome.kind !== "rejected" || !outcome.error.retryable || attempt >= maxAttempts) {
+        return { ...outcome, attempts: attempt, saved: false };
+      }
+    }
+
+    return {
+      kind: "rejected",
+      error: createBridgeError("retry_budget_exhausted", null, request.requestId),
+      attempts: maxAttempts,
+      saved: false,
+    };
+  }
+
+  function shutdownForRestart(): void {
+    lifecycle.shutdown = true;
+    for (const controller of activeControllers) controller.abort();
+    activeControllers.clear();
+  }
+
+  return { isShutdown, sendWithRetry, shutdownForRestart };
+}
+
+export interface BackgroundBridgeAdapter {
+  readonly instanceId: string;
+  handleContentMessage(
+    rawMessage: unknown,
+    sender: ExtensionMessageSender | undefined,
+    options?: BridgeCallOptions,
+  ): Promise<BridgeRejectionWire | Readonly<Record<string, unknown>>>;
+  shutdownForRestart(): void;
+}
+
+/** Create the background bridge adapter for content->background->native handshakes. */
+export function createBackgroundBridgeAdapter(
+  config: BackgroundBridgeOptions,
+): BackgroundBridgeAdapter {
+  const nowMs = config.nowMs ?? (() => Date.now());
+  const requestRing = createBoundedRequestRing(config.dedupCapacity ?? 64);
+  const runner = createNativeRequestRunner(config);
+
+  async function handleContentMessage(
+    rawMessage: unknown,
+    sender: ExtensionMessageSender | undefined,
+    options?: BridgeCallOptions,
+  ): Promise<BridgeRejectionWire | Readonly<Record<string, unknown>>> {
+    if (runner.isShutdown()) {
+      return toBridgeRejectionWire(createBridgeError("background_restarted", null, null, true));
+    }
+    const senderRes = extractTrustedSenderOrigin(sender, config.expectedExtensionId);
+    if (!senderRes.ok) return toBridgeRejectionWire(senderRes.error);
+
+    const decoded = decodeExtensionMessageObject(rawMessage);
+    if (!decoded.ok) return toBridgeRejectionWire(mapContractDecodeError(decoded.error));
+    const message = decoded.value;
+
+    if (
+      (message.type === "GetPageState" ||
+        message.type === "RevealItem" ||
+        message.type === "GetRevealedItems") &&
+      message.origin !== senderRes.origin
+    ) {
+      return toBridgeRejectionWire(
+        createBridgeError("origin_mismatch", "origin", message.requestId),
+      );
+    }
+    if (options?.deadlineEpochMs !== undefined && nowMs() >= options.deadlineEpochMs) {
+      return toBridgeRejectionWire(
+        createBridgeError("deadline_expired", "deadline", message.requestId),
+      );
+    }
+    if (!requestRing.recordIfNew(message.requestId)) {
+      return toBridgeRejectionWire(
+        createBridgeError("duplicate_request", "requestId", message.requestId),
+      );
+    }
+    if (message.type !== "GetPageState") {
+      return toBridgeRejectionWire(
+        createBridgeError("unsupported_operation", "type", message.requestId),
+      );
+    }
+
+    const nativeReq: NativeRequestMessage = {
+      schemaVersion: formatContractSchemaVersion(CURRENT_CONTRACT_SCHEMA_VERSION),
+      requiredCapabilities: [],
+      requestId: message.requestId,
+      type: "GetSiteStatus",
+      safariAccess: [{ siteId: message.siteId, access: "granted" }],
+      pluginHealth: [{ siteId: message.siteId, health: { kind: "ok" } }],
+    };
+
+    const nativeOutcome = await runner.sendWithRetry(nativeReq, options);
+    if (nativeOutcome.kind !== "ok") return toBridgeRejectionWire(nativeOutcome.error);
+    if (nativeOutcome.value.type !== "GetSiteStatusResponse") {
+      return toBridgeRejectionWire(
+        createBridgeError("malformed_payload", "type", message.requestId),
+      );
+    }
+
+    const entry = nativeOutcome.value.sites.find((s) => s.siteId === message.siteId);
+    const pageReply: ExtensionMessage = {
+      schemaVersion: nativeOutcome.value.schemaVersion,
+      requiredCapabilities: [],
+      requestId: nativeOutcome.value.requestId,
+      type: "PageStateResponse",
+      siteId: message.siteId,
+      pageSessionId: message.pageSessionId,
+      status: entry?.status ?? { kind: "paused", reason: "agreementMissing" },
+      activeQuestions: entry?.activeQuestions ?? 0,
+      effectiveRevision: nativeOutcome.value.effectiveRevision,
+      waitSettings: nativeOutcome.value.waitSettings,
+      activationToken: null,
+    };
+    return encodeContractMessageObject(pageReply);
+  }
+
+  return {
+    instanceId: config.instanceId,
+    handleContentMessage,
+    shutdownForRestart: () => {
+      runner.shutdownForRestart();
+    },
+  };
+}

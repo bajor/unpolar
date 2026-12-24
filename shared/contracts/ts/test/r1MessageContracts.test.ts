@@ -6,6 +6,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
+  FIXTURE_CONTRACT_LIMITS,
   FORBIDDEN_R2_FIELDS,
   GENERIC_ENVELOPE_FIELDS,
   R1_MESSAGE_FIELD_REGISTRY,
@@ -13,10 +14,15 @@ import {
   type NativeRequestMessage,
   createEffectiveStateRevision,
   decodeContractMessage,
+  decodeExtensionMessageObject,
   decodeModelTuple,
+  decodeNativeRequestObject,
+  decodeNativeResponseObject,
+  decodePageStateResponseObject,
   decodePreviewQuestionDTO,
   encodeCanonicalJsonString,
   encodeContractMessage,
+  encodeContractMessageObject,
   encodeModelTuple,
   encodePreviewQuestionDTO,
   encodeStrictUtf8,
@@ -352,6 +358,40 @@ describe("020 R1 message contracts CON-01 @task-020", () => {
       "https://x.com:70000",
     ]) {
       expect(validateOrigin(badOrigin).ok).toBe(false);
+    }
+  });
+
+  it("object codecs match CON-01 fixtures and FIXTURE_CONTRACT_LIMITS matches resolveContractLimits @task-021", () => {
+    const resolvedTest = resolveContractLimits("test");
+    expect(resolvedTest.ok).toBe(true);
+    if (resolvedTest.ok) {
+      expect(FIXTURE_CONTRACT_LIMITS).toEqual(resolvedTest.value);
+    }
+
+    const manifest = loadManifest();
+    for (const entry of manifest.valid) {
+      if (entry.kind !== "message") continue;
+      const rawBytes = readFixtureBytes(entry.path);
+      const byteDecoded = decodeContractMessage(rawBytes);
+      expect(byteDecoded.ok).toBe(true);
+      if (!byteDecoded.ok) continue;
+
+      const wireObj = encodeContractMessageObject(byteDecoded.value);
+      const extRes = decodeExtensionMessageObject(wireObj);
+      const reqRes = decodeNativeRequestObject(wireObj);
+      const respRes = decodeNativeResponseObject(wireObj);
+      const matched = [extRes, reqRes, respRes].filter((r) => r.ok);
+      expect(matched).toHaveLength(1);
+      if (matched[0]?.ok) {
+        expect(encodeContractMessage(matched[0].value)).toEqual(rawBytes);
+      }
+      if (byteDecoded.value.type === "PageStateResponse") {
+        const psRes = decodePageStateResponseObject(wireObj);
+        expect(psRes.ok).toBe(true);
+        if (psRes.ok) {
+          expect(encodeContractMessage(psRes.value)).toEqual(rawBytes);
+        }
+      }
     }
   });
 });

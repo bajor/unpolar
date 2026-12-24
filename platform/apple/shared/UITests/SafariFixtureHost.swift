@@ -329,7 +329,10 @@ private enum SafariFixtureHTTP {
                 )
             )
         }
-        guard request.path == "/" || request.path == "/feed" else {
+        guard
+            request.path == "/" || request.path == "/feed"
+                || request.path == "/bridge-probe" || request.path == "/bridge-origin-mismatch"
+        else {
             return BuiltResponse(
                 statusCode: 404,
                 wireData: formatWireResponse(
@@ -472,6 +475,105 @@ enum SafariFixtureRouteRunner {
             requests.allSatisfy { $0.isLoopbackHost && !$0.hasRequestBody },
             "Fixture host observed unexpected non-loopback or non-synthetic traffic: \(requests)"
         )
+    }
+
+    struct SafariBridgeProbeConfig {
+        let safariBundleIdentifier: String
+        let appBundleIdentifier: String
+        let terminateSafariBeforeOpen: Bool
+        let activateAfterOpen: Bool
+        let attachmentName: String
+    }
+
+    /// Real-Safari native bridge round-trip and origin-mismatch check with app closed (Task 021, B1, B2, A2).
+    @MainActor static func verifyRealSafariNativeBridgeWithAppClosed(
+        in testCase: XCTestCase,
+        config: SafariBridgeProbeConfig
+    ) async throws {
+        let containingApp = XCUIApplication()
+        containingApp.terminate()
+        assertContainingAppClosed(containingApp, bundleIdentifier: config.appBundleIdentifier)
+
+        let runSuffix = String(UUID().uuidString.prefix(8)).lowercased()
+        let endpoint = try FixtureLoopbackEndpoint.defaultEndpoint()
+        let probeURL = try endpoint.pageURL(path: "/bridge-probe?probeRun=\(runSuffix)")
+        let mismatchURL = try endpoint.pageURL(path: "/bridge-origin-mismatch?probeRun=\(runSuffix)")
+        let host = SafariFixtureHost(endpoint: endpoint)
+        try await host.start()
+
+        let safari = XCUIApplication(bundleIdentifier: config.safariBundleIdentifier)
+        if config.terminateSafariBeforeOpen {
+            safari.terminate()
+        }
+
+        let failureMessage = runSafariBridgeProbes(
+            safari: safari,
+            probeURL: probeURL,
+            mismatchURL: mismatchURL,
+            runSuffix: runSuffix,
+            activateAfterOpen: config.activateAfterOpen
+        )
+
+        let requests = await host.recordedRequests()
+        await host.stop()
+        attachRequestLog(requests, name: config.attachmentName, to: testCase)
+
+        if let failureMessage {
+            XCTFail(failureMessage)
+            return
+        }
+
+        assertContainingAppClosed(containingApp, bundleIdentifier: config.appBundleIdentifier)
+        XCTAssertGreaterThanOrEqual(requests.count, 2)
+        XCTAssertTrue(
+            requests.allSatisfy { $0.isLoopbackHost && !$0.hasRequestBody },
+            "Fixture host observed unexpected non-loopback or non-synthetic traffic: \(requests)"
+        )
+    }
+
+    @MainActor private static func assertContainingAppClosed(
+        _ containingApp: XCUIApplication,
+        bundleIdentifier: String
+    ) {
+        XCTAssertEqual(
+            containingApp.state,
+            .notRunning,
+            "Containing app must remain closed during Safari native bridge transport (A2)."
+        )
+        #if os(macOS)
+            XCTAssertTrue(
+                NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty,
+                "Containing macOS app process must not serve bridge transport (A2)."
+            )
+        #endif
+    }
+
+    @MainActor private static func runSafariBridgeProbes(
+        safari: XCUIApplication,
+        probeURL: URL,
+        mismatchURL: URL,
+        runSuffix: String,
+        activateAfterOpen: Bool
+    ) -> String? {
+        let expectedOk = "unpolar-bridge-ok:req-safari-b1-\(runSuffix):paused.agreementMissing"
+        let expectedRejected = "unpolar-bridge-rejected:req-safari-b2-\(runSuffix):origin_mismatch"
+
+        safari.open(probeURL)
+        if activateAfterOpen {
+            safari.activate()
+        }
+        guard safari.webViews.staticTexts[expectedOk].firstMatch.waitForExistence(timeout: 20) else {
+            return "Safari did not render expected bridge reply marker '\(expectedOk)' on \(probeURL)."
+        }
+        safari.open(mismatchURL)
+        if activateAfterOpen {
+            safari.activate()
+        }
+        guard safari.webViews.staticTexts[expectedRejected].firstMatch.waitForExistence(timeout: 20) else {
+            return
+                "Safari did not render expected origin-mismatch marker '\(expectedRejected)' on \(mismatchURL)."
+        }
+        return nil
     }
 
     @MainActor private static func attachRequestLog(

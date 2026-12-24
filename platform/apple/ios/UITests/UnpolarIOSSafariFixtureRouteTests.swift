@@ -22,4 +22,18 @@ final class UnpolarIOSSafariFixtureRouteTests: XCTestCase {
             attachmentName: "ios-safari-fixture-requests.json"
         )
     }
+
+    /// @device @task-021 @REQ-SITE-CHOICE @entry-platform-apple-ios-20261224-03
+    @MainActor func testSafariNativeBridgeRoundTripAndOriginMismatchWithAppClosed() async throws {
+        try await SafariFixtureRouteRunner.verifyRealSafariNativeBridgeWithAppClosed(
+            in: self,
+            config: .init(
+                safariBundleIdentifier: "com.apple.mobilesafari",
+                appBundleIdentifier: "app.unpolar.ios",
+                terminateSafariBeforeOpen: true,
+                activateAfterOpen: false,
+                attachmentName: "ios-safari-bridge-requests.json"
+            )
+        )
+    }
 }

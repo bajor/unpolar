@@ -1,5 +1,5 @@
 /**
- * Minimal typed Safari Web Extension API boundary (Task 019).
+ * Minimal typed Safari Web Extension API boundary (Tasks 019 & 021).
  * Holds zero domain decisions and accesses no browser storage directly.
  */
 
@@ -7,10 +7,31 @@ export interface ExtensionI18nApi {
   readonly getMessage: (messageName: string) => string;
 }
 
+export interface ExtensionMessageSender {
+  readonly id?: string;
+  readonly url?: string;
+  readonly origin?: string;
+  readonly tab?: {
+    readonly id?: number;
+    readonly url?: string;
+    readonly incognito?: boolean;
+  };
+}
+
+export type RuntimeMessageListener = (
+  message: unknown,
+  sender: ExtensionMessageSender,
+) => Promise<unknown> | undefined;
+
 export interface ExtensionRuntimeApi {
+  readonly id?: string;
   readonly onInstalled?: {
     readonly addListener: (listener: () => void) => void;
   };
+  readonly onMessage?: {
+    readonly addListener: (listener: RuntimeMessageListener) => void;
+  };
+  readonly sendMessage?: (message: unknown) => Promise<unknown>;
 }
 
 export interface ExtensionSessionStorageArea {
