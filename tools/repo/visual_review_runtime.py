@@ -21,7 +21,7 @@ from .ux_runtime import (
 )
 from .visual_check import run_visual_check
 from .visual_review_audit import (
-    VALID_VISUAL_CRITERIA,
+    SATURATED_BG_RATIO_LIMIT,
     VisualFinding,
     audit_extension_css_sources,
     audit_swift_sources,
@@ -30,12 +30,20 @@ from .visual_review_audit import (
 
 AppPlatform = Literal["ios", "macos"]
 VisualRoute = Literal["simulator", "device", "macos"]
+AppearanceMode = Literal["light", "dark"]
+TextSizeMode = Literal["default", "accessibility-max"]
 
 MACOS_TEXT_SIZE_NOTE = (
     "MacOSX26.5.sdk exposes no public third-party API for macOS System Settings Text Size "
     "(P11 Deliver item 1); macOS shell uses pure native Font.TextStyle in light and dark mode, "
     "and extension popup rem scaling is captured at 16px default and 32px largest text size."
 )
+SIM_DEST_RE = re.compile(
+    r"\{\s*platform:iOS Simulator,(?:\s*arch:[^,]+,)?\s*id:([^,]+),\s*OS:(\d+)\.(\d+)(?:\.(\d+))?,\s*name:([^}]+?)\s*\}"
+)
+APPEARANCES: tuple[AppearanceMode, ...] = ("light", "dark")
+BOTH_TEXT_SIZES: tuple[TextSizeMode, ...] = ("default", "accessibility-max")
+DEFAULT_TEXT_ONLY: tuple[TextSizeMode, ...] = ("default",)
 
 
 @dataclass(frozen=True)
@@ -53,159 +61,76 @@ class ScreenshotSlot:
     slot_id: str
     screen: str
     form_factor: str
-    appearance: Literal["light", "dark"]
-    text_size: Literal["default", "accessibility-max"]
+    appearance: AppearanceMode
+    text_size: TextSizeMode
     expected_png_stem: str
     expected_metrics_stem: str
 
 
+def _build_slots(
+    *,
+    prefix: str,
+    screen: str,
+    form_factor: str,
+    stem_infix: str,
+    text_sizes: tuple[TextSizeMode, ...],
+) -> tuple[ScreenshotSlot, ...]:
+    slots: list[ScreenshotSlot] = []
+    for appearance in APPEARANCES:
+        for size in text_sizes:
+            size_short = "ax" if size == "accessibility-max" else size
+            stem = f"{stem_infix}-{appearance}-{size}"
+            slots.append(
+                ScreenshotSlot(
+                    slot_id=f"{prefix}-{appearance}-{size_short}",
+                    screen=screen,
+                    form_factor=form_factor,
+                    appearance=appearance,
+                    text_size=size,
+                    expected_png_stem=f"visual-{stem}",
+                    expected_metrics_stem=f"visual-metrics-{stem}",
+                )
+            )
+    return tuple(slots)
+
+
 def expected_screenshot_slots(app: AppPlatform) -> tuple[ScreenshotSlot, ...]:
     """Return the complete mandatory screenshot matrix for `app` (P12 Deliver #2, B4)."""
-    popup_slots = (
-        ScreenshotSlot(
-            "popup-light-default",
-            "SafariExtensionPopup",
-            "extension-popup",
-            "light",
-            "default",
-            "visual-popup-light-default",
-            "visual-metrics-popup-light-default",
-        ),
-        ScreenshotSlot(
-            "popup-light-ax",
-            "SafariExtensionPopup",
-            "extension-popup",
-            "light",
-            "accessibility-max",
-            "visual-popup-light-accessibility-max",
-            "visual-metrics-popup-light-accessibility-max",
-        ),
-        ScreenshotSlot(
-            "popup-dark-default",
-            "SafariExtensionPopup",
-            "extension-popup",
-            "dark",
-            "default",
-            "visual-popup-dark-default",
-            "visual-metrics-popup-dark-default",
-        ),
-        ScreenshotSlot(
-            "popup-dark-ax",
-            "SafariExtensionPopup",
-            "extension-popup",
-            "dark",
-            "accessibility-max",
-            "visual-popup-dark-accessibility-max",
-            "visual-metrics-popup-dark-accessibility-max",
-        ),
+    popup = _build_slots(
+        prefix="popup",
+        screen="SafariExtensionPopup",
+        form_factor="extension-popup",
+        stem_infix="popup",
+        text_sizes=BOTH_TEXT_SIZES,
     )
     if app == "ios":
         return (
-            ScreenshotSlot(
-                "iphone-light-default",
-                "UnpolarInertStatusView",
-                "iphone",
-                "light",
-                "default",
-                "visual-iphone-inert-status-light-default",
-                "visual-metrics-iphone-inert-status-light-default",
+            *_build_slots(
+                prefix="iphone",
+                screen="UnpolarInertStatusView",
+                form_factor="iphone",
+                stem_infix="iphone-inert-status",
+                text_sizes=BOTH_TEXT_SIZES,
             ),
-            ScreenshotSlot(
-                "iphone-light-ax",
-                "UnpolarInertStatusView",
-                "iphone",
-                "light",
-                "accessibility-max",
-                "visual-iphone-inert-status-light-accessibility-max",
-                "visual-metrics-iphone-inert-status-light-accessibility-max",
+            *_build_slots(
+                prefix="ipad",
+                screen="UnpolarInertStatusView",
+                form_factor="ipad",
+                stem_infix="ipad-inert-status",
+                text_sizes=BOTH_TEXT_SIZES,
             ),
-            ScreenshotSlot(
-                "iphone-dark-default",
-                "UnpolarInertStatusView",
-                "iphone",
-                "dark",
-                "default",
-                "visual-iphone-inert-status-dark-default",
-                "visual-metrics-iphone-inert-status-dark-default",
-            ),
-            ScreenshotSlot(
-                "iphone-dark-ax",
-                "UnpolarInertStatusView",
-                "iphone",
-                "dark",
-                "accessibility-max",
-                "visual-iphone-inert-status-dark-accessibility-max",
-                "visual-metrics-iphone-inert-status-dark-accessibility-max",
-            ),
-            ScreenshotSlot(
-                "ipad-light-default",
-                "UnpolarInertStatusView",
-                "ipad",
-                "light",
-                "default",
-                "visual-ipad-inert-status-light-default",
-                "visual-metrics-ipad-inert-status-light-default",
-            ),
-            ScreenshotSlot(
-                "ipad-light-ax",
-                "UnpolarInertStatusView",
-                "ipad",
-                "light",
-                "accessibility-max",
-                "visual-ipad-inert-status-light-accessibility-max",
-                "visual-metrics-ipad-inert-status-light-accessibility-max",
-            ),
-            ScreenshotSlot(
-                "ipad-dark-default",
-                "UnpolarInertStatusView",
-                "ipad",
-                "dark",
-                "default",
-                "visual-ipad-inert-status-dark-default",
-                "visual-metrics-ipad-inert-status-dark-default",
-            ),
-            ScreenshotSlot(
-                "ipad-dark-ax",
-                "UnpolarInertStatusView",
-                "ipad",
-                "dark",
-                "accessibility-max",
-                "visual-ipad-inert-status-dark-accessibility-max",
-                "visual-metrics-ipad-inert-status-dark-accessibility-max",
-            ),
-            *popup_slots,
+            *popup,
         )
     return (
-        ScreenshotSlot(
-            "mac-light-default",
-            "UnpolarInertStatusView",
-            "mac",
-            "light",
-            "default",
-            "visual-mac-inert-status-light-default",
-            "visual-metrics-mac-inert-status-light-default",
+        *_build_slots(
+            prefix="mac",
+            screen="UnpolarInertStatusView",
+            form_factor="mac",
+            stem_infix="mac-inert-status",
+            text_sizes=DEFAULT_TEXT_ONLY,
         ),
-        ScreenshotSlot(
-            "mac-dark-default",
-            "UnpolarInertStatusView",
-            "mac",
-            "dark",
-            "default",
-            "visual-mac-inert-status-dark-default",
-            "visual-metrics-mac-inert-status-dark-default",
-        ),
-        *popup_slots,
+        *popup,
     )
-
-
-SIM_DEST_RE = re.compile(
-    r"\{\s*platform:iOS Simulator,(?:\s*arch:[^,]+,)?\s*id:([^,]+),\s*OS:(\d+)\.(\d+)(?:\.(\d+))?,\s*name:([^}]+?)\s*\}"
-)
-
-
-def _simctl_cmd() -> list[str]:
-    system_xcrun = Path("/usr/bin/xcrun")
-    return [str(system_xcrun) if system_xcrun.is_file() else "xcrun", "simctl"]
 
 
 def _select_ios_simulator_pair(
@@ -293,6 +218,53 @@ def _export_and_flatten_attachments(
     return exported, None
 
 
+def _run_xcodebuild_capture(
+    root: Path,
+    *,
+    scheme: str,
+    destination: str,
+    derived_data: Path,
+    xcresult: Path,
+    only_testing: str,
+    label: str,
+    captures_dir: Path,
+    prefix_override: str | None = None,
+    extra_roots: tuple[Path, ...] = (),
+) -> tuple[dict[str, Path], str | None]:
+    if xcresult.exists():
+        shutil.rmtree(xcresult)
+    cmd = [
+        "xcodebuild",
+        "-project",
+        str(root / "Unpolar.xcodeproj"),
+        "-scheme",
+        scheme,
+        "-configuration",
+        "Debug",
+        "-destination",
+        destination,
+        "-derivedDataPath",
+        str(derived_data),
+        "-resultBundlePath",
+        str(xcresult),
+        f"-only-testing:{only_testing}",
+        "test",
+    ]
+    proc = _run_cmd(cmd, cwd=root, timeout=420, detach_tty=True)
+    if proc.returncode != 0:
+        return {}, sanitize_evidence_text(
+            f"{label} failed (rc={proc.returncode}): {proc.stderr[-600:]}",
+            extra_roots=extra_roots,
+        )
+    return _export_and_flatten_attachments(
+        root,
+        xcresult,
+        captures_dir,
+        prefix_override=prefix_override,
+        extra_roots=extra_roots,
+    )
+
+
 def _run_ios_simulator_capture(
     root: Path,
     captures_dir: Path,
@@ -311,17 +283,17 @@ def _run_ios_simulator_capture(
     shared_dd = resolve_apple_build_root(root)
     build_root = shared_dd.parent / "visual-review-ios"
     build_root.mkdir(parents=True, exist_ok=True)
-    proj = str(root / "Unpolar.xcodeproj")
-    simctl = _simctl_cmd()
+    system_xcrun = Path("/usr/bin/xcrun")
+    simctl = [str(system_xcrun) if system_xcrun.is_file() else "xcrun", "simctl"]
     files_by_stem: dict[str, Path] = {}
     route_records: list[dict[str, Any]] = []
     errors: list[str] = []
 
-    sim_targets = (
+    for form_factor, (udid, sim_name, os_label), capture_popup in (
         ("iphone", iphone_sim, True),
         ("ipad", ipad_sim, False),
-    )
-    for form_factor, (udid, sim_name, os_label), capture_popup in sim_targets:
+    ):
+        destination = f"platform=iOS Simulator,id={udid}"
         _run_cmd([*simctl, "boot", udid], cwd=root, timeout=60)
         _run_cmd([*simctl, "bootstatus", udid, "-b"], cwd=root, timeout=120)
         try:
@@ -330,85 +302,37 @@ def _run_ios_simulator_capture(
                 ("dark", "UnpolarIOSUITests/UnpolarIOSVisualCaptureTests/testCaptureInertShellDark"),
             ):
                 _run_cmd([*simctl, "ui", udid, "appearance", appearance], cwd=root, timeout=20)
-                xcresult = build_root / f"ios-{form_factor}-{appearance}.xcresult"
-                if xcresult.exists():
-                    shutil.rmtree(xcresult)
-                cmd = [
-                    "xcodebuild",
-                    "-project",
-                    proj,
-                    "-scheme",
-                    "UnpolarIOS",
-                    "-configuration",
-                    "Debug",
-                    "-destination",
-                    f"platform=iOS Simulator,id={udid}",
-                    "-derivedDataPath",
-                    str(shared_dd),
-                    "-resultBundlePath",
-                    str(xcresult),
-                    f"-only-testing:{test_name}",
-                    "test",
-                ]
-                proc = _run_cmd(cmd, cwd=root, timeout=420, detach_tty=True)
-                if proc.returncode != 0:
-                    errors.append(
-                        sanitize_evidence_text(
-                            f"iOS {form_factor} {appearance} capture failed (rc={proc.returncode}): {proc.stderr[-600:]}",
-                            extra_roots=extra_roots,
-                        )
-                    )
-                    continue
-                exported, exp_err = _export_and_flatten_attachments(
+                exported, err = _run_xcodebuild_capture(
                     root,
-                    xcresult,
-                    captures_dir,
+                    scheme="UnpolarIOS",
+                    destination=destination,
+                    derived_data=shared_dd,
+                    xcresult=build_root / f"ios-{form_factor}-{appearance}.xcresult",
+                    only_testing=test_name,
+                    label=f"iOS {form_factor} {appearance} capture",
+                    captures_dir=captures_dir,
                     prefix_override=form_factor,
                     extra_roots=extra_roots,
                 )
-                if exp_err:
-                    errors.append(exp_err)
+                if err:
+                    errors.append(err)
                 files_by_stem.update(exported)
 
             if capture_popup:
-                xcresult = build_root / "ios-popup.xcresult"
-                if xcresult.exists():
-                    shutil.rmtree(xcresult)
-                cmd = [
-                    "xcodebuild",
-                    "-project",
-                    proj,
-                    "-scheme",
-                    "UnpolarIOS",
-                    "-configuration",
-                    "Debug",
-                    "-destination",
-                    f"platform=iOS Simulator,id={udid}",
-                    "-derivedDataPath",
-                    str(shared_dd),
-                    "-resultBundlePath",
-                    str(xcresult),
-                    "-only-testing:UnpolarIOSTests/UnpolarIOSPopupVisualTests/testCaptureExtensionPopupVisualMatrix",
-                    "test",
-                ]
-                proc = _run_cmd(cmd, cwd=root, timeout=420, detach_tty=True)
-                if proc.returncode != 0:
-                    errors.append(
-                        sanitize_evidence_text(
-                            f"iOS extension popup visual capture failed (rc={proc.returncode}): {proc.stderr[-600:]}",
-                            extra_roots=extra_roots,
-                        )
-                    )
-                else:
-                    exported, exp_err = _export_and_flatten_attachments(
-                        root,
-                        xcresult,
-                        captures_dir,
-                        extra_roots=extra_roots,
-                    )
-                    if exp_err:
-                        errors.append(exp_err)
-                    files_by_stem.update(exported)
+                exported, err = _run_xcodebuild_capture(
+                    root,
+                    scheme="UnpolarIOS",
+                    destination=destination,
+                    derived_data=shared_dd,
+                    xcresult=build_root / "ios-popup.xcresult",
+                    only_testing="UnpolarIOSTests/UnpolarIOSPopupVisualTests/testCaptureExtensionPopupVisualMatrix",
+                    label="iOS extension popup visual capture",
+                    captures_dir=captures_dir,
+                    extra_roots=extra_roots,
+                )
+                if err:
+                    errors.append(err)
+                files_by_stem.update(exported)
         finally:
             _run_cmd([*simctl, "ui", udid, "appearance", "light"], cwd=root, timeout=20)
 
@@ -437,40 +361,19 @@ def _run_macos_capture(
     shared_dd = resolve_apple_build_root(root)
     build_root = shared_dd.parent / "visual-review-macos"
     build_root.mkdir(parents=True, exist_ok=True)
-    xcresult = build_root / "macos-visual.xcresult"
-    if xcresult.exists():
-        shutil.rmtree(xcresult)
-    cmd = [
-        "xcodebuild",
-        "-project",
-        str(root / "Unpolar.xcodeproj"),
-        "-scheme",
-        "UnpolarMacOS",
-        "-configuration",
-        "Debug",
-        "-destination",
-        "platform=macOS,arch=arm64",
-        "-derivedDataPath",
-        str(shared_dd),
-        "-resultBundlePath",
-        str(xcresult),
-        "-only-testing:UnpolarMacOSUITests/UnpolarMacOSVisualCaptureTests",
-        "test",
-    ]
-    proc = _run_cmd(cmd, cwd=root, timeout=420, detach_tty=True)
-    if proc.returncode != 0:
-        err = sanitize_evidence_text(
-            f"macOS visual capture failed (rc={proc.returncode}): {proc.stderr[-600:]}",
-            extra_roots=extra_roots,
-        )
-        return {}, [{"route": "macos", "capture_mode": "native-macos", "status": "fail", "detail": err}], [err]
-    exported, exp_err = _export_and_flatten_attachments(root, xcresult, captures_dir, extra_roots=extra_roots)
-    if exp_err:
-        return (
-            exported,
-            [{"route": "macos", "capture_mode": "native-macos", "status": "fail", "detail": exp_err}],
-            [exp_err],
-        )
+    exported, err = _run_xcodebuild_capture(
+        root,
+        scheme="UnpolarMacOS",
+        destination="platform=macOS,arch=arm64",
+        derived_data=shared_dd,
+        xcresult=build_root / "macos-visual.xcresult",
+        only_testing="UnpolarMacOSUITests/UnpolarMacOSVisualCaptureTests",
+        label="macOS visual capture",
+        captures_dir=captures_dir,
+        extra_roots=extra_roots,
+    )
+    if err:
+        return exported, [{"route": "macos", "capture_mode": "native-macos", "status": "fail", "detail": err}], [err]
     return exported, [{"route": "macos", "capture_mode": "native-macos", "status": "pass"}], []
 
 
@@ -524,10 +427,8 @@ def _render_visual_report_md(report: dict[str, Any]) -> str:
 
 def _write_reports(output_dir: Path, app: AppPlatform, report: dict[str, Any]) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
-    json_path = output_dir / f"{app}-app-visual-report.json"
-    md_path = output_dir / f"{app}-app-visual-report.md"
-    json_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    md_path.write_text(_render_visual_report_md(report), encoding="utf-8")
+    (output_dir / f"{app}-app-visual-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (output_dir / f"{app}-app-visual-report.md").write_text(_render_visual_report_md(report), encoding="utf-8")
 
 
 def run_visual_doctor(root: Path, app: AppPlatform) -> tuple[int, dict[str, Any]]:
@@ -590,7 +491,6 @@ def run_visual_review(
         _write_reports(output_dir, app, report)
         return 1, report
 
-    # Collect runtime screenshots when live routes or pre-captured directory are requested.
     active_captures_dir = captures_dir or (output_dir / "captures")
     squint_dir = output_dir / "squint"
     files_by_stem: dict[str, Path] = {}
@@ -627,26 +527,30 @@ def run_visual_review(
     default_popup_slot = next(s for s in slots if s.screen == "SafariExtensionPopup" and s.text_size == "default")
     ax_popup_slot = next(s for s in slots if s.screen == "SafariExtensionPopup" and s.text_size == "accessibility-max")
 
-    findings: list[VisualFinding] = []
-    findings.extend(
-        audit_swift_sources(
+    findings: list[VisualFinding] = [
+        *audit_swift_sources(
             root,
             app,
             default_screenshot=f"{default_shell_slot.expected_png_stem}.png",
             ax_screenshot=f"{ax_shell_slot.expected_png_stem}.png",
-        )
-    )
-    findings.extend(
-        audit_extension_css_sources(
+        ),
+        *audit_extension_css_sources(
             root,
             default_popup_screenshot=f"{default_popup_slot.expected_png_stem}.png",
             ax_popup_screenshot=f"{ax_popup_slot.expected_png_stem}.png",
-        )
-    )
+        ),
+    ]
 
     screenshots_reviewed: list[dict[str, Any]] = []
     missing_slots: list[str] = []
     for slot in slots:
+        base_entry: dict[str, Any] = {
+            "id": slot.slot_id,
+            "screen": slot.screen,
+            "form_factor": slot.form_factor,
+            "appearance": slot.appearance,
+            "text_size": slot.text_size,
+        }
         png_path = files_by_stem.get(slot.expected_png_stem)
         metrics_path = files_by_stem.get(slot.expected_metrics_stem)
         metrics_payload: dict[str, Any] | None = None
@@ -673,7 +577,7 @@ def run_visual_review(
                 metrics_payload=metrics_payload,
             )
             findings.extend(png_findings)
-            appearance_mismatch = sq_metrics.background_saturation_ratio < 0.35 and (
+            appearance_mismatch = sq_metrics.background_saturation_ratio < SATURATED_BG_RATIO_LIMIT and (
                 (slot.appearance == "light" and sq_metrics.mean_luminance <= 0.50)
                 or (slot.appearance == "dark" and sq_metrics.mean_luminance >= 0.50)
             )
@@ -692,11 +596,7 @@ def run_visual_review(
             )
             screenshots_reviewed.append(
                 {
-                    "id": slot.slot_id,
-                    "screen": slot.screen,
-                    "form_factor": slot.form_factor,
-                    "appearance": slot.appearance,
-                    "text_size": slot.text_size,
+                    **base_entry,
                     "capture_mode": mode,
                     "screenshot_file": rel_png,
                     "squint_file": rel_squint,
@@ -708,11 +608,7 @@ def run_visual_review(
             missing_slots.append(slot.slot_id)
             screenshots_reviewed.append(
                 {
-                    "id": slot.slot_id,
-                    "screen": slot.screen,
-                    "form_factor": slot.form_factor,
-                    "appearance": slot.appearance,
-                    "text_size": slot.text_size,
+                    **base_entry,
                     "capture_mode": "missing",
                     "screenshot_file": f"{slot.expected_png_stem}.png",
                     "squint_file": "missing",
@@ -725,11 +621,7 @@ def run_visual_review(
             slot_failed = any(f.screenshot == slot_png_name for f in findings)
             screenshots_reviewed.append(
                 {
-                    "id": slot.slot_id,
-                    "screen": slot.screen,
-                    "form_factor": slot.form_factor,
-                    "appearance": slot.appearance,
-                    "text_size": slot.text_size,
+                    **base_entry,
                     "capture_mode": "static-source-audit",
                     "screenshot_file": slot_png_name,
                     "squint_file": f"squint-{slot_png_name} (requires runtime capture)",
@@ -741,17 +633,11 @@ def run_visual_review(
     if missing_slots:
         capture_errors.append(f"Missing required screenshot capture(s) for {app}: {', '.join(missing_slots)}")
 
-    # Enforce closed P12 criterion invariant (A2): zero UX/behavior criteria may appear.
-    for finding in findings:
-        if finding.criterion.value not in VALID_VISUAL_CRITERIA:
-            raise ValueError(f"Invalid P12 visual criterion: {finding.criterion.value}")
-
     finding_dicts = [
         {k: sanitize_evidence_text(v, extra_roots=extra_roots) for k, v in f.to_dict().items()} for f in findings
     ]
     overall_ok = (not finding_dicts) and (not capture_errors)
     passed_count = sum(1 for s in screenshots_reviewed if s["status"] == "pass")
-    failed_count = len(screenshots_reviewed) - passed_count
     report = {
         "app": app,
         "skill": policy.skill_name,
@@ -765,7 +651,7 @@ def run_visual_review(
         "summary": {
             "screenshots_total": len(screenshots_reviewed),
             "screenshots_passed": passed_count,
-            "screenshots_failed": failed_count,
+            "screenshots_failed": len(screenshots_reviewed) - passed_count,
             "findings_count": len(finding_dicts),
         },
     }

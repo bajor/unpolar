@@ -202,12 +202,12 @@ def encode_png_rgb(image: RGBImage, path: Path) -> None:
     path.write_bytes(png_bytes)
 
 
-def downsample_rgb(image: RGBImage, max_width: int = MAX_SQUINT_WIDTH) -> RGBImage:
-    """Downsample an RGBImage via nearest-cell sampling to a bounded working width."""
-    if image.width <= max_width:
+def downsample_rgb(image: RGBImage) -> RGBImage:
+    """Downsample an RGBImage via nearest-cell sampling to MAX_SQUINT_WIDTH."""
+    if image.width <= MAX_SQUINT_WIDTH:
         return image
-    scale = image.width / max_width
-    dst_w = max_width
+    scale = image.width / MAX_SQUINT_WIDTH
+    dst_w = MAX_SQUINT_WIDTH
     dst_h = max(1, round(image.height / scale))
     out = bytearray(dst_w * dst_h * 3)
     for y in range(dst_h):
@@ -248,18 +248,18 @@ def _box_blur_pass(src: bytearray, width: int, height: int, radius: int) -> byte
     return out
 
 
-def blur_rgb_squint(image: RGBImage, radius: int = SQUINT_BLUR_RADIUS) -> RGBImage:
+def blur_rgb_squint(image: RGBImage) -> RGBImage:
     """Apply a 3-pass separable box blur approximating a Gaussian blur for the squint test."""
-    small = downsample_rgb(image, MAX_SQUINT_WIDTH)
-    effective_r = max(1, min(radius, min(small.width, small.height) // 4))
-    buf = bytearray(small.pixels)
+    effective_r = max(1, min(SQUINT_BLUR_RADIUS, min(image.width, image.height) // 4))
+    buf = bytearray(image.pixels)
     for _ in range(3):
-        buf = _box_blur_pass(buf, small.width, small.height, effective_r)
-    return RGBImage(width=small.width, height=small.height, pixels=bytes(buf))
+        buf = _box_blur_pass(buf, image.width, image.height, effective_r)
+    return RGBImage(width=image.width, height=image.height, pixels=bytes(buf))
 
 
-def _is_saturated_pixel(r: int, g: int, b: int) -> bool:
-    _, sat, val = colorsys.rgb_to_hsv(r / 255.0, g / 255.0, b / 255.0)
+def is_saturated_rgb(r: float, g: float, b: float) -> bool:
+    """Return True when normalized [0, 1] RGB exceeds the saturated color threshold."""
+    _, sat, val = colorsys.rgb_to_hsv(max(0.0, min(1.0, r)), max(0.0, min(1.0, g)), max(0.0, min(1.0, b)))
     return sat >= SATURATED_MIN_S and val >= SATURATED_MIN_V
 
 
@@ -270,7 +270,7 @@ def _relative_luminance(r: int, g: int, b: int) -> float:
 def generate_squint_copy_and_metrics(src_png: Path, dst_squint_png: Path) -> SquintMetrics:
     """Generate a blurred squint-test PNG copy and compute objective visual metrics."""
     img = decode_png_rgb(src_png)
-    working = downsample_rgb(img, MAX_SQUINT_WIDTH)
+    working = downsample_rgb(img)
     squint = blur_rgb_squint(working)
     encode_png_rgb(squint, dst_squint_png)
 
@@ -289,7 +289,7 @@ def generate_squint_copy_and_metrics(src_png: Path, dst_squint_png: Path) -> Squ
             off = (y * working.width + x) * 3
             r, g, b = px[off], px[off + 1], px[off + 2]
             lum_sum += _relative_luminance(r, g, b)
-            is_sat = _is_saturated_pixel(r, g, b)
+            is_sat = is_saturated_rgb(r / 255.0, g / 255.0, b / 255.0)
             if is_sat:
                 sat_total += 1
             if is_border_y or x < margin_x or x >= working.width - margin_x:

@@ -197,26 +197,10 @@ final class UnpolarIOSPopupVisualTests: XCTestCase {
 
     private func loadBundledExtensionPopupAssets() throws -> IOSPopupAssets {
         let appexDir = Bundle.main.bundleURL.appendingPathComponent("PlugIns/UnpolarSafariExtension.appex")
-        let htmlURL = appexDir.appendingPathComponent("popup.html")
-        let tokensURL = appexDir.appendingPathComponent("tokens.css")
-        let popupURL = appexDir.appendingPathComponent("popup.css")
-        guard
-            FileManager.default.fileExists(atPath: htmlURL.path),
-            FileManager.default.fileExists(atPath: tokensURL.path),
-            FileManager.default.fileExists(atPath: popupURL.path)
-        else {
-            throw NSError(
-                domain: "UnpolarIOSPopupVisualTests",
-                code: 1,
-                userInfo: [
-                    NSLocalizedDescriptionKey: "Missing bundled UnpolarSafariExtension.appex popup resources"
-                ]
-            )
-        }
         return IOSPopupAssets(
-            html: try String(contentsOf: htmlURL, encoding: .utf8),
-            tokensCSS: try String(contentsOf: tokensURL, encoding: .utf8),
-            popupCSS: try String(contentsOf: popupURL, encoding: .utf8)
+            html: try String(contentsOf: appexDir.appendingPathComponent("popup.html"), encoding: .utf8),
+            tokensCSS: try String(contentsOf: appexDir.appendingPathComponent("tokens.css"), encoding: .utf8),
+            popupCSS: try String(contentsOf: appexDir.appendingPathComponent("popup.css"), encoding: .utf8)
         )
     }
 }

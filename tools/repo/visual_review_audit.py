@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import colorsys
 import re
 from dataclasses import dataclass
 from enum import Enum
@@ -14,7 +13,7 @@ import tree_sitter
 from .visual_check import _collect_app_swift_files, _collect_extension_css_files
 from .visual_check_css import CSS_PARSER_SCRIPT_REL, invoke_postcss_parser
 from .visual_check_swift import _iter_tree, _node_text, _swift_language
-from .visual_review_image import SquintMetrics, generate_squint_copy_and_metrics
+from .visual_review_image import SquintMetrics, generate_squint_copy_and_metrics, is_saturated_rgb
 
 SATURATED_BG_RATIO_LIMIT = 0.35
 SATURATED_SWIFT_COLORS: frozenset[str] = frozenset(
@@ -121,11 +120,6 @@ class _TextStyleSpec:
     color: str | None
 
 
-def _is_saturated_rgb(r: float, g: float, b: float) -> bool:
-    _, sat, val = colorsys.rgb_to_hsv(max(0.0, min(1.0, r)), max(0.0, min(1.0, g)), max(0.0, min(1.0, b)))
-    return sat >= 0.45 and val >= 0.25
-
-
 def _is_saturated_css_value(value: str) -> bool:
     low = value.lower()
     if any(re.search(rf"\b{name}\b", low) for name in SATURATED_CSS_COLOR_NAMES):
@@ -136,10 +130,10 @@ def _is_saturated_css_value(value: str) -> bool:
             r, g, b = (int(ch * 2, 16) / 255.0 for ch in raw)
         else:
             r, g, b = int(raw[0:2], 16) / 255.0, int(raw[2:4], 16) / 255.0, int(raw[4:6], 16) / 255.0
-        if _is_saturated_rgb(r, g, b):
+        if is_saturated_rgb(r, g, b):
             return True
     for match in RGB_COLOR_RE.finditer(value):
-        if _is_saturated_rgb(int(match.group(1)) / 255.0, int(match.group(2)) / 255.0, int(match.group(3)) / 255.0):
+        if is_saturated_rgb(int(match.group(1)) / 255.0, int(match.group(2)) / 255.0, int(match.group(3)) / 255.0):
             return True
     for match in HSL_COLOR_RE.finditer(value):
         sat = int(match.group(1))
@@ -151,7 +145,7 @@ def _is_saturated_css_value(value: str) -> bool:
 
 def _is_saturated_swift_expr(expr: str) -> bool:
     for match in COLOR_CALL_RE.finditer(expr):
-        if _is_saturated_rgb(float(match.group(1)), float(match.group(2)), float(match.group(3))):
+        if is_saturated_rgb(float(match.group(1)), float(match.group(2)), float(match.group(3))):
             return True
     return any(match.group(1) in SATURATED_SWIFT_COLORS for match in BG_ARG_COLOR_RE.finditer(expr))
 
@@ -291,7 +285,6 @@ def _audit_swift_view_saturated_bg(
     rel_path: str,
     screenshot_ref: str,
 ) -> list[VisualFinding]:
-    findings: list[VisualFinding] = []
     for node in _iter_tree(view_node):
         if node.type != "call_expression":
             continue
@@ -302,7 +295,7 @@ def _audit_swift_view_saturated_bg(
         arg = bg_match.group(1)
         if _is_saturated_swift_expr(arg):
             bg_line = node.start_point.row + 1 + call_text[: bg_match.start()].count("\n")
-            findings.append(
+            return [
                 VisualFinding(
                     screenshot=screenshot_ref,
                     region=f"{view_name} background ({rel_path}:{bg_line})",
@@ -313,9 +306,8 @@ def _audit_swift_view_saturated_bg(
                     ),
                     evidence=f"Saturated background modifier '.background({arg.strip()})' found in '{view_name}'.",
                 )
-            )
-            break
-    return findings
+            ]
+    return []
 
 
 def _audit_swift_view_truncation(
@@ -499,23 +491,19 @@ def evaluate_captured_screenshot(
                 ),
             )
         )
-    if metrics_payload is not None:
-        for el in metrics_payload.get("elements", []):
-            if not isinstance(el, dict):
-                continue
-            clipped = bool(el.get("clipped")) or bool(el.get("truncated")) or bool(el.get("overflowsContainer"))
-            if clipped:
-                ident = str(el.get("identifier") or el.get("id") or "text")
-                findings.append(
-                    VisualFinding(
-                        screenshot=screenshot_rel,
-                        region=f"{screen_name} / {ident}",
-                        criterion=VisualCriterion.NO_TRUNCATED_TEXT,
-                        concrete_change=(
-                            "Allow multi-line wrapping without fixed line limits or clipping bounds "
-                            "inside a scrollable container so text stays readable at the largest accessibility size."
-                        ),
-                        evidence=f"Runtime layout metrics flagged truncated/clipped element '{ident}' ({el}).",
-                    )
+    for el in (metrics_payload or {}).get("elements", []):
+        if isinstance(el, dict) and (el.get("clipped") or el.get("truncated") or el.get("overflowsContainer")):
+            ident = str(el.get("identifier") or el.get("id") or "text")
+            findings.append(
+                VisualFinding(
+                    screenshot=screenshot_rel,
+                    region=f"{screen_name} / {ident}",
+                    criterion=VisualCriterion.NO_TRUNCATED_TEXT,
+                    concrete_change=(
+                        "Allow multi-line wrapping without fixed line limits or clipping bounds "
+                        "inside a scrollable container so text stays readable at the largest accessibility size."
+                    ),
+                    evidence=f"Runtime layout metrics flagged truncated/clipped element '{ident}' ({el}).",
                 )
+            )
     return squint, findings
