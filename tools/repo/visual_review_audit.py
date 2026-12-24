@@ -68,8 +68,6 @@ COLOR_CALL_RE = re.compile(r"Color\s*\(\s*red\s*:\s*([0-9.]+)\s*,\s*green\s*:\s*
 HEX_COLOR_RE = re.compile(r"#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b")
 RGB_COLOR_RE = re.compile(r"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)")
 HSL_COLOR_RE = re.compile(r"hsla?\(\s*\d+\s*,\s*(\d+)%\s*,\s*(\d+)%")
-FIXED_FRAME_DIM_RE = re.compile(r"\.frame\s*\([^)]*(?:\bwidth|\bheight|\bmaxHeight)\s*:\s*([0-9.]+)")
-LINE_LIMIT_RE = re.compile(r"\.lineLimit\s*\(\s*(\d+)\s*\)")
 SPACING_ZERO_RE = re.compile(r"\b(?:VStack|HStack)\s*\([^)]*spacing\s*:\s*0(?:\.0)?\b")
 BG_ARG_COLOR_RE = re.compile(r"\.([A-Za-z_][A-Za-z0-9_]*)\b")
 ROW_SELECTOR_RE = re.compile(r"(?:^|[\s,>+~])(?:li|tr|\.row|\.item|\.card|\.cell|\.list-item)\b", re.IGNORECASE)
@@ -278,6 +276,40 @@ def _audit_swift_view_borders(
     return []
 
 
+def _direct_modifier_call(node: tree_sitter.Node, source: bytes) -> tuple[str, tree_sitter.Node, str] | None:
+    """Return (modifier_name, receiver_node, args_text) when `node` is a `<recv>.<modifier>(...)` call."""
+    if node.type != "call_expression" or len(node.children) < 2:
+        return None
+    callee = node.children[0]
+    if callee.type != "navigation_expression" or len(callee.children) < 2:
+        return None
+    suffix = callee.children[-1]
+    if suffix.type != "navigation_suffix":
+        return None
+    ident = next((c for c in suffix.children if c.type == "simple_identifier"), None)
+    if ident is None:
+        return None
+    args_text = _node_text(node.children[1], source)
+    return _node_text(ident, source).strip(), callee.children[0], args_text
+
+
+def _chain_base_name(node: tree_sitter.Node, source: bytes) -> str:
+    """Walk down chained `.modifier(...)` calls to return the base SwiftUI view identifier (e.g. 'Text', 'Button')."""
+    cur = node
+    while True:
+        if cur.type == "call_expression" and cur.children:
+            first = cur.children[0]
+            if first.type == "navigation_expression" and first.children:
+                cur = first.children[0]
+                continue
+            head = _node_text(first, source).strip()
+            return head.rsplit(".", 1)[-1]
+        if cur.type == "navigation_expression" and cur.children:
+            cur = cur.children[0]
+            continue
+        return _node_text(cur, source).strip().split("(", 1)[0].rsplit(".", 1)[-1]
+
+
 def _audit_swift_view_saturated_bg(
     view_name: str,
     view_node: tree_sitter.Node,
@@ -287,25 +319,19 @@ def _audit_swift_view_saturated_bg(
 ) -> list[VisualFinding]:
     """Flag saturated backgrounds on containers/screens, permitting one primary Button action (P12)."""
     button_sat_hits: list[tuple[int, str]] = []
-    seen_spans: set[tuple[int, int]] = set()
     for node in _iter_tree(view_node):
-        if node.type != "call_expression":
+        mod = _direct_modifier_call(node, source)
+        if mod is None:
             continue
-        call_text = _node_text(node, source)
-        bg_match = re.search(r"\.background(?:Style)?\s*\(([^)]+)\)", call_text)
-        if bg_match is None:
+        mod_name, receiver, args_text = mod
+        if mod_name not in ("background", "backgroundStyle"):
             continue
-        arg = bg_match.group(1)
-        if not _is_saturated_swift_expr(arg):
+        if not _is_saturated_swift_expr(args_text):
             continue
-        bg_line = node.start_point.row + 1 + call_text[: bg_match.start()].count("\n")
-        span = (bg_line, bg_match.end() - bg_match.start())
-        if span in seen_spans:
-            continue
-        seen_spans.add(span)
-        prefix = call_text[: bg_match.start()].lstrip()
-        if re.match(r"^(?:SwiftUI\.)?Button\b", prefix):
-            button_sat_hits.append((bg_line, arg.strip()))
+        bg_line = node.children[0].children[-1].start_point.row + 1
+        arg_display = args_text.strip().strip("()")
+        if _chain_base_name(receiver, source) == "Button":
+            button_sat_hits.append((bg_line, arg_display))
             continue
         return [
             VisualFinding(
@@ -316,7 +342,7 @@ def _audit_swift_view_saturated_bg(
                     "Replace saturated container/screen background with a neutral system surface "
                     "and reserve saturated color strictly for status indicators or one primary action."
                 ),
-                evidence=f"Saturated background modifier '.background({arg.strip()})' found in '{view_name}'.",
+                evidence=f"Saturated background modifier '.{mod_name}({arg_display})' found in '{view_name}'.",
             )
         ]
     if len(button_sat_hits) >= 2:
@@ -335,21 +361,28 @@ def _audit_swift_view_saturated_bg(
 
 def _audit_swift_view_truncation(
     view_name: str,
-    view_text: str,
+    view_node: tree_sitter.Node,
+    source: bytes,
     rel_path: str,
     screenshot_ref: str,
 ) -> list[VisualFinding]:
     reasons: list[str] = []
-    limit_m = LINE_LIMIT_RE.search(view_text)
-    if limit_m is not None:
-        reasons.append(f".lineLimit({limit_m.group(1)})")
-    if ".truncationMode(" in view_text:
-        reasons.append(".truncationMode(...)")
-    frame_m = FIXED_FRAME_DIM_RE.search(view_text)
-    if frame_m is not None and re.search(r"\bText\s*\(", view_text):
-        reasons.append(f".frame(fixed={frame_m.group(1)})")
+    for node in _iter_tree(view_node):
+        mod = _direct_modifier_call(node, source)
+        if mod is None:
+            continue
+        mod_name, receiver, args_text = mod
+        if mod_name == "lineLimit" and re.search(r"\b\d+\b", args_text):
+            reasons.append(f".lineLimit{args_text.strip()}")
+        elif mod_name == "truncationMode":
+            reasons.append(".truncationMode(...)")
+        elif mod_name == "frame" and _chain_base_name(receiver, source) == "Text":
+            frame_m = re.search(r"(?:\bwidth|\bheight|\bmaxHeight)\s*:\s*([0-9.]+)", args_text)
+            if frame_m is not None:
+                reasons.append(f".frame(fixed={frame_m.group(1)})")
     if not reasons:
         return []
+    unique_reasons = list(dict.fromkeys(reasons))
     return [
         VisualFinding(
             screenshot=screenshot_ref,
@@ -357,9 +390,9 @@ def _audit_swift_view_truncation(
             criterion=VisualCriterion.NO_TRUNCATED_TEXT,
             concrete_change=(
                 "Remove fixed `.lineLimit(...)`, `.truncationMode(...)`, and fixed `.frame(width:/height:)` bounds "
-                "so text wraps and expands cleanly inside a scrollable container at AccessibilityXXXL."
+                "on text views so text wraps and expands cleanly inside a scrollable container at AccessibilityXXXL."
             ),
-            evidence=f"View '{view_name}' uses {', '.join(reasons)}, which truncates or clips largest accessibility text.",
+            evidence=f"View '{view_name}' uses {', '.join(unique_reasons)}, which truncates or clips largest accessibility text.",
         )
     ]
 
@@ -393,7 +426,7 @@ def audit_swift_sources(root: Path, app: str, default_screenshot: str, ax_screen
             findings.extend(_audit_swift_view_hierarchy(view_name, view_node, source, rel_path, default_screenshot))
             findings.extend(_audit_swift_view_borders(view_name, view_node, source, rel_path, default_screenshot))
             findings.extend(_audit_swift_view_saturated_bg(view_name, view_node, source, rel_path, default_screenshot))
-            findings.extend(_audit_swift_view_truncation(view_name, view_text, rel_path, ax_screenshot))
+            findings.extend(_audit_swift_view_truncation(view_name, view_node, source, rel_path, ax_screenshot))
             findings.extend(_audit_swift_view_grouping(view_name, view_text, rel_path, default_screenshot))
     return findings
 

@@ -158,9 +158,13 @@ def decode_png_rgb(path: Path) -> RGBImage:
     while offset + 8 <= len(data):
         length, chunk_type = struct.unpack(">I4s", data[offset : offset + 8])
         offset += 8
+        if offset + length + 4 > len(data):
+            raise ValueError(f"Truncated PNG chunk {chunk_type!r} in {path.name}")
         chunk_data = data[offset : offset + length]
         offset += length + 4
         if chunk_type == b"IHDR":
+            if len(chunk_data) != 13:
+                raise ValueError(f"Invalid PNG IHDR chunk length ({len(chunk_data)}) in {path.name}")
             width, height, bit_depth, color_type, _, _, interlace = struct.unpack(">IIBBBBB", chunk_data)
         elif chunk_type == b"PLTE":
             palette = chunk_data

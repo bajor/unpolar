@@ -524,15 +524,15 @@ def run_visual_review(
         if app == "ios":
             if "device" in routes:
                 _, ipad_label, ipad_err = _select_ipad_air_m3_device(root)
-                if not ipad_label:
-                    err_msg = (
-                        "Physical iPad Air M3 capture requested via --routes device but unavailable "
-                        f"({ipad_err or 'offline'}); re-run with --routes simulator for ADR-0078 simulated fallback."
-                    )
-                    route_records.append(
-                        {"route": "device", "capture_mode": "physical", "status": "unavailable", "detail": err_msg}
-                    )
-                    capture_errors.append(err_msg)
+                err_msg = (
+                    "Physical iPad Air M3 visual capture is not implemented in R1 "
+                    f"(device_state={'available' if ipad_label else (ipad_err or 'offline')}); "
+                    "use --routes simulator for ADR-0078 simulated iPhone/iPad capture."
+                )
+                route_records.append(
+                    {"route": "device", "capture_mode": "physical", "status": "unavailable", "detail": err_msg}
+                )
+                capture_errors.append(err_msg)
             if "simulator" in routes:
                 sim_files, sim_routes, sim_errors = _run_ios_simulator_capture(
                     root,
@@ -589,13 +589,18 @@ def run_visual_review(
         png_path = files_by_stem.get(slot.expected_png_stem)
         metrics_path = files_by_stem.get(slot.expected_metrics_stem)
         metrics_payload: dict[str, Any] | None = None
+        metrics_corrupt = False
         if metrics_path is not None and metrics_path.is_file():
             try:
                 loaded_metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
                 if isinstance(loaded_metrics, dict):
                     metrics_payload = loaded_metrics
-            except json.JSONDecodeError:
-                pass
+                else:
+                    metrics_corrupt = True
+                    capture_errors.append(f"Invalid visual metrics root in '{metrics_path.name}': expected JSON object")
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+                metrics_corrupt = True
+                capture_errors.append(f"Failed to parse visual metrics '{metrics_path.name}': {exc}")
 
         if png_path is not None and png_path.is_file():
             squint_path = squint_dir / f"squint-{slot.expected_png_stem}.png"
@@ -635,8 +640,10 @@ def run_visual_review(
                     f"Appearance mismatch on {slot.slot_id}: expected {slot.appearance} "
                     f"canvas but mean_luminance={sq_metrics.mean_luminance:.4f}"
                 )
-            slot_failed = appearance_mismatch or any(
-                f.screenshot in (rel_png, f"{slot.expected_png_stem}.png") for f in findings
+            slot_failed = (
+                metrics_corrupt
+                or appearance_mismatch
+                or any(f.screenshot in (rel_png, f"{slot.expected_png_stem}.png") for f in findings)
             )
             mode = (
                 "simulated"
