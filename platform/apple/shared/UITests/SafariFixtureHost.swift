@@ -118,22 +118,27 @@ actor SafariFixtureHost {
             }
         }
 
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            let gate = ListenerStartGate(continuation: continuation)
-            newListener.stateUpdateHandler = { state in
-                switch state {
-                case .ready:
-                    gate.succeed()
-                case .waiting(let error), .failed(let error):
-                    newListener.cancel()
-                    gate.fail(SafariFixtureHostError.listenerFailed(error.localizedDescription))
-                case .cancelled:
-                    gate.fail(SafariFixtureHostError.listenerCancelled)
-                default:
-                    break
+        do {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                let gate = ListenerStartGate(continuation: continuation)
+                newListener.stateUpdateHandler = { state in
+                    switch state {
+                    case .ready:
+                        gate.succeed()
+                    case .waiting(let error), .failed(let error):
+                        newListener.cancel()
+                        gate.fail(SafariFixtureHostError.listenerFailed(error.localizedDescription))
+                    case .cancelled:
+                        gate.fail(SafariFixtureHostError.listenerCancelled)
+                    default:
+                        break
+                    }
                 }
+                newListener.start(queue: queue)
             }
-            newListener.start(queue: queue)
+        } catch {
+            self.listener = nil
+            throw error
         }
     }
 
@@ -147,6 +152,9 @@ actor SafariFixtureHost {
         }
         listener = nil
         activeListener.newConnectionHandler = nil
+        if case .cancelled = activeListener.state {
+            return
+        }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let gate = ListenerStopGate(continuation: continuation)
             activeListener.stateUpdateHandler = { state in
