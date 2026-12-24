@@ -59,7 +59,9 @@ verification_skills:
   - .agents/skills/verify-performance-sync/**
   - .agents/skills/verify-r1-boundaries/**
   - platform/apple/ios/.agents/skills/ios-app-ux/**
+  - platform/apple/ios/.agents/skills/ios-app-visual/**
   - platform/apple/macos/.agents/skills/macos-app-ux/**
+  - platform/apple/macos/.agents/skills/macos-app-visual/**
 protected_registry_fields:
   top_level:
     - target_tier

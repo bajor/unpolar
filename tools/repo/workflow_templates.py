@@ -449,6 +449,21 @@ def _build_check_apple_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str
                     "if-no-files-found": "error",
                 },
             },
+            {
+                "id": "visual-reports",
+                "name": "Generate per-app visual review reports and squint copies (P12)",
+                "run": "make check-visual-reports",
+            },
+            {
+                "name": "Upload per-app visual review reports and captures (P12)",
+                "if": "${{ !cancelled() && (steps.visual-reports.outcome == 'success' || steps.visual-reports.outcome == 'failure') }}",
+                "uses": UPLOAD_ARTIFACT_ACTION,
+                "with": {
+                    "name": "visual-verification-reports",
+                    "path": "build/visual-verification/",
+                    "if-no-files-found": "error",
+                },
+            },
         ],
     }
 
@@ -586,12 +601,28 @@ def build_nightly_workflow_doc(
             ],
         },
         "check-visual": {
-            "name": "nightly typography check (STYLE-01; advisory)",
+            "name": "nightly typography and visual review check (STYLE-01; advisory)",
             "runs-on": "macos-26",
-            "timeout-minutes": 10,
+            "timeout-minutes": 30,
             "steps": [
                 *_uv_setup_steps(with_ts=has_ts),
+                *_macos_apple_tools_setup_steps(),
                 {"name": "Run AST-based per-app typography check", "run": "make visual-check"},
+                {
+                    "id": "visual-reports",
+                    "name": "Generate per-app visual review reports and squint copies (P12)",
+                    "run": "make check-visual-reports",
+                },
+                {
+                    "name": "Upload per-app visual review reports and captures (P12)",
+                    "if": "${{ !cancelled() && (steps.visual-reports.outcome == 'success' || steps.visual-reports.outcome == 'failure') }}",
+                    "uses": UPLOAD_ARTIFACT_ACTION,
+                    "with": {
+                        "name": "visual-verification-reports",
+                        "path": "build/visual-verification/",
+                        "if-no-files-found": "error",
+                    },
+                },
             ],
         },
     }

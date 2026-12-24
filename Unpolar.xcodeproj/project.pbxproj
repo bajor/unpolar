@@ -26,7 +26,9 @@
 		491428335EBBBB02DD5CB668 /* UnpolarBundledModelmacOS.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0544FF39151EA85A78CE4779 /* UnpolarBundledModelmacOS.framework */; };
 		4FAEB945F1157EFCBCC04D98 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = EF19BBBA34636F4049F53BEE /* PrivacyInfo.xcprivacy */; };
 		50DDAD90679E8EB7D477A488 /* UnpolarBundledModeliOS.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 5C6BF770DEFC792D304E2776 /* UnpolarBundledModeliOS.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		5F1D0D7E6AD96599E0B780C4 /* UnpolarMacOSVisualCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB38AD6E8B0A30339D090DEA /* UnpolarMacOSVisualCaptureTests.swift */; };
 		629ED0061A915D710C242AAC /* UnpolarIOSTypographyScalingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 522E2FDE6CDFB2BD5830098C /* UnpolarIOSTypographyScalingTests.swift */; };
+		62D0FEEC0C02B51177776550 /* UnpolarIOSVisualCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AB60B3D6D18A47FB000A62E /* UnpolarIOSVisualCaptureTests.swift */; };
 		645CF0D8306F296F9EAC30B8 /* SharedContracts in Frameworks */ = {isa = PBXBuildFile; productRef = 4034095FAF45972664AA8D6E /* SharedContracts */; };
 		649C63BB4B35AF7A45F4AC44 /* UnpolarBundledModelmacOS.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0544FF39151EA85A78CE4779 /* UnpolarBundledModelmacOS.framework */; };
 		64B31DB172F096F2E20F268F /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 71292C8E5D991F1EB474FC5C /* PrivacyInfo.xcprivacy */; };
@@ -47,6 +49,7 @@
 		B06740702E71F0A3486A73D1 /* UnpolarBundledModelmacOS.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 0544FF39151EA85A78CE4779 /* UnpolarBundledModelmacOS.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		C43D490680395CB2F3636E27 /* LaunchIdleSmokeBenchmarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43ED71E34D3174FA35E68980 /* LaunchIdleSmokeBenchmarks.swift */; };
 		C7B40B6AFBA601EBD296DB66 /* AppGroupContainerResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = E21A71E4F5E90EE8C0655457 /* AppGroupContainerResolver.swift */; };
+		CA93A37D617FE8DDB1E6D238 /* UnpolarIOSPopupVisualTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BB7566C45EE74756386D64C /* UnpolarIOSPopupVisualTests.swift */; };
 		CB43DF32BE3B39AEE5C233E1 /* UnpolarInertStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1AC1684A05096BB7CC89750 /* UnpolarInertStatusView.swift */; };
 		CEFB4028A58799AC02B1178D /* UnpolarAppComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3828FBDCF43258DA6ABC5784 /* UnpolarAppComposition.swift */; };
 		D3F9513CF86900C56714D414 /* UnpolarMacOSInferenceXPC.xpc in CopyFiles */ = {isa = PBXBuildFile; fileRef = 14069E66B2E8AAC5E945BA8F /* UnpolarMacOSInferenceXPC.xpc */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -228,9 +231,11 @@
 		14069E66B2E8AAC5E945BA8F /* UnpolarMacOSInferenceXPC.xpc */ = {isa = PBXFileReference; explicitFileType = "wrapper.xpc-service"; includeInIndex = 0; path = UnpolarMacOSInferenceXPC.xpc; sourceTree = BUILT_PRODUCTS_DIR; };
 		2810C42FA44939B45A6F9290 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		2A2CE7D28086550CF06AEBE6 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		2AB60B3D6D18A47FB000A62E /* UnpolarIOSVisualCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarIOSVisualCaptureTests.swift; sourceTree = "<group>"; };
 		3828FBDCF43258DA6ABC5784 /* UnpolarAppComposition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarAppComposition.swift; sourceTree = "<group>"; };
 		38D5246074B9914454A58073 /* UnpolarMacOSUXAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarMacOSUXAccessibilityTests.swift; sourceTree = "<group>"; };
 		39950EE857627ADCECE5E907 /* UnpolarMacOSSafariExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = UnpolarMacOSSafariExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		3BB7566C45EE74756386D64C /* UnpolarIOSPopupVisualTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarIOSPopupVisualTests.swift; sourceTree = "<group>"; };
 		3D0C68059DF6C8AB8CCDC694 /* UnpolarIOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = UnpolarIOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		43ED71E34D3174FA35E68980 /* LaunchIdleSmokeBenchmarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchIdleSmokeBenchmarks.swift; sourceTree = "<group>"; };
 		43F88F57394C30753C537694 /* UnpolarMacOSSkeletonTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarMacOSSkeletonTests.swift; sourceTree = "<group>"; };
@@ -256,6 +261,7 @@
 		DB57FE86149973E449834226 /* UnpolarIOSUXAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarIOSUXAccessibilityTests.swift; sourceTree = "<group>"; };
 		E1AC1684A05096BB7CC89750 /* UnpolarInertStatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarInertStatusView.swift; sourceTree = "<group>"; };
 		E21A71E4F5E90EE8C0655457 /* AppGroupContainerResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroupContainerResolver.swift; sourceTree = "<group>"; };
+		EB38AD6E8B0A30339D090DEA /* UnpolarMacOSVisualCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarMacOSVisualCaptureTests.swift; sourceTree = "<group>"; };
 		EF19BBBA34636F4049F53BEE /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		F104AF09CFCBC79DD5EED1AC /* InferenceXPCService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InferenceXPCService.swift; sourceTree = "<group>"; };
 		F1B309AB5F48486B596637A7 /* UnpolarIOSUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = UnpolarIOSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -419,6 +425,7 @@
 		793AC0A459E3F856BF002D6D /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				3BB7566C45EE74756386D64C /* UnpolarIOSPopupVisualTests.swift */,
 				7DEF6A7F4FA8AC0C2FD2CFD5 /* UnpolarIOSSkeletonTests.swift */,
 			);
 			path = Tests;
@@ -483,6 +490,7 @@
 			children = (
 				07F02665DDEB309FEB6083A5 /* UnpolarMacOSTypographyScalingTests.swift */,
 				38D5246074B9914454A58073 /* UnpolarMacOSUXAccessibilityTests.swift */,
+				EB38AD6E8B0A30339D090DEA /* UnpolarMacOSVisualCaptureTests.swift */,
 			);
 			path = UITests;
 			sourceTree = "<group>";
@@ -546,6 +554,7 @@
 			children = (
 				522E2FDE6CDFB2BD5830098C /* UnpolarIOSTypographyScalingTests.swift */,
 				DB57FE86149973E449834226 /* UnpolarIOSUXAccessibilityTests.swift */,
+				2AB60B3D6D18A47FB000A62E /* UnpolarIOSVisualCaptureTests.swift */,
 			);
 			path = UITests;
 			sourceTree = "<group>";
@@ -1074,6 +1083,7 @@
 				C43D490680395CB2F3636E27 /* LaunchIdleSmokeBenchmarks.swift in Sources */,
 				629ED0061A915D710C242AAC /* UnpolarIOSTypographyScalingTests.swift in Sources */,
 				8D04B48C6126184C9DEBA2A7 /* UnpolarIOSUXAccessibilityTests.swift in Sources */,
+				62D0FEEC0C02B51177776550 /* UnpolarIOSVisualCaptureTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1090,6 +1100,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CA93A37D617FE8DDB1E6D238 /* UnpolarIOSPopupVisualTests.swift in Sources */,
 				1E6B3F33312ED32ADC65EF45 /* UnpolarIOSSkeletonTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -1128,6 +1139,7 @@
 				9EBFB01AA1F45B2AE7D374F2 /* LaunchIdleSmokeBenchmarks.swift in Sources */,
 				742A4F386A11FDACBA4B2B6F /* UnpolarMacOSTypographyScalingTests.swift in Sources */,
 				11719AE90E0CFF33F0E4C101 /* UnpolarMacOSUXAccessibilityTests.swift in Sources */,
+				5F1D0D7E6AD96599E0B780C4 /* UnpolarMacOSVisualCaptureTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

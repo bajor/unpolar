@@ -219,14 +219,25 @@ REL-01; never import later-release modules to implement an earlier milestone.
      native-first controls against `platform/apple/macos/UX-DECISIONS.md`,
      focus preservation, discoverability, shared app/extension interaction
      parity, and R1 screen presence (`not_present` for unbuilt screens).
+   - `platform/apple/ios/.agents/skills/ios-app-visual/SKILL.md` (**active**,
+     task `P12`): run whenever touching `platform/apple/ios`,
+     `platform/apple/shared/UI`, or iOS Safari extension UI; runs
+     `make visual-check` first and reviews iPhone, iPad, and popup screenshots
+     (light/dark, default and AccessibilityXXXL) plus blurred squint copies
+     against the six P12 visual criteria.
+   - `platform/apple/macos/.agents/skills/macos-app-visual/SKILL.md`
+     (**active**, task `P12`): run whenever touching `platform/apple/macos`,
+     `platform/apple/shared/UI`, or macOS Safari extension UI; runs
+     `make visual-check` first and reviews macOS shell and popup screenshots
+     (light/dark, native `Font.TextStyle` per P11 Deliver item 1, and popup
+     16px/32px) plus blurred squint copies against the six P12 visual criteria.
    - `.agents/skills/architecture-diagram/SKILL.md` (**active, advisory/nightly**,
      task `P03b`, `DIAG-01`): regenerates `docs/diagrams/architecture.svg` from
      `modules.yaml`, `Package.swift`, TypeScript workspace manifests, and Python
      import manifests (`make gen-arch-diagram`, `make check-arch-diagram`); never
      hand-edit the SVG and never block `make check-fast` or `pre-commit`.
    - Once added by their cards:
-     - `ios-app-visual`/`macos-app-visual` (`P12`), and `verify-unpolar` (`022`)
-       whenever touching UI, Safari, or model changes.
+     - `verify-unpolar` (`022`) whenever touching UI, Safari, or model changes.
 3. You ran the behavior you changed using native Swift Testing (`@Test`),
    Vitest, or XCUITest acceptance tests (never skipping `@task-*`/`REQ-*` tags).
 4. Obtain an independent code review against `<ID>-bdd` scenarios and stop
