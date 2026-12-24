@@ -223,7 +223,7 @@ def _check_module_identities(registry: ModuleRegistry) -> list[str]:
         elif mod.id in FORBIDDEN_PREMIUM_MODULES or "premium" in mod.id.split("-"):
             errors.append(
                 f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: closed Premium module '{mod.id}' "
-                "is forbidden in free builds (ADR-0058, ADR-0071)"
+                "is forbidden in free builds (ADR-0081, ADR-0071)"
             )
         elif mod.id in FORBIDDEN_COLLECTION_SYNC_MODULES:
             errors.append(
