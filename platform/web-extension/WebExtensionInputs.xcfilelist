@@ -5,7 +5,7 @@ $(SRCROOT)/platform/web-extension/dist/popup.html
 $(SRCROOT)/platform/web-extension/dist/popup.js
 $(SRCROOT)/platform/web-extension/dist/tokens.css
 $(SRCROOT)/platform/web-extension/dist/popup.css
-$(SRCROOT)/platform/web-extension/dist/content.js
+$(UNPOLAR_WEB_EXT_CONTENT_INPUT)
 $(SRCROOT)/platform/web-extension/dist/_locales/en/messages.json
 $(SRCROOT)/platform/web-extension/dist/_locales/pl/messages.json
 $(SRCROOT)/platform/web-extension/dist/icons/icon-16.png
