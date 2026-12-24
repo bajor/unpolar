@@ -2,7 +2,7 @@
  * Strict handwritten TypeScript decoder and canonical encoder for R1 messages (Task 020, CON-01).
  */
 
-import { parseContractSchemaVersion } from "./index.js";
+import { parseContractSchemaVersion } from "./schemaVersion.js";
 import {
   FIXTURE_CONTRACT_LIMITS,
   MAX_SUPPORTED_CONTRACT_MINOR,

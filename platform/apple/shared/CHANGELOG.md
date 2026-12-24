@@ -5,6 +5,7 @@ Format: [Component changelogs and versions](../../../docs/architecture/11-versio
 ## Unreleased
 
 ### Added
+- [platform-apple-20261224-02] (native-bridge) Implement shared Swift 6 `NativeBridgeHandler`, `SyntheticNativeBridgeEffectSink`, `BoundedRequestLedger`, privacy-safe `NativeBridgeError`, and trusted sender origin validation (`NativeBridgeTypes.swift`, `NativeBridgeAdapter.swift`) plus Debug loopback bridge probe support in `SafariFixtureHost` (task 021).
 - [platform-apple-20261224-01] (safari-fixture-route) Add shared test-only in-process `NWListener` loopback fixture host (`platform/apple/shared/UITests/SafariFixtureHost.swift`) locked to `127.0.0.1:41973` with non-ephemeral/loopback endpoint validation, synthetic-only CSP responses, and privacy-safe request logging for iOS and macOS `XCUITest` runners (task 020a).
 - [platform-apple-20261221-01] (typography-tokens-and-visual-check) Adopt shared `Tokens` (`UnpolarTextSize` Dynamic Type / system text styles) in `UnpolarInertStatusView` with accessibility identifiers for scaling verification and regenerate `ACKNOWLEDGEMENTS.md` for pinned `tree-sitter` and `tree-sitter-swift` (task P11).
 - [platform-apple-20261220-02] (typescript-workspace) Regenerate packaged `ACKNOWLEDGEMENTS.md` with commercial-use attribution for all pinned TypeScript, Vitest, fast-check, ESLint, Prettier, esbuild, and PostCSS workspace dependencies (LIC-01, GEN-01, task 019).

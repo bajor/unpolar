@@ -81,3 +81,27 @@ before release tasks **`063`** and **`064`** consume their evidence.
 | `050` | Exercises bounded extraction, dim/reveal presentation, and reveal precedence (`REQ-REVEAL-PRECEDENCE`) on synthetic feed DOM fixtures served on `127.0.0.1:41973` without real accounts or production hosts | Synthetic loopback fixture (`Debug`) |
 | `075` | Runs synthetic end-to-end dim/reveal and site-switching journeys on `127.0.0.1:41973` during development, and owns **sealed-release qualification for both X and Instagram** (dim/reveal and independent site switching, replacing withdrawn `049`/`059`, `ADR-0062`/`ADR-0064`/`ADR-0081`) on the sealed Release candidate before `063`/`064` | Synthetic loopback fixture (`Debug`) + **sealed-release X & Instagram qualification** (`@release`, before `063`/`064`) |
 | `079` | Runs repeatable synthetic 200-item scroll benchmarks (`PERF-02`, `PERF-06`, `PERF-10`) over `127.0.0.1:41973` during unplugged battery/thermal runs, and owns **sealed-release scroll performance qualification for both X and Instagram** (replacing withdrawn `049`/`059`, `ADR-0062`/`ADR-0064`/`ADR-0081`) sharing the exact compiled binary and model payload before `063`/`064` | Synthetic loopback fixture (`Debug` / signed test harness) + **sealed-release X & Instagram scroll qualification** (`@release`, before `063`/`064`) |
+
+## Task 021 Native Bridge Qualification and Recorded Platform Gap
+
+- **Synthetic bridge probe paths (Debug only):** `SafariFixtureHost` additionally
+  serves `/bridge-probe` (`B1`/`A2`: sends typed `GetPageState` -> background
+  `GetSiteStatus` -> `.appex` `SafariWebExtensionHandler` -> `GetSiteStatusResponse`
+  -> `PageStateResponse` with per-run correlation `req-safari-b1-<runSuffix>`
+  derived from optional `?probeRun=<runSuffix>`, defaulting to `1`, while the
+  containing app is terminated) and `/bridge-origin-mismatch` (`B2`: sends
+  `GetPageState` with a spoofed self-declared origin `https://x.com` from
+  `127.0.0.1:41973`, rejected as `origin_mismatch` by the background's trusted
+  `sender` check).
+- **Recorded Safari native-boundary platform gap (`B2` Acceptance):**
+  Verified against `MacOSX26.5.sdk` and `iPhoneOS26.5.sdk`
+  (`SafariServices/SFSafariApplication.h`), `NSExtensionItem.userInfo` on the
+  Safari Web Extension native boundary provides only `SFExtensionMessageKey` and
+  `SFExtensionProfileKey` — Safari does not supply an OS-attested web-page origin
+  key to `SafariWebExtensionHandler`. Web-page origin attestation is therefore
+  enforced fail-closed at the `content -> background` boundary via Safari's
+  trusted `runtime.MessageSender` (`sender.id`, `sender.origin`, `sender.url`,
+  `sender.tab.url`), while `NativeBridgeHandler` enforces `trustedOrigin` and
+  `ItemBatch.domain` parity whenever supplied (failing closed with
+  `origin_unavailable` under `.requireVerifiedOrigin`). Only the signed
+  extension's own background process can invoke `sendNativeMessage`.

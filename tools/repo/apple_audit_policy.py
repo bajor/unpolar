@@ -80,10 +80,12 @@ DEVICE_ONLY_PERF_BENCHMARKS: tuple[str, ...] = (
 DEVICE_ONLY_IOS_TESTS: tuple[str, ...] = (
     *DEVICE_ONLY_PERF_BENCHMARKS,
     "UnpolarIOSSafariFixtureRouteTests/testSafariLoadsInertFixtureContentScriptAcrossRepeatedRuns",
+    "UnpolarIOSSafariFixtureRouteTests/testSafariNativeBridgeRoundTripAndOriginMismatchWithAppClosed",
 )
 DEVICE_ONLY_MACOS_TESTS: tuple[str, ...] = (
     *DEVICE_ONLY_PERF_BENCHMARKS,
     "UnpolarMacOSSafariFixtureRouteTests/testSafariLoadsInertFixtureContentScriptAcrossRepeatedRuns",
+    "UnpolarMacOSSafariFixtureRouteTests/testSafariNativeBridgeRoundTripAndOriginMismatchWithAppClosed",
 )
 
 

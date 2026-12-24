@@ -2,17 +2,29 @@ import Foundation
 import SafariServices
 import UnpolarBundledModel
 
-/// Inert iOS/iPadOS Safari Web Extension handler skeleton (task 018).
-/// Performs zero page extraction, zero App Group writes, zero external requests, and loads no model weights.
+/// iOS/iPadOS Safari Web Extension native bridge handler (Tasks 018 & 021).
+/// Runs strictly inside the `.appex` process with zero containing-app transport dependency,
+/// zero persistence writes, and zero model loads.
 public final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
+    private static let sharedBridge = NativeBridgeHandler(originPolicy: .safariNativeExtensionBoundary)
+
     public override init() {
         super.init()
     }
 
     public func beginRequest(with context: NSExtensionContext) {
         _ = BundledModelBundle.bundle
+        let item = context.inputItems.first as? NSExtensionItem
+        let rawMessage = item?.userInfo?[SFExtensionMessageKey]
+        let profileIdentifier = item?.userInfo?[SFExtensionProfileKey] as? UUID
+        let sender = NativeBridgeSenderContext(
+            originSignal: .unavailableOnSafariNativeBoundary,
+            declaredOrigin: nil,
+            profileIdentifier: profileIdentifier
+        )
+        let reply = Self.sharedBridge.handleSafariMessageObject(rawMessage, sender: sender)
         let response = NSExtensionItem()
-        response.userInfo = [SFExtensionMessageKey: UnpolarAppComposition.inertExtensionReplyPayload()]
+        response.userInfo = [SFExtensionMessageKey: reply]
         context.completeRequest(returningItems: [response], completionHandler: nil)
     }
 }
