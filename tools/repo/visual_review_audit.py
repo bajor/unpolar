@@ -300,14 +300,29 @@ def _chain_base_name(node: tree_sitter.Node, source: bytes) -> str:
         if cur.type == "call_expression" and cur.children:
             first = cur.children[0]
             if first.type == "navigation_expression" and first.children:
-                cur = first.children[0]
+                recv = first.children[0]
+                if recv.type == "simple_identifier" and _node_text(recv, source).strip() == "SwiftUI":
+                    return _node_text(first, source).strip().rsplit(".", 1)[-1]
+                cur = recv
                 continue
-            head = _node_text(first, source).strip()
-            return head.rsplit(".", 1)[-1]
+            return _node_text(first, source).strip().rsplit(".", 1)[-1]
         if cur.type == "navigation_expression" and cur.children:
-            cur = cur.children[0]
+            recv = cur.children[0]
+            if recv.type == "simple_identifier" and _node_text(recv, source).strip() == "SwiftUI":
+                return _node_text(cur, source).strip().rsplit(".", 1)[-1]
+            cur = recv
             continue
         return _node_text(cur, source).strip().split("(", 1)[0].rsplit(".", 1)[-1]
+
+
+def _has_button_ancestor(node: tree_sitter.Node, stop_node: tree_sitter.Node, source: bytes) -> bool:
+    """Return True when `node` sits inside a SwiftUI `Button` closure/label within `stop_node`."""
+    cur = node.parent
+    while cur is not None and cur != stop_node:
+        if cur.type == "call_expression" and _chain_base_name(cur, source) == "Button":
+            return True
+        cur = cur.parent
+    return False
 
 
 def _audit_swift_view_saturated_bg(
@@ -330,7 +345,7 @@ def _audit_swift_view_saturated_bg(
             continue
         bg_line = node.children[0].children[-1].start_point.row + 1
         arg_display = args_text.strip().strip("()")
-        if _chain_base_name(receiver, source) == "Button":
+        if _chain_base_name(receiver, source) == "Button" or _has_button_ancestor(node, view_node, source):
             button_sat_hits.append((bg_line, arg_display))
             continue
         return [
