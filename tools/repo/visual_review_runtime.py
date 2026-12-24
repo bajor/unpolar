@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 import sys
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -294,14 +295,29 @@ def _run_ios_simulator_capture(
         ("ipad", ipad_sim, False),
     ):
         destination = f"platform=iOS Simulator,id={udid}"
-        _run_cmd([*simctl, "boot", udid], cwd=root, timeout=60)
-        _run_cmd([*simctl, "bootstatus", udid, "-b"], cwd=root, timeout=120)
+        route_errors: list[str] = []
+        boot_proc = _run_cmd([*simctl, "boot", udid], cwd=root, timeout=60)
+        if boot_proc.returncode != 0 and "Booted" not in boot_proc.stderr:
+            route_errors.append(
+                f"simctl boot {form_factor} failed (rc={boot_proc.returncode}): {boot_proc.stderr.strip()}"
+            )
+        status_proc = _run_cmd([*simctl, "bootstatus", udid, "-b"], cwd=root, timeout=120)
+        if status_proc.returncode != 0:
+            route_errors.append(
+                f"simctl bootstatus {form_factor} failed (rc={status_proc.returncode}): {status_proc.stderr.strip()}"
+            )
         try:
             for appearance, test_name in (
                 ("light", "UnpolarIOSUITests/UnpolarIOSVisualCaptureTests/testCaptureInertShellLight"),
                 ("dark", "UnpolarIOSUITests/UnpolarIOSVisualCaptureTests/testCaptureInertShellDark"),
             ):
-                _run_cmd([*simctl, "ui", udid, "appearance", appearance], cwd=root, timeout=20)
+                ui_proc = _run_cmd([*simctl, "ui", udid, "appearance", appearance], cwd=root, timeout=20)
+                if ui_proc.returncode != 0:
+                    route_errors.append(
+                        f"simctl ui {form_factor} appearance {appearance} failed (rc={ui_proc.returncode}): "
+                        f"{ui_proc.stderr.strip()}"
+                    )
+                    continue
                 exported, err = _run_xcodebuild_capture(
                     root,
                     scheme="UnpolarIOS",
@@ -315,7 +331,7 @@ def _run_ios_simulator_capture(
                     extra_roots=extra_roots,
                 )
                 if err:
-                    errors.append(err)
+                    route_errors.append(err)
                 files_by_stem.update(exported)
 
             if capture_popup:
@@ -331,18 +347,19 @@ def _run_ios_simulator_capture(
                     extra_roots=extra_roots,
                 )
                 if err:
-                    errors.append(err)
+                    route_errors.append(err)
                 files_by_stem.update(exported)
         finally:
             _run_cmd([*simctl, "ui", udid, "appearance", "light"], cwd=root, timeout=20)
 
+        errors.extend(route_errors)
         route_records.append(
             {
                 "route": f"simulator-{form_factor}",
                 "capture_mode": "simulated",
                 "device_type": sim_name,
                 "runtime": os_label,
-                "status": "pass" if not errors else "fail",
+                "status": "pass" if not route_errors else "fail",
             }
         )
 
@@ -504,12 +521,27 @@ def run_visual_review(
         route_records.append({"route": "captures-dir", "capture_mode": "captured-png", "status": "pass"})
     elif routes:
         active_captures_dir.mkdir(parents=True, exist_ok=True)
-        if app == "ios" and any(r in ("simulator", "device") for r in routes):
-            files_by_stem, route_records, capture_errors = _run_ios_simulator_capture(
-                root,
-                active_captures_dir,
-                extra_roots=extra_roots,
-            )
+        if app == "ios":
+            if "device" in routes:
+                _, ipad_label, ipad_err = _select_ipad_air_m3_device(root)
+                if not ipad_label:
+                    err_msg = (
+                        "Physical iPad Air M3 capture requested via --routes device but unavailable "
+                        f"({ipad_err or 'offline'}); re-run with --routes simulator for ADR-0078 simulated fallback."
+                    )
+                    route_records.append(
+                        {"route": "device", "capture_mode": "physical", "status": "unavailable", "detail": err_msg}
+                    )
+                    capture_errors.append(err_msg)
+            if "simulator" in routes:
+                sim_files, sim_routes, sim_errors = _run_ios_simulator_capture(
+                    root,
+                    active_captures_dir,
+                    extra_roots=extra_roots,
+                )
+                files_by_stem.update(sim_files)
+                route_records.extend(sim_routes)
+                capture_errors.extend(sim_errors)
         elif app == "macos" and "macos" in routes:
             files_by_stem, route_records, capture_errors = _run_macos_capture(
                 root,
@@ -527,6 +559,13 @@ def run_visual_review(
     default_popup_slot = next(s for s in slots if s.screen == "SafariExtensionPopup" and s.text_size == "default")
     ax_popup_slot = next(s for s in slots if s.screen == "SafariExtensionPopup" and s.text_size == "accessibility-max")
 
+    css_findings, css_err = audit_extension_css_sources(
+        root,
+        default_popup_screenshot=f"{default_popup_slot.expected_png_stem}.png",
+        ax_popup_screenshot=f"{ax_popup_slot.expected_png_stem}.png",
+    )
+    if css_err:
+        capture_errors.append(css_err)
     findings: list[VisualFinding] = [
         *audit_swift_sources(
             root,
@@ -534,11 +573,7 @@ def run_visual_review(
             default_screenshot=f"{default_shell_slot.expected_png_stem}.png",
             ax_screenshot=f"{ax_shell_slot.expected_png_stem}.png",
         ),
-        *audit_extension_css_sources(
-            root,
-            default_popup_screenshot=f"{default_popup_slot.expected_png_stem}.png",
-            ax_popup_screenshot=f"{ax_popup_slot.expected_png_stem}.png",
-        ),
+        *css_findings,
     ]
 
     screenshots_reviewed: list[dict[str, Any]] = []
@@ -569,13 +604,27 @@ def run_visual_review(
             except ValueError:
                 rel_png = png_path.name
             rel_squint = squint_path.relative_to(output_dir).as_posix()
-            sq_metrics, png_findings = evaluate_captured_screenshot(
-                png_path,
-                squint_path,
-                rel_png,
-                slot.screen,
-                metrics_payload=metrics_payload,
-            )
+            try:
+                sq_metrics, png_findings = evaluate_captured_screenshot(
+                    png_path,
+                    squint_path,
+                    rel_png,
+                    slot.screen,
+                    metrics_payload=metrics_payload,
+                )
+            except (OSError, ValueError, zlib.error) as exc:
+                capture_errors.append(f"Failed to decode/evaluate screenshot '{rel_png}': {exc}")
+                screenshots_reviewed.append(
+                    {
+                        **base_entry,
+                        "capture_mode": "decode-error",
+                        "screenshot_file": rel_png,
+                        "squint_file": "error",
+                        "squint_metrics": None,
+                        "status": "fail",
+                    }
+                )
+                continue
             findings.extend(png_findings)
             appearance_mismatch = sq_metrics.background_saturation_ratio < SATURATED_BG_RATIO_LIMIT and (
                 (slot.appearance == "light" and sq_metrics.mean_luminance <= 0.50)
@@ -626,7 +675,7 @@ def run_visual_review(
                     "screenshot_file": slot_png_name,
                     "squint_file": f"squint-{slot_png_name} (requires runtime capture)",
                     "squint_metrics": None,
-                    "status": "fail" if slot_failed else "pass",
+                    "status": "fail" if slot_failed else "not_reviewed",
                 }
             )
 
@@ -638,6 +687,8 @@ def run_visual_review(
     ]
     overall_ok = (not finding_dicts) and (not capture_errors)
     passed_count = sum(1 for s in screenshots_reviewed if s["status"] == "pass")
+    failed_count = sum(1 for s in screenshots_reviewed if s["status"] == "fail")
+    not_reviewed_count = sum(1 for s in screenshots_reviewed if s["status"] == "not_reviewed")
     report = {
         "app": app,
         "skill": policy.skill_name,
@@ -651,7 +702,8 @@ def run_visual_review(
         "summary": {
             "screenshots_total": len(screenshots_reviewed),
             "screenshots_passed": passed_count,
-            "screenshots_failed": len(screenshots_reviewed) - passed_count,
+            "screenshots_failed": failed_count,
+            "screenshots_not_reviewed": not_reviewed_count,
             "findings_count": len(finding_dicts),
         },
     }

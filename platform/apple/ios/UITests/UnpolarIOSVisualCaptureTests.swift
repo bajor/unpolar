@@ -45,24 +45,28 @@ final class UnpolarIOSVisualCaptureTests: XCTestCase {
             "--unpolar-fixture-mode",
             "--unpolar-app-group-temp-dir=\(tempDir.path)",
         ]
-        try captureSingleShell(
+        let defaultMetrics = try captureSingleShell(
             launchArguments: baseArgs + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"],
             appearance: appearance,
-            textSize: "default"
+            textSize: "default",
+            baselineHeights: nil
         )
-        try captureSingleShell(
+        let baselineByID = Dictionary(uniqueKeysWithValues: defaultMetrics.map { ($0.identifier, $0.height) })
+        _ = try captureSingleShell(
             launchArguments: baseArgs
                 + ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"],
             appearance: appearance,
-            textSize: "accessibility-max"
+            textSize: "accessibility-max",
+            baselineHeights: baselineByID
         )
     }
 
     @MainActor private func captureSingleShell(
         launchArguments: [String],
         appearance: String,
-        textSize: String
-    ) throws {
+        textSize: String,
+        baselineHeights: [String: Double]?
+    ) throws -> [IOSVisualElementMetric] {
         let app = XCUIApplication()
         app.launchArguments = launchArguments
         app.launch()
@@ -76,19 +80,24 @@ final class UnpolarIOSVisualCaptureTests: XCTestCase {
         XCTAssertTrue(privacyEl.waitForExistence(timeout: 5), "Missing unpolar.inert.privacy")
 
         let appBounds = app.frame
-        let metrics = [titleEl, statusEl, privacyEl].map { element -> IOSVisualElementMetric in
+        let elements = [titleEl, statusEl, privacyEl]
+        let metrics = elements.enumerated().map { idx, element -> IOSVisualElementMetric in
             let frame = element.frame
+            let overlapsNext =
+                idx + 1 < elements.count && frame.maxY > elements[idx + 1].frame.minY + 1
+            let failedToGrow =
+                baselineHeights?[element.identifier].map { Double(frame.height) <= $0 } ?? false
             let overflows =
                 frame.minX < appBounds.minX - 1
                 || frame.maxX > appBounds.maxX + 1
                 || frame.maxY > appBounds.maxY + 1
                 || frame.height <= 0
-            let truncated = element.label.hasSuffix("...") || element.label.hasSuffix("…")
+                || overlapsNext
             return IOSVisualElementMetric(
                 identifier: element.identifier,
                 width: Double(frame.width),
                 height: Double(frame.height),
-                truncated: truncated,
+                truncated: failedToGrow || overlapsNext || frame.height <= 0,
                 overflowsContainer: overflows
             )
         }
@@ -105,11 +114,16 @@ final class UnpolarIOSVisualCaptureTests: XCTestCase {
             textSize: textSize,
             elements: metrics
         )
+        try attachMetrics(payload, name: "visual-metrics-ios-inert-status-\(appearance)-\(textSize).json")
+        return metrics
+    }
+
+    private func attachMetrics(_ payload: IOSVisualScreenMetrics, name: String) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let text = String(bytes: try encoder.encode(payload), encoding: .utf8) ?? ""
         let attachment = XCTAttachment(string: text)
-        attachment.name = "visual-metrics-ios-inert-status-\(appearance)-\(textSize).json"
+        attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
     }

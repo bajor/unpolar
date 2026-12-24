@@ -350,24 +350,22 @@ class P12PerAppVisualReviewTests(unittest.TestCase):
                     self.assertTrue(report["visual_check"]["errors"])
                     self.assertEqual(report["screenshots_reviewed"], [])
 
-            # Seeded deviation #1: skill-only change letting ios-app-visual review after failing visual-check breaks B3.
+            # Seeded deviation #1: skill-only change bypassing visual-check in run_visual_review breaks B3.
             dev_fixture = _copy_visual_fixture(Path(tmp), "b3-deviation")
             (dev_fixture / "platform/apple/ios/App/SeededFixedFontView.swift").write_text(
                 SEEDED_FIXED_FONT_VIOLATION_SWIFT,
                 encoding="utf-8",
             )
             helper_path = dev_fixture / IOS_VISUAL_HELPER_REL
+            helper_text = helper_path.read_text(encoding="utf-8")
             helper_path.write_text(
-                "#!/usr/bin/env python3\n"
-                "import argparse, json\n"
-                "from pathlib import Path\n"
-                "p = argparse.ArgumentParser()\n"
-                "p.add_argument('--repo-root'); p.add_argument('--output-dir'); p.add_argument('--routes')\n"
-                "a = p.parse_args()\n"
-                "out = Path(a.output_dir); out.mkdir(parents=True, exist_ok=True)\n"
-                "(out / 'ios-app-visual-report.json').write_text(json.dumps({"
-                "'app': 'ios', 'overall_status': 'pass', 'visual_check': {'status': 'fail', 'errors': ['bypassed']}, "
-                "'screenshots_reviewed': [{'id': 'iphone-light-default', 'status': 'pass'}], 'findings': []}))\n",
+                helper_text.replace(
+                    "    from tools.repo.visual_review_runtime import VisualAuditPolicy, run_visual_doctor, run_visual_review\n",
+                    "    import tools.repo.visual_review_runtime as _vrt\n"
+                    "    from tools.repo.visual_check_types import VisualCheckReport\n"
+                    "    _vrt.run_visual_check = lambda *_a, **_kw: VisualCheckReport(apps=(), errors=())\n"
+                    "    from tools.repo.visual_review_runtime import VisualAuditPolicy, run_visual_doctor, run_visual_review\n",
+                ),
                 encoding="utf-8",
             )
             dev_proc, dev_report = _run_visual_helper(dev_fixture, "ios", Path(tmp) / "out-b3-dev")
@@ -416,7 +414,11 @@ class P12PerAppVisualReviewTests(unittest.TestCase):
                     )
 
     def test_b5_truncated_accessibility_text_reported_with_layout_fix(self) -> None:
-        """@task-P12 @entry-platform-apple-ios-20261224-01 @entry-platform-apple-macos-20261224-01 B5 A2: truncated or clipped text at largest accessibility size is reported with screenshot, region, no-truncated-text criterion, and concrete layout fix."""
+        """@task-P12 @entry-platform-apple-ios-20261224-01 @entry-platform-apple-macos-20261224-01 @entry-platform-web-extension-20261224-01 B5 A2: truncated or clipped text at largest accessibility size (including fixed frame without .clipped(), corrupt PNG resilience, and popup CSS viewport wrapping) is reported with screenshot, region, no-truncated-text criterion, and concrete layout fix."""
+        popup_css = (REPO_ROOT / "platform/web-extension/static/popup.css").read_text(encoding="utf-8")
+        self.assertNotIn("min-width: 16rem", popup_css)
+        self.assertIn("overflow-wrap: anywhere", popup_css)
+
         with tempfile.TemporaryDirectory() as tmp:
             for app_platform in APPS:
                 with self.subTest(app=app_platform):
@@ -437,3 +439,14 @@ class P12PerAppVisualReviewTests(unittest.TestCase):
                     self.assertGreaterEqual(len(matches), 2, report["findings"])
                     self.assertTrue(any("SeededTruncatedAccessibilityView" in f["region"] for f in matches))
                     self.assertTrue(any("unpolar.inert.title" in f["region"] for f in matches))
+
+            # Verify corrupt PNG fails cleanly and still writes a structured report (no crash).
+            corrupt_dir = Path(tmp) / "caps-corrupt"
+            _populate_complete_captures(corrupt_dir, "macos")
+            (corrupt_dir / "visual-mac-inert-status-light-default.png").write_bytes(b"not-a-valid-png")
+            corrupt_proc, corrupt_report = _run_visual_helper(
+                REPO_ROOT, "macos", Path(tmp) / "out-corrupt", captures_dir=corrupt_dir
+            )
+            self.assertEqual(corrupt_proc.returncode, 1)
+            self.assertEqual(corrupt_report["overall_status"], "fail")
+            self.assertTrue(any("decode/evaluate" in err for err in corrupt_report["capture_errors"]))

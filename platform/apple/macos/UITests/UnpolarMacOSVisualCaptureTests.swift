@@ -161,20 +161,22 @@ final class UnpolarMacOSVisualCaptureTests: XCTestCase {
         XCTAssertTrue(privacyEl.waitForExistence(timeout: 5), "Missing unpolar.inert.privacy in macOS shell")
 
         let winFrame = app.windows.firstMatch.frame
-        let metrics = [titleEl, statusEl, privacyEl].map { element -> MacOSVisualElementMetric in
+        let elements = [titleEl, statusEl, privacyEl]
+        let metrics = elements.enumerated().map { idx, element -> MacOSVisualElementMetric in
             let frame = element.frame
+            let overlapsNext =
+                idx + 1 < elements.count && frame.maxY > elements[idx + 1].frame.minY + 1
             let overflows =
                 frame.minX < winFrame.minX - 1
                 || frame.maxX > winFrame.maxX + 1
                 || frame.maxY > winFrame.maxY + 1
                 || frame.height <= 0
-            let textVal = element.value as? String ?? element.label
-            let truncated = textVal.hasSuffix("...") || textVal.hasSuffix("…")
+                || overlapsNext
             return MacOSVisualElementMetric(
                 identifier: element.identifier,
                 width: Double(frame.width),
                 height: Double(frame.height),
-                truncated: truncated,
+                truncated: overlapsNext || frame.height <= 0,
                 overflowsContainer: overflows
             )
         }
@@ -194,6 +196,27 @@ final class UnpolarMacOSVisualCaptureTests: XCTestCase {
         try attachMetrics(payload, name: "visual-metrics-mac-inert-status-\(appearance)-default.json")
     }
 
+    private static let popupOverflowScript = """
+        (() => {
+          const vw = window.innerWidth;
+          const vh = window.innerHeight;
+          const r = document.querySelector('.popup-root');
+          const h = document.getElementById('popup-heading');
+          const s = document.getElementById('popup-status');
+          const els = [r, h, s];
+          const overflowX = document.documentElement.scrollWidth > vw + 1
+            || els.some(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > vw + 1);
+          const overflowY = document.documentElement.scrollHeight > vh + 1
+            || els.some(e => e.getBoundingClientRect().bottom > vh + 1);
+          return [
+            overflowX ? 1 : 0,
+            overflowY ? 1 : 0,
+            r.getBoundingClientRect().width,
+            r.getBoundingClientRect().height
+          ];
+        })()
+        """
+
     @MainActor private func capturePopupVariant(
         assets: MacOSPopupAssets,
         variant: MacOSPopupVariant
@@ -206,21 +229,7 @@ final class UnpolarMacOSVisualCaptureTests: XCTestCase {
         webView.loadHTMLString(inlined, baseURL: nil)
         try await waiter.wait()
 
-        let script = """
-            (() => {
-              const r = document.querySelector('.popup-root');
-              const h = document.getElementById('popup-heading');
-              const s = document.getElementById('popup-status');
-              return [
-                r.scrollWidth > r.clientWidth + 1 ? 1 : 0,
-                h.scrollWidth > h.clientWidth + 1 ? 1 : 0,
-                s.scrollWidth > s.clientWidth + 1 ? 1 : 0,
-                r.getBoundingClientRect().width,
-                r.getBoundingClientRect().height
-              ];
-            })()
-            """
-        let raw = try await webView.evaluateJavaScript(script)
+        let raw = try await webView.evaluateJavaScript(Self.popupOverflowScript)
         let values = try XCTUnwrap(raw as? [Double])
         let image = try await webView.takeSnapshot(configuration: WKSnapshotConfiguration())
         let tiffData = try XCTUnwrap(image.tiffRepresentation)
@@ -233,10 +242,10 @@ final class UnpolarMacOSVisualCaptureTests: XCTestCase {
 
         let metric = MacOSVisualElementMetric(
             identifier: "popup-root",
-            width: values[3],
-            height: values[4],
-            truncated: false,
-            overflowsContainer: values[0] > 0 || values[1] > 0 || values[2] > 0
+            width: values[2],
+            height: values[3],
+            truncated: values[0] > 0 || values[1] > 0,
+            overflowsContainer: values[0] > 0 || values[1] > 0
         )
         let payload = MacOSVisualScreenMetrics(
             platform: "macos-extension-popup",
@@ -251,19 +260,18 @@ final class UnpolarMacOSVisualCaptureTests: XCTestCase {
     }
 
     private func inlinePopupHTML(assets: MacOSPopupAssets, variant: MacOSPopupVariant) -> String {
-        let bgColor = variant.appearance == "dark" ? "#1e1e1e" : "#ffffff"
-        let fgColor = variant.appearance == "dark" ? "#f2f2f7" : "#1c1c1e"
-        return assets.html
+        let inlined = assets.html
             .replacingOccurrences(
                 of: #"<link rel="stylesheet" href="tokens.css" />"#,
-                with: "<style>html { font-size: \(variant.rootPx)px; color-scheme: \(variant.appearance); "
-                    + "background: \(bgColor); color: \(fgColor); }\n\(assets.tokensCSS)</style>"
+                with: "<style>html { font-size: \(variant.rootPx)px; }\n\(assets.tokensCSS)</style>"
             )
             .replacingOccurrences(
                 of: #"<link rel="stylesheet" href="popup.css" />"#,
                 with: "<style>\(assets.popupCSS)</style>"
             )
             .replacingOccurrences(of: #"<script src="popup.js"></script>"#, with: "")
+        XCTAssertFalse(inlined.contains("<link"), "Expected tokens.css and popup.css links to be inlined")
+        return inlined
     }
 
     private func loadPopupAssets() throws -> MacOSPopupAssets {

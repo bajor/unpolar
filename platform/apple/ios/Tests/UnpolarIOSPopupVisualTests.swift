@@ -115,33 +115,50 @@ final class UnpolarIOSPopupVisualTests: XCTestCase {
         }
     }
 
+    private static let popupOverflowScript = """
+        (() => {
+          const vw = window.innerWidth;
+          const vh = window.innerHeight;
+          const r = document.querySelector('.popup-root');
+          const h = document.getElementById('popup-heading');
+          const s = document.getElementById('popup-status');
+          const els = [r, h, s];
+          const overflowX = document.documentElement.scrollWidth > vw + 1
+            || els.some(e => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > vw + 1);
+          const overflowY = document.documentElement.scrollHeight > vh + 1
+            || els.some(e => e.getBoundingClientRect().bottom > vh + 1);
+          return [
+            overflowX ? 1 : 0,
+            overflowY ? 1 : 0,
+            r.getBoundingClientRect().width,
+            r.getBoundingClientRect().height
+          ];
+        })()
+        """
+
     @MainActor private func capturePopupVariant(
         assets: IOSPopupAssets,
         variant: IOSPopupVariant
     ) async throws -> IOSPopupElementMetric {
         let inlined = inlinePopupHTML(assets: assets, variant: variant)
-        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 320, height: 260))
+        let bounds = CGRect(x: 0, y: 0, width: 320, height: 260)
+        let windowScene = try XCTUnwrap(
+            UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        )
+        let hostWindow = UIWindow(windowScene: windowScene)
+        hostWindow.frame = bounds
+        hostWindow.overrideUserInterfaceStyle = variant.uiStyle
+        let webView = WKWebView(frame: bounds)
         webView.overrideUserInterfaceStyle = variant.uiStyle
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        hostWindow.addSubview(webView)
+        defer { webView.removeFromSuperview() }
         let waiter = IOSPopupNavWaiter()
         webView.navigationDelegate = waiter
         webView.loadHTMLString(inlined, baseURL: nil)
         try await waiter.wait()
 
-        let script = """
-            (() => {
-              const r = document.querySelector('.popup-root');
-              const h = document.getElementById('popup-heading');
-              const s = document.getElementById('popup-status');
-              return [
-                r.scrollWidth > r.clientWidth + 1 ? 1 : 0,
-                h.scrollWidth > h.clientWidth + 1 ? 1 : 0,
-                s.scrollWidth > s.clientWidth + 1 ? 1 : 0,
-                r.getBoundingClientRect().width,
-                r.getBoundingClientRect().height
-              ];
-            })()
-            """
-        let raw = try await webView.evaluateJavaScript(script)
+        let raw = try await webView.evaluateJavaScript(Self.popupOverflowScript)
         let values = try XCTUnwrap(raw as? [Double])
         let snapshotImage = try await webView.takeSnapshot(configuration: WKSnapshotConfiguration())
         let pngData = try XCTUnwrap(snapshotImage.pngData())
@@ -152,10 +169,10 @@ final class UnpolarIOSPopupVisualTests: XCTestCase {
 
         let metric = IOSPopupElementMetric(
             identifier: "popup-root",
-            width: values[3],
-            height: values[4],
-            truncated: false,
-            overflowsContainer: values[0] > 0 || values[1] > 0 || values[2] > 0
+            width: values[2],
+            height: values[3],
+            truncated: values[0] > 0 || values[1] > 0,
+            overflowsContainer: values[0] > 0 || values[1] > 0
         )
         let payload = IOSPopupScreenMetrics(
             platform: "ios-extension-popup",
@@ -180,19 +197,18 @@ final class UnpolarIOSPopupVisualTests: XCTestCase {
     }
 
     private func inlinePopupHTML(assets: IOSPopupAssets, variant: IOSPopupVariant) -> String {
-        let bgColor = variant.appearance == "dark" ? "#1c1c1e" : "#ffffff"
-        let fgColor = variant.appearance == "dark" ? "#f2f2f7" : "#1c1c1e"
-        return assets.html
+        let inlined = assets.html
             .replacingOccurrences(
                 of: #"<link rel="stylesheet" href="tokens.css" />"#,
-                with: "<style>html { font-size: \(variant.rootPx)px; color-scheme: \(variant.appearance); "
-                    + "background: \(bgColor); color: \(fgColor); }\n\(assets.tokensCSS)</style>"
+                with: "<style>html { font-size: \(variant.rootPx)px; }\n\(assets.tokensCSS)</style>"
             )
             .replacingOccurrences(
                 of: #"<link rel="stylesheet" href="popup.css" />"#,
                 with: "<style>\(assets.popupCSS)</style>"
             )
             .replacingOccurrences(of: #"<script src="popup.js"></script>"#, with: "")
+        XCTAssertFalse(inlined.contains("<link"), "Expected tokens.css and popup.css links to be inlined")
+        return inlined
     }
 
     private func loadBundledExtensionPopupAssets() throws -> IOSPopupAssets {

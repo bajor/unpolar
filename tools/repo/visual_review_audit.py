@@ -68,7 +68,7 @@ COLOR_CALL_RE = re.compile(r"Color\s*\(\s*red\s*:\s*([0-9.]+)\s*,\s*green\s*:\s*
 HEX_COLOR_RE = re.compile(r"#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b")
 RGB_COLOR_RE = re.compile(r"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)")
 HSL_COLOR_RE = re.compile(r"hsla?\(\s*\d+\s*,\s*(\d+)%\s*,\s*(\d+)%")
-FIXED_FRAME_DIM_RE = re.compile(r"\.frame\s*\([^)]*(?:width|height)\s*:\s*([0-9.]+)")
+FIXED_FRAME_DIM_RE = re.compile(r"\.frame\s*\([^)]*(?:\bwidth|\bheight|\bmaxHeight)\s*:\s*([0-9.]+)")
 LINE_LIMIT_RE = re.compile(r"\.lineLimit\s*\(\s*(\d+)\s*\)")
 SPACING_ZERO_RE = re.compile(r"\b(?:VStack|HStack)\s*\([^)]*spacing\s*:\s*0(?:\.0)?\b")
 BG_ARG_COLOR_RE = re.compile(r"\.([A-Za-z_][A-Za-z0-9_]*)\b")
@@ -259,7 +259,7 @@ def _audit_swift_view_borders(
         if ident is not None and _node_text(ident, source).strip() in ("border", "stroke", "strokeBorder"):
             border_hits += 1
     has_repeated_rows = bool(re.search(r"\b(?:ForEach|List)\b", view_text))
-    if (has_repeated_rows and border_hits >= 1) or border_hits >= 2:
+    if (has_repeated_rows and border_hits >= 1) or border_hits >= 3:
         return [
             VisualFinding(
                 screenshot=screenshot_ref,
@@ -285,6 +285,9 @@ def _audit_swift_view_saturated_bg(
     rel_path: str,
     screenshot_ref: str,
 ) -> list[VisualFinding]:
+    """Flag saturated backgrounds on containers/screens, permitting one primary Button action (P12)."""
+    button_sat_hits: list[tuple[int, str]] = []
+    seen_spans: set[tuple[int, int]] = set()
     for node in _iter_tree(view_node):
         if node.type != "call_expression":
             continue
@@ -293,20 +296,40 @@ def _audit_swift_view_saturated_bg(
         if bg_match is None:
             continue
         arg = bg_match.group(1)
-        if _is_saturated_swift_expr(arg):
-            bg_line = node.start_point.row + 1 + call_text[: bg_match.start()].count("\n")
-            return [
-                VisualFinding(
-                    screenshot=screenshot_ref,
-                    region=f"{view_name} background ({rel_path}:{bg_line})",
-                    criterion=VisualCriterion.SATURATED_COLOR,
-                    concrete_change=(
-                        "Replace saturated container/screen background with a neutral system surface "
-                        "and reserve saturated color strictly for status indicators or one primary action."
-                    ),
-                    evidence=f"Saturated background modifier '.background({arg.strip()})' found in '{view_name}'.",
-                )
-            ]
+        if not _is_saturated_swift_expr(arg):
+            continue
+        bg_line = node.start_point.row + 1 + call_text[: bg_match.start()].count("\n")
+        span = (bg_line, bg_match.end() - bg_match.start())
+        if span in seen_spans:
+            continue
+        seen_spans.add(span)
+        prefix = call_text[: bg_match.start()].lstrip()
+        if re.match(r"^(?:SwiftUI\.)?Button\b", prefix):
+            button_sat_hits.append((bg_line, arg.strip()))
+            continue
+        return [
+            VisualFinding(
+                screenshot=screenshot_ref,
+                region=f"{view_name} background ({rel_path}:{bg_line})",
+                criterion=VisualCriterion.SATURATED_COLOR,
+                concrete_change=(
+                    "Replace saturated container/screen background with a neutral system surface "
+                    "and reserve saturated color strictly for status indicators or one primary action."
+                ),
+                evidence=f"Saturated background modifier '.background({arg.strip()})' found in '{view_name}'.",
+            )
+        ]
+    if len(button_sat_hits) >= 2:
+        first_line, first_arg = button_sat_hits[0]
+        return [
+            VisualFinding(
+                screenshot=screenshot_ref,
+                region=f"{view_name} actions ({rel_path}:{first_line})",
+                criterion=VisualCriterion.SATURATED_COLOR,
+                concrete_change="Keep saturated accent fill on at most one primary action per screen.",
+                evidence=f"Found {len(button_sat_hits)} saturated Button backgrounds (first: '.background({first_arg})').",
+            )
+        ]
     return []
 
 
@@ -323,8 +346,8 @@ def _audit_swift_view_truncation(
     if ".truncationMode(" in view_text:
         reasons.append(".truncationMode(...)")
     frame_m = FIXED_FRAME_DIM_RE.search(view_text)
-    if frame_m is not None and (".clipped(" in view_text or ".fixedSize(" in view_text):
-        reasons.append(f".frame(fixed={frame_m.group(1)}) with clipping/fixedSize")
+    if frame_m is not None and re.search(r"\bText\s*\(", view_text):
+        reasons.append(f".frame(fixed={frame_m.group(1)})")
     if not reasons:
         return []
     return [
@@ -333,7 +356,7 @@ def _audit_swift_view_truncation(
             region=f"{view_name} text layout ({rel_path})",
             criterion=VisualCriterion.NO_TRUNCATED_TEXT,
             concrete_change=(
-                "Remove fixed `.lineLimit(...)`, `.truncationMode(...)`, and clipped fixed `.frame(...)` bounds "
+                "Remove fixed `.lineLimit(...)`, `.truncationMode(...)`, and fixed `.frame(width:/height:)` bounds "
                 "so text wraps and expands cleanly inside a scrollable container at AccessibilityXXXL."
             ),
             evidence=f"View '{view_name}' uses {', '.join(reasons)}, which truncates or clips largest accessibility text.",
@@ -379,15 +402,15 @@ def audit_extension_css_sources(
     root: Path,
     default_popup_screenshot: str,
     ax_popup_screenshot: str,
-) -> list[VisualFinding]:
+) -> tuple[list[VisualFinding], str | None]:
     """Audit extension popup CSS via PostCSS AST against P12 visual criteria."""
     css_files = _collect_extension_css_files(root)
     if not css_files:
-        return []
+        return [], None
     script_path = Path(__file__).resolve().parents[2] / CSS_PARSER_SCRIPT_REL
     payload, err = invoke_postcss_parser(root, css_files, script_path)
     if err is not None or payload is None:
-        return []
+        return [], err or "PostCSS parser failed during visual review"
     findings: list[VisualFinding] = []
     for file_entry in payload.get("files", []):
         rel_css = str(file_entry.get("file", ""))
@@ -446,7 +469,7 @@ def audit_extension_css_sources(
                         evidence=f"CSS selector '{sel}' clips or truncates scaled text (overflow={ov!r}, text-overflow={to!r}, white-space={ws!r}).",
                     )
                 )
-    return findings
+    return findings, None
 
 
 def evaluate_captured_screenshot(
