@@ -6,6 +6,7 @@ import UnpolarBundledModel
 /// Runs strictly inside the `.appex` process with zero containing-app transport dependency;
 /// Task 072m adds XPC inference delegation to `app.unpolar.macos.inference-xpc` behind `InferencePort`.
 public final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandling {
+    // ponytail: In-memory process ledger for Task 021 (zero persistence); cross-process dedup follows Task 033.
     private static let sharedBridge = NativeBridgeHandler(originPolicy: .safariNativeExtensionBoundary)
 
     public override init() {

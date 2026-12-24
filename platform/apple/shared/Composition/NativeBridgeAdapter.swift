@@ -312,7 +312,14 @@ public final class NativeBridgeHandler: Sendable {
         default:
             code = .malformedPayload
         }
-        return NativeBridgeError(code: code, field: error.field)
+        let safeField: String? =
+            switch error.code {
+            case .unknownField, .invalidUtf8, .genericEnvelopeForbidden, .forbiddenR2Field:
+                "root"
+            default:
+                error.field
+            }
+        return NativeBridgeError(code: code, field: safeField)
     }
 
     private static func trustedOriginMatchesDomain(

@@ -95,7 +95,7 @@ export function parseBridgeRejectionWire(raw: unknown): BridgeError | null {
   return createBridgeError(code, field, requestId, retryable);
 }
 
-/** Map a `ContractDecodeError` to a privacy-safe `BridgeError` without echoing `detail` (B5). */
+/** Map a `ContractDecodeError` to a privacy-safe `BridgeError` without echoing `detail` or input keys (B5). */
 export function mapContractDecodeError(
   error: ContractDecodeError,
   requestId: string | null = null,
@@ -112,7 +112,14 @@ export function mapContractDecodeError(
   ) {
     code = "bound_exceeded";
   }
-  return createBridgeError(code, error.field, requestId, false);
+  const safeField =
+    error.code === "unknown_field" ||
+    error.code === "invalid_utf8" ||
+    error.code === "generic_envelope_forbidden" ||
+    error.code === "forbidden_r2_field"
+      ? "root"
+      : error.field;
+  return createBridgeError(code, safeField, requestId, false);
 }
 
 /** Fixed-capacity FIFO request-ID deduplication ring (B3, PERF-05). */

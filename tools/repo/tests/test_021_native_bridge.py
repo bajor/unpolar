@@ -89,7 +89,7 @@ class Task021NativeBridgeTests(unittest.TestCase):
         self._assert_seed_breaks(
             "seed-leak-message-text",
             "platform/web-extension/src/bridgeTypes.ts",
-            "  return createBridgeError(code, error.field, requestId, false);",
+            "  return createBridgeError(code, safeField, requestId, false);",
             "  return createBridgeError(code, error.detail, requestId, false);",
             "B5 emits privacy-safe errors",
         )

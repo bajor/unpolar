@@ -83,6 +83,11 @@ export function extractTrustedSenderOrigin(
   };
 }
 
+function siteIdMatchesTrustedHost(siteId: string, host: string): boolean {
+  if (host === "127.0.0.1") return siteId === "fixture-loopback";
+  return host === siteId || host.startsWith(`${siteId}.`);
+}
+
 function isRetryableNativeOperation(request: NativeRequestMessage): boolean {
   return (
     request.type === "GetSiteStatus" ||
@@ -171,9 +176,14 @@ export function createNativeRequestRunner(config: BackgroundBridgeOptions): Nati
       options?.signal?.addEventListener("abort", onAbort, { once: true });
       activeControllers.add(controller);
 
+      const attemptRequest: NativeRequestMessage =
+        attempt === 1
+          ? request
+          : { ...request, requestId: `${request.requestId}-r${String(attempt - 1)}` };
+
       let outcome: BridgeOutcome<NativeResponseMessage>;
       try {
-        outcome = await config.transport.send(request, {
+        outcome = await config.transport.send(attemptRequest, {
           timeoutMs,
           signal: controller.signal,
           onLateReply: config.onLateReply,
@@ -270,13 +280,19 @@ export function createBackgroundBridgeAdapter(
         createBridgeError("unsupported_operation", "type", message.requestId),
       );
     }
+    if (!siteIdMatchesTrustedHost(message.siteId, senderRes.host)) {
+      return toBridgeRejectionWire(
+        createBridgeError("origin_mismatch", "siteId", message.requestId),
+      );
+    }
 
     const nativeReq: NativeRequestMessage = {
       schemaVersion: formatContractSchemaVersion(CURRENT_CONTRACT_SCHEMA_VERSION),
       requiredCapabilities: [],
       requestId: message.requestId,
       type: "GetSiteStatus",
-      safariAccess: [{ siteId: message.siteId, access: "granted" }],
+      // ponytail: Task 023/043 wires real browser.permissions.contains into safariAccess.
+      safariAccess: [{ siteId: message.siteId, access: "unknown" }],
       pluginHealth: [{ siteId: message.siteId, health: { kind: "ok" } }],
     };
 
@@ -289,15 +305,20 @@ export function createBackgroundBridgeAdapter(
     }
 
     const entry = nativeOutcome.value.sites.find((s) => s.siteId === message.siteId);
+    if (entry === undefined) {
+      return toBridgeRejectionWire(
+        createBridgeError("malformed_payload", "sites", message.requestId),
+      );
+    }
     const pageReply: ExtensionMessage = {
       schemaVersion: nativeOutcome.value.schemaVersion,
       requiredCapabilities: [],
-      requestId: nativeOutcome.value.requestId,
+      requestId: message.requestId,
       type: "PageStateResponse",
       siteId: message.siteId,
       pageSessionId: message.pageSessionId,
-      status: entry?.status ?? { kind: "paused", reason: "agreementMissing" },
-      activeQuestions: entry?.activeQuestions ?? 0,
+      status: entry.status,
+      activeQuestions: entry.activeQuestions,
       effectiveRevision: nativeOutcome.value.effectiveRevision,
       waitSettings: nativeOutcome.value.waitSettings,
       activationToken: null,

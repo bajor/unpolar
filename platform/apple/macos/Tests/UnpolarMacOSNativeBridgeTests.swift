@@ -50,7 +50,18 @@ struct UnpolarMacOSNativeBridgeTests {
         ]
         let spoofedReply = handler.handleSafariMessageObject(spoofedStatus, sender: spoofedSender)
         #expect(spoofedReply["code"] as? String == "origin_mismatch")
+        #expect(handler.effectInvocationCount == 1)
+    }
 
+    /// @task-021 @REQ-NO-COLLECTION
+    /// @entry-platform-apple-20261224-02 @entry-platform-apple-macos-20261224-03
+    @Test("B5 A1 rejects unknown operation and unknown JSON key without leaking message text")
+    func safariBridgeRejectsUnknownOpAndUnknownKeyWithoutLeaking() throws {
+        let handler = NativeBridgeHandler(originPolicy: .requireVerifiedOrigin)
+        let sender = try NativeBridgeSenderContext.make(
+            trustedOrigin: "http://127.0.0.1:41973",
+            declaredOrigin: "http://127.0.0.1:41973"
+        )
         let arbitrary: [String: Any] = [
             "schemaVersion": "1.0.0",
             "requiredCapabilities": [],
@@ -60,6 +71,20 @@ struct UnpolarMacOSNativeBridgeTests {
         let rejected = handler.handleSafariMessageObject(arbitrary, sender: sender)
         #expect(rejected["code"] as? String == "unsupported_operation")
         #expect(!String(describing: rejected).contains(Self.secretMarker))
-        #expect(handler.effectInvocationCount == 1)
+
+        let unknownKeyMsg: [String: Any] = [
+            "schemaVersion": "1.0.0",
+            "requiredCapabilities": [],
+            "requestId": "req-macos-4",
+            "type": "GetSiteStatus",
+            "safariAccess": [],
+            "pluginHealth": [],
+            Self.secretMarker: "x",
+        ]
+        let unknownKeyReply = handler.handleSafariMessageObject(unknownKeyMsg, sender: sender)
+        #expect(unknownKeyReply["code"] as? String == "malformed_payload")
+        #expect(unknownKeyReply["field"] as? String == "root")
+        #expect(!String(describing: unknownKeyReply).contains(Self.secretMarker))
+        #expect(handler.effectInvocationCount == 0)
     }
 }
