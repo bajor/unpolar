@@ -457,18 +457,28 @@ class P12PerAppVisualReviewTests(unittest.TestCase):
             self.assertTrue(any("decode/evaluate" in err for err in corrupt_report["capture_errors"]))
             self.assertTrue(any("parse visual metrics" in err for err in corrupt_report["capture_errors"]))
 
-            # Verify no false positives for single primary Button inside VStack or fixed-frame icon next to Text,
-            # while fixed-frame Text without .clipped() is still flagged as no-truncated-text.
+            # Verify no false positives for single primary Button (direct or label: or both on one Button)
+            # inside VStack or fixed-frame icon next to Text; verify modifier closures attached to Button
+            # (.sheet), >= 2 saturated Buttons, and fixed-frame Text / SwiftUI.Text are still flagged.
             clean_btn_icon = _copy_visual_fixture(Path(tmp), "clean-btn-icon")
-            (clean_btn_icon / "platform/apple/ios/App/ValidPrimaryActionAndIconView.swift").write_text(
-                "import SwiftUI\nimport Tokens\nstruct ValidPrimaryActionAndIconView: View {\n"
+            (clean_btn_icon / "platform/apple/ios/App/ValidPrimaryActionDirectView.swift").write_text(
+                "import SwiftUI\nimport Tokens\nstruct ValidPrimaryActionDirectView: View {\n"
                 "    var body: some View {\n"
                 "        VStack(spacing: 12) {\n"
                 "            HStack(spacing: 8) {\n"
                 '                Image(systemName: "star").frame(width: 24, height: 24)\n'
                 '                Text("Label").unpolarFont(.text)\n'
                 "            }\n"
-                '            Button {} label: { Text("Continue").unpolarFont(.text).background(.blue) }\n'
+                '            Button("Continue") {}.background(.blue)\n'
+                "        }.padding(16)\n"
+                "    }\n}\n",
+                encoding="utf-8",
+            )
+            (clean_btn_icon / "platform/apple/ios/App/ValidPrimaryActionLabelView.swift").write_text(
+                "import SwiftUI\nimport Tokens\nstruct ValidPrimaryActionLabelView: View {\n"
+                "    var body: some View {\n"
+                "        VStack(spacing: 12) {\n"
+                '            Button {} label: { Text("Go").unpolarFont(.text).background(.blue) }.background(.blue)\n'
                 "        }.padding(16)\n"
                 "    }\n}\n",
                 encoding="utf-8",
@@ -477,12 +487,47 @@ class P12PerAppVisualReviewTests(unittest.TestCase):
             self.assertEqual(ok_proc.returncode, 0, ok_report)
             self.assertEqual(ok_report["findings"], [])
 
-            (clean_btn_icon / "platform/apple/ios/App/TextFixedFrameView.swift").write_text(
-                "import SwiftUI\nimport Tokens\nstruct TextFixedFrameView: View {\n"
-                '    var body: some View { SwiftUI.Text("Clipped").unpolarFont(.text).frame(width: 140, height: 22) }\n'
-                "}\n",
+            sheet_fixture = _copy_visual_fixture(Path(tmp), "button-sheet-sat")
+            (sheet_fixture / "platform/apple/ios/App/ButtonSheetSaturatedView.swift").write_text(
+                "import SwiftUI\nimport Tokens\nstruct ButtonSheetSaturatedView: View {\n"
+                "    @State private var open = false\n"
+                "    var body: some View {\n"
+                '        Button("Open") { open = true }.sheet(isPresented: $open) {\n'
+                '            VStack { Text("Sheet").unpolarFont(.text) }.background(.red)\n'
+                "        }\n"
+                "    }\n}\n",
                 encoding="utf-8",
             )
-            bad_proc, bad_report = _run_visual_helper(clean_btn_icon, "ios", Path(tmp) / "out-text-fixed-frame")
-            self.assertEqual(bad_proc.returncode, 1)
-            self.assertTrue(any(f["criterion"] == "no-truncated-text" for f in bad_report["findings"]))
+            sheet_proc, sheet_report = _run_visual_helper(sheet_fixture, "ios", Path(tmp) / "out-sheet-sat")
+            self.assertEqual(sheet_proc.returncode, 1)
+            self.assertTrue(any(f["criterion"] == "saturated-color" for f in sheet_report["findings"]))
+
+            two_btn_fixture = _copy_visual_fixture(Path(tmp), "two-sat-buttons")
+            (two_btn_fixture / "platform/apple/ios/App/TwoPrimaryButtonsView.swift").write_text(
+                "import SwiftUI\nimport Tokens\nstruct TwoPrimaryButtonsView: View {\n"
+                "    var body: some View {\n"
+                "        VStack(spacing: 12) {\n"
+                '            Button("Save") {}.background(.blue)\n'
+                '            Button("Publish") {}.background(.green)\n'
+                "        }.padding(16)\n"
+                "    }\n}\n",
+                encoding="utf-8",
+            )
+            two_btn_proc, two_btn_report = _run_visual_helper(two_btn_fixture, "ios", Path(tmp) / "out-two-buttons")
+            self.assertEqual(two_btn_proc.returncode, 1)
+            self.assertTrue(any(f["criterion"] == "saturated-color" for f in two_btn_report["findings"]))
+
+            for label, expr in (
+                ("plain", 'Text("Clipped").unpolarFont(.text).frame(width: 140, height: 22)'),
+                ("qualified", 'SwiftUI.Text("Clipped").unpolarFont(.text).frame(width: 140, height: 22)'),
+            ):
+                fixed_fixture = _copy_visual_fixture(Path(tmp), f"text-fixed-{label}")
+                (fixed_fixture / "platform/apple/ios/App/TextFixedFrameView.swift").write_text(
+                    "import SwiftUI\nimport Tokens\nstruct TextFixedFrameView: View {\n"
+                    f"    var body: some View {{ {expr} }}\n"
+                    "}\n",
+                    encoding="utf-8",
+                )
+                bad_proc, bad_report = _run_visual_helper(fixed_fixture, "ios", Path(tmp) / f"out-fixed-{label}")
+                self.assertEqual(bad_proc.returncode, 1, label)
+                self.assertTrue(any(f["criterion"] == "no-truncated-text" for f in bad_report["findings"]), label)

@@ -293,8 +293,8 @@ def _direct_modifier_call(node: tree_sitter.Node, source: bytes) -> tuple[str, t
     return _node_text(ident, source).strip(), callee.children[0], args_text
 
 
-def _chain_base_name(node: tree_sitter.Node, source: bytes) -> str:
-    """Walk down chained `.modifier(...)` calls to return the base SwiftUI view identifier (e.g. 'Text', 'Button')."""
+def _chain_base_node(node: tree_sitter.Node, source: bytes) -> tuple[str, tree_sitter.Node]:
+    """Walk down chained `.modifier(...)` calls and return `(base_name, base_node)`."""
     cur = node
     while True:
         if cur.type == "call_expression" and cur.children:
@@ -302,27 +302,53 @@ def _chain_base_name(node: tree_sitter.Node, source: bytes) -> str:
             if first.type == "navigation_expression" and first.children:
                 recv = first.children[0]
                 if recv.type == "simple_identifier" and _node_text(recv, source).strip() == "SwiftUI":
-                    return _node_text(first, source).strip().rsplit(".", 1)[-1]
+                    return _node_text(first, source).strip().rsplit(".", 1)[-1], cur
                 cur = recv
                 continue
-            return _node_text(first, source).strip().rsplit(".", 1)[-1]
+            return _node_text(first, source).strip().rsplit(".", 1)[-1], cur
         if cur.type == "navigation_expression" and cur.children:
             recv = cur.children[0]
             if recv.type == "simple_identifier" and _node_text(recv, source).strip() == "SwiftUI":
-                return _node_text(cur, source).strip().rsplit(".", 1)[-1]
+                return _node_text(cur, source).strip().rsplit(".", 1)[-1], cur
             cur = recv
             continue
-        return _node_text(cur, source).strip().split("(", 1)[0].rsplit(".", 1)[-1]
+        return _node_text(cur, source).strip().split("(", 1)[0].rsplit(".", 1)[-1], cur
 
 
-def _has_button_ancestor(node: tree_sitter.Node, stop_node: tree_sitter.Node, source: bytes) -> bool:
-    """Return True when `node` sits inside a SwiftUI `Button` closure/label within `stop_node`."""
+def _chain_base_name(node: tree_sitter.Node, source: bytes) -> str:
+    """Walk down chained `.modifier(...)` calls to return the base SwiftUI view identifier (e.g. 'Text', 'Button')."""
+    return _chain_base_node(node, source)[0]
+
+
+def _is_direct_button_call(node: tree_sitter.Node, source: bytes) -> bool:
+    """Return True only for a direct `Button(...)` or `SwiftUI.Button(...)` call, never a modifier chained onto it."""
+    if node.type != "call_expression" or not node.children:
+        return False
+    callee = node.children[0]
+    if callee.type == "simple_identifier":
+        return _node_text(callee, source).strip() == "Button"
+    if callee.type == "navigation_expression" and callee.children:
+        recv = callee.children[0]
+        return (
+            recv.type == "simple_identifier"
+            and _node_text(recv, source).strip() == "SwiftUI"
+            and _node_text(callee, source).strip().rsplit(".", 1)[-1] == "Button"
+        )
+    return False
+
+
+def _enclosing_button_node(
+    node: tree_sitter.Node, stop_node: tree_sitter.Node, source: bytes
+) -> tree_sitter.Node | None:
+    """Return the enclosing `Button(...)` call node when `node` sits in its arguments or label closure."""
+    child = node
     cur = node.parent
     while cur is not None and cur != stop_node:
-        if cur.type == "call_expression" and _chain_base_name(cur, source) == "Button":
-            return True
+        if _is_direct_button_call(cur, source) and cur.children and child != cur.children[0]:
+            return cur
+        child = cur
         cur = cur.parent
-    return False
+    return None
 
 
 def _audit_swift_view_saturated_bg(
@@ -333,7 +359,7 @@ def _audit_swift_view_saturated_bg(
     screenshot_ref: str,
 ) -> list[VisualFinding]:
     """Flag saturated backgrounds on containers/screens, permitting one primary Button action (P12)."""
-    button_sat_hits: list[tuple[int, str]] = []
+    button_sat_hits: dict[tuple[int, int], tuple[int, str]] = {}
     for node in _iter_tree(view_node):
         mod = _direct_modifier_call(node, source)
         if mod is None:
@@ -345,8 +371,10 @@ def _audit_swift_view_saturated_bg(
             continue
         bg_line = node.children[0].children[-1].start_point.row + 1
         arg_display = args_text.strip().strip("()")
-        if _chain_base_name(receiver, source) == "Button" or _has_button_ancestor(node, view_node, source):
-            button_sat_hits.append((bg_line, arg_display))
+        base_name, base_node = _chain_base_node(receiver, source)
+        button_node = base_node if base_name == "Button" else _enclosing_button_node(node, view_node, source)
+        if button_node is not None:
+            button_sat_hits.setdefault((button_node.start_byte, button_node.end_byte), (bg_line, arg_display))
             continue
         return [
             VisualFinding(
@@ -361,7 +389,7 @@ def _audit_swift_view_saturated_bg(
             )
         ]
     if len(button_sat_hits) >= 2:
-        first_line, first_arg = button_sat_hits[0]
+        first_line, first_arg = next(iter(button_sat_hits.values()))
         return [
             VisualFinding(
                 screenshot=screenshot_ref,
