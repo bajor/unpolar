@@ -89,7 +89,7 @@ function convert(val: unknown, depth: number, c: NodeCounter): Step {
     >(
       (acc, [k, el]) => {
         if (!acc.ok) return acc;
-        if (hasUnpairedSurrogate(k)) return contractErr("invalid_utf8", k, "surrogate");
+        if (hasUnpairedSurrogate(k)) return contractErr("invalid_utf8", "root", "surrogate");
         const item = convert(el, depth + 1, acc.value.c);
         return item.ok
           ? contractOk({

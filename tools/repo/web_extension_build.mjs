@@ -237,6 +237,34 @@ async function main() {
       `${JSON.stringify(mergedFixtureManifest, null, 2)}\n`,
       "utf8",
     );
+    const fixtureContentResult = await esbuild.build({
+      absWorkingDir: rootAbs,
+      entryPoints: [
+        {
+          in: "platform/web-extension/src/content/fixtureBridgeProbe.ts",
+          out: "content",
+        },
+      ],
+      outdir: fixtureOutDirAbs,
+      bundle: true,
+      minify: true,
+      format: "iife",
+      platform: "browser",
+      target: ["safari17"],
+      charset: "utf8",
+      legalComments: "none",
+      sourcemap: false,
+      metafile: true,
+      alias: {
+        "@unpolar/shared-contracts": path.join(rootAbs, "shared/contracts/ts/src/index.ts"),
+      },
+    });
+    const fixtureContentMeta = normalizeMetafilePaths(
+      fixtureContentResult.metafile,
+      fixtureOutDirAbs,
+      rootAbs,
+    );
+    const fixtureContentBytes = fixtureContentMeta.outputs["content.js"].bytes;
     const canaryResult = await esbuild.build({
       absWorkingDir: rootAbs,
       entryPoints: [
@@ -260,6 +288,11 @@ async function main() {
     const canaryBytes = canaryMeta.outputs[FIXTURE_CANARY_ENTRY.name].bytes;
     const contentCap =
       caps !== null && typeof caps["content.js"] === "number" ? caps["content.js"] : null;
+    if (contentCap !== null && fixtureContentBytes > contentCap) {
+      capErrors.push(
+        `PERF-04: fixture extension entry 'content.js' is ${String(fixtureContentBytes)} bytes, exceeding cap of ${String(contentCap)} bytes`,
+      );
+    }
     if (contentCap !== null && canaryBytes > contentCap) {
       capErrors.push(
         `PERF-04: fixture extension entry '${FIXTURE_CANARY_ENTRY.name}' is ${String(canaryBytes)} bytes, exceeding cap of ${String(contentCap)} bytes`,

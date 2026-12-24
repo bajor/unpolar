@@ -29,7 +29,10 @@ import {
 } from "../src/bridgeTypes.js";
 import type { ExtensionMessageSender } from "../src/browserApi.js";
 import { createContentBridgeClient } from "../src/content/bridgeClient.js";
-import { BRIDGE_PROBE_MARKER_ID, runFixtureBridgeProbeIfApplicable } from "../src/content/index.js";
+import {
+  BRIDGE_PROBE_MARKER_ID,
+  runFixtureBridgeProbeIfApplicable,
+} from "../src/content/fixtureBridgeProbe.js";
 
 const ZERO_REVISION = {
   preferencesRevision: 0,
@@ -147,6 +150,8 @@ describe("021 Native bridge adapters @task-021", () => {
         observedNativeWire.push(rec);
         const conDecoded = decodeContractMessage(encodeStrictUtf8(JSON.stringify(rec)));
         expect(conDecoded.ok).toBe(true);
+        const safariAccess = rec["safariAccess"] as readonly { readonly access: string }[];
+        expect(safariAccess[0]?.access).toBe("unknown");
         const reqId = String(rec["requestId"]);
         return Promise.resolve(encodeContractMessageObject(makeSiteStatusResponse(reqId)));
       },
@@ -227,6 +232,24 @@ describe("021 Native bridge adapters @task-021", () => {
     );
     const spoofedErr = parseBridgeRejectionWire(spoofedReply);
     expect(spoofedErr?.code).toBe("origin_mismatch");
+    expect(nativeCalls).toBe(0);
+
+    // Mismatched siteId for trusted sender host fails closed before native (M1).
+    const badSiteReply = await bg.handleContentMessage(
+      {
+        schemaVersion: "1.0.0",
+        requiredCapabilities: [],
+        requestId: "req-b2-bad-site",
+        type: "GetPageState",
+        siteId: "instagram",
+        origin: X_ORIGIN,
+        pageSessionId: "sess-b2",
+      },
+      makeTrustedSender(X_ORIGIN, "/home"),
+    );
+    const badSiteErr = parseBridgeRejectionWire(badSiteReply);
+    expect(badSiteErr?.code).toBe("origin_mismatch");
+    expect(badSiteErr?.field).toBe("siteId");
     expect(nativeCalls).toBe(0);
 
     // Missing trusted origin fails closed (never treated as pass).
@@ -488,6 +511,76 @@ describe("021 Native bridge adapters @task-021", () => {
     expect(recovered.kind).toBe("ok");
     expect(recovered.attempts).toBe(2);
 
+    // Missing site entry in native response is rejected rather than falling back silently (L4).
+    const emptySitesBg = createBackgroundBridgeAdapter({
+      transport: {
+        send: (req) =>
+          Promise.resolve({
+            kind: "ok",
+            value: { ...makeSiteStatusResponse(req.requestId), sites: [] } as NativeResponseMessage,
+            attempts: 1,
+          }),
+      },
+      instanceId: "bg-l4",
+      expectedExtensionId: "ext-unpolar",
+    });
+    const missingSiteReply = parseBridgeRejectionWire(
+      await emptySitesBg.handleContentMessage(
+        {
+          schemaVersion: "1.0.0",
+          requiredCapabilities: [],
+          requestId: "req-l4-empty",
+          type: "GetPageState",
+          siteId: "x",
+          origin: X_ORIGIN,
+          pageSessionId: "sess-l4",
+        },
+        sender,
+      ),
+    );
+    expect(missingSiteReply?.code).toBe("malformed_payload");
+    expect(missingSiteReply?.field).toBe("sites");
+
+    // Retryable GetSiteStatus attempt 2 uses a fresh attempt requestId to avoid false dedup (L3).
+    const retryIds: string[] = [];
+    const retryBg = createBackgroundBridgeAdapter({
+      transport: {
+        send: (req) => {
+          retryIds.push(req.requestId);
+          if (retryIds.length === 1) {
+            return Promise.resolve({
+              kind: "rejected",
+              error: createBridgeError("transport_unavailable", null, req.requestId, true),
+              attempts: 1,
+              saved: false,
+            });
+          }
+          return Promise.resolve({
+            kind: "ok",
+            value: makeSiteStatusResponse(req.requestId, "x"),
+            attempts: 1,
+          });
+        },
+      },
+      instanceId: "bg-l3",
+      expectedExtensionId: "ext-unpolar",
+    });
+    const retriedReply = (await retryBg.handleContentMessage(
+      {
+        schemaVersion: "1.0.0",
+        requiredCapabilities: [],
+        requestId: "req-l3-retry",
+        type: "GetPageState",
+        siteId: "x",
+        origin: X_ORIGIN,
+        pageSessionId: "sess-l3",
+      },
+      sender,
+    )) as Readonly<Record<string, unknown>>;
+    expect(retryIds).toEqual(["req-l3-retry", "req-l3-retry-r1"]);
+    expect(retriedReply["type"]).toBe("PageStateResponse");
+    expect(retriedReply["requestId"]).toBe("req-l3-retry");
+
     // Exhausted retry budget stops at maxRestartRetries + 1 = 2 attempts with saved: false.
     let failCalls = 0;
     const boundedClient = createContentBridgeClient({
@@ -550,6 +643,28 @@ describe("021 Native bridge adapters @task-021", () => {
     expect(err).not.toBeNull();
     const out = JSON.stringify(badOpReply) + (err !== null ? formatBridgeError(err) : "");
     expect(out).not.toContain(SYNTHETIC_SECRET_TEXT);
+
+    // Unknown JSON key containing synthetic message text must never leak via error.field (H1/B5).
+    const unknownKeyReply = await bg.handleContentMessage(
+      {
+        schemaVersion: "1.0.0",
+        requiredCapabilities: [],
+        requestId: "req-b5-key",
+        type: "GetPageState",
+        siteId: "x",
+        origin: X_ORIGIN,
+        pageSessionId: "sess-b5",
+        [SYNTHETIC_SECRET_TEXT]: "x",
+      },
+      sender,
+    );
+    const unknownKeyErr = parseBridgeRejectionWire(unknownKeyReply);
+    expect(unknownKeyErr?.code).toBe("malformed_payload");
+    expect(unknownKeyErr?.field).toBe("root");
+    const unknownKeyOut =
+      JSON.stringify(unknownKeyReply) +
+      (unknownKeyErr !== null ? formatBridgeError(unknownKeyErr) : "");
+    expect(unknownKeyOut).not.toContain(SYNTHETIC_SECRET_TEXT);
   });
 
   it("runs isolated Debug fixture bridge probe only on loopback probe routes without reading page DOM @task-021 @REQ-SITE-CHOICE", async () => {

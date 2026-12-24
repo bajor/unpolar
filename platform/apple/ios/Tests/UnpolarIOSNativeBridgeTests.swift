@@ -170,6 +170,18 @@ struct UnpolarIOSNativeBridgeTests {
         let reply = handler.handleSafariMessageObject(overBoundObj, sender: sender)
         #expect(reply["code"] as? String == "bound_exceeded")
         #expect(!String(describing: reply).contains(Self.secretMarker))
+
+        let unknownKeyJson =
+            #"{"schemaVersion":"1.0.0","requiredCapabilities":[],"requestId":"req-b5-key","#
+            + #""type":"GetSiteStatus","safariAccess":[],"pluginHealth":[],"\#(Self.secretMarker)":"x"}"#
+        if case .rejected(let err) = handler.handle(utf8Bytes: Array(unknownKeyJson.utf8), sender: sender) {
+            #expect(err.code == .malformedPayload)
+            #expect(err.field == "root")
+            #expect(!err.description.contains(Self.secretMarker))
+            #expect(!String(describing: err.toWireDictionary()).contains(Self.secretMarker))
+        } else {
+            Issue.record("Expected malformedPayload for unknown field")
+        }
     }
 
     /// @task-021 @REQ-EFFICIENCY @entry-platform-apple-20261224-02 @entry-platform-apple-ios-20261224-03
