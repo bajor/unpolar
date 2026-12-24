@@ -468,7 +468,7 @@ class P12PerAppVisualReviewTests(unittest.TestCase):
                 '                Image(systemName: "star").frame(width: 24, height: 24)\n'
                 '                Text("Label").unpolarFont(.text)\n'
                 "            }\n"
-                '            Button("Continue") {}.background(.blue)\n'
+                '            Button {} label: { Text("Continue").unpolarFont(.text).background(.blue) }\n'
                 "        }.padding(16)\n"
                 "    }\n}\n",
                 encoding="utf-8",
@@ -479,7 +479,7 @@ class P12PerAppVisualReviewTests(unittest.TestCase):
 
             (clean_btn_icon / "platform/apple/ios/App/TextFixedFrameView.swift").write_text(
                 "import SwiftUI\nimport Tokens\nstruct TextFixedFrameView: View {\n"
-                '    var body: some View { Text("Clipped").unpolarFont(.text).frame(width: 140, height: 22) }\n'
+                '    var body: some View { SwiftUI.Text("Clipped").unpolarFont(.text).frame(width: 140, height: 22) }\n'
                 "}\n",
                 encoding="utf-8",
             )

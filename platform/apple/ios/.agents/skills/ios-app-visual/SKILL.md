@@ -21,7 +21,7 @@ Run `ios-app-visual` from the repository root (or from `platform/apple/ios/`):
 
 - **Pre-gate (`make visual-check`):** Always executes `STYLE-01` `visual-check` for `ios` first. Any failure immediately stops the review before capturing or evaluating any screenshot and exits non-zero.
 - **Simulator capture route (`--routes simulator`):** Selects the latest available iOS 26+ `iPhone` (`iPhone Air` / `iPhone 17`) and `iPad` (`iPad Air`) Simulators from `xcodebuild -showdestinations`, toggles `/usr/bin/xcrun simctl ui <udid> appearance light|dark` (restoring `light` in cleanup), executes `UnpolarIOSUITests/UnpolarIOSVisualCaptureTests` for `UICTContentSizeCategoryL` and `UICTContentSizeCategoryAccessibilityXXXL` plus hosted `UnpolarIOSTests/UnpolarIOSPopupVisualTests` against the real bundled `UnpolarSafariExtension.appex` popup at `16px` and `32px` root in light/dark mode, and generates `squint-*.png` blurred copies while retaining all proof artifacts.
-- **Physical device route (`--routes device`):** Checks physical `iPad Air M3` (`iPad15,3`) availability via `devicectl` and fails closed when unavailable (use `--routes simulator` for the `ADR-0078` simulated iPad fallback).
+- **Physical device route (`--routes device`):** Physical `iPad Air M3` (`iPad15,3`) visual capture is not implemented in R1 and fails closed; use `--routes simulator` for the `ADR-0078` simulated iPhone/iPad capture.
 - **Static-source / pre-captured mode:** Pass `--routes static` on Linux CI (or `--captures-dir <dir>` to evaluate pre-captured PNGs and metrics JSON deterministically).
 - **Isolation:** Disposable simulators use isolated names and temp App Group directories (`--unpolar-fixture-mode --unpolar-app-group-temp-dir=<tmp>`) and never mutate user simulators.
 
