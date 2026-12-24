@@ -152,17 +152,20 @@ actor SafariFixtureHost {
         }
         listener = nil
         activeListener.newConnectionHandler = nil
-        if case .cancelled = activeListener.state {
-            return
-        }
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let gate = ListenerStopGate(continuation: continuation)
-            activeListener.stateUpdateHandler = { state in
-                if case .cancelled = state {
+            queue.async {
+                if case .cancelled = activeListener.state {
                     gate.complete()
+                    return
                 }
+                activeListener.stateUpdateHandler = { state in
+                    if case .cancelled = state {
+                        gate.complete()
+                    }
+                }
+                activeListener.cancel()
             }
-            activeListener.cancel()
         }
     }
 
