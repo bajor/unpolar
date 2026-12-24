@@ -224,7 +224,7 @@ describe("021 Native bridge adapters @task-021", () => {
         requiredCapabilities: [],
         requestId: "req-b2-spoof",
         type: "GetPageState",
-        siteId: "x",
+        siteId: "fixture-loopback",
         origin: X_ORIGIN,
         pageSessionId: "sess-b2",
       },
@@ -232,6 +232,7 @@ describe("021 Native bridge adapters @task-021", () => {
     );
     const spoofedErr = parseBridgeRejectionWire(spoofedReply);
     expect(spoofedErr?.code).toBe("origin_mismatch");
+    expect(spoofedErr?.field).toBe("origin");
     expect(nativeCalls).toBe(0);
 
     // Mismatched siteId for trusted sender host fails closed before native (M1).
