@@ -135,19 +135,20 @@ class Task020aSafariFixtureRouteTests(unittest.TestCase):
                 strict_on_same,
             )
 
-            # Inert canary messaging/DOM-read guard rejects runtime.sendMessage and runtime.connect.
+            # Inert canary messaging/DOM-read guard rejects runtime.sendMessage, runtime.connect, and runtime.connectNative.
             bad_canary_dir = tmp_path / "fixture-messaging-canary"
             shutil.copytree(self._fix_dir, bad_canary_dir)
-            (bad_canary_dir / FIXTURE_CANARY_SCRIPT).write_text(
-                "chrome.runtime.sendMessage({ping:true});\n",
-                encoding="utf-8",
-            )
-            canary_errs = audit_built_extension_dir(
-                bad_canary_dir,
-                label="fixture-messaging-canary",
-                mode=FixtureRouteMode.FIXTURE_TEST,
-            )
-            self.assertTrue(any("runtime.sendMessage" in err for err in canary_errs), canary_errs)
+            for forbidden_call in ("runtime.sendMessage", "runtime.connectNative"):
+                (bad_canary_dir / FIXTURE_CANARY_SCRIPT).write_text(
+                    f"chrome.{forbidden_call}({{}});\n",
+                    encoding="utf-8",
+                )
+                canary_errs = audit_built_extension_dir(
+                    bad_canary_dir,
+                    label="fixture-messaging-canary",
+                    mode=FixtureRouteMode.FIXTURE_TEST,
+                )
+                self.assertTrue(any(forbidden_call in err for err in canary_errs), canary_errs)
 
     def test_b3_release_manifest_and_catalog_exclude_fixture_site_host_and_route_plus_seeded_deviation(self) -> None:
         """@task-020a @REQ-SITE-CHOICE @entry-platform-web-extension-20261224-02 B3: Release manifest and production catalog list no fixture site, host, or route; adding a fixture site to live catalog fails."""
