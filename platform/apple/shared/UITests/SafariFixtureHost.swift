@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import XCTest
 
 /// Construction errors enforcing strict loopback-only, non-ephemeral fixture host bounds (Task 020a).
 enum FixtureEndpointError: Error, Equatable, Sendable {
@@ -41,9 +42,8 @@ struct FixtureLoopbackEndpoint: Equatable, Sendable {
         "\(host):\(port)"
     }
 
-    func pageURL(path: String = "/feed") throws -> URL {
-        let normalized = path.hasPrefix("/") ? path : "/\(path)"
-        guard let url = URL(string: "http://\(host):\(port)\(normalized)") else {
+    func pageURL(path: String) throws -> URL {
+        guard let url = URL(string: "http://\(host):\(port)\(path)") else {
             throw URLError(.badURL)
         }
         return url
@@ -58,7 +58,6 @@ struct FixtureRequestRecord: Equatable, Codable, Sendable {
     let isLoopbackHost: Bool
     let hasRequestBody: Bool
     let statusCode: Int
-    let syntheticOnlyResponse: Bool
 }
 
 enum SafariFixtureHostError: Error, Equatable, Sendable {
@@ -108,9 +107,6 @@ actor SafariFixtureHost {
     }
 
     func start() async throws {
-        guard listener == nil else {
-            return
-        }
         guard let nwPort = NWEndpoint.Port(rawValue: endpoint.port) else {
             throw SafariFixtureHostError.invalidPort(endpoint.port)
         }
@@ -164,25 +160,21 @@ actor SafariFixtureHost {
             }
             activeListener.cancel()
         }
-        activeListener.stateUpdateHandler = nil
     }
 
     func recordedRequests() -> [FixtureRequestRecord] {
         requestLog
     }
 
-    func resetRequestLog() {
-        requestLog.removeAll()
-    }
-
     private func accept(_ connection: NWConnection) {
         let key = ObjectIdentifier(connection)
         activeConnections[key] = connection
         connection.stateUpdateHandler = { [weak self] state in
-            if case .cancelled = state {
+            switch state {
+            case .cancelled, .failed:
                 Task { await self?.removeConnection(key) }
-            } else if case .failed = state {
-                Task { await self?.removeConnection(key) }
+            default:
+                break
             }
         }
         connection.start(queue: queue)
@@ -201,16 +193,16 @@ actor SafariFixtureHost {
         let rawRequest = data.flatMap { String(bytes: $0, encoding: .utf8) } ?? ""
         let parsed = Self.parseHTTPRequest(rawRequest, expectedHostPort: endpoint.hostPortHeader)
         let response = Self.buildHTTPResponse(for: parsed)
-        let record = FixtureRequestRecord(
-            method: parsed.method,
-            path: parsed.path,
-            hostHeader: parsed.hostHeader,
-            isLoopbackHost: parsed.isLoopbackHost,
-            hasRequestBody: parsed.hasBody,
-            statusCode: response.statusCode,
-            syntheticOnlyResponse: true
+        requestLog.append(
+            FixtureRequestRecord(
+                method: parsed.method,
+                path: parsed.path,
+                hostHeader: parsed.hostHeader,
+                isLoopbackHost: parsed.isLoopbackHost,
+                hasRequestBody: parsed.hasBody,
+                statusCode: response.statusCode
+            )
         )
-        requestLog.append(record)
 
         connection.send(
             content: response.wireData,
@@ -264,18 +256,23 @@ actor SafariFixtureHost {
 
     private static func buildHTTPResponse(for request: ParsedHTTPRequest) -> BuiltHTTPResponse {
         guard request.method == "GET" || request.method == "HEAD" else {
-            let body = "Method Not Allowed\n"
             return BuiltHTTPResponse(
                 statusCode: 405,
                 wireData: formatWireResponse(
-                    status: "405 Method Not Allowed", contentType: "text/plain", body: body)
+                    status: "405 Method Not Allowed",
+                    contentType: "text/plain",
+                    body: "Method Not Allowed\n"
+                )
             )
         }
         guard request.path == "/" || request.path == "/feed" else {
-            let body = "Not Found\n"
             return BuiltHTTPResponse(
                 statusCode: 404,
-                wireData: formatWireResponse(status: "404 Not Found", contentType: "text/plain", body: body)
+                wireData: formatWireResponse(
+                    status: "404 Not Found",
+                    contentType: "text/plain",
+                    body: "Not Found\n"
+                )
             )
         }
         let body = request.method == "HEAD" ? "" : syntheticFeedHTML
@@ -307,6 +304,108 @@ actor SafariFixtureHost {
     }
 }
 
+/// Shared XCUITest driver for iOS/iPadOS and macOS Safari fixture route verification (Task 020a, B1 & B5).
+enum SafariFixtureRouteRunner {
+    @MainActor static func verifyLoopbackHostLifecycle() async throws {
+        XCTAssertThrowsError(try FixtureLoopbackEndpoint(host: "0.0.0.0", port: 41973))
+        XCTAssertThrowsError(try FixtureLoopbackEndpoint(host: "127.0.0.1", port: 0))
+
+        let endpoint = try FixtureLoopbackEndpoint.defaultEndpoint()
+        let host = SafariFixtureHost(endpoint: endpoint)
+        try await host.start()
+
+        let url = try endpoint.pageURL(path: "/feed")
+        let (data, response) = try await URLSession.shared.data(from: url)
+        let httpResponse = try XCTUnwrap(response as? HTTPURLResponse)
+        XCTAssertEqual(httpResponse.statusCode, 200)
+        XCTAssertEqual(httpResponse.value(forHTTPHeaderField: "Cache-Control"), "no-store")
+        XCTAssertTrue(
+            (httpResponse.value(forHTTPHeaderField: "Content-Security-Policy") ?? "")
+                .contains("connect-src 'none'")
+        )
+
+        let body = String(bytes: data, encoding: .utf8) ?? ""
+        XCTAssertTrue(body.contains(SafariFixtureHost.syntheticHeading))
+        XCTAssertTrue(body.contains(SafariFixtureHost.syntheticMarkerAttribute))
+
+        let requests = await host.recordedRequests()
+        XCTAssertEqual(requests.count, 1)
+        XCTAssertTrue(requests.allSatisfy { $0.isLoopbackHost && !$0.hasRequestBody })
+        await host.stop()
+
+        let secondHost = SafariFixtureHost(endpoint: endpoint)
+        try await secondHost.start()
+        let (_, secondResponse) = try await URLSession.shared.data(from: url)
+        XCTAssertEqual((secondResponse as? HTTPURLResponse)?.statusCode, 200)
+        await secondHost.stop()
+    }
+
+    @MainActor static func verifyRealSafariInertCanary(
+        in testCase: XCTestCase,
+        safariBundleIdentifier: String,
+        terminateBeforeOpen: Bool,
+        activateAfterOpen: Bool,
+        attachmentName: String
+    ) async throws {
+        let endpoint = try FixtureLoopbackEndpoint.defaultEndpoint()
+        let host = SafariFixtureHost(endpoint: endpoint)
+        try await host.start()
+
+        let safari = XCUIApplication(bundleIdentifier: safariBundleIdentifier)
+        if terminateBeforeOpen {
+            safari.terminate()
+        }
+        let feedURL = try endpoint.pageURL(path: "/feed")
+        let rootURL = try endpoint.pageURL(path: "/")
+
+        var missingCanaryURL: String?
+        for pageURL in [feedURL, rootURL] {
+            safari.open(pageURL)
+            if activateAfterOpen {
+                safari.activate()
+            }
+            let heading = safari.webViews.staticTexts[SafariFixtureHost.syntheticHeading].firstMatch
+            if !heading.waitForExistence(timeout: 20) {
+                await host.stop()
+                XCTFail("Safari did not render synthetic fixture page at \(pageURL.absoluteString)")
+                return
+            }
+            let inertMarker = safari.webViews.staticTexts[SafariFixtureHost.inertCanaryMarkerText].firstMatch
+            if !inertMarker.waitForExistence(timeout: 15) {
+                missingCanaryURL = pageURL.absoluteString
+                break
+            }
+        }
+
+        let requests = await host.recordedRequests()
+        await host.stop()
+
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let jsonData = try? encoder.encode(requests)
+        if let jsonData, let jsonText = String(bytes: jsonData, encoding: .utf8) {
+            let attachment = XCTAttachment(string: jsonText)
+            attachment.name = attachmentName
+            attachment.lifetime = .keepAlways
+            testCase.add(attachment)
+        }
+
+        if let missingCanaryURL {
+            XCTFail(
+                "Signed Debug extension inert content script did not load on \(missingCanaryURL). "
+                    + "Confirm Unpolar Safari extension is enabled and allowed on \(endpoint.hostPortHeader)."
+            )
+            return
+        }
+
+        XCTAssertGreaterThanOrEqual(requests.count, 2)
+        XCTAssertTrue(
+            requests.allSatisfy { $0.isLoopbackHost && !$0.hasRequestBody },
+            "Fixture host observed unexpected non-loopback or non-synthetic traffic: \(requests)"
+        )
+    }
+}
+
 /// Ensures `CheckedContinuation` resumes at most once across `NWListener` cancellation.
 private final class ListenerStopGate: Sendable {
     private let lock = NSLock()
@@ -335,13 +434,11 @@ private final class ListenerStartGate: Sendable {
     }
 
     func succeed() {
-        let cont = takeContinuation()
-        cont?.resume(returning: ())
+        takeContinuation()?.resume(returning: ())
     }
 
     func fail(_ error: Error) {
-        let cont = takeContinuation()
-        cont?.resume(throwing: error)
+        takeContinuation()?.resume(throwing: error)
     }
 
     private func takeContinuation() -> CheckedContinuation<Void, Error>? {

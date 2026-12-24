@@ -35,17 +35,7 @@ export interface FixtureDocumentLike {
 
 export interface FixtureMountResult {
   readonly mounted: boolean;
-  readonly readPageContent: false;
   readonly markerText: string | null;
-}
-
-/** Return true strictly for the isolated loopback fixture endpoint. */
-export function isAllowedFixtureLocation(location: FixtureLocationLike): boolean {
-  return (
-    location.protocol === FIXTURE_LOOPBACK_PROTOCOL &&
-    location.hostname === FIXTURE_LOOPBACK_HOST &&
-    location.port === FIXTURE_LOOPBACK_PORT
-  );
 }
 
 /**
@@ -56,20 +46,13 @@ export function mountInertFixtureCanary(
   location: FixtureLocationLike,
   doc: FixtureDocumentLike,
 ): FixtureMountResult {
-  if (!isAllowedFixtureLocation(location)) {
-    return Object.freeze({
-      mounted: false,
-      readPageContent: false,
-      markerText: null,
-    });
-  }
-  const container = doc.body ?? doc.documentElement;
+  const isFixtureOrigin =
+    location.protocol === FIXTURE_LOOPBACK_PROTOCOL &&
+    location.hostname === FIXTURE_LOOPBACK_HOST &&
+    location.port === FIXTURE_LOOPBACK_PORT;
+  const container = isFixtureOrigin ? (doc.body ?? doc.documentElement) : null;
   if (container === null) {
-    return Object.freeze({
-      mounted: false,
-      readPageContent: false,
-      markerText: null,
-    });
+    return Object.freeze({ mounted: false, markerText: null });
   }
   doc.documentElement?.setAttribute("data-unpolar-fixture-loaded", "inert");
   const marker = doc.createElement("p");
@@ -78,11 +61,7 @@ export function mountInertFixtureCanary(
   marker.setAttribute("data-unpolar-fixture-loaded", "inert");
   marker.appendChild(doc.createTextNode(FIXTURE_CANARY_MARKER_TEXT));
   container.appendChild(marker);
-  return Object.freeze({
-    mounted: true,
-    readPageContent: false,
-    markerText: FIXTURE_CANARY_MARKER_TEXT,
-  });
+  return Object.freeze({ mounted: true, markerText: FIXTURE_CANARY_MARKER_TEXT });
 }
 
 if (typeof window !== "undefined" && typeof document !== "undefined") {

@@ -16,10 +16,8 @@ from typing import Any
 
 import yaml
 
-from tools.repo.apple_verify import (
-    check_xcodeproj_drift,
-    scan_private_signing_identities,
-)
+from tools.repo.apple_audit_policy import scan_private_signing_identities
+from tools.repo.apple_verify import check_xcodeproj_drift
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 PROJECT_YML = REPO_ROOT / "project.yml"

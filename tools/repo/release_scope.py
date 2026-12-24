@@ -24,21 +24,13 @@ from .ownership import (
     parse_module_registry,
 )
 from .release_cut import RELEASE_ORDER
+from .web_extension import FIXTURE_LEAK_HOST_RE, FIXTURE_RESOURCE_NAMES
 
 CONTRACT_REL = "docs/architecture/specs/r1-delivery-contract.yaml"
 FORBIDDEN_LOCAL_SITES_PREFIX = "features/content-filtering/sites"
 R1_ALLOWED_SITES = frozenset({"x", "instagram"})
 PROD_MANIFEST_REL = "platform/web-extension/manifest.json"
 PROD_SITE_CATALOG_REL = "shared/contracts/sites/catalog.json"
-FIXTURE_HOST_LEAK_RE = re.compile(r"(?:127\.0\.0\.1|localhost|0\.0\.0\.0|^http://)", re.IGNORECASE)
-FIXTURE_RESOURCE_BASENAMES = frozenset(
-    {
-        "fixture-canary.js",
-        "fixture-catalog.json",
-        "manifest.fixture.json",
-        "synthetic-feed.html",
-    }
-)
 FORBIDDEN_COLLECTION_SYNC_MODULES = frozenset({"feedback-collection", "training-export", "device-sync"})
 FORBIDDEN_TRAINING_MODULES = frozenset({"training", "local-training", "unpolar-training"})
 FORBIDDEN_PREMIUM_MODULES = frozenset(
@@ -342,7 +334,7 @@ def _audit_manifest_json_for_fixture_leaks(raw_bytes: bytes, label: str) -> list
         if isinstance(raw_hosts, list):
             for perm in raw_hosts:
                 perm_str = str(perm)
-                if perm_str == "<all_urls>" or FIXTURE_HOST_LEAK_RE.search(perm_str):
+                if perm_str == "<all_urls>" or FIXTURE_LEAK_HOST_RE.search(perm_str):
                     errors.append(f"REL-01/SITE-01: {label}: leaked fixture/broad permission '{perm_str}' in {key}")
     raw_cs = manifest.get("content_scripts")
     if isinstance(raw_cs, list):
@@ -351,11 +343,11 @@ def _audit_manifest_json_for_fixture_leaks(raw_bytes: bytes, label: str) -> list
                 continue
             for pat in entry.get("matches") or ():
                 pat_str = str(pat)
-                if pat_str == "<all_urls>" or FIXTURE_HOST_LEAK_RE.search(pat_str):
+                if pat_str == "<all_urls>" or FIXTURE_LEAK_HOST_RE.search(pat_str):
                     errors.append(f"REL-01/SITE-01: {label}: leaked fixture content_scripts match '{pat_str}'")
             for js_file in entry.get("js") or ():
                 js_str = str(js_file)
-                if Path(js_str).name in FIXTURE_RESOURCE_BASENAMES or "fixture" in js_str.lower():
+                if Path(js_str).name in FIXTURE_RESOURCE_NAMES or "fixture" in js_str.lower():
                     errors.append(f"REL-01/SITE-01: {label}: leaked fixture resource '{js_str}'")
     return errors
 
@@ -380,7 +372,7 @@ def _audit_catalog_json_for_fixture_leaks(raw_bytes: bytes, label: str) -> list[
             )
         for pat in site.get("matches") or ():
             pat_str = str(pat)
-            if pat_str == "<all_urls>" or FIXTURE_HOST_LEAK_RE.search(pat_str):
+            if pat_str == "<all_urls>" or FIXTURE_LEAK_HOST_RE.search(pat_str):
                 errors.append(f"REL-01/SITE-01: {label}: leaked fixture host '{pat_str}' in production catalog")
     return errors
 
@@ -395,7 +387,7 @@ def audit_release_candidate_for_fixture_leaks(candidate_dir: Path, *, label: str
             continue
         rel = path.relative_to(candidate_dir).as_posix()
         name = path.name
-        if name in FIXTURE_RESOURCE_BASENAMES or "fixture" in name.lower():
+        if name in FIXTURE_RESOURCE_NAMES or "fixture" in name.lower():
             errors.append(f"REL-01/SITE-01: {label}: leaked fixture resource '{rel}' in Release candidate")
         if name == "manifest.json":
             errors.extend(_audit_manifest_json_for_fixture_leaks(path.read_bytes(), f"{label}/{rel}"))
