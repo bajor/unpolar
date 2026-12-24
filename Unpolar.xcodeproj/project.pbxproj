@@ -35,6 +35,7 @@
 		6B67B2F1E7FFE08658C56321 /* SharedContracts in Frameworks */ = {isa = PBXBuildFile; productRef = 1F9F49E851A83BC7E9D1D393 /* SharedContracts */; };
 		742A4F386A11FDACBA4B2B6F /* UnpolarMacOSTypographyScalingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07F02665DDEB309FEB6083A5 /* UnpolarMacOSTypographyScalingTests.swift */; };
 		7A2EEEC630FAA62AFA0C4C7E /* UnpolarMacOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 991E25029F65492A4C5B6983 /* UnpolarMacOSApp.swift */; };
+		7DD03520F386C4E649E91D0F /* UnpolarIOSSafariFixtureRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF716A07EDDEF7CF9762DC04 /* UnpolarIOSSafariFixtureRouteTests.swift */; };
 		836F98F2EA358D507F41991B /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = B41D8605C682A7CB99A3DB57 /* SafariWebExtensionHandler.swift */; };
 		84ED93C39577D8125915DCD9 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 2810C42FA44939B45A6F9290 /* PrivacyInfo.xcprivacy */; };
 		8D04B48C6126184C9DEBA2A7 /* UnpolarIOSUXAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB57FE86149973E449834226 /* UnpolarIOSUXAccessibilityTests.swift */; };
@@ -46,12 +47,15 @@
 		9EBFB01AA1F45B2AE7D374F2 /* LaunchIdleSmokeBenchmarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43ED71E34D3174FA35E68980 /* LaunchIdleSmokeBenchmarks.swift */; };
 		A7F5F26DE45E296E38CC85D8 /* AppGroupContainerResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = E21A71E4F5E90EE8C0655457 /* AppGroupContainerResolver.swift */; };
 		AA419E8F832C8FF6E97EEF16 /* UnpolarAppComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3828FBDCF43258DA6ABC5784 /* UnpolarAppComposition.swift */; };
+		AAF1140DEB704A9FE8CF9FD9 /* SafariFixtureHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 807F1A35FF1F109C87E8BD95 /* SafariFixtureHost.swift */; };
 		B06740702E71F0A3486A73D1 /* UnpolarBundledModelmacOS.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 0544FF39151EA85A78CE4779 /* UnpolarBundledModelmacOS.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		C355C53C1D641F1D19880915 /* UnpolarMacOSSafariFixtureRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACD79AAE0876AB0726EF7A12 /* UnpolarMacOSSafariFixtureRouteTests.swift */; };
 		C43D490680395CB2F3636E27 /* LaunchIdleSmokeBenchmarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43ED71E34D3174FA35E68980 /* LaunchIdleSmokeBenchmarks.swift */; };
 		C7B40B6AFBA601EBD296DB66 /* AppGroupContainerResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = E21A71E4F5E90EE8C0655457 /* AppGroupContainerResolver.swift */; };
 		CA93A37D617FE8DDB1E6D238 /* UnpolarIOSPopupVisualTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BB7566C45EE74756386D64C /* UnpolarIOSPopupVisualTests.swift */; };
 		CB43DF32BE3B39AEE5C233E1 /* UnpolarInertStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1AC1684A05096BB7CC89750 /* UnpolarInertStatusView.swift */; };
 		CEFB4028A58799AC02B1178D /* UnpolarAppComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3828FBDCF43258DA6ABC5784 /* UnpolarAppComposition.swift */; };
+		D0292FF369D37C68CA434D75 /* SafariFixtureHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 807F1A35FF1F109C87E8BD95 /* SafariFixtureHost.swift */; };
 		D3F9513CF86900C56714D414 /* UnpolarMacOSInferenceXPC.xpc in CopyFiles */ = {isa = PBXBuildFile; fileRef = 14069E66B2E8AAC5E945BA8F /* UnpolarMacOSInferenceXPC.xpc */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		D4980403DA4E4A2233CD6671 /* UnpolarMacOSSafariExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 39950EE857627ADCECE5E907 /* UnpolarMacOSSafariExtension.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		D78B54D3A00D80D55899C311 /* UnpolarBundledModelmacOS.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0544FF39151EA85A78CE4779 /* UnpolarBundledModelmacOS.framework */; };
@@ -247,12 +251,14 @@
 		71292C8E5D991F1EB474FC5C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		7BDCC9696B452A1AA0925026 /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
 		7DEF6A7F4FA8AC0C2FD2CFD5 /* UnpolarIOSSkeletonTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarIOSSkeletonTests.swift; sourceTree = "<group>"; };
+		807F1A35FF1F109C87E8BD95 /* SafariFixtureHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariFixtureHost.swift; sourceTree = "<group>"; };
 		911BB8DAF90F3B5FC9610761 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		91D6051057AE4539442DC8D1 /* BundledModelMarker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundledModelMarker.swift; sourceTree = "<group>"; };
 		94DC587885C6B838BC8D8A9C /* UnpolarMacOSUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UnpolarMacOSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		956B3313449C2A2BD0541A58 /* UnpolarIOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarIOSApp.swift; sourceTree = "<group>"; };
 		977A9B5A33EE3FC1AAF5E69C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		991E25029F65492A4C5B6983 /* UnpolarMacOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarMacOSApp.swift; sourceTree = "<group>"; };
+		ACD79AAE0876AB0726EF7A12 /* UnpolarMacOSSafariFixtureRouteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarMacOSSafariFixtureRouteTests.swift; sourceTree = "<group>"; };
 		AF4F9220FF2E073632D70990 /* UnpolarMacOSTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = UnpolarMacOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B41D8605C682A7CB99A3DB57 /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
 		BB769F2F788D591C89334B70 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -263,6 +269,7 @@
 		E21A71E4F5E90EE8C0655457 /* AppGroupContainerResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroupContainerResolver.swift; sourceTree = "<group>"; };
 		EB38AD6E8B0A30339D090DEA /* UnpolarMacOSVisualCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarMacOSVisualCaptureTests.swift; sourceTree = "<group>"; };
 		EF19BBBA34636F4049F53BEE /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		EF716A07EDDEF7CF9762DC04 /* UnpolarIOSSafariFixtureRouteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarIOSSafariFixtureRouteTests.swift; sourceTree = "<group>"; };
 		F104AF09CFCBC79DD5EED1AC /* InferenceXPCService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InferenceXPCService.swift; sourceTree = "<group>"; };
 		F1B309AB5F48486B596637A7 /* UnpolarIOSUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = UnpolarIOSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F2181A73E6E4AEDB197DFCA6 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
@@ -464,8 +471,17 @@
 				B54442AE13BE818D64D58AB9 /* Resources */,
 				FFD0673AF11EF3ACBD15CADE /* store */,
 				17FAF33A8E1E4B1B79F1CD7B /* UI */,
+				A98130D64FCC284771133231 /* UITests */,
 			);
 			path = shared;
+			sourceTree = "<group>";
+		};
+		A98130D64FCC284771133231 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				807F1A35FF1F109C87E8BD95 /* SafariFixtureHost.swift */,
+			);
+			path = UITests;
 			sourceTree = "<group>";
 		};
 		B54442AE13BE818D64D58AB9 /* Resources */ = {
@@ -488,6 +504,7 @@
 		C5E34242B3383D8EC1782A21 /* UITests */ = {
 			isa = PBXGroup;
 			children = (
+				ACD79AAE0876AB0726EF7A12 /* UnpolarMacOSSafariFixtureRouteTests.swift */,
 				07F02665DDEB309FEB6083A5 /* UnpolarMacOSTypographyScalingTests.swift */,
 				38D5246074B9914454A58073 /* UnpolarMacOSUXAccessibilityTests.swift */,
 				EB38AD6E8B0A30339D090DEA /* UnpolarMacOSVisualCaptureTests.swift */,
@@ -552,6 +569,7 @@
 		FACBA68D9F44E4460EE8E6F1 /* UITests */ = {
 			isa = PBXGroup;
 			children = (
+				EF716A07EDDEF7CF9762DC04 /* UnpolarIOSSafariFixtureRouteTests.swift */,
 				522E2FDE6CDFB2BD5830098C /* UnpolarIOSTypographyScalingTests.swift */,
 				DB57FE86149973E449834226 /* UnpolarIOSUXAccessibilityTests.swift */,
 				2AB60B3D6D18A47FB000A62E /* UnpolarIOSVisualCaptureTests.swift */,
@@ -972,7 +990,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "#!/bin/sh\nset -eu\n\n# Copy built Safari Web Extension resources into the signed .appex bundle (Task 019).\n# Preserves nested icons/ and _locales/{en,pl}/ directories cleanly under Xcode user script sandboxing.\nSRC_DIR=\"${SRCROOT}/platform/web-extension/dist\"\nDST_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\nif [ ! -f \"${SRC_DIR}/manifest.json\" ]; then\n    echo \"error: missing built web-extension resources under platform/web-extension/dist (run 'make build-web-extension')\" >&2\n    exit 1\nfi\n\nfor rel in \\\n    manifest.json \\\n    background.js \\\n    popup.html \\\n    popup.js \\\n    tokens.css \\\n    popup.css \\\n    content.js \\\n    _locales/en/messages.json \\\n    _locales/pl/messages.json \\\n    icons/icon-16.png \\\n    icons/icon-32.png \\\n    icons/icon-48.png \\\n    icons/icon-96.png \\\n    icons/icon-128.png\ndo\n    mkdir -p \"$(dirname \"${DST_DIR}/${rel}\")\"\n    cp -f \"${SRC_DIR}/${rel}\" \"${DST_DIR}/${rel}\"\ndone\n";
+			shellScript = "#!/bin/sh\nset -eu\n\n# Copy built Safari Web Extension resources into the signed .appex bundle (Tasks 019 & 020a).\n# Uses the same native build tooling for Debug/Test and Release configurations (A3):\n# - Release ALWAYS packages production platform/web-extension/dist/ with zero fixture hosts or resources.\n# - Debug with UNPOLAR_SAFARI_FIXTURE_ROUTE=YES packages build/web-extension-fixture/manifest.json\n#   (127.0.0.1:41973 loopback only) and fixture-canary.js alongside the task-019 bundle.\nSRC_DIR=\"${SRCROOT}/platform/web-extension/dist\"\nFIXTURE_DIR=\"${SRCROOT}/build/web-extension-fixture\"\nDST_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\nif [ ! -f \"${SRC_DIR}/manifest.json\" ]; then\n    echo \"error: missing built web-extension resources under platform/web-extension/dist (run 'make check-web-extension')\" >&2\n    exit 1\nfi\n\nfor rel in \\\n    background.js \\\n    popup.html \\\n    popup.js \\\n    tokens.css \\\n    popup.css \\\n    content.js \\\n    _locales/en/messages.json \\\n    _locales/pl/messages.json \\\n    icons/icon-16.png \\\n    icons/icon-32.png \\\n    icons/icon-48.png \\\n    icons/icon-96.png \\\n    icons/icon-128.png\ndo\n    mkdir -p \"$(dirname \"${DST_DIR}/${rel}\")\"\n    cp -f \"${SRC_DIR}/${rel}\" \"${DST_DIR}/${rel}\"\ndone\n\nif [ \"${CONFIGURATION:-Release}\" = \"Debug\" ] && [ \"${UNPOLAR_SAFARI_FIXTURE_ROUTE:-NO}\" = \"YES\" ]; then\n    if [ ! -f \"${FIXTURE_DIR}/manifest.json\" ] || [ ! -f \"${FIXTURE_DIR}/fixture-canary.js\" ]; then\n        echo \"error: missing built Debug fixture web-extension resources under build/web-extension-fixture (run 'make check-web-extension')\" >&2\n        exit 1\n    fi\n    cp -f \"${FIXTURE_DIR}/manifest.json\" \"${DST_DIR}/manifest.json\"\n    cp -f \"${FIXTURE_DIR}/fixture-canary.js\" \"${DST_DIR}/fixture-canary.js\"\nelse\n    cp -f \"${SRC_DIR}/manifest.json\" \"${DST_DIR}/manifest.json\"\n    rm -f \"${DST_DIR}/fixture-canary.js\" \"${DST_DIR}/fixture-catalog.json\"\n    if [ -n \"${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT:-}\" ]; then\n        mkdir -p \"$(dirname \"${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT}\")\"\n        : > \"${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT}\"\n    fi\nfi\n";
 		};
 		971D8F4C61F093D7BD57739B /* Copy Bundled Model Resources */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -1032,7 +1050,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "#!/bin/sh\nset -eu\n\n# Copy built Safari Web Extension resources into the signed .appex bundle (Task 019).\n# Preserves nested icons/ and _locales/{en,pl}/ directories cleanly under Xcode user script sandboxing.\nSRC_DIR=\"${SRCROOT}/platform/web-extension/dist\"\nDST_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\nif [ ! -f \"${SRC_DIR}/manifest.json\" ]; then\n    echo \"error: missing built web-extension resources under platform/web-extension/dist (run 'make build-web-extension')\" >&2\n    exit 1\nfi\n\nfor rel in \\\n    manifest.json \\\n    background.js \\\n    popup.html \\\n    popup.js \\\n    tokens.css \\\n    popup.css \\\n    content.js \\\n    _locales/en/messages.json \\\n    _locales/pl/messages.json \\\n    icons/icon-16.png \\\n    icons/icon-32.png \\\n    icons/icon-48.png \\\n    icons/icon-96.png \\\n    icons/icon-128.png\ndo\n    mkdir -p \"$(dirname \"${DST_DIR}/${rel}\")\"\n    cp -f \"${SRC_DIR}/${rel}\" \"${DST_DIR}/${rel}\"\ndone\n";
+			shellScript = "#!/bin/sh\nset -eu\n\n# Copy built Safari Web Extension resources into the signed .appex bundle (Tasks 019 & 020a).\n# Uses the same native build tooling for Debug/Test and Release configurations (A3):\n# - Release ALWAYS packages production platform/web-extension/dist/ with zero fixture hosts or resources.\n# - Debug with UNPOLAR_SAFARI_FIXTURE_ROUTE=YES packages build/web-extension-fixture/manifest.json\n#   (127.0.0.1:41973 loopback only) and fixture-canary.js alongside the task-019 bundle.\nSRC_DIR=\"${SRCROOT}/platform/web-extension/dist\"\nFIXTURE_DIR=\"${SRCROOT}/build/web-extension-fixture\"\nDST_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\n\nif [ ! -f \"${SRC_DIR}/manifest.json\" ]; then\n    echo \"error: missing built web-extension resources under platform/web-extension/dist (run 'make check-web-extension')\" >&2\n    exit 1\nfi\n\nfor rel in \\\n    background.js \\\n    popup.html \\\n    popup.js \\\n    tokens.css \\\n    popup.css \\\n    content.js \\\n    _locales/en/messages.json \\\n    _locales/pl/messages.json \\\n    icons/icon-16.png \\\n    icons/icon-32.png \\\n    icons/icon-48.png \\\n    icons/icon-96.png \\\n    icons/icon-128.png\ndo\n    mkdir -p \"$(dirname \"${DST_DIR}/${rel}\")\"\n    cp -f \"${SRC_DIR}/${rel}\" \"${DST_DIR}/${rel}\"\ndone\n\nif [ \"${CONFIGURATION:-Release}\" = \"Debug\" ] && [ \"${UNPOLAR_SAFARI_FIXTURE_ROUTE:-NO}\" = \"YES\" ]; then\n    if [ ! -f \"${FIXTURE_DIR}/manifest.json\" ] || [ ! -f \"${FIXTURE_DIR}/fixture-canary.js\" ]; then\n        echo \"error: missing built Debug fixture web-extension resources under build/web-extension-fixture (run 'make check-web-extension')\" >&2\n        exit 1\n    fi\n    cp -f \"${FIXTURE_DIR}/manifest.json\" \"${DST_DIR}/manifest.json\"\n    cp -f \"${FIXTURE_DIR}/fixture-canary.js\" \"${DST_DIR}/fixture-canary.js\"\nelse\n    cp -f \"${SRC_DIR}/manifest.json\" \"${DST_DIR}/manifest.json\"\n    rm -f \"${DST_DIR}/fixture-canary.js\" \"${DST_DIR}/fixture-catalog.json\"\n    if [ -n \"${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT:-}\" ]; then\n        mkdir -p \"$(dirname \"${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT}\")\"\n        : > \"${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT}\"\n    fi\nfi\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -1081,6 +1099,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				C43D490680395CB2F3636E27 /* LaunchIdleSmokeBenchmarks.swift in Sources */,
+				D0292FF369D37C68CA434D75 /* SafariFixtureHost.swift in Sources */,
+				7DD03520F386C4E649E91D0F /* UnpolarIOSSafariFixtureRouteTests.swift in Sources */,
 				629ED0061A915D710C242AAC /* UnpolarIOSTypographyScalingTests.swift in Sources */,
 				8D04B48C6126184C9DEBA2A7 /* UnpolarIOSUXAccessibilityTests.swift in Sources */,
 				62D0FEEC0C02B51177776550 /* UnpolarIOSVisualCaptureTests.swift in Sources */,
@@ -1137,6 +1157,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				9EBFB01AA1F45B2AE7D374F2 /* LaunchIdleSmokeBenchmarks.swift in Sources */,
+				AAF1140DEB704A9FE8CF9FD9 /* SafariFixtureHost.swift in Sources */,
+				C355C53C1D641F1D19880915 /* UnpolarMacOSSafariFixtureRouteTests.swift in Sources */,
 				742A4F386A11FDACBA4B2B6F /* UnpolarMacOSTypographyScalingTests.swift in Sources */,
 				11719AE90E0CFF33F0E4C101 /* UnpolarMacOSUXAccessibilityTests.swift in Sources */,
 				5F1D0D7E6AD96599E0B780C4 /* UnpolarMacOSVisualCaptureTests.swift in Sources */,
@@ -1438,6 +1460,10 @@
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				UNPOLAR_SAFARI_FIXTURE_ROUTE = YES;
+				UNPOLAR_WEB_EXT_FIXTURE_INPUT = "$(SRCROOT)/build/web-extension-fixture/fixture-canary.js";
+				UNPOLAR_WEB_EXT_FIXTURE_OUTPUT = "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/fixture-canary.js";
+				UNPOLAR_WEB_EXT_MANIFEST_INPUT = "$(SRCROOT)/build/web-extension-fixture/manifest.json";
 			};
 			name = Debug;
 		};
@@ -1579,6 +1605,10 @@
 				PRODUCT_NAME = UnpolarSafariExtension;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
+				UNPOLAR_SAFARI_FIXTURE_ROUTE = NO;
+				UNPOLAR_WEB_EXT_FIXTURE_INPUT = "$(SRCROOT)/platform/web-extension/dist/manifest.json";
+				UNPOLAR_WEB_EXT_FIXTURE_OUTPUT = "$(DERIVED_FILE_DIR)/unpolar-release-no-fixture.stamp";
+				UNPOLAR_WEB_EXT_MANIFEST_INPUT = "$(SRCROOT)/platform/web-extension/dist/manifest.json";
 			};
 			name = Release;
 		};
@@ -1588,6 +1618,8 @@
 				ARCHS = arm64;
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_INCOMING_NETWORK_CONNECTIONS = YES;
 				EXCLUDED_ARCHS = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1639,6 +1671,10 @@
 				PRODUCT_NAME = UnpolarSafariExtension;
 				SDKROOT = macosx;
 				SKIP_INSTALL = YES;
+				UNPOLAR_SAFARI_FIXTURE_ROUTE = YES;
+				UNPOLAR_WEB_EXT_FIXTURE_INPUT = "$(SRCROOT)/build/web-extension-fixture/fixture-canary.js";
+				UNPOLAR_WEB_EXT_FIXTURE_OUTPUT = "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/fixture-canary.js";
+				UNPOLAR_WEB_EXT_MANIFEST_INPUT = "$(SRCROOT)/build/web-extension-fixture/manifest.json";
 			};
 			name = Debug;
 		};
@@ -1710,6 +1746,10 @@
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				UNPOLAR_SAFARI_FIXTURE_ROUTE = NO;
+				UNPOLAR_WEB_EXT_FIXTURE_INPUT = "$(SRCROOT)/platform/web-extension/dist/manifest.json";
+				UNPOLAR_WEB_EXT_FIXTURE_OUTPUT = "$(DERIVED_FILE_DIR)/unpolar-release-no-fixture.stamp";
+				UNPOLAR_WEB_EXT_MANIFEST_INPUT = "$(SRCROOT)/platform/web-extension/dist/manifest.json";
 			};
 			name = Release;
 		};
@@ -1763,6 +1803,8 @@
 				ARCHS = arm64;
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_INCOMING_NETWORK_CONNECTIONS = YES;
 				EXCLUDED_ARCHS = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (

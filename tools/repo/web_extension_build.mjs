@@ -16,6 +16,12 @@ const ENTRY_SPECS = [
   { name: "content.js", source: "platform/web-extension/src/content/index.ts" },
 ];
 
+const FIXTURE_CANARY_ENTRY = {
+  name: "fixture-canary.js",
+  source: "platform/web-extension/test/fixtures/fixtureCanary.ts",
+};
+const FIXTURE_MANIFEST_SRC = "platform/web-extension/test/fixtures/manifest.fixture.json";
+
 const STATIC_ASSETS = [
   { src: "platform/web-extension/manifest.json", dst: "manifest.json" },
   { src: "platform/web-extension/static/popup.html", dst: "popup.html" },
@@ -40,6 +46,7 @@ function parseArgs(argv) {
   const opts = {
     root: process.cwd(),
     outDir: "platform/web-extension/dist",
+    fixtureOutDir: null,
     reportDir: "build/web-extension",
     capsJson: null,
   };
@@ -51,6 +58,9 @@ function parseArgs(argv) {
       i += 1;
     } else if (arg === "--out-dir" && next !== undefined) {
       opts.outDir = next;
+      i += 1;
+    } else if (arg === "--fixture-out-dir" && next !== undefined) {
+      opts.fixtureOutDir = next;
       i += 1;
     } else if (arg === "--report-dir" && next !== undefined) {
       opts.reportDir = next;
@@ -203,6 +213,50 @@ async function main() {
     `${JSON.stringify(sizeReport, null, 2)}\n`,
     "utf8",
   );
+
+  if (opts.fixtureOutDir !== null) {
+    const fixtureOutDirAbs = path.resolve(rootAbs, opts.fixtureOutDir);
+    fs.rmSync(fixtureOutDirAbs, { recursive: true, force: true });
+    fs.mkdirSync(fixtureOutDirAbs, { recursive: true });
+    for (const rel of resources) {
+      const srcAbs = path.join(outDirAbs, rel);
+      const dstAbs = path.join(fixtureOutDirAbs, rel);
+      fs.mkdirSync(path.dirname(dstAbs), { recursive: true });
+      fs.copyFileSync(srcAbs, dstAbs);
+    }
+    fs.copyFileSync(
+      path.join(rootAbs, FIXTURE_MANIFEST_SRC),
+      path.join(fixtureOutDirAbs, "manifest.json"),
+    );
+    const canaryResult = await esbuild.build({
+      absWorkingDir: rootAbs,
+      entryPoints: [
+        {
+          in: FIXTURE_CANARY_ENTRY.source,
+          out: FIXTURE_CANARY_ENTRY.name.replace(/\.js$/, ""),
+        },
+      ],
+      outdir: fixtureOutDirAbs,
+      bundle: true,
+      minify: true,
+      format: "iife",
+      platform: "browser",
+      target: ["safari17"],
+      charset: "utf8",
+      legalComments: "none",
+      sourcemap: false,
+      metafile: true,
+    });
+    const canaryMeta = normalizeMetafilePaths(canaryResult.metafile, fixtureOutDirAbs, rootAbs);
+    const canaryBytes = canaryMeta.outputs[FIXTURE_CANARY_ENTRY.name].bytes;
+    const contentCap =
+      caps !== null && typeof caps["content.js"] === "number" ? caps["content.js"] : null;
+    if (contentCap !== null && canaryBytes > contentCap) {
+      capErrors.push(
+        `PERF-04: fixture extension entry '${FIXTURE_CANARY_ENTRY.name}' is ${String(canaryBytes)} bytes, exceeding cap of ${String(contentCap)} bytes`,
+      );
+    }
+  }
 
   if (capErrors.length > 0) {
     for (const err of capErrors) {

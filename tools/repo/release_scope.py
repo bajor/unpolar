@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from collections.abc import Mapping
@@ -27,6 +28,17 @@ from .release_cut import RELEASE_ORDER
 CONTRACT_REL = "docs/architecture/specs/r1-delivery-contract.yaml"
 FORBIDDEN_LOCAL_SITES_PREFIX = "features/content-filtering/sites"
 R1_ALLOWED_SITES = frozenset({"x", "instagram"})
+PROD_MANIFEST_REL = "platform/web-extension/manifest.json"
+PROD_SITE_CATALOG_REL = "shared/contracts/sites/catalog.json"
+FIXTURE_HOST_LEAK_RE = re.compile(r"(?:127\.0\.0\.1|localhost|0\.0\.0\.0|^http://)", re.IGNORECASE)
+FIXTURE_RESOURCE_BASENAMES = frozenset(
+    {
+        "fixture-canary.js",
+        "fixture-catalog.json",
+        "manifest.fixture.json",
+        "synthetic-feed.html",
+    }
+)
 FORBIDDEN_COLLECTION_SYNC_MODULES = frozenset({"feedback-collection", "training-export", "device-sync"})
 FORBIDDEN_TRAINING_MODULES = frozenset({"training", "local-training", "unpolar-training"})
 FORBIDDEN_PREMIUM_MODULES = frozenset(
@@ -300,7 +312,12 @@ def _check_sites_scope(registry: ModuleRegistry) -> list[str]:
     errors: list[str] = []
     for mod in registry.modules:
         for site in mod.sites:
-            if RELEASE_ORDER[site.release] > target_rank:
+            if "fixture" in site.id.lower():
+                errors.append(
+                    f"REL-01/SITE-01: {REGISTRY_FILENAME}:modules.{mod.id}: fixture site '{site.id}' "
+                    "must remain a test input and never enter live sites"
+                )
+            elif RELEASE_ORDER[site.release] > target_rank:
                 errors.append(
                     f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: site '{site.id}' "
                     f"({site.release}) is not scheduled for {registry.target_release}"
@@ -309,6 +326,92 @@ def _check_sites_scope(registry: ModuleRegistry) -> list[str]:
                 errors.append(
                     f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: site '{site.id}' is not bundled in R1 (ADR-0062)"
                 )
+    return errors
+
+
+def _audit_manifest_json_for_fixture_leaks(raw_bytes: bytes, label: str) -> list[str]:
+    try:
+        manifest = json.loads(raw_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return [f"REL-01/SITE-01: {label}: invalid JSON ({exc})"]
+    if not isinstance(manifest, dict):
+        return [f"REL-01/SITE-01: {label}: manifest must be a JSON object"]
+    errors: list[str] = []
+    for key in ("host_permissions", "optional_host_permissions"):
+        raw_hosts = manifest.get(key)
+        if isinstance(raw_hosts, list):
+            for perm in raw_hosts:
+                perm_str = str(perm)
+                if perm_str == "<all_urls>" or FIXTURE_HOST_LEAK_RE.search(perm_str):
+                    errors.append(f"REL-01/SITE-01: {label}: leaked fixture/broad permission '{perm_str}' in {key}")
+    raw_cs = manifest.get("content_scripts")
+    if isinstance(raw_cs, list):
+        for entry in raw_cs:
+            if not isinstance(entry, dict):
+                continue
+            for pat in entry.get("matches") or ():
+                pat_str = str(pat)
+                if pat_str == "<all_urls>" or FIXTURE_HOST_LEAK_RE.search(pat_str):
+                    errors.append(f"REL-01/SITE-01: {label}: leaked fixture content_scripts match '{pat_str}'")
+            for js_file in entry.get("js") or ():
+                js_str = str(js_file)
+                if Path(js_str).name in FIXTURE_RESOURCE_BASENAMES or "fixture" in js_str.lower():
+                    errors.append(f"REL-01/SITE-01: {label}: leaked fixture resource '{js_str}'")
+    return errors
+
+
+def _audit_catalog_json_for_fixture_leaks(raw_bytes: bytes, label: str) -> list[str]:
+    try:
+        catalog = json.loads(raw_bytes.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return [f"REL-01/SITE-01: {label}: invalid JSON ({exc})"]
+    if not isinstance(catalog, dict):
+        return [f"REL-01/SITE-01: {label}: catalog must be a JSON object"]
+    errors: list[str] = []
+    if catalog.get("testOnly") is True:
+        errors.append(f"REL-01/SITE-01: {label}: testOnly fixture catalog leaked into production")
+    for site in catalog.get("sites") or ():
+        if not isinstance(site, dict):
+            continue
+        site_id = str(site.get("id") or "")
+        if "fixture" in site_id.lower() or site.get("testOnly") is True:
+            errors.append(
+                f"REL-01/SITE-01: {label}: leaked fixture site '{site_id or 'unknown'}' in production catalog"
+            )
+        for pat in site.get("matches") or ():
+            pat_str = str(pat)
+            if pat_str == "<all_urls>" or FIXTURE_HOST_LEAK_RE.search(pat_str):
+                errors.append(f"REL-01/SITE-01: {label}: leaked fixture host '{pat_str}' in production catalog")
+    return errors
+
+
+def audit_release_candidate_for_fixture_leaks(candidate_dir: Path, *, label: str = "release-candidate") -> list[str]:
+    """Reject any leaked fixture permission, route, catalog entry, or resource in a Release candidate."""
+    if not candidate_dir.is_dir():
+        return [f"REL-01: missing release candidate directory '{candidate_dir}'"]
+    errors: list[str] = []
+    for path in sorted(candidate_dir.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(candidate_dir).as_posix()
+        name = path.name
+        if name in FIXTURE_RESOURCE_BASENAMES or "fixture" in name.lower():
+            errors.append(f"REL-01/SITE-01: {label}: leaked fixture resource '{rel}' in Release candidate")
+        if name == "manifest.json":
+            errors.extend(_audit_manifest_json_for_fixture_leaks(path.read_bytes(), f"{label}/{rel}"))
+        elif name == "catalog.json":
+            errors.extend(_audit_catalog_json_for_fixture_leaks(path.read_bytes(), f"{label}/{rel}"))
+    return errors
+
+
+def _check_production_manifest_and_catalog(root: Path, *, staged: bool) -> list[str]:
+    errors: list[str] = []
+    manifest_bytes = _read_repo_bytes(root, PROD_MANIFEST_REL, staged=staged)
+    if manifest_bytes is not None:
+        errors.extend(_audit_manifest_json_for_fixture_leaks(manifest_bytes, PROD_MANIFEST_REL))
+    catalog_bytes = _read_repo_bytes(root, PROD_SITE_CATALOG_REL, staged=staged)
+    if catalog_bytes is not None:
+        errors.extend(_audit_catalog_json_for_fixture_leaks(catalog_bytes, PROD_SITE_CATALOG_REL))
     return errors
 
 
@@ -589,6 +692,7 @@ def check_release_scope(
     staged: bool = False,
     registry_path: Path | None = None,
     mode: ReleaseValidationMode = ReleaseValidationMode.FOUNDATION,
+    payload: Path | None = None,
     env: Mapping[str, str] | None = None,
 ) -> tuple[list[str], dict[str, Any]]:
     """Verify REL-01 release/tier scope on the module registry and repository files."""
@@ -613,9 +717,12 @@ def check_release_scope(
     errors.extend(_check_module_identities(registry))
     errors.extend(_check_module_dependencies(registry))
     errors.extend(_check_sites_scope(registry))
+    errors.extend(_check_production_manifest_and_catalog(root, staged=staged))
     errors.extend(_check_module_requirements_scope(root, registry, staged=staged))
     if mode is ReleaseValidationMode.RELEASE:
         errors.extend(check_r1_release_completeness(root, registry, staged=staged))
+    if payload is not None:
+        errors.extend(audit_release_candidate_for_fixture_leaks(payload))
     tree_errs, files_scanned = _check_repo_tree_scope(root, registry, staged=staged)
     errors.extend(tree_errs)
     return errors, {

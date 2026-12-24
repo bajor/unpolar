@@ -11,6 +11,7 @@ import sys
 import tempfile
 from contextlib import ExitStack
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -24,8 +25,38 @@ PNPM_LOCK_REL = Path("pnpm-lock.yaml")
 PNPM_WORKSPACE_REL = Path("pnpm-workspace.yaml")
 WEB_EXT_DIR_REL = Path("platform/web-extension")
 WEB_EXT_DIST_REL = WEB_EXT_DIR_REL / "dist"
+FIXTURE_WEB_EXT_DIST_REL = Path("build/web-extension-fixture")
+FIXTURE_CATALOG_REL = WEB_EXT_DIR_REL / "test/fixtures/fixture-catalog.json"
+FIXTURE_MANIFEST_REL = WEB_EXT_DIR_REL / "test/fixtures/manifest.fixture.json"
 WEB_EXT_REPORT_REL = Path("build/web-extension")
 BUILD_SCRIPT_REL = Path("tools/repo/web_extension_build.mjs")
+
+FIXTURE_LOOPBACK_HOST = "127.0.0.1"
+FIXTURE_LOOPBACK_PORT = 41973
+FIXTURE_HOST_PERMISSION = f"http://{FIXTURE_LOOPBACK_HOST}/*"
+FIXTURE_CANARY_SCRIPT = "fixture-canary.js"
+FIXTURE_LOOPBACK_PATTERN_RE = re.compile(r"^http://127\.0\.0\.1/\*$")
+FIXTURE_LEAK_HOST_RE = re.compile(r"(?:127\.0\.0\.1|localhost|0\.0\.0\.0|^http://)", re.IGNORECASE)
+FIXTURE_RESOURCE_NAMES: frozenset[str] = frozenset(
+    {
+        FIXTURE_CANARY_SCRIPT,
+        "fixture-catalog.json",
+        "manifest.fixture.json",
+        "synthetic-feed.html",
+    }
+)
+FIXTURE_CANARY_FORBIDDEN_PAGE_READ_RE = re.compile(
+    r"\b(?:textContent|innerText|innerHTML|outerHTML|querySelector|querySelectorAll"
+    r"|getElementById|getElementsBy\w+|cookie|sendNativeMessage)\b"
+)
+
+
+class FixtureRouteMode(Enum):
+    """Manifest and resource validation mode for production/Release vs Debug/Test fixture bundles."""
+
+    RELEASE = "release"
+    FIXTURE_TEST = "fixture-test"
+
 
 REQUIRED_MANIFEST_PERMISSIONS: tuple[str, ...] = ("nativeMessaging", "storage", "tabs")
 REQUIRED_ENTRY_SCRIPTS: tuple[str, ...] = ("background.js", "popup.js", "content.js")
@@ -213,7 +244,95 @@ def check_workspace_dependencies(root: Path, *, staged: bool = False) -> list[st
     return errors
 
 
-def _collect_manifest_declared_resources(manifest: dict[str, Any], label: str) -> tuple[set[str], list[str]]:
+def _validate_release_hosts_and_scripts(manifest: dict[str, Any], label: str) -> list[str]:
+    errors: list[str] = []
+    if "host_permissions" in manifest:
+        raw_hosts = manifest.get("host_permissions")
+        host_items = raw_hosts if isinstance(raw_hosts, list) else [raw_hosts]
+        for host in host_items:
+            host_str = str(host)
+            if host_str == "<all_urls>":
+                errors.append(f"SITE-01: {label}: forbidden broad host permission '<all_urls>'")
+            elif FIXTURE_LEAK_HOST_RE.search(host_str):
+                errors.append(f"SITE-01/REL-01: {label}: leaked fixture host permission '{host_str}' in Release")
+            else:
+                errors.append(
+                    f"SITE-01: {label}: empty-catalog manifest must not declare host_permissions '{host_str}'"
+                )
+        if not host_items:
+            errors.append(f"SITE-01: {label}: empty-catalog manifest must not declare host_permissions")
+
+    if "content_scripts" in manifest:
+        raw_scripts = manifest.get("content_scripts")
+        script_items = raw_scripts if isinstance(raw_scripts, list) else [raw_scripts]
+        for entry in script_items:
+            if isinstance(entry, dict):
+                for match_pat in entry.get("matches") or ():
+                    pat_str = str(match_pat)
+                    if FIXTURE_LEAK_HOST_RE.search(pat_str) or pat_str == "<all_urls>":
+                        errors.append(
+                            f"SITE-01/REL-01: {label}: leaked fixture content_scripts match '{pat_str}' in Release"
+                        )
+                for js_file in entry.get("js") or ():
+                    js_str = str(js_file)
+                    if js_str in FIXTURE_RESOURCE_NAMES or "fixture" in js_str.lower():
+                        errors.append(f"SITE-01/REL-01: {label}: leaked fixture script resource '{js_str}' in Release")
+        errors.append(f"SITE-01: {label}: empty-catalog manifest must not declare site content_scripts")
+    return errors
+
+
+def _validate_fixture_hosts_and_scripts(
+    manifest: dict[str, Any],
+    declared: set[str],
+    label: str,
+) -> list[str]:
+    errors: list[str] = []
+    raw_hosts = manifest.get("host_permissions")
+    if not isinstance(raw_hosts, list) or not raw_hosts:
+        errors.append(f"SITE-01: {label}: fixture test manifest must declare loopback host_permissions")
+        return errors
+    allowed_hosts: list[str] = []
+    for raw in raw_hosts:
+        host_str = str(raw)
+        if host_str == "<all_urls>":
+            errors.append(f"SITE-01: {label}: fixture test manifest must not request '<all_urls>'")
+            continue
+        if FIXTURE_LOOPBACK_PATTERN_RE.match(host_str) is None:
+            errors.append(
+                f"SITE-01: {label}: fixture test manifest requests disallowed host '{host_str}' "
+                f"(only isolated loopback '{FIXTURE_HOST_PERMISSION}' without a port is valid in WebExtension manifests)"
+            )
+            continue
+        allowed_hosts.append(host_str)
+
+    raw_scripts = manifest.get("content_scripts")
+    if not isinstance(raw_scripts, list) or len(raw_scripts) != 1 or not isinstance(raw_scripts[0], dict):
+        errors.append(f"SITE-01: {label}: fixture test manifest must declare exactly one fixture content_scripts entry")
+        return errors
+    cs_entry = raw_scripts[0]
+    cs_matches = cs_entry.get("matches")
+    if not isinstance(cs_matches, list) or not cs_matches or any(str(m) not in allowed_hosts for m in cs_matches):
+        errors.append(
+            f"SITE-01: {label}: fixture content_scripts.matches must match only declared loopback host_permissions "
+            f"(got {cs_matches!r})"
+        )
+    cs_js = cs_entry.get("js")
+    if cs_js != ["content.js", FIXTURE_CANARY_SCRIPT]:
+        errors.append(
+            f"SITE-01: {label}: fixture content_scripts.js must equal ['content.js', '{FIXTURE_CANARY_SCRIPT}'] "
+            f"(got {cs_js!r})"
+        )
+    else:
+        declared.add(FIXTURE_CANARY_SCRIPT)
+    return errors
+
+
+def _collect_manifest_declared_resources(
+    manifest: dict[str, Any],
+    label: str,
+    *,
+    mode: FixtureRouteMode = FixtureRouteMode.RELEASE,
+) -> tuple[set[str], list[str]]:
     declared: set[str] = {"manifest.json", *REQUIRED_ENTRY_SCRIPTS}
     errors: list[str] = []
 
@@ -226,12 +345,12 @@ def _collect_manifest_declared_resources(manifest: dict[str, Any], label: str) -
             f"SITE-01: {label}: permissions must equal {list(REQUIRED_MANIFEST_PERMISSIONS)} "
             f"(got {manifest.get('permissions')!r})"
         )
-    if "host_permissions" in manifest:
-        errors.append(f"SITE-01: {label}: empty-catalog manifest must not declare host_permissions")
     if "optional_host_permissions" in manifest:
         errors.append(f"SITE-01: {label}: R1 manifest must not declare optional_host_permissions (ADR-0064)")
-    if "content_scripts" in manifest:
-        errors.append(f"SITE-01: {label}: empty-catalog manifest must not declare site content_scripts")
+    if mode is FixtureRouteMode.RELEASE:
+        errors.extend(_validate_release_hosts_and_scripts(manifest, label))
+    else:
+        errors.extend(_validate_fixture_hosts_and_scripts(manifest, declared, label))
 
     bg = manifest.get("background")
     if bg != {"scripts": ["background.js"], "persistent": False}:
@@ -323,14 +442,53 @@ def _audit_locales_and_html(
     return errors
 
 
+def audit_fixture_catalog(root: Path, *, staged: bool = False) -> list[str]:
+    """Verify test-only fixture catalog stays isolated to 127.0.0.1:41973 and synthetic-only."""
+    rel = FIXTURE_CATALOG_REL.as_posix()
+    raw = _read_text(root, rel, staged=staged)
+    if raw is None:
+        return [f"SITE-01: missing test fixture catalog '{rel}'"]
+    try:
+        doc = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        return [f"SITE-01: invalid JSON in '{rel}' ({exc})"]
+    if not isinstance(doc, dict):
+        return [f"SITE-01: '{rel}' must be a JSON object"]
+    errors: list[str] = []
+    if doc.get("testOnly") is not True or doc.get("syntheticOnly") is not True:
+        errors.append(f"SITE-01: '{rel}' must set testOnly=true and syntheticOnly=true")
+    endpoint = doc.get("endpoint")
+    if (
+        not isinstance(endpoint, dict)
+        or endpoint.get("scheme") != "http"
+        or endpoint.get("host") != FIXTURE_LOOPBACK_HOST
+        or endpoint.get("defaultPort") != FIXTURE_LOOPBACK_PORT
+    ):
+        errors.append(
+            f"SITE-01: '{rel}' endpoint must lock scheme='http', host='{FIXTURE_LOOPBACK_HOST}', "
+            f"defaultPort={FIXTURE_LOOPBACK_PORT}"
+        )
+    sites = doc.get("sites")
+    if not isinstance(sites, list) or len(sites) != 1 or not isinstance(sites[0], dict):
+        errors.append(f"SITE-01: '{rel}' must declare exactly one synthetic fixture site")
+    else:
+        site = sites[0]
+        if site.get("matches") != [FIXTURE_HOST_PERMISSION]:
+            errors.append(f"SITE-01: '{rel}' site matches must equal ['{FIXTURE_HOST_PERMISSION}']")
+        if site.get("testOnly") is not True or site.get("syntheticOnly") is not True:
+            errors.append(f"SITE-01: '{rel}' fixture site must declare testOnly=true and syntheticOnly=true")
+    return errors
+
+
 def audit_built_extension_dir(
     ext_dir: Path,
     *,
     label: str = "platform/web-extension/dist",
     ignore_files: frozenset[str] = frozenset(),
     ignore_prefixes: tuple[str, ...] = (),
+    mode: FixtureRouteMode = FixtureRouteMode.RELEASE,
 ) -> list[str]:
-    """Verify B2 & B4 over a built or signed extension resource directory."""
+    """Verify SITE-01/REL-01 invariants over a built or signed extension resource directory."""
     if not ext_dir.is_dir():
         return [f"SITE-01: extension resource directory missing: '{label}'"]
     manifest_path = ext_dir / "manifest.json"
@@ -343,7 +501,7 @@ def audit_built_extension_dir(
     if not isinstance(manifest, dict):
         return [f"SITE-01: manifest.json in '{label}' must be a JSON object"]
 
-    declared, errors = _collect_manifest_declared_resources(manifest, label)
+    declared, errors = _collect_manifest_declared_resources(manifest, label, mode=mode)
     errors.extend(_audit_locales_and_html(ext_dir, manifest, declared, label))
 
     actual_files = {
@@ -357,8 +515,12 @@ def audit_built_extension_dir(
     undeclared = sorted(actual_files - declared)
     if missing:
         errors.append(f"SITE-01: {label}: declared extension resource(s) missing: {missing}")
-    if undeclared:
-        errors.append(f"SITE-01: {label}: undeclared file(s) present in extension bundle: {undeclared}")
+    for rel in undeclared:
+        base_name = Path(rel).name
+        if mode is FixtureRouteMode.RELEASE and (base_name in FIXTURE_RESOURCE_NAMES or "fixture" in rel.lower()):
+            errors.append(f"SITE-01/REL-01: {label}: leaked fixture resource '{rel}' forbidden in Release")
+        else:
+            errors.append(f"SITE-01: {label}: undeclared file(s) present in extension bundle: ['{rel}']")
 
     for rel in sorted(actual_files):
         if not rel.endswith((".js", ".html", ".css", ".json")):
@@ -371,6 +533,13 @@ def audit_built_extension_dir(
             dyn = DYNAMIC_LOAD_RE.search(text)
             if dyn is not None:
                 errors.append(f"SITE-01: {label}/{rel}: forbidden runtime download/eval call '{dyn.group(0)}'")
+        if mode is FixtureRouteMode.FIXTURE_TEST and rel == FIXTURE_CANARY_SCRIPT:
+            read_hit = FIXTURE_CANARY_FORBIDDEN_PAGE_READ_RE.search(text)
+            if read_hit is not None:
+                errors.append(
+                    f"SITE-01: {label}/{rel}: inert fixture canary must not read page DOM or send native messages "
+                    f"(found '{read_hit.group(0)}')"
+                )
     return errors
 
 
@@ -390,19 +559,27 @@ IOS_APPEX_NON_WEB_PREFIXES: tuple[str, ...] = ("_CodeSignature/", "SC_Info/")
 MACOS_APPEX_NON_WEB_FILES: frozenset[str] = frozenset({"PrivacyInfo.xcprivacy"})
 
 
-def audit_apple_appex_web_extension(ext_bundle: Path, *, platform: str, label: str) -> list[str]:
+def audit_apple_appex_web_extension(
+    ext_bundle: Path,
+    *,
+    platform: str,
+    label: str,
+    mode: FixtureRouteMode = FixtureRouteMode.RELEASE,
+) -> list[str]:
     """Audit built web-extension resources embedded inside a signed iOS or macOS .appex bundle."""
     if platform == "macos":
         return audit_built_extension_dir(
             ext_bundle / "Contents" / "Resources",
             label=f"{label}/Contents/Resources",
             ignore_files=MACOS_APPEX_NON_WEB_FILES,
+            mode=mode,
         )
     return audit_built_extension_dir(
         ext_bundle,
         label=label,
         ignore_files=IOS_APPEX_NON_WEB_FILES,
         ignore_prefixes=IOS_APPEX_NON_WEB_PREFIXES,
+        mode=mode,
     )
 
 
@@ -445,12 +622,14 @@ def build_and_check_web_extension(
     root: Path,
     *,
     out_dir: Path | None = None,
+    fixture_out_dir: Path | None = None,
     report_dir: Path | None = None,
     staged: bool = False,
 ) -> WebExtensionCheckResult:
-    """Build the extension bundle, enforce PERF-04 caps, and verify B2/B4/A1 invariants."""
+    """Build production and Debug fixture bundles, enforce PERF-04 caps, and verify SITE-01/REL-01 invariants."""
     errors: list[str] = []
     errors.extend(check_workspace_dependencies(root, staged=staged))
+    errors.extend(audit_fixture_catalog(root, staged=staged))
     caps, cap_errs = load_perf_04_caps(root, staged=staged)
     errors.extend(cap_errs)
     if errors or caps is None:
@@ -464,10 +643,14 @@ def build_and_check_web_extension(
             staged_root = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="unpolar-webext-staged-")))
             build_root = _materialize_staged_build_root(root, staged_root / "repo")
             dist_path = out_dir or (staged_root / "dist")
+            fix_path = fixture_out_dir or (staged_root / "dist-fixture")
             rep_path = report_dir or (staged_root / "report")
         else:
             build_root = root
             dist_path = out_dir or (root / WEB_EXT_DIST_REL)
+            fix_path = fixture_out_dir or (
+                (out_dir.parent / "dist-fixture") if out_dir is not None else (root / FIXTURE_WEB_EXT_DIST_REL)
+            )
             rep_path = report_dir or (root / WEB_EXT_REPORT_REL)
 
         proc = subprocess.run(
@@ -478,6 +661,8 @@ def build_and_check_web_extension(
                 str(build_root),
                 "--out-dir",
                 str(dist_path),
+                "--fixture-out-dir",
+                str(fix_path),
                 "--report-dir",
                 str(rep_path),
                 "--caps-json",
@@ -497,7 +682,20 @@ def build_and_check_web_extension(
         size_report_file = rep_path / "size-report.json"
         entries = json.loads(size_report_file.read_text(encoding="utf-8")).get("entries", {})
 
-        errors.extend(audit_built_extension_dir(dist_path, label=WEB_EXT_DIST_REL.as_posix()))
+        errors.extend(
+            audit_built_extension_dir(
+                dist_path,
+                label=WEB_EXT_DIST_REL.as_posix(),
+                mode=FixtureRouteMode.RELEASE,
+            )
+        )
+        errors.extend(
+            audit_built_extension_dir(
+                fix_path,
+                label=FIXTURE_WEB_EXT_DIST_REL.as_posix(),
+                mode=FixtureRouteMode.FIXTURE_TEST,
+            )
+        )
         if errors:
             return WebExtensionCheckResult(
                 tuple(errors), "", None if staged and report_dir is None else size_report_file
@@ -506,7 +704,7 @@ def build_and_check_web_extension(
         parts = [f"{name}={entries[name]['bytes']}B/{caps[name]}B" for name in REQUIRED_ENTRY_SCRIPTS]
         return WebExtensionCheckResult(
             (),
-            f"PERF-04/SITE-01: OK ({', '.join(parts)}, css=postcss, deps=pinned)",
+            f"PERF-04/SITE-01: OK ({', '.join(parts)}, fixture=isolated-loopback, css=postcss, deps=pinned)",
             None if staged and report_dir is None else size_report_file,
         )
 

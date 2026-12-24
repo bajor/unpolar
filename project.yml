@@ -128,6 +128,17 @@ targets:
           - "$(inherited)"
           - "@executable_path/../../Frameworks"
         SKIP_INSTALL: YES
+      configs:
+        Debug:
+          UNPOLAR_SAFARI_FIXTURE_ROUTE: YES
+          UNPOLAR_WEB_EXT_MANIFEST_INPUT: "$(SRCROOT)/build/web-extension-fixture/manifest.json"
+          UNPOLAR_WEB_EXT_FIXTURE_INPUT: "$(SRCROOT)/build/web-extension-fixture/fixture-canary.js"
+          UNPOLAR_WEB_EXT_FIXTURE_OUTPUT: "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/fixture-canary.js"
+        Release:
+          UNPOLAR_SAFARI_FIXTURE_ROUTE: NO
+          UNPOLAR_WEB_EXT_MANIFEST_INPUT: "$(SRCROOT)/platform/web-extension/dist/manifest.json"
+          UNPOLAR_WEB_EXT_FIXTURE_INPUT: "$(SRCROOT)/platform/web-extension/dist/manifest.json"
+          UNPOLAR_WEB_EXT_FIXTURE_OUTPUT: "$(DERIVED_FILE_DIR)/unpolar-release-no-fixture.stamp"
 
   UnpolarIOS:
     type: application
@@ -190,6 +201,7 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: perf/benchmarks
+      - path: platform/apple/shared/UITests
       - path: platform/apple/ios/UITests
     dependencies:
       - target: UnpolarIOS
@@ -265,6 +277,17 @@ targets:
           - "$(inherited)"
           - "@executable_path/../../../../Frameworks"
         SKIP_INSTALL: YES
+      configs:
+        Debug:
+          UNPOLAR_SAFARI_FIXTURE_ROUTE: YES
+          UNPOLAR_WEB_EXT_MANIFEST_INPUT: "$(SRCROOT)/build/web-extension-fixture/manifest.json"
+          UNPOLAR_WEB_EXT_FIXTURE_INPUT: "$(SRCROOT)/build/web-extension-fixture/fixture-canary.js"
+          UNPOLAR_WEB_EXT_FIXTURE_OUTPUT: "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/fixture-canary.js"
+        Release:
+          UNPOLAR_SAFARI_FIXTURE_ROUTE: NO
+          UNPOLAR_WEB_EXT_MANIFEST_INPUT: "$(SRCROOT)/platform/web-extension/dist/manifest.json"
+          UNPOLAR_WEB_EXT_FIXTURE_INPUT: "$(SRCROOT)/platform/web-extension/dist/manifest.json"
+          UNPOLAR_WEB_EXT_FIXTURE_OUTPUT: "$(DERIVED_FILE_DIR)/unpolar-release-no-fixture.stamp"
 
   UnpolarMacOS:
     type: application
@@ -332,6 +355,7 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: perf/benchmarks
+      - path: platform/apple/shared/UITests
       - path: platform/apple/macos/UITests
     dependencies:
       - target: UnpolarMacOS
@@ -340,6 +364,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.unpolar.macos.uitests
         TEST_TARGET_NAME: UnpolarMacOS
         GENERATE_INFOPLIST_FILE: YES
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_INCOMING_NETWORK_CONNECTIONS: YES
         ARCHS: arm64
         EXCLUDED_ARCHS: x86_64
 

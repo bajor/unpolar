@@ -72,7 +72,7 @@ APPROVED_APPLE_SYSTEM_MODULES = frozenset(
         "os",
     }
 )
-APPROVED_SWIFT_TEST_EXTERNAL_MODULES = frozenset({"PropertyBased", "WebKit"})
+APPROVED_SWIFT_TEST_EXTERNAL_MODULES = frozenset({"Network", "PropertyBased", "WebKit"})
 APPROVED_TS_EXTERNAL_PACKAGES = frozenset({"@unpolar/sites", "@unpolar/sites-contract", "vitest", "fast-check"})
 APPROVED_TS_TEST_NODE_BUILTINS = frozenset({"node:fs", "node:path", "node:url"})
 FORBIDDEN_SWIFT_PACKAGE_SINGLE_TOKENS = frozenset({"training", "export", "cloudkit", "premium"})

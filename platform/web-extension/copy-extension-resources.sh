@@ -1,18 +1,21 @@
 #!/bin/sh
 set -eu
 
-# Copy built Safari Web Extension resources into the signed .appex bundle (Task 019).
-# Preserves nested icons/ and _locales/{en,pl}/ directories cleanly under Xcode user script sandboxing.
+# Copy built Safari Web Extension resources into the signed .appex bundle (Tasks 019 & 020a).
+# Uses the same native build tooling for Debug/Test and Release configurations (A3):
+# - Release ALWAYS packages production platform/web-extension/dist/ with zero fixture hosts or resources.
+# - Debug with UNPOLAR_SAFARI_FIXTURE_ROUTE=YES packages build/web-extension-fixture/manifest.json
+#   (127.0.0.1:41973 loopback only) and fixture-canary.js alongside the task-019 bundle.
 SRC_DIR="${SRCROOT}/platform/web-extension/dist"
+FIXTURE_DIR="${SRCROOT}/build/web-extension-fixture"
 DST_DIR="${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}"
 
 if [ ! -f "${SRC_DIR}/manifest.json" ]; then
-    echo "error: missing built web-extension resources under platform/web-extension/dist (run 'make build-web-extension')" >&2
+    echo "error: missing built web-extension resources under platform/web-extension/dist (run 'make check-web-extension')" >&2
     exit 1
 fi
 
 for rel in \
-    manifest.json \
     background.js \
     popup.html \
     popup.js \
@@ -30,3 +33,19 @@ do
     mkdir -p "$(dirname "${DST_DIR}/${rel}")"
     cp -f "${SRC_DIR}/${rel}" "${DST_DIR}/${rel}"
 done
+
+if [ "${CONFIGURATION:-Release}" = "Debug" ] && [ "${UNPOLAR_SAFARI_FIXTURE_ROUTE:-NO}" = "YES" ]; then
+    if [ ! -f "${FIXTURE_DIR}/manifest.json" ] || [ ! -f "${FIXTURE_DIR}/fixture-canary.js" ]; then
+        echo "error: missing built Debug fixture web-extension resources under build/web-extension-fixture (run 'make check-web-extension')" >&2
+        exit 1
+    fi
+    cp -f "${FIXTURE_DIR}/manifest.json" "${DST_DIR}/manifest.json"
+    cp -f "${FIXTURE_DIR}/fixture-canary.js" "${DST_DIR}/fixture-canary.js"
+else
+    cp -f "${SRC_DIR}/manifest.json" "${DST_DIR}/manifest.json"
+    rm -f "${DST_DIR}/fixture-canary.js" "${DST_DIR}/fixture-catalog.json"
+    if [ -n "${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT:-}" ]; then
+        mkdir -p "$(dirname "${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT}")"
+        : > "${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT}"
+    fi
+fi

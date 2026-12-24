@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "testOnly": true,
+  "syntheticOnly": true,
+  "endpoint": {
+    "scheme": "http",
+    "host": "127.0.0.1",
+    "defaultPort": 41973
+  },
+  "sites": [
+    {
+      "id": "safari-fixture",
+      "displayName": "Unpolar Synthetic Safari Fixture",
+      "matches": ["http://127.0.0.1/*"],
+      "testOnly": true,
+      "syntheticOnly": true
+    }
+  ]
+}

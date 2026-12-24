@@ -127,6 +127,7 @@ check-release:
 	if [ "$(STAGED)" = "1" ]; then set -- "$$@" --staged; fi; \
 	if [ -n "$(MODE)" ]; then set -- "$$@" --mode "$(MODE)"; fi; \
 	if [ -n "$(REGISTRY)" ]; then set -- "$$@" --registry "$(REGISTRY)"; fi; \
+	if [ -n "$(PAYLOAD)" ]; then set -- "$$@" --payload "$(PAYLOAD)"; fi; \
 	$(REPO_PY) "$$@"
 
 generate-project:

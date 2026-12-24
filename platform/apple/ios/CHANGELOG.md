@@ -5,6 +5,7 @@ Format: [Component changelogs and versions](../../../docs/architecture/11-versio
 ## Unreleased
 
 ### Added
+- [platform-apple-ios-20261224-02] (safari-fixture-route) Wire Debug-only `127.0.0.1:41973` fixture manifest and inert `fixture-canary.js` packaging into `UnpolarIOSSafariExtension` (strictly excluded from Release by `SITE-01`/`REL-01`) and add native `UnpolarIOSSafariFixtureRouteTests` exercising the in-process `NWListener` fixture host and real Safari inert content-script canary (task 020a).
 - [platform-apple-ios-20261224-01] (ios-app-visual-review) Add `ios-app-visual` verification skill (`platform/apple/ios/.agents/skills/ios-app-visual/`), native XCUITest light/dark/AccessibilityXXXL & WebKit popup capture (`UnpolarIOSVisualCaptureTests`), squint-test blur review, and `SKL-02` `verification_skills` registration (task P12).
 - [platform-apple-ios-20261221-01] (typography-tokens-and-visual-check) Link root Swift package product `Tokens` into `UnpolarIOS` and add native XCUITest Dynamic Type scaling screenshot-pair verification (`UnpolarIOSTypographyScalingTests`, B5, task P11).
 - [platform-apple-ios-20261220-02] (typescript-workspace) Bundle built inert MV3 Safari Web Extension assets (scripts, icons, EN/PL `_locales`, and `manifest.json`) into `UnpolarIOSSafariExtension.appex` via sandbox-safe `Copy Web Extension Resources` build phase and verify resource membership in `make check-apple` (task 019).
