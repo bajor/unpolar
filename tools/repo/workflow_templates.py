@@ -417,6 +417,27 @@ def _build_module_job(spec: ModuleJobSpec) -> dict[str, Any]:
     }
 
 
+def _visual_report_steps() -> list[dict[str, Any]]:
+    """Shared CI and Nightly steps generating and uploading per-app visual review reports (P12)."""
+    return [
+        {
+            "id": "visual-reports",
+            "name": "Generate per-app visual review reports and squint copies (P12)",
+            "run": "make check-visual-reports",
+        },
+        {
+            "name": "Upload per-app visual review reports and captures (P12)",
+            "if": "${{ !cancelled() && (steps.visual-reports.outcome == 'success' || steps.visual-reports.outcome == 'failure') }}",
+            "uses": UPLOAD_ARTIFACT_ACTION,
+            "with": {
+                "name": "visual-verification-reports",
+                "path": "build/visual-verification/",
+                "if-no-files-found": "error",
+            },
+        },
+    ]
+
+
 def _build_check_apple_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str, Any]:
     suffix = "; manual macos-26 advisory" if macos_ci_advisory else ""
     if_expr = (
@@ -449,21 +470,7 @@ def _build_check_apple_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str
                     "if-no-files-found": "error",
                 },
             },
-            {
-                "id": "visual-reports",
-                "name": "Generate per-app visual review reports and squint copies (P12)",
-                "run": "make check-visual-reports",
-            },
-            {
-                "name": "Upload per-app visual review reports and captures (P12)",
-                "if": "${{ !cancelled() && (steps.visual-reports.outcome == 'success' || steps.visual-reports.outcome == 'failure') }}",
-                "uses": UPLOAD_ARTIFACT_ACTION,
-                "with": {
-                    "name": "visual-verification-reports",
-                    "path": "build/visual-verification/",
-                    "if-no-files-found": "error",
-                },
-            },
+            *_visual_report_steps(),
         ],
     }
 
@@ -608,21 +615,7 @@ def build_nightly_workflow_doc(
                 *_uv_setup_steps(with_ts=has_ts),
                 *_macos_apple_tools_setup_steps(),
                 {"name": "Run AST-based per-app typography check", "run": "make visual-check"},
-                {
-                    "id": "visual-reports",
-                    "name": "Generate per-app visual review reports and squint copies (P12)",
-                    "run": "make check-visual-reports",
-                },
-                {
-                    "name": "Upload per-app visual review reports and captures (P12)",
-                    "if": "${{ !cancelled() && (steps.visual-reports.outcome == 'success' || steps.visual-reports.outcome == 'failure') }}",
-                    "uses": UPLOAD_ARTIFACT_ACTION,
-                    "with": {
-                        "name": "visual-verification-reports",
-                        "path": "build/visual-verification/",
-                        "if-no-files-found": "error",
-                    },
-                },
+                *_visual_report_steps(),
             ],
         },
     }

@@ -30,6 +30,7 @@ IOS_VISUAL_SKILL_DIR = "platform/apple/ios/.agents/skills/ios-app-visual"
 MACOS_VISUAL_SKILL_DIR = "platform/apple/macos/.agents/skills/macos-app-visual"
 IOS_VISUAL_HELPER_REL = f"{IOS_VISUAL_SKILL_DIR}/scripts/visual_review.py"
 MACOS_VISUAL_HELPER_REL = f"{MACOS_VISUAL_SKILL_DIR}/scripts/visual_review.py"
+APPS: tuple[AppPlatform, ...] = ("ios", "macos")
 
 SEEDED_COLOR_ONLY_HIERARCHY_SWIFT = """\
 import SwiftUI
@@ -312,8 +313,7 @@ class P12PerAppVisualReviewTests(unittest.TestCase):
     def test_b2_borders_around_every_row_and_saturated_background_reported(self) -> None:
         """@task-P12 @entry-platform-apple-ios-20261224-01 @entry-platform-apple-macos-20261224-01 B2 A2: per-row borders and saturated backgrounds (source + PNG pixels) are reported with screenshot, region, criterion, and concrete change."""
         with tempfile.TemporaryDirectory() as tmp:
-            for app in ("ios", "macos"):
-                app_platform: AppPlatform = "ios" if app == "ios" else "macos"
+            for app_platform in APPS:
                 with self.subTest(app=app_platform):
                     fixture = _copy_visual_fixture(Path(tmp), f"b2-{app_platform}")
                     (fixture / f"platform/apple/{app_platform}/App/SeededBoxedSaturatedView.swift").write_text(
@@ -378,8 +378,7 @@ class P12PerAppVisualReviewTests(unittest.TestCase):
     def test_b4_unmodified_shells_pass_complete_matrix_and_seeded_skip_dark_fails(self) -> None:
         """@task-P12 @entry-platform-apple-ios-20261224-01 @entry-platform-apple-macos-20261224-01 B4: unmodified shells pass listing all required screenshots and squint copies; skipping dark-mode captures fails B4."""
         with tempfile.TemporaryDirectory() as tmp:
-            for app in ("ios", "macos"):
-                app_platform: AppPlatform = "ios" if app == "ios" else "macos"
+            for app_platform in APPS:
                 with self.subTest(app=app_platform):
                     captures_dir = Path(tmp) / f"caps-b4-{app_platform}"
                     _populate_complete_captures(captures_dir, app_platform)
@@ -419,8 +418,7 @@ class P12PerAppVisualReviewTests(unittest.TestCase):
     def test_b5_truncated_accessibility_text_reported_with_layout_fix(self) -> None:
         """@task-P12 @entry-platform-apple-ios-20261224-01 @entry-platform-apple-macos-20261224-01 B5 A2: truncated or clipped text at largest accessibility size is reported with screenshot, region, no-truncated-text criterion, and concrete layout fix."""
         with tempfile.TemporaryDirectory() as tmp:
-            for app in ("ios", "macos"):
-                app_platform: AppPlatform = "ios" if app == "ios" else "macos"
+            for app_platform in APPS:
                 with self.subTest(app=app_platform):
                     fixture = _copy_visual_fixture(Path(tmp), f"b5-{app_platform}")
                     (fixture / f"platform/apple/{app_platform}/App/SeededTruncatedAccessibilityView.swift").write_text(
