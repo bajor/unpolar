@@ -440,13 +440,49 @@ class P12PerAppVisualReviewTests(unittest.TestCase):
                     self.assertTrue(any("SeededTruncatedAccessibilityView" in f["region"] for f in matches))
                     self.assertTrue(any("unpolar.inert.title" in f["region"] for f in matches))
 
-            # Verify corrupt PNG fails cleanly and still writes a structured report (no crash).
+            # Verify corrupt PNG (including truncated IHDR) and corrupt metrics JSON fail cleanly without crashing.
             corrupt_dir = Path(tmp) / "caps-corrupt"
             _populate_complete_captures(corrupt_dir, "macos")
-            (corrupt_dir / "visual-mac-inert-status-light-default.png").write_bytes(b"not-a-valid-png")
+            (corrupt_dir / "visual-mac-inert-status-light-default.png").write_bytes(
+                b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00"
+            )
+            (corrupt_dir / "visual-metrics-mac-inert-status-dark-default.json").write_text(
+                "{bad json", encoding="utf-8"
+            )
             corrupt_proc, corrupt_report = _run_visual_helper(
                 REPO_ROOT, "macos", Path(tmp) / "out-corrupt", captures_dir=corrupt_dir
             )
             self.assertEqual(corrupt_proc.returncode, 1)
             self.assertEqual(corrupt_report["overall_status"], "fail")
             self.assertTrue(any("decode/evaluate" in err for err in corrupt_report["capture_errors"]))
+            self.assertTrue(any("parse visual metrics" in err for err in corrupt_report["capture_errors"]))
+
+            # Verify no false positives for single primary Button inside VStack or fixed-frame icon next to Text,
+            # while fixed-frame Text without .clipped() is still flagged as no-truncated-text.
+            clean_btn_icon = _copy_visual_fixture(Path(tmp), "clean-btn-icon")
+            (clean_btn_icon / "platform/apple/ios/App/ValidPrimaryActionAndIconView.swift").write_text(
+                "import SwiftUI\nimport Tokens\nstruct ValidPrimaryActionAndIconView: View {\n"
+                "    var body: some View {\n"
+                "        VStack(spacing: 12) {\n"
+                "            HStack(spacing: 8) {\n"
+                '                Image(systemName: "star").frame(width: 24, height: 24)\n'
+                '                Text("Label").unpolarFont(.text)\n'
+                "            }\n"
+                '            Button("Continue") {}.background(.blue)\n'
+                "        }.padding(16)\n"
+                "    }\n}\n",
+                encoding="utf-8",
+            )
+            ok_proc, ok_report = _run_visual_helper(clean_btn_icon, "ios", Path(tmp) / "out-clean-btn-icon")
+            self.assertEqual(ok_proc.returncode, 0, ok_report)
+            self.assertEqual(ok_report["findings"], [])
+
+            (clean_btn_icon / "platform/apple/ios/App/TextFixedFrameView.swift").write_text(
+                "import SwiftUI\nimport Tokens\nstruct TextFixedFrameView: View {\n"
+                '    var body: some View { Text("Clipped").unpolarFont(.text).frame(width: 140, height: 22) }\n'
+                "}\n",
+                encoding="utf-8",
+            )
+            bad_proc, bad_report = _run_visual_helper(clean_btn_icon, "ios", Path(tmp) / "out-text-fixed-frame")
+            self.assertEqual(bad_proc.returncode, 1)
+            self.assertTrue(any(f["criterion"] == "no-truncated-text" for f in bad_report["findings"]))
