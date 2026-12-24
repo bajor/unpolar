@@ -44,7 +44,7 @@ if [ "${CONFIGURATION:-Release}" = "Debug" ] && [ "${UNPOLAR_SAFARI_FIXTURE_ROUT
 else
     cp -f "${SRC_DIR}/manifest.json" "${DST_DIR}/manifest.json"
     rm -f "${DST_DIR}/fixture-canary.js" "${DST_DIR}/fixture-catalog.json"
-    if [ -n "${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT:-}" ]; then
+    if [ -n "${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT:-}" ] && [ "${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT}" != "${DST_DIR}/fixture-canary.js" ]; then
         mkdir -p "$(dirname "${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT}")"
         : > "${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT}"
     fi

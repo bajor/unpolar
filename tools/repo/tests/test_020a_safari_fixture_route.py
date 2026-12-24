@@ -116,10 +116,11 @@ class Task020aSafariFixtureRouteTests(unittest.TestCase):
                 rel01_res_errs,
             )
 
-            # Seeded deviation #1: letting SITE-01 accept fixture permissions in Release would wrongly pass -> B2 fails.
+            # Mode contrast & load-bearing Release check: FIXTURE_TEST accepts loopback fixture route,
+            # while RELEASE rejects both the fixture permission and canary script on the exact same bundle.
             seed_relaxed = audit_built_extension_dir(
                 self._fix_dir,
-                label="seeded-relaxed-release",
+                label="fixture-test-mode",
                 mode=FixtureRouteMode.FIXTURE_TEST,
             )
             self.assertEqual(seed_relaxed, [], "Fixture test rules accept loopback fixture route")
@@ -133,6 +134,20 @@ class Task020aSafariFixtureRouteTests(unittest.TestCase):
                 and any(FIXTURE_CANARY_SCRIPT in err for err in strict_on_same),
                 strict_on_same,
             )
+
+            # Inert canary messaging/DOM-read guard rejects runtime.sendMessage and runtime.connect.
+            bad_canary_dir = tmp_path / "fixture-messaging-canary"
+            shutil.copytree(self._fix_dir, bad_canary_dir)
+            (bad_canary_dir / FIXTURE_CANARY_SCRIPT).write_text(
+                "chrome.runtime.sendMessage({ping:true});\n",
+                encoding="utf-8",
+            )
+            canary_errs = audit_built_extension_dir(
+                bad_canary_dir,
+                label="fixture-messaging-canary",
+                mode=FixtureRouteMode.FIXTURE_TEST,
+            )
+            self.assertTrue(any("runtime.sendMessage" in err for err in canary_errs), canary_errs)
 
     def test_b3_release_manifest_and_catalog_exclude_fixture_site_host_and_route_plus_seeded_deviation(self) -> None:
         """@task-020a @REQ-SITE-CHOICE @entry-platform-web-extension-20261224-02 B3: Release manifest and production catalog list no fixture site, host, or route; adding a fixture site to live catalog fails."""

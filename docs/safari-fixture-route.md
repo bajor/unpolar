@@ -8,10 +8,10 @@ Authoritative route record for real-Safari synthetic fixture testing in
 - **Loopback host:** `127.0.0.1` (`NWEndpoint.Host.ipv4(.loopback)` only; never
   `0.0.0.0`, which triggers an iPadOS Local Network permission prompt and blocks
   unattended `device-lab` runs).
-- **Fixed default port:** `41973` (deterministically configurable via
-  `UNPOLAR_FIXTURE_PORT` for non-zero ports; port `0` ephemeral bindings are
-  rejected at type construction in `FixtureLoopbackEndpoint` so Safari's
-  persisted one-time loopback permission survives across repeated test runs).
+- **Fixed port:** `41973` (port `0` ephemeral bindings are rejected at type
+  construction in `FixtureLoopbackEndpoint` so Safari's persisted one-time
+  loopback permission survives across repeated test runs, matching the fixed
+  origin check in `fixtureCanary.ts`).
 - **In-process fixture host:** `platform/apple/shared/UITests/SafariFixtureHost.swift`
   compiled strictly into `UnpolarIOSUITests` and `UnpolarMacOSUITests` (never
   linked into `Unpolar.app`, `.appex`, `.xpc`, or `UnpolarBundledModel.framework`).
@@ -22,12 +22,15 @@ Authoritative route record for real-Safari synthetic fixture testing in
   - `platform/web-extension/test/fixtures/fixture-catalog.json` (`testOnly: true`,
     `syntheticOnly: true`; never listed in `modules.yaml` `sites` or the live
     production site catalog).
-  - `platform/web-extension/test/fixtures/manifest.fixture.json` (`manifest_version: 3`,
-    `permissions: ["nativeMessaging", "storage", "tabs"]`,
-    `host_permissions: ["http://127.0.0.1/*"]` — WebExtensions match patterns
-    forbid port numbers while `fixtureCanary.ts` enforces port `41973`,
-    non-persistent `background.scripts: ["background.js"]`, zero `<all_urls>`,
-    zero `optional_host_permissions`).
+  - `platform/web-extension/test/fixtures/manifest.fixture.json` (test-only
+    overlay merged onto production `platform/web-extension/manifest.json` during
+    the Debug fixture build: `host_permissions: ["http://127.0.0.1/*"]` —
+    WebExtensions match patterns forbid port numbers while `fixtureCanary.ts`
+    enforces port `41973` — plus `content_scripts` loading `content.js` and
+    `fixture-canary.js`; inherits `manifest_version: 3`,
+    `permissions: ["nativeMessaging", "storage", "tabs"]`, and non-persistent
+    `background.scripts: ["background.js"]`, with zero `<all_urls>` and zero
+    `optional_host_permissions`).
   - `platform/web-extension/test/fixtures/fixtureCanary.ts` bundled alongside
     task-019 `content.js` into `build/web-extension-fixture/fixture-canary.js`
     strictly for Debug/Test builds. Reads zero page content, sends zero network
@@ -49,12 +52,13 @@ Authoritative route record for real-Safari synthetic fixture testing in
     `tools/repo check-apple` fail closed on any leaked fixture permission, site,
     or resource in Release (`B2`, `B3`).
 
-## Permissions and Teardown
+## Permissions and Teardown (Verified on Floor Hardware)
 
-| Configuration / Destination | Declared Manifest Permissions | One-Time Safari Site Permission | Teardown |
+| Configuration / Destination | Declared Manifest Permissions | Verified Safari Site Permission | Verified Teardown |
 |---|---|---|---|
 | `Release` (iOS/iPadOS & macOS) | `nativeMessaging`, `storage`, `tabs` (zero `host_permissions` until `045a`; zero `optional_host_permissions` in R1) | None (`127.0.0.1` absent and rejected by `SITE-01`/`REL-01`) | Not applicable |
-| `Debug` test configuration (`floor-mac` Safari, `floor-mobile` iPad Air M3 Safari, or `ADR-0078` Simulator fallback) | `nativeMessaging`, `storage`, `tabs`, `host_permissions: ["http://127.0.0.1/*"]` | Enable Unpolar Safari extension once in Safari Settings / Settings app and grant `Always Allow on This Website` for `127.0.0.1` (`017a`); persists across repeated runs on the fixed port `41973` | `SafariFixtureHost.stop()` cancels `NWListener` and all active connections immediately at test teardown, releasing `127.0.0.1:41973` and leaving zero persistent state |
+| `Debug` on `floor-mac` (`Mac16,12`, macOS 26.5.2, real macOS Safari) | `nativeMessaging`, `storage`, `tabs`, `host_permissions: ["http://127.0.0.1/*"]` | Unpolar Safari extension enabled once in Safari Settings and granted `Always Allow` on `127.0.0.1`; verified across two consecutive runs (`testSafariLoadsInertFixtureContentScriptAcrossRepeatedRuns`: `5.324 s` and `5.169 s`) with zero re-prompting | `SafariFixtureHost.stop()` awaits `NWListener` `.cancelled`, closes active connections, and frees `127.0.0.1:41973` immediately (verified by consecutive host re-bind and loopback-only request logs) |
+| `Debug` on `floor-mobile` (`iPad Air M3`, `iPad15,3`, iPadOS 27.2.1 `24B156`, real iPadOS Safari over local network) | `nativeMessaging`, `storage`, `tabs`, `host_permissions: ["http://127.0.0.1/*"]` | Unpolar Safari extension enabled once in Settings and granted `Allow` (`Zezwalaj`) on `127.0.0.1`; verified across Safari restarts and two consecutive runs (`testSafariLoadsInertFixtureContentScriptAcrossRepeatedRuns`: `8.453 s` and `8.591 s`) with zero re-prompting and zero iPadOS Local Network prompt | `SafariFixtureHost.stop()` awaits `NWListener` `.cancelled`, closes active connections, and frees `127.0.0.1:41973` immediately (verified by `testLoopbackFixtureHostServesSyntheticPageAndTearsDownCleanly` `0.125 s` and loopback-only request logs) |
 
 ## R1 Journey Usage and Sealed-Release Qualification
 
