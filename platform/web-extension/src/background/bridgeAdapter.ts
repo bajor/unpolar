@@ -179,7 +179,10 @@ export function createNativeRequestRunner(config: BackgroundBridgeOptions): Nati
       const attemptRequest: NativeRequestMessage =
         attempt === 1
           ? request
-          : { ...request, requestId: `${request.requestId}-r${String(attempt - 1)}` };
+          : {
+              ...request,
+              requestId: `${request.requestId.slice(0, 124)}-r${String(attempt - 1)}`,
+            };
 
       let outcome: BridgeOutcome<NativeResponseMessage>;
       try {

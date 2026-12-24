@@ -21,7 +21,6 @@ for rel in \
     popup.js \
     tokens.css \
     popup.css \
-    content.js \
     _locales/en/messages.json \
     _locales/pl/messages.json \
     icons/icon-16.png \
@@ -35,14 +34,16 @@ do
 done
 
 if [ "${CONFIGURATION:-Release}" = "Debug" ] && [ "${UNPOLAR_SAFARI_FIXTURE_ROUTE:-NO}" = "YES" ]; then
-    if [ ! -f "${FIXTURE_DIR}/manifest.json" ] || [ ! -f "${FIXTURE_DIR}/fixture-canary.js" ]; then
+    if [ ! -f "${FIXTURE_DIR}/manifest.json" ] || [ ! -f "${FIXTURE_DIR}/fixture-canary.js" ] || [ ! -f "${FIXTURE_DIR}/content.js" ]; then
         echo "error: missing built Debug fixture web-extension resources under build/web-extension-fixture (run 'make check-web-extension')" >&2
         exit 1
     fi
     cp -f "${FIXTURE_DIR}/manifest.json" "${DST_DIR}/manifest.json"
+    cp -f "${FIXTURE_DIR}/content.js" "${DST_DIR}/content.js"
     cp -f "${FIXTURE_DIR}/fixture-canary.js" "${DST_DIR}/fixture-canary.js"
 else
     cp -f "${SRC_DIR}/manifest.json" "${DST_DIR}/manifest.json"
+    cp -f "${SRC_DIR}/content.js" "${DST_DIR}/content.js"
     rm -f "${DST_DIR}/fixture-canary.js" "${DST_DIR}/fixture-catalog.json"
     if [ -n "${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT:-}" ] && [ "${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT}" != "${DST_DIR}/fixture-canary.js" ]; then
         mkdir -p "$(dirname "${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT}")"
