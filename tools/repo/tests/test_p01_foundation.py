@@ -393,7 +393,12 @@ class P01FoundationTests(unittest.TestCase):
                 )
                 self.assertEqual(check.returncode, 0, f"check failed:\n{check.stdout}\n{check.stderr}")
             finally:
-                shutil.rmtree(external_build_root, ignore_errors=True)
+                is_clone_subpath = external_build_root.is_relative_to(clone_dir)
+                is_hashed_build_dir = external_build_root.parent.name == "builds" and bool(
+                    re.fullmatch(r"[0-9a-f]{16}", external_build_root.name)
+                )
+                if is_clone_subpath or is_hashed_build_dir:
+                    shutil.rmtree(external_build_root, ignore_errors=True)
 
     def test_a1_root_repository_files_and_makefile_targets(self) -> None:
         """@task-P01 A1: root holds Apache-2.0 LICENSE, AGENTS.md, CLAUDE.md importing AGENTS.md, and Makefile."""
