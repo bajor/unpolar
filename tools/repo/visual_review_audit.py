@@ -301,10 +301,11 @@ def _audit_swift_view_saturated_bg(
             continue
         arg = bg_match.group(1)
         if _is_saturated_swift_expr(arg):
+            bg_line = node.start_point.row + 1 + call_text[: bg_match.start()].count("\n")
             findings.append(
                 VisualFinding(
                     screenshot=screenshot_ref,
-                    region=f"{view_name} background ({rel_path}:{node.start_point.row + 1})",
+                    region=f"{view_name} background ({rel_path}:{bg_line})",
                     criterion=VisualCriterion.SATURATED_COLOR,
                     concrete_change=(
                         "Replace saturated container/screen background with a neutral system surface "
