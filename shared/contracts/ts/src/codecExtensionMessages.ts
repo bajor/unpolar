@@ -9,6 +9,7 @@ import {
   contractErr,
   contractOk,
 } from "./errorsAndLimits.js";
+import { decodePageStateResponseFields } from "./contentCodec.js";
 import type { ExtensionMessage } from "./messages.js";
 import { PRESENTATION_ACTIONS, SITE_STATE_TRANSITIONS, validateIdentifier } from "./primitives.js";
 import {
@@ -57,35 +58,14 @@ export function decodeExtensionMessageBody(
         pageSessionId: pageSessionId.value,
       });
     }
-    case "PageStateResponse": {
-      const siteId = requireSlugField(obj, "siteId");
-      if (!siteId.ok) return siteId;
-      const pageSessionId = requireIdField(obj, "pageSessionId");
-      if (!pageSessionId.ok) return pageSessionId;
-      const status = decodeSiteStatus(obj["status"], "status");
-      if (!status.ok) return status;
-      const aq = requireIntRange(obj, "activeQuestions", 0, limits.questionsMaxMacOS);
-      if (!aq.ok) return aq;
-      const rev = decodeRevision(obj["effectiveRevision"], "effectiveRevision");
-      if (!rev.ok) return rev;
-      const wait = decodeWaitSettings(obj["waitSettings"], "waitSettings", limits);
-      if (!wait.ok) return wait;
-      const tokRes = requireNullable(obj, "activationToken", (v) =>
-        decodeToken(v, "activationToken"),
+    case "PageStateResponse":
+      return decodePageStateResponseFields(
+        obj,
+        schemaVersion,
+        requiredCapabilities,
+        reqId.value,
+        limits,
       );
-      if (!tokRes.ok) return tokRes;
-      return contractOk({
-        ...header,
-        type: "PageStateResponse",
-        siteId: siteId.value,
-        pageSessionId: pageSessionId.value,
-        status: status.value,
-        activeQuestions: aq.value,
-        effectiveRevision: rev.value,
-        waitSettings: wait.value,
-        activationToken: tokRes.value,
-      });
-    }
     case "Activated": {
       const token = decodeToken(obj["token"], "token");
       if (!token.ok) return token;

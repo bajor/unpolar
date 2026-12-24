@@ -35,37 +35,15 @@ export interface BridgeError {
 }
 
 /** Structured privacy-safe rejection payload transmitted across JS<->JS and JS<->Native boundaries. */
-export interface BridgeRejectionWire {
-  readonly bridgeOutcome: "rejected";
-  readonly code: BridgeErrorCode;
-  readonly field: string | null;
-  readonly requestId: string | null;
-  readonly retryable: boolean;
-}
+export type BridgeRejectionWire = BridgeError & { readonly bridgeOutcome: "rejected" };
+
+export type FailedBridgeKind = "rejected" | "timed_out" | "cancelled" | "restarted";
 
 /** Explicit outcome union guaranteeing timeouts/cancellations/restarts never fabricate `saved` (B4). */
 export type BridgeOutcome<T> =
   | { readonly kind: "ok"; readonly value: T; readonly attempts: number }
   | {
-      readonly kind: "rejected";
-      readonly error: BridgeError;
-      readonly attempts: number;
-      readonly saved: false;
-    }
-  | {
-      readonly kind: "timed_out";
-      readonly error: BridgeError;
-      readonly attempts: number;
-      readonly saved: false;
-    }
-  | {
-      readonly kind: "cancelled";
-      readonly error: BridgeError;
-      readonly attempts: number;
-      readonly saved: false;
-    }
-  | {
-      readonly kind: "restarted";
+      readonly kind: FailedBridgeKind;
       readonly error: BridgeError;
       readonly attempts: number;
       readonly saved: false;
@@ -80,6 +58,14 @@ export function createBridgeError(
   return Object.freeze({ code, field, requestId, retryable });
 }
 
+export function failedOutcome<T>(
+  kind: FailedBridgeKind,
+  error: BridgeError,
+  attempts: number,
+): BridgeOutcome<T> {
+  return Object.freeze({ kind, error, attempts, saved: false as const });
+}
+
 /** Format a bridge error without ever incorporating message payload text (B5). */
 export function formatBridgeError(error: BridgeError): string {
   const field = error.field ?? "none";
@@ -87,13 +73,7 @@ export function formatBridgeError(error: BridgeError): string {
 }
 
 export function toBridgeRejectionWire(error: BridgeError): BridgeRejectionWire {
-  return Object.freeze({
-    bridgeOutcome: "rejected",
-    code: error.code,
-    field: error.field,
-    requestId: error.requestId,
-    retryable: error.retryable,
-  });
+  return Object.freeze({ bridgeOutcome: "rejected", ...error });
 }
 
 function isBridgeErrorCode(value: unknown): value is BridgeErrorCode {
@@ -137,28 +117,17 @@ export function mapContractDecodeError(
 
 /** Fixed-capacity FIFO request-ID deduplication ring (B3, PERF-05). */
 export interface BoundedRequestRing {
-  readonly capacity: number;
   recordIfNew(requestId: string): boolean;
-  size(): number;
 }
 
 export function createBoundedRequestRing(capacity = 64): BoundedRequestRing {
-  const cap = Number.isSafeInteger(capacity) && capacity >= 1 ? capacity : 64;
   const ordered: string[] = [];
   return {
-    capacity: cap,
     recordIfNew(requestId: string): boolean {
-      if (ordered.includes(requestId)) {
-        return false;
-      }
-      if (ordered.length >= cap) {
-        ordered.shift();
-      }
+      if (ordered.includes(requestId)) return false;
+      if (ordered.length >= capacity) ordered.shift();
       ordered.push(requestId);
       return true;
-    },
-    size(): number {
-      return ordered.length;
     },
   };
 }
