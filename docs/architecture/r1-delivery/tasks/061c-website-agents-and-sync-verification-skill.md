@@ -12,7 +12,9 @@ status: Planned
 from the product monorepo `github.com/bajor/unpolar`) and currently holds no root
 `AGENTS.md` or local anti-drift verification skill. Adding both right after
 `061a` (and before `061d`, `061b`, and `062`) keeps website agents from drifting away from
-packaged legal texts, introducing R2/Premium claims into R1, or adding external
+packaged legal texts, introducing R2 claims into R1 or claims of data
+collection, iCloud sync or paid features, which no release has
+([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)), or adding external
 scripts/styles/signup forms before TestFlight beta declarations (`062`) and
 website beta invitations (`065`, [ADR-0069](../../adr/0069-r1-testflight-beta-and-website-invitations.md))
 are finalized.
@@ -31,9 +33,11 @@ are finalized.
    - State clearly at the top that `github.com/bajor/unpolar-website` is the **public
      website repository**, never product app code or `github.com/bajor/unpolar`.
    - Record the invariants from `061a`/`061b`: static HTML/CSS only (zero
-     external JS scripts, forms, analytics, or embeds), strict R1 Free
-     inference-only scope (zero collection, redaction, CloudKit/iCloud,
-     imported sites, or Premium claims), single source of legal texts synced
+     external JS scripts, forms, analytics, or embeds), strict R1
+     inference-only scope (zero imported-site or model-import claims), the
+     statement that unpolar collects no data, syncs nothing and has no paid
+     features in any release (zero claims of collection, redaction,
+     CloudKit/iCloud sync or Premium as present or coming), single source of legal texts synced
      from `platform/apple/shared/legal/`, and house-style CSS tokens (`STYLE.md`
      / `make check`).
    - Mandate running `.agents/skills/verify-website-sync/SKILL.md` before every
@@ -54,8 +58,11 @@ are finalized.
      form), third-party host resources, legacy JS or Playwright files
      (`site/*.js`, `p5.min.js`), invalid beta invitation links (anything other
      than explicit pre-release notice or `https://testflight.apple.com/join/...`
-     from release config/manifest), or forbidden R2/Premium/iCloud/collection
-     strings in published/staged R1 pages (`LEGAL-01`, `WEB-01`).
+     from release config/manifest), forbidden claims from a maintained list
+     (R2 features, iCloud/CloudKit sync, data collection, paid tier or
+     Premium presented as present or coming) in published/staged R1 pages, or
+     a home page or data page without the statement that unpolar collects no
+     data and has no paid features (`LEGAL-01`, `WEB-01`).
    - Run `make check` (`scripts/check_style.py` and static HTML/CSS checks; no
      legacy `npm test` Playwright runner) on the cleaned repository and staged
      fixtures and fail non-zero on any violation.
@@ -68,17 +75,18 @@ fixtures, no external Gherkin runner):
 - **B1.** Clean R1 staged/fixture website state synced with `061a` EN legal digests
   exits `0` (`Overall: PASS (total_errors=0)`).
 - **B2.** Seeded negative proofs on disposable fixtures: a mismatched legal
-  digest, an external `<script src="https://...">`, or an R2 `"CloudKit"` /
-  `"collection"` claim on an R1 page makes `verify_website_sync.py all` exit
-  non-zero (`FAIL`) naming the file and rule.
+  digest, an external `<script src="https://...">`, a claim that settings
+  sync through CloudKit or that a collection feature is coming, or a home
+  page without the no-collection statement makes `verify_website_sync.py all`
+  exit non-zero (`FAIL`) naming the file and rule.
 - **A1.** Given `github.com/bajor/unpolar-website` `main`, when inspected, then legacy JS
   (`site/*.js`, `p5.min.js`) and Playwright browser tests are absent and
   `make check` executes static HTML/CSS + `verify_website_sync.py` checks only.
 
 ## Seeded deviations
 
-- Reintroduce `<script>` or an R2 `"CloudKit"` / `"collection"` string on any
-  published page: **B2** fails.
+- Reintroduce `<script>`, a CloudKit sync claim or a coming-collection claim
+  on any published page: **B2** fails.
 - Re-enable Playwright `npm test` in `Makefile`: **A1** fails.
 
 ## Stop conditions

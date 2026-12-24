@@ -4,10 +4,11 @@ trail: L1
 repository: github.com/bajor/unpolar-training
 depends_on: ["L1-02"]
 status: Deferred
-tier: Free
-release: R2
+release: R3
 ---
 # L1-03. Compare runs with each other
+
+**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
 
 **[design choice]** Two runs are compared only on the same items, from
 answers stored when each run was evaluated, so comparing many versions costs
@@ -15,8 +16,8 @@ no new serving and never mixes test pools.
 
 ## Read first
 
-- [How to execute R2 cards](../README.md#how-to-execute)
-- The comparison with earlier releases in
+- [How to execute R2 and R3 cards](../README.md#how-to-execute)
+- The comparison with the project's earlier releases in
   [section 8.9](../../08-ml-architecture.md#89-measurement-against-the-original)
   and [ADR-0048](../../adr/0048-compare-with-earlier-releases.md)
 - MEAS-03 in the [gate catalog](../../20-enforcement.md#203-gate-catalog)
@@ -34,7 +35,7 @@ no new serving and never mixes test pools.
 2. The comparison of 8.9 as a pure function in the framework: the paired
    bootstrap differences, their 5th and 95th percentiles and the labels
    `better`, `worse` and `cannotTell`, with MEAS-03's property tests. The
-   comparison inside `measure` reuses it later (L4).
+   comparison inside `measure` reuses it later (L2).
 3. `ops/compare <run> <run>` from the stored answers, only when the
    comparability key matches: split rule digest, test pool digest, suite
    digest and metrics version. Otherwise it names the part of the key that

@@ -44,8 +44,9 @@ iOS build).
   platform.
 - **B3.** Given every delivered R1 requirement portion, when TRACE-01 runs
   on the candidate's exact commit, then each portion has tagged coverage
-  (including `@REQ-CONFIG-SYNC` and `@REQ-MODEL-CHOICE`), and zero R2/Premium
-  portions count as delivered.
+  (including `@REQ-CONFIG-SYNC` and `@REQ-MODEL-CHOICE`), zero R2 portions
+  count as delivered, and no test is tagged with a requirement ADR-0081
+  withdrew.
 - **B4.** Given the candidate's evidence records, when their source and
   payload identities and GitHub Actions run URLs are compared with the sealed
   candidate, then every record names it, and a record from an earlier revision
@@ -84,8 +85,8 @@ On disposable branches:
 
 - Untag the only test of one delivered R1 portion: B3 fails.
 - Run one journey on a build other than the sealed candidate: B4 fails.
-- Add an R2 collection or iCloud CloudKit entitlement check to pass silently:
-  B3/B9 fail.
+- Add a collection control or an iCloud CloudKit entitlement and let the
+  checks pass silently: B3/B9 fail.
 
 ## Acceptance
 

@@ -2,7 +2,7 @@
 type: ADR
 status: Proposed
 amends: "0027, 0047 (decision 7, the reading of 'metrics', and one rejected option)"
-amended_by: "0055 (deferred until after DSS 2027), 0058 (Premium-only in R2+), 0064 (HateCheck prediction cache)"
+amended_by: "0055 (deferred until after DSS 2027), 0058 (Premium-only in R2+), 0064 (HateCheck prediction cache), 0081 (compares a release with the project's earlier releases)"
 ---
 # ADR-0048: Compare a trained model with the user's earlier releases
 

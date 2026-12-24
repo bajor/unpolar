@@ -28,8 +28,7 @@ status: Deferred
    imported `SiteId` namespace, which nothing else constructs. It passes the
    pinned conformance fixtures with the field and limit each one names.
 3. Implement `ImportedSiteTransition`: at most 32 saved, every import saved
-   off, identical bytes idempotent, and removal that leaves no copy and deletes
-   no collected row.
+   off, identical bytes idempotent, and removal that leaves no copy.
 
 ## Verification and evidence
 

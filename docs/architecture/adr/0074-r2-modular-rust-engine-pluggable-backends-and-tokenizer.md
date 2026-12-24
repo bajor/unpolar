@@ -2,7 +2,7 @@
 type: ADR
 status: Proposed
 amends: "ADR-0037 (R2 modular Rust core, pluggable backend adapters, independent tokenizer with Single Vocab Ownership and declarative build configurator behind DecisionEngine; R1 unchanged), ADR-0055 (reframes the DSS AI Edition June 2027 talk narrative around the modular on-device inference engine and scopes unpolar-performance to track R1 optimizations and R2 modular configurations while keeping R1 inference-only), ADR-0071 (extends R2 BYOM-01 engine architecture with pluggable backend adapters, 3-tier deterministic tokenizer verification and declarative target builds)"
-amended_by: "0075 (R2 ships before the talk; llama.cpp is removed in R2 by ENG-05; no kernel of the project's own, so backend-custom-pico is withdrawn), 0076 (records why the engine is modular: native builds for other platforms and device classes; per-configuration performance matrix and gate PERF-13)"
+amended_by: "0075 (R2 ships before the talk; llama.cpp is removed in R2 by ENG-05; no kernel of the project's own, so backend-custom-pico is withdrawn), 0076 (records why the engine is modular: native builds for other platforms and device classes; per-configuration performance matrix and gate PERF-13), 0080 (adds Static Arena + verify_plan + TrackingSystemAlloc zero-alloc hot path, contract/hardware-tcb.yaml with blocking gate TCB-01, and FORM-02 Kani/Miri/cargo-fuzz over unsafe/FFI/tokenizer boundaries)"
 ---
 # ADR-0074: R2 modular Rust inference core, pluggable backend adapters, single-ownership tokenizer, and declarative build configurator
 
@@ -22,6 +22,15 @@ platforms (Windows, Android, Linux) and device classes, and no
 configuration of the device pool may regress (gate PERF-13). Decision
 6's per-configuration tracking moves from `PERF-R2-01` to card
 `PERF-R2-02`.
+
+**Amended on 2026-12-21 UTC by
+[ADR-0080](0080-r2-static-arena-tcb-accounting-and-pragmatic-formal-verification.md):**
+the R2 Rust engine adopts Static Arena execution validated by pure `#![no_std]`
+`verify_plan` with `TrackingSystemAlloc` (`0 B` Rust heap allocation in
+`eval_item`), separates deterministic Arena bytes from calibrated OS/driver/kernel
+residuals in `contract/hardware-tcb.yaml` (blocking gate `TCB-01`), and adds
+`FORM-02` (`Kani` + `Miri` + `cargo-fuzz`) plus expanded `FORM-01` (`TLA+`)
+and anti-drift skills (`FV-01`..`FV-04`).
 
 ## Context
 

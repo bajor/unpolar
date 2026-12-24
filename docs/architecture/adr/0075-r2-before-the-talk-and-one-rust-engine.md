@@ -2,8 +2,16 @@
 type: ADR
 status: Proposed
 amends: "0055 (until the talk the project ships R1 and R2, and the talk's subject is the project's own engine), 0058 and 0059 (R2 ships before the talk), 0071 (R2 ships before the talk), 0072 (ANE-01 moves before the talk with R2), 0074 (R2 ships before the talk; llama.cpp is removed in R2; no kernel of the project's own, so backend-custom-pico is withdrawn), section 34.6 (Gate G1 is decided)"
+amended_by: "0080 (requires Static Arena + verify_plan + TrackingSystemAlloc and green FORM-01, FORM-02 and TCB-01 via FV-03 before ENG-05 removes llama.cpp), 0081 (the training loops move to R3)"
 ---
 # ADR-0075: R2 ships before the DSS 2027 talk, and the project's own Rust engine on existing kernels replaces llama.cpp
+
+**Amended on 2026-12-21 UTC by
+[ADR-0080](0080-r2-static-arena-tcb-accounting-and-pragmatic-formal-verification.md):**
+`ENG-05` additionally waits for card `FV-03` so `llama.cpp` is replaced only
+once the Rust engine runs on validated Static Arenas with `0 B` hot-path
+allocation and passes `FORM-01`, `FORM-02`, and blocking `TCB-01` on both floor
+devices.
 
 ## Context
 

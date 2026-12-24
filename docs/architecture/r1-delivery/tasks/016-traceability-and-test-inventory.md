@@ -3,7 +3,10 @@ id: "016"
 trail: B
 repository: github.com/bajor/unpolar
 depends_on: ["013", "015"]
-status: Planned
+status: Done
+completed_at: 2026-12-20
+completed_commit: "d0f865a0cb54c607a600f6c8b7044f736a101385"
+completed_ref: "https://entire.com/gh/bajor/-/trails/149/changes/unpolar/27"
 ---
 # 016. Add requirement traceability and test-inventory protection
 

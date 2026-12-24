@@ -7,7 +7,7 @@ status: Planned
 ---
 # 021. Implement the native bridge adapters
 
-**[design choice]** Prove message transport independently of collection persistence.
+**[design choice]** Prove message transport independently of any persistence.
 
 ## Read first
 

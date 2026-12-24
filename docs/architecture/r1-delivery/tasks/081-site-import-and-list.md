@@ -50,4 +50,4 @@ Do not offer a rename, an update-from-source action, a document index, a rating 
 
 ## Acceptance
 
-A user pastes a document, sees exactly what it declares, confirms it, finds the site on everywhere it is listed, with the Safari access it still needs, and can remove it without touching their collected rows.
+A user pastes a document, sees exactly what it declares, confirms it, finds the site on everywhere it is listed, with the Safari access it still needs, and can remove it.

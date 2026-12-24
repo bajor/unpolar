@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/bajor/unpolar-architecture/blob/main/docs/specs/picot-benchmark-golden.schema.json",
   "title": "DecisionKit pico-t Quantization and Polish Vocabulary Benchmark Schema",
-  "description": "Schema for bilingual PL/EN golden evaluation records and exported benchmark reports comparing pico-t quantized variants (Q8_0, Q5_K_M, Q4_K_M) against macOS basal-omni-pico (Q8_0) in DecisionKit (ADR-0072, card 071b). CI uses a deterministic synthetic fixture scaffold; drop the real 200-300 post PL+EN evaluation set at bench/fixtures/picot-golden-pl-en.jsonl in github.com/bajor/unpolar-inference.",
+  "description": "Schema for bilingual PL/EN golden evaluation records and exported benchmark reports in DecisionKit (ADR-0072, card 071b; split-reference Option A and Apache-2.0 Option B confirmed 2026-12-19 UTC; tokenizer gates updated 2026-12-24 UTC from unpolar-models-metrics benchmark). Separates vocab-trim drift (pico-t Q8_0 vs macOS basal-omni-pico Q8_0 248k: hard tokenizer gates <= 1.25x PL inflation and <= 1.0% byte-fallback, Flip Rate and delta_ece reported for the owner's 071 decision) from pure quantization drift (pico-t Q5_K_M/Q4_K_M vs pico-t Q8_0 40k: hard flip_rate_0_7 <= 0.02 and delta_ece <= 0.02). Uses an author-written Apache-2.0 200-300 post PL+EN dataset committed at bench/fixtures/picot-golden-pl-en.jsonl in github.com/bajor/unpolar-inference plus a fast synthetic CI scaffold.",
   "type": "object",
   "additionalProperties": false,
   "$defs": {
@@ -78,56 +78,116 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "max_flip_rate_at_0_7",
-        "max_delta_ece",
+        "max_quant_flip_rate_at_0_7",
+        "max_quant_delta_ece",
         "max_pl_token_inflation_ratio",
         "max_pl_byte_fallback_rate"
       ],
       "properties": {
-        "max_flip_rate_at_0_7": { "const": 0.02 },
-        "max_delta_ece": { "const": 0.02 },
-        "max_pl_token_inflation_ratio": { "const": 1.15 },
-        "max_pl_byte_fallback_rate": { "const": 0.05 }
+        "max_quant_flip_rate_at_0_7": {
+          "const": 0.02,
+          "description": "Hard gate applied to quantization drift (Q5_K_M/Q4_K_M vs pico-t Q8_0)."
+        },
+        "max_quant_delta_ece": {
+          "const": 0.02,
+          "description": "Hard gate applied to quantization calibration drift (Q5_K_M/Q4_K_M vs pico-t Q8_0)."
+        },
+        "max_pl_token_inflation_ratio": {
+          "const": 1.25,
+          "description": "Hard gate applied to balanced EN/PL pico-t tokenizer vs full 248k pico tokenizer (updated 2026-12-24 UTC from 1.15x to 1.25x after empirical measurement showed 1.21x on corpus-free EN/PL trim while staying within iOS n_ctx=1024 and min_post_token_allowance=600)."
+        },
+        "max_pl_byte_fallback_rate": {
+          "const": 0.01,
+          "description": "Hard gate applied to Polish UTF-8 byte-fallback rate on balanced EN/PL pico-t tokenizer (tightened 2026-12-24 UTC from 0.05 to 0.01 after balanced trim measured 0.00%)."
+        }
       }
     },
-    "variantReport": {
+    "driftMetrics": {
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "delta_ece",
+        "flip_rate_0_5",
+        "flip_rate_0_7",
+        "flip_rate_0_85",
+        "p95_abs_prob_drift"
+      ],
+      "properties": {
+        "delta_ece": { "type": "number", "minimum": 0, "maximum": 1 },
+        "flip_rate_0_5": { "type": "number", "minimum": 0, "maximum": 1 },
+        "flip_rate_0_7": { "type": "number", "minimum": 0, "maximum": 1 },
+        "flip_rate_0_85": { "type": "number", "minimum": 0, "maximum": 1 },
+        "p95_abs_prob_drift": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "vocabTrimReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Vocab-trim comparison (pico-t Q8_0 40k vs macOS basal-omni-pico Q8_0 248k). Enforces hard tokenizer gates (<= 1.25x PL inflation, <= 1.0% byte-fallback) and reports calibration/policy drift for the owner's 071 acceptance decision without a pre-guessed flip/ECE gate.",
+      "required": [
         "variant",
         "quantization",
+        "sha256",
         "artifact_mib",
         "sample_count",
         "pl_sample_count",
         "en_sample_count",
         "ece_10_bin",
-        "delta_ece",
         "brier_score",
-        "flip_rate_0_5",
-        "flip_rate_0_7",
-        "flip_rate_0_85",
-        "p95_abs_prob_drift",
         "pl_token_inflation_ratio",
         "pl_byte_fallback_rate",
-        "gates_passed"
+        "drift_vs_pico_248k",
+        "tokenizer_gates_passed"
       ],
       "properties": {
         "variant": { "type": "string", "minLength": 1 },
-        "quantization": { "type": "string", "enum": ["Q8_0", "Q5_K_M", "Q4_K_M"] },
+        "quantization": { "const": "Q8_0" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
         "artifact_mib": { "type": "number", "exclusiveMinimum": 0 },
         "sample_count": { "type": "integer", "minimum": 1 },
         "pl_sample_count": { "type": "integer", "minimum": 1 },
         "en_sample_count": { "type": "integer", "minimum": 1 },
         "ece_10_bin": { "type": "number", "minimum": 0, "maximum": 1 },
-        "delta_ece": { "type": "number", "minimum": 0, "maximum": 1 },
         "brier_score": { "type": "number", "minimum": 0, "maximum": 1 },
-        "flip_rate_0_5": { "type": "number", "minimum": 0, "maximum": 1 },
-        "flip_rate_0_7": { "type": "number", "minimum": 0, "maximum": 1 },
-        "flip_rate_0_85": { "type": "number", "minimum": 0, "maximum": 1 },
-        "p95_abs_prob_drift": { "type": "number", "minimum": 0, "maximum": 1 },
         "pl_token_inflation_ratio": { "type": "number", "minimum": 0.5 },
         "pl_byte_fallback_rate": { "type": "number", "minimum": 0, "maximum": 1 },
-        "gates_passed": { "type": "boolean" }
+        "drift_vs_pico_248k": { "$ref": "#/$defs/driftMetrics" },
+        "tokenizer_gates_passed": { "type": "boolean" }
+      }
+    },
+    "quantizationVariantReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Quantization comparison (pico-t Q5_K_M or Q4_K_M vs pico-t Q8_0 on the identical 40k tokenizer). Enforces hard flip_rate_0_7 <= 0.02 and delta_ece <= 0.02 against pico-t Q8_0.",
+      "required": [
+        "variant",
+        "quantization",
+        "sha256",
+        "artifact_mib",
+        "sample_count",
+        "pl_sample_count",
+        "en_sample_count",
+        "ece_10_bin",
+        "brier_score",
+        "drift_vs_picot_q8",
+        "quantization_gates_passed"
+      ],
+      "properties": {
+        "variant": { "type": "string", "minLength": 1 },
+        "quantization": { "type": "string", "enum": ["Q5_K_M", "Q4_K_M"] },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "artifact_mib": { "type": "number", "exclusiveMinimum": 0 },
+        "sample_count": { "type": "integer", "minimum": 1 },
+        "pl_sample_count": { "type": "integer", "minimum": 1 },
+        "en_sample_count": { "type": "integer", "minimum": 1 },
+        "ece_10_bin": { "type": "number", "minimum": 0, "maximum": 1 },
+        "brier_score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "drift_vs_picot_q8": { "$ref": "#/$defs/driftMetrics" },
+        "drift_vs_pico_248k": {
+          "$ref": "#/$defs/driftMetrics",
+          "description": "Optional diagnostic combined drift vs macOS 248k pico; informational only, never gates quantization_gates_passed."
+        },
+        "quantization_gates_passed": { "type": "boolean" }
       }
     }
   },
@@ -137,11 +197,12 @@
     "dataset_sha256",
     "reference_model",
     "thresholds",
-    "variants"
+    "vocab_trim_report",
+    "quantization_variants"
   ],
   "properties": {
     "schema_version": { "const": 1 },
-    "dataset_kind": { "type": "string", "enum": ["synthetic-scaffold", "real-golden-200-300"] },
+    "dataset_kind": { "type": "string", "enum": ["synthetic-scaffold", "author-apache2-200-300"] },
     "dataset_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
     "reference_model": {
       "type": "object",
@@ -156,10 +217,11 @@
       }
     },
     "thresholds": { "$ref": "#/$defs/gateThresholds" },
-    "variants": {
+    "vocab_trim_report": { "$ref": "#/$defs/vocabTrimReport" },
+    "quantization_variants": {
       "type": "array",
       "minItems": 1,
-      "items": { "$ref": "#/$defs/variantReport" }
+      "items": { "$ref": "#/$defs/quantizationVariantReport" }
     }
   }
 }

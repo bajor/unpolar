@@ -4,10 +4,11 @@ trail: L1
 repository: github.com/bajor/unpolar-training
 depends_on: ["L1-01"]
 status: Deferred
-tier: Free
-release: R2
+release: R3
 ---
 # L1-02. The full measurement function
+
+**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
 
 **[design choice]** The function `measure` will wrap is completed before any
 constant exists, so the constants study (L1-04) runs on exactly the code that
@@ -15,7 +16,7 @@ later decides releases.
 
 ## Read first
 
-- [How to execute R2 cards](../README.md#how-to-execute)
+- [How to execute R2 and R3 cards](../README.md#how-to-execute)
 - [Section 8.9](../../08-ml-architecture.md#89-measurement-against-the-original):
   statistics, retention suite, verdict and constants
 - MEAS-01 and LIC-01 in the

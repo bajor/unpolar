@@ -24,8 +24,8 @@ status: Planned
    `AdoptCatalog` and imported-site supersession wait for imported site
    documents ([080a](080a-site-document-in-the-app.md),
    [081](081-site-import-and-list.md),
-   [082a](082a-run-imported-sites.md)), and `SetCollection` waits for
-   collection ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)).
+   [082a](082a-run-imported-sites.md)). No release has a `SetCollection`
+   command: unpolar collects nothing ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
    Persist through the protected store.
 2. Compute status from current consent, activation choices, available Safari access
    information and JS-reported `pluginHealth` (`ReportPluginHealth` cached per tab

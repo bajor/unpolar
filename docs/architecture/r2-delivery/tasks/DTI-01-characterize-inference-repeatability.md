@@ -5,7 +5,6 @@ trail: Determinism
 repository: github.com/bajor/unpolar-inference
 depends_on: ["BYOM-01", "065-bdd", "ENG-04"]
 status: Deferred
-tier: Free
 release: R2
 ---
 # DTI-01. Locate the first difference in repeated inference

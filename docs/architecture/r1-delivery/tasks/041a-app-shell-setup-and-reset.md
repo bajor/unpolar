@@ -98,8 +98,9 @@ Native Swift Testing (`@Test`) and XCUITest behavioral checks (`@task-041a`,
 
 ## Stop conditions
 
-Do not invent deep links to iOS Settings. Do not add collection, iCloud sync,
-model import or Premium controls in R1.
+Do not invent deep links to iOS Settings. Do not add model import controls in
+R1, nor collection, iCloud sync or Premium controls, which no release has
+([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 
 ## Acceptance
 

@@ -23,8 +23,8 @@ status: Planned
    and `Withdraw` so withdrawal changes the combined effective state revision),
    and injected time/app version values.
 2. Persist acceptance/withdrawal through the protected App Group atomic file
-   store (task 031). Keep consent strictly device-local (no iCloud sync in R1,
-   ADR-0063).
+   store (task 031). Keep consent strictly device-local (nothing syncs in any
+   release, REQ-CONFIG-SYNC, ADR-0081).
 3. Expose current native authorization for callers, including revalidation before
    any reading or filtering runs. Missing or current-version mismatch is
    not consent (`agreementMissing`), whereas `NSFileReadNoPermissionError`
@@ -43,7 +43,8 @@ and show no authorized page reading or filtering can result from it.
 ## Stop conditions
 
 Do not add a second agreement, personal account, automatic acceptance or ambiguous
-consent migration. (R2 collection-deletion semantics stay deferred with task 002.)
+consent migration. (No collection-deletion semantics exist: unpolar collects
+nothing, and task 002 is withdrawn by ADR-0081.)
 
 ## Acceptance
 

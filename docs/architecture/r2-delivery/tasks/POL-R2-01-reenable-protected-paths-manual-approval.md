@@ -16,8 +16,8 @@ Environment `protected-paths` in `github.com/bajor/unpolar`,
 solo-owner R1 automation was not paused for manual GitHub Actions deployment
 clicks while `policy-gate`, `policy-approval`, `CODEOWNERS`, and
 `protected-paths.yaml` remained active in CI. At the beginning of R2 —
-immediately after `BYOM-01` closes and before R2 engine, BYOM, collection,
-determinism, or training implementation tracks begin — re-enable manual
+immediately after `BYOM-01` closes and before the R2 engine, BYOM and
+determinism tracks or the R3 training tracks begin — re-enable manual
 maintainer approval (`required_reviewers = owner`) on GitHub Environment
 `protected-paths` across every active repository.
 

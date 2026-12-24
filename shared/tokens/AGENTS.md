@@ -7,4 +7,4 @@
 - **Local red lines:**
   - Never define more than three base typography sizes in `tokens.json` (`STYLE-01`).
   - Never hand-edit generated Swift or CSS token files; regenerate with `make gen-tokens` and verify with `make check-tokens` (`GEN-01`).
-  - Every typography size must bind to a platform text style (Dynamic Type / system text size) and a relative CSS `rem` unit (`STYLE-01`).
+  - Every typography size must bind to a platform text style (Dynamic Type on iPhone/iPad, native `Font.TextStyle` on Mac per the `MacOSX26.5.sdk` clarification in P11 Deliver item 1) and a relative CSS `rem` unit in extension pages (`STYLE-01`).

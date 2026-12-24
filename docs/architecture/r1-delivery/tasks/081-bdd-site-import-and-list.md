@@ -13,8 +13,7 @@ status: Deferred
 **[user requirement, 2026-11-29 UTC]** Show with Gherkin scenarios that the
 merged task [081](081-site-import-and-list.md) shows the user exactly what a
 pasted document declares before anything is saved, saves it on, and lists
-and removes it beside the bundled sites without touching collected rows,
-under the [follow-up protocol](../bdd-follow-ups.md), through the
+and removes it beside the bundled sites, under the [follow-up protocol](../bdd-follow-ups.md), through the
 accessibility trees of the containing app and the popup.
 
 ## Read first
@@ -33,8 +32,8 @@ also carry `@REQ-SITE-CHOICE`, B6 `@REQ-INFORMED-CONSENT`, and B9 and B10
   import screen, then the preview shows its name, every match pattern, every
   selector and its digest, with the statements that the app checked the
   document's format and not where it came from, and that its selectors can
-  name any text, including a person's name, which redaction does not always
-  remove; nothing is stored before the user confirms.
+  name any text on the page, including a person's name; nothing is stored
+  before the user confirms.
 - **B2.** Given a fixture document that breaks one rule, when it is pasted,
   then the refusal names the field and the limit, no confirmation is offered
   and nothing is stored.
@@ -42,9 +41,8 @@ also carry `@REQ-SITE-CHOICE`, B6 `@REQ-INFORMED-CONSENT`, and B9 and B10
   settings and the extension popup, then the site is listed in both beside
   the bundled sites, with its switch on and the status line of its Safari
   access, and its removal is offered in the app's Settings.
-- **B4.** Given an imported site and fixture collected rows that carry its
-  `SiteId`, when the user removes the site, then it is gone from both lists
-  and the rows remain on the Collected data screen.
+- **B4.** Given an imported site, when the user removes the site, then it is
+  gone from both lists and no copy of its document remains in the store.
 - **B5.** Given the import screen and the imported-site lists, when their
   controls are listed through the accessibility tree, then there is no
   rename, update-from-source, document index, rating or recommendation, and
@@ -78,7 +76,7 @@ also carry `@REQ-SITE-CHOICE`, B6 `@REQ-INFORMED-CONSENT`, and B9 and B10
   REQ-SENSITIVE-BY-DEFAULT).
 - **A2.** Given every import path, from pasting through confirming to
   removing, when the app's network traffic is observed, then it makes no
-  request; imported site documents never sync ([ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md), SEC-01).
+  request; imported site documents never sync (REQ-CONFIG-SYNC, SEC-01).
 - **A3.** Given an imported site removed in the app, when the popup is
   opened, then the site is absent there too, because both lists read the one
   imported-site revision in the store and keep no copy.
@@ -89,7 +87,7 @@ On disposable branches:
 
 - Store the document when it is pasted, before confirmation: B1 fails.
 - Write an off choice for a confirmed import: B3 fails.
-- Delete the site's rows when it is removed: B4 fails.
+- Keep a copy of the document when it is removed: B4 fails.
 - Ask Safari for access from the app when the site is turned on: B7 fails.
 - Keep a removed site's stored off: B8 fails.
 - Keep an uncovered domain's filter, or drop a covered one: B9 fails.

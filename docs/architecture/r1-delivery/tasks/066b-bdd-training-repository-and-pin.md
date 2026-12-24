@@ -5,12 +5,11 @@ repository: github.com/bajor/unpolar-training
 depends_on: ["066b"]
 verifies: "066b"
 status: Deferred
-tier: Free
-release: R2
+release: R3
 ---
 # 066b-bdd. Gherkin scenarios for 066b: Training repository and its pin
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): this card waits for R2, which ships after R1 and before the owner's talk in June 2027 ([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)), and does not run in R1.
+**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md), superseding the 2026-12-06 R2 deferral of [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R1 or R2.
 
 **[user requirement, 2026-11-29 UTC]** Show with Gherkin scenarios that the
 merged task [066b](066b-training-repository-and-pin.md) created a training
@@ -49,9 +48,9 @@ Every scenario carries `@task-066b`; B2 and B3 also carry `@REQ-USER-MODELS`.
 - **B3.** Given no passing `check` report, and separately a report made with
   another inference tag, when `local-training package` runs, then it writes
   no release and names the missing or mismatched report.
-- **B4.** Given the R1 command set, when `local-training` lists its
-  commands, then `derive`, `check` and `package` exist and `scrub`,
-  `cluster`, `train` and `measure` do not.
+- **B4.** Given the command set this card delivers, when `local-training`
+  lists its commands, then `derive`, `check` and `package` exist and
+  `scrub`, `train` and `measure` do not.
 - **B5.** Given a staged comment, a 1,001-line file and a model weight file,
   when the pre-commit hook runs, then CMT-01, SIZE-01 and HYG-01 refuse the
   commit naming each file.

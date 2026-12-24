@@ -4,10 +4,11 @@ trail: L0
 repository: github.com/bajor/unpolar-training
 depends_on: ["L0-08"]
 status: Deferred
-tier: Free
-release: R2
+release: R3
 ---
 # L0-09. Run the first loop end to end
+
+**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
 
 **[design choice]** The loop exists when one real run goes through every
 step and a person can repeat it from the runbook. Each manual step it

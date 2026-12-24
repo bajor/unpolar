@@ -4,11 +4,12 @@ id: "COL-03"
 trail: Collection
 repository: github.com/bajor/unpolar
 depends_on: ["COL-02"]
-status: Deferred
-tier: Free
+status: Withdrawn
 release: R2
 ---
 # COL-03. Free R2 local self-export with preview and explicit user confirmation
+
+**Withdrawn, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): unpolar has no Premium and collects no data in any release, so this card does not run. The following material records the earlier design.
 
 **[user requirement, 2026-12-11 UTC]** Allows any R2 user who opted into
 collection to preview, confirm and export their own collected dataset locally

@@ -13,8 +13,8 @@ merged_into: "057"
 
 **[user requirement, 2026-11-29 UTC; amended 2026-12-09 by ADR-0064 and 2026-12-10 by ADR-0067]**
 Verify that the R1 storage, diagnostics and traffic [057](057-storage-and-privacy-audit.md)
-audits stay inside the protected boundary of the user's device, which R1 never
-leaves through iCloud (`@REQ-CONFIG-SYNC`, [ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md)),
+audits stay inside the protected boundary of the user's device, which no
+release leaves through iCloud (`@REQ-CONFIG-SYNC`, [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)),
 with zero SQLite WAL files and zero product-originated network requests, under
 the [inline test protocol](../bdd-follow-ups.md). Every test uses recognizable
 synthetic text.
@@ -83,5 +83,5 @@ On disposable branches:
 ## Acceptance
 
 The [protocol's acceptance](../bdd-follow-ups.md#acceptance) holds for B1 to
-B6, A1, A2 and the deviations above. Encrypted R2+ collection sync belongs to
-[P2-01](../../r2-delivery/tasks/P2-01-premium-collection-boundary.md), not R1.
+B6, A1, A2 and the deviations above. No release syncs or collects anything
+([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).

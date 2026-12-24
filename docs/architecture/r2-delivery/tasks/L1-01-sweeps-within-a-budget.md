@@ -4,10 +4,11 @@ trail: L1
 repository: github.com/bajor/unpolar-training
 depends_on: ["L0-09"]
 status: Deferred
-tier: Free
-release: R2
+release: R3
 ---
 # L1-01. Sweep many runs within one budget
+
+**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
 
 **[design choice]** Many runs are one sweep with one total budget: the
 runner starts them, stops starting new ones before the budget runs out, and
@@ -15,7 +16,7 @@ resumes after an interruption without repeating finished runs.
 
 ## Read first
 
-- [How to execute R2 cards](../README.md#how-to-execute)
+- [How to execute R2 and R3 cards](../README.md#how-to-execute)
 - [Task L0-04](L0-04-runpod-runner.md) and [task L0-08](L0-08-ledger-and-run-publication.md)
 - RUN-01 in the [gate catalog](../../20-enforcement.md#203-gate-catalog)
 - The manual steps L0-09 listed in its handoff

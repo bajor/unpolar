@@ -270,7 +270,7 @@ class Task016TraceabilityAndTestInventoryTests(unittest.TestCase):
             tmp_path = Path(tmp)
             fixture, base_sha = _init_016_fixture(tmp_path)
 
-            # Neither R2 portions (REQ-COLLECTION-CHOICE) nor Group I portions (REQ-LOCAL-INFERENCE) are declared -> passes with zero tests for them.
+            # Neither R2 portions (REQ-IMPORTED-SITES) nor Group I portions (REQ-LOCAL-INFERENCE) are declared -> passes with zero tests for them.
             clean_proc = _run_repo(fixture, "check-traceability", "--base", base_sha)
             self.assertEqual(clean_proc.returncode, 0, clean_proc.stderr)
 
@@ -281,17 +281,17 @@ class Task016TraceabilityAndTestInventoryTests(unittest.TestCase):
                 "import unittest\n"
                 "class FutureTagTests(unittest.TestCase):\n"
                 "    def test_future_tags(self) -> None:\n"
-                '        """@task-016 @REQ-COLLECTION-CHOICE @REQ-LOCAL-INFERENCE tags exist."""\n'
+                '        """@task-016 @REQ-IMPORTED-SITES @REQ-LOCAL-INFERENCE tags exist."""\n'
                 "        self.assertTrue(True)\n",
                 encoding="utf-8",
             )
 
             # 1. Declaring an R2 portion delivered under target_release=R1 fails naming the R2 portion.
-            _set_module_requirements(fixture, {"consent": ["REQ-COLLECTION-CHOICE"]})
+            _set_module_requirements(fixture, {"consent": ["REQ-IMPORTED-SITES"]})
             r2_proc = _run_repo(fixture, "check-traceability", "--base", base_sha)
             self.assertNotEqual(r2_proc.returncode, 0, "TRACE-01 allowed R2 portion declared delivered in R1")
-            self.assertIn("REQ-COLLECTION-CHOICE", r2_proc.stderr)
-            self.assertIn("per-device opt-in collection choice", r2_proc.stderr)
+            self.assertIn("REQ-IMPORTED-SITES", r2_proc.stderr)
+            self.assertIn("user-pasted declarative site documents", r2_proc.stderr)
 
             # 2. Declaring a Group I portion delivered before Group I ships (unpolar-inference unpinned) fails naming the Group I portion.
             _set_module_requirements(

@@ -28,8 +28,8 @@ status: Planned
    `NeedsPreparation` with toolbar badge, [ADR-0064](../../adr/0064-architecture-review-hardening.md)
    decision 11).
 3. Keep profile provenance authoritative. Use bounded migration work without
-   raw temporary copies. Retention and erasure generations wait with collection
-   ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)).
+   raw temporary copies. No release has collected rows, so there are no
+   retention or erasure generations to migrate ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 4. Verify `uninstall/reinstall` behavior across platforms: clean-slate removal on
    iOS/iPadOS, and on macOS (where deleting `unpolar.app` preserves
    `~/Library/Group Containers/<TeamID>.app.unpolar.shared/`) handling a
@@ -43,7 +43,7 @@ Interrupt each relevant atomic-file migration rename boundary, restart and
 compare surviving data with the approved expected state. Unknown schema
 versions or corrupt store files map explicitly to `SiteStatus.Paused(storageError)`
 and fail without wiping the store or reporting an empty successful state.
-(Collection deletion/re-redaction/replay races wait for R2 Free opt-in collection, `ADR-0071`.)
+(No collection deletion, re-redaction or replay races exist: unpolar collects nothing, `ADR-0081`.)
 
 ## Stop conditions
 

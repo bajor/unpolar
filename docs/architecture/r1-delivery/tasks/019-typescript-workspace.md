@@ -3,7 +3,10 @@ id: "019"
 trail: C
 repository: github.com/bajor/unpolar
 depends_on: ["016", "018"]
-status: Planned
+status: Done
+completed_at: 2026-12-20
+completed_commit: "5225d1e7ea04eef281d3ee321c098de06e6c01e8"
+completed_ref: "https://entire.com/gh/bajor/-/trails/157/changes/unpolar/29"
 ---
 # 019. Establish the TypeScript workspace and bundles
 

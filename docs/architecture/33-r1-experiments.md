@@ -13,11 +13,13 @@ is no. They are the measurable half of the open items in
 the owner decisions they lead to come after the results.
 
 **[user requirement, 2026-12-06]** R1 is inference only
-([ADR-0055](adr/0055-inference-only-until-dss-2027.md)), so 33.5 (the capture
-tokenizer), 33.14 (the documents page of imported sites), 33.17 (the
-paste-import screen) and 33.18 (redaction) are deferred with the scope they
-serve, and 33.20 (CloudKit) leaves R1, which has no iCloud sync
-([ADR-0063](adr/0063-icloud-syncs-only-collected-data.md)). After R1, the experiments that optimize the engine are
+([ADR-0055](adr/0055-inference-only-until-dss-2027.md)), so 33.14 (the
+documents page of imported sites) and 33.17 (the paste-import screen) are
+deferred with the scope they serve, and 33.5 (the capture tokenizer) is
+retired. **[user requirement, 2026-12-21]** 33.18 (redaction on the device)
+and 33.20 (CloudKit) are not planned in any release: no release stores
+captured content or uses iCloud sync
+([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)). After R1, the experiments that optimize the engine are
 the cards of the [optimization program](34-inference-optimization.md); 33.6,
 33.8 and 33.9 run again there with the adopted engine (cards O13 and O14).
 
@@ -68,7 +70,8 @@ Stage 3   [33.6 arrival] [33.8 energy] [33.9 lifetime] [33.10 OS builds]
 
 Any time  [33.11 Safari (R1 subset)] [33.12 gaming tier] [33.13 Mac pressure]
           [33.15 lab]
-Deferred  [33.14 entire.com] [33.17 beta] [33.18 redaction] [33.20 CloudKit]
+Deferred  [33.14 entire.com] [33.17 beta]
+Not run   [33.18 redaction] [33.20 CloudKit] (ADR-0081)
 
 When stage 1 or 2 leaves doubt about pico-t: [33.16 Julia-1 on Core ML]
 ```
@@ -95,8 +98,8 @@ alternative for iPhone and iPad.
 | 33.15 | Can the lab run the release rows unattended? | Release gates, tasks 017a / 017b | Lab Mac, `floor-mobile`, `floor-mac` | [part](measurements/2026-11-26-section-33-not-run/index.md) |
 | 33.16 | Can Julia-1 run on Core ML in the handler? | A second iOS engine | `floor-mobile` (`iPad Air M3`, [ADR-0065](adr/0065-single-mobile-floor-device.md)) | [not started](measurements/2026-11-26-section-33-not-run/index.md) |
 | 33.17 | Does beta review accept the paste-import screen? | Imported sites in R2 (deferred) | TestFlight | [blocked](measurements/2026-11-26-section-33-not-run/index.md) |
-| 33.18 | Is redaction fast enough, and what does it detect in Polish? | The redaction budget | iPhone Air | [fail on time, pass on recall](measurements/2026-11-26-33-18-redaction/index.md), confirmed on the floor iPhone at p95 8.24 ms (2026-11-27); data detector only, to run again with handles and names ([ADR-0046](adr/0046-redact-handles-and-names.md)) |
-| 33.20 | Do CloudKit encrypted values and two-device CI work for the collection records? | R2 Free opt-in capture sync ([ADR-0063](adr/0063-icloud-syncs-only-collected-data.md), [ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)) | Simulator, iPhone Air, MacBook Air M4 | Not started; added 2026-11-29 |
+| 33.18 | Is redaction fast enough, and what does it detect in Polish? | The redaction budget | iPhone Air | [fail on time, pass on recall](measurements/2026-11-26-33-18-redaction/index.md), confirmed on the floor iPhone at p95 8.24 ms (2026-11-27); data detector only. Not run again: no release redacts on the device ([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)) |
+| 33.20 | Do CloudKit encrypted values and two-device CI work for the collection records? | None: no release uses CloudKit ([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)) | Simulator, iPhone Air, MacBook Air M4 | Not planned; added 2026-11-29, never started |
 
 ## 33.3 `pico-t` on the floor iPhone
 
@@ -251,8 +254,9 @@ remain archived for context.
 - **Record.** The largest window that fits 1,024 for each script, and the
   worst tokens per character for questions and answers.
 - **Pass.** A window and limits exist that fit 1,024 for every fixture script;
-  they become the upper bound that R2+ task 029 (and R1 `DecisionKit` /
-  `PromptFitPort` bounds) must respect.
+  they become the upper bound that the R1 `DecisionKit` / `PromptFitPort`
+  bounds must respect (task 029, which was to inherit them, is withdrawn by
+  [ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 - **If some scripts do not fit.** Decided on 2026-12-05: filters are written
   only in English and Polish, from a fixed character set, with limits counted
   in characters, and the window and the limits are sized for Polish
@@ -443,7 +447,13 @@ experiment notes remain below for R2 reference.
 
 ## 33.18 Redaction speed and what it finds in Polish
 
-**Deferred to R2 Free opt-in collection, 2026-12-06; updated 2026-12-11 ([ADR-0055](adr/0055-inference-only-until-dss-2027.md), [ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).** R1 runs inference only without redaction or collection. This experiment remains recorded for R2+ redaction re-runs.
+**Not planned, 2026-12-21 ([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).** No release stores captured
+content, so nothing is redacted on the device and this experiment does not
+run again. The runs of 2026-11-26 and 2026-11-27 stay recorded below. The
+project's training corpora are scrubbed off the device
+([section 31.3](31-privacy-consent-and-legal-notices.md#313-project-training-corpora)).
+Until 2026-12-21 the experiment was deferred to R2 opt-in collection
+([ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
 
 - **Question.** Does the redactor meet its 1 ms p95 per 2,000-character item on
   the floor iPhone, and which Polish phone numbers and postal addresses does it
@@ -455,19 +465,12 @@ experiment notes remain below for R2 reference.
   fixture set.
 - **Pass.** p95 at most 1 ms. Recall is recorded; the owner accepted on
   2026-11-12 what the data detector leaves.
-- **If slower.** The budget changes with the measurement before task 027, or
-  redaction leaves the per-item path for capture only.
-- **Run again for handles and names.** The runs of 2026-11-26 and 2026-11-27
-  timed the data detector alone; [ADR-0046](adr/0046-redact-handles-and-names.md)
-  then added the handle pattern and `NLTagger`'s name scheme. The re-run times
-  all three finders with the rescan in the handler on each floor device,
-  reads the handler footprint against the `redactor` ledger entry, lists
-  `NLTagger.availableTagSchemes` for English and Polish, adds English and
-  Polish handles and names to the PRIV-01 fixtures with recall per class and
-  language, and counts the marks the rescan stores without text. A floor Mac
-  probe outside the handler is its starting point, and it left German and
-  French name assets on that Mac
-  ([M-2026-11-29](measurements/2026-11-29-name-tagger-probe/index.md)).
+- **Handles and names.** The runs of 2026-11-26 and 2026-11-27 timed the
+  data detector alone; [ADR-0046](adr/0046-redact-handles-and-names.md)
+  then added the handle pattern and `NLTagger`'s name scheme. A floor Mac
+  probe outside the handler left German and French name assets on that Mac
+  ([M-2026-11-29](measurements/2026-11-29-name-tagger-probe/index.md)); the
+  handler re-run is not planned.
 
 ## 33.19 The run of 2026-11-26
 
@@ -494,7 +497,7 @@ What the results change, in the order the owner should read them:
    all. The owner decided the unit and the scripts on 2026-12-05
    ([ADR-0053](adr/0053-english-and-polish-filters.md)); the window and the
    character limits waited on the re-run at five answers (closed for R1 at
-   `1,200`/`2,400` by `M-2026-12-09` and [ADR-0067](adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md); R2+ task 029 inherits those bounds).
+   `1,200`/`2,400` by `M-2026-12-09` and [ADR-0067](adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md)).
 2. **33.5 fails on memory for three candidates, and the fourth removes the
    cost.** pico's vocabulary costs 68 MB beside the loaded engine, taking an
    app process to 181 MB against a 130 MB cap, so the capture window cannot
@@ -573,20 +576,12 @@ wireless tunnel dropped, while the host command still exited 0, which
 
 ## 33.20 CloudKit for the synced types
 
-**Deferred to R2 Free opt-in capture sync [design choice, amended by ADR-0071].** [ADR-0059](adr/0059-r2-capture-sync-and-free-model-import.md)
-limits this experiment to the collection records of
-[section 9](09-data-architecture.md#capture-and-synchronization), and
-[ADR-0063](adr/0063-icloud-syncs-only-collected-data.md) takes it out of R1: no setting record exists to test.
-
-- **Question.** Does CloudKit accept each sensitive field of the collection
-  records as an encrypted value? Can two simulators share a test account?
-- **Method.** Write one synthetic record of each allowed type on the floor
-  iPhone and Mac. Try the two-device journey with one test account.
-- **Record.** Report which fields CloudKit accepted, record sizes and quota
-  errors, and whether both devices could use the test account.
-- **Failure.** An unencrypted sensitive field blocks the corresponding
-  sync write. If two simulators cannot share the test account, run the
-  journey on physical devices.
+**Not planned, 2026-12-21 ([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).** No release uses CloudKit or
+iCloud sync, so this experiment never runs. Until 2026-12-21 it was deferred
+to R2 opt-in capture sync of the collection records
+([ADR-0059](adr/0059-r2-capture-sync-and-free-model-import.md),
+[ADR-0063](adr/0063-icloud-syncs-only-collected-data.md),
+[ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
 
 **Acceptance:** each experiment has a dated measurement record with its rows
 and its pass or fail result; a failed experiment names the R1 change or the

@@ -2,9 +2,17 @@
 type: ADR
 status: Accepted
 amends: "section 2.0 (scope until June 2027), section 25.4 (release matrix), ADR-0034 (R1 scope), ADR-0035, ADR-0043, ADR-0051 (deferred), ADR-0036 (the iOS trim moves to the inference repository)"
-amended_by: "0058 (Premium collection/training), 0059 (deferred sync scope), 0062 (R1 bundles X and Instagram), 0063 (no iCloud sync in R1), 0064 (storage window in UTF-8 bytes/chars), 0065 (single mobile floor device), 0066 (3 iOS / 9 macOS questions), 0067 (locked 1200/2400 window, live unpolar-architecture, HTTPS artifact hosting), 0068 (et/unpolar/unpolar-sites in R1 via github.com/bajor/unpolar-site-releases), 0069 (R1 ends with TestFlight external beta and website invitations), 0075 (R1 and then R2 ship before the talk; the talk shows the project's own Rust engine)"
+amended_by: "0058 (Premium collection/training), 0059 (deferred sync scope), 0062 (R1 bundles X and Instagram), 0063 (no iCloud sync in R1), 0064 (storage window in UTF-8 bytes/chars), 0065 (single mobile floor device), 0066 (3 iOS / 9 macOS questions), 0067 (locked 1200/2400 window, live unpolar-architecture, HTTPS artifact hosting), 0068 (et/unpolar/unpolar-sites in R1 via github.com/bajor/unpolar-site-releases), 0069 (R1 ends with TestFlight external beta and website invitations), 0075 (R1 and then R2 ship before the talk; the talk shows the project's own Rust engine), 0077 (late-R1 unpolar-post-training repo for weight-preserving BF16->Q4_K_M quantization, 40k vocab trim on RunPod, and public HF publication of pico-t; fine-tuning remains R2/R3)"
 ---
 # ADR-0055: Until DSS 2027, unpolar is an inference project
+
+**Amended on 2026-12-19 UTC by
+[ADR-0077](0077-r1-post-training-repo-bf16-q4-quantization-and-hf-publication.md):**
+late R1 activates `github.com/bajor/unpolar-post-training` (cards `071c`–`071g`)
+strictly for weight-preserving post-training (single-step BF16 -> `Q4_K_M`/`Q5_K_M`/`Q8_0`
+quantization and 40k EN+PL vocabulary trim on `runpod.com`, 4-bit iOS
+qualification, and Mac-side public Hugging Face publication of `pico-t`);
+fine-tuning (`scrub`, `cluster`, `train`, `measure`) stays deferred to R2/R3.
 
 **Amended on 2026-12-18 UTC by
 [ADR-0075](0075-r2-before-the-talk-and-one-rust-engine.md):** R1 and then

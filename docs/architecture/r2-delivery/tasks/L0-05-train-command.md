@@ -4,10 +4,11 @@ trail: L0
 repository: github.com/bajor/unpolar-training
 depends_on: ["L0-03"]
 status: Deferred
-tier: Free
-release: R2
+release: R3
 ---
 # L0-05. Train, export and calibrate the Mac model
+
+**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
 
 **[design choice]** `train` runs basal's own tools at the pinned tag, and its
 settings come only from the protected constants file at the commit that
@@ -15,9 +16,9 @@ runs, so two runs with different settings are two commits, never a flag.
 
 ## Read first
 
-- [How to execute R2 cards](../README.md#how-to-execute)
-- [Section 8.8](../../08-ml-architecture.md#88-personal-training-from-clustered-marks),
-  steps 7 and 8, and the `train` row of the
+- [How to execute R2 and R3 cards](../README.md#how-to-execute)
+- [Section 8.8](../../08-ml-architecture.md#88-open-model-tuning-on-public-datasets)
+  and the `train` row of the
   [framework table](../../08-ml-architecture.md#811-open-source-training-framework)
 - [Section 8.1](../../08-ml-architecture.md#81-models-and-evidence-limits)
   on basal's fine-tuning guide
@@ -27,9 +28,9 @@ runs, so two runs with different settings are two commits, never a flag.
 ## Deliver
 
 1. `local-training train`: `basal-finetune` at the pinned basal tag on the
-   labelled decisions, from the starting model, with a LoRA adapter on the
+   labelled decisions of L0-03, from the starting model, with a LoRA adapter on the
    decoder's linear layers, the loss on the option codes, both option orders
-   and its default held-out quarter split by pair; then
+   and its default held-out quarter split by source group; then
    `basal-export-gguf --outtype q8_0` on the merged weights; then
    `basal-calibrate` on the held-out quarter against that GGUF served by
    `basal-serve --mode gguf`. It writes the fused Mac GGUF, the calibration

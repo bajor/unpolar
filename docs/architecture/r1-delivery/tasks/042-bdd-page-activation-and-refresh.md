@@ -46,8 +46,8 @@ B1 to B3 and B6 use fixture pages and a fake native bridge.
   then the outcome equals the one with a live background.
 - **B7.** Given an authorized fixture page with no active filter, when the
   content script checks its effective revision, then after the handshake it
-  submits no item classification requests and leaves the page clean (no R2
-  collection controls exist in R1).
+  submits no item classification requests and leaves the page clean (no
+  collection controls exist in any release, ADR-0081).
 
 ## Architecture checks
 

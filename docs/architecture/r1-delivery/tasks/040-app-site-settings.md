@@ -26,7 +26,8 @@ status: Planned
    accessibility help text in `Localizable.xcstrings` (`en`, `pl`); do not
    create an app-private preference copy or promise immediate app-to-page push
    unsupported by task 023.
-4. The collection switch waits for collection ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)).
+4. Add no collection switch: unpolar collects nothing in any release
+   ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 5. **[user requirement, 2026-12-06]** Show this device's `DecisionSettings`
    in Settings: the timeout, the window of posts below the screen and the result
    cache size, each with its default, its range from `perf/budgets.yaml`

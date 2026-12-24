@@ -277,7 +277,7 @@ jobs:
           path: build/results/platform-web-extension/**/*
 
   apple-test-ios:
-    name: "xcodebuild test: iOS simulator, no Premium secrets (APL-01 OSS-01)"
+    name: "xcodebuild test: iOS simulator, no secrets (APL-01 OSS-01)"
     needs: [plan, repo-checks-portable, hygiene, repo-checks-swift]
     if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_apple_platform == 'true' }}
     runs-on: macos-26
@@ -292,7 +292,7 @@ jobs:
           path: build/xcresult/ios-simulator/**/*
 
   apple-test-macos:
-    name: "xcodebuild test: macOS, no Premium secrets (APL-01 OSS-01)"
+    name: "xcodebuild test: macOS, no secrets (APL-01 OSS-01)"
     needs: [plan, repo-checks-portable, hygiene, repo-checks-swift]
     if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_apple_platform == 'true' }}
     runs-on: macos-26

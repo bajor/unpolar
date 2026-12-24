@@ -4,11 +4,9 @@ status: Proposed
 ---
 # 6. Site plugins and site choice
 
-**[user requirement, 2026-12-06 UTC]** The public plugin contract exposes item extraction and presentation only. The
-closed Premium host adds minus/undo and the OK-sample pool in R2 or later;
-free builds never register those paths. Every collection path below is
-subject to REQ-PREMIUM-DATA-TRAINING.
-See [ADR-0058](adr/0058-premium-collection-and-training.md).
+**[user requirement, 2026-12-21 UTC]** The plugin contract exposes item
+extraction and presentation only. No release has a minus or undo control,
+an OK-sample pool or any collection path ([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 
 **[design choice]** unpolar acts on a website only through a site plugin for
 that website, and a plugin is one of two kinds.
@@ -126,8 +124,8 @@ the product via immutable HTTPS releases in
 A `plugin.json` may declare `canonicalDomainAliases` (a JSON object mapping alias `RegistrableDomain` keys to canonical `RegistrableDomain` values, e.g., `{"twitter.com": "x.com"}`, never redundant subdomains) so one site does not split into duplicate filter slots. Through the
 [SitePlugin contract](#siteplugin-contract) it supplies DOM knowledge only:
 which elements are items, their bounded text, their identity, and where the
-host dims each one and places its minus control. The host in
-`content-filtering` renders the controls and the dimming and owns every
+host dims each one. The host in
+`content-filtering` renders the dimming and owns every
 behavior. A plugin makes no decisions: no inference, policy, persistence,
 presentation or settings logic.
 
@@ -208,7 +206,7 @@ one selector names one kind of element and the work per page stays bounded
 At most 32 documents are saved at once. Two imported documents, or an imported
 document and a bundled plugin, may not have overlapping match patterns: the
 import is refused and names the plugin it collides with, because one page
-belongs to one plugin, with one dim, one minus control and one capture path.
+belongs to one plugin, with one dim.
 A later update can add a bundled plugin for a host a saved document already
 names. The bundled plugin wins, because it is reviewed code, and becomes the
 effective plugin for those hosts. **[design choice]** A document is superseded
@@ -264,10 +262,9 @@ Legend: --> next step; [ ] what the user sees; ( ) what the app does
    prose of its own that could describe it falsely. It states that the app
    checked the document's format and not where it came from, that its selectors
    decide which elements are read and can
-   name any text on the page, including a person's name, which redaction
-   does not always remove
-   ([section 31.2](31-privacy-consent-and-legal-notices.md#312-redaction-on-the-device-before-storage)),
-   and that what it reads there is stored when the user presses minus.
+   name any text on the page, including a person's name, which is read in
+   memory for inference and never stored
+   ([section 31.1](31-privacy-consent-and-legal-notices.md#311-what-the-developer-receives)).
 3. **Saved on.** A confirmed import commits a new imported-site revision
    holding the document, its digest and the time. No site choice is written,
    so the new site is on (REQ-SITE-CHOICE). It reads nothing until Safari
@@ -286,10 +283,7 @@ Legend: --> next step; [ ] what the user sees; ( ) what the app does
    engine is unregistered and everything it dimmed is revealed. The filters
    of its domains that no other site covers are removed with it, and the
    confirmation names them
-   ([ADR-0045](adr/0045-one-filter-per-domain.md)). The rows
-   collected on that site stay, with their site ID, until the user removes them
-   on the Collected data screen
-   ([section 31.7](31-privacy-consent-and-legal-notices.md#317-collected-data-see-remove-and-count)).
+   ([ADR-0045](adr/0045-one-filter-per-domain.md)).
 6. **The name is not the user's.** The app shows the document's `name` with its
    digest prefix and offers no rename (ADR-0035 item 4).
 
@@ -304,16 +298,15 @@ generated catalog keep listing bundled plugins only (GEN-01,
 1. **The same contract.** The engine implements the
    [SitePlugin contract](#siteplugin-contract) exactly as a bundled plugin
    does, so the host gives an imported site the same inert start, bounded
-   extraction, snapshot before a virtualized element is reused, minus control
-   with one OK sample, dim and reveal without deleting content, and identity
-   and generation checks.
+   extraction, snapshot before a virtualized element is reused, dim and
+   reveal without deleting content, and identity and generation checks.
 2. **The document decides only what to read.** For each `items` rule the engine
    takes the elements its `container` selector names, and inside each of them
    the text its `text` selectors name, in order, joined with one newline and
    bounded by `item_text_byte_cap` before any large page string is built
    ([capture window](09-data-architecture.md#capture-window)). Item identity
-   is the engine's; the minus control, dimming, capture and inference are the
-   host's; none of them is the document's.
+   is the engine's; dimming and inference are the host's; neither is the
+   document's.
 3. **Registration.** The background registers the engine with
    `scripting.registerContentScripts` for the patterns of each imported site
    that is on and whose host access is granted, and unregisters it when that
@@ -346,11 +339,8 @@ generated catalog keep listing bundled plugins only (GEN-01,
 
 ## Choosing sites
 
-**[design choice]** The same global and per-site switches enable local collection
-and, behind them, classification and dimming. Collection also needs the
-user's active Premium access and collection choice on (REQ-COLLECTION-CHOICE,
-[ADR-0051](adr/0051-collection-is-the-users-choice.md)): while it is not, a
-site that is on is still read, classified and dimmed, with no minus control.
+**[design choice]** The global and per-site switches enable classification
+and dimming.
 Until a model is activated the UI asks the user to open the app (`NeedsPreparation`);
 if `pico-t` fails R1 qualification, R1 ships **macOS only** rather than
 submitting a non-functional iOS/iPadOS binary without inference
@@ -384,12 +374,10 @@ Legend: --> checked next, only when the previous condition holds
                                                                  |
                                                                  v
                                           plugin reads the page when it has
-                                          work: it shows the minus control
-                                          only while collection is on, and
-                                          dims an item only when the active
-                                          filter of the page's domain covers
-                                          it; with no active filter nothing
-                                          is dimmed
+                                          work: it dims an item only when the
+                                          active filter of the page's domain
+                                          covers it; with no active filter
+                                          nothing is read or dimmed
 ```
 
 1. **Where the user chooses.** The extension popup shows the current tab's
@@ -437,7 +425,7 @@ Legend: --> checked next, only when the previous condition holds
 4. **No sync.** Site choices, imported documents and filters stay on the
    device where they were set and never sync, in any release
    ([ADR-0056](adr/0056-filters-stay-on-their-device.md),
-   [ADR-0063](adr/0063-icloud-syncs-only-collected-data.md),
+   [ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
    [section 9](09-data-architecture.md#configuration-sync-and-restorable-history)).
    A site imported on one device is imported again on each other device.
    Safari's website access is also set per device.
@@ -456,8 +444,7 @@ Legend: --> checked next, only when the previous condition holds
    ADR-0066), so the popup can say truthfully when nothing will be dimmed.
 6. **Popup and app wording [design choice].** Each status has one line, the
    same in the popup and in the app's site list. The text is the R1 English
-   source string (R1 ships with bundled models active; collection lines apply
-   only in R2+ Premium builds, ADR-0055, ADR-0058).
+   source string (R1 ships with bundled models active, ADR-0055).
 
 | Status | Line shown under the site's switch |
 |---|---|
@@ -504,8 +491,8 @@ a durable authorization change** (`REQ-SITE-CHOICE`, `REQ-INFORMED-CONSENT`).
    loading model weights). Until that native-backed answer is `On` (and in R1
    `activeQuestions > 0` for the page's canonical domain), the content script
    performs `0` DOM queries, attaches `0` observers, extracts `0` items, sends
-   `0` `ItemBatch`/`Warmup`/`Window` messages, dims nothing, and (in R2+
-   Premium) shows no minus control. For the R2 site-document engine, that
+   `0` `ItemBatch`/`Warmup`/`Window` messages and dims nothing. For the R2
+   site-document engine, that
    answer also carries the document of the imported site it was registered for.
 2. **Browser cache is non-authoritative.** The nonpersistent background's
    in-memory routing snapshot (`effectiveRevision`, per-tab `pluginHealth`,
@@ -587,25 +574,10 @@ a durable authorization change** (`REQ-SITE-CHOICE`, `REQ-INFORMED-CONSENT`).
    messages.
 6. **On, with no filter.** On a site that is on with no active filter
    (`activeQuestions == 0`), the host sends `0` items to inference and dims
-   nothing. In R1 (inference only, no collection), the plugin has no work after
-   the handshake and keeps only the revision check of step 4. In R2+ Premium
-   while collection is on, it still shows the minus control and keeps the
-   scrolled-past list for OK samples, because collection does not depend on
-   filters (`REQ-MINUS-UNDO`). Adding or switching on the filter of the page's
+   nothing. The plugin has no work after the handshake and keeps only the
+   revision check of step 4. Adding or switching on the filter of the page's
    domain takes effect at the next filter revision, like any filter change
    ([section 30.5](30-inference-placement.md#305-filters-at-inference)).
-7. **Collection not on (R2+ Premium context).** In R1, collection does not
-   exist; in R2+ Premium the background's answer also carries the collection
-   choice and current Premium access. Without active access or while the choice
-   is not `on` (`REQ-COLLECTION-CHOICE`), the plugin shows no minus control,
-   keeps no scrolled-past list, and sends no capture; reading, inference, and
-   dimming go on. A plugin with no work — because collection is not on and no
-   active model has an active filter for the page's domain — reads nothing and
-   keeps only the revision check of step 4, so turning collection on or adding
-   a filter in the app reaches it at the next refresh. Turning collection off
-   in the app reaches open pages through step 4: the plugin removes its minus
-   controls and drops its scrolled-past list, while rows already stored stay
-   until the user removes them.
 
 **[assumption: unverified until task 023]** Apple's documentation does not
 guarantee the following R1 Safari behaviors. Every item below stays marked
@@ -674,9 +646,8 @@ the product in `package.json` / `pnpm-lock.yaml` from
 `github.com/bajor/unpolar-sites`. A plugin provides
 capability/version, page matching, item discovery, bounded text-source
 extraction, identity/revision, a snapshot hook for virtualized elements, and
-the presentation anchors where the host dims an item and places its minus
-control. The host calls it and owns lifecycle events, presentation, and the
-minus/undo capture requests, each minus with one OK sample. A request names
+the presentation anchors where the host dims an item. The host calls it and
+owns lifecycle events and presentation. A request names
 page session, content revision, request ID, deadline, preferences revision,
 inference/policy generations and the activation token of the active tab. No
 method exposes messaging, arbitrary native invocation, storage access or a
@@ -689,20 +660,7 @@ model loader to plugin code.
   active tab
   ([active-tab scheduling](30-inference-placement.md#active-tab-scheduling)
   owns the queue bounds, the switch and the token rules).
-- Snapshot marked content before a virtualized element can be reused.
-- **OK sample [user requirement, 2026-11-14].** An item is scrolled past when
-  it entered the viewport and left it without a mark. The host keeps a
-  bounded in-memory list of scrolled-past items of the current page session,
-  each snapshotted within the item text byte cap. On minus it picks one item
-  from that list uniformly at random and sends it with the mark; the marked
-  item itself and any marked item are never picked. If the list is empty, the
-  mark is stored with its OK sample pending, and the next item scrolled past
-  on that site fills it. A sample still pending when collection is turned
-  off is never filled, so that mark is not a training pair. The list is memory only and is dropped with the page
-  session.
-  The user may mark an item later that was already taken as an OK sample;
-  capture does not check this, and the export removes such OK samples
-  ([section 10](10-critical-data-flows.md#capture-synchronize-and-export)).
+- Snapshot an item's content before a virtualized element can be reused.
 - Reject delayed results after navigation, text edits, reveal, turning the
   site or all filtering off, a model/policy generation change, or a change of
   the active tab, including a return to the same tab. Reveal and disable take
@@ -758,9 +716,9 @@ request cancellation, app-not-running and native extension termination are requi
 scenarios, alongside each site's captured synthetic DOM fixtures.
 
 **Acceptance:** delayed inference cannot re-dim manually revealed or replaced
-content; bridge retries do not duplicate capture; no model/network/persistence
+content; bridge retries do not duplicate work; no model/network/persistence
 logic exists in a site plugin; on a site that is off, a plugin of either kind
-reads, sends, dims and captures nothing; turning a site off on an open page
+reads, sends and dims nothing; turning a site off on an open page
 reveals its dimmed items and no late result re-dims them; adding a bundled site changes only its plugin directory, `plugin.json` and
 fixtures (in `github.com/bajor/unpolar-sites`), the pinned `pnpm-lock.yaml` / `sites`
 entry in `github.com/bajor/unpolar`, its journeys and the generated catalog and
@@ -773,7 +731,6 @@ each case gives the starting state, the event and the expected result:
 |---|---|---|---|
 | Fresh install | No stored preferences; X and Instagram in the catalog ([ADR-0062](adr/0062-r1-bundles-x-and-instagram.md)) | The user accepts the agreement and opens the popup | Filtering is on, both X and Instagram are on and not marked new, each shows `NeedsSafariAccess` (or "On where Safari allows unpolar." while Safari's access is `unknown`) and reads nothing until Safari allows it |
 | Fresh install, allowed (R1 free inference) | As above, Safari allows x.com or instagram.com, no filter on that domain | A feed loads on x.com or instagram.com | The plugin has no work: it reads nothing, sends no inference request, dims nothing, and keeps only the revision check of item 4; the popup shows the no-filter line |
-| Fresh install, allowed (R2+ Premium collecting) | Premium access active, collection choice `on`, Safari allows x.com, no filter on x.com | A feed loads on x.com | The plugin reads items and shows the minus control, sends nothing to inference and dims nothing; the popup shows the no-filter line |
 | Agreement missing | Fresh install, agreement not accepted | A page loads on x.com | `Paused(agreementMissing)`; only the bounded authorization handshake (`1` JS↔JS `GetPageState` + at most `1` coalesced native `GetSiteStatus` control check); `0` extracted items, `0` inference/item native messages and `0` dimming |
 | Filtering off | X on | The user turns all filtering off | X shows `Paused(filteringOff)`; dimmed items are revealed; the site switches stay on |
 | Denied permission | X on; Safari set to Deny for x.com | A page loads on x.com | `NeedsSafariAccess`; no unpolar code reads the page; the stored choice is unchanged, and allowing it in Safari later starts the site without another unpolar switch |
@@ -796,5 +753,4 @@ refused; a confirmed import is saved on and reads nothing until Safari grants
 its hosts; the same text always gives the same site and
 changed text gives a different one; no code path evaluates, compiles or injects
 a document's text; the app issues no request to import; and removing an
-imported site reveals its dimmed items and leaves its collected rows
-removable.
+imported site reveals its dimmed items.

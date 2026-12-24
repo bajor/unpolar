@@ -5,7 +5,6 @@ trail: Determinism
 repository: github.com/bajor/unpolar-inference
 depends_on: ["DTI-01"]
 status: Deferred
-tier: Free
 release: R2
 ---
 # DTI-02. Make the engine repeat exactly and gate it
@@ -25,8 +24,12 @@ required by the engine's checks.
 ## Deliver
 
 1. The inference owner implements the smallest measured fix: canonical
-   prompt/chunking and arithmetic, clean recurrent/KV state and safe buffer
-   reuse. Retain prefix/sequence reuse only when it preserves probability
+   prompt/chunking and arithmetic, clean recurrent/KV state and safe Static
+   Arena buffer reuse (`0 B` Rust heap alloc during `eval_item` via
+   `TrackingSystemAlloc`, aligned with `EngineSessionIsolation.tla` in
+   [FV-03](FV-03-uvocab-kani-fuzz-dti-tla-tcb01-and-engine-skill.md),
+   [ADR-0080](../../adr/0080-r2-static-arena-tcb-accounting-and-pragmatic-formal-verification.md)).
+   Retain prefix/sequence reuse only when it preserves probability
    bits across every production path. No sampling or stochastic operation
    enters readout; calibration stays attached to the model.
 2. Record the execution policy in the versioned contract and

@@ -4,11 +4,12 @@ id: "COL-01"
 trail: Collection
 repository: github.com/bajor/unpolar
 depends_on: ["BYOM-01", "PERF-R2-01", "POL-R2-01", "CI-R2-01", "065-bdd"]
-status: Deferred
-tier: Free
+status: Withdrawn
 release: R2
 ---
 # COL-01. Reconcile R2 free opt-in collection, capture sync and self-export boundary
+
+**Withdrawn, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): unpolar has no Premium and collects no data in any release, so this card does not run. The following material records the earlier design.
 
 **[user requirement, 2026-12-11 UTC]** Implements the tier split of
 [ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md):
@@ -21,7 +22,7 @@ inference-only ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)).
 
 - [ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)
 - [ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md)
-- [Deferred R1 cards](../../r1-delivery/README.md#deferred-to-r2)
+- [Deferred R1 cards](../../r1-delivery/README.md#deferred-to-r2-or-r3)
 - [Release and tier allocation](../../25-roadmap.md#254-releases-after-bootstrap)
 - `REL-01`, `FREE-01`, `OSS-01`, `PAIR-01`, `CFG-01` and `PRIV-01` in the
   [gate catalog](../../20-enforcement.md#203-gate-catalog)

@@ -29,24 +29,24 @@ status: Planned
    control bound to their exact digests.
 2. Compose existing consent transitions for first use, changed documents and
    withdrawal. Withdrawal erases nothing implicitly; local settings/filter reset
-   is handled separately in task `041a`, while R2+ collected-row deletion waits
-   with collection ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)).
-3. Ask no collection question: collection waits for R2
-   ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
-   [ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)). Show the
+   is handled separately in task `041a`. No collected rows exist to delete,
+   because unpolar collects nothing in any release ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
+3. Ask no collection question: no release has one ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)). Show the
    plain-language summary (including that filters can reveal political views,
    model results can be wrong, and all supported sites start on until turned
    off), the generated all-on site onboarding, where the user turns off any
    site, and qualified Safari access guidance. Explain that the filters stay on
    the device and are sensitive, and what device backups contain, without
    anonymity claims.
-4. Leave out any mention of collection, marks, OK samples, redaction, personal
-   models, imported sites, model import/rollback, exports, iCloud sync or
-   Premium ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
-   [ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md),
-   [ADR-0064](../../adr/0064-architecture-review-hardening.md) decision 15).
-   R1's agreement and AI notice truthfully describe local inference on bundled
-   defaults only; task 062 audits the completed texts.
+4. State plainly, in both languages, that unpolar collects no user data,
+   syncs nothing through iCloud and has no paid features, account or
+   subscription, in this and every later release (REQ-NO-COLLECTION,
+   REQ-CONFIG-SYNC, REQ-FREE, [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)). Describe
+   no marks, OK samples, redaction, personal models, exports or Premium as
+   features, now or later, and leave out the R2 features imported sites and
+   model import/rollback ([ADR-0064](../../adr/0064-architecture-review-hardening.md)
+   decision 15). R1's agreement and AI notice truthfully describe local
+   inference on bundled defaults only; task 062 audits the completed texts.
 
 ## Verification and evidence
 
@@ -66,5 +66,6 @@ rendering blocks acceptance. Never auto-check, bundle extra agreements or fake c
 ## Acceptance
 
 The app exposes the one required R1 local-inference agreement and withdrawal
-flow with zero deferred R2/Premium wording, and nothing reads or filters under
+flow, whose texts state that unpolar collects nothing and has no paid
+features in any release and describe no R2 feature, and nothing reads or filters under
 missing, declined, outdated or withdrawn authorization.

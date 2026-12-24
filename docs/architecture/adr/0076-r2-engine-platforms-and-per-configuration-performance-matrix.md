@@ -2,19 +2,31 @@
 type: ADR
 status: Proposed
 amends: "0074 (records why the engine is modular: native builds for other platforms and many device classes; decision 6's per-configuration tracking becomes the performance matrix, gate PERF-13 and card PERF-R2-02), 0050 decision 3 (a runner in the inference repository may run its CUDA engine configurations on a pod, reported only, never deciding)"
+amended_by: "0080 (extends engine-perf-matrix and PERF-13 with blocking TCB-01 residual validation against contract/hardware-tcb.yaml)"
 ---
 # ADR-0076: The R2 engine is modular so it can be built natively for other platforms, and every configuration is guarded against regressions on the device pool
 
+**Amended on 2026-12-21 UTC by
+[ADR-0080](0080-r2-static-arena-tcb-accounting-and-pragmatic-formal-verification.md):**
+`engine-perf-matrix.yaml` and `PERF-13` (`PERF-R2-02`) additionally record
+`certified_arena_mib`, `measured_residual_mib`, and `tcb_headroom_mib`, and
+enforce blocking gate `TCB-01` against `contract/hardware-tcb.yaml`.
+
 ## Context
 
-**[user requirement, 2026-12-18 UTC]** The owner stated why the R2 engine
-is modular: the engine may later run on platforms other than Apple's, such
-as Windows and Android, on many devices with different specifications, and
-each platform should get a native build tuned to it. The owner also asked
-for performance tests on the pool of devices the project has, with a list
-of the supported device configurations, and for a verification skill that,
-after a change, tests every configuration of every platform and checks that
-no configuration got slower.
+**[user requirement, 2026-12-18 UTC; extended 2026-12-19 UTC]** The owner
+stated why the R2 engine is modular: the engine may later run on platforms
+other than Apple's, such as Windows and Android, on many devices with
+different specifications, and each platform should get a native build tuned
+to it. The owner also asked for performance tests on the pool of devices the
+project has, with a list of the supported device configurations, and for a
+verification skill that, after a change, tests every configuration of every
+platform and checks that no configuration got slower. On 2026-12-19 the owner
+added that those R2 performance tests must run **per language, tokenizer, and
+the limits of each configuration** (for example `ios-decision`'s `n_ctx`,
+`storage_char_limit`, `min_post_token_allowance`, memory and latency caps),
+because tokenizer choice for a given language directly drives both how many
+characters fit in `n_ctx` and how long state prefill takes.
 
 Facts:
 
@@ -61,41 +73,65 @@ Facts:
    class, or ggml's runtime choice among CPU variants) is decided when that
    platform is added, from measurements on its devices
    **[assumption: ggml's runtime CPU variant selection fits; unmeasured]**.
-3. **The configuration matrix and the device pool [user requirement].**
+3. **The configuration matrix and the device pool [user requirement, extended 2026-12-19 UTC].**
    [`engine-perf-matrix.example.yaml`](../specs/engine-perf-matrix.example.yaml)
    lists the device pool and every supported engine configuration: one
-   profile, backend, tokenizer engine, model and device. It is the one
-   home of that list and of the regression tolerances; [section 29.5](../29-device-performance.md#295-device-coverage)
-   stays the home of each device's identity, and the inference
-   repository's `contract/profiles.yaml` the home of each profile's
-   absolute engine caps ([section 29.3](../29-device-performance.md#293-budgets-and-hard-caps)).
-   Each configuration is `required` (a run must exist and a regression
-   fails; owned devices only), `optional` (recorded and reported, never
-   blocking) or `build-only` (no device in the pool, so only `BUILD-01`
-   applies). The mobile floor configuration runs on `floor-mobile`, either
-   the floor iPad or the floor iPhone
+   profile, backend, tokenizer engine, model, device and set of tested
+   languages (`en`, `pl`, extensible to any language a config/model declares).
+   It is the one home of that list, of the regression tolerances, and of the
+   standalone benchmark workload bounds (`storage_char_limit`,
+   `item_latency_p95_max_ms`, mirrored from the product home `perf/budgets.yaml`
+   so `github.com/bajor/unpolar-inference` stays standalone with zero consumer
+   coupling, [section 20.8](../20-enforcement.md#208-the-inference-repository)).
+   [Section 29.5](../29-device-performance.md#295-device-coverage)
+   stays the home of each device's identity, and the inference repository's
+   `contract/profiles.yaml` stays the standalone home of each decision
+   profile's absolute engine caps (`engine_peak_mib`, artifact caps), `n_ctx`
+   and mirrored `min_post_token_allowance` ([section 29.3](../29-device-performance.md#293-budgets-and-hard-caps)).
+   Each configuration is `required` (a run must exist per declared language
+   and a regression or config-limit breach fails; owned devices only),
+   `optional` (recorded and reported per language, never blocking) or
+   `build-only` (no device in the pool, so only `BUILD-01` applies). Profiles
+   not present in `contract/profiles.yaml` (`macos-cpu-ref`, `linux-cuda`,
+   `windows-cuda`) have no product absolute caps and enforce `max_regression_pct`
+   and `MODEL-05` only. The mobile floor configuration runs on `floor-mobile`,
+   either the floor iPad or the floor iPhone
    ([ADR-0065](0065-single-mobile-floor-device.md)); an extra run on the
    other one is the separate `optional` entry `floor-mobile-second`. Example: `windows-cuda` is `build-only` until a
    Windows machine with an NVIDIA GPU joins the pool.
-4. **No configuration may regress: gate PERF-13 [user requirement].** Every
+4. **No configuration or language may regress: gate PERF-13 [user requirement, extended 2026-12-19 UTC].** Every
    engine change in `github.com/bajor/unpolar-inference` (the paths gate
    PERF-13 lists in [section 20.3](../20-enforcement.md#203-gate-catalog))
-   runs every configuration of the matrix whose device is in the pool, and
-   compares each with its own baseline only: the last passing `main` record
-   of the same matrix entry, measured device and, on a GPU, GPU type. The
-   matrix and the approved baselines are protected paths of the inference
-   repository ([section 20.8](../20-enforcement.md#208-the-inference-repository)). A `required` configuration fails the change when it
-   breaks its absolute cap, exceeds its `max_regression_pct` in latency,
-   model load or engine peak, exceeds the MODEL-05 tolerance, has no run,
-   has no approved baseline, or has a null tolerance. A slower
-   configuration is never averaged away by faster ones. An `optional`
-   configuration's regression is reported with its delta; a `build-only`
-   or unrun configuration is reported as "not measured", never as passing.
+   runs every configuration of the matrix whose device is in the pool **for
+   each of its declared languages (`en`, `pl`, ...)** using that
+   configuration's tokenizer and enforcing that configuration's limits
+   (for decision profiles in `contract/profiles.yaml`: `n_ctx`,
+   `min_post_token_allowance`, `engine_peak_mib`, plus the matrix's standalone
+   `storage_char_limit` and `item_latency_p95_max_ms`), and compares each
+   `(configuration × language)` row with its own baseline only: the last
+   passing `main` record of the same matrix entry, language, measured device
+   and, on a GPU, GPU type. The matrix and the approved baselines are
+   protected paths of the inference repository
+   ([section 20.8](../20-enforcement.md#208-the-inference-repository)). A
+   `required` `(configuration × language)` row fails the change when it breaks
+   its absolute cap in `contract/profiles.yaml` or its config's prompt-fit /
+   latency limit (`prompt_fit_headroom_tokens < 0`,
+   `post_token_allowance_headroom_tokens < 0`, or
+   `item_latency_p95_ms > item_latency_p95_max_ms`, for profiles in
+   `contract/profiles.yaml`), exceeds its `max_regression_pct` in item
+   latency p95, state prefill p95, model load or engine peak, exceeds the
+   MODEL-05 tolerance, has no run, has no approved baseline, or has a null
+   tolerance. A slower configuration or slower language (for example, a
+   tokenizer change that inflates Polish tokens and slows Polish prefill while
+   English improves) is never averaged away by faster ones. An `optional`
+   row's regression is reported with its delta; a `build-only` or unrun
+   configuration is reported as "not measured", never as passing.
 5. **The `engine-perf-matrix` skill [user requirement].** The inference
    repository holds a local skill, `engine-perf-matrix`, that runs gate
    PERF-13 before pushing an engine change: it decides scope, builds every
-   profile, runs every configuration on its device, compares each with its
-   baseline and reports one row per configuration. Its draft is
+   profile, runs every configuration per declared language on its device,
+   compares each `(configuration × language)` row with its own baseline and
+   reports one row per `(configuration × language)`. Its draft is
    [`agents/unpolar-inference/.agents/skills/engine-perf-matrix/SKILL.md`](../../agents/unpolar-inference/.agents/skills/engine-perf-matrix/SKILL.md);
    card [PERF-R2-02](../r2-delivery/tasks/PERF-R2-02-engine-configuration-performance-matrix.md)
    qualifies it, together with the matrix and the `cargo xtask perf-matrix`
@@ -142,8 +178,9 @@ Rejected:
   configurations to the matrix. PERF-R2-01 keeps the product's PERF-09 and
   `perf-check`; its Deliver item 5, which carried ADR-0074 decision 6, moves
   to PERF-R2-02.
-- `github.com/bajor/unpolar-performance` reports one row per configuration
-  (PERF-12, HIST-01), and shows `build-only` configurations as not measured.
+- `github.com/bajor/unpolar-performance` reports one row per
+  `(configuration × language)` (PERF-12, HIST-01), and shows `build-only`
+  configurations as not measured.
 - **Risk [assumption].** A platform without an owned device in the pool has
   no blocking measurement; adding the platform as a product requires its devices
   in the pool first ([section 18](../18-risks-and-unknowns.md)).
@@ -153,6 +190,7 @@ Rejected:
 ## Verification
 
 `verify-unpolar-architecture` on this repository; PERF-R2-02's acceptance:
-a seeded slowdown in one configuration fails PERF-13 while every other
-configuration passes, a missing required run fails, and a `build-only`
-configuration is reported as not measured.
+a seeded slowdown or config-limit breach in one `(configuration × language)`
+row (for example Polish prefill or `n_ctx` fit on `ios-decision`) fails
+PERF-13 while English and every other configuration pass, a missing required
+run fails, and a `build-only` configuration is reported as not measured.

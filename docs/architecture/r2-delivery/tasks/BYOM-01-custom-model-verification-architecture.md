@@ -6,21 +6,22 @@ repository: github.com/bajor/unpolar-architecture
 depends_on: ["065-bdd"]
 owner_gate: true
 status: Deferred
-tier: Free
 release: R2
 ---
 # BYOM-01. Complete and approve the custom-model (non-basal) verification and import architecture
 
 **[user requirement, 2026-12-11 UTC]** **HARD PRE-IMPLEMENTATION BLOCKER FOR R2.**
-No R2 implementation card (`BYOM-02`+, `COL-01`+, `DTI-01`+, `P2-01`+, `L0-01`+)
+No R2 implementation card (`BYOM-02`+, `DTI-01`+, `ENG-01`+) and no R3 card
+(`L0-01`+)
 may start until this design card is completed and explicitly approved by the
 owner ([ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md),
 [section 36](../../36-custom-model-verification-and-import.md)).
 
 ## Read first
 
-- [ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md) and
-  [ADR-0074](../../adr/0074-r2-modular-rust-engine-pluggable-backends-and-tokenizer.md)
+- [ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md),
+  [ADR-0074](../../adr/0074-r2-modular-rust-engine-pluggable-backends-and-tokenizer.md), and
+  [ADR-0080](../../adr/0080-r2-static-arena-tcb-accounting-and-pragmatic-formal-verification.md)
 - [Research 2026-12-18: R2 modular Rust engine, pluggable backends, tokenizer and iOS overhead](../../research/2026-12-18-r2-modular-rust-engine-and-configurator.md)
 - [Section 36: Custom model verification and import](../../36-custom-model-verification-and-import.md)
 - [Section 29: Device performance](../../29-device-performance.md) and
@@ -87,8 +88,16 @@ owner ([ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collectio
      behavior when an imported model's tokenizer overflows an existing saved
      filter or changes supported scripts beyond EN/PL.
    - **Bundle format, archive bounds, trust tiers and DTI reporting:** canonical
-     bundle schema, `SEC-02` archive limits, separation of *Project-signed* vs
+     bundle schema, archive limits (`MODEL-06`), separation of *Project-signed* vs
      *User-imported* provenance, and determinism status rules (`DEC-03`).
+   - **Static Arena execution, TCB residual contract (`TCB-01`), and pragmatic
+     formal verification (`FORM-01`, `FORM-02`, [ADR-0080](../../adr/0080-r2-static-arena-tcb-accounting-and-pragmatic-formal-verification.md)):**
+     lock the `ExecutionPlan` / `verify_plan` schema in pure `#![no_std]` Rust,
+     `BoundedArenaBackend` and `TrackingSystemAlloc` (`0 B` Rust heap alloc in
+     `eval_item`), protected `contract/hardware-tcb.yaml`
+     ([`hardware-tcb.example.yaml`](../../specs/hardware-tcb.example.yaml))
+     gated by blocking `TCB-01`, `FORM-02` (`Kani` + `Miri` + `cargo-fuzz`)
+     harness scope, and 3-model `FORM-01` (`TLA+` via `/statechart`) invariants.
 2. Add the versioned custom-model bundle JSON schema under `docs/specs/` (and
    the corresponding engine-capability contract draft in `unpolar-inference`)
    and update the [gate catalog](../../20-enforcement.md#203-gate-catalog) with
@@ -108,5 +117,5 @@ owner ([ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collectio
 
 ## Stop conditions
 
-Do not begin implementing `BYOM-02`+, `COL-01`+, `DTI-01`+ or `P2-01`+ while
+Do not begin implementing `BYOM-02`+, `DTI-01`+, `ENG-01`+ or `L0-01`+ while
 any section 36.4 decision remains open or unapproved by the owner.

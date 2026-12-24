@@ -133,6 +133,12 @@ cancellation and relaunch paths. Interactive exploration may use advertised
 official MCP UI actions. `simctl` is not a generic tap/accessibility-tree API.
 Screenshots and process launch are supporting artifacts, not behavioral assertions.
 
+**[owner decision, 2026-12-20; ADR-0079]** Alongside native `XCUITest`
+(`SMK-01`), both apps carry local-only `pre-push` behavioral E2E suites built
+with `npx e2e` (gate `SMK-02`, [section 20.3](20-enforcement.md#203-gate-catalog);
+scope, targets, host prerequisites, and R1 cards `041b`/`041c`/`074a`/`074b` in
+[ADR-0079](adr/0079-local-pre-push-app-e2e-tests-with-npx-e2e.md)).
+
 **[design choice]** Safari smoke scenarios follow the platform constraints in
 [section 6](06-plugin-architecture.md#official-platform-constraints): separate
 sandboxes, native messages only through the background script, no push from
@@ -170,7 +176,10 @@ with actual targets, entitlements and packages:
 
 - Record simulator devices and runtimes and the help-confirmed `devicectl`
   physical-device inventory. Never substitute the latest OS or a simulator for
-  a required physical row.
+  a required physical row in the scheduled and release tiers. During local
+  ticket delivery, functional checks fall back to the Mac's iOS Simulator when
+  the iPad Air M3 is unavailable; the checks listed in point 2 of
+  [ADR-0078](adr/0078-simulator-fallback-for-functional-device-checks.md) do not.
 - PRs run approved fast simulator and Mac scenarios. Under [ADR-0065](adr/0065-single-mobile-floor-device.md), scheduled and release tiers split explicitly between required physical rows and simulator rows:
   - **Required physical (`@device`) rows:** current supported OS on `floor-mobile` (`iPad Air M3`, portrait and landscape) and `floor-mac` (`MacBook Air M4`), plus macOS/Safari combinations and hardware accessibility checks. A missing required physical row blocks that tier.
   - **Simulator rows:** minimum supported deployment target OS (`26.0`, where physical downgrade is unavailable) and iPhone compact-screen layout/orientation verification (consistent with `P12`).
@@ -217,10 +226,9 @@ explains that simulator GPU behavior differs from hardware.
 3. **Legal (LEGAL-01).** The archive holds the current legal documents, the
    generated Acknowledgements and the privacy manifests
    ([section 31.6](31-privacy-consent-and-legal-notices.md#316-documents-and-store-declarations)).
-4. **Release scope.** REL-01 proves R1 has no training, export, CloudKit
-   dependency or iCloud entitlement
-   ([ADR-0059](adr/0059-r2-capture-sync-and-free-model-import.md),
-   [ADR-0063](adr/0063-icloud-syncs-only-collected-data.md)).
+4. **Release scope.** REL-01 proves no release has a training, collection,
+   export or CloudKit dependency or an iCloud entitlement
+   ([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
    R1 also validates its bundled models with MODEL-02 and the applicable model
    gates ([ADR-0034](adr/0034-inference-ships-in-r1.md)).
 5. **One payload.** Device measurements, model checks and the upload all use

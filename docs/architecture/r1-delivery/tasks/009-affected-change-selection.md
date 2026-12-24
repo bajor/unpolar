@@ -3,7 +3,10 @@ id: "009"
 trail: B
 repository: github.com/bajor/unpolar
 depends_on: ["008"]
-status: Planned
+status: Done
+completed_at: 2026-12-19
+completed_commit: "65befd120e3716defcc88f5307195c59ccc06cef"
+completed_ref: "https://entire.com/gh/bajor/-/trails/133/changes/unpolar/21"
 ---
 # 009. Implement affected-change selection and make impact
 

@@ -29,8 +29,9 @@ status: Planned
    onboarding/Safari setup, popup, site/decision settings, local reset, and the
    R1 inference scope: a dimmed item, its covering filter and question name and
    its reveal action, the filter editor (including character/post-token counters
-   and threshold/limit help buttons) and "Try it" on typed text. (Collection,
-   model import/rollback and imported-site screens wait for R2+.)
+   and threshold/limit help buttons) and "Try it" on typed text. (Model
+   import/rollback and imported-site screens wait for R2; no release has a
+   collection screen, ADR-0081.)
 3. Include permission denial/recovery, long content, error status and destructive
    confirmation, repairing the owning implementation rather than adding UI exceptions.
 

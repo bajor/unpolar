@@ -149,8 +149,8 @@ also carry `@REQ-AGENCY`.
 ## Architecture checks
 
 - **A1.** Given B2 to B5, B7 and B8, when the network traffic of the editor
-  and of Try it is observed, then they make no request; R1 has no iCloud
-  sync ([ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md), REQ-LOCAL-INFERENCE).
+  and of Try it is observed, then they make no request; no release syncs
+  through iCloud ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md), REQ-LOCAL-INFERENCE).
 - **A2.** Given each starter template, when its wording is looked up in
   section 30.7, then it is wording the owner decided there.
 - **A3.** Given the editor and Try it screens, when the app's UX and visual

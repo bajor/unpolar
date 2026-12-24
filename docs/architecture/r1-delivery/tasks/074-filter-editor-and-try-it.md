@@ -129,8 +129,8 @@ status: Planned
    written, and show the probability of each answer. A threshold or
    dim-switch change re-applies the probabilities already shown; a change of
    the question or of an answer runs the text again. With no text, it asks
-   the user for some and asks the model nothing. The user's collected rows
-   join when collection ships ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)).
+   the user for some and asks the model nothing. It runs on typed text only,
+   in every release: unpolar keeps no collected rows ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 6. Wire `model-management`'s active validated artifact identity and real
    `ModelPreparation` port from `072a` into task `041a`'s app shell: populate
    the read-only **Legal & About** active-model provenance row, connect the
@@ -160,7 +160,7 @@ No network call is made by the editor or the preview.
 
 Do not invent an unapproved starter template outside the locked set in
 [section 30.7](../../30-inference-placement.md#307-fitness-for-the-task) /
-task `026c`, and do not let the preview write a collected row or a filter
+task `026c`, and do not let the preview write its text, a probability or a filter
 revision. Do not hard-code the answer bounds: read them from `perf/budgets.yaml`
 `filter_limits` (task 079 verifies the owner's fixed 5,000 ms
 `item_latency_p95_max_ms` at Polish and English lengths under ADR-0053,

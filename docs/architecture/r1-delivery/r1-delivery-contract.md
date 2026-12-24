@@ -35,8 +35,8 @@ testing invitations ([ADR-0069](../adr/0069-r1-testflight-beta-and-website-invit
   [ADR-0068](../adr/0068-sites-repository-in-r1-and-github-releases.md)). No
   local `features/content-filtering/sites/` directory and no
   `optional_host_permissions` enter R1.
-- **R1 inference and shipped model assets (Group I):** listed apart from R2
-  collection obligations in
+- **R1 inference and shipped model assets (Group I):** listed apart from the
+  R2 and R3 obligations in
   [r1-delivery-contract.yaml](../specs/r1-delivery-contract.yaml) under
   `r1_group_i_obligations`. R1 ships strictly the two scheduled prebuilt
   defaults: `pico-t` (`ios-decision`, derived once from `basal-omni-pico` in
@@ -50,22 +50,16 @@ testing invitations ([ADR-0069](../adr/0069-r1-testflight-beta-and-website-invit
   ([ADR-0064](../adr/0064-architecture-review-hardening.md),
   [ADR-0067](../adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md),
   confirmed in task [026c](tasks/026c-collection-decisions.md)).
-- **Excluded R2 Free and R3+ Premium deferred scope:** collection choice,
-  minus/undo, OK samples, PII redaction, capture storage/retention, optional
-  private iCloud capture sync (`REQ-CONFIG-SYNC` collection records -> R2 Free
-  `CFG-01`, [ADR-0059](../adr/0059-r2-capture-sync-and-free-model-import.md),
-  [ADR-0063](../adr/0063-icloud-syncs-only-collected-data.md)), local
-  self-export, and compliant custom model import (`BYOM`) are **R2 Free**
-  ([ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)),
-  while managed cloud personal training, consented provider upload, and billing
-  are **R3+ Premium** ([ADR-0058](../adr/0058-premium-collection-and-training.md),
-  amended by `ADR-0071`). All of them stay strictly excluded from R1
-  ([ADR-0055](../adr/0055-inference-only-until-dss-2027.md)). No kept R1 card
-  builds their public product implementation;
-  [COL-01](../r2-delivery/tasks/COL-01-reconcile-free-collection-and-export-boundary.md)
-  reconciles the deferred Free R2 collection/sync/self-export cards and
-  [P2-01](../r2-delivery/tasks/P2-01-premium-collection-boundary.md) owns the
-  deferred R3+ Premium repository and dependency boundary.
+- **Scope that no release has:** Premium, data collection (collection
+  choice, minus/undo, OK samples, capture storage, on-device redaction,
+  retention), iCloud sync, export and personal training
+  ([ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)). R1 stays as scoped
+  ([ADR-0055](../adr/0055-inference-only-until-dss-2027.md)); `REL-01`,
+  `CFG-01` and `FREE-01` keep these out of every later release closure too.
+- **Excluded R3 scope:** the project's open model tuning
+  (`REQ-OPEN-TRAINING`, `OPEN-01`), its training, measurement and
+  publication gates, and the import of its releases map to zero R1 tasks
+  and zero R1 gate cases ([ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 - **Excluded R2 free additions:** deterministic inference (`DEC-03`), imported
   site documents (`SITE-02`, `080`–`082a`), and free model import/rollback
   (`MODEL-06`, `MODEL-07`, `MODEL-09`, `077`) map to zero R1 tasks and zero R1
@@ -75,14 +69,14 @@ testing invitations ([ADR-0069](../adr/0069-r1-testflight-beta-and-website-invit
 
 **[design choice]** The single authoritative machine-readable mapping lives in
 [r1-delivery-contract.yaml](../specs/r1-delivery-contract.yaml), partitioned
-into three disjoint sections so Group I inference never mixes with R2
-collection, export, training, or sync:
+into three disjoint sections so Group I inference never mixes with later
+model import, imported sites, determinism or training:
 
 | Section in `r1-delivery-contract.yaml` | Count | Scope | Model assets / Target track |
 |---|---:|---|---|
 | `r1_core_obligations` | 10 | Core R1 product, sites, floor, privacy, consent, free/OSS, licensing, and no-sync portions from section 25.4 | Bundled `x` and `instagram`; zero CloudKit/iCloud |
 | `r1_group_i_obligations` | 9 | R1 Group I inference, reveal precedence, EN/PL filters, prepared defaults, basal format-2, runtime prompts, and efficiency portions | Strictly `pico-t` and `basal-omni-pico-Q8_0` |
-| `excluded_r2_and_premium_obligations` | 24 | Every R2 Free addition (`determinism`, `imported_sites`, `model_import`, `collection`, `redaction`, `sync`, local `export`) and R3+ Premium portion (managed cloud `training`, provider upload, billing) | `r1_tasks: []`, `r1_gates: []`; sync -> Free R2 `CFG-01` (`COL-02`); Premium -> R3+ (`P2-01`) |
+| `excluded_r2_and_premium_obligations` (historical key name; no Premium exists) | 15 | Every R2 addition (`determinism`, `imported_sites`, `model_import`), the R3 open model tuning (`training`, including the corpus scrub), and the R2+ no-export and no-sync checks (`export`, `sync`) | `r1_tasks: []`, `r1_gates: []`; no-sync -> `CFG-01` on every later closure; R3 -> `OPEN-01` |
 
 Every R1 obligation names one owning module from
 [section 5.4](../05-monorepo.md#54-module-registry), one observable acceptance
@@ -109,7 +103,7 @@ into three prerequisite tiers:
    `needs_real_target: true`, `needs_physical_canary: false`):** activate only when real compiled targets,
    packages, or fixtures exist (`017`–`078c`, `036a`–`045`, `066`–`078a`):
    `DEV-01`, `TYPE-01`, `TEST-01`, `PROP-01`, `PERF-04`, `CON-01`, `APL-01`,
-   `SMK-01`, `PRIV-03`, `LEGAL-01`, `SITE-01`, `REL-02` (`unpolar-sites`),
+   `SMK-01`, `SMK-02` (local `pre-push` only, [ADR-0079](../adr/0079-local-pre-push-app-e2e-tests-with-npx-e2e.md)), `PRIV-03`, `LEGAL-01`, `SITE-01`, `REL-02` (`unpolar-sites`),
    `PERF-06`, `BUDGET-04`, `FREE-01`, `MODEL-01`, `MODEL-02`, `MODEL-03`,
    `MODEL-04`, `MODEL-08`, `BUDGET-03`, `PERF-03`, `TOK-01`, `DEC-02`,
    `HIST-02`, `FILTER-01`, `FILTER-02`, `SEC-01`, `WEB-01`, `APP-01`, `PIN-01`,
@@ -127,7 +121,7 @@ into three prerequisite tiers:
    enforcement), and `PERF-02` (`079`).
 
 Superseded gate `CMT-01` (replaced by `LINT-01` per ADR-0064), deferred nightly
-gate `PERF-07` (R2 Free opt-in redaction, `ADR-0071`), and manual/weekly advisory reporting
+gate `PERF-07` (R2 host benchmarks), and manual/weekly advisory reporting
 check `PERF-12` (stage `—` in section 20.3, delivered by `P01a`/`P03c`/`066g`)
 are outside the blocking R1 gate set.
 
@@ -185,21 +179,22 @@ Final R1 release build (063 / release.yml)
    [r1-delivery-contract.yaml](../specs/r1-delivery-contract.yaml). Removing a
    module (such as `model-management` or `instagram`) from `modules.yaml` to
    skip its PR tests still fails `063` immediately.
-3. **Why R2/Premium leakage cannot pass:** `REL-01`, `FREE-01`, `OSS-01`,
-   `SITE-01`, and `SEC-01` fail on any `feedback-collection`, `device-sync`,
-   `training-export`, `CloudKit`, iCloud entitlement, `StoreKit`,
-   `optional_host_permissions`, local `features/content-filtering/sites/` path,
-   `unpolar-training`, or `R3` label in the R1 closure.
+3. **Why later-release or forbidden scope cannot pass:** `REL-01`,
+   `FREE-01`, `OSS-01`, `SITE-01`, and `SEC-01` fail on any
+   `feedback-collection`, `device-sync`, `training-export`, `CloudKit`, iCloud
+   entitlement or `StoreKit` (forbidden in every release, ADR-0081), and on
+   any `optional_host_permissions`, local `features/content-filtering/sites/`
+   path, `unpolar-training`, or `R3` label in the R1 closure.
 4. **No override escape:** environment variables such as `UNPOLAR_RELEASE`
    cannot lower protected `target_release` or `target_tier`; any change to the
    protected policy requires `POL-01` maintainer unblock.
 
 ## R1-only UI states, defaults, performance cases, and legal wording
 
-**[design choice]** Full-V1, R2 Free, and R3+ Premium architecture examples
-(such as [modules.example.yaml](../specs/modules.example.yaml) for Free R2 or
-collection/export/training flows in section 2) must never pull collection,
-redaction, import, sync, or training into R1.
+**[design choice]** Full-V1, R2 and R3 architecture examples (such as
+[modules.example.yaml](../specs/modules.example.yaml) for R2 or the model
+flows in section 2) must never pull import or training into R1; no release
+has collection, redaction of stored content, sync or export.
 
 - **UI states and defaults (authoritative for card [038](tasks/038-preference-revisions-and-status.md) and UI cards `039`–`041a`, `074`–`076`):**
   - Fresh install starts with `AgreementState = missing`, global filtering on,
@@ -224,26 +219,28 @@ redaction, import, sync, or training into R1.
     (`ADR-0060`), `timeout_ms: 5000`, `load_warmup_timeout_ms: 15000`,
     `window_items: 10`, `lookahead_items: 3`, `cache_entries: 2000`
     (`ADR-0057`, `ADR-0064`).
-  - Excluded from R1 UI: minus/undo controls, collection choice prompt,
-    Collected data screen, capture sync controls/status, imported site paste
-    UI, model import/rollback UI, and training guide/launcher.
+  - Excluded from R1 UI: imported site paste UI and model import/rollback
+    UI (R2 and later). No release has minus/undo controls, a collection
+    choice prompt, a collected-data screen, sync controls or a training
+    launcher (ADR-0081).
 - **R1-only performance cases:**
   - Active R1 gates: `PERF-01`..`PERF-06`, `PERF-08`..`PERF-11`, `BUDGET-03`,
     `BUDGET-04`, `HIST-01`, `HIST-02` on `floor-mobile` (`iPad Air M3`) and
     `floor-mac` (`MacBook Air M4`), exercising `x` and `instagram` separately
     against the `5,000 ms` p95 target, `130 MB` iOS / `730 MB` macOS handler
     caps, and `600 MB` iOS / `900 MB` macOS model caps.
-  - Excluded until R2/Premium: `PERF-07` (redaction host benchmark), `DEC-03`
-    (deterministic repeatability matrix), capture storage/redaction latency,
-    and imported-site document engine benchmarks.
+  - Excluded until R2: `PERF-07` (host benchmarks), `DEC-03`
+    (deterministic repeatability matrix), and imported-site document engine
+    benchmarks.
 - **R1-only legal and beta wording:**
   - The mandatory R1 agreement (`LEGAL-01`) and project website (`WEB-01`)
     describe local on-device inference with bundled defaults, note that user
     filters can reveal political views, state every supported site is on until
     turned off, and contain **zero** mention of collection, minus/undo, OK
-    samples, iCloud sync, imported sites, model import, export, or Premium.
+    samples, iCloud sync, imported sites, model import, export, or Premium,
+    none of which R1 has.
   - R1 release compliance (`APP-01`, `LEGAL-01`) covers Apple TestFlight
-    External Beta review, `r1-free-release-assessment.yaml` (§31.9), and static
+    External Beta review, `r1-release-assessment.yaml` (§31.9), and static
     `https://testflight.apple.com/join/...` website links; EU DSA public
     storefront trader declaration and public App Store publication wait for
     post-R1 ([ADR-0069](../adr/0069-r1-testflight-beta-and-website-invitations.md)).

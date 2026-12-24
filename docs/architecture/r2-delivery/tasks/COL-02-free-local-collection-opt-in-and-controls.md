@@ -4,11 +4,12 @@ id: "COL-02"
 trail: Collection
 repository: github.com/bajor/unpolar
 depends_on: ["COL-01"]
-status: Deferred
-tier: Free
+status: Withdrawn
 release: R2
 ---
 # COL-02. Free R2 opt-in collection, PII redaction, retention and private iCloud capture sync
+
+**Withdrawn, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): unpolar has no Premium and collects no data in any release, so this card does not run. The following material records the earlier design.
 
 **[user requirement, 2026-12-11 UTC]** Delivers explicit opt-in data
 collection on device and optional private iCloud capture sync for every R2

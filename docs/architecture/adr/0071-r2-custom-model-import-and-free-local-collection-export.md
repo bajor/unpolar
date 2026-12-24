@@ -2,7 +2,7 @@
 type: ADR
 status: Accepted
 amends: "ADR-0027 (closed Premium scope narrowed to R3 managed cloud training), ADR-0032 (R2 user-imported model scope beyond basal), ADR-0036 (reusable training framework paired with free R2 self-export), ADR-0047 (Premium model history moves to R3), ADR-0049 (restores R3 as the Premium release identifier), ADR-0051 (collection choice is free in R2), ADR-0058 (moves opt-in collection, capture sync and self-export to R2 Free and defers all Premium features to R3), ADR-0059 (opens R2 import to any compliant model and frees capture sync), ADR-0063 (free R2 opt-in capture sync scope), ADR-0064 (two-language boundary moves collection to public host in R2)"
-amended_by: "0075 (R2 ships after R1 and before the June 2027 talk)"
+amended_by: "0075 (R2 ships after R1 and before the June 2027 talk), 0081 (no collection, capture sync, self-export or Premium; BYOM stays)"
 ---
 # ADR-0071: R2 custom non-basal model import (BYOM) and free opt-in data collection, sync and self-export
 

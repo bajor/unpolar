@@ -259,7 +259,7 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             self.assertIn("symlink escapes owning module", res_sym_staged.stderr)
 
     def test_b3_forbidden_r1_edges_training_module_and_tier_rules_rel_01(self) -> None:
-        """@task-008 B3: R1 edges to training-export/device-sync/feedback-collection, training module, CloudKit, and Premium fail REL-01; R2 Free admits Free R2 modules."""
+        """@task-008 B3: collection/sync/export, training, CloudKit, and Premium fail REL-01 in every release; R2 Free admits valid R2 modules and modules.example.yaml (ADR-0081)."""
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             fixture = _init_minimal_fixture(tmp_path)
@@ -306,46 +306,36 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             self.assertIn("REL-01", res_train.stderr)
             self.assertIn("local-training", res_train.stderr)
 
-            # 3. R2 Free admits R1-origin modules wiring Free R2 modules/REQs and canonical modules.example.yaml, while rejecting unpolar-premium.
-            r2_free_base = (
-                MINIMAL_VALID_REGISTRY.replace("target_release: R1", "target_release: R2")
-                .replace(
-                    "depends_on: [consent]",
-                    "depends_on: [consent, feedback-collection, device-sync, training-export]",
-                )
-                .replace(
-                    "requirements: [REQ-AGENCY]",
-                    "requirements: [REQ-AGENCY, REQ-IMPORTED-SITES, REQ-USER-MODELS]",
-                )
-                + "  - id: feedback-collection\n"
-                + "    path: features/feedback-collection\n"
-                + "    kind: feature\n"
-                + "    languages: [swift]\n"
-                + "    depends_on: [consent]\n"
-                + "    requirements: [REQ-COLLECTION-CHOICE]\n"
-                + "    release: R2\n"
-                + "    device_perf: false\n"
-                + "  - id: device-sync\n"
-                + "    path: features/device-sync\n"
-                + "    kind: feature\n"
-                + "    languages: [swift]\n"
-                + "    depends_on: [feedback-collection]\n"
-                + "    requirements: [REQ-CONFIG-SYNC]\n"
-                + "    release: R2\n"
-                + "    device_perf: false\n"
-                + "  - id: training-export\n"
-                + "    path: features/training-export\n"
-                + "    kind: feature\n"
-                + "    languages: [swift]\n"
-                + "    depends_on: [device-sync]\n"
-                + "    requirements: [REQ-TRANSFER-CONSENT]\n"
-                + "    release: R2\n"
-                + "    device_perf: false\n"
+            # 3. R2 Free admits valid R2 requirements (REQ-IMPORTED-SITES, REQ-USER-MODELS) and canonical
+            #    modules.example.yaml, while rejecting ADR-0081 forbidden collection/sync/export and Premium modules.
+            r2_free_base = MINIMAL_VALID_REGISTRY.replace("target_release: R1", "target_release: R2").replace(
+                "requirements: [REQ-AGENCY]",
+                "requirements: [REQ-AGENCY, REQ-IMPORTED-SITES, REQ-USER-MODELS]",
             )
             r2_free_reg = tmp_path / "r2-free-valid.yaml"
             r2_free_reg.write_text(r2_free_base, encoding="utf-8")
             res_r2_ok = _run_cli(fixture, "check-release", "--registry", str(r2_free_reg))
             self.assertEqual(res_r2_ok.returncode, 0, res_r2_ok.stderr)
+
+            for forbidden_r2_mod in ("feedback-collection", "device-sync", "training-export"):
+                with self.subTest(r2_forbidden_mod=forbidden_r2_mod):
+                    bad_r2_reg = tmp_path / f"r2-forbidden-{forbidden_r2_mod}.yaml"
+                    bad_r2_reg.write_text(
+                        r2_free_base
+                        + f"  - id: {forbidden_r2_mod}\n"
+                        + f"    path: features/{forbidden_r2_mod}\n"
+                        + "    kind: feature\n"
+                        + "    languages: [swift]\n"
+                        + "    depends_on: [consent]\n"
+                        + "    requirements: []\n"
+                        + "    release: R2\n"
+                        + "    device_perf: false\n",
+                        encoding="utf-8",
+                    )
+                    res_r2_bad = _run_cli(fixture, "check-release", "--registry", str(bad_r2_reg))
+                    self.assertNotEqual(res_r2_bad.returncode, 0, f"REL-01 allowed {forbidden_r2_mod} in R2")
+                    self.assertIn("REL-01", res_r2_bad.stderr)
+                    self.assertIn(forbidden_r2_mod, res_r2_bad.stderr)
 
             example_r2 = REPO_ROOT / "docs/architecture/specs/modules.example.yaml"
             res_example_r2 = _run_cli(REPO_ROOT, "check-release", "--registry", str(example_r2))
@@ -522,7 +512,7 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
         self.assertEqual(contract_errs, [])
         assert contract_sets is not None
         self.assertIn("REQ-MEASURED-RELEASE", contract_sets.training_only)
-        self.assertIn("REQ-SYSTEM-LABELING", contract_sets.training_only)
+        self.assertIn("REQ-OPEN-TRAINING", contract_sets.training_only)
 
         for mod in registry.modules:
             overlap = set(mod.requirements) & contract_sets.training_only

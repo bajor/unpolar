@@ -57,7 +57,9 @@ status: Planned
    remaining R1-applicable numeric `null` budgets and `max_regression_pct` values
    in `perf/budgets.yaml` (keeping `floor-mobile.session_energy_delta_pct`
    governed by `powerlog_human_signoff_required: true`, not numeric `null`, and
-   excluding R2-deferred `redaction_p95_ms_per_item`) under protected review.
+   excluding `redaction_p95_ms_per_item`, which no release uses because
+   on-device redaction of captures is withdrawn by
+   [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)) under protected review.
 4. Implement `make perf-summary` (`TIER=nightly`, aggregating `build/perf/**/*`
    artifacts into `build/perf/summary.md` per `nightly.example.yml`) and
    extend `.agents/skills/device-perf/SKILL.md` (created in `026a`) with
@@ -66,8 +68,8 @@ status: Planned
 ## Verification and evidence
 
 The repetition and failure rules of section 29.8 apply; a seeded slowdown must
-fail PERF-01 on `floor-mobile` and `floor-mac` (ADR-0065). (Collection
-comparisons in task 059 stay deferred to R2 Free opt-in collection, `ADR-0071`.)
+fail PERF-01 on `floor-mobile` and `floor-mac` (ADR-0065). (Task 059's
+collection comparisons are withdrawn with collection, `ADR-0081`.)
 
 ## Stop conditions
 

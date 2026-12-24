@@ -30,7 +30,8 @@ borders only where spacing leaves grouping unclear. Use the squint test.
 2. Capture every existing R1 screen and the extension popup: iPhone (iOS
    Simulator allowed for layout/text-scale screenshot coverage, [ADR-0065](../../adr/0065-single-mobile-floor-device.md))
    and iPad for iOS, the Mac for macOS; light and dark; default and largest
-   accessibility text size.
+   accessibility text size (subject to the macOS `MacOSX26.5.sdk` clarification
+   in [P11 Deliver item 1](P11-typography-tokens-and-visual-check.md#deliver)).
 3. Run `make visual-check` first; a failure stops the review.
 4. Review each screenshot for: hierarchy through weight and contrast, not color
    alone; grouping through spacing; saturated color only for state or one

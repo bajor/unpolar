@@ -4,11 +4,12 @@ id: "P2-01"
 trail: Premium
 repository: github.com/bajor/unpolar-premium
 depends_on: ["BYOM-01", "COL-01", "065-bdd"]
-status: Deferred
-tier: Premium
+status: Withdrawn
 release: R3-or-later
 ---
 # P2-01. Enforce the R3 Premium managed-training boundary
+
+**Withdrawn, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): unpolar has no Premium and collects no data in any release, so this card does not run. The following material records the earlier design.
 
 **[user requirement, 2026-12-06 UTC; amended 2026-12-11 UTC by ADR-0071; design choice for implementation]**
 Implements the narrowed R3 Premium boundary of

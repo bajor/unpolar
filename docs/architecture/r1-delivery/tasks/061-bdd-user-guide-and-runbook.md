@@ -15,8 +15,8 @@ merged_into: "061"
 reader can reproduce the shipped R1 controls from the user guide finished in
 [061](061-user-guide-and-runbook.md) without hidden setup, and that the guide
 and the `verify-unpolar` runbook claim nothing R1 does not ship (no R2
-collection, redaction, imported sites, model import, or iCloud sync), under
-the [inline test protocol](../bdd-follow-ups.md).
+imported sites or model import, and no collection, redaction or iCloud sync,
+which no release has), under the [inline test protocol](../bdd-follow-ups.md).
 
 ## Read first
 
@@ -37,8 +37,10 @@ Every behavioral check carries `@task-061`.
   dimming and reveal, local reset, and withdrawal — reaches the result the
   guide states (`@agent`, `@device`).
 - **B2.** Given the guide, when it is searched for collection, export,
-  redaction, imported sites, model import, or training, then none of those
-  R2+ features is presented as active in R1.
+  redaction, imported sites, model import, training or paid features, then
+  none is presented as active in R1, and collection, export, redaction,
+  training on user data and paid features are not presented as coming in a
+  later release either (ADR-0081).
 - **B3.** Given the `verify-unpolar` skill, when a fresh session runs it for
   each active R1 module, then each section uses an explicit destination,
   synthetic fixtures and its reset procedure, and observes the result it
@@ -54,9 +56,10 @@ Every behavioral check carries `@task-061`.
   each with 2 to 5 editable answers and dim switches, and replacement
   confirming before overwriting an existing domain filter.
 - **B7.** Given the guide, when its storage steps are read, then they say
-  that R1 syncs nothing through iCloud, and that the agreement, Safari
-  settings, site switches, filters and decision settings stay on each device
-  ([ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md)).
+  that unpolar collects no user data, syncs nothing through iCloud and has no
+  paid features in any release, and that the agreement, Safari settings, site
+  switches, filters and decision settings stay on each device
+  ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 
 ## Architecture checks
 
@@ -74,6 +77,7 @@ On disposable branches:
 - Remove the guide's step that writes a site's first filter: B1 fails.
 - Claim R1 supports pasting custom imported site documents or iCloud sync:
   B2/B7 fail.
+- Announce collection or a paid tier for a later release: B2 fails.
 - Add a real account name to an example: B4 fails.
 - Tell the reader to turn each site on before use: B5 fails.
 - Describe two active filters on one domain simultaneously: B6 fails.

@@ -32,8 +32,8 @@ status: Planned
    fallback location or crash/error description contains selected or candidate
    text, a filter question or a probability.
 3. Observe product-originated network traffic separately from normal website loading.
-   Include agreement, settings and the filter editor. R1 has no model download
-   and no iCloud sync ([ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md)), so the audit expects no
+   Include agreement, settings and the filter editor. No release downloads a
+   model or syncs through iCloud ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)), so the audit expects no
    product-originated traffic, and any it observes fails (`SEC-01`, `REL-01`,
    `PRIV-03`). Check that the archive's entitlements name no iCloud or
    CloudKit container.

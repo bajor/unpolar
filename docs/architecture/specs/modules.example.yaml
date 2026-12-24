@@ -1,4 +1,4 @@
-# Free R2 configuration only; Premium composition lives in its private repo.
+# R2 configuration. unpolar has one free tier and no Premium (ADR-0081).
 schema: 1
 target_tier: Free
 target_release: R2
@@ -14,6 +14,7 @@ root_set:
   - .swift-format
   - eslint.config.*
   - tsconfig*.json
+  - e2e.config.ts
   - .claude/**
   - .agents/**
   - project.yml
@@ -61,7 +62,7 @@ modules:
     kind: feature
     languages: [swift]
     depends_on: [shared-contracts]
-    requirements: [REQ-MODEL-CHOICE, REQ-MODEL-ATOMIC, REQ-LOCAL-INFERENCE, REQ-COMMERCIAL-USE, REQ-USER-MODELS, REQ-FREE, REQ-BASAL-MODELS, REQ-RUNTIME-PROMPTS, REQ-ONE-TRAINING, REQ-ENCRYPTED-TRANSIT, REQ-DETERMINISTIC-INFERENCE]
+    requirements: [REQ-MODEL-CHOICE, REQ-MODEL-ATOMIC, REQ-LOCAL-INFERENCE, REQ-COMMERCIAL-USE, REQ-USER-MODELS, REQ-FREE, REQ-BASAL-MODELS, REQ-RUNTIME-PROMPTS, REQ-ONE-TRAINING, REQ-DETERMINISTIC-INFERENCE]
     release: R1
     device_perf: true
   # No decision runtime module: the engine and the model import contract are
@@ -106,9 +107,7 @@ modules:
         release: R1
       - id: instagram
         release: R1
-  # Free R2 opt-in collection, private CloudKit capture sync and local self-export
-  # modules are added in COL-01..COL-03 (ADR-0071); all Premium features move to
-  # R3 or later in private github.com/bajor/unpolar-premium (ADR-0058, ADR-0071).
+  # No release has a collection, sync, export or Premium module (ADR-0081).
   - id: platform-apple
     path: platform/apple/shared
     kind: platform
@@ -151,6 +150,14 @@ modules:
     requirements: [REQ-EFFICIENCY]
     release: R1
     device_perf: true
+  - id: e2e
+    path: tests/e2e
+    kind: tool
+    languages: [typescript]
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: false
   - id: website
     path: website
     kind: docs

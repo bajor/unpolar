@@ -29,8 +29,8 @@ r1_core_obligations:
     owner_module: filter-settings
     owner_repositories: [github.com/bajor/unpolar]
     acceptance_case: Fresh install presets zero filters; the user controls global and per-site filtering and can disable or delete any filter without an author-imposed censor.
-    gates: [FILTER-01, SITE-01, SMK-01, BDD-01]
-    tasks: ["038", "039", "040", "073", "074", "075"]
+    gates: [FILTER-01, SITE-01, SMK-01, SMK-02, BDD-01]
+    tasks: ["038", "039", "040", "041b", "041c", "073", "074", "074a", "074b", "075"]
   - req_id: REQ-SITE-CHOICE
     portion: bundled plugins
     owner_module: content-filtering
@@ -64,8 +64,8 @@ r1_core_obligations:
     owner_module: consent
     owner_repositories: [github.com/bajor/unpolar]
     acceptance_case: Single mandatory R1 agreement (Terms of Use, Privacy Policy, plain-language summary) describes local inference and political-opinion sensitivity of filters with zero mention of collection, sync, imports, or Premium; missing, outdated, or withdrawn consent blocks all reading and filtering while keeping local reset available.
-    gates: [LEGAL-01, WEB-01, APP-01, SMK-01]
-    tasks: ["032", "041", "041a", "061a", "061d", "062", "062a", "063"]
+    gates: [LEGAL-01, WEB-01, APP-01, SMK-01, SMK-02]
+    tasks: ["032", "041", "041a", "041b", "041c", "061a", "061d", "062", "062a", "063"]
   - req_id: REQ-FREE
     portion: for shipped functionality
     owner_module: platform-apple
@@ -118,8 +118,8 @@ r1_group_i_obligations:
     owner_repositories: [github.com/bajor/unpolar]
     acceptance_case: At most one filter per registrable domain (1-3 questions on iOS/iPadOS, 1-9 on macOS; 2-5 answers; non-empty proper hiding subset; 0.05-0.95 threshold step 0.05; EN/PL character set and PromptFitPort check); Try it runs in memory only on typed or pasted text; sum-and-threshold strictly-greater gate covers items with early exit.
     shipped_model_assets: [pico-t, basal-omni-pico-Q8_0]
-    gates: [FILTER-01, FILTER-02, BUDGET-04, SMK-01]
-    tasks: ["073", "073a", "074", "075", "050b", "063"]
+    gates: [FILTER-01, FILTER-02, BUDGET-04, SMK-01, SMK-02]
+    tasks: ["073", "073a", "074", "074a", "074b", "075", "050b", "063"]
   - req_id: REQ-MODEL-ATOMIC
     portion: prepared defaults
     owner_module: model-management
@@ -169,170 +169,103 @@ r1_group_i_obligations:
     gates: [PERF-01, PERF-02, PERF-03, PERF-04, PERF-05, PERF-06, PERF-08, PERF-09, PERF-10, PERF-11, BUDGET-03, HIST-01, HIST-02]
     tasks: [P09, "017b", "019", "026a", "044", "069p", "069", "069a", "073a", "076", "078", "078a", "078b", "078c", "079", "063"]
 
+# The key name is historical: since ADR-0081 (2026-12-21) no release has
+# Premium, so this section holds only the R2 and R3 portions, all free.
 excluded_r2_and_premium_obligations:
-  - req_id: REQ-TRANSFER-CONSENT
-    portion: explicit per-destination confirmation before local self-export (R2 Free) or Premium upload (R3+)
+  - req_id: REQ-NO-COLLECTION
+    portion: no export or upload of user data in R2 and later releases, checked on their closures as on R1's (ADR-0081)
     category: export
     release: R2
     tier: Free
-    target_track: COL-03
+    target_track: R2-free-models
+    governing_adrs: [ADR-0081]
     r1_tasks: []
     r1_gates: []
-    future_gates: [DATA-01, LEGAL-01]
-  - req_id: REQ-ENCRYPTED-TRANSIT
-    portion: capture/export (local handoff disclosure in R2 Free; provider HTTPS in R3+ Premium)
-    category: export
-    release: R2
+    future_gates: [REL-01, SEC-01]
+  - req_id: REQ-OPEN-TRAINING
+    portion: the project's open model tuning on public datasets, published with everything needed to repeat it
+    category: training
+    release: R3
     tier: Free
-    target_track: COL-03
+    target_track: R3-open-tuning
+    governing_adrs: [ADR-0081]
     r1_tasks: []
     r1_gates: []
-    future_gates: [SEC-02, CON-02, DATA-01]
-  - req_id: REQ-PERSONAL-OPTIN
-    portion: managed cloud personal model fine-tuning (Premium R3+; standalone open-source tool ships separately in R2+)
-    category: training
-    release: R3-or-later
-    tier: Premium
-    target_track: P2-01
-    r1_tasks: []
-    r1_gates: []
-    future_gates: [CAT-01, TOOL-01]
-  - req_id: REQ-SYSTEM-LABELING
-    portion: managed cloud clustering and balanced pair labeling for training (Premium R3+; standalone open-source tool in R2+)
-    category: training
-    release: R3-or-later
-    tier: Premium
-    target_track: P2-01
-    r1_tasks: []
-    r1_gates: []
-    future_gates: [CAT-01, PAIR-01]
+    future_gates: [OPEN-01, MODEL-09, LIC-01]
   - req_id: REQ-ONE-TRAINING
-    portion: managed cloud training and trained-model derivation (Premium R3+; standalone open-source tool in R2+)
+    portion: project training and trained-model derivation
     category: training
-    release: R3-or-later
-    tier: Premium
-    target_track: P2-01
+    release: R3
+    tier: Free
+    target_track: R3-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [MODEL-04, TOK-01, TOOL-01]
   - req_id: REQ-BASAL-MODELS
     portion: training
     category: training
-    release: R3-or-later
-    tier: Premium
-    target_track: P2-01
+    release: R3
+    tier: Free
+    target_track: R3-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [DEC-01, TOOL-01]
   - req_id: REQ-COMMERCIAL-USE
     portion: training inputs
     category: training
-    release: R3-or-later
-    tier: Premium
-    target_track: P2-01
+    release: R3
+    tier: Free
+    target_track: R3-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [LIC-01, DATA-01, RUN-01]
   - req_id: REQ-MODEL-CHOICE
-    portion: dataset-tuned
+    portion: import and choice of the project's dataset-tuned releases
     category: training
-    release: R3-or-later
-    tier: Premium
-    target_track: P2-01
+    release: R3
+    tier: Free
+    target_track: R3-open-tuning
     r1_tasks: []
     r1_gates: []
-    future_gates: [MEAS-01, MODEL-09, RUN-01]
+    future_gates: [MEAS-02, MODEL-09, RUN-01]
   - req_id: REQ-MEASURED-RELEASE
     portion: trained model measurement against original before release
     category: training
-    release: R3-or-later
-    tier: Premium
-    target_track: P2-01
+    release: R3
+    tier: Free
+    target_track: R3-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [MEAS-01, MEAS-02]
   - req_id: REQ-MODEL-COMPARISON
-    portion: non-blocking comparison against user earlier releases
+    portion: non-blocking comparison against the project's earlier releases
     category: training
-    release: R3-or-later
-    tier: Premium
-    target_track: P2-01
+    release: R3
+    tier: Free
+    target_track: R3-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [MEAS-02, MEAS-03]
-  - req_id: REQ-PREMIUM-SAME-TOOLS
-    portion: Premium runs the same open-source training and measurement framework
+  - req_id: REQ-PII-REDACTION
+    portion: scrub of the project's training corpora before any run (the app stores nothing to redact)
     category: training
-    release: R3-or-later
-    tier: Premium
-    target_track: P2-01
+    release: R3
+    tier: Free
+    target_track: R3-open-tuning
     r1_tasks: []
     r1_gates: []
-    future_gates: [TOOL-01, MEAS-01]
-  - req_id: REQ-PREMIUM-MODEL-HISTORY
-    portion: Premium delivered model history and arbitrary release activation
-    category: training
-    release: R3-or-later
-    tier: Premium
-    target_track: P2-01
-    r1_tasks: []
-    r1_gates: []
-    future_gates: [MEAS-02]
+    future_gates: [PRIV-01, DATA-01]
+  # No release syncs (ADR-0081; CFG-01 checks every later release closure).
   - req_id: REQ-CONFIG-SYNC
-    portion: collection records (optional private iCloud capture sync, R2 Free)
+    portion: no iCloud sync in R2 and later releases
     category: sync
     release: R2
     tier: Free
-    target_track: COL-02
-    governing_adrs: [ADR-0059, ADR-0063, ADR-0071]
+    target_track: none
+    governing_adrs: [ADR-0081]
     r1_tasks: []
     r1_gates: []
-    future_gates: [CFG-01, SEC-01, FORM-01]
-  - req_id: REQ-PREMIUM-DATA-TRAINING
-    portion: R3+ Premium boundary for managed cloud training and delivered-model history
-    category: training
-    release: R3-or-later
-    tier: Premium
-    target_track: P2-01
-    r1_tasks: []
-    r1_gates: []
-    future_gates: [FREE-01, PAIR-01, VIEW-01, REL-01]
-  - req_id: REQ-COLLECTION-CHOICE
-    portion: per-device opt-in collection choice (R2 Free)
-    category: collection
-    release: R2
-    tier: Free
-    target_track: COL-02
-    r1_tasks: []
-    r1_gates: []
-    future_gates: [PAIR-01, LEGAL-01]
-  - req_id: REQ-MINUS-UNDO
-    portion: minus/undo control and OK sample collection (R2 Free)
-    category: collection
-    release: R2
-    tier: Free
-    target_track: COL-02
-    r1_tasks: []
-    r1_gates: []
-    future_gates: [PAIR-01]
-  - req_id: REQ-DATA-VISIBILITY
-    portion: collected row viewing, manual removal, retention, and previewed local self-export (R2 Free)
-    category: collection
-    release: R2
-    tier: Free
-    target_track: COL-03
-    r1_tasks: []
-    r1_gates: []
-    future_gates: [VIEW-01]
-  - req_id: REQ-PII-REDACTION
-    portion: on-device and corpus PII redaction before capture storage (R2 Free)
-    category: redaction
-    release: R2
-    tier: Free
-    target_track: COL-02
-    r1_tasks: []
-    r1_gates: []
-    future_gates: [PRIV-01, PERF-07]
+    future_gates: [CFG-01, SEC-01, REL-01]
   - req_id: REQ-DETERMINISTIC-INFERENCE
     portion: repeatable bit-identical on-device inference (track DTI)
     category: determinism
@@ -369,15 +302,6 @@ excluded_r2_and_premium_obligations:
     r1_tasks: []
     r1_gates: []
     future_gates: [MODEL-06, MODEL-07, MODEL-09]
-  - req_id: REQ-ENCRYPTED-TRANSIT
-    portion: model delivery
-    category: model_import
-    release: R2
-    tier: Free
-    target_track: R2-free-models
-    r1_tasks: []
-    r1_gates: []
-    future_gates: [SEC-02, MODEL-06]
   - req_id: REQ-FREE
     portion: R2 free additions
     category: model_import
@@ -534,6 +458,11 @@ bootstrap_gate_introduction:
     consuming_cards: ["023", "038", "039", "041", "074", "075", "063"]
     prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
     rationale: Requires real app/extension builds and isolated fixture host (020a) to run Safari XCUITest journeys.
+  - gate_id: SMK-02
+    introducing_card: "041b"
+    consuming_cards: ["041c", "074a", "074b", "061", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Requires real iOS and macOS app shells (041a) to run local-only pre-push npx e2e behavioral suites (ADR-0079; never in CI).
   - gate_id: PERF-09
     introducing_card: P09
     consuming_cards: ["017b", "026a", "079", "063"]
@@ -695,7 +624,7 @@ bootstrap_gate_introduction:
     introducing_card: "062"
     consuming_cards: ["062a", "063", "064", "065"]
     prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
-    rationale: Requires reconciled R1 legal documents, r1-free-release-assessment.yaml, and TestFlight beta review evidence.
+    rationale: Requires reconciled R1 legal documents, r1-release-assessment.yaml, and TestFlight beta review evidence.
   - gate_id: PIN-01
     introducing_card: "078c"
     consuming_cards: ["064", "065"]
@@ -822,7 +751,7 @@ open_decisions_and_gates:
   - id: OD-071
     owner_card: "071"
     kind: measurement_gate
-    summary: Produce balanced EN/PL pico-t trim, record exact merge count/bytes/digest (<= 572 MiB), and pass 071b quantization/vocab benchmark gates (ADR-0072).
+    summary: Derive balanced EN/PL pico-t trim locally (<= 572 MiB), run 071b split vocab/quant benchmark on committed Apache-2.0 200-300 PL+EN dataset (hard tokenizer gates vs 248k pico + hard quant gates vs pico-t Q8_0), confirm vocab-trim drift, and publish the winning pico-t release (ADR-0072).
   - id: OD-078
     owner_card: "078"
     kind: measurement_gate
@@ -834,4 +763,4 @@ open_decisions_and_gates:
   - id: OD-062-065
     owner_card: "062"
     kind: owner_approval
-    summary: Supply owner legal identity, sign off r1-free-release-assessment.yaml (LEGAL-01), and authorize TestFlight external beta publication and website invitations (065).
+    summary: Supply owner legal identity, sign off r1-release-assessment.yaml (LEGAL-01), and authorize TestFlight external beta publication and website invitations (065).

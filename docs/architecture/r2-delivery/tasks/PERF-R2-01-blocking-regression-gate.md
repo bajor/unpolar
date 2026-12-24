@@ -15,7 +15,7 @@ recorded physical `floor-mobile` (`iPad Air M3`) performance history and
 reported slowdown deltas past `max_regression_pct` informationally without
 blocking merges ([ADR-0073](../../adr/0073-r1-informational-perf-regressions-and-ipad-only-perf-check.md)).
 At the beginning of R2 — immediately after `BYOM-01` closes and before R2
-engine, BYOM, collection, and determinism implementation tracks land — promote
+engine, BYOM and determinism implementation tracks land — promote
 `PERF-09` and `perf-check` regression deltas back to a hard merge-blocking gate.
 
 ## Read first

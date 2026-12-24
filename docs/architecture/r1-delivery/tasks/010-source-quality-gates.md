@@ -3,7 +3,10 @@ id: "010"
 trail: B
 repository: github.com/bajor/unpolar
 depends_on: ["008", "007"]
-status: Planned
+status: Done
+completed_at: 2026-12-19
+completed_commit: "c0662d9591f3539b024bc237eb229822495ab10b"
+completed_ref: "https://entire.com/gh/bajor/-/trails/137/changes/unpolar/22"
 ---
 # 010. Add the basic source-quality gates
 

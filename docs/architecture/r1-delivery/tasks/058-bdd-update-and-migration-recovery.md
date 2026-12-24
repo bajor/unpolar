@@ -84,5 +84,5 @@ On disposable branches:
 ## Acceptance
 
 The [protocol's acceptance](../bdd-follow-ups.md#acceptance) holds for B1 to
-B5, A1 to A3 and the deviations above (collection, retention, and redaction
-migration stay deferred to R2 Free opt-in collection, `ADR-0071`).
+B5, A1 to A3 and the deviations above (no collection, retention or redaction
+migration exists in any release, `ADR-0081`).

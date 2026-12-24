@@ -23,7 +23,7 @@ external beta release rather than App Store submission
 ## Deliver
 
 1. Verify explicit owner release authorization, required maintainer blocks,
-   `platform/apple/shared/legal/r1-free-release-assessment.yaml` (`LEGAL-01`),
+   `platform/apple/shared/legal/r1-release-assessment.yaml` (`LEGAL-01`),
    exact candidate evidence from task `064`, and the authorized App Store Connect
    / TestFlight signing and external beta access (EU DSA storefront declaration
    remains deferred until later post-R1 App Store submission per

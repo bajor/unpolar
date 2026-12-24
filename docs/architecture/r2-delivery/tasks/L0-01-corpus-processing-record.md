@@ -4,10 +4,11 @@ trail: L0
 repository: github.com/bajor/unpolar-training
 depends_on: ["066e-bdd", "066f-bdd", "071-bdd", "BYOM-01", "PERF-R2-01", "POL-R2-01", "CI-R2-01"]
 status: Deferred
-tier: Free
-release: R2
+release: R3
 ---
 # L0-01. Name RunPod and Hugging Face in the corpus processing record
+
+**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
 
 **[design choice]** No corpus is processed until its processing record
 covers every place it and what is derived from it will be held, the Mac
@@ -18,7 +19,7 @@ This is the owner's decision card.
 
 ## Read first
 
-- [How to execute R2 cards](../README.md#how-to-execute) and the
+- [How to execute R2 and R3 cards](../README.md#how-to-execute) and the
   [agent protocol](../../r1-delivery/agent-protocol.md)
 - [Section 31.3](../../31-privacy-consent-and-legal-notices.md#313-project-training-corpora)
   and [section 31.9](../../31-privacy-consent-and-legal-notices.md#319-processing-authority-and-external-admission)
@@ -33,7 +34,8 @@ This is the owner's decision card.
    the Civil Comments corpus, from the scrub on the Mac onwards: the project
    as controller; RunPod as the processor of the corpus on pods and on any
    RunPod storage the runner uses; Hugging Face as the processor of the run
-   outputs, which derive from the corpus; the subjects, purpose, fields, the
+   outputs, which derive from the corpus, and as the public host of every
+   release trained on it (OPEN-01, D-01); the subjects, purpose, fields, the
    Article 6 basis that 31.3 proposes, substantiated, the Article 9
    assessment, each processor's Article 28 terms with their version and
    date, international access, and retention. Pod storage ends when the

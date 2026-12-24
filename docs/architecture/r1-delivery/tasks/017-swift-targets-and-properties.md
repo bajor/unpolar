@@ -3,7 +3,10 @@ id: "017"
 trail: C
 repository: github.com/bajor/unpolar
 depends_on: ["016", "018"]
-status: Planned
+status: Done
+completed_at: 2026-12-20
+completed_commit: "1d5d1e98297d4a61d6f060f784c83a19149a44f9"
+completed_ref: "https://entire.com/gh/bajor/-/trails/153/changes/unpolar/28"
 ---
 # 017. Establish Swift targets and property-test support
 

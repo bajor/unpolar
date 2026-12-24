@@ -1,7 +1,8 @@
 ---
 type: ADR
-status: Proposed
+status: Superseded
 amended_by: "0047, 0048, 0058, 0064 (two-language Swift+TS Premium seam, offline StoreKit 2 JWS, App Store freemium vs OSS build distinction, honest moat), 0071 (moves opt-in collection/capture sync/self-export to R2 Free and all Premium features to R3)"
+superseded_by: "0081 (no Premium in any release)"
 ---
 # ADR-0027: Free app, open source except all Premium code
 

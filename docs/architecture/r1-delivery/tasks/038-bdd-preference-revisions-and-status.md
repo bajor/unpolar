@@ -82,5 +82,5 @@ On disposable branches:
 ## Acceptance
 
 The [protocol's acceptance](../bdd-follow-ups.md#acceptance) holds for B1 to
-B8, A1 to A3 and the deviations above. Collection-choice and imported-site
-supersession cases wait for R2+.
+B8, A1 to A3 and the deviations above. Imported-site supersession cases wait
+for R2; no collection-choice case exists in any release (ADR-0081).

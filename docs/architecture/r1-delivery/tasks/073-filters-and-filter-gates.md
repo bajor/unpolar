@@ -49,8 +49,8 @@ status: Planned
    separate editable `name` field (UI/accessibility display canonical
    `RegistrableDomain` as filter name and `QuestionDefinition.question` as
    question name). Reject the whole command without a partial revision if any
-   question is invalid. Implement all `FilterTransition` commands (excluding R2+
-   `AddSuggestion`) and persist `FilterRevision` through task 030's protected
+   question is invalid. Implement all `FilterTransition` commands (there is no
+   `AddSuggestion`: suggested filters are withdrawn by ADR-0081) and persist `FilterRevision` through task 030's protected
    atomic file store (temp-file + POSIX `rename(2)` writes; lock-free reads in
    `.appex` without invoking `PromptFitPort`; non-printable sensitive type
    with explicit schema version for task 058), plus `FILTER-01` SwiftLint rules

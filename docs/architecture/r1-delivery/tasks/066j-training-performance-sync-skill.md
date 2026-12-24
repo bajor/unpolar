@@ -4,19 +4,14 @@ trail: I
 repository: github.com/bajor/unpolar-training
 depends_on: ["066b", "P01a"]
 status: Deferred
-tier: Free
-release: R2
+release: R3
 ---
 # 066j. Pre-push performance-sync verification skill (`verify-performance-sync`) for the training repository
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)):
-this card waits for `github.com/bajor/unpolar-training` in R2, which ships
-after R1 and before the owner's talk in June 2027
-([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)), and
-does not run in R1.
+**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md), superseding the 2026-12-06 R2 deferral of [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R1 or R2.
 
 **[user requirement, 2026-12-10 UTC]** Once `github.com/bajor/unpolar-training` is
-created in R2+, install its own local `verify-performance-sync` verification
+created in R3, install its own local `verify-performance-sync` verification
 skill and mandate running it before every push in root `AGENTS.md`: whenever a
 change touches training/derivation performance metrics or limits, check that
 `github.com/bajor/unpolar-performance` is in sync and update it before pushing.
@@ -43,7 +38,7 @@ change touches training/derivation performance metrics or limits, check that
 
 ## Inline behavioral checks (`@task-066j`)
 
-Implement inside `066j`'s R2+ PR with native `pytest` / shell negative-proof
+Implement inside `066j`'s R3 PR with native `pytest` / shell negative-proof
 fixtures confirming clean pass and non-zero failure on seeded metric drift.
 
 ## Acceptance

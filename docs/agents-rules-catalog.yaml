@@ -881,7 +881,7 @@ rules:
 - id: tokens-04
   file: shared/tokens/AGENTS.md
   section: Local red lines
-  rule: Every typography size must bind to a platform text style (Dynamic Type / system text size) and a relative CSS `rem` unit (`STYLE-01`).
+  rule: Every typography size must bind to a platform text style (Dynamic Type on iPhone/iPad, native `Font.TextStyle` on Mac per the `MacOSX26.5.sdk` clarification in P11 Deliver item 1) and a relative CSS `rem` unit in extension pages (`STYLE-01`).
   classification: automated
   gate: STYLE-01
   command: make visual-check

@@ -40,7 +40,10 @@ Every behavioral check carries `@task-P12`.
   and each report lists every screenshot it reviewed: iPhone (iOS Simulator
   allowed for layout/text-scale screenshot coverage,
   [ADR-0065](../../adr/0065-single-mobile-floor-device.md)) and iPad for iOS
-  and the Mac for macOS, light and dark, default and largest text size (`@agent`).
+  and the Mac for macOS, light and dark, default and largest text size (subject
+  to the macOS `MacOSX26.5.sdk` clarification in
+  [P11 Deliver item 1](P11-typography-tokens-and-visual-check.md#deliver),
+  `@agent`).
 - **B5.** Given a seeded view whose text truncates or clips at the largest
   accessibility text size, when the visual skill reviews the largest-text-size
   capture, then it reports the screenshot, region, and the no-truncated-text

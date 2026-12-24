@@ -26,7 +26,7 @@ status: Planned
 3. Keep background lifetime irrelevant to correctness. Implement only the bounded
    messages/events approved in SITE-01/PERF-06, not per-item status polling.
 4. With no active filter for the page's domain, stay inert after the
-   handshake. R1 creates no minus control or sample pool ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md);
+   handshake. No release creates a minus control or sample pool ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md);
    [section 6](../../06-plugin-architecture.md#activation-on-a-page) item 7).
 
 ## Verification and evidence
