@@ -1,4 +1,5 @@
-$(SRCROOT)/platform/web-extension/dist/manifest.json
+$(UNPOLAR_WEB_EXT_MANIFEST_INPUT)
+$(UNPOLAR_WEB_EXT_FIXTURE_INPUT)
 $(SRCROOT)/platform/web-extension/dist/background.js
 $(SRCROOT)/platform/web-extension/dist/popup.html
 $(SRCROOT)/platform/web-extension/dist/popup.js

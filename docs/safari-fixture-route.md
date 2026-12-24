@@ -1,0 +1,81 @@
+# Isolated Safari Fixture Route (Task 020a)
+
+Authoritative route record for real-Safari synthetic fixture testing in
+`github.com/bajor/unpolar` (`020a`, `020a-bdd`, `SITE-01`, `REL-01`).
+
+## Qualified Endpoint and Test Inputs
+
+- **Loopback host:** `127.0.0.1` (`NWEndpoint.Host.ipv4(.loopback)` only; never
+  `0.0.0.0`, which triggers an iPadOS Local Network permission prompt and blocks
+  unattended `device-lab` runs).
+- **Fixed default port:** `41973` (deterministically configurable via
+  `UNPOLAR_FIXTURE_PORT` for non-zero ports; port `0` ephemeral bindings are
+  rejected at type construction in `FixtureLoopbackEndpoint` so Safari's
+  persisted one-time loopback permission survives across repeated test runs).
+- **In-process fixture host:** `platform/apple/shared/UITests/SafariFixtureHost.swift`
+  compiled strictly into `UnpolarIOSUITests` and `UnpolarMacOSUITests` (never
+  linked into `Unpolar.app`, `.appex`, `.xpc`, or `UnpolarBundledModel.framework`).
+  Serves synthetic-only HTML pages (`/` and `/feed`) with
+  `Cache-Control: no-store` and
+  `Content-Security-Policy: default-src 'self'; connect-src 'none'; img-src 'none'; script-src 'none'`.
+- **Owned test inputs (`platform-web-extension`, `OWN-01`):**
+  - `platform/web-extension/test/fixtures/fixture-catalog.json` (`testOnly: true`,
+    `syntheticOnly: true`; never listed in `modules.yaml` `sites` or the live
+    production site catalog).
+  - `platform/web-extension/test/fixtures/manifest.fixture.json` (`manifest_version: 3`,
+    `permissions: ["nativeMessaging", "storage", "tabs"]`,
+    `host_permissions: ["http://127.0.0.1/*"]` — WebExtensions match patterns
+    forbid port numbers while `fixtureCanary.ts` enforces port `41973`,
+    non-persistent `background.scripts: ["background.js"]`, zero `<all_urls>`,
+    zero `optional_host_permissions`).
+  - `platform/web-extension/test/fixtures/fixtureCanary.ts` bundled alongside
+    task-019 `content.js` into `build/web-extension-fixture/fixture-canary.js`
+    strictly for Debug/Test builds. Reads zero page content, sends zero network
+    or native messages, and emits one write-only accessible marker
+    (`unpolar-fixture-inert-loaded`).
+  - `platform/web-extension/test/fixtures/pages/synthetic-feed.html` (synthetic
+    HTML fixture page containing zero personal or real-site content).
+- **Debug/Test vs Release build separation (`A3`, `SITE-01`, `REL-01`):**
+  - Both configurations use the exact same native build tooling
+    (`tools/repo/web_extension_build.mjs`,
+    `platform/web-extension/copy-extension-resources.sh`, `project.yml`).
+  - `Debug` (`UNPOLAR_SAFARI_FIXTURE_ROUTE=YES`) embeds
+    `build/web-extension-fixture/manifest.json` and `fixture-canary.js` plus the
+    `#if DEBUG` launch-argument App Group temp-directory override
+    (`--unpolar-fixture-mode`, `--unpolar-app-group-temp-dir`) for unsigned macOS
+    XCUITest on hosted `macos-26`.
+  - `Release` (`UNPOLAR_SAFARI_FIXTURE_ROUTE=NO`) embeds only production
+    `platform/web-extension/dist/` with zero fixture hosts, zero `http://`
+    permissions, zero `fixture-canary.js`, and zero Debug launch-argument tokens.
+    `tools/repo check-web-extension`, `tools/repo check-release`, and
+    `tools/repo check-apple` fail closed on any leaked fixture permission, site,
+    or resource in Release (`B2`, `B3`).
+
+## Permissions and Teardown
+
+| Configuration / Destination | Declared Manifest Permissions | One-Time Safari Site Permission | Teardown |
+|---|---|---|---|
+| `Release` (iOS/iPadOS & macOS) | `nativeMessaging`, `storage`, `tabs` (zero `host_permissions` until `045a`; zero `optional_host_permissions` in R1) | None (`127.0.0.1` absent and rejected by `SITE-01`/`REL-01`) | Not applicable |
+| `Debug` test configuration (`floor-mac` Safari, `floor-mobile` iPad Air M3 Safari, or `ADR-0078` Simulator fallback) | `nativeMessaging`, `storage`, `tabs`, `host_permissions: ["http://127.0.0.1/*"]` | Enable Unpolar Safari extension once in Safari Settings / Settings app and grant `Always Allow on This Website` for `127.0.0.1` (`017a`); persists across repeated runs on the fixed port `41973` | `SafariFixtureHost.stop()` cancels `NWListener` and all active connections immediately at test teardown, releasing `127.0.0.1:41973` and leaving zero persistent state |
+
+## R1 Journey Usage and Sealed-Release Qualification
+
+Every downstream R1 browser journey uses this route for synthetic DOM runs, while
+sealed-release qualification for **both X and Instagram**
+([ADR-0062](architecture/adr/0062-r1-bundles-x-and-instagram.md)) is assigned to
+active R1 tasks **`075`** and **`079`**, replacing withdrawn tasks `049` and
+`059` ([ADR-0064](architecture/adr/0064-architecture-review-hardening.md),
+[ADR-0081](architecture/adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)),
+before release tasks **`063`** and **`064`** consume their evidence.
+
+| Task | How It Uses the `020a` Fixture Route | Qualification Scope |
+|---|---|---|
+| `021` | Drives content-to-background-to-native request/reply adapters against synthetic pages served on `127.0.0.1:41973` with the containing app closed, asserting trusted sender/origin validation, timeouts, and stale/duplicate reply handling | Synthetic loopback fixture (`Debug`) |
+| `022` | Executes `make apple-smoke` and native `XCUITest` journeys (`SMK-01`) over `127.0.0.1:41973` for inert launch, absent consent, and typed bridge responses on simulator and macOS | Synthetic loopback fixture (`Debug`) |
+| `023` | Runs the narrow Safari lifecycle canary on `127.0.0.1:41973` to verify popup access, `permissions.contains`, badge visibility, nonpersistent background restarts, and visibility/focus freshness on physical floor devices (`floor-mobile`, `floor-mac`) | Physical Safari lifecycle qualification on loopback fixture (`Debug`) |
+| `042` | Verifies R1 local-inference informed-consent gating in Safari on `127.0.0.1:41973`: zero extraction or inference before acceptance and immediate `stopAndReveal` on withdrawal | Synthetic loopback fixture (`Debug`) |
+| `043` | Verifies per-site and global site-choice controls (`SITE-01`) from both app and popup against synthetic fixture tabs on `127.0.0.1:41973` | Synthetic loopback fixture (`Debug`) |
+| `044` | Verifies extension popup status wording, site toggles, and reveal-on-disable behavior against synthetic pages on `127.0.0.1:41973` | Synthetic loopback fixture (`Debug`) |
+| `050` | Exercises bounded extraction, dim/reveal presentation, and reveal precedence (`REQ-REVEAL-PRECEDENCE`) on synthetic feed DOM fixtures served on `127.0.0.1:41973` without real accounts or production hosts | Synthetic loopback fixture (`Debug`) |
+| `075` | Runs synthetic end-to-end dim/reveal and site-switching journeys on `127.0.0.1:41973` during development, and owns **sealed-release qualification for both X and Instagram** (dim/reveal and independent site switching, replacing withdrawn `049`/`059`, `ADR-0062`/`ADR-0064`/`ADR-0081`) on the sealed Release candidate before `063`/`064` | Synthetic loopback fixture (`Debug`) + **sealed-release X & Instagram qualification** (`@release`, before `063`/`064`) |
+| `079` | Runs repeatable synthetic 200-item scroll benchmarks (`PERF-02`, `PERF-06`, `PERF-10`) over `127.0.0.1:41973` during unplugged battery/thermal runs, and owns **sealed-release scroll performance qualification for both X and Instagram** (replacing withdrawn `049`/`059`, `ADR-0062`/`ADR-0064`/`ADR-0081`) sharing the exact compiled binary and model payload before `063`/`064` | Synthetic loopback fixture (`Debug` / signed test harness) + **sealed-release X & Instagram scroll qualification** (`@release`, before `063`/`064`) |

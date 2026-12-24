@@ -5,6 +5,7 @@ Format: [Component changelogs and versions](../../../docs/architecture/11-versio
 ## Unreleased
 
 ### Added
+- [platform-apple-macos-20261224-02] (safari-fixture-route) Wire Debug-only `127.0.0.1:41973` fixture manifest and inert `fixture-canary.js` packaging into `UnpolarMacOSSafariExtension` (strictly excluded from Release by `SITE-01`/`REL-01`) and add native `UnpolarMacOSSafariFixtureRouteTests` exercising the in-process `NWListener` fixture host and real Safari inert content-script canary (task 020a).
 - [platform-apple-macos-20261224-01] (macos-app-visual-review) Add `macos-app-visual` verification skill (`platform/apple/macos/.agents/skills/macos-app-visual/`), native XCUITest light/dark shell & WebKit popup 16px/32px capture (`UnpolarMacOSVisualCaptureTests`), squint-test blur review, and `SKL-02` `verification_skills` registration (task P12).
 - [platform-apple-macos-20261221-01] (typography-tokens-and-visual-check) Link root Swift package product `Tokens` into `UnpolarMacOS` and add native `Font.TextStyle` shell hierarchy verification plus extension popup `rem` text-scaling screenshot-pair tests (`UnpolarMacOSTypographyScalingTests`, B5, task P11).
 - [platform-apple-macos-20261220-02] (typescript-workspace) Bundle built inert MV3 Safari Web Extension assets (scripts, icons, EN/PL `_locales`, and `manifest.json`) into `UnpolarMacOSSafariExtension.appex` via sandbox-safe `Copy Web Extension Resources` build phase and verify resource membership in `make check-apple` (task 019).

@@ -151,6 +151,12 @@ def _build_parser() -> argparse.ArgumentParser:
         default=ReleaseValidationMode.FOUNDATION.value,
         help="Validation mode: foundation (bootstrap) or release (complete R1 required)",
     )
+    p_rel.add_argument(
+        "--payload",
+        type=Path,
+        default=None,
+        help="Optional Release candidate directory to audit for leaked fixture permissions or resources",
+    )
     configure_gen_steps_parser(
         sub.add_parser("gen-steps", help="Generate or check release-aware GitHub Actions workflows (GEN-01)")
     )
@@ -601,6 +607,7 @@ def _cmd_check_release(root: Path, args: argparse.Namespace) -> int:
         staged=args.staged,
         registry_path=args.registry,
         mode=ReleaseValidationMode(args.mode),
+        payload=_resolve_opt_path(root, args.payload),
     )
     if errors:
         return _print_errors(errors)

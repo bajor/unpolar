@@ -19,9 +19,11 @@ import urllib.request
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from .apple_audit_policy import (
+    DEVICE_ONLY_IOS_TESTS,
+    DEVICE_ONLY_MACOS_TESTS,
+    DEVICE_ONLY_PERF_BENCHMARKS,
     FORBIDDEN_LINK_MARKERS,
     FORBIDDEN_SIGNING_PATTERNS,
     FORBIDDEN_SYMBOL_PATTERNS,
@@ -29,15 +31,18 @@ from .apple_audit_policy import (
     MACOS_DEBUG_ALLOWED_ENTITLEMENTS,
     MACOS_DEBUG_ALLOWED_MACH_EXCEPTIONS,
     MACOS_RELEASE_ALLOWED_ENTITLEMENTS,
-    MACOS_SOURCE_PLISTS,
+    inspect_plist_values,
+    scan_private_signing_identities,
+    scan_shared_settings_and_logs,
 )
+from .release_scope import audit_release_candidate_for_fixture_leaks
 from .toolchain import (
     XCODEGEN_VER_RE,
     VersionRange,
     build_version_range,
     load_toolchain_config,
 )
-from .web_extension import audit_apple_appex_web_extension, build_and_check_web_extension
+from .web_extension import FixtureRouteMode, audit_apple_appex_web_extension, build_and_check_web_extension
 
 PROJECT_SPEC_REL = Path("project.yml")
 XCODEPROJ_REL = Path("Unpolar.xcodeproj")
@@ -51,10 +56,10 @@ XCODEGEN_ARCHIVE_SHA256 = "cfa4e1ee82fc4c95bf7bd8f7db1fda6bd073605c76a8d5cbce50c
 XCODEGEN_BUNDLE_BIN_REL = Path(f"xcodegen.artifactbundle/xcodegen-{XCODEGEN_VERSION}-macosx/bin/xcodegen")
 SIMULATOR_DISCOVERY_ATTEMPTS = 4
 IOS_SIMULATOR_TEST_TIMEOUT_SECS = 600
-DEVICE_ONLY_PERF_BENCHMARKS: tuple[str, ...] = (
-    "LaunchIdleSmokeBenchmarks/testApplicationLaunchSmokeMetric",
-    "LaunchIdleSmokeBenchmarks/testApplicationWarmLaunchSmokeMetric",
-    "LaunchIdleSmokeBenchmarks/testApplicationIdleMemorySmokeMetric",
+_REEXPORTED_AUDIT_HELPERS = (
+    DEVICE_ONLY_PERF_BENCHMARKS,
+    FORBIDDEN_SIGNING_PATTERNS,
+    scan_private_signing_identities,
 )
 
 
@@ -87,11 +92,6 @@ def _run(cmd: list[str], *, cwd: Path, timeout: int = 360) -> subprocess.Complet
             stdout=out,
             stderr=f"{err}\ncommand timed out after {timeout}s".strip(),
         )
-
-
-def scan_private_signing_identities(text: str) -> list[str]:
-    """Return labels of any concrete signing identity, Team ID, or profile specifier found in text."""
-    return [label for label, pattern in FORBIDDEN_SIGNING_PATTERNS if pattern.search(text)]
 
 
 def resolve_apple_build_root(root: Path) -> Path:
@@ -551,19 +551,6 @@ def _inspect_macho_entitlements(
     return errors
 
 
-def _inspect_plist_values(plist_path: Path, expected: dict[str, Any]) -> list[str]:
-    if not plist_path.is_file():
-        return [f"APPLE-01: missing built Info.plist at {plist_path}"]
-    data = plistlib.loads(plist_path.read_bytes())
-    errors: list[str] = []
-    for key, exp_val in expected.items():
-        if data.get(key) != exp_val:
-            errors.append(
-                f"APPLE-01: {plist_path.parent.name} Info.plist {key}={data.get(key)!r}, expected {exp_val!r}"
-            )
-    return errors
-
-
 def _inspect_macos_products(products_dir: Path, *, is_release: bool) -> list[str]:
     app = products_dir / "Unpolar.app"
     ext = app / "Contents" / "PlugIns" / "UnpolarSafariExtension.appex"
@@ -623,7 +610,7 @@ def _inspect_macos_products(products_dir: Path, *, is_release: bool) -> list[str
     )
 
     errors.extend(
-        _inspect_plist_values(
+        inspect_plist_values(
             app / "Contents" / "Info.plist",
             {
                 "CFBundleIdentifier": "app.unpolar.macos",
@@ -634,7 +621,7 @@ def _inspect_macos_products(products_dir: Path, *, is_release: bool) -> list[str
         )
     )
     errors.extend(
-        _inspect_plist_values(
+        inspect_plist_values(
             ext / "Contents" / "Info.plist",
             {
                 "CFBundleIdentifier": "app.unpolar.macos.safari",
@@ -643,7 +630,7 @@ def _inspect_macos_products(products_dir: Path, *, is_release: bool) -> list[str
         )
     )
     errors.extend(
-        _inspect_plist_values(
+        inspect_plist_values(
             xpc / "Contents" / "Info.plist",
             {
                 "CFBundleIdentifier": "app.unpolar.macos.inference-xpc",
@@ -668,8 +655,16 @@ def _inspect_macos_products(products_dir: Path, *, is_release: bool) -> list[str
             ext,
             platform="macos",
             label=f"macOS {products_dir.name} UnpolarSafariExtension.appex",
+            mode=FixtureRouteMode.RELEASE if is_release else FixtureRouteMode.FIXTURE_TEST,
         )
     )
+    if is_release:
+        errors.extend(
+            audit_release_candidate_for_fixture_leaks(
+                ext,
+                label=f"macOS {products_dir.name} UnpolarSafariExtension.appex",
+            )
+        )
     return errors
 
 
@@ -717,7 +712,7 @@ def _inspect_ios_products(products_dir: Path, *, is_release: bool) -> list[str]:
         )
     )
     errors.extend(
-        _inspect_plist_values(
+        inspect_plist_values(
             app / "Info.plist",
             {
                 "CFBundleIdentifier": "app.unpolar.ios",
@@ -728,7 +723,7 @@ def _inspect_ios_products(products_dir: Path, *, is_release: bool) -> list[str]:
         )
     )
     errors.extend(
-        _inspect_plist_values(
+        inspect_plist_values(
             ext / "Info.plist",
             {
                 "CFBundleIdentifier": "app.unpolar.ios.safari",
@@ -751,34 +746,16 @@ def _inspect_ios_products(products_dir: Path, *, is_release: bool) -> list[str]:
             ext,
             platform="ios",
             label=f"iOS {products_dir.name} UnpolarSafariExtension.appex",
+            mode=FixtureRouteMode.RELEASE if is_release else FixtureRouteMode.FIXTURE_TEST,
         )
     )
-    return errors
-
-
-def _scan_shared_settings_and_logs(root: Path, log_chunks: list[str]) -> list[str]:
-    errors: list[str] = []
-    shared_files = [
-        root / PROJECT_SPEC_REL,
-        root / PBXPROJ_REL,
-        *sorted((root / XCODEPROJ_REL / "xcshareddata" / "xcschemes").glob("*.xcscheme")),
-    ]
-    for path in shared_files:
-        if not path.is_file():
-            continue
-        hits = scan_private_signing_identities(path.read_text(encoding="utf-8", errors="replace"))
-        if hits:
-            errors.append(f"APPLE-01 (A1): private signing identity in {path.relative_to(root).as_posix()}: {hits}")
-
-    for mac_plist_rel in MACOS_SOURCE_PLISTS:
-        plist_path = root / mac_plist_rel
-        if plist_path.is_file() and "TeamIdentifierPrefix" in plist_path.read_text(encoding="utf-8", errors="replace"):
-            errors.append(f"APPLE-01: source {mac_plist_rel} contains forbidden TeamIdentifierPrefix")
-
-    for idx, chunk in enumerate(log_chunks, start=1):
-        hits = scan_private_signing_identities(chunk)
-        if hits:
-            errors.append(f"APPLE-01 (A1): private signing identity leaked in xcodebuild log #{idx}: {hits}")
+    if is_release:
+        errors.extend(
+            audit_release_candidate_for_fixture_leaks(
+                ext,
+                label=f"iOS {products_dir.name} UnpolarSafariExtension.appex",
+            )
+        )
     return errors
 
 
@@ -819,7 +796,7 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
     run_macos_xcuitest = _macos_automation_mode_ready(root)
     macos_commands: list[tuple[str, list[str]]] = []
     if run_macos_xcuitest:
-        macos_skip_flags = [f"-skip-testing:UnpolarMacOSUITests/{bench}" for bench in DEVICE_ONLY_PERF_BENCHMARKS]
+        macos_skip_flags = [f"-skip-testing:UnpolarMacOSUITests/{test_id}" for test_id in DEVICE_ONLY_MACOS_TESTS]
         macos_commands.append(
             (
                 "macOS Debug test (unit + XCUITest)",
@@ -915,7 +892,7 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
     if sim_err or sim_udid is None:
         return AppleVerifyResult((sim_err or "APPLE-01: no iOS Simulator available",), "", "", str(dd))
 
-    ios_skip_flags = [f"-skip-testing:UnpolarIOSUITests/{bench}" for bench in DEVICE_ONLY_PERF_BENCHMARKS]
+    ios_skip_flags = [f"-skip-testing:UnpolarIOSUITests/{test_id}" for test_id in DEVICE_ONLY_IOS_TESTS]
     ios_commands: list[tuple[str, list[str], int]] = [
         (
             f"iOS Simulator Debug test ({sim_label})",
@@ -976,7 +953,15 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
     errors.extend(_inspect_macos_products(products / "Release", is_release=True))
     errors.extend(_inspect_ios_products(products / "Debug-iphonesimulator", is_release=False))
     errors.extend(_inspect_ios_products(products / "Release-iphonesimulator", is_release=True))
-    errors.extend(_scan_shared_settings_and_logs(root, log_chunks))
+    errors.extend(
+        scan_shared_settings_and_logs(
+            root,
+            project_spec_rel=PROJECT_SPEC_REL,
+            pbxproj_rel=PBXPROJ_REL,
+            xcodeproj_rel=XCODEPROJ_REL,
+            log_chunks=log_chunks,
+        )
+    )
 
     if errors:
         return AppleVerifyResult(tuple(errors), "", sim_label, str(dd))

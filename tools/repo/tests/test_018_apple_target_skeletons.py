@@ -270,7 +270,9 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
 
     def test_b2_skeleton_launch_and_extension_are_inert_with_zero_network_or_collection(self) -> None:
         """@task-018 @REQ-FREE @REQ-NO-COLLECTION @entry-platform-apple-20261217-01 @entry-platform-apple-ios-20261217-01 @entry-platform-apple-macos-20261217-01 B2: skeleton app and extension are inert, enforce Team ID fail-closed App Group lookup, keep perf benchmarks decoupled (DEP-01), and request zero browser permissions."""
-        swift_sources = sorted(p for p in (REPO_ROOT / "platform/apple").rglob("*.swift") if "Tests" not in p.parts)
+        swift_sources = sorted(
+            p for p in (REPO_ROOT / "platform/apple").rglob("*.swift") if not ({"Tests", "UITests"} & set(p.parts))
+        )
         self.assertGreaterEqual(len(swift_sources), 6)
         combined_swift = "\n".join(p.read_text(encoding="utf-8") for p in swift_sources)
         for forbidden_api in (

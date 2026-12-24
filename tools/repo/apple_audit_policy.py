@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import plistlib
 import re
+from pathlib import Path
+from typing import Any
 
 FORBIDDEN_SIGNING_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("concrete DEVELOPMENT_TEAM", re.compile(r'DEVELOPMENT_TEAM\s*[:=]\s*"?[A-Z0-9]{10}"?')),
@@ -69,3 +72,69 @@ MACOS_SOURCE_PLISTS: tuple[str, ...] = (
     "platform/apple/macos/Extension/Info.plist",
     "platform/apple/macos/InferenceXPC/Info.plist",
 )
+DEVICE_ONLY_PERF_BENCHMARKS: tuple[str, ...] = (
+    "LaunchIdleSmokeBenchmarks/testApplicationLaunchSmokeMetric",
+    "LaunchIdleSmokeBenchmarks/testApplicationWarmLaunchSmokeMetric",
+    "LaunchIdleSmokeBenchmarks/testApplicationIdleMemorySmokeMetric",
+)
+DEVICE_ONLY_IOS_TESTS: tuple[str, ...] = (
+    *DEVICE_ONLY_PERF_BENCHMARKS,
+    "UnpolarIOSSafariFixtureRouteTests/testSafariLoadsInertFixtureContentScriptAcrossRepeatedRuns",
+)
+DEVICE_ONLY_MACOS_TESTS: tuple[str, ...] = (
+    *DEVICE_ONLY_PERF_BENCHMARKS,
+    "UnpolarMacOSSafariFixtureRouteTests/testSafariLoadsInertFixtureContentScriptAcrossRepeatedRuns",
+)
+
+
+def scan_private_signing_identities(text: str) -> list[str]:
+    """Return labels of any concrete signing identity, Team ID, or profile specifier found in text."""
+    return [label for label, pattern in FORBIDDEN_SIGNING_PATTERNS if pattern.search(text)]
+
+
+def inspect_plist_values(plist_path: Path, expected: dict[str, Any]) -> list[str]:
+    """Verify required keys and exact values in a built Info.plist."""
+    if not plist_path.is_file():
+        return [f"APPLE-01: missing built Info.plist at {plist_path}"]
+    data = plistlib.loads(plist_path.read_bytes())
+    errors: list[str] = []
+    for key, exp_val in expected.items():
+        if data.get(key) != exp_val:
+            errors.append(
+                f"APPLE-01: {plist_path.parent.name} Info.plist {key}={data.get(key)!r}, expected {exp_val!r}"
+            )
+    return errors
+
+
+def scan_shared_settings_and_logs(
+    root: Path,
+    *,
+    project_spec_rel: Path,
+    pbxproj_rel: Path,
+    xcodeproj_rel: Path,
+    log_chunks: list[str],
+) -> list[str]:
+    """Scan shared Xcode project files, macOS plists, and build logs for private signing leaks."""
+    errors: list[str] = []
+    shared_files = [
+        root / project_spec_rel,
+        root / pbxproj_rel,
+        *sorted((root / xcodeproj_rel / "xcshareddata" / "xcschemes").glob("*.xcscheme")),
+    ]
+    for path in shared_files:
+        if not path.is_file():
+            continue
+        hits = scan_private_signing_identities(path.read_text(encoding="utf-8", errors="replace"))
+        if hits:
+            errors.append(f"APPLE-01 (A1): private signing identity in {path.relative_to(root).as_posix()}: {hits}")
+
+    for mac_plist_rel in MACOS_SOURCE_PLISTS:
+        plist_path = root / mac_plist_rel
+        if plist_path.is_file() and "TeamIdentifierPrefix" in plist_path.read_text(encoding="utf-8", errors="replace"):
+            errors.append(f"APPLE-01: source {mac_plist_rel} contains forbidden TeamIdentifierPrefix")
+
+    for idx, chunk in enumerate(log_chunks, start=1):
+        hits = scan_private_signing_identities(chunk)
+        if hits:
+            errors.append(f"APPLE-01 (A1): private signing identity leaked in xcodebuild log #{idx}: {hits}")
+    return errors
