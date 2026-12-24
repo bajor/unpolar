@@ -4,12 +4,13 @@ trail: L1
 repository: github.com/bajor/unpolar-training
 depends_on: ["L1-03"]
 status: Deferred
-tier: Free
-release: R2
+release: R3
 ---
 # L1-04. Run the constants study
 
-**[design choice]** The margins and the minimum number of test pairs are set
+**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
+
+**[design choice]** The margins and the minimum number of test items are set
 from many measured runs, not chosen, and the owner approves the margins,
 because they define "worse"
 ([research note, section 7](../../research/2026-11-30-measuring-trained-models.md#7-the-constants-study)).
@@ -17,19 +18,19 @@ This card unlocks `measure`.
 
 ## Read first
 
-- [How to execute R2 cards](../README.md#how-to-execute)
+- [How to execute R2 and R3 cards](../README.md#how-to-execute)
 - The research note's
   [section 7](../../research/2026-11-30-measuring-trained-models.md#7-the-constants-study)
-  and [section 9](../../research/2026-11-30-measuring-trained-models.md#9-comparing-with-a-users-earlier-releases)
 - The rows "Measurement constants are unset", "The gate withholds good
   models on little data", "Comparison with earlier releases" and "What a
   `group_id` groups" in [section 18](../../18-risks-and-unknowns.md)
 
 ## Deliver
 
-1. Study manifests for the note's kinds of run, all with the pinned recipe:
-   real pairs; pairs with the two sides swapped; a run that changes nothing;
-   and two runs on two random halves of the real training pairs.
+1. Study manifests (L0-03) for the note's kinds of run, all with the pinned
+   recipe: the real items; the items with their labels swapped; a run that
+   changes nothing; and two runs on two random halves of the real training
+   items.
 2. One sweep (L1-01) on pods within the owner's budget, with its ledger rows.
 3. For each run, the three statistics on many test sets of each size in a
    grid, drawn from a large held-out pool, with each candidate margin: the
@@ -37,18 +38,20 @@ This card unlocks `measure`.
    label rates between the half runs and of the real run against its
    original. The bounds, verdicts and labels come from the framework's
    functions (L1-02, L1-03); `ops/study` only counts them into these rates
-   (RUN-01). Then the note's step 4, with a higher and a lower share of
-   positives among OK samples.
-4. The share of pairs that trains when pairs are grouped, as section 18
-   asks. The corpus has no groups, so the study assigns group sizes and the
-   page states them **[assumption: sizes, until section 32.3 defines what a
-   group holds]**.
+   (RUN-01). Then the note's step 4 on published labels **[design
+   choice]**: a higher and a lower share of the negatives replaced by items
+   drawn at random, to check that the order of two models does not change
+   under label noise.
+4. The share of items that trains when the split groups items by a source
+   group identifier, as section 18 asks. When the pinned source revision has
+   no group column, each item is its own group and the page says so; when it
+   has one, the manifest names it (L0-03).
 5. A measurement page in the product repository's
    `docs/architecture/measurements/` with every number and its run, and the
-   proposed constants: the margins, the minimum test pairs and the confirmed
-   test share. The page states that the study runs trained on pairs that did
-   not pass through `cluster` (L0-03); L3 confirms the constants on runs
-   through `cluster` before the first personal release.
+   proposed constants: the margins, the minimum test items and the confirmed
+   test share. The study runs read the same kind of input as the project's
+   releases (L0-03), so L2 uses the approved constants without a second
+   study.
 6. After the owner's approval, the constants file of the training repository
    changes through its protected-path review, and `measure` runs with it on
    a fixture. Section 18's four rows take the result.
@@ -62,7 +65,7 @@ it is not.
 ## Stop conditions
 
 The owner decides the margins. If no margin gives an acceptable pass rate at
-the sizes users are expected to have, stop with the note's options: a larger
+the test-pool sizes the project's datasets give, stop with the note's options: a larger
 minimum or another rule from its section 5. Never fill in a constant to make
 a run pass.
 

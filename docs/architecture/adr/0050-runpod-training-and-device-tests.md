@@ -1,7 +1,7 @@
 ---
 type: ADR
 status: Proposed
-amended_by: "0055 (RunPod training deferred to R2+), 0065 (one required mobile floor device: floor-mobile plus floor-mac), 0067 (split local device-lab readiness 017a from Buildkite device-lab workers 017b), 0076 (a pod may run the inference repository's CUDA engine configurations under decisions 3 to 6, reported only)"
+amended_by: "0055 (RunPod training deferred to R2+), 0065 (one required mobile floor device: floor-mobile plus floor-mac), 0067 (split local device-lab readiness 017a from Buildkite device-lab workers 017b), 0076 (a pod may run the inference repository's CUDA engine configurations under decisions 3 to 6, reported only), 0081 (RunPod training runs in R3)"
 ---
 # ADR-0050: The project trains on RunPod and tests on a Mac, an iPhone and an iPad
 

@@ -25,7 +25,7 @@ under the [follow-up protocol](../bdd-follow-ups.md).
 ## Behavior scenarios
 
 Every scenario carries `@task-077`; B1 and B2 also carry `@REQ-USER-MODELS`,
-B3 `@REQ-MODEL-CHOICE`, and B4 and B5 `@REQ-MODEL-ATOMIC`.
+B3 and B6 `@REQ-MODEL-CHOICE`, and B4 and B5 `@REQ-MODEL-ATOMIC`.
 
 - **B1.** Given a valid signed fixture model release in a file, when the
   user imports it offline, then it passes the pinned `ArtifactValidation`
@@ -33,9 +33,10 @@ B3 `@REQ-MODEL-CHOICE`, and B4 and B5 `@REQ-MODEL-ATOMIC`.
 - **B2.** Given an unsigned, a tampered, an oversized, a wrong-profile and a
   non-basal fixture release, when each is imported, then each is refused
   with its reason and the active tuple is unchanged (MODEL-06).
-- **B3.** Given a chosen Mac model and a chosen iPhone and iPad model, when
-  the user changes one platform's model, then the other platform's choice is
-  unchanged.
+- **B3.** Given the bundled default, an imported project release and an
+  imported external model on each platform, with a chosen Mac model and a
+  chosen iPhone and iPad model, when the user changes one platform's model,
+  then the other platform's choice is unchanged.
 - **B4.** Given an activation interrupted once before and once after its
   commit, when the app restarts each time, then the first keeps the previous
   tuple active and usable, the second activates the new one, and no mixed
@@ -43,9 +44,12 @@ B3 `@REQ-MODEL-CHOICE`, and B4 and B5 `@REQ-MODEL-ATOMIC`.
 - **B5.** Given an activated imported model, when the user rolls back to the
   previous tuple, and then to the starting model, then each activates
   atomically on that device.
-- **B6.** Given a release fetched from a URL, when it is downloaded, then the
-  download follows section 32's rules, and a plaintext or untrusted source is
-  refused (SEC-02, REQ-ENCRYPTED-TRANSIT).
+- **B6.** Given the model screen, when its import controls are listed
+  through the accessibility tree and an import journey's network traffic is
+  observed, then the only sources are the file picker, AirDrop and the
+  iCloud Drive file picker, there is no URL field, and the app makes no
+  model download (SEC-01,
+  [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 
 ## Architecture scenarios
 
@@ -65,6 +69,7 @@ On disposable branches:
 - Admit an unsigned release: B2 fails.
 - Apply one platform's model change to both platforms: B3 fails.
 - Overwrite the active version's tokenizer in place before the commit: B4 fails.
+- Add a URL import field: B6 fails.
 
 ## Acceptance
 

@@ -3,7 +3,10 @@ id: "008"
 trail: B
 repository: github.com/bajor/unpolar
 depends_on: ["P08", "P03d", "P03e", "026c"]
-status: Planned
+status: Done
+completed_at: 2026-12-19
+completed_commit: "ee9d839f7e9eb90caa97fb9444138294b40d0c10"
+completed_ref: "https://entire.com/gh/bajor/-/trails/130/changes/unpolar/20"
 ---
 # 008. Implement registry ownership and R1 scope
 

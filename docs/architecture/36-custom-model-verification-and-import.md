@@ -25,7 +25,11 @@ In R2, `unpolar` becomes an open on-device filtering tool: any user can import
 a custom or third-party model — not limited to `basal` or basal-derived
 lineage — independently for **iOS/iPadOS** (`ios-decision`) and **macOS**
 (`macos-decision`), without payment, a project account or developer approval
-(`REQ-USER-MODELS`).
+(`REQ-USER-MODELS`). A model file reaches the app only when the user imports
+it (file picker, AirDrop or the iCloud Drive file picker); the app downloads
+no model, and from R3 the project's own releases arrive the same way
+(`REQ-MODEL-CHOICE`,
+[ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 
 Admission is governed jointly by **three authorities** whose constraints an
 imported model must satisfy simultaneously — and **the inference engine itself
@@ -56,7 +60,7 @@ satisfy seven constraint classes before a device may activate it:
 | 4 | **Context (`n_ctx`), state window, tokenizer & Single Vocab Ownership** | Context rule: `rendered template + filter + prefill <= n_ctx - 600` (`min_post_token_allowance >= 600` active-tokenizer tokens; R1 envelope uses `n_ctx = 1,024`) so the model holds the model-independent state window (`storage_char_limit: 1,200` chars / `item_text_byte_cap: 2,400 B` UTF-8) plus a user filter (`<= 300`-char question, 2–5 answers `<= 60` chars each) without shortening posts or questions for speed (`REQ-RUNTIME-PROMPTS`). Independent Rust tokenizer engines (`tok-bpe-bytelevel`, `tok-unigram-spm`, `tok-wordpiece`) must pass 3-tier deterministic model-tokenizer verification (`TOK-02`: structural/embedding shape/pre-tokenizer/single-token codes, canonical SHA-256 binding, golden + semantic sanity probe) and enforce **Single Vocab Ownership** (no duplicate `llama_vocab` beside `unpolar-tokenizer`, `mmap` binary index, zero JSON DOM parse; R1 `llama.cpp` vocab cost ~`0.28 KB/token`, `68.7 MiB` for 248k **[verified, M-2026-11-24]**) inside the `124 MiB` cap | Same context rule (`rendered template + filter + prefill <= n_ctx - 600`; R1 envelope uses `n_ctx = 2,048`), same state window, `PromptFitPort` check, Single Vocab Ownership, and 3-tier deterministic tokenizer check (`TOK-01`, `TOK-02`, [ADR-0074](adr/0074-r2-modular-rust-engine-pluggable-backends-and-tokenizer.md)). Supported scripts/languages declared explicitly in manifest and surfaced in UI | [30.5](30-inference-placement.md#305-filters-at-inference), [budgets](specs/budgets.example.yaml), `BUDGET-04`, `DEC-02`, `TOK-01`, `TOK-02` |
 | 5 | **Decision semantics, numerical validity and calibration** | No free-text generation and no baked-in questions or category heads (`DEC-02`). Model must satisfy a **declarative decision contract** (`basal-format-2` or a generalized declarative prompt + option-probability readout adapter specified in `BYOM-01`) returning a finite probability distribution over 2–5 answers summing to `1.0` (zero `NaN`/`Inf`, valid softmax; `MODEL-05`) so threshold/dim-selection changes still reuse cached probabilities without re-running inference. Optional temperature calibration file (when absent: `T = 1.0` with an explicit *Uncalibrated* UI badge) | Same declarative decision contract, numerical checks and calibration rules so `FilterGate` policy remains identical across platforms | [8.3](08-ml-architecture.md#83-filters-and-the-cover-decision), [8.5](08-ml-architecture.md#85-device-checks), [30.4](30-inference-placement.md#decision-contract-and-user-imported-models), `DEC-01`, `DEC-02`, `MODEL-05` |
 | 6 | **Latency budget, cold load, state reuse and governor** | Per-item latency budget `<= 5,000 ms` p95 at up to 3 questions ([ADR-0057](adr/0057-five-seconds-per-post.md), [ADR-0066](adr/0066-three-ios-nine-macos-questions.md)), cold load `< load_warmup_timeout_ms` (`15,000 ms`), declared state-reuse capability (`sequence_copy` / KV prefix reuse / none, accounting for full cost), clean context unload (`<= 20 MiB` post-free fragmentation gate **[design choice, ADR-0064 / ADR-0072 / 29.4]** vs `5.70 MiB` baseline **[verified, M-2026-12-09]**) and full compliance with governor thermal/low-power pause and fail-open rules | Per-item latency budget `<= 5,000 ms` p95 at up to 9 questions, cold load `< 15,000 ms` (accounting for first-run Metal shader compile), clean unload and fail-open governor behavior | [29.9](29-device-performance.md#299-runtime-governor), [budgets](specs/budgets.example.yaml), `PERF-02`, `PERF-10` |
-| 7 | **Determinism (R2), integrity, trust and atomic rollback** | Same-device repeatability check aligned with [section 35](35-deterministic-inference.md) (`DEC-03`, or explicit determinism status reported during qualification). SHA-256 manifest verification, bounded archive extraction (anti-traversal, anti-zip-bomb), explicit provenance tier (*Project-signed* vs *User-imported unverified*), iOS `CompleteFileProtection`, atomic `ModelTuple` swap and automatic fallback/rollback on failure (`REQ-MODEL-ATOMIC`) | Same integrity, archive, provenance, atomic activation and per-platform independence (importing a Mac model never alters or breaks iOS, and vice versa) | [32](32-secure-training-model-delivery.md), [35](35-deterministic-inference.md), `MODEL-03`, `MODEL-06`, `SEC-02`, `DEC-03` |
+| 7 | **Determinism (R2), integrity, trust and atomic rollback** | Same-device repeatability check aligned with [section 35](35-deterministic-inference.md) (`DEC-03`, or explicit determinism status reported during qualification). SHA-256 manifest verification, bounded archive extraction (anti-traversal, anti-zip-bomb), explicit provenance tier (*Project-signed* vs *User-imported unverified*), iOS `CompleteFileProtection`, atomic `ModelTuple` swap and automatic fallback/rollback on failure (`REQ-MODEL-ATOMIC`) | Same integrity, archive, provenance, atomic activation and per-platform independence (importing a Mac model never alters or breaks iOS, and vice versa) | [32](32-secure-training-model-delivery.md), [35](35-deterministic-inference.md), `MODEL-03`, `MODEL-06`, `DEC-03` |
 
 ## 36.3 High-level 4-layer verification and import system
 
@@ -70,7 +74,7 @@ Legend: --> artifact flow; [ ] fail-closed verification stage.
       checks format, size, zero-exec, tokenizer, prompt/option contract,
       numerical fixtures, estimated memory ledger (never replaces on-device)
             |
-            v  (file picker / AirDrop / iCloud Drive / HTTPS)
+            v  (user imports: file picker / AirDrop / iCloud Drive picker)
 (2) Static pre-load admission & streaming .uvocab prep (in app, no weights)
     [StaticAdmissionValidator + ModelPreparation]
       SHA-256 & archive bounds -> file cap (572/858 MiB) -> profile & flags
@@ -114,7 +118,7 @@ Key architectural invariants of the 4-layer flow:
 
 ## 36.4 Open design questions blocking R2 implementation (`BYOM-01`)
 
-The following seven areas are **not yet specified** and constitute the hard
+The following eight areas are **not yet specified** and constitute the hard
 design blocker [BYOM-01](r2-delivery/tasks/BYOM-01-custom-model-verification-architecture.md)
 (mirrored in `github.com/bajor/unpolar-inference/docs/r2-model-requirements.md`)
 before any R2 implementation starts:
@@ -146,7 +150,8 @@ before any R2 implementation starts:
    changes language support beyond EN/PL.
 6. **Archive format, trust enrollment and partial-determinism reporting.**
    Canonical bundle layout (single `.unpolar-model` archive vs directory
-   manifest), maximum decompressed/tensor bounds (`SEC-02`), and whether a
+   manifest), maximum decompressed/tensor bounds (`MODEL-06` unsafe
+   archives), and whether a
    non-deterministic custom model is hard-rejected or explicitly badged under
    [section 35](35-deterministic-inference.md).
 7. **Modular Rust core, single `crates/ggml-sys`, `PURE-01` (`#![no_std]` + `alloc`),
@@ -175,6 +180,18 @@ before any R2 implementation starts:
    allowlist maintained across ggml upgrades; the `contract/VERSION`
    MAJOR bump schema; and how `PreparationStamp` supports user-imported models
    without weakening R1's 5-field invariant (`MODEL-03`).
+8. **Static Arena execution, `contract/hardware-tcb.yaml` (`TCB-01`), and
+   pragmatic formal verification (`FORM-01`, `FORM-02`, [ADR-0080](adr/0080-r2-static-arena-tcb-accounting-and-pragmatic-formal-verification.md)).**
+   Exact `ExecutionPlan` and `verify_plan` schema in pure `#![no_std]` Rust
+   (enforcing non-overlapping live tensor intervals, alignment, and
+   `steady_arena + compute_arena + total_tcb + product_reserve <= profile_cap`),
+   `BoundedArenaBackend` buffer binding and `TrackingSystemAlloc` (`0 B` Rust
+   heap allocation during `eval_item`), protected `contract/hardware-tcb.yaml`
+   ([`hardware-tcb.example.yaml`](specs/hardware-tcb.example.yaml)) verified by
+   blocking `TCB-01` in `PERF-11`/`PERF-13`, `FORM-02` (`Kani` + `Miri` +
+   `cargo-fuzz`) harness scope for FFI/Arena/`.uvocab` v1/GGUF `MODEL-06` admission overflow bounds, and
+   `FORM-01` TLA+ invariants (`EngineSessionIsolation.tla` and
+   `ByomJetsamProbe.tla` under Jetsam `SIGKILL`).
 
 ## 36.5 Blocker exit criteria (`BYOM-01` acceptance)
 

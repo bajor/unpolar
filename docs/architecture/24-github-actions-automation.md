@@ -22,12 +22,13 @@ so most failures never reach CI ([section 20](20-enforcement.md)).
 BUDGET-04. Examples below show the R1 workflow target (`ci.example.yml`,
 `nightly.example.yml`, `release.example.yml`) alongside the free R2 registry
 shape (`modules.example.yaml`). Earlier releases omit future jobs/dependencies
-rather than run empty suites. R1 measures inference and browsing, never
-collection. Free builds never select collection, capture sync, export or
-training jobs; R2 Free admits opt-in collection, capture sync and local self-export, while managed cloud training jobs belong to R3+ Premium (ADR-0071, REL-01). R1
-validates its bundled defaults inline via `071a`/`072a`, while
-`.github/workflows/model-artifact.yml` and the training framework activate in
-R2+.
+rather than run empty suites. Builds measure inference and browsing; no
+release has collection, sync or export jobs, and the app builds never select
+training jobs, which run only in the training repository in R3
+([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
+REL-01). R1 validates its bundled defaults inline via `071a`/`072a`, while
+`.github/workflows/model-artifact.yml` activates in R2 and the training
+framework in R3.
 
 | GitHub Actions workflow | Trigger | Workflow file | Scope |
 |---|---|---|---|
@@ -72,8 +73,8 @@ its own `.github/workflows/ci.yml`:
   `GITHUB_TOKEN` ([section 20.9](20-enforcement.md#209-the-sites-repository),
   [ADR-0068](adr/0068-sites-repository-in-r1-and-github-releases.md),
   [ADR-0070](adr/0070-github-hosting-and-github-actions-cicd.md)).
-- **`github.com/bajor/unpolar-training`** (R2+) runs its Python, license,
-  privacy, `TOOL-01`, `MODEL-08`, and pin-bump workflows on `ubuntu-latest` and
+- **`github.com/bajor/unpolar-training`** (R3) runs its Python, license,
+  corpus redaction, `TOOL-01`, `OPEN-01`, `MODEL-08`, and pin-bump workflows on `ubuntu-latest` and
   `macos-26` ([section 20.7](20-enforcement.md#207-the-training-repository),
   [ADR-0036](adr/0036-separate-training-repository.md)).
 
@@ -189,8 +190,7 @@ Stage 3 (self-hosted device-lab, per-device concurrency + tools/device-lock):
   (24.4). (`repo-checks-swift` gates on `needs.plan.outputs.run_swift_checks == 'true'`
   so docs-only changes never spin up a `macos-26` VM.)
 - The `secure-delivery` group (inactive in R1, omitted from R1 `ci.example.yml`)
-  runs the section 32 stage-B gates in R2+ for the union of the product closure
-  and the training-export dependency closure. Contract/policy/schema changes
+  runs the section 32 stage-B gates in R2+ for the product closure. Contract/policy/schema changes
   select the consumers too; `GEN-01` checks labels and required stage-B gates.
 - The generator writes no path list by hand; every selection rule comes from
   `modules.yaml` (`depends_on` closure plus any `extra_inputs`). `GEN-01` fails

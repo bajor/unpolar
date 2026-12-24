@@ -3,9 +3,8 @@ type: Issue
 id: "ENG-04"
 trail: ENG
 repository: github.com/bajor/unpolar-inference
-depends_on: ["ENG-03"]
+depends_on: ["ENG-03", "FV-02"]
 status: Deferred
-tier: Free
 release: R2
 ---
 # ENG-04. Pluggable backend adapter crates (Apple CPU/Metal, Windows/Linux CUDA, ANE slot) and multi-OS build matrix
@@ -58,7 +57,11 @@ a profile and, at most, an adapter over an existing kernel library
      builds each model's graph itself (ADR-0075).
    - The forward graphs of both bundled defaults (`pico-t` on iOS/iPadOS,
      `basal-omni-pico` on macOS) in the Rust core, built from ggml
-     operations through these adapters, with the tokenizer of ENG-03 and the
+     operations through these adapters on pre-allocated Static Arenas validated
+     by `verify_plan` (`BoundedArenaBackend`, `0 B` Rust heap alloc during
+     `eval_item` via `TrackingSystemAlloc`, [FV-02](FV-02-static-arena-verify-plan-zero-alloc-and-ffi-kani.md),
+     [ADR-0080](../../adr/0080-r2-static-arena-tcb-accounting-and-pragmatic-formal-verification.md)),
+     with the tokenizer of ENG-03 and the
      core's option-code readout. An operation ggml's graph API does not
      expose is recorded as a refusal, never written as a kernel.
 2. Add the multi-OS GitHub Actions build matrix driven by `cargo xtask`:

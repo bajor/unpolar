@@ -48,7 +48,7 @@ the iOS and macOS apps through the accessibility tree.
   `DecisionSettings` persists `window = 3` with an incremented
   `decisionSettingsRevision` (`DecisionSettingsTransition`; scheduler enforcement
   of the 3-post lookahead runs in task `075-bdd`). No sync record holds the
-  setting, and no collection switch exists in R1. When the user opens each
+  setting, and no collection switch exists (none in any release, ADR-0081). When the user opens each
   information button,
   then it explains expired work and late results, the visible posts first, the
   lookahead right after them and idle prefetch, or the cache bounds and

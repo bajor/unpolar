@@ -4,12 +4,11 @@ trail: I
 repository: github.com/bajor/unpolar-training
 depends_on: ["066a-bdd", "BYOM-01"]
 status: Deferred
-tier: Free
-release: R2
+release: R3
 ---
 # 066b. Create the training repository pinned to the contract
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): this card waits for R2, which ships after R1 and before the owner's talk in June 2027 ([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)), and does not run in R1.
+**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md), superseding the 2026-12-06 R2 deferral of [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R1 or R2. **Note ([ADR-0077](../../adr/0077-r1-post-training-repo-bf16-q4-quantization-and-hf-publication.md), 2026-12-19 UTC):** late-R1 card [071c](071c-post-training-repository-and-runpod-runner.md) creates the canonical repository `github.com/bajor/unpolar-post-training` (formerly `unpolar-training`) for weight-preserving R1 post-training (BF16 vocab trim, single-step quantization on RunPod, and Hugging Face publication); in R3 this card extends that existing repository with the `local-training` fine-tuning skeleton and its pins (`product.lock.json`), and the L0 and L1 cards add `scrub`, `train` and `measure`.
 
 **[design choice]** The framework is a separate repository that runs the published checks from a pinned tag, and never its own copy of them.
 
@@ -36,7 +35,7 @@ release: R2
 3. Implement `derive`, `check` and `package` for the R1 iOS default only:
    `check` builds `decisions` from the pinned inference tag and runs
    `decisions check`, and `package` refuses a release without its passing
-   report. Leave `scrub`, `cluster`, `train` and `measure` to R2.
+   report. Leave `scrub`, `train` and `measure` to the L0 and L1 cards.
 
 ## Verification and evidence
 
@@ -44,7 +43,7 @@ MODEL-08's training-side fixtures, each with the seeded failure recorded; TOOL-0
 
 ## Stop conditions
 
-This task needs the owner's explicit authorization to create a repository, like task P01. Do not reimplement a check that the contract publishes, do not widen the contract locally, and do not add R2 commands or a dependency from the product repository back to this one.
+This task needs the owner's explicit authorization to create a repository, like task P01. Do not reimplement a check that the contract publishes, do not widen the contract locally, and do not add the L0 and L1 commands or a dependency from the product repository back to this one.
 
 ## Acceptance
 

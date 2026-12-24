@@ -4,10 +4,11 @@ trail: L0
 repository: github.com/bajor/unpolar-training
 depends_on: ["L0-01"]
 status: Deferred
-tier: Free
-release: R2
+release: R3
 ---
 # L0-04. Run the framework on a RunPod pod
+
+**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
 
 **[design choice]** The runner moves files and runs the public commands or
 the study's evaluation on a rented GPU, and nothing else. It gives the pod
@@ -16,7 +17,7 @@ RUN-01).
 
 ## Read first
 
-- [How to execute R2 cards](../README.md#how-to-execute)
+- [How to execute R2 and R3 cards](../README.md#how-to-execute)
 - [ADR-0050](../../adr/0050-runpod-training-and-device-tests.md)
 - RUN-01, DATA-01 and TOOL-01 in the
   [gate catalog](../../20-enforcement.md#203-gate-catalog), and

@@ -1,17 +1,30 @@
 # Example R2 engine configuration matrix and device pool (ADR-0076, gate PERF-13).
-# The one list of supported engine configurations. Each configuration is
-# compared with its own baseline only: the last passing `main` record of the
-# same entry `id`, measured device (and GPU type on a GPU). This file and the
-# approved baselines are protected paths (section 20.8). Device identities live in docs/29-device-performance.md section
-# 29.5. Absolute engine caps (engine_peak_mib, artifact caps) live in the
-# inference repository's contract/profiles.yaml under the same profile name
-# (decision-profiles.example.yaml); a profile without an entry there has no
-# absolute cap, only the regression rule. The product's 5 s item budget stays
-# with PERF-10. Card PERF-R2-02 qualifies this file in
-# github.com/bajor/unpolar-inference. Not used in R1 (ADR-0055).
+# The one list of supported engine configurations. Each (configuration x language)
+# row is measured with that configuration's tokenizer against that profile's
+# standalone config limits (contract/profiles.yaml: engine_peak_mib, artifact
+# caps, n_ctx, mirrored min_post_token_allowance; plus workload_limits below
+# mirrored from the product home perf/budgets.yaml so unpolar-inference stays
+# standalone with zero consumer coupling, section 20.8) and compared with its
+# own baseline only: the last passing `main` record of the same entry `id`,
+# `language`, measured device (and GPU type on a GPU). This file and the
+# approved baselines are protected paths (section 20.8). Device identities live
+# in docs/29-device-performance.md section 29.5. Decision profiles present in
+# contract/profiles.yaml (ios-decision, macos-decision) enforce their absolute
+# engine_peak_mib, n_ctx, min_post_token_allowance, and item_latency_p95_max_ms
+# limits; profiles absent from contract/profiles.yaml (macos-cpu-ref,
+# linux-cuda, windows-cuda) have no product absolute caps and enforce
+# max_regression_pct and MODEL-05 only (reporting token counts and prefill).
+# Card PERF-R2-02 qualifies this file in github.com/bajor/unpolar-inference.
+# Not used in R1 (ADR-0055).
 schema_version: 1
 release: R2
 build_config: engine-build-config.example.yaml
+default_languages: [en, pl]  # inherited when an entry omits `languages`; explicit empty `languages: []` is rejected (ADR-0076, 2026-12-19)
+workload_limits:
+  # Standalone mirror of product perf/budgets.yaml (M-2026-12-09, ADR-0057)
+  # so unpolar-inference never reads files from github.com/bajor/unpolar.
+  storage_char_limit: 1200
+  item_latency_p95_max_ms: 5000
 
 # run: required   -> a run must exist and a regression fails PERF-13
 #                    (owned devices only)
@@ -40,12 +53,20 @@ device_pool:
 # required configuration fails as "no-tolerance".
 max_regression_pct:
   item_latency_p95_ms: null
+  state_prefill_p95_ms: null
   model_load_ms: null
   engine_peak_mib: null
 metrics:
   - item_latency_p95_ms
+  - state_prefill_p95_ms  # per-language state prefill at workload_limits.storage_char_limit under the config's tokenizer
+  - post_tokens_at_storage_char_limit  # reported tokens produced by the config's tokenizer for the language's storage_char_limit post
+  - prompt_fit_headroom_tokens  # n_ctx - (template + real 5-answer filter + post_tokens_at_storage_char_limit); >= 0 for profiles in contract/profiles.yaml (TOK-02 clause 5)
+  - post_token_allowance_headroom_tokens  # n_ctx - (template + real 5-answer filter) - min_post_token_allowance; >= 0 for profiles in contract/profiles.yaml (TOK-02 clause 5)
   - model_load_ms
   - engine_peak_mib  # absolute cap: contract/profiles.yaml engine_peak_mib
+  - certified_arena_mib  # deterministic Static Arena bytes validated by verify_plan (ADR-0080)
+  - measured_residual_mib  # engine_peak_mib - certified_arena_mib; must be <= contract/hardware-tcb.yaml total_tcb_mib (TCB-01)
+  - tcb_headroom_mib  # total_tcb_mib - measured_residual_mib; < 0 fails blocking gate TCB-01 (ADR-0080)
   - model05_max_abs_prob_diff  # MODEL-05: at most 0.01 against macos-cpu-ref
 
 configurations:
@@ -54,13 +75,15 @@ configurations:
     backend: backend-ggml-cpu-accelerate
     tokenizer: tok-bpe-bytelevel
     model: pico-t
-    device: floor-mobile  # baseline keyed by the device that ran
+    languages: [en, pl]  # measured per language against ios-decision limits (n_ctx, min_post_token_allowance, engine_peak_mib under 124 MiB handler cap, storage_char_limit, 5,000 ms)
+    device: floor-mobile  # baseline keyed by (id, language, measured device)
     run: required
   - id: ios-decision/ggml-cpu-accelerate/bpe/pico-t/floor-mobile-second
     profile: ios-decision
     backend: backend-ggml-cpu-accelerate
     tokenizer: tok-bpe-bytelevel
     model: pico-t
+    languages: [en, pl]
     device: floor-mobile-second
     run: optional  # an extra run on the other mobile device; never blocks (ADR-0065)
   - id: macos-decision/ggml-metal/bpe/basal-omni-pico/floor-mac
@@ -68,6 +91,7 @@ configurations:
     backend: backend-ggml-metal
     tokenizer: tok-bpe-bytelevel
     model: basal-omni-pico
+    languages: [en, pl]
     device: floor-mac
     run: required
   - id: macos-cpu-ref/ggml-cpu-accelerate/bpe/pico-t/floor-mac
@@ -75,6 +99,7 @@ configurations:
     backend: backend-ggml-cpu-accelerate
     tokenizer: tok-bpe-bytelevel
     model: pico-t
+    languages: [en, pl]
     device: floor-mac
     run: required  # the MODEL-05 reference for pico-t
   - id: macos-cpu-ref/ggml-cpu-accelerate/bpe/basal-omni-pico/floor-mac
@@ -82,6 +107,7 @@ configurations:
     backend: backend-ggml-cpu-accelerate
     tokenizer: tok-bpe-bytelevel
     model: basal-omni-pico
+    languages: [en, pl]
     device: floor-mac
     run: required  # the MODEL-05 reference for basal-omni-pico
   - id: linux-cuda/ggml-cuda/bpe/basal-omni-pico/runpod-cuda
@@ -89,6 +115,7 @@ configurations:
     backend: backend-ggml-cuda
     tokenizer: tok-bpe-bytelevel
     model: basal-omni-pico
+    languages: [en, pl]
     device: runpod-cuda
     run: optional  # a rented pod never blocks (ADR-0050 decision 5)
   - id: windows-cuda/ggml-cuda/bpe/basal-omni-pico/none
@@ -96,6 +123,7 @@ configurations:
     backend: backend-ggml-cuda
     tokenizer: tok-bpe-bytelevel
     model: basal-omni-pico
+    languages: [en, pl]
     device: null  # no Windows machine with an NVIDIA GPU in the pool
     run: build-only
   # ANE-01 adds ios-decision/coreml-ane/... and macos-decision/coreml-ane/...

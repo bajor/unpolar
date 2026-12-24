@@ -3,7 +3,10 @@ id: "P03b"
 trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["017", "019"]
-status: Planned
+status: Done
+completed_at: 2026-12-21
+completed_commit: "67fbd69faa062ed9c2ba655f289f72efbe79a6d9"
+completed_ref: "https://entire.com/gh/bajor/-/trails/167/changes/unpolar/32"
 ---
 # P03b. Architecture-diagram verification skill for the product repository
 
@@ -12,7 +15,7 @@ created code repository gets an advisory `architecture-diagram` verification
 skill, generated with `create-verification-skill`, that renders what the
 repository currently builds as an SVG (`DIAG-01`). Cards `036b` and `066d`
 do the same for `unpolar-sites` and `unpolar-inference` (`066e` is deferred to
-R2+). This card is
+R3 with the training repository, ADR-0081). This card is
 an advisory leaf after `019` (once SwiftPM and TypeScript manifests exist).
 
 ## Read first

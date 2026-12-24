@@ -19,7 +19,6 @@ from .git_ops import read_staged_blobs_batch
 from .ownership import REGISTRY_FILENAME, ModuleEntry, ModuleRegistry, load_module_registry
 from .release_scope import (
     FORBIDDEN_ALWAYS_MODULES,
-    R1_DEFERRED_FREE_R2_MODULES,
     validate_env_release_scope,
 )
 from .workflow_templates import (
@@ -133,12 +132,7 @@ def _check_registry_release_boundaries(registry: ModuleRegistry) -> list[str]:
         if mod.id in FORBIDDEN_ALWAYS_MODULES or "premium" in mod.id.split("-"):
             errors.append(
                 f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: "
-                "forbidden external/training/Premium module in workflow generation"
-            )
-        if registry.target_release == "R1" and mod.id in R1_DEFERRED_FREE_R2_MODULES:
-            errors.append(
-                f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: "
-                f"R2 deferred module '{mod.id}' cannot generate R1 CI jobs"
+                "forbidden collection/sync/external/training/Premium module in workflow generation"
             )
     return errors
 

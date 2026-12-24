@@ -3,7 +3,10 @@ id: "011"
 trail: B
 repository: github.com/bajor/unpolar
 depends_on: ["008", "M02"]
-status: Planned
+status: Done
+completed_at: 2026-12-19
+completed_commit: "2b63dc4f45f6f0c0b3afb967900800a9cf16fa4b"
+completed_ref: "https://entire.com/gh/bajor/-/trails/139/changes/unpolar/23"
 ---
 # 011. Add repository hygiene and licensing checks
 

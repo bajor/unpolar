@@ -684,20 +684,20 @@ class P16ReleaseManifestAndNotesTests(unittest.TestCase):
             mod_text = (fixture / "modules.yaml").read_text(encoding="utf-8")
             (fixture / "modules.yaml").write_text(
                 mod_text
-                + "  - id: training-export\n    path: features/training-export\n    kind: feature\n"
+                + "  - id: site-import\n    path: features/site-import\n    kind: feature\n"
                 + "    languages: []\n    depends_on: []\n    requirements: []\n"
                 + "    release: R2\n    device_perf: false\n",
                 encoding="utf-8",
             )
-            (fixture / "features/training-export").mkdir(parents=True)
-            (fixture / "features/training-export/CHANGELOG.md").write_text(
-                "# Changelog: training-export\n\n## Unreleased\n\n### Added\n\n"
-                "- [training-export-20261212-01] (cap-r2) Deferred R2 export.\n",
+            (fixture / "features/site-import").mkdir(parents=True)
+            (fixture / "features/site-import/CHANGELOG.md").write_text(
+                "# Changelog: site-import\n\n## Unreleased\n\n### Added\n\n"
+                "- [site-import-20261212-01] (cap-r2) Deferred R2 site import.\n",
                 encoding="utf-8",
             )
             r1_proc = _run_repo_cli(fixture, "release-manifest", "--target", "ios")
             self.assertEqual(r1_proc.returncode, 0, r1_proc.stderr)
-            self.assertNotIn("training-export", [c["id"] for c in json.loads(r1_proc.stdout)["components"]])
+            self.assertNotIn("site-import", [c["id"] for c in json.loads(r1_proc.stdout)["components"]])
             r2_in_payload = _base_release_input()
             r2_in_payload["target_release"] = "R2"
             r2_in = _write_input(fixture, r2_in_payload, rel="build/release/r2-mismatch.json")

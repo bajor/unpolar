@@ -47,7 +47,7 @@ uvocab_contract:
     - containing-app-model-preparation
 
 rust_ios_embedded_profile:
-  global_allocator: std::alloc::System
+  global_allocator: TrackingSystemAlloc  # zero-overhead wrapper over std::alloc::System enforcing 0 B alloc in eval_item (ADR-0080)
   opt_level: s
   lto: true
   codegen_units: 1
@@ -62,6 +62,17 @@ rust_ios_embedded_profile:
     - mimalloc
     - tokio
     - rayon
+
+# R2 Static Arena, TCB residual contract, and pragmatic formal verification (ADR-0080).
+static_arena_and_formal_policy:
+  static_arena_required: true
+  plan_validator_fn: unpolar_core::plan_validator::verify_plan
+  zero_alloc_hot_path: true
+  hardware_tcb_manifest: contract/hardware-tcb.yaml
+  formal_gates:
+    - FORM-01  # TLA+ / TLC via /statechart (EngineSessionIsolation.tla)
+    - FORM-02  # Kani + Miri + cargo-fuzz corpus on unsafe/FFI/Arena/.uvocab/admission
+    - TCB-01   # blocking physical residual check against contract/hardware-tcb.yaml in PERF-11/PERF-13
 
 profiles:
   ios-decision:

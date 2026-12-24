@@ -5,7 +5,6 @@ repository: github.com/bajor/unpolar
 depends_on: ["084-bdd"]
 status: Withdrawn
 release: R2-or-later
-premium_scope: [capture_sync, collection_choice]
 ---
 # 085. Sync settings, configuration history UI and the two-device journeys
 

@@ -2,7 +2,7 @@
 type: ADR
 status: Proposed
 amends: "0035 (redaction leaves names, so an imported document can store one)"
-amended_by: "0055 (inference-only R1 until DSS 2027), 0058 (Premium-only collection and training in R2+), 0064 (deferred until after the talk with Premium collection; section 31.2)"
+amended_by: "0055 (inference-only R1 until DSS 2027), 0058 (Premium-only collection and training in R2+), 0064 (deferred until after the talk with Premium collection; section 31.2), 0081 (redaction applies only to the project's corpora)"
 ---
 # ADR-0046: Redaction also removes handles and the names Apple's tagger finds
 

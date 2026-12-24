@@ -5,7 +5,6 @@ repository: github.com/bajor/unpolar
 depends_on: ["083-bdd"]
 status: Withdrawn
 release: R2-or-later
-premium_scope: [capture_sync, collection_choice]
 ---
 # 084. Configuration merge, history and restore
 

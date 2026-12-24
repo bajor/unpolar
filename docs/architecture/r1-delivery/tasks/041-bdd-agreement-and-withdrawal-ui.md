@@ -26,9 +26,10 @@ declined, outdated or withdrawn authorization, under the [inline test protocol](
 ## Behavior checks
 
 Every behavioral check carries `@task-041` and `@REQ-INFORMED-CONSENT`, B8 also
-`@REQ-SITE-CHOICE`, and B10 `@REQ-SENSITIVE-BY-DEFAULT`. (B11 to B13
-`REQ-COLLECTION-CHOICE` and collected-row deletion are deferred to R2 Free
-opt-in collection by ADR-0055 and ADR-0071.) Journeys drive the app through the accessibility
+`@REQ-SITE-CHOICE`, and B10 `@REQ-SENSITIVE-BY-DEFAULT`, `@REQ-NO-COLLECTION`
+and `@REQ-FREE`. (Earlier B11 to B13 collection-choice and collected-row
+deletion scenarios are withdrawn: unpolar collects nothing in any release,
+[ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md).) Journeys drive the app through the accessibility
 tree and read authorization from the extension's native handler.
 
 - **B1.** Given a fresh install, when the app opens, then it shows exactly
@@ -48,9 +49,10 @@ tree and read authorization from the extension's native handler.
   reveal on Safari foreground/focus/visibility refresh, and local
   filters/settings are not silently erased.
 - **B6.** Given the onboarding, when its site list and texts are read, then
-  every site is on, no text claims anonymity, and zero controls or wording
-  mention collection, marks, OK samples, redaction, personal models, imported
-  sites, model import/rollback, exports, iCloud or Premium (ADR-0064 decision 15).
+  every site is on, no text claims anonymity, and no control exists for, and
+  no wording offers or announces, collection, marks, OK samples, redaction,
+  personal models, imported sites, model import/rollback, exports, iCloud
+  sync or Premium (ADR-0064 decision 15, ADR-0081).
 - **B7.** *(Moved to task `041a`)* Local-settings/filter reset reachability on
   withdrawn or outdated agreement is verified directly inside `041a`.
 - **B8.** Given the onboarding over a fixture catalog of two sites, when the
@@ -63,19 +65,20 @@ tree and read authorization from the extension's native handler.
   the user turns it off, and that a site turned off stays off.
 - **B10.** Given the packaged English and Polish legal texts (`Privacy Policy`,
   `Terms of Use`, `AI Notice`, plain-language summary) under
-  `platform/apple/shared/legal/`, when each is read, then none mentions iCloud,
-  collection, redaction, exports or Premium, and each states that sites,
-  filters and every other setting stay on the device where they were set and
-  never sync ([ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md),
-  [ADR-0064](../../adr/0064-architecture-review-hardening.md)). (Earlier B11 to
-  B13 collection-choice scenarios belong to R2 Free under ADR-0071.)
+  `platform/apple/shared/legal/`, when each is read, then each states that
+  unpolar collects no user data and has no paid features, account or
+  subscription in any release, and that sites, filters and every other
+  setting stay on the device where they were set and never sync; none
+  describes collection, redaction, exports, iCloud sync or Premium as a
+  present or coming feature ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
+  [ADR-0064](../../adr/0064-architecture-review-hardening.md)).
 
 ## Architecture checks
 
 - **A1.** Given both English and Polish packaged legal documents under
   `platform/apple/shared/legal/`, when their SHA-256 digests are compared with
-  those the agreement binds, then both languages exist, carry zero R2/Premium
-  wording, and match exact bound digests (LEGAL-01).
+  those the agreement binds, then both languages exist, describe no R2
+  feature and no paid feature, and match exact bound digests (LEGAL-01).
 - **A2.** Given the commit under test, when DEP-01 runs, then the screens
   compose the consent transitions of task 032 and define no second consent
   state.
@@ -91,7 +94,9 @@ On disposable branches:
 - Erase local filters silently on withdrawal: B5 fails.
 - Keep the onboarding's off on screen without committing it: B8 fails.
 - Package a summary whose sites bullet says every site starts off: B9 fails.
-- Package a summary that names iCloud, collection or Premium: B10 fails.
+- Package a summary that omits the statement that unpolar collects nothing
+  and has no paid features, or that offers iCloud sync, collection or a paid
+  tier now or later: B10 fails.
 
 ## Acceptance
 

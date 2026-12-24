@@ -46,9 +46,8 @@ carries `@REQ-SITE-CHOICE`.
   and it is on, because the import wrote no site choice; given the same
   document with one changed byte, saved once the first is removed, then it
   has a different `SiteId` and is also on.
-- **B5.** Given a saved imported site and fixture collected rows that carry
-  its `SiteId`, when the site is removed through `ImportedSiteTransition`,
-  then no copy of the document remains and every one of those rows remains.
+- **B5.** Given a saved imported site, when the site is removed through
+  `ImportedSiteTransition`, then no copy of the document remains.
 - **B6.** Given a saved imported document turned off and a fixture catalog
   that gains a bundled plugin matching one of its patterns, when
   `AdoptCatalog` runs, then the bundled plugin is off and the document is
@@ -76,7 +75,7 @@ On disposable branches:
 - Accept a document of 8,193 bytes: B1 fails.
 - Skip the overlap check against the generated catalog: B2 fails.
 - Write an off choice for a new import: B4 fails.
-- Delete the site's collected rows on removal: B5 fails.
+- Keep a copy of the document on removal: B5 fails.
 - Derive the bundled plugin's off from the document, not commit it: B6 fails.
 
 ## Acceptance

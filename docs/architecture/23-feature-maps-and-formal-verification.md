@@ -37,23 +37,54 @@ hides regressions.
 
 ## 23.3 Formal checks (FORM-01)
 
-Formal models are used only where interleavings make tests weak. In R1 (`025`),
-`make check-formal-canary` verifies the pinned JRE/TLC toolchain against a
-minimal canary specification on `ubuntu-latest`; the two production state
-machines qualify in R2 (when user-imported model activation/rollback `077` and
-capture/sync ship):
+**[design choice, amended by [ADR-0080](adr/0080-r2-static-arena-tcb-accounting-and-pragmatic-formal-verification.md)]**
+Formal checks (`FORM-01`, plus R2 `FORM-02` and `TCB-01`) are applied pragmatically where tests reach the least and a bug
+breaks hard runtime safety or memory bounds, without introducing interactive
+theorem-prover friction (`Charon`/`Aeneas`/`Lean 4` on production Rust is
+explicitly rejected in `ADR-0080`). In R1 (`025`), `make check-formal-canary`
+verifies the pinned JRE/TLC toolchain against a minimal canary specification on
+`ubuntu-latest`. In R2+, formal verification spans three complementary gates:
 
-| Model (R2+) | Invariants |
-|---|---|
-| Model activation and rollback (`model-management`, R2 with `077`) | Never activate an unvalidated or mismatched tuple, including one whose context cannot hold the saved filters' longest prompt; at most one active generation; an interrupted swap leaves the previous tuple usable |
-| Capture and sync (`feedback-collection`, `device-sync`, R2+) | Replay is idempotent; duplicates and reordering converge; undo is never lost; no upload without current consent; no cross-account reassignment |
+1. **`FORM-01` (TLA+ / TLC via `/statechart`) — three production state machines (the capture and sync model is withdrawn by [ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)):**
+
+| Model (R2+) | Owner / card | Invariants |
+|---|---|---|
+| `EngineSessionIsolation.tla` (`unpolar-inference`) | `FV-03` / `DTI-02` | Interleavings of `prefill`, `seq_copy`, `eval_question`, `cancel`, `evict`, and `handler_restart` never leak KV/GDN state across items (`A, B, A` invariance, `DEC-03`) and never let a canceled generation write results |
+| `ByomJetsamProbe.tla` (`unpolar`) | `FV-04` / `BYOM-03` | Non-deterministic `JetsamSigkill` at any step of `OnDeviceQualificationProbe` never corrupts the active `ModelTuple` (`REQ-MODEL-ATOMIC`) and permanently rejects a killed candidate on next launch (zero crash loop) |
+| `ModelActivationRollback.tla` (`model-management`) | `FV-04` / `077`, `BYOM-04` | Never activate an unvalidated or mismatched tuple, including one whose context cannot hold the saved filters' longest prompt; at most one active generation; an interrupted swap leaves the previous tuple usable |
 
 Each model is TLA+, checked with the `statechart` skill's checker at a pinned
-version, and stored in the owning feature's directory. A model run records its
-bounds and fails on timeout or zero explored states. Each invariant also has a
-property test against the real Swift transition (PROP-01): the model checks the
-design, the property test checks the code.
+version, and stored in the owning feature/repository directory. A model run
+records its bounds and fails on timeout, zero explored states, or a stale
+`sync_commit`. Each invariant also has a property test against the real
+Swift/Rust transition (`PROP-01`): the model checks the interleavings, the
+property test checks the code.
 
-**Acceptance:** an untested REQ ID, an unknown REQ tag and a removed guard in the
-activation transition each fail their gate; the TLA+ model reports a
-counterexample when its consent check is removed.
+2. **`FORM-02` (`Kani` + `Miri` + `cargo-fuzz` corpus in `unpolar-inference`, cards `FV-02`, `FV-03`):**
+   verifies the Rust engine's pure plan validator (`verify_plan`), thin `unsafe`
+   shell (`BoundedArenaBackend` `arena_ptr + offset` pointer bounds and
+   alignment, `unpolar-ffi` `extern "C"` null/length/OOM contracts,
+   `TrackingSystemAlloc` `0 B` hot-path allocation guard), `.uvocab` v1 `mmap`
+   parser and open-addressed `piece_hash_table` termination (`occupied < capacity`),
+   `<= 16 MiB` streaming compiler state bounds, and GGUF/archive `MODEL-06`
+   integer-overflow checks directly on real Rust code (`<= 3 min` fast PR subset in Stage `B`;
+   full unwind bounds and committed `cargo-fuzz` corpus in Nightly/release).
+   Every `kani::assume(...)` must cite an explicit contract invariant (`LINT-01`,
+   `POL-01`).
+
+3. **`TCB-01` (blocking hardware TCB residual calibration, cards `FV-03`, `PERF-R2-02`):**
+   connects static Arena bounds to physical hardware by checking
+   `measured_residual_mib = engine_peak_mib - certified_arena_mib <= total_tcb_mib`
+   against protected [`contract/hardware-tcb.yaml`](specs/hardware-tcb.example.yaml)
+   on every `floor-mobile` and `floor-mac` run in `PERF-11` and `PERF-13`.
+
+**Anti-drift upkeep:** repo-local skills `verify-engine-formal`
+(`unpolar-inference`) and `verify-product-formal` (`unpolar`) are generated
+with `create-formal-verification-skill` and kept synchronized via
+`maintain-formal-verification-skill` (`sync_commit` tracking and mandatory
+seeded-break checks whenever a harness or model is added or edited).
+
+**Acceptance:** an untested REQ ID, an unknown REQ tag, a removed guard in the
+activation or probe-marker transition, a removed bounds check in `.uvocab` v1
+or `BoundedArenaBackend`, an allocation in `eval_item`, and a residual exceeding
+`contract/hardware-tcb.yaml` each fail their respective gate.

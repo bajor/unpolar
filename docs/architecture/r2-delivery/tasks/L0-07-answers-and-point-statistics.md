@@ -4,10 +4,11 @@ trail: L0
 repository: github.com/bajor/unpolar-training
 depends_on: ["L0-06"]
 status: Deferred
-tier: Free
-release: R2
+release: R3
 ---
 # L0-07. Answers and point statistics
+
+**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
 
 **[design choice]** The first evaluation is the smallest one that shows
 whether training helped: both tuples answer the same test items, and two
@@ -16,7 +17,7 @@ retention suite come in L1-02, on the same functions.
 
 ## Read first
 
-- [How to execute R2 cards](../README.md#how-to-execute)
+- [How to execute R2 and R3 cards](../README.md#how-to-execute)
 - [Section 8.9](../../08-ml-architecture.md#89-measurement-against-the-original),
   its statistics table and the paragraph on serving both tuples
 - MEAS-01 in the [gate catalog](../../20-enforcement.md#203-gate-catalog)
@@ -30,7 +31,7 @@ retention suite come in L1-02, on the same functions.
 2. Pure functions for separation, the area under the ROC curve with ties
    counting half, and for the decision at the filter's settings, the
    balanced accuracy at its threshold; per filter, and averaged over filters
-   weighted by their test pairs. They read no constant, and `measure` will
+   weighted by their test items. They read no constant, and `measure` will
    wrap them.
 3. `ops/study evaluate`, the one evaluation RUN-01 lets a pod run: it calls
    the adapter and the functions above and computes nothing itself, and it
@@ -38,8 +39,8 @@ retention suite come in L1-02, on the same functions.
    both tuples' values and the difference, marked as a study run and not a
    measurement record, holding numbers and digests only. `package` refuses
    it. Add RUN-01's evaluation cases.
-4. Property tests with Hypothesis: swapping the marked and OK rows turns
-   separation `s` into `1 - s`; equal answers give a difference of zero; ties
+4. Property tests with Hypothesis: swapping the positive and negative labels
+   turns separation `s` into `1 - s`; equal answers give a difference of zero; ties
    count half.
 
 ## Verification and evidence

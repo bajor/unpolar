@@ -4,10 +4,11 @@ trail: L1
 repository: github.com/bajor/unpolar-training
 depends_on: ["L1-04"]
 status: Deferred
-tier: Free
-release: R2
+release: R3
 ---
 # L1-05. Choose on a selection split, confirm on the test pool once
+
+**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
 
 **[design choice]** When many runs compete, the best one on the test pool
 looks better than it is. The project chooses between runs on a separate
@@ -17,7 +18,7 @@ on the best of several values).
 
 ## Read first
 
-- [How to execute R2 cards](../README.md#how-to-execute)
+- [How to execute R2 and R3 cards](../README.md#how-to-execute)
 - [Task L0-03](L0-03-study-pairs.md) for the split and
   [task L1-03](L1-03-compare-runs.md) for the leaderboard
 - The research note's
@@ -45,7 +46,7 @@ second test-pool look without a recorded reason is refused.
 ## Stop conditions
 
 The selection split is for the project's choices between runs. It never
-enters a user's run or `measure`, whose test pairs 8.9 defines.
+enters `measure`, whose test items 8.9 defines.
 
 ## Acceptance
 

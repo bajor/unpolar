@@ -4,12 +4,11 @@ trail: I
 repository: github.com/bajor/unpolar-training
 depends_on: ["066b-bdd", "078b-bdd", "BYOM-01"]
 status: Deferred
-tier: Free
-release: R2
+release: R3
 ---
 # 078d. Take each engine release in the training repository
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): this card waits for R2, which ships after R1 and before the owner's talk in June 2027 ([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)), and does not run in R1.
+**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md), superseding the 2026-12-06 R2 deferral of [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R1 or R2.
 
 **[design choice]** The training repository checks models with the newest
 engine the app can take, under the same rule as the app

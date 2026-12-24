@@ -1,22 +1,18 @@
 # Agent execution protocol
 
-**[user requirement, 2026-12-06 UTC; amended 2026-12-11 UTC by ADR-0071]**
+**[user requirement, 2026-12-06 UTC; amended 2026-12-11 UTC by ADR-0071 and
+2026-12-21 UTC by ADR-0081]**
 R1 is inference-only ([ADR-0055](../adr/0055-inference-only-until-dss-2027.md)):
 a `Deferred` card cannot run in R1. From R2, compliant custom model import
-(`BYOM`), opt-in local collection, optional private iCloud capture sync
-(`ADR-0063`) and local self-export are **Free and open source**
+(`BYOM`) is free and open source
 ([ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md));
 no R2 implementation card may start until the hard pre-implementation design
 blocker [BYOM-01](../r2-delivery/tasks/BYOM-01-custom-model-verification-architecture.md)
-(and [COL-01](../r2-delivery/tasks/COL-01-reconcile-free-collection-and-export-boundary.md)
-for collection/sync/export cards) is completed and owner-approved. All paid
-closed-source Premium features (managed cloud personal training, consented
-provider upload, delivered-model history and billing) move to **R3 or later**
-([ADR-0058](../adr/0058-premium-collection-and-training.md), amended by
-`ADR-0071`): before executing any R3+ Premium card, complete
-[P2-01](../r2-delivery/tasks/P2-01-premium-collection-boundary.md), reconcile
-its owner and dependencies, and select an eligible release after R2. Older
-deferred steps never authorize R2/R3 capabilities inside R1.
+is completed and owner-approved. R3 is the project's open model tuning; its
+cards run only in an eligible release after R2. No release has Premium, data
+collection, iCloud sync, export or personal training, and their cards are
+`Withdrawn` ([ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)). Older deferred steps never authorize R2/R3
+capabilities inside R1.
 
 
 **[design choice]** Apply this protocol to one task at a time. It describes how
@@ -35,13 +31,13 @@ the repository's AGENTS.md. The [index](README.md) owns task order and grouping.
   dimming and reveal, user filters with "Try it" on typed text, and the
   scheduled prebuilt defaults as its only model assets. Do not run a card
   whose status is `Deferred` or `Withdrawn`, and leave out the steps of a
-  kept card that build or verify collection, redaction, imported sites, model
-  import or iCloud sync. Keep `feedback-collection`, `device-sync`,
-  `training-export`, training, distillation and Premium out of the app and
-  its dependency closure, and add no other model asset, iCloud entitlement or
+  kept card that build or verify imported sites or model import. Keep
+  `feedback-collection`, `device-sync`, `training-export`, training,
+  distillation, CloudKit and StoreKit out of the app and its dependency
+  closure in every release, and add no other model asset or
   `optional_host_permissions` in R1 (REL-01, SITE-01,
-  [ADR-0063](../adr/0063-icloud-syncs-only-collected-data.md),
-  [ADR-0064](../adr/0064-architecture-review-hardening.md)).
+  [ADR-0064](../adr/0064-architecture-review-hardening.md),
+  [ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 - Use [feature ownership and allowed dependencies](../05-monorepo.md#56-allowed-dependencies).
   Keep decisions in their authoritative feature; use composition for wiring.
 - Prefer native platform capabilities, existing code and maintained dependencies.
@@ -110,7 +106,7 @@ and task 008 synchronizes `architecture.lock.json` into `github.com/bajor/unpola
    (`LINT-01`, superseding `CMT-01` per ADR-0064); normal docstrings, `ponytail`
    markers and concise FFI/safety notes are allowed, and non-obvious design
    decisions belong in Markdown and tests.
-3. Treat page messages as hostile data. Raw and redacted sensitive text never
+3. Treat page messages as hostile data. Raw sensitive text never
    enters logs, exceptions, screenshots, CI uploads or Entire transcripts. Use
    synthetic fixtures and privacy-safe errors.
 4. Add the smallest meaningful behavioral coverage at the failure's boundary.
@@ -129,8 +125,12 @@ and task 008 synchronizes `architecture.lock.json` into `github.com/bajor/unpola
    network with auto-lock disabled; keep Mac and iPad on the same LAN without
    AP isolation for wireless runs) and `floor-mac`. Do not spend physical
    device cycles before stages 1 and 2 pass. Record unavailable and documented
-   remote-only checks separately. Simulator results never replace the physical
-   evidence required by the task.
+   remote-only checks separately. When `iPad Air M3` is not available,
+   run the task's functional device checks on the Mac's iOS Simulator
+   (`iPad Air 11-inch (M3)`, `iPhone Air`) and record them as `simulated`;
+   the checks listed in point 2 of
+   [ADR-0078](../adr/0078-simulator-fallback-for-functional-device-checks.md)
+   never fall back.
 
 ## Verification and publication
 
@@ -139,32 +139,82 @@ and task 008 synchronizes `architecture.lock.json` into `github.com/bajor/unpola
 2. Commit each verified logical change. Fetch and rebase onto the updated base;
    rerun affected checks when validated inputs change. Do not bypass hooks or
    push a known local failure hoping CI will fix it.
-3. Publish with the repository host's workflow. Reuse the group's intent trail
-   and create one small branch change per implementation task. Shared GitHub
-   repositories keep their own PR workflow and canonical remotes.
+3. Publish with the repository host's workflow. Run `git push -u origin <branch>`
+   with local Git hooks enabled (never `--no-verify`) before running
+   `entire trail create`, so `.githooks/pre-push` (including local-only
+   `make check-e2e` once `041b` lands per
+   [ADR-0079](../adr/0079-local-pre-push-app-e2e-tests-with-npx-e2e.md)) always
+   runs even if `entire trail create` bypasses Git hooks. Reuse the group's
+   intent trail and create one small branch change per implementation task.
+   Shared GitHub repositories keep their own PR workflow and canonical remotes.
    For `main`, nightly, release and explicit perf/engine branches, record
    PERF-09's outcome on `floor-mobile` + `floor-mac` under section 29.8.1
    (ADR-0064 and ADR-0065; never blocking local `pre-push` or docs-only commits,
    and `P13` two-commit `verification/history/` files are retired in favor of
    CI/trail evidence).
 4. Obtain independent review of the final local commit **before every push**,
-   in a fresh subagent with no implementation context. No review runs after a
-   push. Never invoke external `claude -p`, `agy -p` or `codex` CLIs. If CI
-   fails after a push, find the root cause, fix it locally, review the fix
-   and only then push it. Fix verified findings before pushing and re-review
-   the fix. Findings on a trail from other reviewers use `entire trail finding`,
-   not comments. A rate limit or inaccessible reviewer is not a review pass; do
-   not change spending or external providers to bypass it. Record the blocker
-   and do not push.
+   in a fresh `claude --model opus --effort medium --strict-mcp-config -p`
+   session with no implementation context (`--strict-mcp-config` without
+   `--mcp-config` skips external MCP servers to cut per-turn token usage while
+   keeping built-in file, grep, and git tools; no `--resume` or `--continue`;
+   never `agy -p` or `codex`), invoked through the health-checked runner
+   `.agents/skills/implement-next-r1-ticket/scripts/run_claude_review.py`
+   (after `make check-fast` is green on a clean committed tree) so Stop-hook
+   loops (`stop_hook_loop` when a failing `make check-fast` blocks read-only
+   exit), Stop-hook hangs (`stop_hook_hang`), rate/session limits
+   (`rate_limited`), auth failures (`auth_error`), empty output, and wall-clock
+   timeouts abort cleanly with process-group cleanup instead of hanging. No
+   review runs after a push. If CI fails after a push, find the root cause, fix
+   it locally, review the fix with
+   `claude --model opus --effort medium --strict-mcp-config -p` via
+   `run_claude_review.py`, and only then push it. Fix verified findings before
+   pushing and re-review the fix with
+   `claude --model opus --effort medium --strict-mcp-config -p` via
+   `run_claude_review.py`. Findings on a trail from other reviewers use
+   `entire trail finding`, not comments. A rate limit, auth failure,
+   Stop-hook loop, timeout, or inaccessible `claude` reviewer is not a review
+   pass; do not change spending or external providers to bypass it. For
+   `stop_hook_loop` / `dirty_worktree`, fix local `make check-fast` and commit
+   first before re-running; for `rate_limited` / `auth_error` / inaccessible
+   `claude`, record the blocker and do not push.
 5. Merge only when authorized, through installed-help-confirmed host operations
    and its required gates. No force, merge commit or squash workaround.
 
+### Pre-push simplification review
+
+Once before each push, ahead of the independent review of step 4 (and only
+after `make check-fast` passes on a clean committed tree so the project `Stop`
+hook cannot loop a read-only session), run this fresh session via
+`run_claude_review.py` against the target repository root to review the branch
+diff with the
+[`simplify-hashimoto`](https://github.com/bajor/agents/blob/main/skills/simplify-hashimoto/SKILL.md)
+skill (install it into your harness from that link if it is missing):
+
+```text
+python3 ../unpolar-architecture/.agents/skills/implement-next-r1-ticket/\
+scripts/run_claude_review.py --cwd . --prompt "Use the simplify-hashimoto
+skill on git diff origin/main...HEAD: list each candidate with file, line
+and lines saved, and edit no files."
+```
+
+(The runner invokes `claude --model opus --effort medium --strict-mcp-config -p`
+with active watchdog checks for `stop_hook_loop`, `stop_hook_hang`,
+`rate_limited`, `auth_error`, `timeout`, and `empty_output`.)
+
+Apply each candidate that keeps behavior and readability, rerun the affected
+checks and verification skills, commit, and then run the independent review on
+that final commit.
+
 ### Independent fresh-session review checklist
 
-Run independent code review before every push, in a fresh subagent with no
-implementation context (never external `claude -p`, `agy -p` or `codex`),
-using this standard audit prompt checklist against the local branch and the
-exact final local commit SHA:
+Run independent code review before every push, in a fresh
+`claude --model opus --effort medium --strict-mcp-config -p` session via
+`run_claude_review.py` with no implementation context (`--strict-mcp-config`
+without `--mcp-config` avoids loading external MCP servers during local
+read-only review; no `--resume`/`--continue`; never `agy -p` or `codex`;
+always run after `make check-fast` is green on a clean commit), using this
+standard audit prompt checklist against the local branch and the exact final
+local commit SHA:
 
 1. **Card parity:** Verify the diff 1:1 against `<ID>.md` (`Deliver`,
    `Stop conditions`, and `Acceptance`); reject unrequested refactors or missing
@@ -174,7 +224,8 @@ exact final local commit SHA:
    `-bdd` file) is covered by native tests (`@Test`, `Vitest`, `XCUITest`)
    and every `Seeded deviations` case is verified to fail as specified.
 3. **Hard R1 Guardrails and `AGENTS.md`:** Confirm zero R2 scope leaks
-   (collection, training, sync, imported sites, `optional_host_permissions`),
+   (imported sites, model import, `optional_host_permissions`) and zero scope
+   no release has (collection, training, sync, export, Premium),
    zero local `features/content-filtering/sites/` plugin code in
    `github.com/bajor/unpolar`, zero `LINT-01` inline suppressions, no unapproved
    protected-path changes, and

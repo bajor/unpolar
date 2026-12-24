@@ -47,7 +47,8 @@ Every behavioral check carries `@task-060`; B2 also carries
 - **B4.** Given the largest accessibility text size, when the agreement,
   Safari setup guide, site settings, filter editor, "Try it", and extension
   popup open, then their text scales without truncation or overlap and every
-  control stays reachable.
+  control stays reachable (subject to the macOS `MacOSX26.5.sdk` clarification
+  in [P11 Deliver item 1](P11-typography-tokens-and-visual-check.md#deliver)).
 - **B5.** Given Polish text and other Unicode content in an item and a filter
   question/answers, when they are shown and announced, then they are rendered
   and read cleanly.
@@ -83,7 +84,8 @@ On disposable branches:
 ## Acceptance
 
 The [protocol's acceptance](../bdd-follow-ups.md#acceptance) holds for B1 to
-B6, A1 to A3 and the deviations above (R2 collection, model-management screen,
-and imported-site `Allow` controls are absent in R1). Human assistive checks
+B6, A1 to A3 and the deviations above (the R2 model-management screen and
+imported-site `Allow` controls are absent in R1, and no release has collection
+controls). Human assistive checks
 stay recorded once; granting access in Safari's own settings on iOS remains
 a documented manual step.

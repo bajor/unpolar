@@ -5,17 +5,16 @@ repository: github.com/bajor/unpolar-training
 depends_on: ["066e"]
 verifies: "066e"
 status: Deferred
-tier: Free
-release: R2
+release: R3
 ---
 # 066e-bdd. Gherkin scenarios for 066e: Training architecture-diagram skill
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): this card waits for R2, which ships after R1 and before the owner's talk in June 2027 ([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)), and does not run in R1.
+**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md), superseding the 2026-12-06 R2 deferral of [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R1 or R2.
 
 **[user requirement, 2026-11-29 UTC]** Show with Gherkin scenarios that the
 merged task [066e](066e-training-architecture-diagram-skill.md) keeps the
 committed diagram equal to a fresh render of the `local-training` package,
-drawing only R1's commands, and that its skill regenerates the diagram
+drawing only the commands 066b delivers, and that its skill regenerates the diagram
 rather than editing it, under the [follow-up protocol](../bdd-follow-ups.md).
 
 ## Read first
@@ -38,8 +37,8 @@ Every scenario carries `@task-066e`.
   pre-commit hook runs, then DIAG-01 refuses the commit naming the file.
 - **B4.** Given the rendered diagram, when its groups are read, then the
   pure core is drawn apart from the adapters and from the `derive`, `check`
-  and `package` commands, and no `scrub`, `cluster`, `train` or `measure`
-  command appears.
+  and `package` commands, and no `scrub`, `train` or `measure` command
+  appears.
 - **B5.** Given a change to an import edge with a stale diagram, when a
   fresh session follows `architecture-diagram` before a push, then it
   regenerates the diagram and commits it in the same change, and neither
@@ -62,7 +61,7 @@ On disposable branches:
 
 - Write a timestamp into the rendered SVG: B1 fails.
 - Read the modules from a hand-kept list, not the package manifest: B2 fails.
-- Draw the R2 `train` command as a placeholder: B4 fails.
+- Draw the `train` command of L0-05 as a placeholder: B4 fails.
 
 ## Acceptance
 

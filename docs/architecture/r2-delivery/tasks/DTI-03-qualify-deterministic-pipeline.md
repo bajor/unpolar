@@ -5,14 +5,13 @@ trail: Determinism
 repository: github.com/bajor/unpolar
 depends_on: ["DTI-02", "ENG-05"]
 status: Deferred
-tier: Free
 release: R2
 ---
 # DTI-03. Qualify repeatability through the product handler
 
 **[design choice]** Completes REQ-DETERMINISTIC-INFERENCE in the free app.
 The product integrates the qualified engine; it does not duplicate its
-runtime mechanism or make collection/training a prerequisite.
+runtime mechanism or make training a prerequisite.
 
 ## Read first
 

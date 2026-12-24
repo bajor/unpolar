@@ -5,7 +5,6 @@ trail: BYOM
 repository: github.com/bajor/unpolar
 depends_on: ["BYOM-03", "077"]
 status: Deferred
-tier: Free
 release: R2
 ---
 # BYOM-04. Custom model import UX, provenance disclosure, filter fit check and atomic rollback
@@ -28,9 +27,10 @@ iOS, iPadOS and macOS apps on top of card
 
 1. Wire `ModelArtifactSource` in `model-management` to accept both
    project-signed releases (`MODEL-06`) and user-imported compliant non-basal
-   models (file picker, AirDrop, iCloud Drive picker, or HTTPS per `SEC-02`),
-   offline and with zero payment, account or developer approval
-   (`REQ-USER-MODELS`, `REQ-FREE`).
+   models, as files only (file picker, AirDrop or the iCloud Drive file
+   picker), offline and with zero payment, account or developer approval
+   (`REQ-USER-MODELS`, `REQ-FREE`). There is no URL import: the app downloads
+   no model ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 2. Surface the full qualification report in the app UI before activation:
    - Measured peak memory vs platform cap, artifact size, load time, item
      latency, supported languages/scripts, calibration status (*Uncalibrated*
@@ -41,8 +41,10 @@ iOS, iPadOS and macOS apps on top of card
    - Run `PromptFitPort` against existing saved domain filters on that device
      and apply the `BYOM-01` compatibility flow before activating.
 3. Enforce atomic `ModelTuple` activation (`REQ-MODEL-ATOMIC`), per-platform
-   independent selection (Mac vs iPhone/iPad), one-tap rollback to the previous
-   tuple or bundled default, and automatic fail-open + rollback prompt if an
+   independent selection (Mac vs iPhone/iPad) among the bundled default,
+   imported project releases and imported external models
+   (`REQ-MODEL-CHOICE`), one-tap rollback to the previous tuple or bundled
+   default, and automatic fail-open + rollback prompt if an
    imported model causes repeated runtime Jetsam kills or governor pauses in
    Safari.
 

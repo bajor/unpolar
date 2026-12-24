@@ -45,11 +45,14 @@ points of the 026c review on the iPad, each citing
    [section 8.10](../../08-ml-architecture.md#810-one-training-derived-ios-model)
    stands; task `071` picks the number from its sweep.
 
-Not decided here: what `071` does when no sweep point passes both
-`MODEL-05` divergence and the `071b` Polish inflation gate (`<= 1.15x`),
-while the documented global-rank fallback measures 1.47x on the Polish post
-(551 `pico-t` against 374 `pico` tokens, derived from M-2026-12-09 section
-2.2). The owner asked for an explanation first; it stays open for `071`.
+**Follow-up owner decision (2026-12-19 UTC):** on the follow-up iPad review
+for what `071` does when no sweep point passes `33.7`, `MODEL-05` divergence,
+`<= 1.15x` Polish token inflation, and `<= 5%` Polish byte-fallback together,
+the owner chose **Option A** — remove the conflicting global-rank `pico-t`
+fallback (`1.47x` on the Polish post: 551 `pico-t` against 374 `pico` tokens,
+derived from `M-2026-12-09` section 2.2) from card `071`; if no sweep point
+passes all checks together, record the full sweep table and `STOP` for an
+owner decision before advancing to `078`.
 
 ## Read first
 

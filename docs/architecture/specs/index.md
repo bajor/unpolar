@@ -1,26 +1,22 @@
 # Machine-readable design examples
 
-**[design choice, 2026-12-06 UTC; amended 2026-12-11 UTC]** `modules.example.yaml`
-is the Free R2 registry (including opt-in collection, optional private iCloud
-capture sync, local self-export, and compliant custom model import per
-[ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
-Managed cloud personal training, consented provider upload, and billing are
-private Premium composition in R3 or later (REQ-PREMIUM-DATA-TRAINING,
-[ADR-0058](../adr/0058-premium-collection-and-training.md) amended by
-`ADR-0071`).
-
+**[design choice, 2026-12-06 UTC; amended 2026-12-21 UTC]** `modules.example.yaml`
+is the R2 registry, including compliant custom model import
+([ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
+No release has a collection, sync, export, billing or Premium module
+([ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 
 These files show the shape of product-repository configuration. They are not
 deployed. `null` values are filled by the bootstrap PRs in
 [section 25](../25-roadmap.md).
-The registry shows free R2; `ci.example.yml`, `nightly.example.yml` and
+The registry shows R2; `ci.example.yml`, `nightly.example.yml` and
 `release.example.yml` declare `UNPOLAR_RELEASE: R1` (while `modules.example.yaml`
-shows the Free R2 module closure). REL-01 requires generated steps and imports
+shows the R2 module closure). REL-01 requires generated steps and imports
 to match `target_release` and `target_tier`, and rejects copying full-target
 examples unchanged into R1.
 
 - [Executable R1 delivery contract](r1-delivery-contract.yaml): task `001`
-  machine-readable mapping of R1 core and Group I obligations, excluded R2/Premium
+  machine-readable mapping of R1 core and Group I obligations, excluded later
   obligations, bootstrap gate introduction prerequisites, selection policy, and
   R1 UI defaults (companion prose in
   [r1-delivery-contract.md](../r1-delivery/r1-delivery-contract.md)).
@@ -71,15 +67,23 @@ examples unchanged into R1.
   model, device), each measured against its own baseline (`PERF-13`,
   [ADR-0076](../adr/0076-r2-engine-platforms-and-per-configuration-performance-matrix.md);
   R2 only, not used in R1).
+- [R2 hardware TCB residual contract](hardware-tcb.example.yaml):
+  `contract/hardware-tcb.yaml` of `github.com/bajor/unpolar-inference`,
+  separating deterministic Static Arena memory (validated by `verify_plan`)
+  from calibrated OS, driver, and upstream `ggml` kernel residuals enforced
+  by blocking gate `TCB-01` ([ADR-0080](../adr/0080-r2-static-arena-tcb-accounting-and-pragmatic-formal-verification.md);
+  R2 only, not used in R1).
 - [Memory ledger](memory-ledger.example.yaml): section 29.4; the product's
   entries plus the pinned engine's, at most each profile's cap in MiB ([ADR-0072](../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)).
 - [`pico-t` quantization and Polish vocabulary benchmark schema](picot-benchmark-golden.schema.json):
   card `071b` bilingual PL/EN golden evaluation record and exported JSON/Markdown
   report contract (`Q8_0` vs `Q5_K_M` vs `Q4_K_M`, [ADR-0072](../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)).
 - [License register entries](licenses.example.yaml): section 14; read by LIC-01.
-- [Batch, snapshot index and signed release JSON Schema](secure-delivery.schema.json):
-  normative version 1 wire shapes; protocol and semantic checks in [section 32](../32-secure-training-model-delivery.md).
+- [Signed release JSON Schema](secure-delivery.schema.json):
+  normative version 1 release wire shape; protocol and semantic checks in
+  [section 32.4](../32-secure-training-model-delivery.md#324-signed-release-and-trust).
   The `release` definition belongs to the model import contract, which the
-  inference repository publishes; the dataset, snapshot and filter shapes stay
-  in the product's `shared/contracts`.
+  inference repository publishes. The dataset, snapshot and export shapes were
+  removed with collection
+  ([ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
   `model-artifact.example.yml` above is a pipeline, not an artifact manifest.

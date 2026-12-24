@@ -6,7 +6,6 @@ depends_on: ["083"]
 verifies: "083"
 status: Withdrawn
 release: R2-or-later
-premium_scope: [capture_sync, collection_choice]
 ---
 # 083-bdd. Gherkin scenarios for 083: Sync port, CloudKit adapter and the sync setting
 

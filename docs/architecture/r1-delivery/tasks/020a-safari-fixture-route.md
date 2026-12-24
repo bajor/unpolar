@@ -44,8 +44,9 @@ status: Planned
    route. Assign sealed-release qualification for **both X and Instagram**
    ([ADR-0062](../../adr/0062-r1-bundles-x-and-instagram.md)) to active R1
    tasks **075** (dim/reveal and site switching) and **079** (scroll
-   performance qualification), replacing deferred Premium tasks 049/059
-   ([ADR-0064](../../adr/0064-architecture-review-hardening.md)), before
+   performance qualification), replacing tasks 049/059
+   ([ADR-0064](../../adr/0064-architecture-review-hardening.md); both withdrawn
+   by [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)), before
    release tasks 063/064 consume their evidence.
 
 ## Verification and evidence

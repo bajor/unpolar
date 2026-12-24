@@ -41,7 +41,8 @@ Every behavioral check carries `@task-P11`.
   source instead of searching its text.
 - **B5.** Given each app's shells at the largest accessibility text size,
   when their screens are captured, then their text is larger than at the
-  default size.
+  default size (subject to the macOS `MacOSX26.5.sdk` clarification recorded in
+  [P11 Deliver item 1](P11-typography-tokens-and-visual-check.md#deliver)).
 - **B6.** Given a hand edit to a generated Swift or CSS token file, when
   GEN-01 runs, then it fails naming the file.
 

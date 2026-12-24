@@ -6,15 +6,13 @@ status: Proposed
 
 **[design choice]** Domain values are immutable. Pure transition functions describe
 new state and declared effects; adapters commit those transitions transactionally.
-Persist causal operations and bounded snapshots only where offline replay,
-synchronization or recovery requires them. Do not build a general event-sourcing
+Persist bounded snapshots only where recovery requires them. Do not build a general event-sourcing
 framework or use Git/Entire as an application data store.
 
 | Subject | Version/identity | Recovery and compatibility |
 |---|---|---|
-| Feedback | Immutable operation ID/digest plus observed causal heads | Duplicate delivery is idempotent; undo is explicit; missing predecessor remains pending; conflicts are explicit |
-| Settings and filters | Device-local immutable revision; each filter keeps a stable `FilterId` and per-question digests ([ADR-0063](adr/0063-icloud-syncs-only-collected-data.md)) | Pure validation and atomic file replacement per device; never synced or merged; a changed question makes its cached probabilities stale |
-| Dataset | Exact snapshot membership/digests and projection revision | Reproduce the same input independently; new/unsynced events do not mutate an in-flight snapshot |
+| Settings and filters | Device-local immutable revision; each filter keeps a stable `FilterId` and per-question digests ([ADR-0056](adr/0056-filters-stay-on-their-device.md), [ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)) | Pure validation and atomic file replacement per device; never synced or merged; a changed question makes its cached probabilities stale |
+| Dataset | Public source revision and content digest of each approved corpus, its scrub record and the split rule digest (section 8.8) | Reproduce the same input independently from the pinned revision; a new revision never changes a run in flight |
 | Model tuple | Weights (stock or fused), tokenizer, chat template, calibration file, runtime/quantization, profile and purpose digests and the basal lineage (base and any fused adapter); derived artifacts add the parent primary digest | Validate as one tuple; preserve previous valid tuple; compatibility rechecked on rollback |
 | Activation | Device-local monotonically advancing generation | Compare-and-swap and crash journal; remote metadata never silently selects active weights |
 | Contract | Schema + semantic version + golden fixtures per released app version | Tested mixed-version support; additive expand/migrate/remove, because devices update at different times |
@@ -25,13 +23,10 @@ framework or use Git/Entire as an application data store.
 ## Required pure-state properties
 
 1. Replay of the same valid operation set yields the same effective state.
-2. Duplicate and reordered delivery converges, including revoke-before-mark.
-3. Clock skew cannot change conflict authority or train on a revoked mark.
-4. An acknowledged durable transaction survives process restart.
-5. Account/erasure generation changes cannot resurrect or reassign old content.
-6. Only validated compatible artifact tuples become active; interruption leaves
+2. An acknowledged durable transaction survives process restart.
+3. Only validated compatible artifact tuples become active; interruption leaves
    one valid active generation or an explicit unavailable state.
-7. A stale effect cannot execute after consent or state-generation changes.
+4. A stale effect cannot execute after consent or state-generation changes.
 
 [Property and mutation verification](27-functional-core-verification.md) must test
 these properties against the actual transition implementation. Formal models in
@@ -47,9 +42,9 @@ bounded scope; a diagram alone does not verify convergence or crash behavior.
 5. Observe supported consumers, then remove old behavior in a later reviewed major
    release. Persisted-data migrations must support recovery from interruption.
 
-Erasure deliberately overrides payload immutability under a separately specified
-retention protocol. Keep a minimal tombstone that prevents replay resurrection;
-do not retain sensitive text solely to make an append-only claim true.
+Local reset deliberately overrides payload immutability: it deletes the
+device's filters and settings (card `041a`) rather than keeping them to make
+an append-only claim true.
 
 **Acceptance:** each versioned state has one owner, deterministic migration/recovery
 fixtures and a failing seeded defect. A monorepo PR is atomic in source, not in

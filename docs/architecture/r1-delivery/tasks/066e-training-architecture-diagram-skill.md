@@ -4,12 +4,11 @@ trail: I
 repository: github.com/bajor/unpolar-training
 depends_on: ["066b-bdd", "BYOM-01"]
 status: Deferred
-tier: Free
-release: R2
+release: R3
 ---
 # 066e. Architecture-diagram verification skill for the training repository
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): this card waits for R2, which ships after R1 and before the owner's talk in June 2027 ([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)), and does not run in R1.
+**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md), superseding the 2026-12-06 R2 deferral of [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R1 or R2.
 
 **[user requirement, 2026-11-27 UTC]** Right after the repository is created,
 generate its architecture-diagram verification skill with the vendored
@@ -34,7 +33,7 @@ for this one.
 
 1. Add this repository's own deterministic generator: render the
    `local-training` package's modules and their import edges, separating the
-   pure core (deduplication, clustering decisions, lineage) from the
+   pure core (lineage and derivation decisions) from the
    adapters and the `derive`, `check` and `package` commands, read from the
    package manifest and the import graph, into
    `docs/diagrams/architecture.svg` with stable ordering and no timestamps.
@@ -54,9 +53,9 @@ renders of one tree are byte-identical.
 
 ## Stop conditions
 
-Do not hand-edit the SVG or the vendored generator. The diagram shows R1's
-commands only; do not draw the R2 commands (`scrub`, `cluster`, `train`,
-`measure`) before they exist.
+Do not hand-edit the SVG or the vendored generator. The diagram shows the
+commands 066b delivers only; do not draw the L0 and L1 commands (`scrub`,
+`train`, `measure`) before they exist.
 
 ## Acceptance
 

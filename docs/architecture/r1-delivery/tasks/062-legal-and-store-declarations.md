@@ -46,15 +46,21 @@ status: Planned
    document digests before checking the live public privacy-policy URL. Keep
    publishing/access needs explicit and outside app data flow.
 4. Describe R1's local classification, user filters and bundled sites
-   ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)).
+   ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)). State in
+   the Privacy Policy, Terms, summary and store description, in English and
+   Polish, that unpolar collects no user data, syncs nothing through iCloud
+   and has no paid features, account or subscription, in this and every later
+   release (REQ-NO-COLLECTION, REQ-CONFIG-SYNC, REQ-FREE,
+   [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)); describe no collection, export,
+   training on user data or paid tier as coming.
    Declare `"Data Not Collected"` in `platform/apple/shared/legal/app-privacy.yaml`
    matching [section 31.1](../../31-privacy-consent-and-legal-notices.md#311-what-the-developer-receives)
    (with on-device-only settings/filters and Privacy Manifest disclosures in
-   `PrivacyInfo.xcprivacy`). Keep the release and tier scope
+   `PrivacyInfo.xcprivacy`). Keep the release scope
    aligned with [section 25](../../25-roadmap.md#254-releases-after-bootstrap).
-   Author and commit the owner-signed R1 Free
+   Author and commit the owner-signed R1
    [section 31.9](../../31-privacy-consent-and-legal-notices.md#319-processing-authority-and-external-admission)
-   release assessment record at `platform/apple/shared/legal/r1-free-release-assessment.yaml`
+   release assessment record at `platform/apple/shared/legal/r1-release-assessment.yaml`
    (controller/local-processing roles, bases, TestFlight external beta scope,
    `eu_dsa_trader_status: deferred_until_app_store` or owner status, and owner
    signoff date) required by `LEGAL-01`, and record the owner's legal review
@@ -65,7 +71,9 @@ status: Planned
 Run `make check-apple-submission` (`APP-01`) and `make legal-verify` (`LEGAL-01`)
 — implemented and maintained here — against actual build resources and
 observed behavior. A missing notice, digest, API reason or supporting evidence
-must fail. Verify no developer data collection, account or purchase is introduced.
+must fail. Verify no developer data collection, account or purchase is
+introduced, and that every shipped document carries the no-collection and
+no-paid-features statement of item 4.
 
 ## Stop conditions
 
@@ -75,4 +83,6 @@ store answers without the authorized owner. Missing required declarations block 
 ## Acceptance
 
 Actual packaged documents, public policy access and store declarations agree with
-the R1 binary's measured privacy behavior and shipped dependency licenses.
+the R1 binary's measured privacy behavior and shipped dependency licenses, and
+each states that unpolar collects nothing and has no paid features in any
+release.

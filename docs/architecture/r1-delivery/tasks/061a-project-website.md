@@ -32,17 +32,18 @@ already holds for the release, so it cannot state something the app does not.
    approved under PKG-01; do not write a partial Markdown parser.
 2. Build these pages, in plain, direct sentences:
    - **What unpolar is:** what the app does on the device, that it is free
-     and complete without any paid service, and that the developer receives
-     no data (31.1).
+     with no paid features, account or subscription, and that the developer
+     receives no data, in this and every later release (31.1, REQ-FREE,
+     REQ-NO-COLLECTION, [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
    - **Code:** every public repository of section 5.1 with its URL, license
      and purpose, and each release's manifest (seeded initially from
      `perf/bundled-models.lock.json` and task `P16`'s manifest generator before
      task `063`'s sealed release exists) and notes (task P16), so a reader can
      match a release to its source commits.
    - **How it works:** models run on the device, the user writes their own
-     filters, and R1 stores nothing the user browses and syncs nothing
-     through iCloud ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
-     [ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md)), with
+     filters, and unpolar stores nothing the user browses and syncs nothing
+     through iCloud, in any release ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
+     [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)), with
      links to `docs/architecture/` (and to task `061`'s user guide once `062`
      rebuilds and republishes the site after `061` lands).
    - **Data:** the English (`en`) Privacy Policy, Terms and AI notice of the

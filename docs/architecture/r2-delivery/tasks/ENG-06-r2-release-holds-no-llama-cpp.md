@@ -5,7 +5,6 @@ trail: ENG
 repository: github.com/bajor/unpolar
 depends_on: ["BYOM-01"]
 status: Deferred
-tier: Free
 release: R2
 ---
 # ENG-06. An R2 release cannot hold llama.cpp (REL-01 fixture)

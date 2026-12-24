@@ -158,21 +158,21 @@ interleavings:
     deciding_authority: "SafariWebExtensionHandler reading durable App Group EffectiveStateRevision on GetSiteStatus (for GetPageState / focus / visibility) or on ItemBatch admission before decode"
     native_pre_decision_check_decides_last: true
     expected_page_behavior: "New tab receives Off or Paused(agreementMissing | filteringOff) from GetPageState and remains inert (0 DOM reads, 0 observers, 0 inference, 0 dimming). Open tab receives SiteStateChanged(stopAndReveal), reveals all dimmed items, detaches observers, drops pending queues, and transitions to inert."
-    durable_write_behavior: "R1 has zero browsing-content durable writes; stale SetSiteFiltering/SetFiltering commands fail CAS on expectedRevision. In R2+, Capture rejects before commit (zero durable write)."
+    durable_write_behavior: "No release makes a browsing-content durable write (ADR-0081); stale SetSiteFiltering/SetFiltering commands fail CAS on expectedRevision."
 
   - id: during_processing
     phase: "Disablement or agreement withdrawal committed while ItemBatch is in flight or BasalRuntime is decoding"
     deciding_authority: "SafariWebExtensionHandler post-decode, pre-reply durable App Group EffectiveStateRevision re-check (plus immediate popup SiteStateChanged broadcast when toggled in popup)"
     native_pre_decision_check_decides_last: true
     expected_page_behavior: "Running decode does not interrupt llama_decode mid-call, but immediately before emitting any ItemDecision or dim command the native handler re-checks durable App Group state, suppresses the dim decision, and returns StaleRevision/Unauthorized carrying the current EffectiveStateRevision and stopAndReveal. Background discards earlier-revision replies and broadcasts SiteStateChanged(stopAndReveal); page reveals all dimmed items, detaches observers, drops pending queues, and never dims the in-flight item."
-    durable_write_behavior: "R1 performs zero browsing-content durable writes. In R2+, an atomic App Group write transaction re-checks durable consent/collection/site state before commit and aborts without writing."
+    durable_write_behavior: "No release makes a browsing-content durable write (ADR-0081)."
 
   - id: before_presentation_or_commit
-    phase: "Disablement or agreement withdrawal committed after decode completed and before page DOM presentation (or before R2+ durable write commit)"
-    deciding_authority: "Native pre-reply durable revision check decides last before issuing any dim decision (and native atomic App Group transaction check decides last before any R2+ durable write commit); content script presentation guard enforces revision, activationToken, pageSessionId, contentRevision, reveal precedence, deadline, and refreshPending == false immediately before DOM mutation"
+    phase: "Disablement or agreement withdrawal committed after decode completed and before page DOM presentation"
+    deciding_authority: "Native pre-reply durable revision check decides last before issuing any dim decision; content script presentation guard enforces revision, activationToken, pageSessionId, contentRevision, reveal precedence, deadline, and refreshPending == false immediately before DOM mutation"
     native_pre_decision_check_decides_last: true
-    expected_page_behavior: "For popup changes, SiteStateChanged(stopAndReveal) advances page state to inert so any late PresentationCommand(dim) from the older revision is rejected as Stale. For app-side changes while a reply is already crossing IPC, pending focus/visibility refresh blocks new dimming until GetSiteStatus returns the newer revision and stopAndReveal clears any dimmed item immediately; an already-committed R2+ durable write cannot be un-committed by later cancellation and is disclosed honestly rather than silently dropped."
-    durable_write_behavior: "Preventing a durable write (atomic native App Group pre-commit check) is independent of stopping DOM extraction or page presentation; cancellation after commit reports committed receipt honestly."
+    expected_page_behavior: "For popup changes, SiteStateChanged(stopAndReveal) advances page state to inert so any late PresentationCommand(dim) from the older revision is rejected as Stale. For app-side changes while a reply is already crossing IPC, pending focus/visibility refresh blocks new dimming until GetSiteStatus returns the newer revision and stopAndReveal clears any dimmed item immediately."
+    durable_write_behavior: "No release makes a browsing-content durable write (ADR-0081); settings writes keep their atomic pre-commit check, which is independent of stopping DOM extraction or page presentation."
 
 separated_concerns:
   - id: stop_page_extraction
@@ -191,9 +191,8 @@ separated_concerns:
 
   - id: prevent_durable_write
     summary: "Preventing unauthorized or stale durable writes to the App Group store"
-    mechanism: "Atomic App Group store transactions enforce compare-and-swap on expectedRevision for R1 settings mutations (SetSiteFiltering/SetFiltering) and verify durable AgreementState == current inside the write transaction before commit; R1 stores zero browsed page text or captures (R2+ Premium extends the same atomic pre-commit authority check to Capture, sync, and export)."
-    gates: [SITE-01, LEGAL-01, PRIV-03]
-    future_r2_gates: [PAIR-01, DATA-01, CFG-01]
+    mechanism: "Atomic App Group store transactions enforce compare-and-swap on expectedRevision for R1 settings mutations (SetSiteFiltering/SetFiltering) and verify durable AgreementState == current inside the write transaction before commit; no release stores browsed page text (ADR-0081)."
+    gates: [SITE-01, LEGAL-01, PRIV-03, SEC-01]
     proves_other_concerns: false
     why_separate: "Preventing a durable write in the native store does not prove the browser content script stopped reading the page or stopped presenting stale dimming."
 

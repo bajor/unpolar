@@ -29,8 +29,11 @@ TestFlight Beta metadata, localized EN/PL `What to Test` notes and step-by-step
    feedback email/URL, localized privacy policy URLs (English `/` from task
    `061a`/`061b` for EN metadata; Polish `/pl/` from task `061d` for PL
    metadata) and R1 beta release notes, matching the shipped R1 inference-only
-   scope (zero mention of collection, iCloud sync, model import, training or
-   Premium), plus the `062` `r1-free-release-assessment.yaml` reference (full
+   scope (zero mention of model import or training). The Beta App Description
+   states that unpolar collects no user data, syncs nothing through iCloud and
+   has no paid features in this and every later release, and no text presents
+   collection, iCloud sync or Premium as present or coming
+   ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)). Add the `062` `r1-release-assessment.yaml` reference (full
    App Store marketing keywords and EU DSA storefront publication move after R1).
 2. Capture and commit deterministic helper screenshots only as needed for beta
    documentation or review notes (light and dark, English and Polish) using
@@ -57,19 +60,22 @@ TestFlight Beta metadata, localized EN/PL `What to Test` notes and step-by-step
      walkthrough/live-demo video link showing Safari dimming/reveal on X and
      Instagram in case the Beta App Review team lacks or declines to sign into
      a personal X/Instagram account (since X blocks logged-out feeds);
-   - note that no iCloud, analytics, tracking or in-app purchases exist in R1.
+   - note that no iCloud sync, data collection, analytics, tracking or in-app
+     purchases exist in R1 or any later release.
 
 ## Verification and evidence
 
 Native check (`@task-062a`, `@REQ-INFORMED-CONSENT`, `@REQ-FREE`,
 `@REQ-NO-COLLECTION`) verifies that TestFlight beta metadata and review notes
 match the shipped R1 scope, link the live EN (`/`, task `061a`/`061b`) and PL
-(`/pl/`, task `061d`) Privacy Policy URLs, contain zero forbidden R2/Premium
-claims and use only synthetic screenshot fixtures:
+(`/pl/`, task `061d`) Privacy Policy URLs, contain zero forbidden R2,
+collection or paid-feature claims and use only synthetic screenshot fixtures:
 - **B1.** Given EN/PL TestFlight beta metadata under `platform/apple/shared/store/`,
   when scanned, then EN metadata links `/` (`061a`/`061b`), PL metadata links
-  `/pl/` (`061d`), and neither mentions collection, iCloud sync, model import,
-  training, or Premium.
+  `/pl/` (`061d`), each Beta App Description states that unpolar collects no
+  user data and has no paid features in any release, and neither mentions
+  model import or training nor presents collection, iCloud sync or Premium as
+  present or coming.
 - **B2.** Given any committed light/dark EN/PL screenshots, when inspected, then
   only synthetic fixtures appear with zero real user handles or third-party posts.
 - **B3.** Given Beta App Review Notes, when checked, then they document offline
@@ -82,7 +88,8 @@ claims and use only synthetic screenshot fixtures:
 
 ## Seeded deviations
 
-- Mention iCloud sync, collection, or Premium features in EN/PL `What to Test` or beta release notes: **B1** fails.
+- Offer or announce iCloud sync, collection, or Premium features in EN/PL `What to Test` or beta release notes: **B1** fails.
+- Drop the no-collection, no-paid-features statement from the PL Beta App Description: **B1** fails.
 - Omit offline `"Try it"` instructions from Beta App Review Notes: **B3** fails.
 
 ## Stop conditions

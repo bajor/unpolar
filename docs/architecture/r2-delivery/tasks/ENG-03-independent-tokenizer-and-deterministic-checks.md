@@ -5,7 +5,6 @@ trail: ENG
 repository: github.com/bajor/unpolar-inference
 depends_on: ["ENG-02"]
 status: Deferred
-tier: Free
 release: R2
 ---
 # ENG-03. Independent selectable Rust tokenizer, Single Vocab Ownership and 3-tier deterministic checks (`TOK-02`)
@@ -93,4 +92,7 @@ deterministic model-tokenizer compatibility verification (`TOK-02`, extending
 - `TOK-01` passes `100%` identical token IDs against Hugging Face reference
   across `pico`, `pico-t`, and reference R2 BYOM tokenizers (BPE, Unigram, WordPiece),
   and fuzzing/property tests over `.uvocab` v1 binary parsing and streaming
-  JSON/GGUF compilation pass with zero panics or OOM aborts.
+  JSON/GGUF compilation pass with zero panics or OOM aborts (extended with
+  `Kani` + `Miri` + committed `cargo-fuzz` corpus in
+  [FV-03](FV-03-uvocab-kani-fuzz-dti-tla-tcb01-and-engine-skill.md),
+  [ADR-0080](../../adr/0080-r2-static-arena-tcb-accounting-and-pragmatic-formal-verification.md)).

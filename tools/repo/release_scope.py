@@ -1,4 +1,4 @@
-"""Release and tier scope enforcement (REL-01; ADR-0036, ADR-0055, ADR-0058, ADR-0062, ADR-0063, ADR-0068, ADR-0071)."""
+"""Release and tier scope enforcement (REL-01; ADR-0036, ADR-0055, ADR-0062, ADR-0068, ADR-0071, ADR-0081)."""
 
 from __future__ import annotations
 
@@ -27,13 +27,18 @@ from .release_cut import RELEASE_ORDER
 CONTRACT_REL = "docs/architecture/specs/r1-delivery-contract.yaml"
 FORBIDDEN_LOCAL_SITES_PREFIX = "features/content-filtering/sites"
 R1_ALLOWED_SITES = frozenset({"x", "instagram"})
-R1_DEFERRED_FREE_R2_MODULES = frozenset({"feedback-collection", "training-export", "device-sync"})
+FORBIDDEN_COLLECTION_SYNC_MODULES = frozenset({"feedback-collection", "training-export", "device-sync"})
 FORBIDDEN_TRAINING_MODULES = frozenset({"training", "local-training", "unpolar-training"})
 FORBIDDEN_PREMIUM_MODULES = frozenset(
     {"unpolar-premium", "premium", "premium-billing", "premium-training", "premium-upload"}
 )
 FORBIDDEN_EXTERNAL_MODULES = frozenset({"decision-runtime"})
-FORBIDDEN_ALWAYS_MODULES = FORBIDDEN_TRAINING_MODULES | FORBIDDEN_PREMIUM_MODULES | FORBIDDEN_EXTERNAL_MODULES
+FORBIDDEN_ALWAYS_MODULES = (
+    FORBIDDEN_COLLECTION_SYNC_MODULES
+    | FORBIDDEN_TRAINING_MODULES
+    | FORBIDDEN_PREMIUM_MODULES
+    | FORBIDDEN_EXTERNAL_MODULES
+)
 FORBIDDEN_TRAINING_PATH_ROOTS = (
     "training",
     "local-training",
@@ -220,15 +225,15 @@ def _check_module_identities(registry: ModuleRegistry) -> list[str]:
                 f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: closed Premium module '{mod.id}' "
                 "is forbidden in free builds (ADR-0058, ADR-0071)"
             )
+        elif mod.id in FORBIDDEN_COLLECTION_SYNC_MODULES:
+            errors.append(
+                f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: collection/sync/export module '{mod.id}' "
+                "is forbidden in every release (ADR-0081)"
+            )
         elif mod.id in FORBIDDEN_EXTERNAL_MODULES:
             errors.append(
                 f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: external module '{mod.id}' "
                 "lives outside unpolar (ADR-0037)"
-            )
-        if mod.id in R1_DEFERRED_FREE_R2_MODULES and mod.release == "R1":
-            errors.append(
-                f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: '{mod.id}' is deferred to Free R2 "
-                "and cannot declare release 'R1' (ADR-0055, ADR-0063, ADR-0071)"
             )
         if RELEASE_ORDER[mod.release] > target_rank and (mod.languages or mod.depends_on or mod.requirements):
             errors.append(
@@ -272,12 +277,6 @@ def _check_module_dependencies(registry: ModuleRegistry) -> list[str]:
         for dep in mod.depends_on:
             if dep in FORBIDDEN_ALWAYS_MODULES or "premium" in dep.split("-"):
                 errors.append(f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: forbidden dependency '{dep}'")
-                continue
-            if registry.target_release == "R1" and dep in R1_DEFERRED_FREE_R2_MODULES:
-                errors.append(
-                    f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: R1 module cannot depend on "
-                    f"'{dep}' (deferred to Free R2; ADR-0055, ADR-0063, ADR-0071)"
-                )
                 continue
             if dep == mod.id:
                 errors.append(f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: module cannot depend on itself")

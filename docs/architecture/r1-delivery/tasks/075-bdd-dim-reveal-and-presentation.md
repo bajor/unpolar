@@ -54,7 +54,7 @@ Every behavioral check carries `@task-075`; B1 to B4 also carry
   activation or `max_outstanding_total` in all.
 - **B6.** Given onboarding and Settings, when they are opened, then they show
   the R1 AI notice truthfully describing local on-device inference (no
-  collection-only wording in R1; if mobile qualification ever failed, R1 ships
+  collection wording, since no release collects; if mobile qualification ever failed, R1 ships
   macOS only per ADR-0064 decision 15).
 - **B7.** Given tab A active with two messages outstanding, when the user
   activates tab B and then A again before they are answered, then their

@@ -3,7 +3,10 @@ id: "013"
 trail: B
 repository: github.com/bajor/unpolar
 depends_on: ["012"]
-status: Planned
+status: Done
+completed_at: 2026-12-20
+completed_commit: "583b9f3a253aec567de77f92530e1cf2229d3ffe"
+completed_ref: "https://entire.com/gh/bajor/-/trails/145/changes/unpolar/25"
 ---
 # 013. Establish protected-path and merge safeguards
 

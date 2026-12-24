@@ -3,7 +3,10 @@ id: "012"
 trail: B
 repository: github.com/bajor/unpolar
 depends_on: ["009", "010", "011", "P15"]
-status: Planned
+status: Done
+completed_at: 2026-12-20
+completed_commit: "6035f3c56fe4a5f56db23121f9b9105bd61dcdca"
+completed_ref: "https://entire.com/gh/bajor/-/trails/141/changes/unpolar/24"
 ---
 # 012. Generate release-aware GitHub Actions checks
 

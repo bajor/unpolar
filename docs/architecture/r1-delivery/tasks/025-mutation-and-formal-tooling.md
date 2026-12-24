@@ -27,8 +27,8 @@ status: Planned
 4. Integrate the qualified `MUT-01` (`make module-mutation`) and R1 `FORM-01`
    TLC toolchain canary (`make check-formal-canary` on `ubuntu-latest` using the
    bounded local state-machine fixture, proving counterexample detection and
-   zero-state failure; full `make module-formal` for `model-management` /
-   capture models activates in R2 alongside deferred task `077`) into
+   zero-state failure; full `make module-formal` for `model-management`
+   activates in R2 alongside deferred task `077`) into
    `unpolar-nightly` selection (removed from R1 Stage-B PR blocking per
    [ADR-0064](../../adr/0064-architecture-review-hardening.md)), with nonempty
    real target registration and correct failure propagation (keeping Swift
@@ -50,4 +50,4 @@ not an unapproved exception, weakened threshold or homegrown substitute.
 
 The selected verification tools have reproducible success/failure evidence and run
 cleanly in `unpolar-nightly` via `make check-formal-canary` and `MUT-01` in R1
-(and full `make module-formal` in R2+ when `077` and collection ship).
+(and full `make module-formal` in R2+ when `077` ships).

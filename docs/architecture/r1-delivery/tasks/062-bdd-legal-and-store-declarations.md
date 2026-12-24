@@ -50,23 +50,27 @@ and B5 `@REQ-NO-COLLECTION` and `@REQ-FREE`.
   `platform/apple/shared/legal/`, then they match.
 - **B5.** Given the observed storage and traffic evidence of task 057, when
   the shipped documents and store declarations are compared with it, then
-  they declare no data the developer collects, no account and no purchase.
+  they declare no data the developer collects, no account and no purchase,
+  and each states that unpolar collects no user data and has no paid
+  features in this and every later release (ADR-0081).
 - **B6.** Given the shipped Terms, Privacy Policy and summary, when they are
   compared with the R1 scope, then they describe local classification,
   user filters and R1 TestFlight external beta distribution
   ([ADR-0069](../../adr/0069-r1-testflight-beta-and-website-invitations.md))
-  as shipped, say that settings and filters stay on each device, and claim no
-  iCloud sync, model import, imported sites, export or training
-  ([ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md)).
+  as shipped, say that settings and filters stay on each device and never
+  sync, claim no model import or imported sites in R1, and present no iCloud
+  sync, collection, export, training on user data or paid tier as present or
+  coming ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 - **B7.** Given `platform/apple/shared/legal/app-privacy.yaml`, when it is read,
-  then it declares no iCloud storage, because R1 syncs nothing.
+  then it declares no iCloud storage, because no release syncs anything.
 
 ## Architecture checks
 
 - **A1.** Given `platform/apple/shared/legal/app-privacy.yaml`, the privacy
-  manifests, and the R1 Free section 31.9 release assessment record, when
-  LEGAL-01's release verification runs, then they match the collection observed
-  under section 31.1 and a missing 31.9 R1 Free assessment fails release.
+  manifests, and the R1 section 31.9 release assessment record, when
+  LEGAL-01's release verification runs, then they match section 31.1's
+  statement that the developer receives no data, and a missing 31.9 R1
+  assessment fails release.
 - **A2.** Given a fixture diff that changes a file under
   `platform/apple/shared/legal/`, when the protected-path policy check runs on it,
   then it reports the path as protected, so the change waits for a
@@ -83,6 +87,8 @@ On disposable branches:
 - Describe iCloud sync in the summary as a setting the user can turn on:
   B6 fails.
 - Declare iCloud storage of synced data in `app-privacy.yaml`: B7 fails.
+- Drop the no-collection statement from the Privacy Policy, or announce a
+  paid tier for a later release in the Terms: B5 fails.
 
 ## Acceptance
 

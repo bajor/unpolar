@@ -2,7 +2,7 @@
 type: ADR
 status: Partly superseded
 supersedes: "0018"
-amended_by: "0033, 0034, 0047"
+amended_by: "0033, 0034, 0047, 0081 (no clusters of a user's marks or suggested filters)"
 ---
 # ADR-0029: Categories from LLM-named clusters; no model evaluation
 

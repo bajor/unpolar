@@ -16,8 +16,8 @@ frequently queued or abandoned PR jobs. Per owner instruction on 2026-12-18,
 `github.com/bajor/unpolar` were changed to manual advisory
 (`workflow_dispatch`) in GitHub Actions CI while full local macOS enforcement
 ran in `.githooks/pre-commit` and `.githooks/pre-push`. At the beginning of
-R2 — immediately after `BYOM-01` closes and before R2 engine, BYOM,
-collection, determinism, or training implementation tracks begin — restore
+R2 — immediately after `BYOM-01` closes and before the R2 engine, BYOM and
+determinism tracks or the R3 training tracks begin — restore
 mandatory macOS CI execution in GitHub Actions (either on GitHub-hosted
 `macos-26` once runner capacity is reliable, or on dedicated macOS CI runners).
 

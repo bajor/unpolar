@@ -14,7 +14,7 @@ status: Planned
 - [Agent protocol](../agent-protocol.md)
 - [Site scope](../../06-plugin-architecture.md#site-plugins)
 - [Extraction contract](../../06-plugin-architecture.md#siteplugin-contract)
-- [Minimized fields](../../31-privacy-consent-and-legal-notices.md#312-redaction-on-the-device-before-storage)
+- [Capture window](../../09-data-architecture.md#capture-window)
 
 ## Deliver
 
@@ -74,7 +74,7 @@ status: Planned
    hashes (never hashing raw post text/content into any persisted or logged
    identifier).
 4. Supply presentation anchors for the host to dim and reveal the item. The
-   public R1 contract exposes no collection controls (`ADR-0058`). Tag Vitest
+   public contract exposes no collection controls in any release (`ADR-0081`). Tag Vitest
    tests with `@task-045` and `@REQ-SITE-CHOICE` so `036g`'s `release.json`
    includes them for offline `TRACE-01`. Merging to `main` publishes immutable
    `v1.1.0` (`unpolar-sites-v1.1.0.tgz`, `SHA256SUMS`, `release.json`) to
