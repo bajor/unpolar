@@ -200,7 +200,9 @@ def _seed_minimal_skills_lock(repo: Path) -> None:
 
     for component_skill in (
         "platform/apple/ios/.agents/skills/ios-app-ux",
+        "platform/apple/ios/.agents/skills/ios-app-visual",
         "platform/apple/macos/.agents/skills/macos-app-ux",
+        "platform/apple/macos/.agents/skills/macos-app-visual",
     ):
         src_dir = REPO_ROOT / component_skill
         assert src_dir.is_dir(), f"Missing component skill directory: {src_dir}"

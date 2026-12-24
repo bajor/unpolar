@@ -348,12 +348,24 @@ rules:
   rule: '`platform/apple/macos/.agents/skills/macos-app-ux/SKILL.md` (active, task `P10`): run whenever touching `platform/apple/macos`, `platform/apple/shared/UI`, or macOS Safari extension UI to verify native-first controls against `platform/apple/macos/UX-DECISIONS.md`, focus preservation, discoverability, shared app/extension interaction parity, and R1 screen presence (`not_present` for unbuilt screens).'
   classification: judgment
   skill: macos-app-ux
+- id: root-done-02g4
+  file: AGENTS.md
+  section: Before you say you are done
+  rule: '`platform/apple/ios/.agents/skills/ios-app-visual/SKILL.md` (active, task `P12`): run whenever touching `platform/apple/ios`, `platform/apple/shared/UI`, or iOS Safari extension UI; runs `make visual-check` first and reviews iPhone, iPad, and popup screenshots (light/dark, default and AccessibilityXXXL) plus blurred squint copies against the six P12 visual criteria.'
+  classification: judgment
+  skill: ios-app-visual
+- id: root-done-02g5
+  file: AGENTS.md
+  section: Before you say you are done
+  rule: '`platform/apple/macos/.agents/skills/macos-app-visual/SKILL.md` (active, task `P12`): run whenever touching `platform/apple/macos`, `platform/apple/shared/UI`, or macOS Safari extension UI; runs `make visual-check` first and reviews macOS shell and popup screenshots (light/dark, native `Font.TextStyle` per P11 Deliver item 1, and popup 16px/32px) plus blurred squint copies against the six P12 visual criteria.'
+  classification: judgment
+  skill: macos-app-visual
 - id: root-done-02h
   file: AGENTS.md
   section: Before you say you are done
-  rule: '`ios-app-visual`/`macos-app-visual` (`P12`), and `verify-unpolar` (`022`) whenever touching UI, Safari, or model changes.'
+  rule: '`verify-unpolar` (`022`) whenever touching UI, Safari, or model changes.'
   classification: later_task
-  task: P12
+  task: '022'
 - id: root-done-02i
   file: AGENTS.md
   section: Before you say you are done

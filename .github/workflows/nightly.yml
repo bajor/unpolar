@@ -54,9 +54,9 @@ jobs:
       - name: Check committed architecture diagram against manifests
         run: make check-arch-diagram
   check-visual:
-    name: nightly typography check (STYLE-01; advisory)
+    name: nightly typography and visual review check (STYLE-01; advisory)
     runs-on: macos-26
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -73,8 +73,20 @@ jobs:
           cache: pnpm
       - name: Sync TypeScript workspace dependencies
         run: make sync-ts
+      - name: Sync macOS Apple CLI tools (swiftlint, xcodegen)
+        run: make sync-macos-tools
       - name: Run AST-based per-app typography check
         run: make visual-check
+      - id: visual-reports
+        name: Generate per-app visual review reports and squint copies (P12)
+        run: make check-visual-reports
+      - name: Upload per-app visual review reports and captures (P12)
+        if: ${{ !cancelled() && (steps.visual-reports.outcome == 'success' || steps.visual-reports.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-verification-reports
+          path: build/visual-verification/
+          if-no-files-found: error
   check-all-macos:
     name: nightly macOS verification (FMT-01 LINT-01 TYPE-01 PROP-01 APL-01 DEV-01; manual macos-26 advisory)
     runs-on: macos-26

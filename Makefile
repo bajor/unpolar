@@ -33,10 +33,10 @@ REF ?=
 PERF_REPO ?= $(UNPOLAR_PERFORMANCE_REPO)
 REPORT_COMMIT ?= HEAD
 
-.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens visual-check check-release generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts check-graph check-licenses check-security check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-apple check-fast check check-all-portable check-all-macos check-all test
+.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens visual-check check-release generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts check-graph check-licenses check-security check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-visual-reports check-apple check-fast check check-all-portable check-all-macos check-all test
 
 help:
-	@echo "Targets: bootstrap, sync-ts, sync-macos-tools, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, gen-arch-diagram, check-arch-diagram, gen-tokens, check-tokens, visual-check, check-release, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-apple, check, check-all-portable, check-all-macos, check-all, test"
+	@echo "Targets: bootstrap, sync-ts, sync-macos-tools, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, gen-arch-diagram, check-arch-diagram, gen-tokens, check-tokens, visual-check, check-release, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-visual-reports, check-apple, check, check-all-portable, check-all-macos, check-all, test"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -399,6 +399,21 @@ check-ux-reports:
 	else \
 		$(REPO_PY) platform/apple/ios/.agents/skills/ios-app-ux/scripts/ux_verify.py --routes static --output-dir build/ux-verification/ios || ios_rc=$$?; \
 		$(REPO_PY) platform/apple/macos/.agents/skills/macos-app-ux/scripts/ux_verify.py --routes static --output-dir build/ux-verification/macos || macos_rc=$$?; \
+	fi; \
+	test "$$ios_rc" -eq 0 && test "$$macos_rc" -eq 0
+
+check-visual-reports:
+	@ios_rc=0; macos_rc=0; \
+	if [ "$$(uname -s)" = "Darwin" ] && [ -d Unpolar.xcodeproj ]; then \
+		$(REPO_PY) platform/apple/ios/.agents/skills/ios-app-visual/scripts/visual_review.py --routes simulator --output-dir build/visual-verification/ios || ios_rc=$$?; \
+		if $(REPO_PY) -c "from pathlib import Path; from tools.repo.apple_verify import _macos_automation_mode_ready; raise SystemExit(0 if _macos_automation_mode_ready(Path('.')) else 1)"; then \
+			$(REPO_PY) platform/apple/macos/.agents/skills/macos-app-visual/scripts/visual_review.py --routes macos --output-dir build/visual-verification/macos || macos_rc=$$?; \
+		else \
+			$(REPO_PY) platform/apple/macos/.agents/skills/macos-app-visual/scripts/visual_review.py --routes static --output-dir build/visual-verification/macos || macos_rc=$$?; \
+		fi; \
+	else \
+		$(REPO_PY) platform/apple/ios/.agents/skills/ios-app-visual/scripts/visual_review.py --routes static --output-dir build/visual-verification/ios || ios_rc=$$?; \
+		$(REPO_PY) platform/apple/macos/.agents/skills/macos-app-visual/scripts/visual_review.py --routes static --output-dir build/visual-verification/macos || macos_rc=$$?; \
 	fi; \
 	test "$$ios_rc" -eq 0 && test "$$macos_rc" -eq 0
 

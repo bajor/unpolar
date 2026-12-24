@@ -362,11 +362,13 @@ class P03aVerificationSkillsProtectionTests(unittest.TestCase):
         """@task-P03a regression: dropping a pattern in HEAD while editing that skill still flags the skill via base."""
         with tempfile.TemporaryDirectory() as tmp:
             fixture = _init_p03a_fixture_repo(Path(tmp))
-            skill_rel, base_sha = _seed_component_verification_skill(fixture, "platform/apple/ios", "ios-app-visual")
+            skill_rel, base_sha = _seed_component_verification_skill(
+                fixture, "platform/apple/ios", "ios-fixture-verify"
+            )
 
             policy_path = fixture / PROTECTED_PATHS_REL
             doc = yaml.safe_load(policy_path.read_text(encoding="utf-8"))
-            doc["verification_skills"] = [pat for pat in doc["verification_skills"] if "ios-app-visual" not in pat]
+            doc["verification_skills"] = [pat for pat in doc["verification_skills"] if "ios-fixture-verify" not in pat]
             policy_path.write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
 
             skill_path = fixture / skill_rel
