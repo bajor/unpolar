@@ -2,7 +2,7 @@ import Foundation
 import SharedContracts
 
 /// Closed, privacy-safe rejection codes returned across the native bridge boundary (Task 021, B2-B5, A1).
-public enum NativeBridgeErrorCode: String, Equatable, Hashable, Sendable, CaseIterable {
+public enum NativeBridgeErrorCode: String, Equatable, Hashable, Sendable {
     case malformedPayload = "malformed_payload"
     case unsupportedOperation = "unsupported_operation"
     case forbiddenEnvelope = "forbidden_envelope"
@@ -12,8 +12,6 @@ public enum NativeBridgeErrorCode: String, Equatable, Hashable, Sendable, CaseIt
     case deadlineExpired = "deadline_expired"
     case duplicateRequest = "duplicate_request"
     case cancelled = "cancelled"
-    case staleRevision = "stale_revision"
-    case unauthorized = "unauthorized"
     case internalFailure = "internal_failure"
 }
 
@@ -65,10 +63,6 @@ public enum PlatformOriginSignal: Equatable, Sendable {
     /// Recorded Safari platform gap: `SafariServices` `NSExtensionItem.userInfo` provides only
     /// `SFExtensionMessageKey` and `SFExtensionProfileKey` (verified on MacOSX26.5 and iPhoneOS26.5 SDKs).
     case unavailableOnSafariNativeBoundary
-
-    public static func verifiedOrigin(_ raw: String) throws -> PlatformOriginSignal {
-        .verified(try OriginString(raw))
-    }
 }
 
 /// Trusted sender metadata supplied to the native bridge boundary (Task 021, B2).
@@ -121,14 +115,9 @@ public enum NativeBridgeOutcome: Equatable, Sendable {
     case reply(ContractMessage)
     case rejected(NativeBridgeError)
 
-    public var encodedReplyBytes: [UInt8]? {
-        guard case .reply(let message) = self else { return nil }
-        return ContractCodec.encodeMessage(message)
-    }
-
     public var isValidCon01Reply: Bool {
-        guard let bytes = encodedReplyBytes else { return false }
-        return (try? ContractCodec.decodeMessage(utf8Bytes: bytes)) != nil
+        guard case .reply(let message) = self else { return false }
+        return (try? ContractCodec.decodeMessage(utf8Bytes: ContractCodec.encodeMessage(message))) != nil
     }
 }
 
@@ -139,10 +128,8 @@ public struct BoundedRequestLedger: Equatable, Sendable {
     private var membership: Set<RequestId> = []
 
     public init(capacity: Int = 64) {
-        self.capacity = max(1, capacity)
+        self.capacity = capacity
     }
-
-    public var count: Int { orderedIds.count }
 
     public mutating func recordIfNew(_ requestId: RequestId) -> Bool {
         if membership.contains(requestId) {

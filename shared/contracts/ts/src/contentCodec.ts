@@ -5,13 +5,14 @@
 
 import {
   FIXTURE_CONTRACT_LIMITS,
+  type ContractCapability,
   type ContractResult,
   type ResolvedContractLimits,
-  contractErr,
   contractOk,
 } from "./contractCore.js";
 import type { ExtensionMessage } from "./messages.js";
 import {
+  type JsonObject,
   decodeRevision,
   decodeSiteStatus,
   decodeToken,
@@ -22,6 +23,11 @@ import {
   requireSlugField,
 } from "./codecHelpers.js";
 import { parseObjectEnvelopeWithRegistry } from "./objectEnvelope.js";
+
+export type PageStateResponseMessage = Extract<
+  ExtensionMessage,
+  { readonly type: "PageStateResponse" }
+>;
 
 const PAGE_STATE_RESPONSE_REGISTRY: Readonly<Record<string, readonly string[]>> = {
   PageStateResponse: [
@@ -39,16 +45,14 @@ const PAGE_STATE_RESPONSE_REGISTRY: Readonly<Record<string, readonly string[]>> 
   ],
 };
 
-/** Strictly decode a plain JS object into a `PageStateResponse` (`CON-01`, `PERF-04`). */
-export function decodePageStateResponseObject(
-  raw: unknown,
-  limits: ResolvedContractLimits = FIXTURE_CONTRACT_LIMITS,
-): ContractResult<Extract<ExtensionMessage, { readonly type: "PageStateResponse" }>> {
-  const env = parseObjectEnvelopeWithRegistry(raw, PAGE_STATE_RESPONSE_REGISTRY);
-  if (!env.ok) return env;
-  const { obj, schemaVersion, requiredCapabilities } = env.value;
-  const reqId = requireIdField(obj, "requestId");
-  if (!reqId.ok) return reqId;
+/** Decode validated fields of `PageStateResponse` shared between full and content codecs. */
+export function decodePageStateResponseFields(
+  obj: JsonObject,
+  schemaVersion: string,
+  requiredCapabilities: readonly ContractCapability[],
+  requestId: string,
+  limits: ResolvedContractLimits,
+): ContractResult<PageStateResponseMessage> {
   const siteId = requireSlugField(obj, "siteId");
   if (!siteId.ok) return siteId;
   const pageSessionId = requireIdField(obj, "pageSessionId");
@@ -63,13 +67,10 @@ export function decodePageStateResponseObject(
   if (!wait.ok) return wait;
   const tokRes = requireNullable(obj, "activationToken", (v) => decodeToken(v, "activationToken"));
   if (!tokRes.ok) return tokRes;
-  if (env.value.msgType !== "PageStateResponse") {
-    return contractErr("invalid_enum", "type", env.value.msgType);
-  }
   return contractOk({
     schemaVersion,
     requiredCapabilities,
-    requestId: reqId.value,
+    requestId,
     type: "PageStateResponse",
     siteId: siteId.value,
     pageSessionId: pageSessionId.value,
@@ -79,4 +80,23 @@ export function decodePageStateResponseObject(
     waitSettings: wait.value,
     activationToken: tokRes.value,
   });
+}
+
+/** Strictly decode a plain JS object into a `PageStateResponse` (`CON-01`, `PERF-04`). */
+export function decodePageStateResponseObject(
+  raw: unknown,
+  limits: ResolvedContractLimits = FIXTURE_CONTRACT_LIMITS,
+): ContractResult<PageStateResponseMessage> {
+  const env = parseObjectEnvelopeWithRegistry(raw, PAGE_STATE_RESPONSE_REGISTRY);
+  if (!env.ok) return env;
+  const { obj, schemaVersion, requiredCapabilities } = env.value;
+  const reqId = requireIdField(obj, "requestId");
+  if (!reqId.ok) return reqId;
+  return decodePageStateResponseFields(
+    obj,
+    schemaVersion,
+    requiredCapabilities,
+    reqId.value,
+    limits,
+  );
 }

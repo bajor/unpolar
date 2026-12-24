@@ -14,6 +14,7 @@ import {
   type BridgeOutcome,
   createBoundedRequestRing,
   createBridgeError,
+  failedOutcome,
   mapContractDecodeError,
 } from "../bridgeTypes.js";
 import type { ExtensionMessageSender } from "../browserApi.js";
@@ -43,7 +44,7 @@ export function createBackgroundNativeRelay(
   config: BackgroundBridgeOptions,
 ): BackgroundNativeRelay {
   const nowMs = config.nowMs ?? (() => Date.now());
-  const requestRing = createBoundedRequestRing(config.dedupCapacity ?? 64);
+  const requestRing = createBoundedRequestRing();
   const runner = createNativeRequestRunner(config);
 
   async function relayNativeRequest(
@@ -52,58 +53,44 @@ export function createBackgroundNativeRelay(
     options?: BridgeCallOptions,
   ): Promise<BridgeOutcome<NativeResponseMessage>> {
     if (runner.isShutdown()) {
-      return {
-        kind: "restarted",
-        error: createBridgeError("background_restarted", null, null, true),
-        attempts: 0,
-        saved: false,
-      };
+      return failedOutcome(
+        "restarted",
+        createBridgeError("background_restarted", null, null, true),
+        0,
+      );
     }
     const senderRes = extractTrustedSenderOrigin(sender, config.expectedExtensionId);
-    if (!senderRes.ok) {
-      return { kind: "rejected", error: senderRes.error, attempts: 0, saved: false };
-    }
+    if (!senderRes.ok) return failedOutcome("rejected", senderRes.error, 0);
     const decoded = decodeNativeRequestObject(rawRequest);
-    if (!decoded.ok) {
-      return {
-        kind: "rejected",
-        error: mapContractDecodeError(decoded.error),
-        attempts: 0,
-        saved: false,
-      };
-    }
+    if (!decoded.ok) return failedOutcome("rejected", mapContractDecodeError(decoded.error), 0);
     const req: NativeRequestMessage = decoded.value;
     if (req.type === "ItemBatch" && !hostMatchesDomain(senderRes.host, req.domain)) {
-      return {
-        kind: "rejected",
-        error: createBridgeError("origin_mismatch", "domain", req.requestId, false),
-        attempts: 0,
-        saved: false,
-      };
+      return failedOutcome(
+        "rejected",
+        createBridgeError("origin_mismatch", "domain", req.requestId),
+        0,
+      );
     }
     if (req.type === "ItemBatch" && req.items.some((item) => item.remainingMs <= 0)) {
-      return {
-        kind: "rejected",
-        error: createBridgeError("deadline_expired", "remainingMs", req.requestId, false),
-        attempts: 0,
-        saved: false,
-      };
+      return failedOutcome(
+        "rejected",
+        createBridgeError("deadline_expired", "remainingMs", req.requestId),
+        0,
+      );
     }
     if (options?.deadlineEpochMs !== undefined && nowMs() >= options.deadlineEpochMs) {
-      return {
-        kind: "rejected",
-        error: createBridgeError("deadline_expired", "deadline", req.requestId, false),
-        attempts: 0,
-        saved: false,
-      };
+      return failedOutcome(
+        "rejected",
+        createBridgeError("deadline_expired", "deadline", req.requestId),
+        0,
+      );
     }
     if (!requestRing.recordIfNew(req.requestId)) {
-      return {
-        kind: "rejected",
-        error: createBridgeError("duplicate_request", "requestId", req.requestId, false),
-        attempts: 0,
-        saved: false,
-      };
+      return failedOutcome(
+        "rejected",
+        createBridgeError("duplicate_request", "requestId", req.requestId),
+        0,
+      );
     }
     return runner.sendWithRetry(req, options);
   }

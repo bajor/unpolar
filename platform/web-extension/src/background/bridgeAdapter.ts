@@ -20,6 +20,7 @@ import {
   type BridgeRejectionWire,
   createBoundedRequestRing,
   createBridgeError,
+  failedOutcome,
   mapContractDecodeError,
   toBridgeRejectionWire,
 } from "../bridgeTypes.js";
@@ -75,13 +76,11 @@ export function extractTrustedSenderOrigin(
     return { ok: false, error: createBridgeError("origin_mismatch", "origin") };
   }
 
-  let host: string;
-  try {
-    host = new URL(validated.value).hostname.toLowerCase();
-  } catch {
-    host = "";
-  }
-  return { ok: true, origin: validated.value, host };
+  return {
+    ok: true,
+    origin: validated.value,
+    host: new URL(validated.value).hostname.toLowerCase(),
+  };
 }
 
 function isRetryableNativeOperation(request: NativeRequestMessage): boolean {
@@ -97,9 +96,6 @@ export interface BackgroundBridgeOptions {
   readonly transport: NativeTransport;
   readonly instanceId: string;
   readonly expectedExtensionId?: string | undefined;
-  readonly defaultTimeoutMs?: number | undefined;
-  readonly maxIdempotentRetries?: number | undefined;
-  readonly dedupCapacity?: number | undefined;
   readonly nowMs?: (() => number) | undefined;
   readonly onLateReply?: ((requestId: string) => void) | undefined;
 }
@@ -132,8 +128,6 @@ function resolveEffectiveTimeout(
 
 /** Shared bounded-retry, timeout, cancellation, and restart runner for native requests (B4). */
 export function createNativeRequestRunner(config: BackgroundBridgeOptions): NativeRequestRunner {
-  const defaultTimeoutMs = config.defaultTimeoutMs ?? DEFAULT_BRIDGE_TIMEOUT_MS;
-  const maxIdempotentRetries = config.maxIdempotentRetries ?? BACKGROUND_MAX_IDEMPOTENT_RETRIES;
   const nowMs = config.nowMs ?? (() => Date.now());
   const activeControllers = new Set<AbortController>();
   const lifecycle = { shutdown: false };
@@ -143,33 +137,31 @@ export function createNativeRequestRunner(config: BackgroundBridgeOptions): Nati
     request: NativeRequestMessage,
     options?: BridgeCallOptions,
   ): Promise<BridgeOutcome<NativeResponseMessage>> {
-    const maxAttempts = (isRetryableNativeOperation(request) ? maxIdempotentRetries : 0) + 1;
+    const maxAttempts =
+      (isRetryableNativeOperation(request) ? BACKGROUND_MAX_IDEMPOTENT_RETRIES : 0) + 1;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       if (isShutdown()) {
-        return {
-          kind: "restarted",
-          error: createBridgeError("background_restarted", null, request.requestId, true),
-          attempts: attempt - 1,
-          saved: false,
-        };
+        return failedOutcome(
+          "restarted",
+          createBridgeError("background_restarted", null, request.requestId, true),
+          attempt - 1,
+        );
       }
       if (options?.signal?.aborted === true) {
-        return {
-          kind: "cancelled",
-          error: createBridgeError("cancelled", null, request.requestId),
-          attempts: attempt - 1,
-          saved: false,
-        };
+        return failedOutcome(
+          "cancelled",
+          createBridgeError("cancelled", null, request.requestId),
+          attempt - 1,
+        );
       }
-      const timeoutMs = resolveEffectiveTimeout(defaultTimeoutMs, options, nowMs);
+      const timeoutMs = resolveEffectiveTimeout(DEFAULT_BRIDGE_TIMEOUT_MS, options, nowMs);
       if (timeoutMs === null) {
-        return {
-          kind: "rejected",
-          error: createBridgeError("deadline_expired", "deadline", request.requestId),
-          attempts: attempt - 1,
-          saved: false,
-        };
+        return failedOutcome(
+          "rejected",
+          createBridgeError("deadline_expired", "deadline", request.requestId),
+          attempt - 1,
+        );
       }
 
       const controller = new AbortController();
@@ -192,25 +184,23 @@ export function createNativeRequestRunner(config: BackgroundBridgeOptions): Nati
       }
 
       if (isShutdown()) {
-        return {
-          kind: "restarted",
-          error: createBridgeError("background_restarted", null, request.requestId, true),
-          attempts: attempt,
-          saved: false,
-        };
+        return failedOutcome(
+          "restarted",
+          createBridgeError("background_restarted", null, request.requestId, true),
+          attempt,
+        );
       }
       if (outcome.kind === "ok") return { kind: "ok", value: outcome.value, attempts: attempt };
       if (outcome.kind !== "rejected" || !outcome.error.retryable || attempt >= maxAttempts) {
-        return { ...outcome, attempts: attempt, saved: false };
+        return failedOutcome(outcome.kind, outcome.error, attempt);
       }
     }
 
-    return {
-      kind: "rejected",
-      error: createBridgeError("retry_budget_exhausted", null, request.requestId),
-      attempts: maxAttempts,
-      saved: false,
-    };
+    return failedOutcome(
+      "rejected",
+      createBridgeError("retry_budget_exhausted", null, request.requestId),
+      maxAttempts,
+    );
   }
 
   function shutdownForRestart(): void {
@@ -237,7 +227,7 @@ export function createBackgroundBridgeAdapter(
   config: BackgroundBridgeOptions,
 ): BackgroundBridgeAdapter {
   const nowMs = config.nowMs ?? (() => Date.now());
-  const requestRing = createBoundedRequestRing(config.dedupCapacity ?? 64);
+  const requestRing = createBoundedRequestRing();
   const runner = createNativeRequestRunner(config);
 
   async function handleContentMessage(

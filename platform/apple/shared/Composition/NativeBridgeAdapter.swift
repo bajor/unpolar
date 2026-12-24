@@ -38,12 +38,7 @@ public struct SyntheticNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable 
             return .reply(message)
         } catch {
             return .rejected(
-                NativeBridgeError(
-                    code: .internalFailure,
-                    field: nil,
-                    requestId: Self.requestId(of: request).rawValue,
-                    retryable: false
-                )
+                NativeBridgeError(code: .internalFailure, requestId: Self.requestId(of: request).rawValue)
             )
         }
     }
@@ -123,19 +118,10 @@ public struct SyntheticNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable 
             )
         case .supersede(let req):
             return .supersede(SupersedeAckResponse(requestId: req.requestId, token: req.token))
-        case .setSiteFiltering(let req):
+        case .setSiteFiltering, .setFiltering:
             return .setFiltering(
                 try SetFilteringResponse(
-                    requestId: req.requestId,
-                    committed: false,
-                    effectiveRevision: revision,
-                    conflictReason: .agreementMissing
-                )
-            )
-        case .setFiltering(let req):
-            return .setFiltering(
-                try SetFilteringResponse(
-                    requestId: req.requestId,
+                    requestId: Self.requestId(of: request),
                     committed: false,
                     effectiveRevision: revision,
                     conflictReason: .agreementMissing
@@ -176,16 +162,12 @@ public final class NativeBridgeHandler: Sendable {
 
     public init(
         effectSink: any NativeBridgeEffectSink = SyntheticNativeBridgeEffectSink(),
-        originPolicy: NativeBridgeOriginPolicy = .safariNativeExtensionBoundary,
-        ledgerCapacity: Int = 64,
-        limits: ResolvedContractLimits = ContractLimits.fixtureDefaults
+        originPolicy: NativeBridgeOriginPolicy = .safariNativeExtensionBoundary
     ) {
-        self.state = OSAllocatedUnfairLock(
-            initialState: RuntimeState(ledger: BoundedRequestLedger(capacity: ledgerCapacity))
-        )
+        self.state = OSAllocatedUnfairLock(initialState: RuntimeState(ledger: BoundedRequestLedger()))
         self.effectSink = effectSink
         self.originPolicy = originPolicy
-        self.limits = limits
+        self.limits = ContractLimits.fixtureDefaults
     }
 
     /// Number of validated unique requests that reached the native effect sink (B3).
@@ -202,12 +184,10 @@ public final class NativeBridgeHandler: Sendable {
         isCancelled: Bool = false
     ) -> NativeBridgeOutcome {
         if isCancelled {
-            return .rejected(
-                NativeBridgeError(code: .cancelled, field: nil, requestId: nil, retryable: false))
+            return .rejected(NativeBridgeError(code: .cancelled))
         }
         guard utf8Bytes.count <= limits.nativeBatchMaxBytes else {
-            return .rejected(
-                NativeBridgeError(code: .boundExceeded, field: "root", requestId: nil, retryable: false))
+            return .rejected(NativeBridgeError(code: .boundExceeded, field: "root"))
         }
         let decoded: ContractMessage
         do {
@@ -216,10 +196,7 @@ public final class NativeBridgeHandler: Sendable {
             return .rejected(mapDecodeError(error))
         }
         guard case .nativeRequest(let nativeRequest) = decoded.body else {
-            return .rejected(
-                NativeBridgeError(
-                    code: .unsupportedOperation, field: "type", requestId: nil, retryable: false)
-            )
+            return .rejected(NativeBridgeError(code: .unsupportedOperation, field: "type"))
         }
         let reqId = SyntheticNativeBridgeEffectSink.requestId(of: nativeRequest)
         if let originError = validateSenderOrigin(sender: sender, request: nativeRequest, requestId: reqId) {
@@ -240,12 +217,7 @@ public final class NativeBridgeHandler: Sendable {
         }
         guard isNew else {
             return .rejected(
-                NativeBridgeError(
-                    code: .duplicateRequest,
-                    field: "requestId",
-                    requestId: reqId.rawValue,
-                    retryable: false
-                )
+                NativeBridgeError(code: .duplicateRequest, field: "requestId", requestId: reqId.rawValue)
             )
         }
         return effectSink.execute(nativeRequest, profileIdentifier: sender.profileIdentifier)
@@ -256,26 +228,13 @@ public final class NativeBridgeHandler: Sendable {
         _ messageObject: Any?,
         sender: NativeBridgeSenderContext
     ) -> [String: Any] {
-        guard let utf8Bytes = Self.serializeSafariMessageObject(messageObject) else {
-            return NativeBridgeError(
-                code: .malformedPayload,
-                field: "root",
-                requestId: nil,
-                retryable: false
-            ).toWireDictionary()
-        }
-        let outcome = handle(utf8Bytes: utf8Bytes, sender: sender)
-        return Self.encodeOutcomeForSafari(outcome)
-    }
-
-    public static func serializeSafariMessageObject(_ messageObject: Any?) -> [UInt8]? {
         guard let dictionary = messageObject as? [String: Any],
             JSONSerialization.isValidJSONObject(dictionary),
             let data = try? JSONSerialization.data(withJSONObject: dictionary, options: [])
         else {
-            return nil
+            return NativeBridgeError(code: .malformedPayload, field: "root").toWireDictionary()
         }
-        return Array(data)
+        return Self.encodeOutcomeForSafari(handle(utf8Bytes: Array(data), sender: sender))
     }
 
     public static func encodeOutcomeForSafari(_ outcome: NativeBridgeOutcome) -> [String: Any] {
@@ -285,12 +244,7 @@ public final class NativeBridgeHandler: Sendable {
             guard let jsonObject = try? JSONSerialization.jsonObject(with: Data(bytes), options: []),
                 let dictionary = jsonObject as? [String: Any]
             else {
-                return NativeBridgeError(
-                    code: .internalFailure,
-                    field: nil,
-                    requestId: nil,
-                    retryable: false
-                ).toWireDictionary()
+                return NativeBridgeError(code: .internalFailure).toWireDictionary()
             }
             return dictionary
         case .rejected(let error):
@@ -307,30 +261,19 @@ public final class NativeBridgeHandler: Sendable {
         case .unavailableOnSafariNativeBoundary:
             if originPolicy == .requireVerifiedOrigin {
                 return NativeBridgeError(
-                    code: .originUnavailable,
-                    field: "origin",
-                    requestId: requestId.rawValue,
-                    retryable: false
-                )
+                    code: .originUnavailable, field: "origin", requestId: requestId.rawValue)
             }
             return nil
         case .verified(let trustedOrigin):
             if let declaredOrigin = sender.declaredOrigin, declaredOrigin != trustedOrigin {
                 return NativeBridgeError(
-                    code: .originMismatch,
-                    field: "origin",
-                    requestId: requestId.rawValue,
-                    retryable: false
-                )
+                    code: .originMismatch, field: "origin", requestId: requestId.rawValue)
             }
             if case .itemBatch(let batch) = request {
-                if !Self.trustedOriginMatchesDomain(trustedOrigin, domain: batch.domain) {
+                let matches = Self.trustedOriginMatchesDomain(trustedOrigin, domain: batch.domain)
+                if !matches {
                     return NativeBridgeError(
-                        code: .originMismatch,
-                        field: "domain",
-                        requestId: requestId.rawValue,
-                        retryable: false
-                    )
+                        code: .originMismatch, field: "domain", requestId: requestId.rawValue)
                 }
             }
             return nil
@@ -345,20 +288,13 @@ public final class NativeBridgeHandler: Sendable {
     ) -> NativeBridgeError? {
         if let deadline = deadlineEpochMs, let now = nowEpochMs, now >= deadline {
             return NativeBridgeError(
-                code: .deadlineExpired,
-                field: "deadline",
-                requestId: requestId.rawValue,
-                retryable: false
-            )
+                code: .deadlineExpired, field: "deadline", requestId: requestId.rawValue)
         }
         if case .itemBatch(let batch) = request {
-            if batch.items.contains(where: { $0.remainingMs.milliseconds <= 0 }) {
+            let expired = batch.items.contains { $0.remainingMs.milliseconds <= 0 }
+            if expired {
                 return NativeBridgeError(
-                    code: .deadlineExpired,
-                    field: "remainingMs",
-                    requestId: requestId.rawValue,
-                    retryable: false
-                )
+                    code: .deadlineExpired, field: "remainingMs", requestId: requestId.rawValue)
             }
         }
         return nil
@@ -376,7 +312,7 @@ public final class NativeBridgeHandler: Sendable {
         default:
             code = .malformedPayload
         }
-        return NativeBridgeError(code: code, field: error.field, requestId: nil, retryable: false)
+        return NativeBridgeError(code: code, field: error.field)
     }
 
     private static func trustedOriginMatchesDomain(

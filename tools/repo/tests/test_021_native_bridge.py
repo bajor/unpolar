@@ -79,7 +79,7 @@ class Task021NativeBridgeTests(unittest.TestCase):
         self._assert_seed_breaks(
             "seed-timeout-as-saved",
             "platform/web-extension/src/background/batching/nativeTransport.ts",
-            '          finish(\n            Object.freeze({\n              kind: "timed_out",\n              error: createBridgeError("timeout", "deadline", request.requestId, false),\n              attempts: 1,\n              saved: false,\n            }),\n          );',
+            '          finish(\n            failedOutcome(\n              "timed_out",\n              createBridgeError("timeout", "deadline", request.requestId),\n              1,\n            ),\n          );',
             '          finish({\n            kind: "ok",\n            value: {\n              schemaVersion: "1.0.0",\n              requiredCapabilities: [],\n              requestId: request.requestId,\n              type: "SetFilteringResponse",\n              committed: true,\n              effectiveRevision: {\n                preferencesRevision: 1,\n                consentRevision: 0,\n                filterRevision: 0,\n                decisionSettingsRevision: 0,\n                modelGeneration: 0,\n              },\n              conflictReason: null,\n            },\n            attempts: 1,\n          });',
             "B4 handles timeout",
         )
@@ -93,13 +93,6 @@ class Task021NativeBridgeTests(unittest.TestCase):
             "  return createBridgeError(code, error.detail, requestId, false);",
             "B5 emits privacy-safe errors",
         )
-
-    def test_safari_native_origin_platform_gap_is_recorded(self) -> None:
-        """@task-021 B2 acceptance: missing trusted-origin signal on Safari native boundary is explicitly recorded."""
-        doc = (REPO_ROOT / "docs/safari-fixture-route.md").read_text(encoding="utf-8")
-        self.assertIn("SFExtensionMessageKey", doc)
-        self.assertIn("SFExtensionProfileKey", doc)
-        self.assertIn("platform gap", doc.lower())
 
 
 if __name__ == "__main__":

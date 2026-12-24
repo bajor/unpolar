@@ -14,6 +14,7 @@ import {
 import {
   type BridgeOutcome,
   createBridgeError,
+  failedOutcome,
   mapContractDecodeError,
   parseBridgeRejectionWire,
 } from "../bridgeTypes.js";
@@ -21,12 +22,11 @@ import { getSafariExtensionApi, type SafariExtensionApi } from "../browserApi.js
 
 export type PageStateReply = Extract<ExtensionMessage, { readonly type: "PageStateResponse" }>;
 
+const DEFAULT_CONTENT_TIMEOUT_MS = 5000;
+
 export interface ContentBridgeClientOptions {
   readonly sendRuntimeMessage?: ((message: unknown) => Promise<unknown>) | undefined;
-  readonly defaultTimeoutMs?: number | undefined;
   readonly maxRestartRetries?: number | undefined;
-  readonly nowMs?: (() => number) | undefined;
-  readonly onLateReply?: ((requestId: string) => void) | undefined;
 }
 
 export interface PageStateRequestParams {
@@ -57,38 +57,26 @@ function validatePageStateReply(
   sessionId: string,
 ): BridgeOutcome<PageStateReply> {
   if (rawReply === undefined || rawReply === null) {
-    return {
-      kind: "rejected",
-      error: createBridgeError("transport_unavailable", null, reqId),
-      attempts: 1,
-      saved: false,
-    };
+    return failedOutcome("rejected", createBridgeError("transport_unavailable", null, reqId), 1);
   }
   const rejection = parseBridgeRejectionWire(rawReply);
   if (rejection !== null) {
-    return {
-      kind: rejection.code === "background_restarted" ? "restarted" : "rejected",
-      error: rejection,
-      attempts: 1,
-      saved: false,
-    };
+    return failedOutcome(
+      rejection.code === "background_restarted" ? "restarted" : "rejected",
+      rejection,
+      1,
+    );
   }
   const decoded = decodePageStateResponseObject(rawReply);
   if (!decoded.ok) {
-    return {
-      kind: "rejected",
-      error: mapContractDecodeError(decoded.error, reqId),
-      attempts: 1,
-      saved: false,
-    };
+    return failedOutcome("rejected", mapContractDecodeError(decoded.error, reqId), 1);
   }
   if (decoded.value.requestId !== reqId || decoded.value.pageSessionId !== sessionId) {
-    return {
-      kind: "rejected",
-      error: createBridgeError("correlation_mismatch", "requestId", reqId),
-      attempts: 1,
-      saved: false,
-    };
+    return failedOutcome(
+      "rejected",
+      createBridgeError("correlation_mismatch", "requestId", reqId),
+      1,
+    );
   }
   return { kind: "ok", value: decoded.value, attempts: 1 };
 }
@@ -97,9 +85,7 @@ function validatePageStateReply(
 export function createContentBridgeClient(
   options: ContentBridgeClientOptions = {},
 ): ContentBridgeClient {
-  const defaultTimeoutMs = options.defaultTimeoutMs ?? 5000;
   const maxRestartRetries = options.maxRestartRetries ?? 1;
-  const nowMs = options.nowMs ?? (() => Date.now());
   const sender = options.sendRuntimeMessage ?? defaultRuntimeSender(getSafariExtensionApi());
 
   function sendOnce(
@@ -110,30 +96,17 @@ export function createContentBridgeClient(
     signal: AbortSignal | undefined,
   ): Promise<BridgeOutcome<PageStateReply>> {
     if (sender === undefined) {
-      return Promise.resolve({
-        kind: "rejected",
-        error: createBridgeError("transport_unavailable", null, reqId),
-        attempts: 0,
-        saved: false,
-      });
+      return Promise.resolve(
+        failedOutcome("rejected", createBridgeError("transport_unavailable", null, reqId), 0),
+      );
     }
     return new Promise<BridgeOutcome<PageStateReply>>((resolve) => {
       let settled = false;
       const onAbort = (): void => {
-        finish({
-          kind: "cancelled",
-          error: createBridgeError("cancelled", null, reqId),
-          attempts: 1,
-          saved: false,
-        });
+        finish(failedOutcome("cancelled", createBridgeError("cancelled", null, reqId), 1));
       };
       const timerId = setTimeout(() => {
-        finish({
-          kind: "timed_out",
-          error: createBridgeError("timeout", "deadline", reqId),
-          attempts: 1,
-          saved: false,
-        });
+        finish(failedOutcome("timed_out", createBridgeError("timeout", "deadline", reqId), 1));
       }, timeoutMs);
       const finish = (outcome: BridgeOutcome<PageStateReply>): void => {
         if (settled) return;
@@ -145,16 +118,14 @@ export function createContentBridgeClient(
       signal?.addEventListener("abort", onAbort, { once: true });
 
       const onRestartError = (): void => {
-        if (settled) {
-          options.onLateReply?.(reqId);
-          return;
-        }
-        finish({
-          kind: "restarted",
-          error: createBridgeError("background_restarted", null, reqId, true),
-          attempts: 1,
-          saved: false,
-        });
+        if (settled) return;
+        finish(
+          failedOutcome(
+            "restarted",
+            createBridgeError("background_restarted", null, reqId, true),
+            1,
+          ),
+        );
       };
 
       let pending: Promise<unknown>;
@@ -166,10 +137,7 @@ export function createContentBridgeClient(
       }
 
       pending.then((rawReply) => {
-        if (settled) {
-          options.onLateReply?.(reqId);
-          return;
-        }
+        if (settled) return;
         finish(validatePageStateReply(rawReply, reqId, sessionId));
       }, onRestartError);
     });
@@ -179,28 +147,26 @@ export function createContentBridgeClient(
     params: PageStateRequestParams,
   ): Promise<BridgeOutcome<PageStateReply>> {
     const maxAttempts = maxRestartRetries + 1;
-    const baseTimeout = params.timeoutMs ?? defaultTimeoutMs;
+    const baseTimeout = params.timeoutMs ?? DEFAULT_CONTENT_TIMEOUT_MS;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
       if (params.signal?.aborted === true) {
-        return {
-          kind: "cancelled",
-          error: createBridgeError("cancelled", null, params.requestId),
-          attempts: attempt - 1,
-          saved: false,
-        };
+        return failedOutcome(
+          "cancelled",
+          createBridgeError("cancelled", null, params.requestId),
+          attempt - 1,
+        );
       }
       const timeoutMs =
         params.deadlineEpochMs !== undefined
-          ? Math.min(baseTimeout, params.deadlineEpochMs - nowMs())
+          ? Math.min(baseTimeout, params.deadlineEpochMs - Date.now())
           : baseTimeout;
       if (timeoutMs <= 0) {
-        return {
-          kind: "rejected",
-          error: createBridgeError("deadline_expired", "deadline", params.requestId),
-          attempts: attempt - 1,
-          saved: false,
-        };
+        return failedOutcome(
+          "rejected",
+          createBridgeError("deadline_expired", "deadline", params.requestId),
+          attempt - 1,
+        );
       }
 
       const attemptId =
@@ -224,15 +190,14 @@ export function createContentBridgeClient(
       );
       if (outcome.kind === "ok") return { kind: "ok", value: outcome.value, attempts: attempt };
       if (outcome.kind === "restarted" && attempt < maxAttempts) continue;
-      return { ...outcome, attempts: attempt, saved: false };
+      return failedOutcome(outcome.kind, outcome.error, attempt);
     }
 
-    return {
-      kind: "rejected",
-      error: createBridgeError("retry_budget_exhausted", null, params.requestId),
-      attempts: maxAttempts,
-      saved: false,
-    };
+    return failedOutcome(
+      "rejected",
+      createBridgeError("retry_budget_exhausted", null, params.requestId),
+      maxAttempts,
+    );
   }
 
   return { requestPageState };

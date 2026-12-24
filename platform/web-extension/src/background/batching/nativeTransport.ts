@@ -13,6 +13,7 @@ import {
 import {
   type BridgeOutcome,
   createBridgeError,
+  failedOutcome,
   mapContractDecodeError,
   parseBridgeRejectionWire,
 } from "../../bridgeTypes.js";
@@ -39,44 +40,26 @@ function validateNativeReply(
   expectedRequestId: string,
 ): BridgeOutcome<NativeResponseMessage> {
   if (rawReply === undefined || rawReply === null) {
-    return Object.freeze({
-      kind: "rejected",
-      error: createBridgeError("transport_unavailable", null, expectedRequestId, true),
-      attempts: 1,
-      saved: false,
-    });
+    return failedOutcome(
+      "rejected",
+      createBridgeError("transport_unavailable", null, expectedRequestId, true),
+      1,
+    );
   }
   const wireRejection = parseBridgeRejectionWire(rawReply);
-  if (wireRejection !== null) {
-    return Object.freeze({
-      kind: "rejected",
-      error: wireRejection,
-      attempts: 1,
-      saved: false,
-    });
-  }
+  if (wireRejection !== null) return failedOutcome("rejected", wireRejection, 1);
   const decoded = decodeNativeResponseObject(rawReply);
   if (!decoded.ok) {
-    return Object.freeze({
-      kind: "rejected",
-      error: mapContractDecodeError(decoded.error, expectedRequestId),
-      attempts: 1,
-      saved: false,
-    });
+    return failedOutcome("rejected", mapContractDecodeError(decoded.error, expectedRequestId), 1);
   }
   if (decoded.value.requestId !== expectedRequestId) {
-    return Object.freeze({
-      kind: "rejected",
-      error: createBridgeError("correlation_mismatch", "requestId", expectedRequestId, false),
-      attempts: 1,
-      saved: false,
-    });
+    return failedOutcome(
+      "rejected",
+      createBridgeError("correlation_mismatch", "requestId", expectedRequestId),
+      1,
+    );
   }
-  return Object.freeze({
-    kind: "ok",
-    value: decoded.value,
-    attempts: 1,
-  });
+  return Object.freeze({ kind: "ok", value: decoded.value, attempts: 1 });
 }
 
 export type RawNativeInvoker = (application: string, message: unknown) => Promise<unknown>;
@@ -86,108 +69,85 @@ interface SafariNativeRuntimeApi {
 }
 
 export interface SafariNativeTransportOptions {
-  readonly applicationId?: string;
   readonly invokeNative?: RawNativeInvoker;
 }
 
 /** Create the Safari `browser.runtime.sendNativeMessage` transport with timeout, cancel, and late-reply guards. */
 export function createSafariNativeTransport(
   api: SafariExtensionApi | undefined = getSafariExtensionApi(),
-  optionsOrAppId: string | SafariNativeTransportOptions = DEFAULT_NATIVE_APPLICATION_ID,
+  options: SafariNativeTransportOptions = {},
 ): NativeTransport {
-  const opts: SafariNativeTransportOptions =
-    typeof optionsOrAppId === "string" ? { applicationId: optionsOrAppId } : optionsOrAppId;
-  const applicationId = opts.applicationId ?? DEFAULT_NATIVE_APPLICATION_ID;
-
   return {
     send(
       request: NativeRequestMessage,
-      options: NativeSendOptions,
+      sendOpts: NativeSendOptions,
     ): Promise<BridgeOutcome<NativeResponseMessage>> {
       const nativeRuntime = api?.runtime as SafariNativeRuntimeApi | undefined;
       const sendNative: RawNativeInvoker | undefined =
-        opts.invokeNative ??
+        options.invokeNative ??
         (nativeRuntime?.sendNativeMessage !== undefined
           ? (app, msg) => nativeRuntime.sendNativeMessage?.(app, msg) ?? Promise.resolve(undefined)
           : undefined);
       if (sendNative === undefined) {
         return Promise.resolve(
-          Object.freeze({
-            kind: "rejected",
-            error: createBridgeError("transport_unavailable", null, request.requestId, false),
-            attempts: 0,
-            saved: false,
-          }),
+          failedOutcome(
+            "rejected",
+            createBridgeError("transport_unavailable", null, request.requestId),
+            0,
+          ),
         );
       }
-      if (options.signal?.aborted === true) {
+      if (sendOpts.signal?.aborted === true) {
         return Promise.resolve(
-          Object.freeze({
-            kind: "cancelled",
-            error: createBridgeError("cancelled", null, request.requestId, false),
-            attempts: 0,
-            saved: false,
-          }),
+          failedOutcome("cancelled", createBridgeError("cancelled", null, request.requestId), 0),
         );
       }
-      if (!Number.isFinite(options.timeoutMs) || options.timeoutMs <= 0) {
+      if (!Number.isFinite(sendOpts.timeoutMs) || sendOpts.timeoutMs <= 0) {
         return Promise.resolve(
-          Object.freeze({
-            kind: "rejected",
-            error: createBridgeError("deadline_expired", "timeoutMs", request.requestId, false),
-            attempts: 0,
-            saved: false,
-          }),
+          failedOutcome(
+            "rejected",
+            createBridgeError("deadline_expired", "timeoutMs", request.requestId),
+            0,
+          ),
         );
       }
 
       const wireRequest = encodeContractMessageObject(request);
       return new Promise<BridgeOutcome<NativeResponseMessage>>((resolve) => {
         let settled = false;
-
         const onAbort = (): void => {
           finish(
-            Object.freeze({
-              kind: "cancelled",
-              error: createBridgeError("cancelled", null, request.requestId, false),
-              attempts: 1,
-              saved: false,
-            }),
+            failedOutcome("cancelled", createBridgeError("cancelled", null, request.requestId), 1),
           );
         };
-
         const timerId = setTimeout(() => {
           finish(
-            Object.freeze({
-              kind: "timed_out",
-              error: createBridgeError("timeout", "deadline", request.requestId, false),
-              attempts: 1,
-              saved: false,
-            }),
+            failedOutcome(
+              "timed_out",
+              createBridgeError("timeout", "deadline", request.requestId),
+              1,
+            ),
           );
-        }, options.timeoutMs);
-
+        }, sendOpts.timeoutMs);
         const finish = (outcome: BridgeOutcome<NativeResponseMessage>): void => {
           if (settled) return;
           settled = true;
           clearTimeout(timerId);
-          options.signal?.removeEventListener("abort", onAbort);
+          sendOpts.signal?.removeEventListener("abort", onAbort);
           resolve(outcome);
         };
-
-        options.signal?.addEventListener("abort", onAbort, { once: true });
+        sendOpts.signal?.addEventListener("abort", onAbort, { once: true });
 
         let pending: Promise<unknown>;
         try {
-          pending = sendNative(applicationId, wireRequest);
+          pending = sendNative(DEFAULT_NATIVE_APPLICATION_ID, wireRequest);
         } catch {
           finish(
-            Object.freeze({
-              kind: "rejected",
-              error: createBridgeError("transport_unavailable", null, request.requestId, true),
-              attempts: 1,
-              saved: false,
-            }),
+            failedOutcome(
+              "rejected",
+              createBridgeError("transport_unavailable", null, request.requestId, true),
+              1,
+            ),
           );
           return;
         }
@@ -195,23 +155,22 @@ export function createSafariNativeTransport(
         pending.then(
           (rawReply) => {
             if (settled) {
-              options.onLateReply?.(request.requestId);
+              sendOpts.onLateReply?.(request.requestId);
               return;
             }
             finish(validateNativeReply(rawReply, request.requestId));
           },
           () => {
             if (settled) {
-              options.onLateReply?.(request.requestId);
+              sendOpts.onLateReply?.(request.requestId);
               return;
             }
             finish(
-              Object.freeze({
-                kind: "rejected",
-                error: createBridgeError("transport_unavailable", null, request.requestId, true),
-                attempts: 1,
-                saved: false,
-              }),
+              failedOutcome(
+                "rejected",
+                createBridgeError("transport_unavailable", null, request.requestId, true),
+                1,
+              ),
             );
           },
         );
