@@ -264,28 +264,29 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             tmp_path = Path(tmp)
             fixture = _init_minimal_fixture(tmp_path)
 
-            # 1. R1 module depending on training-export, device-sync, or feedback-collection fails REL-01.
-            for forbidden_dep in ("training-export", "device-sync", "feedback-collection"):
-                with self.subTest(r1_forbidden_dep=forbidden_dep):
-                    bad_reg = tmp_path / f"r1-edge-{forbidden_dep}.yaml"
-                    bad_reg.write_text(
-                        MINIMAL_VALID_REGISTRY.replace(
-                            "depends_on: [consent]", f"depends_on: [consent, {forbidden_dep}]"
+            # 1. Collection/sync/export modules fail REL-01 in both R1 and R2 (ADR-0081).
+            for release in ("R1", "R2"):
+                for forbidden_mod in ("training-export", "device-sync", "feedback-collection"):
+                    with self.subTest(release=release, forbidden_mod=forbidden_mod):
+                        bad_reg = tmp_path / f"{release.lower()}-forbidden-{forbidden_mod}.yaml"
+                        bad_reg.write_text(
+                            MINIMAL_VALID_REGISTRY.replace("target_release: R1", f"target_release: {release}").replace(
+                                "depends_on: [consent]", f"depends_on: [consent, {forbidden_mod}]"
+                            )
+                            + f"  - id: {forbidden_mod}\n"
+                            + f"    path: features/{forbidden_mod}\n"
+                            + "    kind: feature\n"
+                            + "    languages: []\n"
+                            + "    depends_on: []\n"
+                            + "    requirements: []\n"
+                            + f"    release: {release}\n"
+                            + "    device_perf: false\n",
+                            encoding="utf-8",
                         )
-                        + f"  - id: {forbidden_dep}\n"
-                        + f"    path: features/{forbidden_dep}\n"
-                        + "    kind: feature\n"
-                        + "    languages: []\n"
-                        + "    depends_on: []\n"
-                        + "    requirements: []\n"
-                        + "    release: R2\n"
-                        + "    device_perf: false\n",
-                        encoding="utf-8",
-                    )
-                    res = _run_cli(fixture, "check-release", "--registry", str(bad_reg))
-                    self.assertNotEqual(res.returncode, 0, f"REL-01 allowed R1 -> {forbidden_dep}")
-                    self.assertIn("REL-01", res.stderr)
-                    self.assertIn(forbidden_dep, res.stderr)
+                        res = _run_cli(fixture, "check-release", "--registry", str(bad_reg))
+                        self.assertNotEqual(res.returncode, 0, f"REL-01 allowed {release} -> {forbidden_mod}")
+                        self.assertIn("REL-01", res.stderr)
+                        self.assertIn(forbidden_mod, res.stderr)
 
             # 2. Registry declaring a training module fails REL-01.
             train_reg = tmp_path / "training-mod.yaml"
@@ -307,7 +308,7 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             self.assertIn("local-training", res_train.stderr)
 
             # 3. R2 Free admits valid R2 requirements (REQ-IMPORTED-SITES, REQ-USER-MODELS) and canonical
-            #    modules.example.yaml, while rejecting ADR-0081 forbidden collection/sync/export and Premium modules.
+            #    modules.example.yaml, while rejecting unpolar-premium.
             r2_free_base = MINIMAL_VALID_REGISTRY.replace("target_release: R1", "target_release: R2").replace(
                 "requirements: [REQ-AGENCY]",
                 "requirements: [REQ-AGENCY, REQ-IMPORTED-SITES, REQ-USER-MODELS]",
@@ -316,26 +317,6 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             r2_free_reg.write_text(r2_free_base, encoding="utf-8")
             res_r2_ok = _run_cli(fixture, "check-release", "--registry", str(r2_free_reg))
             self.assertEqual(res_r2_ok.returncode, 0, res_r2_ok.stderr)
-
-            for forbidden_r2_mod in ("feedback-collection", "device-sync", "training-export"):
-                with self.subTest(r2_forbidden_mod=forbidden_r2_mod):
-                    bad_r2_reg = tmp_path / f"r2-forbidden-{forbidden_r2_mod}.yaml"
-                    bad_r2_reg.write_text(
-                        r2_free_base
-                        + f"  - id: {forbidden_r2_mod}\n"
-                        + f"    path: features/{forbidden_r2_mod}\n"
-                        + "    kind: feature\n"
-                        + "    languages: [swift]\n"
-                        + "    depends_on: [consent]\n"
-                        + "    requirements: []\n"
-                        + "    release: R2\n"
-                        + "    device_perf: false\n",
-                        encoding="utf-8",
-                    )
-                    res_r2_bad = _run_cli(fixture, "check-release", "--registry", str(bad_r2_reg))
-                    self.assertNotEqual(res_r2_bad.returncode, 0, f"REL-01 allowed {forbidden_r2_mod} in R2")
-                    self.assertIn("REL-01", res_r2_bad.stderr)
-                    self.assertIn(forbidden_r2_mod, res_r2_bad.stderr)
 
             example_r2 = REPO_ROOT / "docs/architecture/specs/modules.example.yaml"
             res_example_r2 = _run_cli(REPO_ROOT, "check-release", "--registry", str(example_r2))
