@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from tools.repo.apple_verify import resolve_apple_build_root
 from tools.repo.architecture_sync import (
     check_architecture_sync,
     compute_tree_sha256,
@@ -370,23 +371,7 @@ class P01FoundationTests(unittest.TestCase):
                 self.assertEqual(ref_proc.returncode, 0, ref_proc.stderr)
 
             clean_env = _clean_env({"UNPOLAR_IN_B5_CLEAN_CLONE": "1"})
-            external_build_root: Path | None = None
-            if shutil.which("apple-dev") is not None:
-                paths_proc = subprocess.run(
-                    ["apple-dev", "paths"],
-                    cwd=clone_dir,
-                    capture_output=True,
-                    text=True,
-                    env=clean_env,
-                    check=False,
-                )
-                if paths_proc.returncode == 0:
-                    try:
-                        raw_build_root = json.loads(paths_proc.stdout).get("APPLE_DEV_BUILD_ROOT")
-                        if isinstance(raw_build_root, str) and raw_build_root.strip():
-                            external_build_root = Path(raw_build_root)
-                    except json.JSONDecodeError:
-                        pass
+            external_build_root = resolve_apple_build_root(clone_dir).parent
             try:
                 boot = subprocess.run(
                     ["make", "bootstrap"],
@@ -408,8 +393,7 @@ class P01FoundationTests(unittest.TestCase):
                 )
                 self.assertEqual(check.returncode, 0, f"check failed:\n{check.stdout}\n{check.stderr}")
             finally:
-                if external_build_root is not None and external_build_root.exists():
-                    shutil.rmtree(external_build_root, ignore_errors=True)
+                shutil.rmtree(external_build_root, ignore_errors=True)
 
     def test_a1_root_repository_files_and_makefile_targets(self) -> None:
         """@task-P01 A1: root holds Apache-2.0 LICENSE, AGENTS.md, CLAUDE.md importing AGENTS.md, and Makefile."""
