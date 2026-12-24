@@ -4,6 +4,9 @@ Format: [Component changelogs and versions](../../docs/architecture/11-versionin
 
 ## Unreleased
 
+### Fixed
+- [platform-web-extension-20261224-01] (ios-app-visual-review) Replace `min-width: 16rem` in `popup.css` with viewport-bounded `box-sizing: border-box; width: 100%; max-width: 100%; overflow-wrap: anywhere` so popup text wraps without right-edge clipping at 32px largest accessibility root text size (task P12).
+
 ### Added
 - [platform-web-extension-20261221-01] (typography-tokens-and-visual-check) Bundle generated `tokens.css` from `shared/tokens/` into extension resources and enforce shared CSS typography token rules in `popup.html` and `popup.css` (STYLE-01, task P11).
 - [platform-web-extension-20261220-01] (typescript-workspace) Add pinned pnpm/TypeScript Safari Web Extension workspace with Manifest V3 (`nativeMessaging`, `storage`, `tabs`, non-persistent `background.js`), toolbar icons, EN/PL `_locales` scaffolding, inert `background`/`popup`/`content` entry points, dedicated trusted-background `revealLru` session adapter, deterministic `esbuild` metafile PERF-04 byte-cap reporting, pinned `postcss` CSS parsing, and strict browser-storage boundary enforcement (task 019).

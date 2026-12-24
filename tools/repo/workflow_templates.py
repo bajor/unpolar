@@ -450,7 +450,7 @@ def _build_check_apple_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str
         "needs": ["plan", "check-fast-portable", "hygiene", "check-fast-swift"],
         "if": if_expr,
         "runs-on": "macos-26",
-        "timeout-minutes": 30,
+        "timeout-minutes": 45,
         "steps": [
             *_uv_setup_steps(with_ts=has_ts),
             *_macos_apple_tools_setup_steps(),

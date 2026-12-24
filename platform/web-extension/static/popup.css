@@ -5,7 +5,10 @@
 body {
   margin: 0;
   padding: 0.75rem 1rem;
-  min-width: 16rem;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-family: var(--font);
   font-size: var(--size-text);
 }
