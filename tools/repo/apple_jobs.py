@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import hashlib
 import json
 import os
 import re
 import shutil
 import sys
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -96,27 +97,7 @@ class DestinationRunRecord:
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize record into deterministic JSON mapping."""
-        return {
-            "schema_version": 1,
-            "gate": self.gate,
-            "target": self.target,
-            "scheme": self.scheme,
-            "destination": self.destination,
-            "destination_label": self.destination_label,
-            "ipad_destination_covered": self.ipad_destination_covered,
-            "commit": self.commit,
-            "exit_code": self.exit_code,
-            "status": self.status,
-            "xcresult_path": self.xcresult_path,
-            "xcresult_id": self.xcresult_id,
-            "raw_log_path": self.raw_log_path,
-            "executed_tests": self.executed_tests,
-            "passed_tests": self.passed_tests,
-            "failed_tests": self.failed_tests,
-            "skipped_tests": self.skipped_tests,
-            "canary_mode": self.canary_mode,
-            "error": self.error,
-        }
+        return {"schema_version": 1, **asdict(self)}
 
 
 @dataclass(frozen=True)
@@ -270,11 +251,6 @@ def _prepare_output_dir(out_dir: Path, bundle_name: str) -> tuple[Path, Path, Pa
     return bundle_path, raw_log_path, record_path
 
 
-def _write_record_json(path: Path, record: DestinationRunRecord) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(record.to_dict(), indent=2) + "\n", encoding="utf-8")
-
-
 def _rel_or_str(root: Path, path: Path) -> str:
     try:
         return path.relative_to(root).as_posix()
@@ -377,7 +353,7 @@ def _execute_xcodebuild_test(
         canary_mode=canary_mode,
         error=err_msg,
     )
-    _write_record_json(record_path, record)
+    record_path.write_text(json.dumps(record.to_dict(), indent=2) + "\n", encoding="utf-8")
     return record
 
 
@@ -448,7 +424,6 @@ def run_apple_test(
         return AppleJobResult("APL-01", resolved_commit or "", (), tuple(pre_errs), "")
 
     dd = derived_data or resolve_apple_build_root(root)
-    dd.mkdir(parents=True, exist_ok=True)
     res_root = xcresult_root or (root / XCRESULT_ROOT_REL)
     short_sha = resolved_commit[:12]
 
@@ -535,70 +510,8 @@ def _run_macos_smoke_with_canary(
     res_root: Path,
     explicit_selectors: tuple[str, ...] | None,
 ) -> tuple[list[DestinationRunRecord], list[str]]:
-    short_sha = commit[:12]
-    out_dir = res_root / "macos"
-    records: list[DestinationRunRecord] = []
-    errors: list[str] = []
-
-    if explicit_selectors is not None:
-        rec = _execute_xcodebuild_test(
-            root,
-            gate="SMK-01",
-            target="macos",
-            scheme="UnpolarMacOS",
-            destination=mac_dest,
-            destination_label=mac_dest,
-            ipad_covered=False,
-            commit=commit,
-            derived_data=derived_data,
-            out_dir=out_dir,
-            bundle_stem=f"smoke-UnpolarMacOS-{short_sha}",
-            only_testing=explicit_selectors,
-            skip_testing=(),
-            timeout=360,
-        )
-        records.append(rec)
-        if rec.error is not None:
-            errors.append(rec.error)
-        return records, errors
-
-    can_run_ui = _macos_automation_mode_ready(root)
-    if can_run_ui:
-        rec = _execute_xcodebuild_test(
-            root,
-            gate="SMK-01",
-            target="macos",
-            scheme="UnpolarMacOS",
-            destination=mac_dest,
-            destination_label=mac_dest,
-            ipad_covered=False,
-            commit=commit,
-            derived_data=derived_data,
-            out_dir=out_dir,
-            bundle_stem=f"smoke-UnpolarMacOS-{short_sha}",
-            only_testing=(*MACOS_SMOKE_UNIT_SELECTORS, *MACOS_SMOKE_UI_SELECTORS),
-            skip_testing=(),
-            timeout=360,
-            canary_mode="macos-xcuitest-canary-pass",
-        )
-        if rec.status == "pass":
-            records.append(rec)
-            return records, errors
-        raw_text = (
-            (root / rec.raw_log_path).read_text(encoding="utf-8", errors="replace")
-            if (root / rec.raw_log_path).is_file()
-            else ""
-        )
-        is_ci = os.environ.get("CI", "").lower() == "true"
-        if not (is_ci and is_hosted_macos_tcc_canary_failure(raw_text, rec.failed_tests)):
-            records.append(rec)
-            if rec.error is not None:
-                errors.append(rec.error)
-            return records, errors
-
-    # Hosted macOS lacks TCC Accessibility or local session is screen-locked:
-    # run Swift unit/bridge smoke + direct inert launch smoke and route macOS XCUITest to device-lab floor-mac.
-    unit_rec = _execute_xcodebuild_test(
+    run_mac = functools.partial(
+        _execute_xcodebuild_test,
         root,
         gate="SMK-01",
         target="macos",
@@ -608,21 +521,34 @@ def _run_macos_smoke_with_canary(
         ipad_covered=False,
         commit=commit,
         derived_data=derived_data,
-        out_dir=out_dir,
-        bundle_stem=f"smoke-UnpolarMacOS-{short_sha}",
-        only_testing=MACOS_SMOKE_UNIT_SELECTORS,
+        out_dir=res_root / "macos",
+        bundle_stem=f"smoke-UnpolarMacOS-{commit[:12]}",
         skip_testing=(),
         timeout=360,
-        canary_mode="fallback_device_lab_floor_mac",
     )
-    records.append(unit_rec)
-    if unit_rec.error is not None:
-        errors.append(unit_rec.error)
-        return records, errors
+    if explicit_selectors is not None:
+        rec = run_mac(only_testing=explicit_selectors)
+        return [rec], ([rec.error] if rec.error is not None else [])
 
+    if _macos_automation_mode_ready(root):
+        rec = run_mac(
+            only_testing=(*MACOS_SMOKE_UNIT_SELECTORS, *MACOS_SMOKE_UI_SELECTORS),
+            canary_mode="macos-xcuitest-canary-pass",
+        )
+        if rec.status == "pass":
+            return [rec], []
+        raw_text = (root / rec.raw_log_path).read_text(encoding="utf-8", errors="replace")
+        is_ci = os.environ.get("CI", "").lower() == "true"
+        if not (is_ci and is_hosted_macos_tcc_canary_failure(raw_text, rec.failed_tests)):
+            return [rec], ([rec.error] if rec.error is not None else [])
+
+    # Hosted macOS lacks TCC Accessibility or local session is screen-locked:
+    # run Swift unit/bridge smoke + direct inert launch smoke and route macOS XCUITest to device-lab floor-mac.
+    unit_rec = run_mac(only_testing=MACOS_SMOKE_UNIT_SELECTORS, canary_mode="fallback_device_lab_floor_mac")
+    if unit_rec.error is not None:
+        return [unit_rec], [unit_rec.error]
     launch_errs = _run_direct_macos_launch_smoke(derived_data / "Build" / "Products" / "Debug" / "Unpolar.app")
-    errors.extend(launch_errs)
-    return records, errors
+    return [unit_rec], launch_errs
 
 
 def run_apple_smoke(
@@ -647,7 +573,6 @@ def run_apple_smoke(
         return AppleJobResult("SMK-01", resolved_commit or "", (), tuple(pre_errs), "")
 
     dd = derived_data or resolve_apple_build_root(root)
-    dd.mkdir(parents=True, exist_ok=True)
     res_root = xcresult_root or (root / XCRESULT_ROOT_REL)
     short_sha = resolved_commit[:12]
 

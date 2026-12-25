@@ -440,13 +440,31 @@ def _visual_report_steps() -> list[dict[str, Any]]:
     ]
 
 
-def _build_check_apple_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str, Any]:
+def _apple_advisory_gate(*, macos_ci_advisory: bool) -> tuple[str, str]:
     suffix = "; manual macos-26 advisory" if macos_ci_advisory else ""
     if_expr = (
         "github.event_name == 'workflow_dispatch' && !failure() && !cancelled() && needs.plan.outputs.run_apple == 'true'"
         if macos_ci_advisory
         else "${{ !failure() && !cancelled() && needs.plan.outputs.run_apple == 'true' }}"
     )
+    return suffix, if_expr
+
+
+def _xcresult_upload_step(*, step_id: str, title: str, artifact_prefix: str) -> dict[str, Any]:
+    return {
+        "name": title,
+        "if": f"${{{{ !cancelled() && (steps.{step_id}.outcome == 'success' || steps.{step_id}.outcome == 'failure') }}}}",
+        "uses": UPLOAD_ARTIFACT_ACTION,
+        "with": {
+            "name": f"{artifact_prefix}-${{{{ github.sha }}}}",
+            "path": "build/xcresult/**/*",
+            "if-no-files-found": "error",
+        },
+    }
+
+
+def _build_check_apple_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str, Any]:
+    suffix, if_expr = _apple_advisory_gate(macos_ci_advisory=macos_ci_advisory)
     return {
         "name": f"make apple-test and check-apple (APL-01 DEV-01{suffix})",
         "needs": ["plan", "check-fast-portable", "hygiene", "check-fast-swift"],
@@ -462,16 +480,11 @@ def _build_check_apple_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str
                 "env": {"COMMIT": "${{ github.sha }}"},
                 "run": 'make apple-test COMMIT="$COMMIT"',
             },
-            {
-                "name": "Upload APL-01 iOS Simulator and macOS xcresult artifacts",
-                "if": "${{ !cancelled() && (steps.apple-test.outcome == 'success' || steps.apple-test.outcome == 'failure') }}",
-                "uses": UPLOAD_ARTIFACT_ACTION,
-                "with": {
-                    "name": "xcresult-apl-01-${{ github.sha }}",
-                    "path": "build/xcresult/**/*",
-                    "if-no-files-found": "error",
-                },
-            },
+            _xcresult_upload_step(
+                step_id="apple-test",
+                title="Upload APL-01 iOS Simulator and macOS xcresult artifacts",
+                artifact_prefix="xcresult-apl-01",
+            ),
             {"name": "Build and verify Apple target skeletons (warnings as errors)", "run": "make check-apple"},
             {
                 "id": "ux-reports",
@@ -494,12 +507,7 @@ def _build_check_apple_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str
 
 
 def _build_apple_smoke_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str, Any]:
-    suffix = "; manual macos-26 advisory" if macos_ci_advisory else ""
-    if_expr = (
-        "github.event_name == 'workflow_dispatch' && !failure() && !cancelled() && needs.plan.outputs.run_apple == 'true'"
-        if macos_ci_advisory
-        else "${{ !failure() && !cancelled() && needs.plan.outputs.run_apple == 'true' }}"
-    )
+    suffix, if_expr = _apple_advisory_gate(macos_ci_advisory=macos_ci_advisory)
     return {
         "name": f"make apple-smoke (SMK-01{suffix})",
         "needs": ["plan", "check-fast-portable", "hygiene", "check-fast-swift", "check-apple"],
@@ -515,16 +523,11 @@ def _build_apple_smoke_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str
                 "env": {"COMMIT": "${{ github.sha }}"},
                 "run": 'make apple-smoke COMMIT="$COMMIT"',
             },
-            {
-                "name": "Upload SMK-01 xcresult and raw smoke logs",
-                "if": "${{ !cancelled() && (steps.apple-smoke.outcome == 'success' || steps.apple-smoke.outcome == 'failure') }}",
-                "uses": UPLOAD_ARTIFACT_ACTION,
-                "with": {
-                    "name": "xcresult-smk-01-${{ github.sha }}",
-                    "path": "build/xcresult/**/*",
-                    "if-no-files-found": "error",
-                },
-            },
+            _xcresult_upload_step(
+                step_id="apple-smoke",
+                title="Upload SMK-01 xcresult and raw smoke logs",
+                artifact_prefix="xcresult-smk-01",
+            ),
         ],
     }
 
@@ -693,16 +696,11 @@ def build_nightly_workflow_doc(
                     "env": {"COMMIT": "${{ github.sha }}"},
                     "run": 'make apple-smoke COMMIT="$COMMIT"',
                 },
-                {
-                    "name": "Upload nightly SMK-01 xcresult artifacts",
-                    "if": "${{ !cancelled() && (steps.nightly-apple-smoke.outcome == 'success' || steps.nightly-apple-smoke.outcome == 'failure') }}",
-                    "uses": UPLOAD_ARTIFACT_ACTION,
-                    "with": {
-                        "name": "xcresult-nightly-smk-01-${{ github.sha }}",
-                        "path": "build/xcresult/**/*",
-                        "if-no-files-found": "error",
-                    },
-                },
+                _xcresult_upload_step(
+                    step_id="nightly-apple-smoke",
+                    title="Upload nightly SMK-01 xcresult artifacts",
+                    artifact_prefix="xcresult-nightly-smk-01",
+                ),
             ],
         }
         if macos_ci_advisory:

@@ -70,11 +70,11 @@ def _read_repo_text(root: Path, rel_path: Path, *, staged: bool) -> str | None:
     return target.read_text(encoding="utf-8") if target.is_file() else None
 
 
-def _path_exists_in_repo(root: Path, rel_str: str, *, staged: bool, index_files: set[str] | None) -> bool:
+def _path_exists_in_repo(root: Path, rel_str: str, *, index_files: set[str] | None) -> bool:
     clean = rel_str.split("#", 1)[0].strip()
     if not clean or clean.startswith("/") or ".." in Path(clean).parts:
         return False
-    if staged and index_files is not None:
+    if index_files is not None:
         return clean in index_files
     return (root / clean).is_file()
 
@@ -308,7 +308,6 @@ def _validate_citation_path(
     cite: str,
     *,
     allow_latency_adr: bool,
-    staged: bool,
     index_files: set[str] | None,
 ) -> str | None:
     clean = cite.split("#", 1)[0].strip()
@@ -323,7 +322,7 @@ def _validate_citation_path(
         return (
             f"BUDGET-03: {BUDGETS_REL.as_posix()} {field_path} citation '{cite}' must live under {allowed} (ADR-0067)"
         )
-    if not _path_exists_in_repo(root, clean, staged=staged, index_files=index_files):
+    if not _path_exists_in_repo(root, clean, index_files=index_files):
         return f"BUDGET-03: {BUDGETS_REL.as_posix()} {field_path} cites missing record '{cite}'"
     return None
 
@@ -334,7 +333,6 @@ def _walk_cited_budget_entries(
     node: Any,
     *,
     mode: BudgetValidationMode,
-    staged: bool,
     index_files: set[str] | None,
 ) -> tuple[list[str], list[str], int]:
     """Validate `{value, cites}` entries under capture_profile / decision_runtime."""
@@ -347,61 +345,49 @@ def _walk_cited_budget_entries(
         field_path = f"{section_name}.{key}"
         if not isinstance(val, dict):
             continue
-        if "value" in val or "cites" in val:
-            if "value" in val:
-                checked += 1
-                raw_value = val.get("value")
-                is_unmeasured_flag = val.get("unmeasured") is True
-                if is_unmeasured_flag:
-                    unmeasured.append(field_path)
-                    if mode is BudgetValidationMode.RELEASE:
-                        errors.append(
-                            f"BUDGET-03: {BUDGETS_REL.as_posix()} {field_path} carries unmeasured=true "
-                            "(forbidden in release mode)"
-                        )
-                    continue
-                if raw_value is None:
-                    unmeasured.append(field_path)
-                    if mode is BudgetValidationMode.RELEASE:
-                        errors.append(
-                            f"BUDGET-03: {BUDGETS_REL.as_posix()} {field_path} has null value "
-                            "(forbidden in release mode)"
-                        )
-                    continue
-                cites = _normalize_cites(val.get("cites"))
-                if not cites:
+        if "value" in val:
+            checked += 1
+            raw_value = val.get("value")
+            if val.get("unmeasured") is True or raw_value is None:
+                unmeasured.append(field_path)
+                if mode is BudgetValidationMode.RELEASE:
+                    reason = "carries unmeasured=true" if val.get("unmeasured") is True else "has null value"
                     errors.append(
-                        f"BUDGET-03: {BUDGETS_REL.as_posix()} {field_path} sets value={raw_value!r} without 'cites'"
+                        f"BUDGET-03: {BUDGETS_REL.as_posix()} {field_path} {reason} (forbidden in release mode)"
                     )
-                    continue
-                allow_adr = field_path == "decision_runtime.item_latency_p95_max_ms"
-                for cite in cites:
-                    err = _validate_citation_path(
-                        root,
-                        field_path,
-                        cite,
-                        allow_latency_adr=allow_adr,
-                        staged=staged,
-                        index_files=index_files,
-                    )
-                    if err is not None:
-                        errors.append(err)
-            else:
-                cites = _normalize_cites(val.get("cites"))
-                if not cites:
-                    errors.append(f"BUDGET-03: {BUDGETS_REL.as_posix()} {field_path}.cites must be non-empty")
-                for cite in cites:
-                    checked += 1
-                    err = _validate_citation_path(
-                        root,
-                        f"{field_path}.cites",
-                        cite,
-                        allow_latency_adr=False,
-                        staged=staged,
-                        index_files=index_files,
-                    )
-                    if err is not None:
-                        errors.append(err)
+                continue
+            cites = _normalize_cites(val.get("cites"))
+            if not cites:
+                errors.append(
+                    f"BUDGET-03: {BUDGETS_REL.as_posix()} {field_path} sets value={raw_value!r} without 'cites'"
+                )
+                continue
+            allow_adr = field_path == "decision_runtime.item_latency_p95_max_ms"
+            for cite in cites:
+                err = _validate_citation_path(
+                    root,
+                    field_path,
+                    cite,
+                    allow_latency_adr=allow_adr,
+                    index_files=index_files,
+                )
+                if err is not None:
+                    errors.append(err)
+        elif "cites" in val:
+            cites = _normalize_cites(val.get("cites"))
+            if not cites:
+                errors.append(f"BUDGET-03: {BUDGETS_REL.as_posix()} {field_path}.cites must be non-empty")
+            for cite in cites:
+                checked += 1
+                err = _validate_citation_path(
+                    root,
+                    f"{field_path}.cites",
+                    cite,
+                    allow_latency_adr=False,
+                    index_files=index_files,
+                )
+                if err is not None:
+                    errors.append(err)
     return errors, unmeasured, checked
 
 
@@ -439,7 +425,6 @@ def check_budgets(
             "measurement",
             root_meas,
             allow_latency_adr=False,
-            staged=staged,
             index_files=index_files,
         )
         if err is not None:
@@ -454,7 +439,6 @@ def check_budgets(
             section,
             budgets[section],
             mode=mode,
-            staged=staged,
             index_files=index_files,
         )
         errors.extend(sec_errs)

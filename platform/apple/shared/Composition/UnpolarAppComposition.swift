@@ -8,10 +8,7 @@ public struct UnpolarAppSnapshot: Equatable, Sendable {
     public let consentStatus: ConsentStatus
     public let contractSchemaVersion = ContractSchemaVersion.current
 
-    public init(
-        appGroupStatus: AppGroupResolution,
-        consentStatus: ConsentStatus = .missing
-    ) {
+    public init(appGroupStatus: AppGroupResolution, consentStatus: ConsentStatus) {
         self.appGroupStatus = appGroupStatus
         self.consentStatus = consentStatus
     }

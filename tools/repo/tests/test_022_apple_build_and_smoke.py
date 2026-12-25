@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-import dataclasses
+import contextlib
+import importlib.util
 import json
 import subprocess
 import tempfile
 import unittest
+from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 import yaml
@@ -41,8 +44,7 @@ def _make_fake_xcode_runner(
     returncode_by_scheme: dict[str, int] | None = None,
     stderr_by_scheme: dict[str, str] | None = None,
     stdout_by_scheme: dict[str, str] | None = None,
-    create_bundle: bool = True,
-):
+) -> tuple[Callable[..., subprocess.CompletedProcess[str]], list[list[str]]]:
     counts_map = test_counts or {}
     rc_map = returncode_by_scheme or {}
     err_map = stderr_by_scheme or {}
@@ -55,9 +57,8 @@ def _make_fake_xcode_runner(
         if cmd[:2] == ["xcodebuild", "-project"] and "-resultBundlePath" in cmd:
             scheme = cmd[cmd.index("-scheme") + 1]
             bundle_path = Path(cmd[cmd.index("-resultBundlePath") + 1])
-            if create_bundle:
-                bundle_path.mkdir(parents=True, exist_ok=True)
-                (bundle_path / "Info.plist").write_text(f"<plist>{scheme}</plist>\n", encoding="utf-8")
+            bundle_path.mkdir(parents=True, exist_ok=True)
+            (bundle_path / "Info.plist").write_text(f"<plist>{scheme}</plist>\n", encoding="utf-8")
             return _fake_proc(
                 cmd,
                 rc=rc_map.get(scheme, 0),
@@ -76,6 +77,50 @@ def _make_fake_xcode_runner(
     return _runner, recorded_cmds
 
 
+@contextlib.contextmanager
+def _patched_apple_boundary(
+    module_name: str,
+    *,
+    runner: Callable[..., subprocess.CompletedProcess[str]] | None = None,
+    sim_result: tuple[str | None, str, str | None] = ("SIM-IPAD-M4", "iPad Air 11-inch (M4) (iOS 26.5)", None),
+    extra_env: dict[str, str] | None = None,
+) -> Iterator[None]:
+    """Patch external OS/Xcode/simctl boundaries on a target apple_jobs module."""
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(mock.patch(f"{module_name}.sys.platform", "darwin"))
+        stack.enter_context(mock.patch(f"{module_name}.check_xcodeproj_drift", return_value=[]))
+        stack.enter_context(mock.patch(f"{module_name}.build_and_check_web_extension", return_value=mock.Mock(ok=True)))
+        stack.enter_context(mock.patch(f"{module_name}._macos_automation_mode_ready", return_value=True))
+        stack.enter_context(mock.patch(f"{module_name}._select_ios_simulator_udid", return_value=sim_result))
+        if runner is not None:
+            stack.enter_context(mock.patch(f"{module_name}._run", side_effect=runner))
+        if extra_env:
+            stack.enter_context(mock.patch.dict("os.environ", extra_env))
+        yield
+
+
+def _load_mutated_apple_jobs(tmp_dir: Path, name: str, target: str, replacement: str) -> tuple[str, Any]:
+    """Load an isolated mutated copy of tools/repo/apple_jobs.py to verify seeded deviations against real code."""
+    src = (REPO_ROOT / "tools/repo/apple_jobs.py").read_text(encoding="utf-8")
+    mutated = src.replace(target, replacement, 1)
+    assert mutated != src, f"Seeded mutation target not found in apple_jobs.py: {target}"
+    mod_path = tmp_dir / f"{name}.py"
+    mod_path.write_text(mutated, encoding="utf-8")
+    full_name = f"tools.repo.{name}"
+    spec = importlib.util.spec_from_file_location(full_name, mod_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    import sys
+
+    sys.modules[full_name] = mod
+    try:
+        spec.loader.exec_module(mod)
+    except Exception:
+        sys.modules.pop(full_name, None)
+        raise
+    return full_name, mod
+
+
 class Task022AppleBuildAndSmokeTests(unittest.TestCase):
     """@task-022 behavioral (B1-B5), architecture (A1-A2), seeded deviations, and PERF-03/BUDGET-03 verification."""
 
@@ -84,34 +129,22 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
         self.assertEqual(validate_warnings_as_errors_config(REPO_ROOT), [])
 
         warn_file = "platform/apple/shared/Composition/UnpolarAppComposition.swift"
-        ios_warn = f"{warn_file}:14:13: error: immutable value 'seededUnused' was never used [-Werror]\n"
-        mac_warn = f"{warn_file}:14:13: error: immutable value 'seededUnused' was never used [-Werror]\n"
+        warn_line = f"{warn_file}:14:13: error: immutable value 'seededUnused' was never used [-Werror]\n"
         fake_run, _ = _make_fake_xcode_runner(
             returncode_by_scheme={"UnpolarIOS": 65, "UnpolarMacOS": 65},
-            stderr_by_scheme={"UnpolarIOS": ios_warn, "UnpolarMacOS": mac_warn},
+            stderr_by_scheme={"UnpolarIOS": warn_line, "UnpolarMacOS": warn_line},
             test_counts={
                 "UnpolarIOS": {"totalTestCount": 0, "passedTests": 0, "failedTests": 0, "skippedTests": 0},
                 "UnpolarMacOS": {"totalTestCount": 0, "passedTests": 0, "failedTests": 0, "skippedTests": 0},
             },
         )
         with tempfile.TemporaryDirectory() as tmp:
-            res_root = Path(tmp) / "xcresult"
-            with (
-                mock.patch("tools.repo.apple_jobs.sys.platform", "darwin"),
-                mock.patch("tools.repo.apple_jobs.check_xcodeproj_drift", return_value=[]),
-                mock.patch("tools.repo.apple_jobs.build_and_check_web_extension", return_value=mock.Mock(ok=True)),
-                mock.patch("tools.repo.apple_jobs._macos_automation_mode_ready", return_value=True),
-                mock.patch(
-                    "tools.repo.apple_jobs._select_ios_simulator_udid",
-                    return_value=("SIM-IPAD-1", "iPad Air 11-inch (M4) (iOS 26.5)", None),
-                ),
-                mock.patch("tools.repo.apple_jobs._run", side_effect=fake_run),
-            ):
+            with _patched_apple_boundary("tools.repo.apple_jobs", runner=fake_run):
                 res = run_apple_test(
                     REPO_ROOT,
                     target=AppleJobTarget.ALL,
                     commit=SAMPLE_COMMIT,
-                    xcresult_root=res_root,
+                    xcresult_root=Path(tmp) / "xcresult",
                     derived_data=Path(tmp) / "dd",
                 )
             self.assertEqual(len(res.errors), 2, res.errors)
@@ -145,17 +178,7 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as tmp:
             res_root = Path(tmp) / "xcresult"
-            with (
-                mock.patch("tools.repo.apple_jobs.sys.platform", "darwin"),
-                mock.patch("tools.repo.apple_jobs.check_xcodeproj_drift", return_value=[]),
-                mock.patch("tools.repo.apple_jobs.build_and_check_web_extension", return_value=mock.Mock(ok=True)),
-                mock.patch("tools.repo.apple_jobs._macos_automation_mode_ready", return_value=True),
-                mock.patch(
-                    "tools.repo.apple_jobs._select_ios_simulator_udid",
-                    return_value=("SIM-IPAD-1", "iPad Air 11-inch (M4) (iOS 26.5)", None),
-                ),
-                mock.patch("tools.repo.apple_jobs._run", side_effect=fake_run),
-            ):
+            with _patched_apple_boundary("tools.repo.apple_jobs", runner=fake_run):
                 res = run_apple_smoke(
                     REPO_ROOT,
                     target=AppleJobTarget.ALL,
@@ -167,10 +190,8 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
             ios_rec = next(r for r in res.records if r.target == "ios-simulator")
             self.assertEqual(ios_rec.exit_code, 65)
             self.assertEqual(ios_rec.commit, SAMPLE_COMMIT)
-            self.assertIsNotNone(ios_rec.xcresult_id)
             assert ios_rec.xcresult_id is not None
             self.assertIn(SAMPLE_COMMIT, ios_rec.xcresult_id)
-            self.assertTrue(Path(ios_rec.raw_log_path).is_file())
             self.assertIn("XCTAssertTrue failed", Path(ios_rec.raw_log_path).read_text(encoding="utf-8"))
             self.assertIn(SAMPLE_COMMIT, res.errors[0])
             self.assertIn(ios_rec.xcresult_id, res.errors[0])
@@ -184,9 +205,27 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
             self.assertEqual(saved_json["exit_code"], 65)
             self.assertEqual(saved_json["xcresult_id"], ios_rec.xcresult_id)
 
-            # Seeded deviation #2: dropping .xcresult identity from output breaks B2 verification.
-            dropped = dataclasses.replace(ios_rec, xcresult_id=None)
-            self.assertIsNone(dropped.to_dict()["xcresult_id"])
+            # Seeded deviation #2: mutating apple_jobs.py to drop xcresult_id from output breaks B2.
+            mut_name, mut_mod = _load_mutated_apple_jobs(
+                Path(tmp),
+                "_seeded_drop_xcresult_id",
+                "        xcresult_id=xcresult_id,",
+                "        xcresult_id=None,",
+            )
+            try:
+                with _patched_apple_boundary(mut_name, runner=fake_run):
+                    mut_res = mut_mod.run_apple_smoke(
+                        REPO_ROOT,
+                        target=mut_mod.AppleJobTarget.IOS_SIMULATOR,
+                        commit=SAMPLE_COMMIT,
+                        xcresult_root=Path(tmp) / "xc-dev2",
+                        derived_data=Path(tmp) / "dd2",
+                    )
+                self.assertIsNone(mut_res.records[0].xcresult_id)
+            finally:
+                import sys
+
+                sys.modules.pop(mut_name, None)
 
     def test_b3_empty_selector_and_missing_destination_fail_closed_and_seeded_deviation_breaks_b3(self) -> None:
         """@task-022 B3: empty test selector, zero-test bundle, and missing/placeholder destination each fail closed; seeded bypass breaks B3."""
@@ -199,14 +238,9 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             # Missing simulator destination fails closed.
-            with (
-                mock.patch("tools.repo.apple_jobs.sys.platform", "darwin"),
-                mock.patch("tools.repo.apple_jobs.check_xcodeproj_drift", return_value=[]),
-                mock.patch("tools.repo.apple_jobs.build_and_check_web_extension", return_value=mock.Mock(ok=True)),
-                mock.patch(
-                    "tools.repo.apple_jobs._select_ios_simulator_udid",
-                    return_value=(None, "", "no eligible iOS 26+ simulator found"),
-                ),
+            with _patched_apple_boundary(
+                "tools.repo.apple_jobs",
+                sim_result=(None, "", "no eligible iOS 26+ simulator found"),
             ):
                 missing_dest_res = run_apple_test(
                     REPO_ROOT,
@@ -222,16 +256,7 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
             fake_zero, _ = _make_fake_xcode_runner(
                 test_counts={"UnpolarIOS": {"totalTestCount": 0, "passedTests": 0, "failedTests": 0, "skippedTests": 0}}
             )
-            with (
-                mock.patch("tools.repo.apple_jobs.sys.platform", "darwin"),
-                mock.patch("tools.repo.apple_jobs.check_xcodeproj_drift", return_value=[]),
-                mock.patch("tools.repo.apple_jobs.build_and_check_web_extension", return_value=mock.Mock(ok=True)),
-                mock.patch(
-                    "tools.repo.apple_jobs._select_ios_simulator_udid",
-                    return_value=("SIM-IPAD-1", "iPad Air 11-inch (M4) (iOS 26.5)", None),
-                ),
-                mock.patch("tools.repo.apple_jobs._run", side_effect=fake_zero),
-            ):
+            with _patched_apple_boundary("tools.repo.apple_jobs", runner=fake_zero):
                 zero_res = run_apple_test(
                     REPO_ROOT,
                     target=AppleJobTarget.IOS_SIMULATOR,
@@ -242,28 +267,29 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
             self.assertTrue(zero_res.errors)
             self.assertTrue(any("executed 0 tests" in e for e in zero_res.errors), zero_res.errors)
 
-            # Seeded deviation #3: bypassing empty-selector rejection in validate_selectors lets empty selector pass -> B3 fails.
-            with mock.patch("tools.repo.apple_jobs.validate_selectors", return_value=((), None)):
+            # Seeded deviation #3: mutating apple_jobs.py to allow an empty selector lets empty selector pass -> B3 fails.
+            mut_name, mut_mod = _load_mutated_apple_jobs(
+                Path(tmp),
+                "_seeded_allow_empty_selector",
+                '        if not val:\n            return None, f"{gate}: empty test selector is forbidden (B3)"',
+                "        if not val:\n            continue",
+            )
+            try:
                 fake_ok, _ = _make_fake_xcode_runner()
-                with (
-                    mock.patch("tools.repo.apple_jobs.sys.platform", "darwin"),
-                    mock.patch("tools.repo.apple_jobs.check_xcodeproj_drift", return_value=[]),
-                    mock.patch("tools.repo.apple_jobs.build_and_check_web_extension", return_value=mock.Mock(ok=True)),
-                    mock.patch(
-                        "tools.repo.apple_jobs._select_ios_simulator_udid",
-                        return_value=("SIM-IPAD-1", "iPad Air 11-inch (M4) (iOS 26.5)", None),
-                    ),
-                    mock.patch("tools.repo.apple_jobs._run", side_effect=fake_ok),
-                ):
-                    deviated = run_apple_test(
+                with _patched_apple_boundary(mut_name, runner=fake_ok):
+                    dev_res = mut_mod.run_apple_test(
                         REPO_ROOT,
-                        target=AppleJobTarget.IOS_SIMULATOR,
+                        target=mut_mod.AppleJobTarget.IOS_SIMULATOR,
                         commit=SAMPLE_COMMIT,
                         selectors=[""],
-                        xcresult_root=Path(tmp) / "xc-dev",
-                        derived_data=Path(tmp) / "dd",
+                        xcresult_root=Path(tmp) / "xc-dev3",
+                        derived_data=Path(tmp) / "dd3",
                     )
-                self.assertEqual(deviated.errors, ())
+                self.assertEqual(dev_res.errors, ())
+            finally:
+                import sys
+
+                sys.modules.pop(mut_name, None)
 
     def test_b4_smoke_journey_sources_and_hosted_macos_tcc_canary_fallback(self) -> None:
         """@task-022 @REQ-INFORMED-CONSENT B4: inert smoke journey checks absent consent, typed CON-01 bridge, zero collection, and clean macOS TCC canary fallback."""
@@ -281,7 +307,6 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
         self.assertIn("unpolar.inert.consent", view_src)
         self.assertIn("snapshot.consentStatus == .missing", view_src)
 
-        # Hosted macos-26 TCC Accessibility failure falls back cleanly while real test assertion failures never do.
         self.assertTrue(
             is_hosted_macos_tcc_canary_failure(
                 "UI Testing Failure - Failed to authorize: not allowed assistive access", 0
@@ -294,7 +319,6 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
         )
         self.assertFalse(is_hosted_macos_tcc_canary_failure("not allowed assistive access", 1))
 
-        # End-to-end hosted CI macOS TCC fallback runs Swift unit/bridge smoke + direct inert launch.
         call_idx = {"mac": 0}
 
         def _canary_runner(cmd: list[str], *, cwd: Path, timeout: int = 360) -> subprocess.CompletedProcess[str]:
@@ -324,13 +348,8 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             with (
-                mock.patch("tools.repo.apple_jobs.sys.platform", "darwin"),
-                mock.patch.dict("os.environ", {"CI": "true"}),
-                mock.patch("tools.repo.apple_jobs.check_xcodeproj_drift", return_value=[]),
-                mock.patch("tools.repo.apple_jobs.build_and_check_web_extension", return_value=mock.Mock(ok=True)),
-                mock.patch("tools.repo.apple_jobs._macos_automation_mode_ready", return_value=True),
+                _patched_apple_boundary("tools.repo.apple_jobs", runner=_canary_runner, extra_env={"CI": "true"}),
                 mock.patch("tools.repo.apple_jobs._run_direct_macos_launch_smoke", return_value=[]),
-                mock.patch("tools.repo.apple_jobs._run", side_effect=_canary_runner),
             ):
                 fallback_res = run_apple_smoke(
                     REPO_ROOT,
@@ -372,17 +391,7 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
         fake_run, cmds = _make_fake_xcode_runner()
         with tempfile.TemporaryDirectory() as tmp:
             res_root = Path(tmp) / "xcresult"
-            with (
-                mock.patch("tools.repo.apple_jobs.sys.platform", "darwin"),
-                mock.patch("tools.repo.apple_jobs.check_xcodeproj_drift", return_value=[]),
-                mock.patch("tools.repo.apple_jobs.build_and_check_web_extension", return_value=mock.Mock(ok=True)),
-                mock.patch("tools.repo.apple_jobs._macos_automation_mode_ready", return_value=True),
-                mock.patch(
-                    "tools.repo.apple_jobs._select_ios_simulator_udid",
-                    return_value=("SIM-IPAD-M4", "iPad Air 11-inch (M4) (iOS 26.5)", None),
-                ),
-                mock.patch("tools.repo.apple_jobs._run", side_effect=fake_run),
-            ):
+            with _patched_apple_boundary("tools.repo.apple_jobs", runner=fake_run):
                 res = run_apple_test(
                     REPO_ROOT,
                     target=AppleJobTarget.ALL,
@@ -413,22 +422,22 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
         self.assertEqual(drift_errs, [], drift_errs)
         assert bundle is not None
 
-        self.assertIn("APL-01", bundle.applicable_stage_b_gates)
-        self.assertIn("SMK-01", bundle.applicable_stage_b_gates)
-        self.assertIn("PERF-03", bundle.applicable_stage_b_gates)
-        self.assertIn("BUDGET-03", bundle.applicable_stage_b_gates)
+        for gate in ("APL-01", "SMK-01", "PERF-03", "BUDGET-03"):
+            self.assertIn(gate, bundle.applicable_stage_b_gates)
 
         ci_jobs = bundle.ci_doc["jobs"]
         self.assertIn("APL-01", ci_jobs["check-apple"]["name"])
         self.assertTrue(any("APL-01" in str(s.get("name", "")) for s in ci_jobs["check-apple"]["steps"]))
-        self.assertIn("apple-smoke", ci_jobs)
         self.assertIn("SMK-01", ci_jobs["apple-smoke"]["name"])
         self.assertTrue(any("SMK-01" in str(s.get("name", "")) for s in ci_jobs["apple-smoke"]["steps"]))
         self.assertIn("needs.plan.outputs.run_apple == 'true'", ci_jobs["apple-smoke"]["if"])
 
-        # verify-unpolar skill skeleton is present, locked in skills.lock.json, and protected under SKL-02.
-        skill_md = REPO_ROOT / ".agents/skills/verify-unpolar/SKILL.md"
-        self.assertTrue(skill_md.is_file())
+        strict_bundle, strict_errs = build_workflows(REPO_ROOT, env={}, macos_ci_advisory=False)
+        self.assertEqual(strict_errs, [], strict_errs)
+        assert strict_bundle is not None
+        self.assertIn("apple-smoke", strict_bundle.ci_doc["jobs"])
+
+        self.assertTrue((REPO_ROOT / ".agents/skills/verify-unpolar/SKILL.md").is_file())
         self.assertTrue((REPO_ROOT / ".agents/skills/verify-unpolar/features/README.md").is_file())
         lock_doc = json.loads((REPO_ROOT / SKILLS_LOCK_FILENAME).read_text(encoding="utf-8"))
         self.assertIn(".agents/skills/verify-unpolar", lock_doc["local_skills"])
@@ -452,7 +461,6 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
             ledger_path = fixture / "perf/memory-ledger.yaml"
             budgets_path = fixture / "perf/budgets.yaml"
 
-            # PERF-03: mapped bytes are never summed, while steady + max(transient) over cap fails.
             ledger_doc = yaml.safe_load(ledger_path.read_text(encoding="utf-8"))
             ledger_doc["profiles"]["ios-decision"]["entries"].append(
                 {
@@ -481,7 +489,6 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
             over_res = check_memory_ledger(fixture)
             self.assertTrue(any("exceeds peak_cap_mib" in e for e in over_res.errors), over_res.errors)
 
-            # PERF-03: null max_bytes is unmeasured in foundation and fails in release mode.
             ledger_doc["profiles"]["ios-decision"]["entries"][-1]["max_bytes"] = None
             ledger_path.write_text(yaml.safe_dump(ledger_doc, sort_keys=False), encoding="utf-8")
             found_res = check_memory_ledger(fixture, mode=BudgetValidationMode.FOUNDATION)
@@ -490,7 +497,6 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
             rel_res = check_memory_ledger(fixture, mode=BudgetValidationMode.RELEASE)
             self.assertTrue(any("unmeasured max_bytes=null" in e for e in rel_res.errors), rel_res.errors)
 
-            # BUDGET-03: missing cites fails; unmeasured=true passes foundation and fails release; missing cited file fails.
             budgets_doc = yaml.safe_load(budgets_path.read_text(encoding="utf-8"))
             budgets_doc["capture_profile"]["storage_char_limit"] = {"value": 1200}
             budgets_path.write_text(yaml.safe_dump(budgets_doc, sort_keys=False), encoding="utf-8")
@@ -511,16 +517,9 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
             rel_unm = check_budgets(fixture, mode=BudgetValidationMode.RELEASE)
             self.assertTrue(any("unmeasured=true" in e for e in rel_unm.errors), rel_unm.errors)
 
-            # Staged mode catches violations before commit.
             _git(fixture, "add", "perf/budgets.yaml")
             staged_rel = check_budgets(fixture, staged=True, mode=BudgetValidationMode.RELEASE)
             self.assertTrue(staged_rel.errors)
-
-        # Ensure live CI workflow validates cleanly via build_workflows without strict-mode drift.
-        strict_bundle, strict_errs = build_workflows(REPO_ROOT, env={}, macos_ci_advisory=False)
-        self.assertEqual(strict_errs, [], strict_errs)
-        assert strict_bundle is not None
-        self.assertIn("apple-smoke", strict_bundle.ci_doc["jobs"])
 
 
 if __name__ == "__main__":
