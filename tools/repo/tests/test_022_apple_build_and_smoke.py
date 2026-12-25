@@ -350,6 +350,13 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
                 dirty_res = run_apple_test(REPO_ROOT, target=AppleJobTarget.IOS_SIMULATOR, commit=SAMPLE_COMMIT)
             self.assertTrue(any("dirty working tree" in e for e in dirty_res.errors), dirty_res.errors)
 
+            # Empty --macos-destination "" fails closed rather than falling back to default.
+            with _patched_apple_boundary("tools.repo.apple_jobs"):
+                empty_mac = run_apple_test(
+                    REPO_ROOT, target=AppleJobTarget.MACOS, commit=SAMPLE_COMMIT, macos_destination=""
+                )
+            self.assertTrue(any("empty destination" in e for e in empty_mac.errors), empty_mac.errors)
+
             # Seeded deviation #3: allowing an empty selector causes B3's assertion to fail.
             with (
                 _mutated_apple_jobs(
@@ -367,18 +374,18 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
                 self._assert_b3_empty_selector_rejected(mut_name, mut_mod, Path(tmp) / "dev3")
 
     def test_b4_hosted_macos_tcc_canary_preserves_artifacts_and_blocks_until_017b(self) -> None:
-        """@task-022 @REQ-INFORMED-CONSENT B4/M3/M4: macOS TCC canary preserves both xcresult bundles without overwriting, blocks before 017b, and routes cleanly when device-lab is enabled."""
+        """@task-022 B4/M3/M4: macOS TCC canary preserves both xcresult bundles without overwriting, blocks before 017b, and routes cleanly when device-lab is enabled."""
         self.assertTrue(
             is_hosted_macos_tcc_canary_failure(
-                "UI Testing Failure - Failed to authorize: not allowed assistive access", 0
+                "Test Case 'UnpolarMacOSSmokeTests' failed (1.2s)\nUI Testing Failure - Failed to authorize: not allowed assistive access"
             )
         )
         self.assertFalse(
             is_hosted_macos_tcc_canary_failure(
-                "not allowed assistive access\nXCTAssertTrue failed - Expected absent-consent state", 0
+                "not allowed assistive access\nXCTAssertTrue failed - Expected absent-consent state"
             )
         )
-        self.assertFalse(is_hosted_macos_tcc_canary_failure("not allowed assistive access", 1))
+        self.assertFalse(is_hosted_macos_tcc_canary_failure("Test Case failed: XCTAssertTrue failed"))
 
         def _make_canary_runner() -> Callable[..., subprocess.CompletedProcess[str]]:
             calls = {"mac": 0}
