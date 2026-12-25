@@ -149,11 +149,6 @@ def validate_budgets(root: Path) -> tuple[dict[str, Any] | None, list[str]]:
     return budgets, errors
 
 
-def validate_memory_ledger(root: Path) -> list[str]:
-    """Validate product memory ledger against binary MiB hard caps (PERF-03)."""
-    return list(check_memory_ledger(root).errors)
-
-
 def _validate_legacy_flat_record(
     rec: dict[str, Any],
     idx: int,
@@ -523,7 +518,7 @@ def check_r1_performance(
             "fail",
         )
     budgets, budget_errs = validate_budgets(root)
-    ledger_errs = validate_memory_ledger(root)
+    ledger_errs = list(check_memory_ledger(root).errors)
     errors: list[str] = [*budget_errs, *ledger_errs]
 
     if device_class is not None and device_class not in REQUIRED_FLOOR_DEVICE_NAMES:
