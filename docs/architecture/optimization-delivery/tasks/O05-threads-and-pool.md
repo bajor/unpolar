@@ -25,11 +25,11 @@ State whether you expect the readouts to stay bit-identical.
 
 1. M1 at 3, 4, 5 and 6 threads, one change at a time.
 2. A persistent pool attached to the context in `BasalRuntime`, then M1, M2,
-   M3, and `DEC-03` bit-repeatability (`3` runs on the same fixtures) with it.
+   and M3 with it.
 3. The envelope change, if adopted, as a separate reviewed change to
    `contract/profiles.yaml` (PERF-08 bounds the thread count).
 
 ## Acceptance
 
-A record with every row, `DEC-03` bit-repeatability pass, and the owner's
+A record with every row and the owner's
 adoption decision; M3 within 0.01.

@@ -2,13 +2,14 @@
 id: "077"
 trail: I
 repository: github.com/bajor/unpolar
-depends_on: ["076"]
+depends_on: ["076", "BYOM-01", "ENG-05"]
 status: Deferred
+release: R3
 ---
 # 077. Import a user's model, choose per platform and roll back
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md), amended by [ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md) and [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): this card ships in R2 before the owner's June 2027 talk, and does not run in R1.
-**Amended, 2026-12-11** ([ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)): R2 model import is expanded beyond basal-only models to admit **any custom model** satisfying the hard criteria of [section 36](../../36-custom-model-verification-and-import.md), gated by the hard pre-implementation design blocker [BYOM-01](../../r2-delivery/tasks/BYOM-01-custom-model-verification-architecture.md) and extended by [BYOM-02](../../r2-delivery/tasks/BYOM-02-generalized-decision-contract-and-cli.md)–[BYOM-05](../../r2-delivery/tasks/BYOM-05-qualify-reference-non-basal-models.md).
+**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md), amended by [ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md) and [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): this card ships in R3 (gated by `BYOM-01`, after R2 and the owner's June 2027 talk, or earlier if R2 finishes ahead of schedule; ADR-0084), and does not run in R1 or R2.
+**Amended, 2026-12-11** ([ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)): R3 model import is expanded beyond basal-only models to admit **any custom model** satisfying the hard criteria of [section 36](../../36-custom-model-verification-and-import.md), gated by the hard pre-implementation design blocker [BYOM-01](../../r2-delivery/tasks/BYOM-01-custom-model-verification-architecture.md) and extended by [BYOM-02](../../r2-delivery/tasks/BYOM-02-generalized-decision-contract-and-cli.md)–[BYOM-05](../../r2-delivery/tasks/BYOM-05-qualify-reference-non-basal-models.md).
 
 **[design choice]** A user's model and data are theirs; the app runs the same device qualification checks it runs on its own artifacts.
 

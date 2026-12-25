@@ -3,15 +3,16 @@ id: "BMB-R2-01"
 trail: R2
 release: R2
 repository: github.com/bajor/unpolar-architecture
-depends_on: ["BYOM-01"]
+depends_on: ["065a"]
 owner_gate: false
 status: Deferred
 ---
 # BMB-R2-01. Check Bombadil's Safari support and plan its tests where they fit (R2)
 
 **[user requirement, 2026-12-22 UTC; Deferred to start of R2]**
-At the beginning of R2, immediately after `BYOM-01` closes and alongside the
-R2 start gates (`PERF-R2-01`, `POL-R2-01`, `CI-R2-01`), check whether
+At the beginning of R2, immediately after R1 completes (`065a`) and alongside
+the R2 start gates (`PERF-R2-01`, `POL-R2-01`, `CI-R2-01`, `DEAD-R2-01`,
+`ARCH-SYNC-R2-01`), check whether
 [Bombadil](https://github.com/antithesishq/bombadil) can drive Safari. If it
 can, plan Bombadil tests for the places in this project where they find bugs
 the existing tests do not. If it cannot, record the result and stop;
@@ -87,9 +88,10 @@ property ([how it works](https://antithesishq.github.io/bombadil/browser/1.2-how
      docs/02 section 2.0).
    - Turning a site on and off from the popup during page activity
      (`SITE-01`): a site turned off eventually shows every post unchanged.
-   - Site plugins of `github.com/bajor/unpolar-sites` and the imported site
-     documents of R2 (`080`–`082a`) on their fixture pages: extraction never
-     throws and never changes the page the user sees.
+   - Site plugins of `github.com/bajor/unpolar-sites` on their fixture pages:
+     extraction never throws and never changes the page the user sees
+     (imported site documents `080`–`082a` ship in R3 and are judged in
+     `BMB-R3-01`).
    - Out of scope: SwiftUI screens of the apps (import, model choice),
      because Bombadil tests the DOM; XCUITest stays their tool.
 4. Each planned test becomes a card in the backlog of its repository's track,
@@ -99,7 +101,7 @@ property ([how it works](https://antithesishq.github.io/bombadil/browser/1.2-how
 
 ## Stop conditions
 
-Do not start before R1 completes and owner approval closes `BYOM-01`. Do not
+Do not start before R1 completes (`065a`). Do not
 install a Safari Technology Preview, a modified `safaridriver` or a Bombadil
 fork to reach a "supported" result; record "not supported" instead. Do not
 add Bombadil to any repository in this card.

@@ -5,7 +5,7 @@ trail: BYOM
 repository: github.com/bajor/unpolar
 depends_on: ["BYOM-03", "077"]
 status: Deferred
-release: R2
+release: R3
 ---
 # BYOM-04. Custom model import UX, provenance disclosure, filter fit check and atomic rollback
 
@@ -34,8 +34,8 @@ iOS, iPadOS and macOS apps on top of card
 2. Surface the full qualification report in the app UI before activation:
    - Measured peak memory vs platform cap, artifact size, load time, item
      latency, supported languages/scripts, calibration status (*Uncalibrated*
-     badge when `T = 1.0` default is used), determinism status, and provenance
-     (*Project-signed* vs *User-imported*).
+     badge when `T = 1.0` default is used), and provenance (*Project-signed* vs
+     *User-imported*).
    - When rejected, show the exact failed criteria and why (never silently
      relax limits).
    - Run `PromptFitPort` against existing saved domain filters on that device

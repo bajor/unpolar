@@ -22,8 +22,8 @@ and which step caused each change?
 1. The full protocol of card 078 on the final adopted build, on the two
    required floor devices (`floor-mobile` + `floor-mac`, ADR-0065), including
    the `floor-mac` Metal vs. CPU reference comparison ([section
-   30.4](../../30-inference-placement.md#the-metal-build-in-the-safari-handler))
-   with `DEC-03` bit-repeatability, beside B0 with the same fixtures.
+   30.4](../../30-inference-placement.md#the-metal-build-in-the-safari-handler)),
+   beside B0 with the same fixtures.
 2. The trajectory: every step from O01 to O14, adopted or rejected, with its
    M1, M2 and M3 and its record, as the progress page of `unpolar-performance`
    shows it.

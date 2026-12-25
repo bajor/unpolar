@@ -5,7 +5,7 @@ trail: FV
 repository: github.com/bajor/unpolar
 depends_on: ["BYOM-04"]
 status: Deferred
-release: R2
+release: R3
 ---
 # FV-04. Product TLA+ state machines (`ByomJetsamProbe`, `ModelActivationRollback`) and `verify-product-formal` skill
 
@@ -31,11 +31,14 @@ generates the local anti-drift `verify-product-formal` skill
    and `statechart` from pinned `github.com/bajor/skills` into
    `unpolar/skills.lock.json` (`SKL-01`).
 2. Author and check two compact TLA+ models in `github.com/bajor/unpolar`
-   using pinned JRE/TLC and `/statechart` (Nightly and R2 release `FORM-01`):
+   using pinned JRE/TLC and `/statechart` (Nightly and R3 release `FORM-01`):
    - `ByomJetsamProbe.tla` (`BYOM-03` / `BYOM-04`): models `WriteMarker`,
      `LoadCandidate`, `RunFixture`, `Unload`, `ClearMarker`, non-deterministic
-     `JetsamSigkill` at every step, and `NextLaunchRecovery`, proving
-     `ActiveTupleAlwaysUsable`, `NoCrashLoopOnRejected`, and
+     `JetsamSigkill` (and user force-quit) at every step, and
+     `NextLaunchRecovery`, proving `ActiveTupleAlwaysUsable`,
+     `NoAutoResumeCrashLoop` (`InterruptedProbe` refuses automatic resume so
+     zero crash loop can occur while allowing an explicit user-initiated retry
+     after warning instead of irreversible hash blacklisting), and
      `MarkerBeforeAnyWeight`.
    - `ModelActivationRollback.tla` (`model-management`, `077` / `BYOM-04`):
      proves never activating an unvalidated, mismatched, or `PromptFit`-failing

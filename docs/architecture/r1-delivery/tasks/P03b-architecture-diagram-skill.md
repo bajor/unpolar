@@ -15,7 +15,7 @@ created code repository gets an advisory `architecture-diagram` verification
 skill, generated with `create-verification-skill`, that renders what the
 repository currently builds as an SVG (`DIAG-01`). Cards `036b` and `066d`
 do the same for `unpolar-sites` and `unpolar-inference` (`066e` is deferred to
-R3 with the training repository, ADR-0081). This card is
+R4 with the training repository, ADR-0081). This card is
 an advisory leaf after `019` (once SwiftPM and TypeScript manifests exist).
 
 ## Read first

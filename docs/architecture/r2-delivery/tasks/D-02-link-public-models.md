@@ -4,11 +4,11 @@ trail: D
 repository: github.com/bajor/unpolar
 depends_on: ["D-01"]
 status: Deferred
-release: R3
+release: R4
 ---
 # D-02. Link the public models from the release and the website
 
-**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
+**Moved to R4, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R4; this card does not run in R1, R2 or R3.
 
 **[user requirement, 2026-12-01 UTC]** The project website links every
 model the app ships on Hugging Face. **[user requirement, 2026-12-21 UTC]**
@@ -23,7 +23,7 @@ dataset-tuned one from L2, cannot ship unpublished.
 
 ## Read first
 
-- [How to execute R2 and R3 cards](../README.md#how-to-execute)
+- [How to execute R2, R3 and R4 cards](../README.md#how-to-execute)
 - [Task D-01](D-01-publish-bundled-models.md) and its handoff
 - [Task P16](../../r1-delivery/tasks/P16-release-manifest-and-notes.md) and
   [task 061a](../../r1-delivery/tasks/061a-project-website.md), the website

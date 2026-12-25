@@ -4,10 +4,12 @@ id: "DTI-01"
 trail: Determinism
 repository: github.com/bajor/unpolar-inference
 depends_on: ["BYOM-01", "065-bdd", "ENG-04"]
-status: Deferred
+status: Withdrawn
 release: R2
 ---
 # DTI-01. Locate the first difference in repeated inference
+
+**Withdrawn, 2026-12-24** ([ADR-0083](../../adr/0083-withdraw-deterministic-inference.md)): the deterministic-inference requirement (`REQ-DETERMINISTIC-INFERENCE`, `DEC-03`) is withdrawn from the architecture, so this card does not run. The following material records the earlier design.
 
 **[design choice]** Starts after the R1 release, in R2, which ships before
 the June 2027 talk **[user requirement, 2026-12-17]**

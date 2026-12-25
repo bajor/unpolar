@@ -164,20 +164,20 @@ r1_group_i_obligations:
     portion: on-device latency, memory, energy, and bounded page work
     owner_module: perf
     owner_repositories: [github.com/bajor/unpolar, github.com/bajor/unpolar-inference]
-    acceptance_case: Sustained per-post p95 stays at or below 5000 ms (1 and 3 questions on floor-mobile; 1, 3, and 9 on floor-mac); peak footprint stays within 124 MiB iOS handler cap (< 115 MiB 6 GB iPhone real-load gate 078p) and 730 MiB macOS persistent XPC service cap (all binary MiB, ADR-0072); page work, active-tab scheduling, lookahead, window, cache, and governor stay within declared budgets.
+    acceptance_case: Sustained per-post p95 stays at or below 5000 ms (1 and 3 questions on floor-mobile; 1, 3, and 9 on floor-mac); peak footprint stays within 124 MiB iOS handler cap (< 115 MiB admitted >= 8 GB mobile floor real-load gate (ADR-0085) 078p) and 730 MiB macOS persistent XPC service cap (all binary MiB, ADR-0072); page work, active-tab scheduling, lookahead, window, cache, and governor stay within declared budgets.
     shipped_model_assets: [pico-t, basal-omni-pico-Q8_0]
     gates: [PERF-01, PERF-02, PERF-03, PERF-04, PERF-05, PERF-06, PERF-08, PERF-09, PERF-10, PERF-11, BUDGET-03, HIST-01, HIST-02]
     tasks: [P09, "017b", "019", "026a", "044", "069p", "069", "069a", "073a", "076", "078", "078a", "078b", "078c", "079", "063"]
 
 # The key name is historical: since ADR-0081 (2026-12-21) no release has
-# Premium, so this section holds only the R2 and R3 portions, all free.
+# Premium, so this section holds only the R2, R3 and R4 portions, all free.
 excluded_r2_and_premium_obligations:
   - req_id: REQ-NO-COLLECTION
     portion: no export or upload of user data in R2 and later releases, checked on their closures as on R1's (ADR-0081)
     category: export
     release: R2
     tier: Free
-    target_track: R2-free-models
+    target_track: R2-and-later
     governing_adrs: [ADR-0081]
     r1_tasks: []
     r1_gates: []
@@ -185,73 +185,73 @@ excluded_r2_and_premium_obligations:
   - req_id: REQ-OPEN-TRAINING
     portion: the project's open model tuning on public datasets, published with everything needed to repeat it
     category: training
-    release: R3
+    release: R4
     tier: Free
-    target_track: R3-open-tuning
-    governing_adrs: [ADR-0081]
+    target_track: R4-open-tuning
+    governing_adrs: [ADR-0081, ADR-0084]
     r1_tasks: []
     r1_gates: []
     future_gates: [OPEN-01, MODEL-09, LIC-01]
   - req_id: REQ-ONE-TRAINING
     portion: project training and trained-model derivation
     category: training
-    release: R3
+    release: R4
     tier: Free
-    target_track: R3-open-tuning
+    target_track: R4-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [MODEL-04, TOK-01, TOOL-01]
   - req_id: REQ-BASAL-MODELS
     portion: training
     category: training
-    release: R3
+    release: R4
     tier: Free
-    target_track: R3-open-tuning
+    target_track: R4-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [DEC-01, TOOL-01]
   - req_id: REQ-COMMERCIAL-USE
     portion: training inputs
     category: training
-    release: R3
+    release: R4
     tier: Free
-    target_track: R3-open-tuning
+    target_track: R4-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [LIC-01, DATA-01, RUN-01]
   - req_id: REQ-MODEL-CHOICE
     portion: import and choice of the project's dataset-tuned releases
     category: training
-    release: R3
+    release: R4
     tier: Free
-    target_track: R3-open-tuning
+    target_track: R4-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [MEAS-02, MODEL-09, RUN-01]
   - req_id: REQ-MEASURED-RELEASE
     portion: trained model measurement against original before release
     category: training
-    release: R3
+    release: R4
     tier: Free
-    target_track: R3-open-tuning
+    target_track: R4-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [MEAS-01, MEAS-02]
   - req_id: REQ-MODEL-COMPARISON
     portion: non-blocking comparison against the project's earlier releases
     category: training
-    release: R3
+    release: R4
     tier: Free
-    target_track: R3-open-tuning
+    target_track: R4-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [MEAS-02, MEAS-03]
   - req_id: REQ-PII-REDACTION
     portion: scrub of the project's training corpora before any run (the app stores nothing to redact)
     category: training
-    release: R3
+    release: R4
     tier: Free
-    target_track: R3-open-tuning
+    target_track: R4-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [PRIV-01, DATA-01]
@@ -266,48 +266,39 @@ excluded_r2_and_premium_obligations:
     r1_tasks: []
     r1_gates: []
     future_gates: [CFG-01, SEC-01, REL-01]
-  - req_id: REQ-DETERMINISTIC-INFERENCE
-    portion: repeatable bit-identical on-device inference (track DTI)
-    category: determinism
-    release: R2
-    tier: Free
-    target_track: DTI
-    r1_tasks: []
-    r1_gates: []
-    future_gates: [DEC-03]
   - req_id: REQ-IMPORTED-SITES
     portion: user-pasted declarative site documents
     category: imported_sites
-    release: R2
+    release: R3
     tier: Free
-    target_track: R2-free-sites
+    target_track: R3-free-sites
     r1_tasks: []
     r1_gates: []
     future_gates: [SITE-02, SITE-01]
   - req_id: REQ-SITE-CHOICE
     portion: imported documents
     category: imported_sites
-    release: R2
+    release: R3
     tier: Free
-    target_track: R2-free-sites
+    target_track: R3-free-sites
     r1_tasks: []
     r1_gates: []
     future_gates: [SITE-01, SITE-02]
   - req_id: REQ-USER-MODELS
     portion: import
     category: model_import
-    release: R2
+    release: R3
     tier: Free
-    target_track: R2-free-models
+    target_track: R3-free-models
     r1_tasks: []
     r1_gates: []
-    future_gates: [MODEL-06, MODEL-07, MODEL-09]
+    future_gates: [MODEL-06, MODEL-07]
   - req_id: REQ-FREE
-    portion: R2 free additions
+    portion: R3 free additions
     category: model_import
-    release: R2
+    release: R3
     tier: Free
-    target_track: R2-free-models
+    target_track: R3-free-models
     r1_tasks: []
     r1_gates: []
     future_gates: [FREE-01, REL-01]
@@ -690,6 +681,7 @@ release_selection_policy:
       - unpolar-training
       - unpolar-premium
       - R3_release_label
+      - R4_release_label
     missing_capability_behavior: fail_even_when_omitted_module_selects_zero_tests
 
 r1_ui_states_and_defaults:

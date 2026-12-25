@@ -6,12 +6,18 @@ depends_on: ["078"]
 owner_gate: true
 status: Planned
 ---
-# 078p. Qualify iOS real-load Jetsam & `mmap` thrashing protocol (6 GB RAM iPhone)
+# 078p. Qualify iOS real-load Jetsam & `mmap` thrashing protocol (admitted `>= 8 GB` mobile floor)
 
-**[design choice]** Extend the iOS qualification harness to measure `mmap` page
-faults and enforce the mandatory R1 6 GB RAM iPhone real-load Safari pressure
-gate before shipping iOS in R1
+**[design choice, amended 2026-12-24 by [ADR-0085](../../adr/0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md)]**
+Extend the iOS qualification harness to measure `mmap` page faults and enforce
+the mandatory R1 real-load Safari pressure gate before shipping iOS in R1
 ([ADR-0072](../../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)).
+Because `UIRequiredDeviceCapabilities: iphone-performance-gaming-tier` admits
+only iPhone 15 Pro and later (`>= 8 GB` RAM) **[assumption until 33.12 / P17
+confirms gaming-tier on TestFlight]** and the lab owns an `8 GB` `iPad Air M3`
+(`floor-mobile`) and `12 GB` `iPhone Air`, this gate targets the tightest
+owned/admitted mobile floor (`8 GB` `floor-ipad` or an admitted `8 GB` iPhone
+under 12–15 active Safari tabs; a 6 GB device is no longer a blocker).
 
 ## Read first
 
@@ -36,8 +42,9 @@ gate before shipping iOS in R1
    - **Per-question latency (`p50` / `p95` ms)** after `llama_memory_seq_cp`.
 2. Add a reproducible qualification script and runbook under `bench/scripts/`
    (and `bench/README.md`) encoding the **mandatory R1 iOS device gate**:
-   - **Device & background pressure:** 6 GB RAM iPhone with **12–15 active
-     Safari tabs** open under realistic browsing memory pressure.
+   - **Device & background pressure:** tightest owned/admitted mobile floor
+     (`8 GB` `floor-ipad` `iPad Air M3` or admitted `8 GB` iPhone) with
+     **12–15 active Safari tabs** open under realistic browsing memory pressure.
    - **Workload:** **20 sequential posts x 3–5 filters** (`3` = `ADR-0066`
      production cap; `4–5` = stress margin) executed inside the real
      `SafariWebExtensionHandler` using `BasalRuntime` + `pico-t`.
@@ -50,8 +57,11 @@ gate before shipping iOS in R1
        post-`llama_memory_seq_cp` per-question `p50`/`p95` logged to a dated
        measurement record under `docs/measurements/`.
 3. Preserve automated CI `floor-mobile` routing on `iPad Air M3` (`ADR-0065`)
-   while making this 6 GB iPhone real-load qualification record an explicit R1
-   iOS release gate (`078b` / `079` / `064`).
+   while making this real-load Safari tab-pressure qualification record an
+   explicit R1 iOS release gate (`078b` / `079` / `064`). (R2 re-qualification
+   on the Rust engine is owned by
+   [ENG-05](../../r2-delivery/tasks/ENG-05-replace-llama-cpp-with-the-rust-engine.md)
+   and [ENG-05b](../../r2-delivery/tasks/ENG-05b-unpolar-rust-engine-cutover-and-uvocab.md).)
 
 ## Verification and evidence
 
@@ -60,7 +70,7 @@ gate before shipping iOS in R1
   telemetry fields (`phys_footprint_peak_mib`, `ru_majflt`, `pageins`,
   `prefill_p50_ms`, `prefill_p95_ms`, `per_question_p50_ms`,
   `per_question_p95_ms`) and gate enforcement (`< 115 MiB`, `0` Jetsam kills).
-- Physical device run on a 6 GB RAM iPhone (`@device`):
+- Physical device run on the tightest owned/admitted mobile floor (`@device`):
   `bench/scripts/run-ios-real-load-qualification.sh --tabs 12-15 --posts 20 --filters 3-5`
   producing a dated record under `docs/measurements/` with matched crash-log
   audit.
@@ -68,13 +78,14 @@ gate before shipping iOS in R1
 ## Stop conditions
 
 Any Jetsam kill, peak `phys_footprint >= 115 MiB`, missing `ru_majflt`/latency
-telemetry, or unavailable 6 GB RAM iPhone blocks R1 iOS release (R1 TestFlight
-beta ships **macOS-only** per `ADR-0064` / `ADR-0069` rather than waiving the
-gate or raising the cap).
+telemetry, or unavailable mobile floor device blocks R1 iOS release (R1
+TestFlight beta ships **macOS-only** per `ADR-0064` / `ADR-0069` rather than
+waiving the gate or raising the cap).
 
 ## Acceptance
 
 `bench/` logs peak MiB, `ru_majflt`/`pageins`, prefill `p50`/`p95`, and
-post-`llama_memory_seq_cp` per-question latency, and the scripted 6 GB RAM
-iPhone real-load qualification passes with `0` Jetsam kills and peak
-`phys_footprint < 115 MiB` (or blocks iOS R1 truthfully).
+post-`llama_memory_seq_cp` per-question latency, and the scripted real-load
+Safari tab-pressure qualification passes on the tightest admitted mobile floor
+(`>= 8 GB`) with `0` Jetsam kills and peak `phys_footprint < 115 MiB` (or
+blocks iOS R1 truthfully).

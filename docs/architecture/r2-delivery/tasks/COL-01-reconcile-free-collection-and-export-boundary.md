@@ -22,7 +22,7 @@ inference-only ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)).
 
 - [ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)
 - [ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md)
-- [Deferred R1 cards](../../r1-delivery/README.md#deferred-to-r2-or-r3)
+- [Deferred R1 cards](../../r1-delivery/README.md#deferred-to-r3-or-r4)
 - [Release and tier allocation](../../25-roadmap.md#254-releases-after-bootstrap)
 - `REL-01`, `FREE-01`, `OSS-01`, `PAIR-01`, `CFG-01` and `PRIV-01` in the
   [gate catalog](../../20-enforcement.md#203-gate-catalog)

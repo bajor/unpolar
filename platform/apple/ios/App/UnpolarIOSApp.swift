@@ -6,7 +6,14 @@ struct UnpolarIOSApp: App {
 
     var body: some Scene {
         WindowGroup {
-            UnpolarInertStatusView(snapshot: snapshot)
+            VStack {
+                UnpolarInertStatusView(snapshot: snapshot)
+                #if DEBUG
+                    if LifecycleCanaryDebugPanel.isEnabledByLaunchArguments {
+                        LifecycleCanaryDebugPanel()
+                    }
+                #endif
+            }
         }
     }
 }

@@ -166,7 +166,7 @@ Legend: --> call or message; [ ] component; { } platform-specific part;
   resolved by both the containing app (`ModelPreparation`, "Try it") and the
   sandboxed `SafariExtension.appex` via `Bundle(for: BundledModelMarker.self)`
   and mapped directly read-only (`load_mode = MMAP`, zero weight bytes copied
-  to App Group; only R2 user imports live there). On iOS/iPadOS the containing
+  to App Group; only R3+ user imports live there). On iOS/iPadOS the containing
   app unloads its "Try it" engine on `scenePhase == .background` (and macOS on
   idle timeout) so two processes do not hold duplicate contexts simultaneously.
 - **Preparation stamp [design choice, ADR-0064].** Holds artifact digest,
@@ -300,9 +300,7 @@ Safari; rule 3 does not depend on it.
    and no tab or activation token, so a later request for the same item on the
    same site is a hit.
 4. A message whose items are all cached or of an older token on arrival, and control messages (`GetSiteStatus`, `SetSiteFiltering`, `SetFiltering`, `MarkSeen`, `Supersede`), are answered immediately outside the serial inference executor; cached items beside decodes wait for its
-   reply. **[assumption]** This needs Safari to deliver a native message
-   while one runs (30.9 item 11), as control messages (`Supersede`, `GetSiteStatus`, `SetSiteFiltering`, `SetFiltering`, `MarkSeen`) and standalone `Window` (29.9.1) do;
-   otherwise they wait for the running message. **Fallback if `023` detects serialized `sendNativeMessage`:** (a) the JS `background` tracks a local `warmingUp` flag while `Warmup(token)` is in flight and immediately answers popup `GetSiteStatus` with `Paused(warmingUp)` from JS without blocking on a native round-trip; (b) on iOS/iPadOS `Warmup` keeps `NSExtensionContext` open under a ~3 s synchronous cap for `pico-t` so Safari never suspends `.appex` mid-load (see 30.6 and task `023`), and `ItemBatch` keeps batching per `native_batch.max_items: 8` (`AGENTS.md` / `budgets.example.yaml`) while the handler yields early (`deferred` for remaining items in the batch) after one decode when needed to bound `PERF-06` control-message latency to at most one item decode.
+   reply. **[verified, task 023 observation, 2026-12-25 UTC]** Both floor devices strictly serialize `sendNativeMessage` (30.9 item 11), so queued control messages and standalone `Window` (29.9.1) wait for the running native reply; the pre-specified **active R1 fallback** therefore applies: (a) JS `background` tracks a local `warmingUp` flag while `Warmup(token)` is in flight and immediately answers popup `GetSiteStatus` with `Paused(warmingUp)` from JS without blocking on a native round-trip; (b) on iOS/iPadOS `Warmup` keeps `NSExtensionContext` open under a ~3 s synchronous cap for `pico-t` so Safari never suspends `.appex` mid-load (30.6), and `ItemBatch` keeps batching per `native_batch.max_items: 8` (`AGENTS.md` / `budgets.example.yaml`) while yielding early (`deferred` for remaining items) after one decode when needed to bound queued control-message delay during `ItemBatch` to at most one decode.
 5. Correctness rests on the background's and the content script's token
    checks. The handler's checks only save decodes and latency.
 
@@ -338,11 +336,11 @@ From M-2026-11-11 and basal's own measurement; PERF-08 enforces the
 | Backend | iOS and iPadOS | macOS | Evidence |
 |---|---|---|---|
 | llama.cpp CPU, mapped, repacking off, one sequence per decode | **Default** | **Not a profile backend.** The Metal-free Mac build is the CPU reference that `decisions check` and `bench/` run beside the Metal build for comparison only; the app never links it (30.4) | **[measured]** iOS `pico-t` peak 118.3 MB with the 30.3 envelope (M-2026-11-24). On floor Mac (`Mac16,12`), [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md) measured the CPU+BLAS reference at `818.5 ms` (`u512`) / `1,068.3 ms` (`u64`) for 3 filters `s256` with `184.5–226.8 MB` peak (historical Mac pico peaks of 248 MB with one sequence and 414 MB with 8 were taken with Metal linked, 30.4) |
-| llama.cpp Metal | **Forbidden, and excluded from the build** | **Default [measured feasibility, M-2026-12-09]:** `GGML_METAL=ON` with `n_gpu_layers = -1` (all 25/25 layers on `MTL0`) and `n_ubatch = 128` is 2.49x–3.12x faster than CPU+BLAS; in-handler qualification (card 078) confirms wired pages and handler peak ([ADR-0037](adr/0037-inference-repository.md) decision 2, 30.4) | **[measured]** iPad: GPU selected, no first logits (M-2026-11-11). **[measured, [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md)]** Floor Mac (`Mac16,12`, M4): Metal `n_gpu_layers = -1` runs 3 filters `s256` in `337.1 ms` (`224.9 MiB` / `235.8 MB` peak at `u128`) and `328.3 ms` (`u512`) vs `818.5 ms` CPU `u512` / `1,068.3 ms` CPU `u64`, passes `MODEL-05` (`0.0017 <= 0.01`, 100% argmax) and `DEC-03` (`0.00`); Metal linked at `n_gpu_layers = 0` is slower (`1,358.4 ms`, `255.0 MiB`) than CPU-only |
+| llama.cpp Metal | **Forbidden, and excluded from the build** | **Default [measured feasibility, M-2026-12-09]:** `GGML_METAL=ON` with `n_gpu_layers = -1` (all 25/25 layers on `MTL0`) and `n_ubatch = 128` is 2.49x–3.12x faster than CPU+BLAS; in-handler qualification (card 078) confirms wired pages and handler peak ([ADR-0037](adr/0037-inference-repository.md) decision 2, 30.4) | **[measured]** iPad: GPU selected, no first logits (M-2026-11-11). **[measured, [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md)]** Floor Mac (`Mac16,12`, M4): Metal `n_gpu_layers = -1` runs 3 filters `s256` in `337.1 ms` (`224.9 MiB` / `235.8 MB` peak at `u128`) and `328.3 ms` (`u512`) vs `818.5 ms` CPU `u512` / `1,068.3 ms` CPU `u64`, passes `MODEL-05` (`0.0017 <= 0.01`, 100% argmax; `0.00` repeated-run diff); Metal linked at `n_gpu_layers = 0` is slower (`1,358.4 ms`, `255.0 MiB`) than CPU-only |
 | Accelerate BLAS (`GGML_BLAS` with the Apple vendor) | **On** | **On**, for any operation left on the CPU and in the CPU reference | **[measured]** M-2026-11-24 and [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md): on the floor iPad it costs `25.6 MiB` (`26.8 MB`) steady peak (`113.4` vs `87.8 MiB`) and gives 1.92x–2.39x the speed on Q8_0 (`2,817` vs `5,593 ms` for 10 filters `s256`, `1,116` vs `2,141 ms` for 1 filter), releases cleanly on context/model free (`5.70 MiB` in `33.4`), and passes `33.4` inside the iPad Safari handler at `107.89 MiB` (`113.13 MB`) peak |
 | Several sequences in one `llama_decode` | **Forbidden** | **Forbidden** | **[verified]** non-finite logits for pico (30.1) |
 | llama.cpp weight repacking, `mlock`, memory mapping off | **Forbidden** | **Forbidden** | **[measured]** repacking replaced 506 MiB of mapped weights with a 761.88 MiB copy in process memory (977 MB after load instead of 177 MB, peak 1,009 to 1,165 MB) and made prefill about 10 times slower |
-| Core ML / ANE (`MLState`), any compute unit | **Deferred to R2** ([ANE-01](r2-delivery/tasks/ANE-01-coreml-ane-mlstate-backend.md)) | **Deferred to R2** ([ANE-01](r2-delivery/tasks/ANE-01-coreml-ane-mlstate-backend.md)) | No basal model ships a Core ML export; a Core ML / ANE (`MLState`) fallback backend plugs behind `DecisionEngine` / `InferencePort` in R2 after June 2027 ([ADR-0037](adr/0037-inference-repository.md), [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)) |
+| Core ML / ANE (`MLState`), any compute unit | **Deferred to R3** ([ANE-01](r2-delivery/tasks/ANE-01-coreml-ane-mlstate-backend.md)) | **Deferred to R3** ([ANE-01](r2-delivery/tasks/ANE-01-coreml-ane-mlstate-backend.md)) | No basal model ships a Core ML export; a Core ML / ANE (`MLState`) fallback backend plugs behind `DecisionEngine` / `InferencePort` in R3 ([ADR-0037](adr/0037-inference-repository.md), [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md), [ADR-0084](adr/0084-r2-engine-first-type-design-and-hardening.md)) |
 | MLX | Not used | Not used | The author publishes no MLX export of pico (30.1); on the Mac MLX was rejected because it wires weights that cannot be swapped (30.4) |
 | Foundation Models | Not used | Not used | Not a basal model, and Polish is not a supported language (30.1) |
 
@@ -411,7 +409,7 @@ variables **[verified, the pinned `ggml-metal-device.m`]**. Whether that
 wires the 812 MB of file pages, which is why MLX was rejected for admitted
 8 GB Macs (30.4), is **[assumption]** until sandboxed `.appex` probe `069p`
 (run after `017a` verifies `floor-mac` signing and Safari readiness) and the wired-memory row of the 30.4 checks measure it; if wired delta exceeds
-the `285.5 MB` steady ledger budget, `069` applies the deterministic build-time
+the `272.29 MiB` (`285,514,824 B`) steady ledger budget, `069` applies the deterministic build-time
 `ggml-metal-device.m` residency-set opt-out patch/flag. The Metal build still contains the CPU and BLAS
 backends, so an empty or missing device list would put every layer on the CPU
 inside the shipping build. `BasalRuntime` therefore looks up the Metal device
@@ -447,7 +445,7 @@ before the load and refuses to load without it, with the lifecycle row of
 | Tokenizer | pico's tokenizer trimmed by the trim step: text whose tokenization uses only kept merges tokenizes as before, other text falls back to shorter pieces; every code stays a single token (DEC-01, TOK-01) |
 | Size | `548.95 MiB` (`575,619,136` bytes) at Q8_0 for 40,000 kept tokens **[measured, M-2026-11-24]**, under the `572 MiB` cap (`23.05 MiB` headroom; `071b` benchmarks `Q8_0`/`Q5_K_M`/`Q4_K_M`, [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)) |
 | Runtime | llama.cpp `b12110` built from source with `GGML_METAL=OFF` and `GGML_BLAS=ON` (30.2), CPU, bundled weights mapped read-only from the embedded `UnpolarBundledModel.framework` (`load_mode = MMAP`, zero copy to App Group, [ADR-0064](adr/0064-architecture-review-hardening.md)), `use_extra_bufts = false`, `kv_unified` on, `flash_attn_type = disabled`, `lazy_mode = off`, `n_seq_max` 2 (the state and one question), `n_outputs_max` 2, `n_rs_seq` 0, one sequence per `llama_decode`. Measured shapes: `n_ctx` 1,024 with `n_batch` 512 and `n_ubatch` 64, 4 threads (`n_ubatch` 128 dropped for R1 by ADR-0064) **[measured, M-2026-11-24, M-2026-11-27, M-2026-12-09]**; the qualifying run (`078` + `078p`) sets `contract/profiles.yaml` |
-| Memory | Peak **`107.89 MiB`** inside the real `SafariWebExtensionHandler` on the required mobile floor (`iPad Air M3`, `33.4` PASSED; `cap_headroom_mib = 124.00 - 107.89 = 16.11 MiB`; `jetsam_headroom_mib = 180.00 - 107.89 = 72.11 MiB`, [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md), [ADR-0065](adr/0065-single-mobile-floor-device.md), [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)); app-process peaks were `112.82 MiB` (iPad) and `113.37–113.42 MiB` (iPhone). Mandatory R1 6 GB RAM iPhone real-load gate (`078p`): `< 115 MiB` peak, 0 Jetsam kills, `ru_majflt` logged. Vocabulary `14.02 MiB`; two recurrent states `38.54 MiB`. Ledger in 29.4 |
+| Memory | Peak **`107.89 MiB`** inside the real `SafariWebExtensionHandler` on the required mobile floor (`iPad Air M3`, `33.4` PASSED; `cap_headroom_mib = 124.00 - 107.89 = 16.11 MiB`; `jetsam_headroom_mib = 180.00 - 107.89 = 72.11 MiB`, [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md), [ADR-0065](adr/0065-single-mobile-floor-device.md), [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)); app-process peaks were `112.82 MiB` (iPad) and `113.37–113.42 MiB` (iPhone). Mandatory R1 admitted >= 8 GB mobile floor real-load gate (ADR-0085) (`078p`): `< 115 MiB` peak, 0 Jetsam kills, `ru_majflt` logged. Vocabulary `14.02 MiB`; two recurrent states `38.54 MiB`. Ledger in 29.4 |
 | Latency | Per item, ten real Polish filters with the state read once: **`2,924.2 ms`** inside the real `SafariWebExtensionHandler` on `floor-ipad` (`967.1 ms` prefill + `192.5 ms`/question, so **3 questions ≈ `1,545 ms`** at `s256`, [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md)). On optional `floor-iphone`, 10 Polish filters took 4,170–4,400 ms fresh (`1,339 ms` for 1 filter warm). Each iOS/iPadOS domain asks up to **3 questions** ([ADR-0066](adr/0066-three-ios-nine-macos-questions.md)) |
 | Fallback inside the profile | None: there is no second model. The governor shrinks the prefetch window, then pauses, and items stay visible (29.9) |
 
@@ -504,7 +502,7 @@ the iPhone and iPad default until those are settled; the measurable ones are
 | Model | `Remek/basal-omni-pico-GGUF`, file `basal-omni-pico-Q8_0.gguf`, 811,843,104 bytes, SHA-256 `f8ef7349c730fca055c01255cdaa5c7b94848285d634b61996bbde5835437354` **[measured; verified unchanged at revision `f13a8cd5`]**, unchanged: no adapter, head or question is baked into the stock model |
 | Role | The primary model: the only model trained or fine-tuned, and the parent of every `ios-decision` artifact (8.10) |
 | Why pico | Only commercially usable basal file under the `858 MiB` artifact cap (30.1); Werdykt 0.660 against 0.618 for basal-2.0-mini **[verified, basal README]**; the model basal's fine-tuning guide tested end to end on a Mac. Trade-off: out of domain its calibrated answers are overconfident (ECE 0.138 on Werdykt **[verified, pico card]**); the user's thresholds apply to these probabilities (30.5) |
-| Runtime | llama.cpp release `b12110`, built from source and pinned by the binary's SHA-256 through `BasalRuntime` (30.2) ([ADR-0037](adr/0037-inference-repository.md) decision 2). Temperatures from the model's `CALIBRATION.json` (the GGUF repository's `CALIBRATION.gguf.json` holds the same temperatures **[verified]**), one option order as the file states. **[measured feasibility, [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md)]** Metal (`GGML_METAL=ON`, `n_gpu_layers=-1`, `n_ubatch=128`) offloads all 25/25 layers to `MTL0`, runs 2.49x–3.12x faster than CPU+BLAS (`337.1 ms` vs `818.5–1,068.3 ms` for 3 filters `s256`), peaks at `224.9 MiB` (`235.8 MB`), passes `MODEL-05` (`0.0017 <= 0.01`) and `DEC-03` (`0.00`), and compiles shaders in `4.67 s` on first launch (`155–168 ms` warm); [the handler checks below](#the-metal-build-in-the-safari-handler) qualify it inside the Safari handler and verify wired pages |
+| Runtime | llama.cpp release `b12110`, built from source and pinned by the binary's SHA-256 through `BasalRuntime` (30.2) ([ADR-0037](adr/0037-inference-repository.md) decision 2). Temperatures from the model's `CALIBRATION.json` (the GGUF repository's `CALIBRATION.gguf.json` holds the same temperatures **[verified]**), one option order as the file states. **[measured feasibility, [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md)]** Metal (`GGML_METAL=ON`, `n_gpu_layers=-1`, `n_ubatch=128`) offloads all 25/25 layers to `MTL0`, runs 2.49x–3.12x faster than CPU+BLAS (`337.1 ms` vs `818.5–1,068.3 ms` for 3 filters `s256`), peaks at `224.9 MiB` (`235.8 MB`), passes `MODEL-05` (`0.0017 <= 0.01`; `0.00` repeated-run diff), and compiles shaders in `4.67 s` on first launch (`155–168 ms` warm); [the handler checks below](#the-metal-build-in-the-safari-handler) qualify it inside the Safari handler and verify wired pages |
 | Envelope | `load_mode = MMAP` (read-only from `UnpolarBundledModel.framework`), `use_extra_bufts = false`, `kv_unified` on, `flash_attn_type = disabled`, `lazy_mode = off`, `n_ctx` 2,048, `n_batch` 512, `n_ubatch` 128 (recommended by [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md): `337.1 ms`, `235.8 MB` peak), 4 threads, `n_seq_max` 2, `n_outputs_max` 2, one sequence per `llama_decode`, and `gpu_offload` (`n_gpu_layers = -1`, `offload_kqv = true`, `op_offload = true`). Qualifying tier confirms these values inside the real Safari handler (30.10) |
 | Request | One format-2 prompt per asked filter: the template and system message, the item text as the state, the filter's question and options, and the prefill `{"answer": "` (30.5) |
 | Memory | 2 sequences full Metal offload (`n_gpu_layers = -1`, `n_ubatch = 128`): **`224.9 MiB` peak** **[measured, [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md)]** (`cap_headroom_mib = 730.0 - 224.9 = 505.1 MiB`); the ledger in 29.4 totals `310.63 MiB` against the **`730 MiB`** cap enforced directly on the persistent XPC service |
@@ -532,7 +530,7 @@ Metal-free CPU+BLAS build across `n_ubatch = 64, 128, 512`. Metal is
 peak at `n_ubatch = 128` for 3 filters `s256` vs `818.5 ms` CPU `u512` and
 `1,068.3 ms` CPU `u64`; `659.4 ms` vs `1,808.3 ms` for 10 filters), passes
 `MODEL-05` (`max_abs_diff = 0.001704 <= 0.01`, 100% argmax agreement) and
-`DEC-03` (`0.00e+00`), and confirms why `M-2026-11-24` saw a slowdown when
+`0.00e+00` repeated-run diff, and confirms why `M-2026-11-24` saw a slowdown when
 Metal was linked at `n_gpu_layers = 0` (`1,358.4 ms`, `255.0 MiB`). The
 qualifying checks below still run inside the real Safari extension handler to
 confirm handler peak, cold shader load (`4,665 ms` first run after build,
@@ -578,13 +576,15 @@ make a check pass.
 **[user requirement, 2026-11-11, changed 2026-11-14, 2026-11-20 and 2026-12-11 by ADR-0071]**
 R1 and project-shipped/project-trained defaults use basal Jev-type decision
 models asked at run time ([ADR-0032](adr/0032-basal-runtime-prompts.md)).
-From R2, after hard pre-implementation design blocker `BYOM-01` closes,
+From R3, after hard R3 pre-implementation design blocker `BYOM-01` closes,
 `REQ-USER-MODELS` opens user-imported models beyond `basal` to **any custom
-model** passing all seven criterion classes of
+dense model** passing all eight criterion classes of
 [section 36](36-custom-model-verification-and-import.md) (handler peak memory,
 file size & `mmap`, runtime envelope & App Review safety, context/tokenizer,
-declarative decision semantics, latency/governor, and determinism/integrity;
-[ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
+declarative decision semantics, latency/governor, integrity/trust, and
+dense architecture only;
+[ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md),
+[ADR-0082](adr/0082-dense-models-only-no-moe.md)).
 
 - **The contract (both platforms).** A model is a basal model directory:
   GGUF weights, `basal.json` with `"prompt": 2` and its code readout,
@@ -622,7 +622,7 @@ declarative decision semantics, latency/governor, and determinism/integrity;
   ([ADR-0036](adr/0036-separate-training-repository.md),
   [ADR-0037](adr/0037-inference-repository.md)). Anyone can make models
   with the open-source framework (`local-training train`, `derive`, `measure`,
-  `check` and `package`, section 8.11, from R3), or directly with basal's own `basal-finetune`,
+  `check` and `package`, section 8.11, from R4), or directly with basal's own `basal-finetune`,
   `basal-fuse-adapter`, `basal-export-gguf` and `basal-calibrate` and then
   `package`; either way the app runs the same
   checks as for project releases
@@ -641,7 +641,7 @@ declarative decision semantics, latency/governor, and determinism/integrity;
 [ADR-0042](adr/0042-site-filters-with-answer-choices.md),
 [ADR-0045](adr/0045-one-filter-per-domain.md)).
 This section is the only definition of how filters become requests; filter
-definitions are owned by `filter-settings` ([section 7](07-module-catalog-contracts.md)); [section 35](35-deterministic-inference.md) defines R2's deterministic execution pipeline and its verification.
+definitions are owned by `filter-settings` ([section 7](07-module-catalog-contracts.md)); numerical validity is guarded by `MODEL-05` ([section 20.3](20-enforcement.md#203-gate-catalog)).
 
 1. **The filter.** The filter of the page's domain in the current filter
    revision, when it is on: none or one ([ADR-0045](adr/0045-one-filter-per-domain.md)).
@@ -786,8 +786,8 @@ is unavailable. This check uses no model decode or network call.
    open** during a cold load (never returning `warming` early before loading finishes,
    because iOS/iPadOS immediately suspends `.appex` via `SIGSTOP` once no
    `NSExtensionContext` remains open; cold `mmap` load of `pico-t` measured
-   766.55 ms in `M-2026-12-09`, so if Safari serializes `sendNativeMessage`
-   per `023`, iOS/iPadOS uses a short ~3 s synchronous `Warmup` cap backed by
+   766.55 ms in `M-2026-12-09`, and because `023` confirmed Safari serializes
+   `sendNativeMessage` (30.9 item 11), iOS/iPadOS uses a short ~3 s synchronous `Warmup` cap backed by
    `llama_model_params.progress_callback` checking a monotonic deadline so blocking
    `llama_model_load_from_file` aborts cleanly before `completeRequest` instead of
    risking `SIGSTOP` mid-load), while on macOS one-time load/shader compilation stays bounded
@@ -795,8 +795,7 @@ is unavailable. This check uses no model decode or network call.
    in `078`). The handler maps weights read-only only if the
    stamp matches its build, and keeps them while the process lives. Control messages
    (`GetSiteStatus`, `SetSiteFiltering`, `SetFiltering`, `MarkSeen`, `Supersede`) run outside
-   the serial inference executor so popup open/toggle never blocks behind `Warmup`
-   or decode; during cold `Warmup`, the popup shows `Warming up` (`Paused(warmingUp)` — served directly from JS `background`'s local `warmingUp` flag if `023` confirms `sendNativeMessage` serialization), and once `Warmup`
+   the serial inference executor (preventing executor-side queueing; under Safari's verified `sendNativeMessage` serialization in 30.9 item 11, popup `GetSiteStatus` reads `Paused(warmingUp)` immediately from JS `background`'s local `warmingUp` flag while queued native control calls wait at most one decode during `ItemBatch` or the active `Warmup`), and once `Warmup`
    finishes, visible items still in the viewport receive a fresh `5,000 ms` decision
    window (per [ADR-0064](adr/0064-architecture-review-hardening.md) decision 5).
 2. Cost of a cold start **[measured, M-2026-12-09]**: pico 4.9 s for the first load of a
@@ -890,7 +889,7 @@ next process:
   word the question to exclude them (for example "Does the post itself use
   dehumanizing language, rather than quote or criticize it?"), "Try it" on
   text they type or paste, reveal (REQ-REVEAL-PRECEDENCE), and choosing
-  another model. Only a project-tuned model is measured, from R3, against
+  another model. Only a project-tuned model is measured, from R4, against
   its original on held-out items of public datasets (8.9); the others are
   not (section 18).
 - Fine-tuned small encoders beat zero-shot LLMs on such classification tasks
@@ -922,7 +921,7 @@ the license of every input in the
   held-out decisions per question type; the project trains only on approved
   public datasets and writes no release below the framework's minimum (8.8).
   Training is not a shipped in-app feature in any app; the external training
-  pipeline is its own public repository and starts in R3
+  pipeline is its own public repository and starts in R4
   ([ADR-0036](adr/0036-separate-training-repository.md),
   [ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)),
   except the trim that produces the R1 iOS default.
@@ -943,7 +942,7 @@ and the iPad: where the footprint goes, `pico-t`'s size and fit, state reuse,
 the cost model and the tokenizer, all in the feasibility tier of 30.10. The
 inference cases below precede
 R1's inference scope; item 7 is due before R1's first submission and item 8
-belongs to R3 production, not R1 artifact acceptance. The experiments that
+belongs to R4 production, not R1 artifact acceptance. The experiments that
 answer the measurable items before the backlog builds on them are defined in
 [section 33](33-r1-experiments.md):
 
@@ -956,10 +955,10 @@ answer the measurable items before the backlog builds on them are defined in
 5. **Post-R1 `O13` (`33.9`):** hidden-page, background and locked states; handler lifetime beyond 300 s.
 6. The increased-memory-limit entitlement on the extension (informational; no design depends on it).
 7. A TestFlight install on the floor iPad with `iphone-performance-gaming-tier` before the first submission (29.5).
-8. **R3 only:** one project training run (`basal-finetune`, `basal-export-gguf --outtype q8_0` and `basal-calibrate` on fixture decisions) and, if the spike chose a student, one distillation, each with the device checks of the result.
+8. **R4 only:** one project training run (`basal-finetune`, `basal-export-gguf --outtype q8_0` and `basal-calibrate` on fixture decisions) and, if the spike chose a student, one distillation, each with the device checks of the result.
 9. Starter library defaults are specified in section 30.7 ([ADR-0067](adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md)); the owner confirmed them unchanged in card `026c` on 2026-12-19 UTC.
 10. Julia-1 as a second iPhone and iPad engine (30.3): read its `provenance.json` and enter it in the register or exclude it (LIC-01); convert it to Core ML and match its Python reference within MODEL-05's tolerance; measure the handler footprint, the tokenizer's resident cost, Polish tokens per character and per-item latency with no filter and with one filter on `floor-mobile` (`iPad Air M3`, [ADR-0065](adr/0065-single-mobile-floor-device.md)). Then the owner decides whether a non-basal model may run on iPhone and iPad (REQ-BASAL-MODELS, REQ-ONE-TRAINING); this experiment measures device cost only. Answer quality is measured only by the training pipeline, for the models it trains (8.9). Experiment 33.16.
-11. Active-tab scheduling (30.2): whether Safari delivers a native message to the handler while an earlier one is still running, and whether Safari on iOS and iPadOS reports `windows.WINDOW_ID_NONE` when the user leaves Safari. Checked on the required floor devices (`floor-mobile` — floor iPad or floor iPhone, [ADR-0065](adr/0065-single-mobile-floor-device.md) — plus `floor-mac`) before task 075 merges.
+11. Active-tab scheduling (30.2) **[verified, task 023 observation, 2026-12-25 UTC]**: Safari strictly serializes `browser.runtime.sendNativeMessage` on both `floor-mobile` (`iPad Air M3`, iPadOS `27.2.1`) and `floor-mac` (`MacBook Air M4`, macOS `26.5.2`), activating the section `30.2` fallback (JS `warmingUp` flag, ~3 s synchronous iPadOS `Warmup` cap, single-decode early `deferred` `ItemBatch` replies); iPadOS Safari supports `windows.WINDOW_ID_NONE` (`-1`) on leave and real window IDs on return (`state-freshness-contract.yaml`).
 12. The Mac Metal build's checks in the Safari handler (30.4): GPU execution, peak footprint, latency against the CPU reference and numerical agreement, in the qualifying tier on the R1 build. The wired-memory row also answers whether the Metal backend's residency set wires the mapped weights (30.2).
 
 **Acceptance:** each profile's model passes MODEL-01 to MODEL-05, DEC-01, DEC-02, PERF-01 and PERF-08 on the required devices of section 29.5, with 3 consecutive fresh-process completions (29.8), and recovers as in 30.6 in a forced-termination test.
@@ -976,7 +975,7 @@ answer the measurable items before the backlog builds on them are defined in
 |---|---|
 | 1 Conformance | Open. `basal-selfcheck` needs the Swift runtime. Prompts and reference token IDs did come from basal's own code at the pinned revision, and llama.cpp reproduced its token IDs exactly for every fixture, on both devices |
 | 2 Trim | Done. `pico-t` exists: 40,000 kept tokens, 39,433 merges, 575,619,136 bytes. Fed identical token pieces it matches pico bit for bit; fed the same text it does not, because no realistic prompt tokenizes identically, and the answers move by up to 0.38 (8.10) |
-| 3 Memory | Answered in app processes (`M-2026-11-24`, `M-2026-11-27`) and **passed `33.4` inside the real `SafariWebExtensionHandler` on `floor-ipad`** (`107.89 MiB` peak vs `124 MiB` cap [`cap_headroom_mib = 16.11 MiB`] and `180.00 MiB` Jetsam limit [`jetsam_headroom_mib = 72.11 MiB`], [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md), [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)); `078p` adds the mandatory 6 GB RAM iPhone real-load gate (`< 115 MiB`, `ru_majflt`, 0 Jetsam kills) |
+| 3 Memory | Answered in app processes (`M-2026-11-24`, `M-2026-11-27`) and **passed `33.4` inside the real `SafariWebExtensionHandler` on `floor-ipad`** (`107.89 MiB` peak vs `124 MiB` cap [`cap_headroom_mib = 16.11 MiB`] and `180.00 MiB` Jetsam limit [`jetsam_headroom_mib = 72.11 MiB`], [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md), [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)); `078p` adds the mandatory admitted >= 8 GB mobile floor real-load gate (ADR-0085) (`< 115 MiB`, `ru_majflt`, 0 Jetsam kills) |
 | 4 State reuse | Answered for feasibility: sequence copy is within `MODEL-05` tolerance (`0.000e+00` Mac, `3.59e-03` iPad, [ADR-0064](adr/0064-architecture-review-hardening.md)) and cheapest (30.5 item 5) |
 | 5 Latency | Answered for 1 and 10 filters on the Mac and the iPad, with the corrected cost model (30.5 item 10), for 1, 5, 10 and 15 filters on the floor iPhone on 2026-11-27 ([M-2026-11-27](measurements/2026-11-27-floor-iphone/index.md)), and on 2026-12-09/10 for Mac Metal (`n_gpu_layers = -1`) and real iPad handler `33.4` ([M-2026-12-09](measurements/2026-12-09-review-measurements/index.md)). Since [ADR-0066](adr/0066-three-ios-nine-macos-questions.md) a page asks up to 3 questions on iOS/iPadOS and up to 9 on macOS, so the qualifying run measures 0, 1 and 3 on `floor-mobile` and 0, 1, 3 and 9 on `floor-mac` |
 | 6 Tokenizer on the host | Answered: the full and the trimmed tokenizer load without weights and give llama.cpp's token IDs |
@@ -984,7 +983,7 @@ answer the measurable items before the backlog builds on them are defined in
 
 1. **Conformance.** `BasalRuntime` on the floor Mac reproduces the DEC-01 golden prompts and passes unmodified `basal-selfcheck` against the shipped pico Q8_0 reference (DEC-01).
 2. **Trim & quantization benchmark.** Derive `pico-t` locally (`071`, balanced EN/PL vocabulary trim, `<= 572 MiB`, fast `33.7` filter), then run `071b`'s `decisions benchmark-quant` on the committed Apache-2.0 200–300 post PL+EN set (`bench/fixtures/picot-golden-pl-en.jsonl`): (a) vocab-trim drift (`pico-t Q8_0` vs macOS `pico Q8_0` 248k: hard PL Token Inflation `<= 1.25x` and Byte-Fallback `<= 1.0%`, Flip Rate / `Delta ECE` reported for owner sign-off) and (b) pure quantization drift (`Q5_K_M`/`Q4_K_M` vs `pico-t Q8_0` 40k: hard Flip Rate `<= 2.0%` at `0.7` and `Delta ECE <= 0.02`; `071b` defaults to `pico-t Q8_0` and leaves single-step `BF16 -> Q4_K_M` to `071d`/`071e`), then publish the single winning `pico-t` GitHub Release ([ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md), amended 2026-12-19 and 2026-12-24).
-3. **Memory & real-load qualification.** Step breakdown in **MiB** (`phys_footprint`, `ru_majflt`, `cap_headroom_mib`, `jetsam_headroom_mib`), peak footprint of `pico-t` on `floor-mobile` (`078`) plus mandatory 6 GB RAM iPhone real-load gate (`078p`: 12–15 Safari tabs, 20 posts x 3–5 filters, 0 Jetsam kills, `< 115 MiB`), and stock pico in the persistent macOS XPC service (`078`/`072m`, `<= 730 MiB`); fall back to macOS-only R1 release ([ADR-0064](adr/0064-architecture-review-hardening.md)) if `pico-t` fails qualification.
+3. **Memory & real-load qualification.** Step breakdown in **MiB** (`phys_footprint`, `ru_majflt`, `cap_headroom_mib`, `jetsam_headroom_mib`), peak footprint of `pico-t` on `floor-mobile` (`078`) plus mandatory admitted >= 8 GB mobile floor real-load gate (ADR-0085) (`078p`: 12–15 Safari tabs, 20 posts x 3–5 filters, 0 Jetsam kills, `< 115 MiB`), and stock pico in the persistent macOS XPC service (`078`/`072m`, `<= 730 MiB`); fall back to macOS-only R1 release ([ADR-0064](adr/0064-architecture-review-hardening.md)) if `pico-t` fails qualification.
 4. **State reuse.** Sequence copy and saved sequence state on pico and `pico-t`: probabilities match full-prompt decode within MODEL-05 tolerance; record cost of each.
 5. **Latency.** Per-item p50 and p95 with 0, 1 and 3 questions on `floor-mobile`, and 0, 1, 3 and 9 questions on `floor-mac` ([ADR-0065](adr/0065-single-mobile-floor-device.md), [ADR-0066](adr/0066-three-ios-nine-macos-questions.md)), at storage window and median fixture length, on the two required floor devices with R1 builds (30.2): Metal on Mac (plus CPU reference, 30.4), no Metal on iOS/iPadOS.
 6. **Tokenizer on the host.** Full and trimmed tokenizers load without weights on GitHub Actions hosts (TOK-01; HYG-01), and neutralized page text with special-token strings yields only ordinary tokens.

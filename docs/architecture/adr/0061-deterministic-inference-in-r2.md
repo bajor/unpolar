@@ -1,9 +1,12 @@
 ---
 type: ADR
-status: Proposed
+status: Superseded
+superseded_by: "0083"
 amended_by: "0064 (DEC-03 enforces bit-exactness on repeated executions of the canonical production path)"
 ---
 # ADR-0061: Deterministic inference on each device in R2
+
+**Superseded on 2026-12-24 UTC by [ADR-0083](0083-withdraw-deterministic-inference.md):** the deterministic-inference requirement (`REQ-DETERMINISTIC-INFERENCE`, `DEC-03`, section 35, and track `DTI`) is withdrawn from the entire architecture. The text below is kept as a historical record.
 
 **Amended on 2026-12-09 by [ADR-0064](0064-architecture-review-hardening.md):** `DEC-03` enforces bit-exact repeatability across repeated runs of the canonical production path (fixed split/chunk boundaries) rather than cross-path equality between unsplit whole-prompt decode and `llama_memory_seq_cp`. The text below is kept as decided then.
 

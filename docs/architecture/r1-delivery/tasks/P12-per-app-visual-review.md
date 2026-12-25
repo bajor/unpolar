@@ -3,7 +3,10 @@ id: "P12"
 trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["P10", "P11"]
-status: Planned
+status: Done
+completed_at: 2026-12-24
+completed_commit: "9f74b89190c8ff106d2a80b177ae175a13641884"
+completed_ref: "https://entire.com/gh/bajor/-/trails/179/changes/unpolar/35"
 ---
 # P12. Add visual review of each app's screenshots
 

@@ -8,7 +8,7 @@ mobile_floor_policy: one_of_ios_devices
 devices:
   floor-ipad:
     model: iPad15,3
-    os_build: 23G90
+    os_build: 24B156  # iPadOS 27.2.1 observed in device-lab-readiness.yaml; M-2026-11/12 ran 23G90
     role: mobile_floor_primary
     required: true
   floor-iphone:
@@ -86,7 +86,7 @@ caps:
     limit_bytes_measured: 188743680
     kernel_limit_mib: 180.0
     peak_handler_footprint_mib: 124  # exact binary MiB equivalent of prior 130 MB (130,023,424 B; 68.9% of 180 MiB Jetsam limit)
-    real_load_qualification_peak_max_mib: 115  # ADR-0072 / 078p: 6 GB RAM iPhone, 12-15 Safari tabs, 20 posts x 3-5 filters, 0 Jetsam kills
+    real_load_qualification_peak_max_mib: 115  # ADR-0072 / 078p: admitted >= 8 GB mobile floor (ADR-0085), 12-15 Safari tabs, 20 posts x 3-5 filters, 0 Jetsam kills
   macos-decision:
     limit_bytes_reported: 1048576000
     kernel_limit_mib: 1000.0
@@ -172,7 +172,7 @@ budgets:
       max_regression_pct: null
     extension_peak_memory_mib:
       max: 124
-      real_load_max_mib: 115  # mandatory 6 GB RAM iPhone real-load gate (078p, ADR-0072)
+      real_load_max_mib: 115  # mandatory admitted >= 8 GB mobile floor real-load gate (ADR-0085) (078p, ADR-0072)
       max_regression_pct: null
       measured_reference_mib: 107.89  # M-2026-12-09 floor-ipad 33.4 handler (cap_headroom_mib = 16.11, jetsam_headroom_mib = 72.11)
     handler_cold_loads_per_minute:

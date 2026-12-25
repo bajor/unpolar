@@ -1,14 +1,14 @@
 ---
 id: "L1-04"
 trail: L1
-repository: github.com/bajor/unpolar-training
+repository: github.com/bajor/unpolar-post-training
 depends_on: ["L1-03"]
 status: Deferred
-release: R3
+release: R4
 ---
 # L1-04. Run the constants study
 
-**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
+**Moved to R4, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R4; this card does not run in R1, R2 or R3.
 
 **[design choice]** The margins and the minimum number of test items are set
 from many measured runs, not chosen, and the owner approves the margins,
@@ -18,7 +18,7 @@ This card unlocks `measure`.
 
 ## Read first
 
-- [How to execute R2 and R3 cards](../README.md#how-to-execute)
+- [How to execute R2, R3 and R4 cards](../README.md#how-to-execute)
 - The research note's
   [section 7](../../research/2026-11-30-measuring-trained-models.md#7-the-constants-study)
 - The rows "Measurement constants are unset", "The gate withholds good

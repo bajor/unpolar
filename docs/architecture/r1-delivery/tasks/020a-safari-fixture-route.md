@@ -3,7 +3,10 @@ id: "020a"
 trail: C
 repository: github.com/bajor/unpolar
 depends_on: ["019", "017a"]
-status: Planned
+status: Done
+completed_at: 2026-12-24
+completed_commit: "0cc04ad322a14ccf5f0c107aa850c6308d8f122b"
+completed_ref: "https://entire.com/gh/bajor/-/trails/192/changes/unpolar/36"
 ---
 # 020a. Qualify isolated Safari fixture access
 

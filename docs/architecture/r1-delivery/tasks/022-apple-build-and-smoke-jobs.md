@@ -3,7 +3,10 @@ id: "022"
 trail: C
 repository: github.com/bajor/unpolar
 depends_on: ["021"]
-status: Planned
+status: Done
+completed_at: 2026-12-25
+completed_commit: "ca6c67d9ce2f11710b8331fe5d0725d6ab1a7796"
+completed_ref: "https://entire.com/gh/bajor/-/trails/200/changes/unpolar/38"
 ---
 # 022. Add actual Apple build and smoke jobs
 

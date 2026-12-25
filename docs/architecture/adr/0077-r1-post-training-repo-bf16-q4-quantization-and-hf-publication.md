@@ -23,7 +23,7 @@ late R1:
    `Q5_K_M` and `Q8_0` references) removes double quantization and shrinks the
    iOS GGUF to roughly `~300–350 MiB` **[assumption: exact byte count to be
    measured in `071d`]** — cutting app bundle size and `mmap` page-cache
-   pressure (`ru_majflt`) on 6 GB iPhones if `Q4_K_M` passes all quality and
+   pressure (`ru_majflt`) on admitted >= 8 GB mobile floor devices if `Q4_K_M` passes all quality and
    device gates.
 2. **Create the standalone post-training repository in R1 (`github.com/bajor/unpolar-post-training`).**
    Earlier decisions ([ADR-0036](0036-separate-training-repository.md),
@@ -100,7 +100,7 @@ late R1:
      runs `decisions benchmark-quant` (`071b`) on the Mac against the `071d`
      artifacts and qualifies **4-bit `Q4_K_M` iOS inference** inside
      `BasalRuntime` (`DecisionKit`, `llama.cpp` CPU ARM64, zero Metal `PERF-08`)
-     on physical `floor-mobile` (`iPad Air M3`) and the 6 GB RAM iPhone
+     on physical `floor-mobile` (`iPad Air M3`) and the tightest admitted `>= 8 GB` mobile floor (`ADR-0085`)
      real-load gate (`078p`).
    - **Hard selection gate [design choice; amended 2026-12-24 UTC]:**
      `pico-t-Q4_K_M` (produced strictly single-step from `BF16` — never by
@@ -112,7 +112,7 @@ late R1:
      - Pure quantization gates (`pico-t Q4_K_M` vs `pico-t Q8_0` 40k):
        `flip_rate_0_7 <= 2.0%` and `delta_ece <= 0.02`;
      - Device budgets: file `<= 572 MiB`, peak `phys_footprint <= 124 MiB`
-       (`floor-mobile`) and `< 115 MiB` (6 GB iPhone real-load `078p`, 0 Jetsam
+       (`floor-mobile`) and `< 115 MiB` (admitted >= 8 GB mobile floor real-load `078p`, 0 Jetsam
        kills), sustained 3-question `p95 <= 5,000 ms` with explicit ARM64 CPU
        latency comparison against `pico-t Q8_0` (confirming 4-bit CPU prefill
        does not regress noticeably against `Q8_0` `dotprod`/`i8mm` kernels on
@@ -152,7 +152,7 @@ late R1:
   without creating a second repository).
 - Shipping a qualified `Q4_K_M` `pico-t` on iOS is expected to reduce the
   bundled iOS model size by roughly `~200–250 MiB` **[assumption: to be measured
-  in `071d`]** and cut `mmap` page-in pressure (`ru_majflt`) on 6 GB iPhones,
+  in `071d`]** and cut `mmap` page-in pressure (`ru_majflt`) on admitted >= 8 GB mobile floor devices,
   while strict `flip_rate_0_7 <= 2.0%` and `delta_ece <= 0.02` gates prevent
   silent quality loss.
 - Sibling `github.com/bajor/unpolar-performance` must be refreshed via

@@ -1,14 +1,14 @@
 ---
 id: "L1-03"
 trail: L1
-repository: github.com/bajor/unpolar-training
+repository: github.com/bajor/unpolar-post-training
 depends_on: ["L1-02"]
 status: Deferred
-release: R3
+release: R4
 ---
 # L1-03. Compare runs with each other
 
-**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
+**Moved to R4, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R4; this card does not run in R1, R2 or R3.
 
 **[design choice]** Two runs are compared only on the same items, from
 answers stored when each run was evaluated, so comparing many versions costs
@@ -16,7 +16,7 @@ no new serving and never mixes test pools.
 
 ## Read first
 
-- [How to execute R2 and R3 cards](../README.md#how-to-execute)
+- [How to execute R2, R3 and R4 cards](../README.md#how-to-execute)
 - The comparison with the project's earlier releases in
   [section 8.9](../../08-ml-architecture.md#89-measurement-against-the-original)
   and [ADR-0048](../../adr/0048-compare-with-earlier-releases.md)

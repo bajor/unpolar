@@ -1,6 +1,7 @@
-# Example R2 engine configuration matrix and device pool (ADR-0076, gate PERF-13).
-# The one list of supported engine configurations. Each (configuration x language)
-# row is measured with that configuration's tokenizer against that profile's
+# Example R2 engine configuration matrix and device pool (ADR-0076, ADR-0084, ADR-0085, gate PERF-13).
+# The one list of supported engine configurations. Each active
+# (configuration x language) row (filtered by `activation_release <= current_release`)
+# is measured with that configuration's tokenizer against that profile's
 # standalone config limits (contract/profiles.yaml: engine_peak_mib, artifact
 # caps, n_ctx, mirrored min_post_token_allowance; plus workload_limits below
 # mirrored from the product home perf/budgets.yaml so unpolar-inference stays
@@ -8,28 +9,40 @@
 # own baseline only: the last passing `main` record of the same entry `id`,
 # `language`, measured device (and GPU type on a GPU). This file and the
 # approved baselines are protected paths (section 20.8). Device identities live
-# in docs/29-device-performance.md section 29.5. Decision profiles present in
-# contract/profiles.yaml (ios-decision, macos-decision) enforce their absolute
-# engine_peak_mib, n_ctx, min_post_token_allowance, and item_latency_p95_max_ms
-# limits; profiles absent from contract/profiles.yaml (macos-cpu-ref,
-# linux-cuda, windows-cuda) have no product absolute caps and enforce
-# max_regression_pct and MODEL-05 only (reporting token counts and prefill).
+# in docs/29-device-performance.md section 29.5.
 # Card PERF-R2-02 qualifies this file in github.com/bajor/unpolar-inference.
 # Not used in R1 (ADR-0055).
 schema_version: 1
 release: R2
 build_config: engine-build-config.example.yaml
-default_languages: [en, pl]  # inherited when an entry omits `languages`; explicit empty `languages: []` is rejected (ADR-0076, 2026-12-19)
+default_languages: [en, pl]  # inherited when an entry omits `languages`; explicit empty `languages: []` is rejected (ADR-0076)
 workload_limits:
   # Standalone mirror of product perf/budgets.yaml (M-2026-12-09, ADR-0057)
   # so unpolar-inference never reads files from github.com/bajor/unpolar.
   storage_char_limit: 1200
   item_latency_p95_max_ms: 5000
 
-# run: required   -> a run must exist and a regression fails PERF-13
-#                    (owned devices only)
-# run: optional   -> recorded and reported, never blocks (ADR-0050 decision 5,
-#                    ADR-0065)
+# Statistical and thermal benchmark protocol (ADR-0085):
+# protects fanless Apple Silicon devices (MacBook Air M4 / iPad Air M3) against
+# lagging thermalState (M-2026-11-27 proved 30-37% throttling within 3 min while
+# thermalState stayed nominal for 10 min) and wireless devicectl silent drops.
+benchmark_protocol:
+  warmup_iterations: 3
+  measured_iterations: 20  # prevents single-outlier p95 noise from N=10
+  fresh_processes: 3
+  aggregation:
+    latency: median_of_3_processes
+    memory_and_faults: max_of_3_processes
+  thermal_readiness_gate:
+    inter_row_cooldown: true
+    canary_throughput_band_pct: 5.0  # 1-item canary within +/-5% of cold-nominal reference before each row
+  noise_band_formula: "max(3.0, ceil(300.0 * IQR / median)) in percentage points over >= 5 unchanged runs across reboots"
+  wireless_devicectl_guard:
+    crash_log_fallback: systemCrashLogs_ips
+    require_on_device_completion_timestamp: true
+
+# run: required   -> a run must exist and a regression fails PERF-13 (owned devices only)
+# run: optional   -> recorded and reported, never blocks (ADR-0050 decision 5, ADR-0065)
 # run: build-only -> no device in the pool; BUILD-01 only, reported "not measured"
 device_pool:
   floor-mobile:
@@ -39,54 +52,97 @@ device_pool:
   floor-mobile-second:
     platform: ios-ipados
     owned: true
-    other_of: floor-mobile  # whichever of floor-ipad / floor-iphone did not run floor-mobile
+    other_of: floor-mobile
   floor-mac:
     platform: macos
     owned: true
   runpod-cuda:
     platform: linux
     owned: false  # rented pod (ADR-0050 as amended by ADR-0076)
-    gpu_type: from-run-manifest  # each run declares its GPU type and GPU-hour budget
+    gpu_type: from-run-manifest
 
-# Regression tolerance per metric. The owner sets each value from a measured
-# noise band before card PERF-R2-02 is Done; while a value is null, every
-# required configuration fails as "no-tolerance".
+# Regression tolerance per metric. The owner sets each value from the measured
+# noise_band_formula before card PERF-R2-02 is Done; while a value is null,
+# every required configuration fails as "no-tolerance".
 max_regression_pct:
   item_latency_p95_ms: null
   state_prefill_p95_ms: null
   model_load_ms: null
   engine_peak_mib: null
+
+# Dual-baseline slow-creep guard and R1 reference reporting (ADR-0084, fixed by ADR-0085):
+# cumulative_anchor pins an explicit owner-approved milestone tag/SHA (POL-01)
+# so REL-02's per-merge MINOR tags never reset cumulative drift to 0%.
+# Thresholds are split by metric type: % for latency, absolute MiB for memory,
+# and absolute ms band for warm model_load_ms jitter.
+dual_baseline:
+  cumulative_anchor: "<owner-approved milestone tag/SHA, initialized at ENG-05>"
+  pre_anchor_policy: "skipped_pre_anchor until ENG-05 sets cumulative_anchor; hard FAIL if empty from ENG-05 onward"
+  max_cumulative_drift:
+    item_latency_p95_ms_pct: 5.0
+    state_prefill_p95_ms_pct: 5.0
+    ios_engine_peak_mib_abs: 1.0
+    macos_engine_peak_mib_abs: 10.0
+    model_load_ms_abs: 25.0
+  report_reference_delta_vs_r1_b0: true
+
+# Tail, fault, and warm-up guardrails (calibrated in PERF-R2-02; ADR-0085).
+tail_and_fault_caps:
+  max_ru_majflt_delta: null  # calibrated in PERF-R2-02
+  max_cold_to_warm_ratio: null  # calibrated in PERF-R2-02
+  worst_case_3x313_pl_p99_ms_max: null  # calibrated in PERF-R2-02
+
 metrics:
   - item_latency_p95_ms
-  - state_prefill_p95_ms  # per-language state prefill at workload_limits.storage_char_limit under the config's tokenizer
-  - post_tokens_at_storage_char_limit  # reported tokens produced by the config's tokenizer for the language's storage_char_limit post
-  - prompt_fit_headroom_tokens  # n_ctx - (template + real 5-answer filter + post_tokens_at_storage_char_limit); >= 0 for profiles in contract/profiles.yaml (TOK-02 clause 5)
-  - post_token_allowance_headroom_tokens  # n_ctx - (template + real 5-answer filter) - min_post_token_allowance; >= 0 for profiles in contract/profiles.yaml (TOK-02 clause 5)
+  - item_latency_p99_ms
+  - worst_case_3x313_pl_ms
+  - state_prefill_p95_ms
+  # Fine-grained zero-cost TelemetrySink breakdown (PhaseTimingsUs, ADR-0085):
+  - tokenize_us
+  - graph_bind_us
+  - prefill_compute_us
+  - state_copy_us
+  - question_compute_us
+  - readout_us
+  - sync_us
+  - cold_to_warm_ratio
+  - ru_majflt
+  - wired_memory_delta_mib  # macos-decision Metal residency-set audit (ADR-0085)
+  - metal_gpu_execution_verified  # macos-decision PERF-08 MTL0 placement + GPU time > 0
+  - post_tokens_at_storage_char_limit
+  - prompt_fit_headroom_tokens
+  - post_token_allowance_headroom_tokens
   - model_load_ms
-  - engine_peak_mib  # absolute cap: contract/profiles.yaml engine_peak_mib
-  - certified_arena_mib  # deterministic Static Arena bytes validated by verify_plan (ADR-0080)
-  - measured_residual_mib  # engine_peak_mib - certified_arena_mib; must be <= contract/hardware-tcb.yaml total_tcb_mib (TCB-01)
-  - tcb_headroom_mib  # total_tcb_mib - measured_residual_mib; < 0 fails blocking gate TCB-01 (ADR-0080)
-  - model05_max_abs_prob_diff  # MODEL-05: at most 0.01 against macos-cpu-ref
+  - engine_peak_mib
+  - certified_arena_mib
+  - measured_residual_mib
+  - tcb_headroom_mib
+  - native_alloc_slope_kib_per_iter
+  - native_alloc_jitter_kib
+  - model05_max_abs_prob_diff
+  - model05_max_abs_option_logit_diff
 
 configurations:
   - id: ios-decision/ggml-cpu-accelerate/bpe/pico-t/floor-mobile
+    activation_release: R2
     profile: ios-decision
     backend: backend-ggml-cpu-accelerate
     tokenizer: tok-bpe-bytelevel
     model: pico-t
-    languages: [en, pl]  # measured per language against ios-decision limits (n_ctx, min_post_token_allowance, engine_peak_mib under 124 MiB handler cap, storage_char_limit, 5,000 ms)
-    device: floor-mobile  # baseline keyed by (id, language, measured device)
+    languages: [en, pl]
+    device: floor-mobile
     run: required
   - id: ios-decision/ggml-cpu-accelerate/bpe/pico-t/floor-mobile-second
+    activation_release: R2
     profile: ios-decision
     backend: backend-ggml-cpu-accelerate
     tokenizer: tok-bpe-bytelevel
     model: pico-t
     languages: [en, pl]
     device: floor-mobile-second
-    run: optional  # an extra run on the other mobile device; never blocks (ADR-0065)
+    run: optional
   - id: macos-decision/ggml-metal/bpe/basal-omni-pico/floor-mac
+    activation_release: R2
     profile: macos-decision
     backend: backend-ggml-metal
     tokenizer: tok-bpe-bytelevel
@@ -95,39 +151,39 @@ configurations:
     device: floor-mac
     run: required
   - id: macos-cpu-ref/ggml-cpu-accelerate/bpe/pico-t/floor-mac
+    activation_release: R2
     profile: macos-cpu-ref
     backend: backend-ggml-cpu-accelerate
     tokenizer: tok-bpe-bytelevel
     model: pico-t
     languages: [en, pl]
     device: floor-mac
-    run: required  # the MODEL-05 reference for pico-t
+    run: required
   - id: macos-cpu-ref/ggml-cpu-accelerate/bpe/basal-omni-pico/floor-mac
+    activation_release: R2
     profile: macos-cpu-ref
     backend: backend-ggml-cpu-accelerate
     tokenizer: tok-bpe-bytelevel
     model: basal-omni-pico
     languages: [en, pl]
     device: floor-mac
-    run: required  # the MODEL-05 reference for basal-omni-pico
+    run: required
+  # Full CUDA builds and RunPod CUDA rows move to R4 (card ENG-R4-01, ADR-0084).
   - id: linux-cuda/ggml-cuda/bpe/basal-omni-pico/runpod-cuda
+    activation_release: R4
     profile: linux-cuda
     backend: backend-ggml-cuda
     tokenizer: tok-bpe-bytelevel
     model: basal-omni-pico
     languages: [en, pl]
     device: runpod-cuda
-    run: optional  # a rented pod never blocks (ADR-0050 decision 5)
+    run: optional
   - id: windows-cuda/ggml-cuda/bpe/basal-omni-pico/none
+    activation_release: R4
     profile: windows-cuda
     backend: backend-ggml-cuda
     tokenizer: tok-bpe-bytelevel
     model: basal-omni-pico
     languages: [en, pl]
-    device: null  # no Windows machine with an NVIDIA GPU in the pool
+    device: null
     run: build-only
-  # ANE-01 adds ios-decision/coreml-ane/... and macos-decision/coreml-ane/...
-  # A new platform (for example Android) adds its profile in
-  # engine-build-config.yaml, its devices to device_pool, and one entry here
-  # per device class; it stays build-only until an owned device is in the
-  # pool, and becomes required once the owner approves its first baseline.

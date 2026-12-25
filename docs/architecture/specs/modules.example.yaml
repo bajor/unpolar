@@ -1,7 +1,9 @@
-# R2 configuration. unpolar has one free tier and no Premium (ADR-0081).
+# R3 free-tier configuration example (includes R3 BYOM REQ-USER-MODELS and
+# imported sites REQ-IMPORTED-SITES; R1 and R2 closures omit R3 requirements
+# per REL-01 and ADR-0084). unpolar has one free tier and no Premium (ADR-0081).
 schema: 1
 target_tier: Free
-target_release: R2
+target_release: R3
 root_set:
   - AGENTS.md
   - CLAUDE.md
@@ -62,7 +64,7 @@ modules:
     kind: feature
     languages: [swift]
     depends_on: [shared-contracts]
-    requirements: [REQ-MODEL-CHOICE, REQ-MODEL-ATOMIC, REQ-LOCAL-INFERENCE, REQ-COMMERCIAL-USE, REQ-USER-MODELS, REQ-FREE, REQ-BASAL-MODELS, REQ-RUNTIME-PROMPTS, REQ-ONE-TRAINING, REQ-DETERMINISTIC-INFERENCE]
+    requirements: [REQ-MODEL-CHOICE, REQ-MODEL-ATOMIC, REQ-LOCAL-INFERENCE, REQ-COMMERCIAL-USE, REQ-USER-MODELS, REQ-FREE, REQ-BASAL-MODELS, REQ-RUNTIME-PROMPTS, REQ-ONE-TRAINING]
     release: R1
     device_perf: true
   # No decision runtime module: the engine and the model import contract are
@@ -94,7 +96,7 @@ modules:
     kind: feature
     languages: [swift, typescript]
     depends_on: [shared-contracts, filter-settings]
-    requirements: [REQ-REVEAL-PRECEDENCE, REQ-LOCAL-INFERENCE, REQ-EFFICIENCY, REQ-SITE-CHOICE, REQ-IMPORTED-SITES, REQ-RUNTIME-PROMPTS, REQ-USER-FILTERS, REQ-DETERMINISTIC-INFERENCE]
+    requirements: [REQ-REVEAL-PRECEDENCE, REQ-LOCAL-INFERENCE, REQ-EFFICIENCY, REQ-SITE-CHOICE, REQ-IMPORTED-SITES, REQ-RUNTIME-PROMPTS, REQ-USER-FILTERS]
     release: R1
     device_perf: true
     # R1 bundled plugins (x and instagram, ADR-0062) live in github.com/bajor/unpolar-sites

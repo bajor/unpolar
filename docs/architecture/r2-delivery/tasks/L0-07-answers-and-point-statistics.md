@@ -1,14 +1,14 @@
 ---
 id: "L0-07"
 trail: L0
-repository: github.com/bajor/unpolar-training
+repository: github.com/bajor/unpolar-post-training
 depends_on: ["L0-06"]
 status: Deferred
-release: R3
+release: R4
 ---
 # L0-07. Answers and point statistics
 
-**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
+**Moved to R4, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R4; this card does not run in R1, R2 or R3.
 
 **[design choice]** The first evaluation is the smallest one that shows
 whether training helped: both tuples answer the same test items, and two
@@ -17,7 +17,7 @@ retention suite come in L1-02, on the same functions.
 
 ## Read first
 
-- [How to execute R2 and R3 cards](../README.md#how-to-execute)
+- [How to execute R2, R3 and R4 cards](../README.md#how-to-execute)
 - [Section 8.9](../../08-ml-architecture.md#89-measurement-against-the-original),
   its statistics table and the paragraph on serving both tuples
 - MEAS-01 in the [gate catalog](../../20-enforcement.md#203-gate-catalog)

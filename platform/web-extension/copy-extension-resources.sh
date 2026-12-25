@@ -16,9 +16,7 @@ if [ ! -f "${SRC_DIR}/manifest.json" ]; then
 fi
 
 for rel in \
-    background.js \
     popup.html \
-    popup.js \
     tokens.css \
     popup.css \
     _locales/en/messages.json \
@@ -34,15 +32,19 @@ do
 done
 
 if [ "${CONFIGURATION:-Release}" = "Debug" ] && [ "${UNPOLAR_SAFARI_FIXTURE_ROUTE:-NO}" = "YES" ]; then
-    if [ ! -f "${FIXTURE_DIR}/manifest.json" ] || [ ! -f "${FIXTURE_DIR}/fixture-canary.js" ] || [ ! -f "${FIXTURE_DIR}/content.js" ]; then
+    if [ ! -f "${FIXTURE_DIR}/manifest.json" ] || [ ! -f "${FIXTURE_DIR}/fixture-canary.js" ] || [ ! -f "${FIXTURE_DIR}/content.js" ] || [ ! -f "${FIXTURE_DIR}/background.js" ] || [ ! -f "${FIXTURE_DIR}/popup.js" ]; then
         echo "error: missing built Debug fixture web-extension resources under build/web-extension-fixture (run 'make check-web-extension')" >&2
         exit 1
     fi
     cp -f "${FIXTURE_DIR}/manifest.json" "${DST_DIR}/manifest.json"
+    cp -f "${FIXTURE_DIR}/background.js" "${DST_DIR}/background.js"
+    cp -f "${FIXTURE_DIR}/popup.js" "${DST_DIR}/popup.js"
     cp -f "${FIXTURE_DIR}/content.js" "${DST_DIR}/content.js"
     cp -f "${FIXTURE_DIR}/fixture-canary.js" "${DST_DIR}/fixture-canary.js"
 else
     cp -f "${SRC_DIR}/manifest.json" "${DST_DIR}/manifest.json"
+    cp -f "${SRC_DIR}/background.js" "${DST_DIR}/background.js"
+    cp -f "${SRC_DIR}/popup.js" "${DST_DIR}/popup.js"
     cp -f "${SRC_DIR}/content.js" "${DST_DIR}/content.js"
     rm -f "${DST_DIR}/fixture-canary.js" "${DST_DIR}/fixture-catalog.json"
     if [ -n "${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT:-}" ] && [ "${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT}" != "${DST_DIR}/fixture-canary.js" ]; then

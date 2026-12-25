@@ -26,13 +26,13 @@ it.
 ## Deliver
 
 1. Read which operator runs in B0, from the graph, before changing anything.
-2. M1, M2, M3, and `DEC-03` bit-repeatability with each path, at states of 64,
+2. M1, M2, and M3 with each path, at states of 64,
    256 and 512 tokens.
-3. If neither path is fit for a batch-1 CPU prefill, a note of what a fused
-   update-and-read kernel would change, for O12
-   ([CTranslate2, T29](https://github.com/bajor/open-source-inference-engines/blob/main/analyses/opennmt--ctranslate2.md#t29-rekurencja-gateddeltanet-na-cpu-z-aktualizacją-stanu-i-odczytem-w-jednej-pętli)).
+3. If neither path is fit for a batch-1 CPU prefill, record the gap as an
+   upstream `ggml` PR candidate for `ggml.patches[]` (`ADR-0075`, `ADR-0084`;
+   hand-written kernels from scratch remain forbidden).
 
 ## Acceptance
 
-A record with both paths, `DEC-03` bit-repeatability, and the owner's decision;
+A record with both paths and the owner's decision;
 M3 within 0.01.

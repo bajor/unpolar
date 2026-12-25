@@ -27,11 +27,13 @@ carries `@REQ-RUNTIME-PROMPTS`.
   or fewer than `20` sequential posts or fewer than `12` Safari tabs declared,
   when the R1 iOS real-load gate validator runs, then it fails naming the
   violated gate criterion.
-- **B3.** Given a 6 GB RAM iPhone under 12–15 active Safari tabs running 20
-  sequential posts x 3–5 filters through `SafariWebExtensionHandler`
-  (`@device`), when the qualification script finishes, then `jetsam_kills == 0`,
-  `phys_footprint_peak_mib < 115.0`, and crash-log inspection confirms zero
-  unmatched terminations.
+- **B3.** Given the tightest owned/admitted mobile floor (`>= 8 GB` `floor-ipad`
+  `iPad Air M3` or admitted `8 GB` iPhone per
+  [ADR-0085](../../adr/0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md))
+  under 12–15 active Safari tabs running 20 sequential posts x 3–5 filters
+  through `SafariWebExtensionHandler` (`@device`), when the qualification script
+  finishes, then `jetsam_kills == 0`, `phys_footprint_peak_mib < 115.0`, and
+  crash-log inspection confirms zero unmatched terminations.
 
 ## Architecture checks
 
@@ -48,4 +50,4 @@ carries `@REQ-RUNTIME-PROMPTS`.
 ## Acceptance
 
 All `B1`–`B3`, `A1`–`A2`, and seeded deviations pass (`B1`/`B2`/`A1`/`A2` in
-host `make check`; `B3` on physical 6 GB RAM iPhone).
+host `make check`; `B3` on the tightest admitted `>= 8 GB` mobile floor).

@@ -28,11 +28,10 @@ Which features `floor-mobile` (iPad Air M3 / iPhone Air) and `floor-mac` report,
 2. The flags the stock XCFramework was built with, read from the build log
    or the binary, and whether `ggml-cpu`'s int8 paths are in it.
 3. A rule for the build: the features every admitted device has, compiled
-   in; any other feature only behind a run-time check, plus `DEC-03`
-   bit-repeatability check on any enabled target flag.
+   in; any other feature only behind a run-time check.
 
 ## Acceptance
 
-A record with the feature table, the build rule, and `DEC-03` repeatability;
+A record with the feature table and the build rule;
 when no M1 device is available, that row says so and the rule assumes the
 feature is missing.

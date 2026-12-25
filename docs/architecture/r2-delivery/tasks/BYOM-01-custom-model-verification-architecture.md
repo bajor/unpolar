@@ -3,19 +3,24 @@ type: Issue
 id: "BYOM-01"
 trail: BYOM
 repository: github.com/bajor/unpolar-architecture
-depends_on: ["065-bdd"]
+depends_on: ["065a"]
 owner_gate: true
 status: Deferred
-release: R2
+release: R3
 ---
 # BYOM-01. Complete and approve the custom-model (non-basal) verification and import architecture
 
-**[user requirement, 2026-12-11 UTC]** **HARD PRE-IMPLEMENTATION BLOCKER FOR R2.**
-No R2 implementation card (`BYOM-02`+, `DTI-01`+, `ENG-01`+) and no R3 card
-(`L0-01`+)
-may start until this design card is completed and explicitly approved by the
-owner ([ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md),
+**[user requirement, 2026-12-11 UTC; amended 2026-12-24 by ADR-0084]** **HARD PRE-IMPLEMENTATION BLOCKER FOR R3 (BYOM, Core ML ANE, imported sites).**
+No R3 implementation card (`BYOM-02`..`BYOM-06`, `ANE-01`, `FV-04`, `080`..`082a`)
+and no R4 card (`L0-01`+) may start until this design card is completed and
+explicitly approved by the owner ([ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md),
+[ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md),
 [section 36](../../36-custom-model-verification-and-import.md)).
+Per [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md),
+**R2 engine-first cards** (`PERF-R2-01`, `POL-R2-01`, `CI-R2-01`, `DEAD-R2-01`,
+`ARCH-SYNC-R2-01`, `ENG-01`..`ENG-06`, `ENG-02a`, `FV-01`..`FV-03`,
+`PERF-R2-02`) do **not** wait for `BYOM-01` and start immediately after R1
+releases and freezes its Mac + iPad + iPhone performance baseline (`065a`).
 
 ## Read first
 
@@ -26,8 +31,7 @@ owner ([ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collectio
 - [Section 36: Custom model verification and import](../../36-custom-model-verification-and-import.md)
 - [Section 29: Device performance](../../29-device-performance.md) and
   [Section 30: Inference placement](../../30-inference-placement.md)
-- [Section 32: Secure delivery](../../32-secure-training-model-delivery.md) and
-  [Section 35: Deterministic inference](../../35-deterministic-inference.md)
+- [Section 32: Secure delivery](../../32-secure-training-model-delivery.md)
 - [`unpolar-performance`](https://bajor.github.io/unpolar-performance/) limit
   explanations and measured baselines
 - `github.com/bajor/unpolar-inference` R2 engine prerequisite document
@@ -37,71 +41,45 @@ owner ([ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collectio
 
 1. Complete [section 36](../../36-custom-model-verification-and-import.md) and
    the mirrored `github.com/bajor/unpolar-inference/docs/r2-model-requirements.md`
-   engine specification by closing every open design question in
-   [section 36.4](../../36-custom-model-verification-and-import.md#364-open-design-questions-blocking-r2-implementation-byom-01):
-   - **Generalized declarative decision contract:** exact manifest/adapter
+   BYOM specification by closing all six R3 BYOM-specific design questions in
+   [section 36.4](../../36-custom-model-verification-and-import.md#364-open-design-questions-blocking-r3-implementation-byom-01)
+   (R2 engine-first architecture — workspace layout, `ENG-01` spike, `BUILD-01`,
+   `ENG-02a` type-level design, `tok-bpe-bytelevel`, dual-threshold
+   `verify_plan`, `TCB-01`, and `FORM-01`/`FORM-02` — is owned directly by R2
+   cards `ENG-01`..`ENG-06`, `ENG-02a`, `FV-01`..`FV-03` per
+   [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)):
+   - **Generalized declarative decision contract, BYOM allowlist,
+     `contract/VERSION` v2+, and `PreparationStamp`:** exact manifest/adapter
      schema mapping `Question + 2..5 Answers + Post State` to single-token
      option probabilities on arbitrary non-basal models without executable code
-     or free-text generation (App Review 2.5.2).
-   - **Modular Rust core, single `crates/ggml-sys`, `PURE-01` (`#![no_std]` + `alloc`),
-     `extern "C"` FFI & engine capability matrix (`unpolar-inference`, `ADR-0074`):**
-     exact workspace boundary between shared Rust crates (`unpolar-core` and
-     `unpolar-admission` as `#![no_std]` + `alloc` enforced by
-     `verify_inference_contract.py` / `source_checks.py` under `PURE-01`,
-     `unpolar-tokenizer`, `unpolar-ffi` with flat `extern "C"` `try/catch` +
-     fallible OOM boundary, plus one shared `crates/ggml-sys` crate parameterized
-     by Cargo features to prevent `ggml_*` symbol collisions), pluggable backend
-     adapter crates (`backend-ggml-cpu`, `backend-ggml-metal`,
-     `backend-ggml-cuda`, `backend-coreml-ane` — existing kernels only, none of
-     the project's own, with llama.cpp's model layer removed by `ENG-05`,
-     [ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)), thin
-     Swift `DecisionKit` wrapper over `UnpolarEngine.xcframework` (`libtool -static`
-     + `libc++`), the machine-readable GGUF architecture, GGML operator and
-     quantization allowlist (read-only `mmap`, no ggml `CPU_REPACK` buffer type,
-     zero `mlock`, single-sequence decode), the declarative build configurator
-     schema ([`engine-build-config.example.yaml`](../../specs/engine-build-config.example.yaml),
-     `BUILD-01`), the mandatory `ENG-01` physical `floor-ipad` Rust memory spike
-     exit criteria, the `contract/VERSION` v2+ MAJOR bump schema, and
-     custom-model `PreparationStamp` semantics preserving R1's 5-field invariant
-     (`MODEL-03`).
-   - **Independent selectable tokenizer, `.uvocab` v1 streaming compiler, Single
-     Vocab Ownership & 3-tier deterministic check (`TOK-02`, `ADR-0074`):**
-     exact separation of compile-time tokenizer engines (`tok-bpe-bytelevel`,
-     `tok-unigram-spm`, `tok-wordpiece`) from runtime vocabulary data, canonical
-     `.uvocab` v1 read-only `mmap` format and `<= 16 MiB` bounded-RAM streaming
-     compiler running offline in `decisions qualify` and in containing-app
-     `ModelPreparation` (never in `.appex`), Single Vocab Ownership preventing
-     duplicate `llama_vocab` RAM on iOS, and exact Tier 1 (structural/tensor/
-     pre-tokenizer/single-token codes), Tier 2 (canonical SHA-256 binding) and
-     Tier 3 (golden-vector + semantic sanity probe) rejection rules.
-   - **Admitted runtime scope:** explicit owner decision on admitted pluggable
-     backend adapters per target profile (`ios-decision`: CPU+Accelerate and
-     optional Core ML/ANE; `macos-decision`: Metal; `windows-cuda`/`linux-cuda`:
-     CUDA/CPU).
+     or free-text generation (App Review 2.5.2), the machine-readable GGUF
+     architecture/operator/quantization allowlist for BYOM models, the
+     `contract/VERSION` v2+ MAJOR bump schema, and custom-model
+     `PreparationStamp` semantics preserving R1's 5-field invariant (`MODEL-03`).
+   - **Admitted R3 runtime scope & BYOM tokenizer list (`TOK-02` clause 6):**
+     which dense architecture families beyond `qwen35` `unpolar-core` admits
+     for BYOM (MoE refused per [ADR-0082](../../adr/0082-dense-models-only-no-moe.md)),
+     whether concrete BYOM models need `tok-unigram-spm` or `tok-wordpiece`
+     beyond R2's `tok-bpe-bytelevel`, the closed `TOK-02` clause 6 variant
+     list and normalizer binding in `.uvocab` v1, and whether R3 admits user
+     models via `backend-coreml-ane` (`ANE-01`).
    - **Latency qualification policy:** exact hard-reject vs user-acknowledged
      warning thresholds under the 5,000 ms p95 budget and handling of models
      whose state the Rust core cannot copy per question.
    - **On-device probe execution parity:** exact iOS/iPadOS protocol accounting
-     for app-vs-handler footprint delta and Jetsam-kill `probe_in_progress`
-     marker semantics.
+     for app-vs-handler footprint delta (`real_load_gate_mib: 115.00 MiB`
+     warning for imported models) and Jetsam-kill `probe_in_progress` marker
+     semantics.
    - **Filter compatibility across tokenizer swaps:** exact `PromptFitPort`
      behavior when an imported model's tokenizer overflows an existing saved
      filter or changes supported scripts beyond EN/PL.
-   - **Bundle format, archive bounds, trust tiers and DTI reporting:** canonical
-     bundle schema, archive limits (`MODEL-06`), separation of *Project-signed* vs
-     *User-imported* provenance, and determinism status rules (`DEC-03`).
-   - **Static Arena execution, TCB residual contract (`TCB-01`), and pragmatic
-     formal verification (`FORM-01`, `FORM-02`, [ADR-0080](../../adr/0080-r2-static-arena-tcb-accounting-and-pragmatic-formal-verification.md)):**
-     lock the `ExecutionPlan` / `verify_plan` schema in pure `#![no_std]` Rust,
-     `BoundedArenaBackend` and `TrackingSystemAlloc` (`0 B` Rust heap alloc in
-     `eval_item`), protected `contract/hardware-tcb.yaml`
-     ([`hardware-tcb.example.yaml`](../../specs/hardware-tcb.example.yaml))
-     gated by blocking `TCB-01`, `FORM-02` (`Kani` + `Miri` + `cargo-fuzz`)
-     harness scope, and 3-model `FORM-01` (`TLA+` via `/statechart`) invariants.
+   - **Bundle format, archive bounds and trust tiers:** canonical
+     bundle schema, archive limits (`MODEL-06`), and separation of
+     *Project-signed* vs *User-imported* provenance.
 2. Add the versioned custom-model bundle JSON schema under `docs/specs/` (and
-   the corresponding engine-capability contract draft in `unpolar-inference`)
+   the corresponding BYOM capability contract draft in `unpolar-inference`)
    and update the [gate catalog](../../20-enforcement.md#203-gate-catalog) with
-   exact failure codes and seeded negative tests covering all seven criterion
+   exact failure codes and seeded negative tests covering all eight criterion
    classes of [section 36.2](../../36-custom-model-verification-and-import.md#362-hard-qualification-criteria-unpolar-performance-unpolar-inference-unpolar).
 3. Record explicit owner approval on every decision in `docs/36` and
    `unpolar-inference/docs/r2-model-requirements.md`, and refresh
@@ -117,5 +95,8 @@ owner ([ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collectio
 
 ## Stop conditions
 
-Do not begin implementing `BYOM-02`+, `DTI-01`+, `ENG-01`+ or `L0-01`+ while
-any section 36.4 decision remains open or unapproved by the owner.
+Do not begin implementing `BYOM-02`..`BYOM-06`, `ANE-01`, `FV-04`, `080`..`082a`,
+or `L0-01`+ while any section 36.4 decision remains open or unapproved by the
+owner. R2 engine-first cards (`ENG-01`+, `FV-01`..`FV-03`, `PERF-R2-01/02`)
+are unblocked from `BYOM-01` per
+[ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md).

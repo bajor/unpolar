@@ -20,7 +20,7 @@ anonymous download digests.
 - [Agent protocol](../agent-protocol.md)
 - [ADR-0077](../../adr/0077-r1-post-training-repo-bf16-q4-quantization-and-hf-publication.md) and [ADR-0050](../../adr/0050-runpod-training-and-device-tests.md)
 - [Licensing strategy](../../14-licensing-strategy.md#models-and-tools)
-- [Task 071e](071e-ios-4bit-quant-and-runtime-qualification.md) and [R3 Task D-01](../../r2-delivery/tasks/D-01-publish-bundled-models.md)
+- [Task 071e](071e-ios-4bit-quant-and-runtime-qualification.md) and [R4 Task D-01](../../r2-delivery/tasks/D-01-publish-bundled-models.md)
 
 ## Deliver
 

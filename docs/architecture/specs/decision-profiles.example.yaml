@@ -8,7 +8,7 @@ schema: 1
 # (MODEL-08).
 contract_version: null
 memory_unit: MiB  # ADR-0072: binary MiB (1 MiB = 1,048,576 bytes); cap_headroom_mib = cap_mib - peak_mib; jetsam_headroom_mib = kernel_limit_mib - peak_mib
-status: ios-decision engine entries measured M-2026-11-24 (floor iPad), M-2026-11-27 (floor iPhone, 113.64 MiB at n_ubatch 64; BLAS scratch is retained steady, ADR-0064) and M-2026-12-09 (floor iPad 33.4 Safari handler PASSED at 107.89 MiB peak vs 124 MiB cap [cap_headroom_mib = 16.11 MiB] and 180.00 MiB Jetsam limit [jetsam_headroom_mib = 72.11 MiB], ADR-0065/0072; BLAS ON vs OFF measured -25.6 MiB vs 1.99x Q8_0 slowdown; floor Mac Metal n_gpu_layers -1 measured 2.5x-3.1x faster than CPU+BLAS with MODEL-05 max diff 0.0017 and recommended n_ubatch 128 at 224.9 MiB peak vs 730 MiB XPC service cap [cap_headroom_mib = 505.1 MiB]); production Swift BasalRuntime qualification run on the required mobile floor + 6 GB iPhone real-load gate (078p) + floor Mac XPC service (078/072m) sets engine_peak_mib; binary digests null until task 069 builds the runtimes
+status: ios-decision engine entries measured M-2026-11-24 (floor iPad), M-2026-11-27 (floor iPhone, 113.64 MiB at n_ubatch 64; BLAS scratch is retained steady, ADR-0064) and M-2026-12-09 (floor iPad 33.4 Safari handler PASSED at 107.89 MiB peak vs 124 MiB cap [cap_headroom_mib = 16.11 MiB] and 180.00 MiB Jetsam limit [jetsam_headroom_mib = 72.11 MiB], ADR-0065/0072; BLAS ON vs OFF measured -25.6 MiB vs 1.99x Q8_0 slowdown; floor Mac Metal n_gpu_layers -1 measured 2.5x-3.1x faster than CPU+BLAS with MODEL-05 max diff 0.0017 and recommended n_ubatch 128 at 224.9 MiB peak vs 730 MiB XPC service cap [cap_headroom_mib = 505.1 MiB]); production Swift BasalRuntime qualification run on the required mobile floor + admitted >= 8 GB mobile floor real-load gate (ADR-0085) (078p) + floor Mac XPC service (078/072m) sets engine_peak_mib; binary digests null until task 069 builds the runtimes
 rule: sum(engine steady) + max(engine transient) <= engine_peak_mib; engine_peak_mib is a declared bound in binary MiB (1 MiB = 1,048,576 bytes), and main, perf/*, bump/*, nightly, and release device-lab runs' measured engine peak on each floor device stay at or under it (PERF-11, ADR-0052, ADR-0064, ADR-0072); mapped_file_bytes is never summed; until engine_peak_mib is measured, consumers check the ledger sum in its place and a release fails on the null
 profiles:
   ios-decision:
@@ -125,7 +125,7 @@ profiles:
         charge: steady
         load: pico-t
         max_bytes: 13400000
-        source: measured M-2026-11-27 as the gap between the declared entries (100.88 MiB) and the 113.64 MiB peak on the floor iPhone at s512 n_ubatch 64 in an app process (ADR-0064); n_ubatch 128 (121.77 MiB) is dropped as an R1 candidate; M-2026-12-09 33.4 measured the real Safari handler on the required mobile floor (floor iPad, ADR-0065) at 107.89 MiB peak (5.5 MiB lower than the iPad app process); re-measured through production Swift BasalRuntime in the qualifying tier (078) and 6 GB iPhone real-load gate (078p)
+        source: measured M-2026-11-27 as the gap between the declared entries (100.88 MiB) and the 113.64 MiB peak on the floor iPhone at s512 n_ubatch 64 in an app process (ADR-0064); n_ubatch 128 (121.77 MiB) is dropped as an R1 candidate; M-2026-12-09 33.4 measured the real Safari handler on the required mobile floor (floor iPad, ADR-0065) at 107.89 MiB peak (5.5 MiB lower than the iPad app process); re-measured through production Swift BasalRuntime in the qualifying tier (078) and admitted >= 8 GB mobile floor real-load gate (ADR-0085) (078p)
   macos-decision:
     model_artifact_mib: 858  # 899,678,208 B (binary MiB equivalent of prior 900 MB; stock pico is 774.23 MiB, headroom 83.77 MiB)
     min_post_token_allowance: 600           # minimum state-token budget guaranteed for standalone decisions check/bench/
@@ -163,7 +163,7 @@ profiles:
       # (n_gpu_layers -1) on floor Mac (Mac16,12, M4) is 2.49x-3.12x faster than
       # Metal-free CPU+BLAS across n_ubatch 64/128/512 (3 filters s256: 337.1 ms
       # and 224.9 MiB / 235.8 MB peak at u128 vs 818.5 ms CPU u512; 10 filters:
-      # 659.4 ms vs 1,808.3 ms), MODEL-05 max diff 0.0017 (<= 0.01), DEC-03 0.0.
+      # 659.4 ms vs 1,808.3 ms), MODEL-05 max diff 0.0017 (<= 0.01), 0.0 repeated-run diff.
       # First launch after build compiles shaders in 4,665 ms; warm loads 155-168 ms.
       # In-handler qualification (card 078) confirms wired pages and handler peak.
       feasibility:

@@ -3,7 +3,7 @@ id: "POL-R2-01"
 trail: R2
 release: R2
 repository: github.com/bajor/unpolar-architecture
-depends_on: ["BYOM-01"]
+depends_on: ["065a"]
 owner_gate: true
 status: Deferred
 ---
@@ -16,28 +16,29 @@ Environment `protected-paths` in `github.com/bajor/unpolar`,
 solo-owner R1 automation was not paused for manual GitHub Actions deployment
 clicks while `policy-gate`, `policy-approval`, `CODEOWNERS`, and
 `protected-paths.yaml` remained active in CI. At the beginning of R2 —
-immediately after `BYOM-01` closes and before the R2 engine, BYOM and
-determinism tracks or the R3 training tracks begin — re-enable manual
+immediately after R1 completes (`065a`) and before the R2 engine track, R3
+BYOM tracks, or R4 training tracks begin ([ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)) — re-enable manual
 maintainer approval (`required_reviewers = owner`) on GitHub Environment
 `protected-paths` across every active repository.
 
 ## Read first
 
 - [R2 delivery README](../README.md)
-- [BYOM-01](BYOM-01-custom-model-verification-architecture.md) (hard R2 pre-implementation blocker)
+- [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md) (R2 unblocked from R3 `BYOM-01`)
 - [Protected paths](../../20-enforcement.md#204-protected-paths)
 - [GitHub Actions automation](../../24-github-actions-automation.md#244-protected-path-gate)
 - [ADR-0070](../../adr/0070-github-hosting-and-github-actions-cicd.md)
 
-## Deliver (start of R2, after `BYOM-01`)
+## Deliver (start of R2, after R1 `065a`)
 
 1. Restore `required_reviewers = owner (bajor)` on GitHub Environment
    `protected-paths` in:
    - `github.com/bajor/unpolar`
    - `github.com/bajor/unpolar-inference`
    - `github.com/bajor/unpolar-sites`
-   - `github.com/bajor/unpolar-training` (once created, or verify it is created
-     with `required_reviewers = owner` from day one).
+   - `github.com/bajor/unpolar-post-training` (created in late R1 `071c` per
+     [ADR-0077](../../adr/0077-r1-post-training-repo-bf16-q4-quantization-and-hf-publication.md);
+     verify `required_reviewers = owner` is active).
 2. Verify via GitHub API (`gh api repos/bajor/<repo>/environments/protected-paths`)
    that `protection_rules` lists `type: "required_reviewers"` with `bajor` on
    each repository above.
@@ -51,6 +52,6 @@ maintainer approval (`required_reviewers = owner`) on GitHub Environment
 
 ## Stop conditions
 
-Do not start before R1 completes and owner approval closes `BYOM-01`. Never
+Do not start before R1 completes (`065a`). Never
 weaken `policy-gate`, `CODEOWNERS`, or `protected-paths.yaml` while
 re-enabling `required_reviewers`.

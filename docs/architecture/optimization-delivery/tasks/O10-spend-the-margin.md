@@ -8,9 +8,10 @@ week: "T14, 2027-03-08"
 ---
 # O10. Decide what the freed memory buys
 
-**Question.** With the margin under 130 MB that O04 and O07 leave, is it
-worth more as a larger micro-batch (time) or as a larger `n_ctx` and state
-window (longer posts read)?
+**Question.** With the margin under `124 MiB` (`115 MiB` real-load gate,
+[ADR-0072](../../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md))
+that O04 and O07 leave, is it worth more as a larger micro-batch (time) or as a
+larger `n_ctx` and state window (longer posts read)?
 
 ## Read first
 
@@ -26,12 +27,12 @@ adopted build, and how many more tokens of a Polish post each `n_ctx` reads.
 ## Deliver
 
 1. The four shapes on `floor-mobile`, three fresh processes each, with
-   M1, M2, M3, and `DEC-03` bit-repeatability, keeping at least the margin the
+   M1, M2, and M3, keeping at least the margin the
    owner sets for admitted devices below the floor (29.3).
 2. A recommendation for the envelope, as a separate reviewed change to
    `contract/profiles.yaml`, with the 33.7 window it allows.
 
 ## Acceptance
 
-A record (including `DEC-03` bit-repeatability pass) and the owner's choice; a
+A record and the owner's choice; a
 value written to the contract cites it (BUDGET-03).
