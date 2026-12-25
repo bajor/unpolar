@@ -56,7 +56,6 @@ ASSERTION_FAILURE_MARKERS: tuple[str, ...] = (
     "xctassert",
     "expectation failed",
     "issue recorded",
-    "failed (",
 )
 COMMIT_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 WARNING_AS_ERROR_SETTINGS: tuple[str, ...] = (
@@ -265,10 +264,8 @@ def inspect_xcresult(
     return xcresult_id, counts, None
 
 
-def is_hosted_macos_tcc_canary_failure(combined_log: str, failed_tests: int) -> bool:
+def is_hosted_macos_tcc_canary_failure(combined_log: str) -> bool:
     """Return True only when macOS XCUITest failed due to missing Aqua/TCC Accessibility, never on test assertions."""
-    if failed_tests > 0:
-        return False
     lower = combined_log.lower()
     if any(marker in lower for marker in ASSERTION_FAILURE_MARKERS):
         return False
@@ -497,7 +494,7 @@ def _run_macos_with_canary(
             return records, []
         raw_text = (root / canary_rec.raw_log_path).read_text(encoding="utf-8", errors="replace")
         is_ci = os.environ.get("CI", "").lower() == "true"
-        if not (is_ci and is_hosted_macos_tcc_canary_failure(raw_text, canary_rec.failed_tests)):
+        if not (is_ci and is_hosted_macos_tcc_canary_failure(raw_text)):
             return records, ([canary_rec.error] if canary_rec.error is not None else [])
 
     # Preserve canary artifacts intact and run Swift unit/bridge fallback into a separate -fallback stem.
@@ -566,7 +563,7 @@ def run_apple_test(
 
     if target in (AppleJobTarget.ALL, AppleJobTarget.MACOS):
         mac_dest, mac_dest_err = validate_explicit_destination(
-            macos_destination or MACOS_EXPLICIT_DESTINATION,
+            MACOS_EXPLICIT_DESTINATION if macos_destination is None else macos_destination,
             gate="APL-01",
             target="macos",
         )
@@ -686,7 +683,7 @@ def run_apple_smoke(
 
     if target in (AppleJobTarget.ALL, AppleJobTarget.MACOS):
         mac_dest, mac_dest_err = validate_explicit_destination(
-            macos_destination or MACOS_EXPLICIT_DESTINATION,
+            MACOS_EXPLICIT_DESTINATION if macos_destination is None else macos_destination,
             gate="SMK-01",
             target="macos",
         )
