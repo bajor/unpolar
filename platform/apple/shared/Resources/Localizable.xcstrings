@@ -1,6 +1,22 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "app.skeleton.consent" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agreement not accepted yet; filtering stays off."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Umowa nie została jeszcze zaakceptowana; filtrowanie pozostaje wyłączone."
+          }
+        }
+      }
+    },
     "app.skeleton.privacy" : {
       "localizations" : {
         "en" : {

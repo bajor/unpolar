@@ -5,6 +5,7 @@ Format: [Component changelogs and versions](../../../docs/architecture/11-versio
 ## Unreleased
 
 ### Added
+- [platform-apple-macos-20261225-01] (apple-build-and-smoke-jobs) Add native macOS smoke journey (`UnpolarMacOSSmokeTests`, `UnpolarMacOSSmokeBridgeTests`) verifying inert launch, absent-consent UI state, typed `CON-01` bridge reply, and zero collection under explicit macOS `APL-01`/`SMK-01` jobs with Aqua/TCC canary fallback (task 022).
 - [platform-apple-macos-20261224-03] (native-bridge) Wire `NativeBridgeHandler` into `UnpolarMacOSSafariExtension` (`SafariWebExtensionHandler.swift`) without containing-app transport dependency and add native Swift Testing + real-Safari closed-app bridge tests (`UnpolarMacOSNativeBridgeTests`, `UnpolarMacOSSafariFixtureRouteTests`, task 021).
 - [platform-apple-macos-20261224-02] (safari-fixture-route) Wire Debug-only `127.0.0.1:41973` fixture manifest and inert `fixture-canary.js` packaging into `UnpolarMacOSSafariExtension` (strictly excluded from Release by `SITE-01`/`REL-01`) and add native `UnpolarMacOSSafariFixtureRouteTests` exercising the in-process `NWListener` fixture host and real Safari inert content-script canary (task 020a).
 - [platform-apple-macos-20261224-01] (macos-app-visual-review) Add `macos-app-visual` verification skill (`platform/apple/macos/.agents/skills/macos-app-visual/`), native XCUITest light/dark shell & WebKit popup 16px/32px capture (`UnpolarMacOSVisualCaptureTests`), squint-test blur review, and `SKL-02` `verification_skills` registration (task P12).

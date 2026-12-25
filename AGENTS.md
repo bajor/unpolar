@@ -236,8 +236,10 @@ REL-01; never import later-release modules to implement an earlier milestone.
      `modules.yaml`, `Package.swift`, TypeScript workspace manifests, and Python
      import manifests (`make gen-arch-diagram`, `make check-arch-diagram`); never
      hand-edit the SVG and never block `make check-fast` or `pre-commit`.
-   - Once added by their cards:
-     - `verify-unpolar` (`022`) whenever touching UI, Safari, or model changes.
+   - `.agents/skills/verify-unpolar/SKILL.md` (**active**, task `022`): run
+     whenever touching UI, Safari, or model changes to exercise explicit-destination
+     Apple builds (`make apple-test`) and observable smoke journeys (`make apple-smoke`)
+     and confirm `.xcresult` evidence matches the exact commit.
 3. You ran the behavior you changed using native Swift Testing (`@Test`),
    Vitest, or XCUITest acceptance tests (never skipping `@task-*`/`REQ-*` tags).
 4. Obtain an independent code review against `<ID>-bdd` scenarios and stop
@@ -252,6 +254,8 @@ REL-01; never import later-release modules to implement an earlier milestone.
 | `make impact` | Show affected modules and tasks for your diff |
 | `make check-fast` | Pre-commit checks (seconds) |
 | `make check` | Pre-push checks for the affected closure |
+| `make apple-test` | Explicit-destination iOS Simulator (`floor-mobile`) and macOS Apple build/test suites (`APL-01`) |
+| `make apple-smoke` | Observable Apple smoke journey: inert launch, absent consent, typed `CON-01` bridge (`SMK-01`) |
 | `make check-r1-performance` | PERF-09 physical comparisons and scoped exploration before R1 publication |
 | `make check-perf-reports` | Advisory/weekly PERF-12 check verifying `unpolar-performance` reports cover `HEAD` |
 | `make gen-arch-diagram` | Regenerate deterministic `docs/diagrams/architecture.svg` from build manifests (`DIAG-01`) |

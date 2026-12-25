@@ -161,6 +161,7 @@ def _seed_minimal_skills_lock(repo: Path) -> None:
         "architecture-diagram",
         "verify-performance-sync",
         "verify-r1-boundaries",
+        "verify-unpolar",
         "changelog-entry",
         "scenario-coverage",
         "perf-check",
@@ -269,6 +270,7 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
     (repo / ack_rel).parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(REPO_ROOT / ack_rel, repo / ack_rel)
     shutil.copy2(REPO_ROOT / "perf/budgets.yaml", repo / "perf/budgets.yaml")
+    shutil.copy2(REPO_ROOT / "perf/memory-ledger.yaml", repo / "perf/memory-ledger.yaml")
     shutil.copytree(REPO_ROOT / "shared/contracts/ts", repo / "shared/contracts/ts")
     shutil.copytree(REPO_ROOT / "shared/contracts/fixtures", repo / "shared/contracts/fixtures")
     shutil.copytree(

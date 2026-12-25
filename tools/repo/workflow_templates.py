@@ -51,7 +51,9 @@ FOUNDATION_PORTABLE_GATES: tuple[str, ...] = (
     "SIZE-01",
     "DEP-01",
     "FREE-01",
+    "PERF-03",
     "PERF-05",
+    "BUDGET-03",
     "DEV-01",
     "PURE-01",
 )
@@ -446,7 +448,7 @@ def _build_check_apple_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str
         else "${{ !failure() && !cancelled() && needs.plan.outputs.run_apple == 'true' }}"
     )
     return {
-        "name": f"make check-apple (APL-01 DEV-01{suffix})",
+        "name": f"make apple-test and check-apple (APL-01 DEV-01{suffix})",
         "needs": ["plan", "check-fast-portable", "hygiene", "check-fast-swift"],
         "if": if_expr,
         "runs-on": "macos-26",
@@ -454,6 +456,22 @@ def _build_check_apple_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str
         "steps": [
             *_uv_setup_steps(with_ts=has_ts),
             *_macos_apple_tools_setup_steps(),
+            {
+                "id": "apple-test",
+                "name": "Run explicit-destination Apple build and test suites (APL-01)",
+                "env": {"COMMIT": "${{ github.sha }}"},
+                "run": 'make apple-test COMMIT="$COMMIT"',
+            },
+            {
+                "name": "Upload APL-01 iOS Simulator and macOS xcresult artifacts",
+                "if": "${{ !cancelled() && (steps.apple-test.outcome == 'success' || steps.apple-test.outcome == 'failure') }}",
+                "uses": UPLOAD_ARTIFACT_ACTION,
+                "with": {
+                    "name": "xcresult-apl-01-${{ github.sha }}",
+                    "path": "build/xcresult/**/*",
+                    "if-no-files-found": "error",
+                },
+            },
             {"name": "Build and verify Apple target skeletons (warnings as errors)", "run": "make check-apple"},
             {
                 "id": "ux-reports",
@@ -471,6 +489,42 @@ def _build_check_apple_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str
                 },
             },
             *_visual_report_steps(),
+        ],
+    }
+
+
+def _build_apple_smoke_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str, Any]:
+    suffix = "; manual macos-26 advisory" if macos_ci_advisory else ""
+    if_expr = (
+        "github.event_name == 'workflow_dispatch' && !failure() && !cancelled() && needs.plan.outputs.run_apple == 'true'"
+        if macos_ci_advisory
+        else "${{ !failure() && !cancelled() && needs.plan.outputs.run_apple == 'true' }}"
+    )
+    return {
+        "name": f"make apple-smoke (SMK-01{suffix})",
+        "needs": ["plan", "check-fast-portable", "hygiene", "check-fast-swift", "check-apple"],
+        "if": if_expr,
+        "runs-on": "macos-26",
+        "timeout-minutes": 35,
+        "steps": [
+            *_uv_setup_steps(with_ts=has_ts),
+            *_macos_apple_tools_setup_steps(),
+            {
+                "id": "apple-smoke",
+                "name": "Run observable Apple smoke journeys (SMK-01)",
+                "env": {"COMMIT": "${{ github.sha }}"},
+                "run": 'make apple-smoke COMMIT="$COMMIT"',
+            },
+            {
+                "name": "Upload SMK-01 xcresult and raw smoke logs",
+                "if": "${{ !cancelled() && (steps.apple-smoke.outcome == 'success' || steps.apple-smoke.outcome == 'failure') }}",
+                "uses": UPLOAD_ARTIFACT_ACTION,
+                "with": {
+                    "name": "xcresult-smk-01-${{ github.sha }}",
+                    "path": "build/xcresult/**/*",
+                    "if-no-files-found": "error",
+                },
+            },
         ],
     }
 
@@ -556,6 +610,7 @@ def build_ci_workflow_doc(
         jobs[spec.job_id] = _build_module_job(spec)
     if has_swift_platform:
         jobs["check-apple"] = _build_check_apple_job(macos_ci_advisory=macos_ci_advisory, has_ts=has_ts)
+        jobs["apple-smoke"] = _build_apple_smoke_job(macos_ci_advisory=macos_ci_advisory, has_ts=has_ts)
     if module_jobs:
         jobs["check-behavioral-evidence"] = _build_behavioral_evidence_fanin_job(module_jobs)
     jobs.update(generate_device_lab_jobs(surface=WorkflowSurface.CI, enabled=device_lab_enabled))
@@ -622,7 +677,7 @@ def build_nightly_workflow_doc(
     if has_swift:
         suffix = "; manual macos-26 advisory" if macos_ci_advisory else ""
         macos_job: dict[str, Any] = {
-            "name": f"nightly macOS verification (FMT-01 LINT-01 TYPE-01 PROP-01 APL-01 DEV-01{suffix})",
+            "name": f"nightly macOS verification (FMT-01 LINT-01 TYPE-01 PROP-01 APL-01 SMK-01 DEV-01{suffix})",
             "runs-on": "macos-26",
             "timeout-minutes": 90,
             "steps": [
@@ -631,6 +686,22 @@ def build_nightly_workflow_doc(
                 {
                     "name": "Run full macOS checks (nightly property budget)",
                     "run": "make check-all-macos PROP_BUDGET=nightly",
+                },
+                {
+                    "id": "nightly-apple-smoke",
+                    "name": "Run nightly Apple smoke journeys (SMK-01)",
+                    "env": {"COMMIT": "${{ github.sha }}"},
+                    "run": 'make apple-smoke COMMIT="$COMMIT"',
+                },
+                {
+                    "name": "Upload nightly SMK-01 xcresult artifacts",
+                    "if": "${{ !cancelled() && (steps.nightly-apple-smoke.outcome == 'success' || steps.nightly-apple-smoke.outcome == 'failure') }}",
+                    "uses": UPLOAD_ARTIFACT_ACTION,
+                    "with": {
+                        "name": "xcresult-nightly-smk-01-${{ github.sha }}",
+                        "path": "build/xcresult/**/*",
+                        "if-no-files-found": "error",
+                    },
                 },
             ],
         }

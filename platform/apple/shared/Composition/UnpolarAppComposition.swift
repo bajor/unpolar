@@ -1,14 +1,19 @@
 import Foundation
 import SharedContracts
 
-/// Runtime launch state assembled by shared Apple composition for task 018 skeletons.
+/// Runtime launch state assembled by shared Apple composition for task 018/022 skeletons.
 /// Performs zero App Group writes, zero network calls, and zero account/purchase prompts.
 public struct UnpolarAppSnapshot: Equatable, Sendable {
     public let appGroupStatus: AppGroupResolution
+    public let consentStatus: ConsentStatus
     public let contractSchemaVersion = ContractSchemaVersion.current
 
-    public init(appGroupStatus: AppGroupResolution) {
+    public init(
+        appGroupStatus: AppGroupResolution,
+        consentStatus: ConsentStatus = .missing
+    ) {
         self.appGroupStatus = appGroupStatus
+        self.consentStatus = consentStatus
     }
 }
 
@@ -22,7 +27,7 @@ public enum UnpolarAppComposition {
             overrideDirectory: appGroupOverride,
             arguments: arguments
         )
-        return UnpolarAppSnapshot(appGroupStatus: resolution)
+        return UnpolarAppSnapshot(appGroupStatus: resolution, consentStatus: .missing)
     }
 
     public static func inertExtensionReplyPayload() -> [String: String] {

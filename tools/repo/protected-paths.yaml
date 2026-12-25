@@ -58,6 +58,7 @@ verification_skills:
   - .agents/skills/test-unit-review/**
   - .agents/skills/verify-performance-sync/**
   - .agents/skills/verify-r1-boundaries/**
+  - .agents/skills/verify-unpolar/**
   - platform/apple/ios/.agents/skills/ios-app-ux/**
   - platform/apple/ios/.agents/skills/ios-app-visual/**
   - platform/apple/macos/.agents/skills/macos-app-ux/**

@@ -17,6 +17,7 @@ from .affected import (
     run_affected_cli,
 )
 from .agents_catalog import check_agents_catalog
+from .apple_jobs import configure_apple_job_parser, run_apple_smoke_cli, run_apple_test_cli
 from .apple_verify import PROJECT_SPEC_REL, XCODEPROJ_REL, check_apple
 from .arch_diagram import configure_gen_arch_diagram_parser, run_gen_arch_diagram_cli
 from .architecture_sync import DEFAULT_REPOSITORY_URL, LOCK_FILENAME, check_architecture_sync, sync_architecture
@@ -44,6 +45,7 @@ from .licenses import (
 from .module_check import configure_module_check_parser, run_module_check_cli
 from .ownership import check_ownership
 from .perf_runner import run_physical_benchmark, write_sanitized_profile
+from .perf_validators import configure_perf_validator_parser, run_check_budgets_cli, run_check_memory_ledger_cli
 from .policy import run_plan, run_policy_gate
 from .r1_performance import check_r1_performance
 from .release_cut import run_release_cut
@@ -330,35 +332,19 @@ def _build_parser() -> argparse.ArgumentParser:
     p_psan.add_argument("--output", type=Path, required=True, help="Destination text file under performance/profiles/")
     p_psan.add_argument("--max-paths", type=int, default=20, help="Maximum call paths to retain (default: 20)")
 
-    p_apple = sub.add_parser(
-        "check-apple",
-        help="Run native Apple project drift check, Debug/Release builds, tests, and product audits (Task 018)",
-    )
-    p_apple.add_argument(
-        "--derived-data",
-        type=Path,
-        default=None,
-        help="Optional DerivedData path override",
-    )
-    p_apple.add_argument(
-        "--staged",
-        action="store_true",
-        help="Run only on macOS when staged paths touch Apple targets or CI workflows (pre-commit)",
-    )
+    p_apple = sub.add_parser("check-apple", help="Run native Apple drift check, builds, tests, and product audits")
+    p_apple.add_argument("--derived-data", type=Path, default=None, help="Optional DerivedData path override")
+    p_apple.add_argument("--staged", action="store_true", help="Run on macOS when staged paths touch Apple targets")
+    configure_apple_job_parser(sub.add_parser("apple-test", help="Run APL-01 explicit-destination build/test suites"))
+    configure_apple_job_parser(sub.add_parser("apple-smoke", help="Run SMK-01 observable Apple smoke journeys"))
+    configure_perf_validator_parser(sub.add_parser("check-memory-ledger", help="Validate memory ledger (PERF-03)"))
+    configure_perf_validator_parser(sub.add_parser("check-budgets", help="Validate budget citations (BUDGET-03)"))
 
-    p_cut = sub.add_parser(
-        "release-cut",
-        help="Move Unreleased changelog entries under a section-11 SemVer heading (P16)",
-    )
+    p_cut = sub.add_parser("release-cut", help="Move Unreleased changelog entries under a SemVer heading (P16)")
     p_cut.add_argument("--date", required=True, help="Explicit release date (YYYY-MM-DD)")
     p_cut.add_argument("--module", action="append", default=[], help="Module ID to cut (repeatable)")
     p_cut.add_argument("--version", default=None, help="Explicit SemVer (validated against section 11)")
-    p_cut.add_argument(
-        "--breaking",
-        action="append",
-        default=[],
-        help="Module ID with breaking contract changes (repeatable)",
-    )
+    p_cut.add_argument("--breaking", action="append", default=[], help="Module ID with breaking changes")
     p_cut.add_argument("--dry-run", action="store_true", help="Compute cut plan without modifying disk")
 
     p_rman = sub.add_parser(
@@ -978,6 +964,10 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "perf-run": _cmd_perf_run,
     "perf-sanitize-profile": _cmd_perf_sanitize_profile,
     "check-apple": _cmd_check_apple,
+    "apple-test": run_apple_test_cli,
+    "apple-smoke": run_apple_smoke_cli,
+    "check-memory-ledger": run_check_memory_ledger_cli,
+    "check-budgets": run_check_budgets_cli,
     "release-cut": _cmd_release_cut,
     "release-manifest": _cmd_release_manifest,
     "release-notes": _cmd_release_notes,

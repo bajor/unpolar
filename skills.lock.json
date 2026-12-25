@@ -2299,6 +2299,7 @@
     ".agents/skills/perf-report",
     ".agents/skills/scenario-coverage",
     ".agents/skills/verify-performance-sync",
-    ".agents/skills/verify-r1-boundaries"
+    ".agents/skills/verify-r1-boundaries",
+    ".agents/skills/verify-unpolar"
   ]
 }

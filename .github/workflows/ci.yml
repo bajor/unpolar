@@ -64,7 +64,8 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: make plan EVENT_NAME="$EVENT_NAME" REF_NAME="$REF_NAME" BEFORE_SHA="$BEFORE_SHA" BASE_SHA="$BASE_SHA"
   check-fast-portable:
-    name: make check-fast-portable (GEN-01 OWN-01 REL-01 SKL-01 DOCS-01 OSS-01 LIC-01 SEC-01 FMT-01 LINT-01 SIZE-01 DEP-01 FREE-01 PERF-05 DEV-01 PURE-01 PERF-04)
+    name: make check-fast-portable (GEN-01 OWN-01 REL-01 SKL-01 DOCS-01 OSS-01 LIC-01 SEC-01 FMT-01 LINT-01 SIZE-01 DEP-01 FREE-01 PERF-03 PERF-05 BUDGET-03 DEV-01
+      PURE-01 PERF-04)
     needs:
       - plan
     runs-on: ubuntu-latest
@@ -521,7 +522,7 @@ jobs:
           path: build/results/perf/**/*
           if-no-files-found: error
   check-apple:
-    name: make check-apple (APL-01 DEV-01; manual macos-26 advisory)
+    name: make apple-test and check-apple (APL-01 DEV-01; manual macos-26 advisory)
     needs:
       - plan
       - check-fast-portable
@@ -548,6 +549,18 @@ jobs:
         run: make sync-ts
       - name: Sync macOS Apple CLI tools (swiftlint, xcodegen)
         run: make sync-macos-tools
+      - id: apple-test
+        name: Run explicit-destination Apple build and test suites (APL-01)
+        env:
+          COMMIT: ${{ github.sha }}
+        run: make apple-test COMMIT="$COMMIT"
+      - name: Upload APL-01 iOS Simulator and macOS xcresult artifacts
+        if: ${{ !cancelled() && (steps.apple-test.outcome == 'success' || steps.apple-test.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xcresult-apl-01-${{ github.sha }}
+          path: build/xcresult/**/*
+          if-no-files-found: error
       - name: Build and verify Apple target skeletons (warnings as errors)
         run: make check-apple
       - id: ux-reports
@@ -569,6 +582,47 @@ jobs:
         with:
           name: visual-verification-reports
           path: build/visual-verification/
+          if-no-files-found: error
+  apple-smoke:
+    name: make apple-smoke (SMK-01; manual macos-26 advisory)
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
+      - check-fast-swift
+      - check-apple
+    if: github.event_name == 'workflow_dispatch' && !failure() && !cancelled() && needs.plan.outputs.run_apple == 'true'
+    runs-on: macos-26
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Sync TypeScript workspace dependencies
+        run: make sync-ts
+      - name: Sync macOS Apple CLI tools (swiftlint, xcodegen)
+        run: make sync-macos-tools
+      - id: apple-smoke
+        name: Run observable Apple smoke journeys (SMK-01)
+        env:
+          COMMIT: ${{ github.sha }}
+        run: make apple-smoke COMMIT="$COMMIT"
+      - name: Upload SMK-01 xcresult and raw smoke logs
+        if: ${{ !cancelled() && (steps.apple-smoke.outcome == 'success' || steps.apple-smoke.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: xcresult-smk-01-${{ github.sha }}
+          path: build/xcresult/**/*
           if-no-files-found: error
   check-behavioral-evidence:
     name: behavioral test result verification on exact commit (BDD-01)
@@ -719,6 +773,7 @@ jobs:
       - tokens-swift
       - perf-swift
       - check-apple
+      - apple-smoke
       - check-behavioral-evidence
       - device-lab-floor-mobile
       - device-lab-floor-mac

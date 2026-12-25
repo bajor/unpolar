@@ -466,6 +466,7 @@ class P01FoundationTests(unittest.TestCase):
             },
             "tools/repo/module_check.py": {"Package.swift", "package.json"},
             "tools/repo/ownership.py": {"modules.yaml"},
+            "tools/repo/perf_validators.py": {"perf/budgets.yaml", "perf/memory-ledger.yaml"},
             "tools/repo/r1_performance.py": {"perf/budgets.yaml", "perf/memory-ledger.yaml"},
             "tools/repo/security_check.py": {"project.yml"},
             "tools/repo/skills_sync.py": {"skills.lock.json"},

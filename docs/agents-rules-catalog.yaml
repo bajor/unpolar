@@ -142,9 +142,10 @@ rules:
   file: AGENTS.md
   section: While you work
   rule: Never send user data to the developer (REQ-NO-COLLECTION), and never add a field, log line or diagnostic that carries raw page text or filter text.
-  classification: later_task
-  task: '022'
+  classification: automated
   gate: SEC-01
+  command: make check-fast
+  stage: C P B
 - id: root-work-08
   file: AGENTS.md
   section: While you work
@@ -363,9 +364,9 @@ rules:
 - id: root-done-02h
   file: AGENTS.md
   section: Before you say you are done
-  rule: '`verify-unpolar` (`022`) whenever touching UI, Safari, or model changes.'
-  classification: later_task
-  task: '022'
+  rule: '`.agents/skills/verify-unpolar/SKILL.md` (active, task `022`): run whenever touching UI, Safari, or model changes to exercise explicit-destination Apple builds (`make apple-test`) and observable smoke journeys (`make apple-smoke`) and confirm `.xcresult` evidence matches the exact commit.'
+  classification: judgment
+  skill: verify-unpolar
 - id: root-done-02i
   file: AGENTS.md
   section: Before you say you are done
