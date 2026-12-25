@@ -293,6 +293,12 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
         self.assertIsNotNone(
             validate_explicit_destination("generic/platform=iOS Simulator", gate="APL-01", target="ios-simulator")[1]
         )
+        self.assertIsNotNone(
+            validate_explicit_destination("platform=iOS Simulator,id=SIM-1", gate="APL-01", target="macos")[1]
+        )
+        self.assertIsNotNone(
+            validate_explicit_destination("platform=macOS,arch=arm64", gate="APL-01", target="ios-simulator")[1]
+        )
 
         with tempfile.TemporaryDirectory() as tmp:
             self._assert_b3_empty_selector_rejected("tools.repo.apple_jobs", apple_jobs, Path(tmp) / "real")
@@ -350,12 +356,19 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
                 dirty_res = run_apple_test(REPO_ROOT, target=AppleJobTarget.IOS_SIMULATOR, commit=SAMPLE_COMMIT)
             self.assertTrue(any("dirty working tree" in e for e in dirty_res.errors), dirty_res.errors)
 
-            # Empty --macos-destination "" fails closed rather than falling back to default.
+            # Empty --macos-destination "" and non-iPad explicit --ios-destination both fail closed.
             with _patched_apple_boundary("tools.repo.apple_jobs"):
                 empty_mac = run_apple_test(
                     REPO_ROOT, target=AppleJobTarget.MACOS, commit=SAMPLE_COMMIT, macos_destination=""
                 )
+                non_ipad_explicit = run_apple_test(
+                    REPO_ROOT,
+                    target=AppleJobTarget.IOS_SIMULATOR,
+                    commit=SAMPLE_COMMIT,
+                    ios_destination="platform=iOS Simulator,name=iPhone 17",
+                )
             self.assertTrue(any("empty destination" in e for e in empty_mac.errors), empty_mac.errors)
+            self.assertTrue(any("floor-mobile iPad" in e for e in non_ipad_explicit.errors), non_ipad_explicit.errors)
 
             # Seeded deviation #3: allowing an empty selector causes B3's assertion to fail.
             with (
@@ -435,14 +448,16 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
                     device_lab_enabled=False,
                 )
             self.assertEqual(len(blocked_res.records), 2)
+            self.assertEqual(blocked_res.records[0].canary_mode, "macos-xcuitest-canary-fail")
             self.assertEqual(blocked_res.records[1].status, "blocked")
+            self.assertEqual(blocked_res.records[1].canary_mode, "blocked_missing_macos_gui_or_tcc")
             self.assertTrue(any("blocked" in e and "017b" in e for e in blocked_res.errors), blocked_res.errors)
             self.assertTrue((blocked_root / "macos" / f"smoke-UnpolarMacOS-{SAMPLE_COMMIT[:12]}.xcresult").is_dir())
             self.assertTrue(
                 (blocked_root / "macos" / f"smoke-UnpolarMacOS-{SAMPLE_COMMIT[:12]}-fallback.xcresult").is_dir()
             )
 
-            # After 017b (device_lab_enabled=True): both apple-test and apple-smoke route macOS XCUITest to device-lab floor-mac while preserving canary artifacts.
+            # Even when device_lab_enabled=True, fallback stays fail-closed blocked until task 017b wires real floor-mac XCUITest dispatch with .xcresult evidence.
             for fn_name, runner_fn in (("smoke", run_apple_smoke), ("test", run_apple_test)):
                 enabled_root = Path(tmp) / f"xc-enabled-{fn_name}"
                 with (
@@ -451,7 +466,7 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
                     ),
                     mock.patch("tools.repo.apple_jobs._run_direct_macos_launch_smoke", return_value=[]),
                 ):
-                    ok_res = runner_fn(
+                    unwired_res = runner_fn(
                         REPO_ROOT,
                         target=AppleJobTarget.MACOS,
                         commit=SAMPLE_COMMIT,
@@ -459,9 +474,13 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
                         derived_data=Path(tmp) / f"dd-{fn_name}",
                         device_lab_enabled=True,
                     )
-                self.assertEqual(ok_res.errors, (), ok_res.errors)
-                self.assertEqual(len(ok_res.records), 2)
-                self.assertEqual(ok_res.records[1].canary_mode, "fallback_device_lab_floor_mac")
+                self.assertEqual(len(unwired_res.records), 2)
+                self.assertEqual(unwired_res.records[0].canary_mode, "macos-xcuitest-canary-fail")
+                self.assertEqual(unwired_res.records[1].status, "blocked")
+                self.assertEqual(unwired_res.records[1].canary_mode, "blocked_device_lab_floor_mac_unwired")
+                self.assertTrue(
+                    any("blocked" in e and "floor-mac" in e for e in unwired_res.errors), unwired_res.errors
+                )
 
     def test_b5_apple_jobs_select_strictly_from_product_dependency_closure(self) -> None:
         """@task-022 B5: changes outside Apple/product dependency closure set run_apple=false; changes inside set run_apple=true."""
@@ -476,17 +495,21 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
             self.assertEqual(outputs["run_apple"], "false", f"Expected run_apple=false for outside change {outside}")
             self.assertEqual(outputs["run_product_closure"], "false")
 
-        for inside in (
-            ["platform/apple/shared/UI/UnpolarInertStatusView.swift"],
-            ["platform/web-extension/src/content/index.ts"],
-            ["shared/contracts/ts/src/index.ts"],
-            ["shared/tokens/typography.json"],
+        for inside, expect_product in (
+            (["platform/apple/shared/UI/UnpolarInertStatusView.swift"], True),
+            (["platform/web-extension/src/content/index.ts"], True),
+            (["shared/contracts/ts/src/index.ts"], True),
+            (["shared/tokens/typography.json"], True),
+            (["perf/benchmarks/LaunchIdleSmokeBenchmarks.swift"], False),
         ):
             code, errs, rendered = run_plan(REPO_ROOT, event_name="", base_sha="", changed_files=inside)
             self.assertEqual((code, errs), (0, []), f"plan failed for {inside}: {errs}")
             outputs = dict(line.split("=", 1) for line in rendered.splitlines() if "=" in line)
             self.assertEqual(outputs["run_apple"], "true", f"Expected run_apple=true for inside change {inside}")
-            self.assertEqual(outputs["run_product_closure"], "true")
+            if expect_product:
+                self.assertEqual(outputs["run_product_closure"], "true")
+            else:
+                self.assertEqual(outputs["run_perf_closure"], "true")
 
     def test_a1_explicit_destinations_separate_xcresult_dirs_and_ipad_matrix_coverage(self) -> None:
         """@task-022 A1: apple-test uses explicit destinations, writes separate ios-simulator and macos xcresult dirs, and records iPad floor-mobile coverage."""

@@ -215,8 +215,13 @@ def validate_explicit_destination(
     dest = raw_destination.strip()
     if not dest:
         return None, f"{gate}: empty destination for '{target}' is forbidden (B3)"
-    if "placeholder" in dest.lower() or "generic/" in dest.lower():
+    lower = dest.lower()
+    if "placeholder" in lower or "generic/" in lower:
         return None, f"{gate}: destination '{dest}' for '{target}' is not an explicit runnable destination (B3)"
+    if target == "macos" and "platform=macos" not in lower:
+        return None, f"{gate}: destination '{dest}' for 'macos' must specify 'platform=macOS' (B3)"
+    if target == "ios-simulator" and "platform=ios simulator" not in lower:
+        return None, f"{gate}: destination '{dest}' for 'ios-simulator' must specify 'platform=iOS Simulator' (B3)"
     return dest, None
 
 
@@ -239,13 +244,23 @@ def inspect_xcresult(
     )
     info_plist = bundle_path / "Info.plist"
     plist_bytes = info_plist.read_bytes() if info_plist.is_file() else b""
-    meta_bytes = meta_proc.stdout.encode("utf-8", errors="replace") if meta_proc.returncode == 0 else b""
+    meta_bytes = (
+        meta_proc.stdout.encode("utf-8", errors="replace")
+        if meta_proc.returncode == 0
+        else summary_proc.stdout.encode("utf-8", errors="replace")
+    )
     digest = hashlib.sha256(
         commit.encode("utf-8") + b":" + target.encode("utf-8") + b":" + plist_bytes + meta_bytes
     ).hexdigest()[:16]
     xcresult_id = f"{target}:{commit}:{digest}"
 
     counts = {"total": 0, "passed": 0, "failed": 0, "skipped": 0}
+    if not plist_bytes and meta_proc.returncode != 0:
+        return (
+            xcresult_id,
+            counts,
+            f"xcresulttool metadata and Info.plist unavailable ({meta_proc.stderr.strip() or 'missing metadata'})",
+        )
     if summary_proc.returncode != 0 or not summary_proc.stdout.strip():
         return (
             xcresult_id,
@@ -372,6 +387,11 @@ def _execute_xcodebuild_test(
             f"xcresult_id={xcresult_id or 'none'}): 0 passing tests ({counts['skipped']} skipped)"
         )
 
+    resolved_canary_mode = (
+        ("macos-xcuitest-canary-pass" if status == "pass" else "macos-xcuitest-canary-fail")
+        if canary_mode == "macos-xcuitest-canary"
+        else canary_mode
+    )
     record = DestinationRunRecord(
         gate=gate,
         target=target,
@@ -390,7 +410,7 @@ def _execute_xcodebuild_test(
         passed_tests=counts["passed"],
         failed_tests=counts["failed"],
         skipped_tests=counts["skipped"],
-        canary_mode=canary_mode,
+        canary_mode=resolved_canary_mode,
         error=err_msg,
     )
     record_path.write_text(json.dumps(record.to_dict(), indent=2) + "\n", encoding="utf-8")
@@ -407,8 +427,16 @@ def _resolve_ios_destination(
     if dest_err is not None:
         return None, "", False, dest_err
     if explicit is not None:
-        return explicit, explicit, "ipad" in explicit.lower(), None
-    udid, label, sim_err = _select_ios_simulator_udid(root)
+        lower = explicit.lower()
+        if "name=" in lower and "ipad" not in lower:
+            return (
+                None,
+                explicit,
+                False,
+                f"{gate}: explicit destination '{explicit}' does not cover floor-mobile iPad class (A1)",
+            )
+        return explicit, explicit, "ipad" in lower, None
+    udid, label, sim_err = _select_ios_simulator_udid(root, prefer_ipad=True)
     if sim_err or udid is None:
         return None, "", False, f"{gate}: {sim_err or 'no eligible iOS 26+ simulator destination found (B3)'}"
     if "ipad" not in label.lower():
@@ -487,7 +515,7 @@ def _run_macos_with_canary(
             bundle_stem=base_stem,
             only_testing=full_only_testing,
             skip_testing=full_skip_testing,
-            canary_mode="macos-xcuitest-canary-pass",
+            canary_mode="macos-xcuitest-canary",
         )
         records.append(canary_rec)
         if canary_rec.status == "pass":
@@ -498,7 +526,9 @@ def _run_macos_with_canary(
             return records, ([canary_rec.error] if canary_rec.error is not None else [])
 
     # Preserve canary artifacts intact and run Swift unit/bridge fallback into a separate -fallback stem.
-    fallback_mode = "fallback_device_lab_floor_mac" if device_lab_enabled else "blocked_missing_macos_gui_or_tcc"
+    # ponytail: Task 017b wires real device-lab floor-mac XCUITest dispatch returning an exact-commit .xcresult;
+    # until that dispatch exists, never report PASS without executed macOS XCUITest evidence.
+    fallback_mode = "blocked_device_lab_floor_mac_unwired" if device_lab_enabled else "blocked_missing_macos_gui_or_tcc"
     unit_rec = run_mac(
         bundle_stem=f"{base_stem}-fallback",
         only_testing=unit_fallback_only_testing,
@@ -514,22 +544,23 @@ def _run_macos_with_canary(
         if launch_errs:
             return records, launch_errs
 
-    if not device_lab_enabled:
-        blocked_err = (
-            f"{gate} (macos, commit={commit}, xcresult_id={unit_rec.xcresult_id}): "
-            "blocked — missing macOS Aqua GUI / TCC Accessibility prerequisite for XCUITest "
-            "(Swift unit/bridge fallback passed, but device-lab floor-mac is not enabled until task 017b)"
-        )
-        blocked_rec = DestinationRunRecord(
-            **{**asdict(unit_rec), "status": "blocked", "error": blocked_err},
-        )
-        (res_root / "macos" / f"{base_stem}-fallback.result.json").write_text(
-            json.dumps(blocked_rec.to_dict(), indent=2) + "\n",
-            encoding="utf-8",
-        )
-        records[-1] = blocked_rec
-        return records, [blocked_err]
-    return records, []
+    reason = (
+        "device-lab floor-mac XCUITest dispatch is not wired yet (Swift unit/bridge fallback passed, "
+        "but no floor-mac XCUITest .xcresult was produced)"
+        if device_lab_enabled
+        else "missing macOS Aqua GUI / TCC Accessibility prerequisite for XCUITest "
+        "(Swift unit/bridge fallback passed, but device-lab floor-mac is not enabled until task 017b)"
+    )
+    blocked_err = f"{gate} (macos, commit={commit}, xcresult_id={unit_rec.xcresult_id}): blocked — {reason}"
+    blocked_rec = DestinationRunRecord(
+        **{**asdict(unit_rec), "status": "blocked", "error": blocked_err},
+    )
+    (res_root / "macos" / f"{base_stem}-fallback.result.json").write_text(
+        json.dumps(blocked_rec.to_dict(), indent=2) + "\n",
+        encoding="utf-8",
+    )
+    records[-1] = blocked_rec
+    return records, [blocked_err]
 
 
 def run_apple_test(

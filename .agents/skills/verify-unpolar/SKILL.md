@@ -63,8 +63,8 @@ Expected:
   authentication. When macOS GUI / TCC Accessibility is unavailable, both
   `make apple-test` and `make apple-smoke` preserve the canary `.xcresult`
   alongside a separate `-fallback` Swift unit/bridge run and mark macOS
-  `blocked` until `device-lab` `floor-mac` is enabled in task `017b` (after
-  `017b`, macOS `XCUITest` routes cleanly to `device-lab` `floor-mac`).
+  `blocked` until `device-lab` `floor-mac` XCUITest dispatch with exact-commit
+  `.xcresult` evidence is wired in task `017b`.
 
 ## Drive
 
