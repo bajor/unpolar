@@ -43,7 +43,7 @@ validation (`063`).
 3. Re-run app-level physical verification on `floor-mobile` (`iPad Air M3`,
    `079` scroll + sustained engine check, `PERF-01`/`PERF-02`/`PERF-09`/
    `PERF-10`) confirming that 4-bit `pico-t` inside the full iOS Safari
-   extension stays within `<= 124 MiB` peak (`< 115 MiB` 6 GB iPhone gate),
+   extension stays within `<= 124 MiB` peak (`< 115 MiB` admitted >= 8 GB mobile floor real-load gate),
    `<= 5,000 ms` sustained `p95`, and zero fail-open regressions on X and
    Instagram, and record the before/after (`Q8_0` vs `Q4_K_M`) delta in the
    performance report (`PERF-12`, `github.com/bajor/unpolar-performance`).

@@ -28,7 +28,7 @@ profiles:
         measured_handler_peak_bytes_floor_ipad: 113130906
         measured_handler_peak_mib_floor_ipad: 107.89
         incremental_load_reservation_bytes: 110226309  # preliminary: 107.89 MiB peak - 2.77 MiB idle baseline = 105.12 MiB (M-2026-12-09); product finalizes against post-unload Swift handler in task 072a using engine_load_increment_bytes from task 078 so Load Guard never double-counts handler-baseline
-        source: engine_peak_mib of the pinned contract's ios-decision profile, null until task 078; M-2026-12-09 33.4 passed in the real SafariWebExtensionHandler on primary floor-ipad at 107.89 MiB (cap_headroom_mib = 124.00 - 107.89 = 16.11 MiB raw, 14.11 MiB with 2.0 MiB result-cache; jetsam_headroom_mib = 180.00 - 107.89 = 72.11 MiB; and 8.34 MiB cap headroom against the conservative 113.66 MiB floor-iphone ledger sum + 2.0 MiB cache); O07 pulls into R1 only if production Swift handler qualification leaves < 6 MiB headroom; 078p adds mandatory 6 GB iPhone < 115 MiB real-load gate
+        source: engine_peak_mib of the pinned contract's ios-decision profile, null until task 078; M-2026-12-09 33.4 passed in the real SafariWebExtensionHandler on primary floor-ipad at 107.89 MiB (cap_headroom_mib = 124.00 - 107.89 = 16.11 MiB raw, 14.11 MiB with 2.0 MiB result-cache; jetsam_headroom_mib = 180.00 - 107.89 = 72.11 MiB; and 8.34 MiB cap headroom against the conservative 113.66 MiB floor-iphone ledger sum + 2.0 MiB cache); O07 pulls into R1 only if production Swift handler qualification leaves < 6 MiB headroom; 078p adds mandatory admitted >= 8 GB mobile floor < 115 MiB real-load gate
       - id: result-cache
         owner_module: content-filtering
         kind: cache

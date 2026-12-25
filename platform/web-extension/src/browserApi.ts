@@ -1,5 +1,5 @@
 /**
- * Minimal typed Safari Web Extension API boundary (Tasks 019 & 021).
+ * Minimal typed Safari Web Extension API boundary (Tasks 019, 021 & 023).
  * Holds zero domain decisions and accesses no browser storage directly.
  */
 
@@ -25,6 +25,7 @@ export type RuntimeMessageListener = (
 
 export interface ExtensionRuntimeApi {
   readonly id?: string;
+  readonly getManifest?: () => Readonly<Record<string, unknown>>;
   readonly onInstalled?: {
     readonly addListener: (listener: () => void) => void;
   };
@@ -32,6 +33,55 @@ export interface ExtensionRuntimeApi {
     readonly addListener: (listener: RuntimeMessageListener) => void;
   };
   readonly sendMessage?: (message: unknown) => Promise<unknown>;
+}
+
+export interface ExtensionPermissionsApi {
+  readonly contains?: (permissions: { readonly origins?: readonly string[] }) => Promise<boolean>;
+}
+
+export interface ExtensionActionApi {
+  readonly setBadgeText?: (details: {
+    readonly text: string;
+    readonly tabId?: number;
+  }) => Promise<void>;
+  readonly getBadgeText?: (details: { readonly tabId?: number }) => Promise<string>;
+}
+
+export interface ExtensionWindowInfo {
+  readonly id?: number;
+  readonly focused?: boolean;
+}
+
+export interface ExtensionWindowsApi {
+  readonly WINDOW_ID_NONE?: number;
+  readonly onFocusChanged?: {
+    readonly addListener: (listener: (windowId: number) => void) => void;
+  };
+  readonly getAll?: () => Promise<readonly ExtensionWindowInfo[]>;
+  readonly getLastFocused?: () => Promise<ExtensionWindowInfo>;
+}
+
+export interface ExtensionTabInfo {
+  readonly id?: number;
+  readonly url?: string;
+  readonly active?: boolean;
+  readonly windowId?: number;
+}
+
+export interface ExtensionTabsApi {
+  readonly onActivated?: {
+    readonly addListener: (
+      listener: (activeInfo: { readonly tabId: number; readonly windowId: number }) => void,
+    ) => void;
+  };
+  readonly onRemoved?: {
+    readonly addListener: (listener: (tabId: number) => void) => void;
+  };
+  readonly sendMessage?: (tabId: number, message: unknown) => Promise<unknown>;
+  readonly query?: (queryInfo: {
+    readonly active?: boolean;
+    readonly url?: string;
+  }) => Promise<readonly ExtensionTabInfo[]>;
 }
 
 export interface ExtensionSessionStorageArea {
@@ -42,6 +92,10 @@ export interface ExtensionSessionStorageArea {
 export interface SafariExtensionApi {
   readonly i18n?: ExtensionI18nApi;
   readonly runtime?: ExtensionRuntimeApi;
+  readonly permissions?: ExtensionPermissionsApi;
+  readonly action?: ExtensionActionApi;
+  readonly windows?: ExtensionWindowsApi;
+  readonly tabs?: ExtensionTabsApi;
   readonly storage?: {
     readonly session?: ExtensionSessionStorageArea;
   };

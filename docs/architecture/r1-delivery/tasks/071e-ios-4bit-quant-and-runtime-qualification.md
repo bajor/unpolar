@@ -6,7 +6,7 @@ depends_on: ["071d", "078p", "078b"]
 owner_gate: true
 status: Planned
 ---
-# 071e. Qualify 4-bit `pico-t Q4_K_M` quality gates and iOS 4-bit inference on `floor-mobile` & 6 GB iPhone
+# 071e. Qualify 4-bit `pico-t Q4_K_M` quality gates and iOS 4-bit inference on `floor-mobile` & admitted >= 8 GB mobile floor
 
 **[user requirement, 2026-12-19 UTC; ADR-0077]** Measure the single-step
 BF16-derived `pico-t-Q4_K_M.gguf` (and `Q5_K_M` fallback) against `pico-t-Q8_0.gguf`
@@ -44,7 +44,7 @@ winner.
    - Run the full physical iOS qualification suite (`078` + `078p`) for
      `pico-t-Q4_K_M` (and `Q5_K_M` if needed) inside the real
      `SafariWebExtensionHandler` on `floor-mobile` (`iPad Air M3`) and the
-     mandatory **6 GB RAM iPhone real-load gate** (12–15 active Safari tabs,
+     mandatory **admitted >= 8 GB mobile floor real-load gate (ADR-0085)** (12–15 active Safari tabs,
      20 posts x 3–5 filters):
      - Peak `phys_footprint <= 124 MiB` (`floor-mobile`) and `< 115 MiB` (6 GB
        iPhone `078p`, 0 Jetsam kills), reporting `cap_headroom_mib` and
@@ -80,7 +80,7 @@ winner.
   `@REQ-MODEL-CHOICE`, `@REQ-ONE-TRAINING`, `@REQ-BASAL-MODELS`) under
   `make check`.
 - Dated physical measurement record comparing `pico-t-Q4_K_M` vs `Q5_K_M` vs
-  `Q8_0` on `floor-mobile` and 6 GB iPhone (`078p`), plus `decisions
+  `Q8_0` on `floor-mobile` and admitted >= 8 GB mobile floor (`078p`), plus `decisions
   benchmark-quant` JSON/Markdown output and owner sign-off note.
 
 ## Stop conditions
@@ -93,6 +93,6 @@ deterministic rule (`Q5_K_M`, then `Q8_0`) and record the exact failure data.
 ## Acceptance
 
 4-bit `pico-t-Q4_K_M` (or the deterministic fallback) is measured end-to-end on
-`floor-mobile` and 6 GB iPhone, owner-approved, recorded in
+`floor-mobile` and admitted >= 8 GB mobile floor, owner-approved, recorded in
 `contract/profiles.yaml`, and shipped in a green `DecisionKit` release ready
 for Hugging Face publication (`071f`).

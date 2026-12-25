@@ -7,13 +7,15 @@ status: Proposed
 **[design choice]** Actors execute effects; domain functions only return immutable
 state transitions and effect descriptions. All flows use the typed outcomes in
 [section 7](07-module-catalog-contracts.md). There is no product implementation yet.
-**[user requirement, 2026-12-21 UTC]** R1 infers and presents local
-filtering. R2 adds compliant custom model import (including non-basal
-models) and imported site documents. R3 adds the models the project tunes
-in the open on public datasets, which the user downloads as release files
-and imports. No release collects, syncs or exports user data, and the app
-downloads no model
-([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
+**[user requirement, 2026-12-21 UTC; amended 2026-12-24 UTC]** R1 infers and
+presents local filtering. R2 ships the project's own Rust engine. R3 adds
+compliant custom dense model import (including non-basal models), Core ML ANE,
+and imported site documents. R4 adds full CUDA builds and the models the
+project tunes in the open on public datasets, which the user downloads as
+release files and imports. No release collects, syncs or exports user data, and
+the app downloads no model
+([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
+[ADR-0084](adr/0084-r2-engine-first-type-design-and-hardening.md)).
 
 ```text
 Legend: --> device-local flow; ..> a file the user moves (download, import)
@@ -28,11 +30,11 @@ Legend: --> device-local flow; ..> a file the user moves (download, import)
 
 [sites, imported documents, filters] --> [device-local configuration]
 
-{project, R3}
+{project, R4}
 [public datasets] --> [scrub] --> [train, measure] --> [signed release]
                                                               :
 {device}                                                      v
-[external model, R2] ..> [import: verify, probe] <.. [release file, R3]
+[external model, R3] ..> [import: verify, probe] <.. [release file, R4]
                                    |
                          [stage --> activate / roll back]
 ```
@@ -66,9 +68,6 @@ Legend: --> device-local flow; ..> a file the user moves (download, import)
    [ADR-0066](adr/0066-three-ios-nine-macos-questions.md)); the item is covered
    when its filter gate fires
    ([section 30.5](30-inference-placement.md#305-filters-at-inference)).
-   From R2, successful recomputation follows the
-   [deterministic pipeline](35-deterministic-inference.md), including after
-   cache eviction and handler restart (REQ-DETERMINISTIC-INFERENCE).
    Cancellation or insufficient evidence returns a typed unavailable result.
    Only an item without readable text skips inference; it is not dimmed.
 4. Pure policy combines the current filter revision, preferences and valid
@@ -95,7 +94,7 @@ no release captures, syncs or exports what the user browses or marks.
 
 ## Train, validate, activate and roll back
 
-1. **(R3, the project.)** The public framework `unpolar-training` reads only
+1. **(R4, the project.)** The public framework `unpolar-training` reads only
    approved, openly licensed public datasets at recorded revisions, scrubs
    them with `local-training scrub`
    ([section 31.3](31-privacy-consent-and-legal-notices.md#313-project-training-corpora))

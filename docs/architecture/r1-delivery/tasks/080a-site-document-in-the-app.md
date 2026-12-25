@@ -4,10 +4,11 @@ trail: J
 repository: github.com/bajor/unpolar
 depends_on: ["079-bdd", "080-bdd"]
 status: Deferred
+release: R3
 ---
 # 080a. Validate site documents in the app and keep their revision
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): this card waits for R2, which ships after R1 and before the owner's talk in June 2027 ([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)), and does not run in R1.
+**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): this card waits for R3 (gated by `BYOM-01`, after R2 and the owner's June 2027 talk, or earlier if R2 finishes ahead of schedule; [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)), and does not run in R1 or R2.
 
 **[design choice]** The app's own validator decides what is saved, and it agrees with the sites repository's validator because both pass the same pinned fixtures.
 

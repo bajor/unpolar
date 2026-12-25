@@ -3,7 +3,10 @@ id: "021"
 trail: C
 repository: github.com/bajor/unpolar
 depends_on: ["020", "020a"]
-status: Planned
+status: Done
+completed_at: 2026-12-24
+completed_commit: "b0046c29ab1f846a65b5da506b122dd5511bdf69"
+completed_ref: "https://entire.com/gh/bajor/-/trails/196/changes/unpolar/37"
 ---
 # 021. Implement the native bridge adapters
 

@@ -307,24 +307,24 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             self.assertIn("REL-01", res_train.stderr)
             self.assertIn("local-training", res_train.stderr)
 
-            # 3. R2 Free admits valid R2 requirements (REQ-IMPORTED-SITES, REQ-USER-MODELS) and canonical
-            #    modules.example.yaml, while rejecting unpolar-premium.
-            r2_free_base = MINIMAL_VALID_REGISTRY.replace("target_release: R1", "target_release: R2").replace(
+            # 3. R3 Free admits valid R3 requirements (REQ-IMPORTED-SITES, REQ-USER-MODELS per ADR-0084)
+            #    and canonical modules.example.yaml, while rejecting unpolar-premium.
+            r3_free_base = MINIMAL_VALID_REGISTRY.replace("target_release: R1", "target_release: R3").replace(
                 "requirements: [REQ-AGENCY]",
                 "requirements: [REQ-AGENCY, REQ-IMPORTED-SITES, REQ-USER-MODELS]",
             )
-            r2_free_reg = tmp_path / "r2-free-valid.yaml"
-            r2_free_reg.write_text(r2_free_base, encoding="utf-8")
-            res_r2_ok = _run_cli(fixture, "check-release", "--registry", str(r2_free_reg))
-            self.assertEqual(res_r2_ok.returncode, 0, res_r2_ok.stderr)
+            r3_free_reg = tmp_path / "r3-free-valid.yaml"
+            r3_free_reg.write_text(r3_free_base, encoding="utf-8")
+            res_r3_ok = _run_cli(fixture, "check-release", "--registry", str(r3_free_reg))
+            self.assertEqual(res_r3_ok.returncode, 0, res_r3_ok.stderr)
 
-            example_r2 = REPO_ROOT / "docs/architecture/specs/modules.example.yaml"
-            res_example_r2 = _run_cli(REPO_ROOT, "check-release", "--registry", str(example_r2))
-            self.assertEqual(res_example_r2.returncode, 0, res_example_r2.stderr)
+            example_r3 = REPO_ROOT / "docs/architecture/specs/modules.example.yaml"
+            res_example_r3 = _run_cli(REPO_ROOT, "check-release", "--registry", str(example_r3))
+            self.assertEqual(res_example_r3.returncode, 0, res_example_r3.stderr)
 
-            r2_premium_reg = tmp_path / "r2-free-premium-mod.yaml"
-            r2_premium_reg.write_text(
-                r2_free_base
+            r3_premium_reg = tmp_path / "r3-free-premium-mod.yaml"
+            r3_premium_reg.write_text(
+                r3_free_base
                 + "  - id: unpolar-premium\n"
                 + "    path: features/unpolar-premium\n"
                 + "    kind: feature\n"
@@ -335,10 +335,10 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
                 + "    device_perf: false\n",
                 encoding="utf-8",
             )
-            res_r2_prem = _run_cli(fixture, "check-release", "--registry", str(r2_premium_reg))
-            self.assertNotEqual(res_r2_prem.returncode, 0)
-            self.assertIn("REL-01", res_r2_prem.stderr)
-            self.assertIn("unpolar-premium", res_r2_prem.stderr)
+            res_r3_prem = _run_cli(fixture, "check-release", "--registry", str(r3_premium_reg))
+            self.assertNotEqual(res_r3_prem.returncode, 0)
+            self.assertIn("REL-01", res_r3_prem.stderr)
+            self.assertIn("unpolar-premium", res_r3_prem.stderr)
 
             # 4. CloudKit import, iCloud entitlement, and project.yml CloudKit/StoreKit fail REL-01 in R1 closure.
             ck_file = fixture / "features/consent/CloudProbe.swift"

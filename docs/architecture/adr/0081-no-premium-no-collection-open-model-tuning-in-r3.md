@@ -3,6 +3,7 @@ type: ADR
 status: Accepted
 supersedes: "0027, 0051, 0058, 0063"
 amends: "0029, 0036, 0046, 0047, 0048, 0049, 0050, 0059, 0064, 0071, 0075, 0080 (withdraws the capture and sync TLA+ model of FV-04)"
+amended_by: "0082 (dense models only, including R3 releases; MoE refused at import), 0083 (withdraws deterministic inference and track DTI), 0084 (renumbers open model tuning from R3 to R4 so release identifiers are {R1, R2, R3, R4})"
 ---
 # ADR-0081: No Premium and no data collection; R3 tunes models in the open
 

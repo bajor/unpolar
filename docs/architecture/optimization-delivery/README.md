@@ -9,9 +9,12 @@ Gate G1 is decided: the program's engine is the project's own Rust core of
 track ENG on existing ggml kernels, which replaces llama.cpp in R2, before
 the talk
 ([ADR-0075](../adr/0075-r2-before-the-talk-and-one-rust-engine.md)). O01 to
-O11 and O13 keep their weeks and measure R1's engine; their results carry
-over to the Rust engine only where its core reproduces them, which O12
-re-measures **[assumption]**. O12 waits for [ENG-05](../r2-delivery/tasks/ENG-05-replace-llama-cpp-with-the-rust-engine.md),
+O09 keep their weeks and measure R1's engine; O10, O11, and O13 keep their
+planned weeks **unless** paused by the `2027-03-01` calendar cutoff below
+([ADR-0085](../adr/0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md)),
+and are soft optional inputs to `O14` so the cutoff never blocks `O14` or
+`O15`. Their results carry over to the Rust engine only where its core
+reproduces them, which O12 re-measures **[assumption]**. O12 waits for [ENG-05](../r2-delivery/tasks/ENG-05-replace-llama-cpp-with-the-rust-engine.md),
 and O12, O14 and O15 run after it, in weeks the owner sets before the talk. Section 34 owns
 the limits, the metrics M1 to M6, the baseline B0, the rules for an
 experiment and gate G1; a card names only its question, its prediction, what
@@ -60,14 +63,18 @@ Legend: --> must have its record before. [O09] records gate G1 of 34.6,
                           +--> [O04 memory] ----------------------------^
                           +--> [O13 fresh vs warm]
 
-[O05] [O07] [O08] --> [O09 G1] --> [O12 engine] --+
-[O04] [O07] --> [O10 margin] ---------------------+--> [O14 user view]
-[O04] --> [O11 precision] ------------------------+
-[O13] + [078c] -----------------------------------+
+[O05] [O07] [O08] --> [O09 G1] --> [O12 engine] --+--> [O14 user view]
+[ENG-05] (R2) --> [O12 engine]                    |
+[ENG-05b] (R2 unpolar cutover) + [078c] ----------+
 [O14] --> [O15 final run]
-[ENG-05] (R2) --> [O12 engine]
-[O10] [O11] --> [O12 engine] (re-measure on the Rust engine)
+Optional pre-cutoff (2027-03-01): [O10] [O11] [O13] feed O12/O14 when run.
 ```
+
+**[owner schedule guard, 2026-12-24 UTC, [ADR-0085](../adr/0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md)]**
+Calendar cutoff `2027-03-01` (`O09`): if R2 `ENG-04` has not started by
+`2027-03-01`, pause `llama.cpp`-only R1 experiments (`O10`, `O11`, `O13`) and
+focus `O05`–`O08` strictly on transferable `ggml`/hardware findings (`O06`,
+`O07`) so R2 lands cleanly before the June 2027 DSS talk.
 
 ## Cards
 
@@ -76,7 +83,7 @@ Legend: --> must have its record before. [O09] records gate G1 of 34.6,
 | [O01](tasks/O01-baseline-and-cost-model.md) | What does one item cost on `floor-mobile`, and how does it split into state and question? | T05, 2027-01-04 |
 | [O02](tasks/O02-time-profile.md) | Where does the time of one item go? | T06, 2027-01-11 |
 | [O03](tasks/O03-bound-analysis.md) | Is each part bound by compute, by memory traffic or by overhead? | T07, 2027-01-18 |
-| [O04](tasks/O04-memory-by-step.md) | Where do the 118.9 MB go in the real handler? | T08, 2027-01-25 |
+| [O04](tasks/O04-memory-by-step.md) | Where do the `107.89 MiB` (iPad handler) / `113.64 MiB` (iPhone app) go? | T08, 2027-01-25 |
 | [O05](tasks/O05-threads-and-pool.md) | How many threads, and does a persistent pool help? | T09, 2027-02-01 |
 | [O06](tasks/O06-arm-target.md) | Which ARM instructions can the build use on every admitted device? | T10, 2027-02-08 |
 | [O07](tasks/O07-int8-matmul.md) | Is an int8 product faster and lighter than dequantize-and-SGEMM? | T11, 2027-02-15 |

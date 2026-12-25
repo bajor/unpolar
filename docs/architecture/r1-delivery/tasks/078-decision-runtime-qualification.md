@@ -45,7 +45,7 @@ status: Planned
    major page faults (`ru_majflt` / `task_events_info.pageins`), prefill `p50`/`p95`,
    and per-question latency after `llama_memory_seq_cp` across 3 fresh PIDs per
    shape (card [078p](078p-ios-real-load-jetsam-mmap-qualification.md) extends
-   this suite with the mandatory 6 GB RAM iPhone real-load gate `< 115 MiB`). Export `.appex`
+   this suite with the mandatory admitted >= 8 GB mobile floor real-load gate (ADR-0085) `< 115 MiB`). Export `.appex`
    telemetry via `.xcresult` attachments or
    containing-app `Documents/export/` + `devicectl ... --domain-type
    appDataContainer` (never `appGroupDataContainer`).

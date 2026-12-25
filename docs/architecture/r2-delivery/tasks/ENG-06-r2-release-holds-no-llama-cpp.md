@@ -3,7 +3,7 @@ type: Issue
 id: "ENG-06"
 trail: ENG
 repository: github.com/bajor/unpolar
-depends_on: ["BYOM-01"]
+depends_on: ["065a"]
 status: Deferred
 release: R2
 ---

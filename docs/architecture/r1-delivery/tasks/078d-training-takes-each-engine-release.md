@@ -1,14 +1,14 @@
 ---
 id: "078d"
 trail: I
-repository: github.com/bajor/unpolar-training
+repository: github.com/bajor/unpolar-post-training
 depends_on: ["066b-bdd", "078b-bdd", "BYOM-01"]
 status: Deferred
-release: R3
+release: R4
 ---
 # 078d. Take each engine release in the training repository
 
-**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md), superseding the 2026-12-06 R2 deferral of [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R1 or R2.
+**Moved to R4 (formerly R3 in ADR-0081; renumbered by ADR-0084)** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md), superseding the 2026-12-06 R2 deferral of [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): the project's open model tuning and the publication of its models ship in R4; this card does not run in R1, R2 or R3.
 
 **[design choice]** The training repository checks models with the newest
 engine the app can take, under the same rule as the app

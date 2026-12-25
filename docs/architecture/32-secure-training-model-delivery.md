@@ -17,10 +17,10 @@ and before the talk **[user requirement, 2026-12-17]**
 and installation protocol for REQ-MODEL-ATOMIC and REQ-USER-MODELS. It
 refines the [contracts](07-module-catalog-contracts.md), not the
 [product intent](02-product-business-architecture.md#20-product-intent-and-user-control).
-From R2 (after `BYOM-01`), the public host (`github.com/bajor/unpolar`,
-Apache-2.0) owns model import (`model-management`, including non-basal
+From R3 (after `BYOM-01`), the public host (`github.com/bajor/unpolar`,
+Apache-2.0) owns model import (`model-management`, including non-basal dense
 models per [section 36](36-custom-model-verification-and-import.md));
-from R3, `local-training` in `github.com/bajor/unpolar-training` trains,
+from R4, `local-training` in `github.com/bajor/unpolar-training` trains,
 signs and publishes the project's releases
 ([ADR-0036](adr/0036-separate-training-repository.md)); `unpolar-inference`
 publishes the versioned import/qualification contract and DecisionKit
@@ -173,7 +173,7 @@ lowers that high-water mark. An older project release the user imports
 again is accepted the same way: only as the user's explicit choice of that
 release digest, never as an update, and without lowering the mark.
 
-**Artifact pipeline.** In R2 (`MODEL-06`), `tools/repo fetch-artifact --release-url
+**Artifact pipeline.** In R3 (`MODEL-06`), `tools/repo fetch-artifact --release-url
 URL --release-sha256 DIGEST --trust-scope project --profile PROFILE --out
 DIRECTORY` implements this section's Ed25519 signature verification before
 exposing candidate files to later tools; it runs in the repository's
@@ -252,7 +252,7 @@ the boundary between bundled model assets and app updates:
   ([ADR-0055](adr/0055-inference-only-until-dss-2027.md),
   [ADR-0064](adr/0064-architecture-review-hardening.md),
   [ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
-- **R2+ additions:** review notes showing model import, switch and rollback,
+- **R3+ additions:** review notes showing model import, switch and rollback,
   and that the app downloads no model and collects nothing ([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
   Submission approval belongs to the app release, not each imported model.
   Every import passes the same local security and compatibility gates

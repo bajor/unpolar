@@ -132,12 +132,16 @@ targets:
         Debug:
           UNPOLAR_SAFARI_FIXTURE_ROUTE: YES
           UNPOLAR_WEB_EXT_MANIFEST_INPUT: "$(SRCROOT)/build/web-extension-fixture/manifest.json"
+          UNPOLAR_WEB_EXT_BACKGROUND_INPUT: "$(SRCROOT)/build/web-extension-fixture/background.js"
+          UNPOLAR_WEB_EXT_POPUP_INPUT: "$(SRCROOT)/build/web-extension-fixture/popup.js"
           UNPOLAR_WEB_EXT_CONTENT_INPUT: "$(SRCROOT)/build/web-extension-fixture/content.js"
           UNPOLAR_WEB_EXT_FIXTURE_INPUT: "$(SRCROOT)/build/web-extension-fixture/fixture-canary.js"
           UNPOLAR_WEB_EXT_FIXTURE_OUTPUT: "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/fixture-canary.js"
         Release:
           UNPOLAR_SAFARI_FIXTURE_ROUTE: NO
           UNPOLAR_WEB_EXT_MANIFEST_INPUT: "$(SRCROOT)/platform/web-extension/dist/manifest.json"
+          UNPOLAR_WEB_EXT_BACKGROUND_INPUT: "$(SRCROOT)/platform/web-extension/dist/background.js"
+          UNPOLAR_WEB_EXT_POPUP_INPUT: "$(SRCROOT)/platform/web-extension/dist/popup.js"
           UNPOLAR_WEB_EXT_CONTENT_INPUT: "$(SRCROOT)/platform/web-extension/dist/content.js"
           UNPOLAR_WEB_EXT_FIXTURE_INPUT: "$(SRCROOT)/platform/web-extension/dist/manifest.json"
           UNPOLAR_WEB_EXT_FIXTURE_OUTPUT: "$(DERIVED_FILE_DIR)/unpolar-release-no-fixture.stamp"
@@ -283,12 +287,16 @@ targets:
         Debug:
           UNPOLAR_SAFARI_FIXTURE_ROUTE: YES
           UNPOLAR_WEB_EXT_MANIFEST_INPUT: "$(SRCROOT)/build/web-extension-fixture/manifest.json"
+          UNPOLAR_WEB_EXT_BACKGROUND_INPUT: "$(SRCROOT)/build/web-extension-fixture/background.js"
+          UNPOLAR_WEB_EXT_POPUP_INPUT: "$(SRCROOT)/build/web-extension-fixture/popup.js"
           UNPOLAR_WEB_EXT_CONTENT_INPUT: "$(SRCROOT)/build/web-extension-fixture/content.js"
           UNPOLAR_WEB_EXT_FIXTURE_INPUT: "$(SRCROOT)/build/web-extension-fixture/fixture-canary.js"
           UNPOLAR_WEB_EXT_FIXTURE_OUTPUT: "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/fixture-canary.js"
         Release:
           UNPOLAR_SAFARI_FIXTURE_ROUTE: NO
           UNPOLAR_WEB_EXT_MANIFEST_INPUT: "$(SRCROOT)/platform/web-extension/dist/manifest.json"
+          UNPOLAR_WEB_EXT_BACKGROUND_INPUT: "$(SRCROOT)/platform/web-extension/dist/background.js"
+          UNPOLAR_WEB_EXT_POPUP_INPUT: "$(SRCROOT)/platform/web-extension/dist/popup.js"
           UNPOLAR_WEB_EXT_CONTENT_INPUT: "$(SRCROOT)/platform/web-extension/dist/content.js"
           UNPOLAR_WEB_EXT_FIXTURE_INPUT: "$(SRCROOT)/platform/web-extension/dist/manifest.json"
           UNPOLAR_WEB_EXT_FIXTURE_OUTPUT: "$(DERIVED_FILE_DIR)/unpolar-release-no-fixture.stamp"

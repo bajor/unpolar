@@ -4,10 +4,12 @@ id: "DTI-02"
 trail: Determinism
 repository: github.com/bajor/unpolar-inference
 depends_on: ["DTI-01"]
-status: Deferred
+status: Withdrawn
 release: R2
 ---
 # DTI-02. Make the engine repeat exactly and gate it
+
+**Withdrawn, 2026-12-24** ([ADR-0083](../../adr/0083-withdraw-deterministic-inference.md)): the deterministic-inference requirement (`REQ-DETERMINISTIC-INFERENCE`, `DEC-03`) is withdrawn from the architecture, so this card does not run. Cross-item KV/GDN state isolation remains enforced in [FV-03](FV-03-uvocab-kani-fuzz-dti-tla-tcb01-and-engine-skill.md) (`EngineSessionIsolation.tla`). The following material records the earlier design.
 
 **[design choice]** Implements REQ-DETERMINISTIC-INFERENCE in the Rust core
 of ENG-04, behind DecisionKit, using DTI-01's first-difference evidence;

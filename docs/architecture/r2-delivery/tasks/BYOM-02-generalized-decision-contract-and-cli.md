@@ -5,7 +5,7 @@ trail: BYOM
 repository: github.com/bajor/unpolar-inference
 depends_on: ["BYOM-01", "ENG-03", "ENG-05", "065-bdd"]
 status: Deferred
-release: R2
+release: R3
 ---
 # BYOM-02. Generalized non-basal decision contract, static validator and `decisions qualify` CLI
 

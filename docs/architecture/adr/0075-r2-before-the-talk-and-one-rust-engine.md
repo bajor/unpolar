@@ -2,7 +2,7 @@
 type: ADR
 status: Proposed
 amends: "0055 (until the talk the project ships R1 and R2, and the talk's subject is the project's own engine), 0058 and 0059 (R2 ships before the talk), 0071 (R2 ships before the talk), 0072 (ANE-01 moves before the talk with R2), 0074 (R2 ships before the talk; llama.cpp is removed in R2; no kernel of the project's own, so backend-custom-pico is withdrawn), section 34.6 (Gate G1 is decided)"
-amended_by: "0080 (requires Static Arena + verify_plan + TrackingSystemAlloc and green FORM-01, FORM-02 and TCB-01 via FV-03 before ENG-05 removes llama.cpp), 0081 (the training loops move to R3)"
+amended_by: "0080 (requires Static Arena + verify_plan + TrackingSystemAlloc and green FORM-01, FORM-02 and TCB-01 via FV-03 before ENG-05 removes llama.cpp), 0081 (the training loops move to R3; renumbered R4 by 0084), 0082 (dense models only; MoE refused at import), 0083 (withdraws deterministic inference and track DTI), 0084 (splits R2 into R2 engine-first before DSS June 2027 and R3 BYOM/ANE/sites after DSS or earlier if R2 finishes ahead of schedule, unblocks ENG-01 from BYOM-01, and replaces the binary ggml patch ban with POL-01-protected ggml.patches[]), 0085 (splits ENG-04b hybrid graph + sliced lm_head and ENG-05b product cutover; hardens FFI ABI, type-level design, formal verification, and PERF-13)"
 ---
 # ADR-0075: R2 ships before the DSS 2027 talk, and the project's own Rust engine on existing kernels replaces llama.cpp
 
@@ -132,11 +132,13 @@ Rejected:
   **[assumption]**. O12, O14 and O15 measure the Rust engine after ENG-05;
   the owner sets their weeks on the published plan
   **[design choice: open until the owner sets them]**.
-- **Open for the owner.** Whether a patch inside an existing ggml kernel,
-  as O07 and O11 may propose, counts as a kernel of the project's own.
-  Until the owner answers, such a patch is measured on R1's engine only and
-  does not ship in the Rust engine: BUILD-01 fails an R2 artifact built from
-  a ggml tree that differs from its pinned upstream tag **[design choice]**.
+- **Closed on 2026-12-24 by [ADR-0084](0084-r2-engine-first-type-design-and-hardening.md) (controlled `ggml.patches[]`):**
+  instead of a binary ban on patching `ggml` (which could block carrying a
+  proven R1 optimization such as `O07` or `O05` into the Rust engine),
+  `engine-build-config.yaml` permits an explicit, `POL-01`-protected
+  `ggml.patches[]` list (each entry with `path`, `sha256`, and `upstream_pr`
+  URL). Unlisted edits to `ggml` still fail `BUILD-01`, and hand-written
+  kernels from scratch remain forbidden.
 - **Risk [assumption].** R1 and 35 R2 cards before June 2027 at about 5 to
   6 owner hours a week is unmeasured; what does not fit is the owner's to
   cut.

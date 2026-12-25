@@ -1,9 +1,12 @@
-# Example R2 hardware TCB (Trusted Computing Base) residual contract (ADR-0080, gate TCB-01).
+# Example R2 hardware TCB (Trusted Computing Base) residual contract (ADR-0080, ADR-0084, ADR-0085, gate TCB-01).
 # Protected path in github.com/bajor/unpolar-inference: contract/hardware-tcb.yaml (POL-01).
-# Separates deterministic Static Arena buffers (computed and checked by `verify_plan`)
-# from external OS, driver, and upstream kernel memory charges that pure Rust code
+# Separates deterministic Static Arena buffers (Steady State Arena + once-reserved
+# frozen Compute Scratch, validated by `verify_plan` in integer Bytes(u64)) from
+# external OS, driver, and upstream kernel memory charges that pure Rust code
 # cannot prove statically. Every value cites a measurement record (BUDGET-03).
-# Gate TCB-01 (run inside PERF-11 and PERF-13 on floor-mobile and floor-mac) computes:
+# Gate TCB-01 runs on empty-cache `bench/` runs (`result_cache_bytes = 0`, keeping
+# `product_reserve_mib: 2.00` strictly in `verify_plan`'s `plan_total_mib`) inside
+# PERF-11 and PERF-13 on floor-mobile and floor-mac:
 #   certified_arena_mib   = steady_arena_mib + compute_arena_mib
 #   measured_residual_mib = ledger_phys_footprint_peak_mib - certified_arena_mib
 # and FAILS (blocking merge/release) whenever measured_residual_mib > total_tcb_mib,
@@ -14,18 +17,34 @@ release: R2
 memory_unit: MiB  # binary MiB (1 MiB = 1,048,576 bytes, ADR-0072)
 
 rule: >-
-  certified_arena_mib = steady_arena_mib + compute_arena_mib; verify_plan
-  enforces (certified_arena_mib + total_tcb_mib + product_reserve_mib) <=
-  profile_cap_mib; TCB-01 enforces (ledger_phys_footprint_peak_mib -
-  certified_arena_mib) <= total_tcb_mib on every required floor device run in
-  PERF-11 and PERF-13.
+  certified_arena_mib = steady_arena_mib + compute_arena_mib; plan_total_bytes
+  = certified_arena_bytes + total_tcb_bytes + product_reserve_bytes (strictly
+  integer Bytes(u64) in verify_plan: ceil TCB charges, floor caps);
+  verify_plan enforces hard reject (PlanReject::OverProfileCap) for
+  plan_total_bytes > profile_cap_bytes, and on ios-decision enforces
+  PlanReject::OverRealLoadGate at >= real_load_gate_mib (115.00 MiB) on project
+  default models and PlanWarning::NearRealLoadGate on imported BYOM models
+  (ADR-0084, ADR-0085); TCB-01 runs on empty-cache bench/ runs and enforces
+  (ledger_phys_footprint_peak_mib - certified_arena_mib) <= total_tcb_mib plus
+  0 B Rust hot-path alloc (per-thread TrackingSystemAlloc under
+  strict-alloc-audit), backend-aware OS-scoped native alloc stability
+  (Darwin: malloc_get_all_zones + monotonic slope <= 0 across eval_item
+  iterations 10..100..200 with per-backend jitter cap; @autoreleasepool on
+  Metal), and emits a stale-slack reminder when tcb_headroom_mib >
+  stale_slack_warn_mib (5.00 MiB) so post-O07 savings are locked in.
 
 profiles:
   ios-decision:
+    calibrated_on:
+      device_model: iPad15,3
+      os_version: "27.2.1"
+      os_build: "24B156"
+      ggml_tag: "<pinned llama.cpp/ggml tag, set in ENG-01/FV-01>"
     profile_cap_mib: 124.00
     real_load_gate_mib: 115.00
     jetsam_limit_mib: 180.00
-    product_reserve_mib: 2.00  # result-cache estimate (docs/29.4)
+    product_reserve_mib: 2.00  # result-cache reserve applied in verify_plan only (TCB-01 bench runs with result_cache_bytes = 0)
+    stale_slack_warn_mib: 5.00  # warn when tcb_headroom_mib exceeds 5.00 MiB so post-O07 savings tighten the ceiling
     tcb_axioms_mib:
       os_baseline_mib:
         max_mib: 4.00
@@ -46,14 +65,25 @@ profiles:
         max_mib: 13.00
         measured_mib: 12.78
         cites: docs/measurements/2026-11-27-floor-iphone/index.md
-        note: "Pre-hot-path allocator slack (12.78 MiB included llama.cpp runtime); sum of measured iOS residuals is 41.61 MiB <= 44.00 MiB total_tcb_mib. Tightened only after ENG-01 measures a lower residual on floor-ipad."
-    total_tcb_mib: 44.00  # sum of max_mib entries above (4.00 + 26.00 + 1.00 + 13.00); finalized in ENG-01 / FV-01 / FV-03
-    hot_path_rust_alloc_cap_bytes: 0  # enforced by TrackingSystemAlloc (ADR-0080)
+        note: "Pre-ENG-01 placeholder (note: 12.78 MiB came from an app-process residual that overlapped ~2.77 MiB os_baseline_mib and included llama.cpp runtime). ENG-01 and ENG-05 MUST replace this with clean Rust-only measured_mib + at most 2.00 MiB margin (ADR-0084, ADR-0085)."
+    total_tcb_mib: 44.00  # sum of max_mib entries above (4.00 + 26.00 + 1.00 + 13.00); tightened in ENG-01 / FV-01 / ENG-05
+    hot_path_rust_alloc_cap_bytes: 0  # enforced per-thread by TrackingSystemAlloc in strict-alloc-audit; fail-open + diagnostic counter in prod (ADR-0085)
+    native_alloc_stability:
+      adapter: darwin_malloc_all_zones_and_footprint
+      iter_window: [10, 100, 200]
+      max_monotonic_slope_kib_per_iter: 0.0
+      max_jitter_kib: 16  # [assumption until ENG-01 calibrates physical CPU jitter, e.g. 16..64 KiB]
 
   macos-decision:
+    calibrated_on:
+      device_model: Mac16,12
+      os_version: "26.5.2"
+      os_build: "25F84"
+      ggml_tag: "<pinned llama.cpp/ggml tag, set in ENG-05>"
     profile_cap_mib: 730.00
     jetsam_limit_mib: 1000.00
-    product_reserve_mib: 2.00  # result-cache estimate (docs/29.4)
+    product_reserve_mib: 2.00  # result-cache reserve applied in verify_plan only
+    stale_slack_warn_mib: 15.00
     tcb_axioms_mib:
       os_baseline_mib:
         max_mib: 6.00
@@ -74,6 +104,12 @@ profiles:
         max_mib: 30.00
         measured_mib: null
         cites: null
-        note: "Pre-hot-path allocator/driver slack on macOS XPC service; finalized from ENG-05 floor-mac qualification before R2 release (null fails release)."
+        note: "Pre-hot-path allocator/driver slack on macOS XPC service; finalized from ENG-05 floor-mac qualification before R2 release (CalibratedTcb rejects null in release)."
     total_tcb_mib: 153.50  # sum of max_mib entries above (6.00 + 115.00 + 2.50 + 30.00); finalized in ENG-05 / FV-03
-    hot_path_rust_alloc_cap_bytes: 0  # enforced by TrackingSystemAlloc (ADR-0080)
+    hot_path_rust_alloc_cap_bytes: 0  # enforced per-thread by TrackingSystemAlloc in strict-alloc-audit (ADR-0085)
+    native_alloc_stability:
+      adapter: darwin_malloc_all_zones_and_footprint
+      autoreleasepool_required: true  # mandatory @autoreleasepool around Metal eval_item (ADR-0085)
+      iter_window: [10, 100, 200]
+      max_monotonic_slope_kib_per_iter: 0.0  # zero sustained leak across Metal driver pool churn
+      max_jitter_kib: 256  # [assumption until ENG-04/ENG-05 calibrates Metal AGX driver jitter on floor-mac]

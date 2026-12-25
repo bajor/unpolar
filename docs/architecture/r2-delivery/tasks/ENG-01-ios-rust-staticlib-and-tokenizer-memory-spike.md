@@ -3,7 +3,7 @@ type: Issue
 id: "ENG-01"
 trail: ENG
 repository: github.com/bajor/unpolar-inference
-depends_on: ["BYOM-01", "PERF-R2-01", "POL-R2-01", "CI-R2-01"]
+depends_on: ["PERF-R2-01", "POL-R2-01", "CI-R2-01"]
 owner_gate: true
 status: Deferred
 release: R2
@@ -20,34 +20,39 @@ core ([ADR-0074](../../adr/0074-r2-modular-rust-engine-pluggable-backends-and-to
 
 ## Read first
 
-- [ADR-0074](../../adr/0074-r2-modular-rust-engine-pluggable-backends-and-tokenizer.md)
+- [ADR-0074](../../adr/0074-r2-modular-rust-engine-pluggable-backends-and-tokenizer.md) and [ADR-0085](../../adr/0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md)
 - [Research 2026-12-18: Rust overhead on iOS Safari Extension](../../research/2026-12-18-r2-modular-rust-engine-and-configurator.md#3-rust-memory-overhead-in-ios-safari-web-extension-180-mib-jetsam--124-mib-cap)
 - [Section 29.4 Memory ledger](../../29-device-performance.md#294-memory-ledger-and-weight-mapping) and [Section 29.8 Validation protocol](../../29-device-performance.md#298-validation-protocol-and-pass-or-fail)
 - [M-2026-12-09 Safari handler baseline](../../measurements/2026-12-09-review-measurements/index.md)
 
 ## Deliver
 
-1. Build a minimal Rust `staticlib` (`aarch64-apple-ios`) under the iOS embedded
+1. Build a minimal Rust `staticlib` (`aarch64-apple-ios`) under the embedded
    profile of
    [`engine-build-config.example.yaml`](../../specs/engine-build-config.example.yaml):
-   - `#[global_allocator] static GLOBAL: std::alloc::System = std::alloc::System;`
-   - `opt-level = "s"`, `lto = true`, `codegen-units = 1`, `strip = true`
-   - `#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]`,
-     fallible `try_reserve` allocations, zero `tokio`/`rayon`/`jemalloc`/`mimalloc`/JSON-DOM vocab crates.
-2. Link the Rust `staticlib` + prototype `mmap`-backed BPE tokenizer into the
-   `bench/` `SafariWebExtensionHandler` harness and run two measurements on
+   - feature-gated `TrackingSystemAlloc` wrapping `std::alloc::System` (per-thread
+     tracking; hard-fail in `strict-alloc-audit`, true fail-open + diagnostic
+     counter in prod per [ADR-0085](../../adr/0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md))
+   - `opt-level = "s"`, `lto = true`, `codegen-units = 1`, `strip` on final linked binary
+   - workspace strict lints (`clippy::unwrap_used`, `expect_used`, `panic`,
+     `indexing_slicing`, `arithmetic_side_effects`), fallible `try_reserve`
+     allocations, zero `tokio`/`rayon`/`jemalloc`/`mimalloc`/JSON-DOM vocab crates.
+2. Link the Rust `staticlib` + prototype `mmap`-backed `.uvocab` v1 reader into
+   the `bench/` `SafariWebExtensionHandler` harness and run two measurements on
    physical `floor-ipad` (`iPad Air M3`, three fresh processes each, section 29.8):
    - **Case A (baseline delta):** Rust `staticlib` linked alongside existing
      `llama.cpp` `pico-t` decode without removing `llama_vocab`.
    - **Case B (Single Vocab Ownership):** `unpolar-tokenizer` owns the read-only
      `mmap` `.uvocab` v1 vocabulary and `llama.cpp` skips allocating `llama_vocab`
-     (`14.02 MiB` baseline), verifying bit-identical token IDs (`TOK-01`) and
-     logits (`MODEL-05`, `DEC-03`). **Note on `skip_vocab`:** upstream
-     `llama.cpp b12110` does not expose a `skip_vocab` flag in
-     `llama_model_params`; Case B uses a one-off, isolated spike-branch patch to
-     `llama-model.cpp` solely to measure physical headroom in `ENG-01` (never
-     merged into R1 `main`; in R2 `ENG-05` removes `llama.cpp` and `llama_vocab`
-     completely per [ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)).
+     (`14.02 MiB` baseline) to prove dirty-page headroom on physical hardware
+     (full `TOK-01` Hugging Face parity belongs to `ENG-03`, though `ENG-01`'s
+     `.uvocab` reader should be structured as `ENG-03`'s seed to avoid
+     throwaway work). **Note on `skip_vocab`:** upstream `llama.cpp b12110`
+     does not expose a `skip_vocab` flag in `llama_model_params`; Case B uses a
+     one-off, isolated spike-branch patch solely to measure physical headroom in
+     `ENG-01` (never merged into R1 `main`; in R2 `ENG-05` removes `llama.cpp`
+     and `llama_vocab` completely per
+     [ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)).
 3. Verify fail-open flat C-ABI (`extern "C"`) FFI resilience: C++ shim wrappers
    catch all exceptions (`try/catch` -> `UNPOLAR_ERR_OOM` / `UNPOLAR_ERR_BACKEND`
    / `UNPOLAR_ERR_UNKNOWN`, zero unwinding across FFI), Rust compiles with
@@ -56,12 +61,25 @@ core ([ADR-0074](../../adr/0074-r2-modular-rust-engine-pluggable-backends-and-to
    and Rust allocation errors return typed errors to Swift with zero `SIGABRT`.
 4. Record a dated measurement record in `unpolar-inference/docs/measurements/`
    with `ledger_phys_footprint_peak` (MiB), `cap_headroom_mib`, `jetsam_headroom_mib`,
-   binary size delta, post-free footprint, and the initial calibrated iOS TCB
-   residuals (`os_baseline_mib`, `mapped_overhead_mib`, and pre-hot-path
-   `allocator_slack_mib` under `std::alloc::System`) to seed protected
-   `contract/hardware-tcb.yaml` in [FV-01](FV-01-formal-verification-adr-tcb-schema-and-skills.md)
+   binary size delta, post-free footprint, **physical C/C++ `malloc_get_all_zones`
+   and `ledger_phys_footprint` variance & monotonic slope across `eval_item`
+   iterations `10..100..200`** (calibrating `ios-decision` CPU
+   `native_alloc_stability.max_jitter_kib` in `contract/hardware-tcb.yaml`;
+   `macos-decision` Metal jitter is calibrated separately in `ENG-04`/`ENG-05`
+   per [ADR-0085](../../adr/0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md)),
+   `calibrated_on` (`device_model`, `os_version`, `os_build`, `ggml_tag`), and
+   the initial calibrated iOS TCB residuals (`os_baseline_mib`,
+   `mapped_overhead_mib`, and clean pre-hot-path `allocator_slack_mib` without
+   the legacy `~2.77 MiB` `os_baseline_mib` double-count, **tightening
+   `allocator_slack_mib` from the legacy `13.00 MiB` down to the measured value
+   + at most `2.00 MiB` margin** per
+   [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md))
+   to seed protected `contract/hardware-tcb.yaml` in
+   [FV-01](FV-01-formal-verification-adr-tcb-schema-and-skills.md)
    ([ADR-0080](../../adr/0080-r2-static-arena-tcb-accounting-and-pragmatic-formal-verification.md)),
-   and obtain explicit owner approval before `ENG-02` begins.
+   and obtain explicit owner approval before `ENG-02` begins. (Note: `ENG-01`
+   is decoupled from `DEAD-R2-01` and `ARCH-SYNC-R2-01` so iPad Rust headroom
+   can be validated early once R1 `078` closes and start gates permit.)
 
 ## Verification and acceptance
 

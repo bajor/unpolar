@@ -144,12 +144,37 @@ public enum AppGroupContainerResolver {
                 teamIdentifierEntitlementKey as CFString,
                 nil
             )
-            let teamID = rawTeamID as? String
+            let teamID = (rawTeamID as? String) ?? readCodeSignatureTeamIdentifier()
             return AppGroupEntitlementSnapshot(applicationGroups: groups, teamIdentifier: teamID)
         #else
             return AppGroupEntitlementSnapshot(applicationGroups: [iosGroupIdentifier], teamIdentifier: nil)
         #endif
     }
+
+    #if os(macOS)
+        private static func readCodeSignatureTeamIdentifier() -> String? {
+            var selfCode: SecCode?
+            guard SecCodeCopySelf([], &selfCode) == errSecSuccess, let selfCode else {
+                return nil
+            }
+            var staticCode: SecStaticCode?
+            guard SecCodeCopyStaticCode(selfCode, [], &staticCode) == errSecSuccess, let staticCode else {
+                return nil
+            }
+            var info: CFDictionary?
+            guard
+                SecCodeCopySigningInformation(
+                    staticCode,
+                    SecCSFlags(rawValue: kSecCSSigningInformation),
+                    &info
+                ) == errSecSuccess,
+                let dict = info as? [String: Any]
+            else {
+                return nil
+            }
+            return dict[kSecCodeInfoTeamIdentifier as String] as? String
+        }
+    #endif
 
     /// Recursively counts all files and subdirectories inside the container (including hidden files).
     /// Throws on unreadable directories so callers never mistake a read failure for an empty container.

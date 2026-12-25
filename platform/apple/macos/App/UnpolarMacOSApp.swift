@@ -6,8 +6,15 @@ struct UnpolarMacOSApp: App {
 
     var body: some Scene {
         WindowGroup {
-            UnpolarInertStatusView(snapshot: snapshot)
-                .frame(minWidth: 360, minHeight: 220)
+            VStack {
+                UnpolarInertStatusView(snapshot: snapshot)
+                #if DEBUG
+                    if LifecycleCanaryDebugPanel.isEnabledByLaunchArguments {
+                        LifecycleCanaryDebugPanel()
+                    }
+                #endif
+            }
+            .frame(minWidth: 360, minHeight: 220)
         }
     }
 }

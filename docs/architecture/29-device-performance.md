@@ -327,8 +327,8 @@ the devices' identities stay in the table above.
 | `run` | Meaning | Example |
 |---|---|---|
 | `required` | Owned device; a run must exist for each declared language, and a regression, config-limit breach, missing run or missing baseline fails PERF-13 | `ios-decision` (`en`, `pl`) on `floor-mobile` (floor iPad or floor iPhone, [ADR-0065](adr/0065-single-mobile-floor-device.md)), `macos-decision` and `macos-cpu-ref` (`en`, `pl`) on `floor-mac` |
-| `optional` | Recorded and reported per language with its delta, never blocking | `ios-decision` on `floor-mobile-second`, the other mobile floor device; `linux-cuda` on a RunPod pod ([ADR-0050](adr/0050-runpod-training-and-device-tests.md) decision 5) |
-| `build-only` | No device in the pool: BUILD-01 only, reported as not measured | `windows-cuda`; any Android profile added later |
+| `optional` | Recorded and reported per language with its delta, never blocking | `ios-decision` on `floor-mobile-second`, the other mobile floor device; `linux-cuda` on a RunPod pod (R4 `ENG-R4-01`, [ADR-0050](adr/0050-runpod-training-and-device-tests.md) decision 5, [ADR-0084](adr/0084-r2-engine-first-type-design-and-hardening.md)) |
+| `build-only` | No device in the pool: BUILD-01 only, reported as not measured | `windows-cuda` (R4 `ENG-R4-01`, [ADR-0084](adr/0084-r2-engine-first-type-design-and-hardening.md)); any Android profile added later |
 
 Each `(configuration × language)` row is compared only with its own baseline,
 under its profile's standalone caps and `n_ctx` / `min_post_token_allowance`
@@ -343,7 +343,8 @@ blocking gate `TCB-01` on `tcb_headroom_mib < 0` per
 and gating `prompt_fit_headroom_tokens >= 0` and
 `post_token_allowance_headroom_tokens >= 0` for decision profiles in
 `contract/profiles.yaml` (profiles outside `contract/profiles.yaml`, such as
-`macos-cpu-ref`, enforce `max_regression_pct` and `MODEL-05` only). Thus a
+`macos-cpu-ref`, enforce `max_regression_pct`, `dual_baseline` cumulative
+drift, and `MODEL-05`). Thus a
 faster configuration or faster language (such as English) never hides a slower
 one (such as Polish tokenizer inflation on `ios-decision`; gate PERF-13, card
 [PERF-R2-02](r2-delivery/tasks/PERF-R2-02-engine-configuration-performance-matrix.md)).
@@ -478,7 +479,7 @@ Lessons from M-2026-11-11 are rules here **[design choice]**:
    `phys_footprint` (peak MiB), major page faults (`ru_majflt` via `getrusage`
    and `task_events_info.pageins`), prefill latency (`p50`/`p95` ms), and
    per-question latency (`p50`/`p95` ms) after `llama_memory_seq_cp`. Mandatory
-   R1 iOS release gate: **6 GB RAM iPhone** under realistic Safari memory
+   R1 iOS release gate: **tightest admitted `>= 8 GB` mobile floor (`ADR-0085`)** under realistic Safari memory
    pressure (**12–15 active Safari tabs**), **20 sequential posts x 3–5
    filters**, **0 Jetsam kills**, and **peak `phys_footprint < 115 MiB`**.
 
@@ -582,7 +583,7 @@ and measured `180.00 MiB` Jetsam limit (`jetsam_headroom_mib = 72.11 MiB`),
 satisfying the single mobile floor device requirement of
 [ADR-0065](adr/0065-single-mobile-floor-device.md); if production Swift
 handler qualification leaves less than `6 MiB` headroom under `124 MiB`, card `O07`
-pulls into R1, and mandatory 6 GB RAM iPhone real-load qualification (`078p`)
+pulls into R1, and mandatory admitted >= 8 GB mobile floor real-load qualification (ADR-0085) (`078p`)
 requires peak `phys_footprint < 115 MiB` (`ADR-0072`).
 
 **[measured, 2026-11-27] The latency trigger is the right one, and its
@@ -665,7 +666,7 @@ cannot be constructed.
 |---|---|---|---|
 | Timeout | 5 s | 3 to 30 s, in 1 s steps **[design choice]** | Latest time to start work on a sighting |
 | Window | 10 posts | 1 **[design choice]** to 10 | How many posts below the viewport may get work after the visible posts: the nearest 3, or N if smaller, right after them, the rest only while the engine is idle |
-| Cache size | 2,000 entries **[design choice]** | 100 to 10,000 **[design choice]**, and never over 2.0 MB | How many asked questions the handler remembers |
+| Cache size | 2,000 entries **[design choice]** | 100 to 10,000 **[design choice]**, and never over 2.0 MiB | How many asked questions the handler remembers |
 
 1. **Eligible sightings [user requirement, 2026-12-09].** The active page's
    eligible posts are its visible posts and the next N posts below the
@@ -717,14 +718,17 @@ cannot be constructed.
    cache first. Model loading is decoupled from per-post admission deadlines:
    `Activated` sends a dedicated native `Warmup(token)` message: on iOS/iPadOS
    its `NSExtensionContext` stays open during a cold load (never returning
-   before loading completes, using a short ~3 s synchronous cap if Safari
-   serializes `sendNativeMessage` per `023` rather than risking `.appex` `SIGSTOP`),
+   before loading completes, using a short ~3 s synchronous cap because task
+   `023` confirmed Safari serializes `sendNativeMessage`, section 30.9 item 11,
+   rather than risking `.appex` `SIGSTOP`),
    while on macOS one-time load/shader compilation stays bounded by
    `decision_wait.load_warmup_timeout_ms` (default 15,000 ms) — returning
    immediately when resident — while control messages
    (`GetSiteStatus`, `SetSiteFiltering`, `SetFiltering`, `MarkSeen`, `Supersede`) bypass
-   the serial inference executor so popup UI never blocks behind `Warmup` or
-   decode. Visible items still in the viewport when cold `Warmup(token)`
+   the serial inference executor (under Safari's verified `sendNativeMessage`
+   serialization, popup `GetSiteStatus` shows `Paused(warmingUp)` immediately
+   from JS `background`'s local `warmingUp` flag, while queued native control
+   calls wait at most one decode during `ItemBatch` or the active `Warmup`). Visible items still in the viewport when cold `Warmup(token)`
    finishes receive a fresh `5,000 ms` decision window (not consumed by
    one-time cold shader/model load, while the popup displays `Warming up`
    (`Paused(warmingUp)`) during warmup); a first sighting also ensures loading proceeds under
@@ -784,7 +788,7 @@ cannot be constructed.
    or below it, and whether or not its reply is still presented
    **[user requirement, 2026-12-09]**. A hit moves its entry to the front; a
    new entry goes to the front, and when the list holds the user's size, or
-   its own count of key, value and per-entry bytes would pass the 2.0 MB of
+   its own count of key, value and per-entry bytes would pass the 2.0 MiB of
    ledger entry `result-cache`, entries leave from the back. Lowering the
    size evicts from the back at once. The governor still drops the whole
    cache under the memory-headroom signal of 29.9. A PERF-01 case with a
@@ -794,8 +798,8 @@ cannot be constructed.
    background gets the timeout and the window in the native answer to the
    combined revision check of
    [section 6](06-plugin-architecture.md#activation-on-a-page) item 4, which runs
-   on visibility change, window focus/tab activation (covering macOS and
-   iPadOS Split View) and before a newly started background sends its first
+   on visibility change, window focus/tab activation (qualified on macOS;
+   iPadOS Split View remains `missing`/unobserved in task `023`) and before a newly started background sends its first
    `Activated`, and passes them to the content script with every answer to
    that check and with `Activated`, so a change made in the app applies when
    Safari's page is next focused or shown.

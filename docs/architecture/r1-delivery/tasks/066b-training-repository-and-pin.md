@@ -1,14 +1,14 @@
 ---
 id: "066b"
 trail: I
-repository: github.com/bajor/unpolar-training
-depends_on: ["066a-bdd", "BYOM-01"]
+repository: github.com/bajor/unpolar-post-training
+depends_on: ["066a-bdd", "BYOM-01", "BYOM-05"]
 status: Deferred
-release: R3
+release: R4
 ---
 # 066b. Create the training repository pinned to the contract
 
-**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md), superseding the 2026-12-06 R2 deferral of [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R1 or R2. **Note ([ADR-0077](../../adr/0077-r1-post-training-repo-bf16-q4-quantization-and-hf-publication.md), 2026-12-19 UTC):** late-R1 card [071c](071c-post-training-repository-and-runpod-runner.md) creates the canonical repository `github.com/bajor/unpolar-post-training` (formerly `unpolar-training`) for weight-preserving R1 post-training (BF16 vocab trim, single-step quantization on RunPod, and Hugging Face publication); in R3 this card extends that existing repository with the `local-training` fine-tuning skeleton and its pins (`product.lock.json`), and the L0 and L1 cards add `scrub`, `train` and `measure`.
+**Moved to R4 (formerly R3 in ADR-0081; renumbered by ADR-0084)** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md), superseding the 2026-12-06 R2 deferral of [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): the project's open model tuning and the publication of its models ship in R4; this card does not run in R1, R2 or R3. **Note ([ADR-0077](../../adr/0077-r1-post-training-repo-bf16-q4-quantization-and-hf-publication.md), 2026-12-19 UTC):** late-R1 card [071c](071c-post-training-repository-and-runpod-runner.md) creates the canonical repository `github.com/bajor/unpolar-post-training` (formerly `unpolar-training`) for weight-preserving R1 post-training (BF16 vocab trim, single-step quantization on RunPod, and Hugging Face publication); in R4 this card extends that existing repository with the `local-training` fine-tuning skeleton and its pins (`product.lock.json`), and the L0 and L1 cards add `scrub`, `train` and `measure`.
 
 **[design choice]** The framework is a separate repository that runs the published checks from a pinned tag, and never its own copy of them.
 

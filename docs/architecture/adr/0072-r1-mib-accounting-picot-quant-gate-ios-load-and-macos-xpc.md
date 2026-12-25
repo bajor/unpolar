@@ -2,9 +2,17 @@
 type: ADR
 status: Accepted
 amends: "ADR-0022 (macos-decision runtime runs in a persistent XPC service rather than inside the ephemeral SafariWebExtensionHandler process), ADR-0023 (standardizes all memory caps, ledgers, and headroom formulas on binary MiB), ADR-0064 (aligns MiB unit consistency, adds pico-t quantization/vocabulary benchmark gate, and adds iOS real-load Jetsam/mmap thrashing qualification gate), ADR-0065 (retains iPad Air M3 as automated CI floor-mobile while adding a mandatory 6 GB RAM iPhone real-load Safari pressure release gate for iOS R1)"
-amended_by: "0075 (R2, with ANE-01, ships before the talk), 0077 (adds late-R1 BF16->Q4_K_M quantization on RunPod in unpolar-post-training, 4-bit iOS qualification, and R1 Hugging Face publication track 071c–071g)"
+amended_by: "0075 (R2, with ANE-01, ships before the talk), 0077 (adds late-R1 BF16->Q4_K_M quantization on RunPod in unpolar-post-training, 4-bit iOS qualification, and R1 Hugging Face publication track 071c–071g), 0085 (aligns 078p real-load gate hardware target with REQ-DEVICE-FLOOR: tightest admitted >= 8 GB mobile floor device rather than an excluded 6 GB iPhone)"
 ---
 # ADR-0072: R1 MiB memory standardization, `pico-t` quantization/vocab benchmark gate, iOS real-load Jetsam/`mmap` gate, and persistent macOS XPC inference service
+
+**Amended on 2026-12-24 UTC by
+[ADR-0085](0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md):**
+aligns the `078p` real-load Safari pressure gate with `REQ-DEVICE-FLOOR`
+(`ADR-0026`): where the text below refers to a `6 GB RAM iPhone`, `078p` runs
+on the tightest admitted `>= 8 GB` mobile device (`floor-ipad` Air M3, or an
+admitted `8 GB` iPhone when present; `6 GB` iPhones are excluded once `33.12` /
+`P17` confirms `iphone-performance-gaming-tier`).
 
 **Amended on 2026-12-19 UTC by
 [ADR-0077](0077-r1-post-training-repo-bf16-q4-quantization-and-hf-publication.md):**

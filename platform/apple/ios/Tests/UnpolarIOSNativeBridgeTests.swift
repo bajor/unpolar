@@ -230,4 +230,53 @@ struct UnpolarIOSNativeBridgeTests {
         }
         #expect(handler.effectInvocationCount == 1)
     }
+
+    /// @task-023 @REQ-SITE-CHOICE @entry-platform-apple-20261225-02 @entry-platform-apple-ios-20261225-02
+    @Test(
+        "B2 B3 A3 Debug lifecycle canary store writes atomic revisions, rejects stale ItemBatch, and cleans up"
+    )
+    func debugLifecycleCanaryStoreAndSinkBehavior() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "unpolar-023-ios-\(UUID().uuidString)", isDirectory: true
+        )
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let sink = LifecycleCanaryNativeBridgeEffectSink(appGroupOverride: tempDir)
+        let handler = NativeBridgeHandler(effectSink: sink, originPolicy: .safariNativeExtensionBoundary)
+        let sender = NativeBridgeSenderContext(
+            originSignal: .unavailableOnSafariNativeBoundary,
+            declaredOrigin: nil,
+            profileIdentifier: nil
+        )
+
+        // With no canary state file, non-023 requests fall through unchanged to agreementMissing.
+        let baselineStatus: [String: Any] = [
+            "schemaVersion": "1.0.0",
+            "requiredCapabilities": [],
+            "requestId": "req-baseline-021",
+            "type": "GetSiteStatus",
+            "safariAccess": [["siteId": "fixture-loopback", "access": "granted"]],
+            "pluginHealth": [["siteId": "fixture-loopback", "health": ["kind": "ok"]]],
+        ]
+        let baseReply = handler.handleSafariMessageObject(baselineStatus, sender: sender)
+        #expect(baseReply["consentStatus"] as? String == "missing")
+
+        try LifecycleCanaryStore.writeState(
+            LifecycleCanaryState(preferencesRevision: 2, siteOn: false, runId: "r1"),
+            appGroupOverride: tempDir
+        )
+        let staleBatch = Self.makeItemBatchObject(requestId: "req-023-stale-1", domain: "127.0.0.1")
+        let staleReply = handler.handleSafariMessageObject(staleBatch, sender: sender)
+        #expect(staleReply["type"] as? String == "ItemBatchResponse")
+        #expect(staleReply["stateTransition"] as? String == "stopAndReveal")
+
+        let trace = LifecycleCanaryStore.readNativeTrace(appGroupOverride: tempDir)
+        #expect(trace.count == 1)
+        #expect(trace.first?.requestId == "req-023-stale-1")
+        #expect(trace.first?.operation == "ItemBatch")
+
+        let leftover = LifecycleCanaryStore.cleanup(appGroupOverride: tempDir)
+        #expect(leftover == 0)
+        #expect(LifecycleCanaryStore.readState(appGroupOverride: tempDir) == nil)
+    }
 }

@@ -87,4 +87,58 @@ struct UnpolarMacOSNativeBridgeTests {
         #expect(!String(describing: unknownKeyReply).contains(Self.secretMarker))
         #expect(handler.effectInvocationCount == 0)
     }
+
+    /// @task-023 @REQ-SITE-CHOICE @entry-platform-apple-20261225-02 @entry-platform-apple-macos-20261225-02
+    @Test("B2 B4 A3 Debug lifecycle canary reflects updated durable revision and cleans up zero leftovers")
+    func debugLifecycleCanaryReflectsDurableRevisionAndCleansUp() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "unpolar-023-macos-\(UUID().uuidString)", isDirectory: true
+        )
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let sink = LifecycleCanaryNativeBridgeEffectSink(appGroupOverride: tempDir)
+        let handler = NativeBridgeHandler(effectSink: sink, originPolicy: .safariNativeExtensionBoundary)
+        let sender = NativeBridgeSenderContext(
+            originSignal: .unavailableOnSafariNativeBoundary,
+            declaredOrigin: nil,
+            profileIdentifier: nil
+        )
+
+        try LifecycleCanaryStore.writeState(
+            LifecycleCanaryState(preferencesRevision: 1, siteOn: true, runId: "m1"),
+            appGroupOverride: tempDir
+        )
+        let req1: [String: Any] = [
+            "schemaVersion": "1.0.0",
+            "requiredCapabilities": [],
+            "requestId": "req-023-mac-1",
+            "type": "GetSiteStatus",
+            "safariAccess": [["siteId": "fixture-loopback", "access": "granted"]],
+            "pluginHealth": [["siteId": "fixture-loopback", "health": ["kind": "ok"]]],
+        ]
+        let reply1 = handler.handleSafariMessageObject(req1, sender: sender)
+        let rev1 = reply1["effectiveRevision"] as? [String: Any]
+        #expect(rev1?["preferencesRevision"] as? Int == 1)
+
+        try LifecycleCanaryStore.writeState(
+            LifecycleCanaryState(preferencesRevision: 2, siteOn: false, runId: "m1"),
+            appGroupOverride: tempDir
+        )
+        let req2: [String: Any] = [
+            "schemaVersion": "1.0.0",
+            "requiredCapabilities": [],
+            "requestId": "req-023-mac-2",
+            "type": "GetSiteStatus",
+            "safariAccess": [["siteId": "fixture-loopback", "access": "granted"]],
+            "pluginHealth": [["siteId": "fixture-loopback", "health": ["kind": "ok"]]],
+        ]
+        let reply2 = handler.handleSafariMessageObject(req2, sender: sender)
+        let rev2 = reply2["effectiveRevision"] as? [String: Any]
+        #expect(rev2?["preferencesRevision"] as? Int == 2)
+        #expect(reply2["globalFilteringEnabled"] as? Bool == false)
+
+        let trace = LifecycleCanaryStore.readNativeTrace(appGroupOverride: tempDir)
+        #expect(trace.count == 2)
+        #expect(LifecycleCanaryStore.cleanup(appGroupOverride: tempDir) == 0)
+    }
 }

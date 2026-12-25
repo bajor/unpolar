@@ -1,14 +1,14 @@
 ---
 id: "L0-06"
 trail: L0
-repository: github.com/bajor/unpolar-training
+repository: github.com/bajor/unpolar-post-training
 depends_on: ["L0-04", "L0-05"]
 status: Deferred
-release: R3
+release: R4
 ---
 # L0-06. Qualify training on a pod against the Mac
 
-**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
+**Moved to R4, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R4; this card does not run in R1, R2 or R3.
 
 **[design choice]** basal's guide ran `basal-finetune` end to end only on a
 Mac, so before any result depends on a pod, the same run is made on a pod and
@@ -18,7 +18,7 @@ on the Mac and the difference goes to the owner
 
 ## Read first
 
-- [How to execute R2 and R3 cards](../README.md#how-to-execute)
+- [How to execute R2, R3 and R4 cards](../README.md#how-to-execute)
 - [ADR-0050](../../adr/0050-runpod-training-and-device-tests.md), consequences
   2 and 3
 - The "Rented GPUs for the project's runs" row of

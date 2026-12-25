@@ -1,28 +1,31 @@
 ---
 id: "BMB-R3-01"
-trail: L0
+trail: J
 release: R3
 repository: github.com/bajor/unpolar-architecture
-depends_on: ["BMB-R2-01"]
+depends_on: ["BMB-R2-01", "ENG-05"]
 owner_gate: false
 status: Deferred
 ---
 # BMB-R3-01. Check Bombadil's Safari support again and plan its R3 tests (R3)
 
-**[user requirement, 2026-12-22 UTC; Deferred to start of R3]**
-At the beginning of R3, when R2 has shipped and before `L0-01` starts, repeat
-the check of [BMB-R2-01](BMB-R2-01-bombadil-safari-check-and-test-plan.md):
+**[user requirement, 2026-12-22 UTC; moved to R3 2026-12-24 UTC; Deferred to start of R3]**
+At the beginning of R3, when R2 has shipped and as imported site documents
+(`080`–`082a`) begin, repeat the check of
+[BMB-R2-01](BMB-R2-01-bombadil-safari-check-and-test-plan.md):
 can [Bombadil](https://github.com/antithesishq/bombadil) drive Safari, and
 where in this project do its tests fit? No other card waits for this one.
-The card carries trail `L0` only because R3's Linear milestones are per loop
-and it runs at the start of loop L0; it is not part of L0's training work.
+The card carries trail `J` because it rechecks Safari support ahead of R3's
+imported site documents (`080`–`082a`).
 
 ## Read first
 
 - [BMB-R2-01](BMB-R2-01-bombadil-safari-check-and-test-plan.md) and its
   recorded result
-- [R2 delivery README](../README.md) (R3 section and track D)
-- [D-02](D-02-link-public-models.md) (release links on the website)
+- [R2 delivery README](../README.md) (R3 section and track J)
+- [080](../../r1-delivery/tasks/080-site-document-contract.md) and
+  [082a](../../r1-delivery/tasks/082a-run-imported-sites.md) (imported site
+  documents)
 
 ## Deliver
 
@@ -35,13 +38,14 @@ and it runs at the start of loop L0; it is not part of L0's training work.
      step 3).
    - When `BMB-R2-01` already planned tests, check that they still run on
      the current releases, and record any that broke.
-   - Judge the R3 candidates **[design choice]**: the website pages of track
-     D, built in `github.com/bajor/unpolar` (`061a`, `D-02`) and published
-     to `github.com/bajor/unpolar-website`, where every listed release links
-     to its model card, run report and measurement record (`D-02`,
-     `OPEN-01`); and the content script with a model imported from a project
-     release, where hidden posts keep their reveal control as in R2. The
-     app's model choice is a SwiftUI screen and stays with XCUITest.
+   - Judge the R3 candidates **[design choice]**: imported site documents
+     (`080`–`082a`) in `github.com/bajor/unpolar-sites` and
+     `github.com/bajor/unpolar` on their fixture pages, where extraction
+     never throws and never changes the page the user sees; and the content
+     script with a custom model imported in R3 (`BYOM-04`, `077`), where
+     hidden posts keep their reveal control as in R2. The app's import and
+     model-choice screens are SwiftUI and stay with XCUITest; website pages
+     of R4 track D (`D-02`) can follow later if Bombadil tests are adopted.
 4. Planned tests become cards with gates as in step 4 of `BMB-R2-01`.
 
 ## Stop conditions

@@ -46,8 +46,7 @@ publishing. This task absorbs task 024 and the build-once part of task 063.
    automatically publishing to TestFlight on every `main` merge, and never
    running unmerged code. Both workflows implement and run
    `make check-device-caps` (`DEV-01`), while `063` wires `make check-conformance`
-   (`DEC-01`) into the macOS workflow once `072a` pins `DecisionKit` (and
-   `DEC-03` activates only in R2 per `ADR-0061`).
+   (`DEC-01`) into the macOS workflow once `072a` pins `DecisionKit`.
 2. Build once per section 24.1: `make release-archive`, `tools/repo
    release-payload {seal,fetch,--manifest-only,--component}` backed by
    SHA-pinned `actions/upload-artifact`/`actions/download-artifact` and

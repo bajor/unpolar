@@ -33,7 +33,7 @@ The [contract catalog](07-module-catalog-contracts.md) owns API semantics.
 | DecisionSettings | filter-settings, per device and never synced | The per-post timeout, the window of posts below the screen and the result cache's number of entries, each within the bounds of [section 29.9.1](29-device-performance.md#2991-per-post-wait-deadline-window-and-decision-cache) ([ADR-0057](adr/0057-five-seconds-per-post.md)) |
 | ImportedSiteRevision | filter-settings, per device and never synced | Immutable revision of the site documents the user pasted: each document's exact bytes, its SHA-256 (which is its `SiteId`), and the name, patterns, each pattern's `RegistrableDomain` and selectors decoded from it, with the time of the import; at most 32 ([section 6](06-plugin-architecture.md#the-site-document)) |
 | DeviceSiteState | filter-settings, per device and never synced | The supersession pairs (imported document, bundled plugin) `AdoptCatalog` recorded on this device and the `SiteId`s the user has seen listed ([section 6](06-plugin-architecture.md#choosing-sites)) |
-| Project training corpus and run (R3) | local-training, outside the product repository ([ADR-0036](adr/0036-separate-training-repository.md)) | Public dataset revisions and digests, the approved license entry, the scrub record of [section 31.3](31-privacy-consent-and-legal-notices.md#313-project-training-corpora), the split plan and the run manifest; never a user's data ([section 8.8](08-ml-architecture.md#88-open-model-tuning-on-public-datasets), [8.9](08-ml-architecture.md#89-measurement-against-the-original), REQ-OPEN-TRAINING) |
+| Project training corpus and run (R4) | local-training, outside the product repository ([ADR-0036](adr/0036-separate-training-repository.md)) | Public dataset revisions and digests, the approved license entry, the scrub record of [section 31.3](31-privacy-consent-and-legal-notices.md#313-project-training-corpora), the split plan and the run manifest; never a user's data ([section 8.8](08-ml-architecture.md#88-open-model-tuning-on-public-datasets), [8.9](08-ml-architecture.md#89-measurement-against-the-original), REQ-OPEN-TRAINING) |
 | ModelArtifact | model-management consumes the release file the user imports | Starting model, purpose, basal lineage (base and any fused adapter), runtime/tokenizer/quantization, calibration file, dataset/license manifest, signer and content digests; for a derived artifact, `derived_from`, recipe and derivation record digests instead of a training dataset; performance record digest and, for a model the pipeline trained, measurement record digest ([section 8.7](08-ml-architecture.md#87-model-release-record)) |
 | PreparationStamp | model-management, per device and never synced | 5-field stamp (`artifactDigest`, `ArtifactValidation` version, runtime binary digest, tokenizer digest, `n_ubatch`) written atomically in App Group `Sensitive/` so the handler maps read-only GGUF weights from `UnpolarBundledModel.framework` |
 | Device activation | model-management | Device-local generation and validated complete artifact tuple; user authorization and previous tuple |
@@ -102,10 +102,10 @@ entry first
 ([section 29.9.1](29-device-performance.md#2991-per-post-wait-deadline-window-and-decision-cache)),
 and is cleared when its ownership scope ends. No cache dump of raw text or filter text enters CI.
 
-**[design choice, R2]** Bind the qualified execution-policy identity into
-the runtime/context revisions above; [section 35](35-deterministic-inference.md)
-owns its fields and repeatability checks. Cache warmth and prior requests
-must not change the probabilities recomputed for the same key.
+**[design choice, R2]** Prior requests must not leak KV or recurrent state
+across items (`EngineSessionIsolation.tla`, `FORM-01`, [FV-03](r2-delivery/tasks/FV-03-uvocab-kani-fuzz-dti-tla-tcb01-and-engine-skill.md));
+bit-identical repeated inference (`REQ-DETERMINISTIC-INFERENCE`, `DEC-03`) is
+withdrawn ([ADR-0083](adr/0083-withdraw-deterministic-inference.md)).
 
 ## Persistence and egress policy
 

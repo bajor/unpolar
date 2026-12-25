@@ -4,19 +4,24 @@ status: Proposed
 ---
 # 8. Models: filters, training and device checks
 
-**[user requirement, 2026-12-06 UTC; amended 2026-12-11 UTC by ADR-0071 and
-2026-12-21 UTC by ADR-0081]** R1 is inference-only (`basal` defaults;
-[ADR-0055](adr/0055-inference-only-until-dss-2027.md)). R2 is free and open
-source and adds custom model import, including **non-basal** models passing
-[section 36](36-custom-model-verification-and-import.md), gated by the hard R2
-blocker `BYOM-01`
-([ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
-R3 adds the project's open model tuning on public datasets (8.8). No release
-has Premium, data collection or training on a user's data
+**[user requirement, 2026-12-06 UTC; amended 2026-12-11 UTC by ADR-0071,
+2026-12-21 UTC by ADR-0081, and 2026-12-24 UTC by ADR-0084]** R1 is
+inference-only (`basal` defaults;
+[ADR-0055](adr/0055-inference-only-until-dss-2027.md)). R2 ships the project's
+own Rust engine before the June 2027 talk (unblocked from `BYOM-01`,
+[ADR-0075](adr/0075-r2-before-the-talk-and-one-rust-engine.md),
+[ADR-0084](adr/0084-r2-engine-first-type-design-and-hardening.md)). R3 is free
+and open source and adds custom dense model import, including **non-basal**
+models passing [section 36](36-custom-model-verification-and-import.md), gated
+by the hard R3 blocker `BYOM-01`
+([ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md),
+[ADR-0082](adr/0082-dense-models-only-no-moe.md)).
+R4 adds full CUDA builds and the project's open model tuning on public datasets
+(8.8). No release has Premium, data collection or training on a user's data
 ([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 
-**Deferred, 2026-12-06; moved to R3, 2026-12-21.** R1 and R2 train nothing;
-training and measurement wait for R3
+**Deferred, 2026-12-06; moved to R4, 2026-12-21 (renumbered by ADR-0084).**
+R1, R2 and R3 train nothing; training and measurement wait for R4
 ([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 The vocabulary trim of 8.10 that produces `pico-t` stays in R1, in the
 inference repository
@@ -40,7 +45,7 @@ annotations or factual verdicts.
 
 **[design choice]** R1 consumes prebuilt artifacts and owns their validation
 ([ADR-0034](adr/0034-inference-ships-in-r1.md));
-the production recipes below start in R3. The named candidates are not verified
+the production recipes below start in R4. The named candidates are not verified
 R1 defaults ([release prerequisite](25-roadmap.md#254-releases-after-bootstrap)).
 
 ## 8.1 Models and evidence limits
@@ -166,7 +171,7 @@ checks before a device runs it (REQ-USER-MODELS):
 | Check | Gate |
 |---|---|
 | Artifact within its profile cap | MODEL-01, MODEL-02 |
-| Right profile, decision contract (`basal.json` format 2 for project/R1 models; generalized declarative contract of [section 36](36-custom-model-verification-and-import.md) for R2 BYOM imports), manifest, digests and provenance (Ed25519 signature for project releases in R2 under MODEL-06) | MODEL-03, MODEL-06, DEC-02 |
+| Right profile, decision contract (`basal.json` format 2 for project/R1/R2 models; generalized declarative contract of [section 36](36-custom-model-verification-and-import.md) for R3 BYOM imports), manifest, digests and provenance (Ed25519 signature for project releases in R3/R4 under MODEL-06) | MODEL-03, MODEL-06, DEC-02 |
 | Lineage of a derived model | MODEL-04 |
 | Converted model numerically valid on fixture inputs; a trimmed model matches its source on prompts whose tokenization uses only kept merges | MODEL-05 |
 | The app's runtime renders basal's prompts and gives basal's answers | DEC-01 |
@@ -269,11 +274,13 @@ section was "Personal training from clustered marks";
 replaced it, and earlier records that link here describe that withdrawn
 design.
 
-**[user requirement, 2026-12-21; design choice where marked]** From R3 the
+**[user requirement, 2026-12-21; design choice where marked]** From R4 the
 project tunes basal starting models on openly licensed public datasets with
 the public framework of 8.11 and publishes every release with what is needed
 to repeat it (REQ-OPEN-TRAINING, OPEN-01, track D,
 [ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
+Every starting model and release is dense; a mixture-of-experts model is
+never a starting model ([ADR-0082](adr/0082-dense-models-only-no-moe.md)).
 Nothing a user does in the app reaches a run. The framework, not a person,
 runs these steps:
 
@@ -676,7 +683,7 @@ a gold answer. The spike (30.10) chooses one of two kinds once:
 - **A trim preserves answers only where the pieces survive, and tokenizer choice per language drives character capacity and prefill cost [measured, M-2026-11-24 and M-2026-12-09].** The arithmetic is exact, and the segmentation is not. At a 40,000-token cut-off no realistic prompt tokenizes identically: none of ten Polish and none of ten English fixtures, because Polish needs 1.39 to 1.45 times more tokens and English 1.027 times (`1.47x` on the 1,200-char Polish post, derived from `M-2026-12-09` table 2.2: `551` `pico-t` vs `374` `pico` tokens). On those prompts calibrated probabilities move by up to 0.320 (Polish) and 0.384 (English), so the derived model answers filters differently from its primary. Higher token inflation also consumes more of `n_ctx` per character (`901/1,024` tokens for a 1,200-char PL post + 5-answer filter vs `452/1,024` EN in `M-2026-12-09`) and lengthens state prefill (`142` tokens = `279 ms` vs `762` tokens = `1,318 ms` in `M-2026-11-24`; **[assumption]** roughly proportional at `551` tokens, unmeasured separately). A 100,000-token trim cuts Polish inflation to 1.16x but exceeds the caps ([section 29.3](29-device-performance.md#293-budgets-and-hard-caps)).
 - **Calibration of a trim (ADR-0064).** In R1 (`No corpus`, [ADR-0055](adr/0055-inference-only-until-dss-2027.md)),
   stock `pico-t` ships with its primary's stock temperatures (no refit corpus
-  in R1; `ADR-0060` help omits refit-calibration claims). From R3, trained
+  in R1; `ADR-0060` help omits refit-calibration claims). From R4, trained
   `pico-t` refits its calibration file on its own GGUF and records its digest.
   MODEL-05 keeps exact-pieces correctness and reports corpus divergence
   ([section 20](20-enforcement.md#203-gate-catalog)); owner sets acceptable
@@ -801,9 +808,9 @@ Rules:
      locally. A conflicting save is re-read and shown to the user. Choice
      metadata stays on the device and never syncs (REQ-CONFIG-SYNC,
      [ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
-   - *When.* R1 ships with prebuilt defaults. R2 opens compatible import,
-     choice and rollback to everyone, and R3 adds the project's tuned
-     releases ([section 25.4](25-roadmap.md#254-releases-after-bootstrap)).
+   - *When.* R1 ships with prebuilt defaults, R2 replaces `llama.cpp` with the
+     project's own Rust engine, R3 opens compatible dense import, choice and
+     rollback to everyone, and R4 adds the project's tuned releases ([section 25.4](25-roadmap.md#254-releases-after-bootstrap)).
 7. **Cost.** With `pico-t` the iOS side of a tuned model is a
    vocabulary trim of its fused weights, with no training **[assumption: a
    conversion of minutes]**. Training is `basal-finetune` on pico, which
@@ -842,7 +849,7 @@ Python package under Apache-2.0 in its own public repository,
 ([ADR-0036](adr/0036-separate-training-repository.md)), which calls the basal
 engine's own `basal-finetune`, `basal-calibrate` and `basal-serve` pinned by
 tag. The project builds its releases with it, so there is one pipeline and it
-is public. The framework starts in R3
+is public. The framework starts in R4
 ([section 25.4](25-roadmap.md#254-releases-after-bootstrap),
 [ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 The app provides no training guide or launcher. R1's vocabulary trim and its

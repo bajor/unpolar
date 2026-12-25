@@ -50,9 +50,8 @@ unadoptable, whatever it gains; changing a limit is the owner's decision.
 | Peak handler footprint, iOS | 124 MiB (`< 115 MiB` real-load gate `078p`), under the kernel's 180.00 MiB ([ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)) | [29.3](29-device-performance.md#293-budgets-and-hard-caps), PERF-01 | Any saving of time paid for with memory the margin does not hold |
 | Model artifact, iOS | 572 MiB | 29.3, MODEL-01 to 03 | A larger vocabulary or model |
 | Numerical drift | Every fixture probability within 0.01 of the stock engine (or PyTorch/CPU reference for non-BLAS Q8_0 kernels per M-2026-12-09) on the same device, gate decisions unchanged except within 0.01 of a threshold | MODEL-05 | Arithmetic that moves readouts further |
-| Repeatability, from R2 | Zero probability-bit or decision changes for the same input/model/configuration on one qualified device; [section 35](35-deterministic-inference.md) | DEC-03, [ADR-0061](adr/0061-deterministic-inference-in-r2.md) | Session-history-dependent readouts; using MODEL-05's tolerance for repeated-run variation |
 | Weights | `Q8_0` baseline, or late-R1 single-step BF16-derived `Q4_K_M` (fallback `Q5_K_M`) once qualified by `071b`/`071e` ([ADR-0077](adr/0077-r1-post-training-repo-bf16-q4-quantization-and-hf-publication.md)); always mapped read-only, never repacked or copied at runtime | PERF-08, MODEL-04 | Unqualified lower-bit quantization, runtime repacked layouts |
-| Compute on iPhone and iPad | CPU only: Metal is not linked | [30.2](30-inference-placement.md#302-shared-design), PERF-08 | GPU kernels on iOS; the Neural Engine only through R2's Core ML adapter [ANE-01](r2-delivery/tasks/ANE-01-coreml-ane-mlstate-backend.md), if it qualifies |
+| Compute on iPhone and iPad | CPU only: Metal is not linked | [30.2](30-inference-placement.md#302-shared-design), PERF-08 | GPU kernels on iOS; the Neural Engine only through R3's Core ML adapter [ANE-01](r2-delivery/tasks/ANE-01-coreml-ane-mlstate-backend.md), if it qualifies |
 | Sequences | One per `llama_decode`, `n_seq_max` 2 | PERF-08 | Batching items or questions into one decode |
 | Context, iOS | `n_ctx` 1,024 | [30.3](30-inference-placement.md#303-ios-and-ipados-profile-ios-decision) | Longer states without memory to pay for them |
 | Prompts | Never shortened for speed | REQ-RUNTIME-PROMPTS | Cutting the state or the question |
@@ -186,23 +185,26 @@ measures it.
    different hardware
    ([ChatLLM.cpp, T2](https://github.com/bajor/open-source-inference-engines/blob/main/analyses/foldl--chatllm.cpp.md#t2-chunked-prefill-gated-deltanet-w-qwen35),
    [Crane, T2](https://github.com/bajor/open-source-inference-engines/blob/main/analyses/lucasjinreal--crane.md#t2-chunked-prefill-gated-deltanet-w-formie-ut-i-port-kernela-fla)).
-5. **State precision.** The recurrent state is 40.4 MB of the iOS ledger in
-   F32 and the KV cache 12.6 MB (29.4). F16 state or 8-bit KV would free
+5. **State precision.** The recurrent state is `38.54 MiB` of the iOS ledger in
+   F32 and the KV cache `12.00 MiB` (29.4, [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)). F16 state or 8-bit KV would free
    memory and move readouts, against an M3 budget the cross-platform
    difference already shows is small (9.675e-03 between macOS and iOS,
    30.2); F16 Gated DeltaNet state carries high drift risk across long
-   prompts, so `O07` (removing the retained 26.9 MB BLAS buffer) takes
+   prompts, so `O07` (removing the retained `25.65 MiB` BLAS buffer) takes
    priority over `O11` ([ADR-0064](adr/0064-architecture-review-hardening.md)).
-   Cards `O05` to `O12` each record whether their change alters repeated-run
-   bit repeatability so R1 optimizations do not silently regress R2 `DEC-03`.
 6. **Fresh against warm.** A fresh process is about 14% slower (34.3); a
    short decode right after the handler starts could move that cost before
    the first item.
 7. **Up to 9 Mac / 3 iOS questions.** The template, system message and `State:`
    header are 37 tokens on every item
    ([M-2026-11-24](measurements/2026-11-24-decision-runtime-spike/index.md));
-   keeping their state between items saves them across up to 3 mobile / 9 Mac
-   questions ([ADR-0066](adr/0066-three-ios-nine-macos-questions.md)).
+   keeping their immutable prefix state between items is restricted to
+   `macos-decision` (`505 MiB` headroom) and **forbidden on `ios-decision`**,
+   where a third Gated DeltaNet slot (`+19.27 MiB`) would breach the `115 MiB`
+   real-load gate in R1 (`llama.cpp` 2-slot `llama_memory_seq_cp`) and conflict
+   with R2 `EngineSession` full-arena reset between items
+   ([ADR-0066](adr/0066-three-ios-nine-macos-questions.md),
+   [ADR-0085](adr/0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md)).
 
 Every technique the engine analyses rate for unpolar, with its reason:
 <https://bajor.github.io/open-source-inference-engines/unpolar/>.

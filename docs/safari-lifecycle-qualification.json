@@ -1,0 +1,326 @@
+{
+  "schema_version": 1,
+  "task_id": "023",
+  "recorded_at_utc": "2026-12-25T19:55:00Z",
+  "release": "R1",
+  "tier": "Free",
+  "fixture_route": {
+    "origin": "http://127.0.0.1:41973",
+    "paths": [
+      "/lifecycle-canary",
+      "/bridge-probe",
+      "/bridge-origin-mismatch"
+    ],
+    "synthetic_only": true,
+    "loopback_only": true,
+    "persistent_capture": false,
+    "real_user_text": false,
+    "cleanup_leftover_entries": 0
+  },
+  "toolchain": {
+    "xcode_version": "26.6",
+    "xcode_build": "17F113",
+    "swift_version": "6.3.3",
+    "host_os": "macOS 26.5.2 (25F84)"
+  },
+  "invariants": {
+    "optional_host_permissions_present": false,
+    "uses_constant_polling": false,
+    "uses_app_to_page_push": false,
+    "requires_always_running_app": false,
+    "section_30_2_serialization_fallback_active": true
+  },
+  "device_coverage_matrix_29_5": [
+    {
+      "row_id": "floor-ipad",
+      "matrix_class": "Floor iPad (mobile floor, default)",
+      "device": "iPad Air M3",
+      "hardware_id": "iPad15,3",
+      "role": "required",
+      "status": "observed",
+      "os_version": "iPadOS 27.2.1 (24B156)",
+      "safari_version": "27.2.1",
+      "transport": "local-network wireless debugging",
+      "scenarios_passed": [
+        "B1",
+        "B2",
+        "B4",
+        "B5",
+        "B6",
+        "A3"
+      ],
+      "evidence_summary": "UnpolarIOSSafariLifecycleTests 5/5 PASS + live popup tap B1 PASS (popupOpenedCount=1, blue address-bar badge dot, sendNativeMessage strictly serialized, windows.WINDOW_ID_NONE=-1 on leave, window.focus + windows.onFocusChanged on return, shared live bg across Tab 1/Tab 2, containing app closed pass, cleanup leftover=0)."
+    },
+    {
+      "row_id": "floor-iphone",
+      "matrix_class": "Floor iPhone (mobile floor, optional substitute)",
+      "device": "iPhone Air",
+      "hardware_id": "iPhone18,4",
+      "role": "optional",
+      "status": "missing",
+      "os_version": null,
+      "safari_version": null,
+      "transport": null,
+      "scenarios_passed": [],
+      "evidence_summary": "Not executed in task 023 (ADR-0065 requires one mobile floor device; floor-ipad satisfied floor-mobile). Explicitly labeled missing, never implicitly supported."
+    },
+    {
+      "row_id": "floor-mac",
+      "matrix_class": "Floor Mac",
+      "device": "MacBook Air M4 16 GB",
+      "hardware_id": "Mac16,12",
+      "role": "required",
+      "status": "observed",
+      "os_version": "macOS 26.5.2 (25F84)",
+      "safari_version": "26.5.2",
+      "transport": "local host",
+      "scenarios_passed": [
+        "B1",
+        "B2",
+        "B3",
+        "B4",
+        "B6",
+        "A3"
+      ],
+      "evidence_summary": "UnpolarMacOSSafariLifecycleTests 5/5 PASS + UnpolarMacOSSafariFixtureRouteTests 3/3 PASS (sendNativeMessage strictly serialized, side-by-side focus refresh + native stale ItemBatch stopAndReveal, shared live bg across Tab 1/Tab 2, containing app closed pass, customized-toolbar badge/button omission negative case recorded, cleanup leftover=0)."
+    },
+    {
+      "row_id": "admitted-iphone-15-pro-16",
+      "matrix_class": "Admitted but untested",
+      "device": "iPhone 15 Pro and iPhone 16 models",
+      "hardware_id": null,
+      "role": "admitted-untested",
+      "status": "missing",
+      "os_version": null,
+      "safari_version": null,
+      "transport": null,
+      "scenarios_passed": [],
+      "evidence_summary": "Admitted by App Store capability rules; no device in lab. Explicitly labeled missing, never implicitly supported."
+    },
+    {
+      "row_id": "admitted-ipad-m1-m2",
+      "matrix_class": "Admitted but untested",
+      "device": "M1 and M2 iPads",
+      "hardware_id": null,
+      "role": "admitted-untested",
+      "status": "missing",
+      "os_version": null,
+      "safari_version": null,
+      "transport": null,
+      "scenarios_passed": [],
+      "evidence_summary": "Admitted by App Store capability rules; no device in lab. Explicitly labeled missing, never implicitly supported."
+    },
+    {
+      "row_id": "admitted-ipad-mini-a17-pro",
+      "matrix_class": "Admitted but untested",
+      "device": "iPad mini (A17 Pro)",
+      "hardware_id": null,
+      "role": "admitted-untested",
+      "status": "missing",
+      "os_version": null,
+      "safari_version": null,
+      "transport": null,
+      "scenarios_passed": [],
+      "evidence_summary": "Admitted by App Store capability rules; no device in lab. Explicitly labeled missing, never implicitly supported."
+    },
+    {
+      "row_id": "admitted-mac-m1-m3",
+      "matrix_class": "Admitted but untested",
+      "device": "M1 to M3 Macs (including 8 GB models)",
+      "hardware_id": null,
+      "role": "admitted-untested",
+      "status": "missing",
+      "os_version": null,
+      "safari_version": null,
+      "transport": null,
+      "scenarios_passed": [],
+      "evidence_summary": "Admitted by App Store capability rules; no device in lab. Explicitly labeled missing, never implicitly supported."
+    }
+  ],
+  "supplementary_non_qualifying_runs": [
+    {
+      "destination": "iPad Air 11-inch (M4) Simulator (iOS 26.5)",
+      "command": "make apple-test TARGET=ios-simulator",
+      "qualifies_task_023": false,
+      "note": "Unit and container tests only (18/18 PASS); never substitutes for physical floor-mobile Safari qualification (ADR-0078)."
+    }
+  ],
+  "assumptions_verified": [
+    {
+      "id": "safari-popup-access-and-badge",
+      "bdd_scenarios": [
+        "B1"
+      ],
+      "contract_status": "partial",
+      "missing": [
+        "floor-mac live toolbar-click popup open (unobserved on customized Safari toolbar without modifying user toolbar preferences)"
+      ],
+      "floor_mobile": {
+        "popup_opened_count": 1,
+        "popup_marker_observed": "unpolar-023-popup:granted=true:ungranted=true:badge=!:optHost=false:rev=0:status=paused.agreementMissing",
+        "action_set_badge_text_ok": true,
+        "badge_read_back": "!",
+        "visual_rendering": "Address-bar icon pinned directly beside URL; setBadgeText('!') renders a visible blue circular status dot at the top-right corner of the icon (not the literal '!' glyph). Default popover width is narrow without explicit CSS min-width (recorded for task 039)."
+      },
+      "floor_mac": {
+        "popup_opened_count": 0,
+        "toolbar_button_auto_inserted_on_customized_toolbar": false,
+        "action_set_badge_text_ok": true,
+        "badge_read_back": "!",
+        "visual_rendering": "API accepts setBadgeText('!') and getBadgeText returns '!', and WebExtension-app.unpolar.macos.safari appears in TB Default Item Identifiers, but customized Safari toolbars (TB Item Identifiers != defaults) do not auto-insert newly enabled extension buttons, hiding both toolbar popup button and badge until added via Customize Toolbar."
+      },
+      "contract_impact": "Never rely solely on a toolbar badge for NeedsPreparation or status guidance; keep guidance visible in the containing app and popup (tasks 039/043) and specify explicit popup min-width in task 039."
+    },
+    {
+      "id": "safari-permissions-contains",
+      "bdd_scenarios": [
+        "B1"
+      ],
+      "contract_status": "refuted",
+      "floor_mobile": {
+        "has_permissions_contains": true,
+        "fixture_origin_granted": true,
+        "non_manifest_origin_granted_under_wildcard": true,
+        "manifest_has_optional_host_permissions": false
+      },
+      "floor_mac": {
+        "has_permissions_contains": true,
+        "fixture_origin_granted": true,
+        "non_manifest_origin_granted_under_wildcard": true,
+        "manifest_has_optional_host_permissions": false
+      },
+      "contract_impact": "Negative case observed on both platforms: when Safari has '*://*/*' ('Always Allow on Every Website') granted, browser.permissions.contains({ origins: ['https://example.invalid/*'] }) returns true even for origins absent from manifest.json host_permissions. SITE-01 manifest scope and content-script reporting remain authoritative; popup falls back to NeedsSafariAccess with platform Safari Settings guidance when a supported tab's content script did not report."
+    },
+    {
+      "id": "safari-macos-side-by-side-focus",
+      "bdd_scenarios": [
+        "B3"
+      ],
+      "contract_status": "partial",
+      "missing": [
+        "iPadOS Split View side-by-side focus (unobserved in task 023; full-screen iPadOS return-to-Safari verified in B5)"
+      ],
+      "floor_mac": {
+        "leave_event": "windows.onFocusChanged(-1)",
+        "return_events": [
+          "windows.onFocusChanged(37)",
+          "window.focus"
+        ],
+        "page_refreshed_marker": "unpolar-023-state:inert:rev=2:off:stopAndReveal",
+        "stale_item_batch_transition": "stopAndReveal",
+        "stale_item_batch_returned_rev": 2,
+        "broadcasted_stop_and_reveal": true
+      },
+      "ipados_split_view_status": "missing",
+      "contract_impact": "Confirmed task 003 bounded focus/tab-activation refresh paired with native durable revision rejection on unfocused ItemBatch on floor-mac. iPadOS Split View was not exercised in task 023 and is explicitly labeled missing (full-screen iPadOS app-switch return passed B5)."
+    },
+    {
+      "id": "safari-new-tab-cached-background",
+      "bdd_scenarios": [
+        "B4"
+      ],
+      "contract_status": "verified",
+      "floor_mobile": {
+        "same_live_background_instance": true,
+        "tab1_state": "active:rev=1:on",
+        "tab2_state": "inert:rev=2:off"
+      },
+      "floor_mac": {
+        "same_live_background_instance": true,
+        "tab1_state": "active:rev=1:on",
+        "tab2_state": "inert:rev=2:off"
+      },
+      "contract_impact": "Confirmed new tabs never trust cached background state and always query durable App Group state via fresh native GetSiteStatus."
+    },
+    {
+      "id": "safari-mobile-return-visibility",
+      "bdd_scenarios": [
+        "B2",
+        "B5"
+      ],
+      "contract_status": "verified",
+      "floor_mobile": {
+        "has_windows_api": true,
+        "window_id_none_constant": -1,
+        "has_windows_on_focus_changed": true,
+        "has_tabs_on_activated": true,
+        "observed_window_ids": [
+          44,
+          44,
+          -1,
+          44
+        ],
+        "observed_window_id_none_on_leave": true,
+        "return_events_order": [
+          "window.focus",
+          "windows.onFocusChanged(44) (+788 ms)"
+        ],
+        "page_refreshed_marker": "unpolar-023-state:inert:rev=2:off:stopAndReveal:window.focus"
+      },
+      "contract_impact": "Confirmed section 30.9 item 11 on iPadOS: windows.WINDOW_ID_NONE (-1) fires on leaving Safari and active window ID + window.focus fire on return, transitioning pages cleanly without polling."
+    },
+    {
+      "id": "safari-background-native-restart-no-app",
+      "bdd_scenarios": [
+        "B6"
+      ],
+      "contract_status": "verified",
+      "floor_mobile": {
+        "containing_app_running": false,
+        "page_state_observed": "active:rev=1:on",
+        "concurrent_probe_concurrency": "serialized",
+        "cleanup_leftover_entries": 0
+      },
+      "floor_mac": {
+        "containing_app_running": false,
+        "page_state_observed": "active:rev=1:on",
+        "concurrent_probe_concurrency": "serialized",
+        "cleanup_leftover_entries": 0,
+        "registration_negative_case": "Stale duplicate app.unpolar.macos.safari registrations across prior build directories in pluginkit caused Safari to load multiple .appex copies concurrently (duplicate content-script injection and undefined runtime.sendMessage replies) until stale builds were unregistered and Safari restarted."
+      },
+      "contract_impact": "Confirmed containing app need not run while browsing on either platform; dev/CI macOS runners must keep a single registered app.unpolar.macos.safari build."
+    },
+    {
+      "id": "safari-concurrent-native-messaging",
+      "bdd_scenarios": [
+        "B2"
+      ],
+      "contract_status": "verified",
+      "floor_mobile": {
+        "observed_concurrency": "serialized",
+        "warmup_hold_ms": 800,
+        "native_warmup_duration_ms": 805,
+        "queued_entry_gap_after_warmup_exit_ms": [
+          3,
+          4,
+          4
+        ],
+        "completion_order": [
+          "Warmup",
+          "GetSiteStatus",
+          "Supersede",
+          "ItemBatch"
+        ],
+        "popup_status_during_warmup": "paused.warmingUp"
+      },
+      "floor_mac": {
+        "observed_concurrency": "serialized",
+        "warmup_hold_ms": 800,
+        "native_warmup_duration_ms": 801,
+        "queued_entry_gap_after_warmup_exit_ms": [
+          6,
+          10,
+          14
+        ],
+        "completion_order": [
+          "Warmup",
+          "GetSiteStatus",
+          "Supersede",
+          "ItemBatch"
+        ],
+        "popup_status_during_warmup": "paused.warmingUp"
+      },
+      "contract_impact": "Safari strictly serializes browser.runtime.sendNativeMessage per extension on both iPadOS 27.2.1 and macOS 26.5.2. The pre-specified section 30.2 fallback is therefore active for R1: JS background local warmingUp flag for display-only Paused(warmingUp) popup replies, ~3 s synchronous iPadOS Warmup cap without closing NSExtensionContext mid-load, and single-decode early deferred replies on ItemBatch bounding queued control-message delay during ItemBatch to at most one decode (queued native toggles still wait for any active Warmup)."
+    }
+  ]
+}

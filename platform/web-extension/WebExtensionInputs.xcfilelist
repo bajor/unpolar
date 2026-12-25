@@ -1,8 +1,8 @@
 $(UNPOLAR_WEB_EXT_MANIFEST_INPUT)
 $(UNPOLAR_WEB_EXT_FIXTURE_INPUT)
-$(SRCROOT)/platform/web-extension/dist/background.js
+$(UNPOLAR_WEB_EXT_BACKGROUND_INPUT)
 $(SRCROOT)/platform/web-extension/dist/popup.html
-$(SRCROOT)/platform/web-extension/dist/popup.js
+$(UNPOLAR_WEB_EXT_POPUP_INPUT)
 $(SRCROOT)/platform/web-extension/dist/tokens.css
 $(SRCROOT)/platform/web-extension/dist/popup.css
 $(UNPOLAR_WEB_EXT_CONTENT_INPUT)

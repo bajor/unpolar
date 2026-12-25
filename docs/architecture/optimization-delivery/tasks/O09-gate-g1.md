@@ -36,10 +36,10 @@ the Rust core can save it without writing a kernel?
    `Σ share × (1 − 1 / speedup)`, with each speedup's source: a
    measurement, a reference engine or an assumption (condition 3). This is
    the ranked list O12 works through.
-3. The record states ADR-0075's decision, these inputs and a `DEC-03`
-   bit-repeatability check on the adopted profile.
+3. The record states ADR-0075's decision and these inputs on the adopted
+   profile.
 
 ## Acceptance
 
-A record with the decision of ADR-0075, the overhead share, the ranked
-predicted gains and the `DEC-03` check.
+A record with the decision of ADR-0075, the overhead share and the ranked
+predicted gains.

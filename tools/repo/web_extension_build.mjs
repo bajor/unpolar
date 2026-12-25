@@ -237,12 +237,20 @@ async function main() {
       `${JSON.stringify(mergedFixtureManifest, null, 2)}\n`,
       "utf8",
     );
-    const fixtureContentResult = await esbuild.build({
+    const fixtureEntriesResult = await esbuild.build({
       absWorkingDir: rootAbs,
       entryPoints: [
         {
           in: "platform/web-extension/src/content/fixtureBridgeProbe.ts",
           out: "content",
+        },
+        {
+          in: "platform/web-extension/src/background/fixtureLifecycleBackground.ts",
+          out: "background",
+        },
+        {
+          in: "platform/web-extension/src/popup/fixtureLifecyclePopup.ts",
+          out: "popup",
         },
       ],
       outdir: fixtureOutDirAbs,
@@ -260,11 +268,12 @@ async function main() {
       },
     });
     const fixtureContentMeta = normalizeMetafilePaths(
-      fixtureContentResult.metafile,
+      fixtureEntriesResult.metafile,
       fixtureOutDirAbs,
       rootAbs,
     );
     const fixtureContentBytes = fixtureContentMeta.outputs["content.js"].bytes;
+    const fixturePopupBytes = fixtureContentMeta.outputs["popup.js"].bytes;
     const canaryResult = await esbuild.build({
       absWorkingDir: rootAbs,
       entryPoints: [
@@ -286,11 +295,20 @@ async function main() {
     });
     const canaryMeta = normalizeMetafilePaths(canaryResult.metafile, fixtureOutDirAbs, rootAbs);
     const canaryBytes = canaryMeta.outputs[FIXTURE_CANARY_ENTRY.name].bytes;
+    // ponytail: Debug fixture background.js includes Task 023 qualification probes and is excluded from
+    // Release dist/; only production dist/background.js is gated by the 32 KiB PERF-04 cap.
     const contentCap =
       caps !== null && typeof caps["content.js"] === "number" ? caps["content.js"] : null;
     if (contentCap !== null && fixtureContentBytes > contentCap) {
       capErrors.push(
         `PERF-04: fixture extension entry 'content.js' is ${String(fixtureContentBytes)} bytes, exceeding cap of ${String(contentCap)} bytes`,
+      );
+    }
+    const popupCap =
+      caps !== null && typeof caps["popup.js"] === "number" ? caps["popup.js"] : null;
+    if (popupCap !== null && fixturePopupBytes > popupCap) {
+      capErrors.push(
+        `PERF-04: fixture extension entry 'popup.js' is ${String(fixturePopupBytes)} bytes, exceeding cap of ${String(popupCap)} bytes`,
       );
     }
     if (contentCap !== null && canaryBytes > contentCap) {

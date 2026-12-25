@@ -81,11 +81,21 @@ DEVICE_ONLY_IOS_TESTS: tuple[str, ...] = (
     *DEVICE_ONLY_PERF_BENCHMARKS,
     "UnpolarIOSSafariFixtureRouteTests/testSafariLoadsInertFixtureContentScriptAcrossRepeatedRuns",
     "UnpolarIOSSafariFixtureRouteTests/testSafariNativeBridgeRoundTripAndOriginMismatchWithAppClosed",
+    "UnpolarIOSSafariLifecycleTests/testB1PopupPermissionsAndBadgeOnIPadOS",
+    "UnpolarIOSSafariLifecycleTests/testB2ConcurrentNativeMessagesAndWindowIdsOnIPadOS",
+    "UnpolarIOSSafariLifecycleTests/testB4CachedBackgroundNewTabOnIPadOS",
+    "UnpolarIOSSafariLifecycleTests/testB5ReturnToSafariFromAppOnIPadOS",
+    "UnpolarIOSSafariLifecycleTests/testB6CanaryBehaviorWithContainingAppClosedOnIPadOS",
 )
 DEVICE_ONLY_MACOS_TESTS: tuple[str, ...] = (
     *DEVICE_ONLY_PERF_BENCHMARKS,
     "UnpolarMacOSSafariFixtureRouteTests/testSafariLoadsInertFixtureContentScriptAcrossRepeatedRuns",
     "UnpolarMacOSSafariFixtureRouteTests/testSafariNativeBridgeRoundTripAndOriginMismatchWithAppClosed",
+    "UnpolarMacOSSafariLifecycleTests/testB1PopupPermissionsAndBadgeOnMacOS",
+    "UnpolarMacOSSafariLifecycleTests/testB2ConcurrentNativeMessagesAndWindowIdsOnMacOS",
+    "UnpolarMacOSSafariLifecycleTests/testB3SideBySideFocusAndStaleBatchOnMacOS",
+    "UnpolarMacOSSafariLifecycleTests/testB4CachedBackgroundNewTabOnMacOS",
+    "UnpolarMacOSSafariLifecycleTests/testB6CanaryBehaviorWithContainingAppClosedOnMacOS",
 )
 
 

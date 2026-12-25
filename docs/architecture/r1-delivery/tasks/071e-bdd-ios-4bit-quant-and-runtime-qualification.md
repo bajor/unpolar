@@ -25,7 +25,7 @@ Every behavioral check carries `@task-071e`; B1–B3 also carry `@REQ-EFFICIENCY
   exceeding `572 MiB`, admission fails closed.
 - **B2.** Given a `decisions benchmark-quant` report where `Q4_K_M` passes
   `flip_rate_0_7 <= 0.02` and `delta_ece <= 0.02` alongside passing `078`/`078p`
-  device metrics (`peak < 115 MiB` on 6 GB iPhone, `p95 <= 5,000 ms`, 0 Jetsam
+  device metrics (`peak < 115 MiB` on admitted >= 8 GB mobile floor, `p95 <= 5,000 ms`, 0 Jetsam
   kills), then the selector picks `Q4_K_M`; given `Q4_K_M` breaching any gate
   while `Q5_K_M` passes, it selects `Q5_K_M`; given both breaching, it falls
   back to `Q8_0`.
@@ -44,11 +44,11 @@ Every behavioral check carries `@task-071e`; B1–B3 also carry `@REQ-EFFICIENCY
 ## Seeded deviations
 
 - Seed a `Q4_K_M` report with `flip_rate_0_7 = 0.025` or `peak_mib = 118.0` on
-  the 6 GB iPhone gate: **B2** rejects `Q4_K_M` and falls back.
+  the admitted >= 8 GB mobile floor real-load gate: **B2** rejects `Q4_K_M` and falls back.
 - Tamper quantization label in manifest to an unregistered type: **B1** fails.
 
 ## Acceptance
 
 All `B1`–`B3`, `A1`, and seeded deviations pass under `make check`, and physical
-`floor-mobile` + 6 GB iPhone qualification records are committed with owner
+`floor-mobile` + admitted >= 8 GB mobile floor qualification records are committed with owner
 sign-off.

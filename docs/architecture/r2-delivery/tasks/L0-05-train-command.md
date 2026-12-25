@@ -1,14 +1,14 @@
 ---
 id: "L0-05"
 trail: L0
-repository: github.com/bajor/unpolar-training
+repository: github.com/bajor/unpolar-post-training
 depends_on: ["L0-03"]
 status: Deferred
-release: R3
+release: R4
 ---
 # L0-05. Train, export and calibrate the Mac model
 
-**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
+**Moved to R4, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R4; this card does not run in R1, R2 or R3.
 
 **[design choice]** `train` runs basal's own tools at the pinned tag, and its
 settings come only from the protected constants file at the commit that
@@ -16,7 +16,7 @@ runs, so two runs with different settings are two commits, never a flag.
 
 ## Read first
 
-- [How to execute R2 and R3 cards](../README.md#how-to-execute)
+- [How to execute R2, R3 and R4 cards](../README.md#how-to-execute)
 - [Section 8.8](../../08-ml-architecture.md#88-open-model-tuning-on-public-datasets)
   and the `train` row of the
   [framework table](../../08-ml-architecture.md#811-open-source-training-framework)

@@ -1,14 +1,14 @@
 ---
 id: "L0-08"
 trail: L0
-repository: github.com/bajor/unpolar-training
+repository: github.com/bajor/unpolar-post-training
 depends_on: ["L0-07"]
 status: Deferred
-release: R3
+release: R4
 ---
 # L0-08. Run ledger and run publication
 
-**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
+**Moved to R4, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R4; this card does not run in R1, R2 or R3.
 
 **[design choice]** Every run leaves one ledger row and one folder of
 outputs in the project's private Hugging Face repositories, published from
@@ -22,7 +22,7 @@ measurement record, datasheet and model card (REQ-OPEN-TRAINING, OPEN-01,
 
 ## Read first
 
-- [How to execute R2 and R3 cards](../README.md#how-to-execute)
+- [How to execute R2, R3 and R4 cards](../README.md#how-to-execute)
 - [ADR-0050](../../adr/0050-runpod-training-and-device-tests.md)
 - HYG-01, HIST-01 and RUN-01 in the
   [gate catalog](../../20-enforcement.md#203-gate-catalog)

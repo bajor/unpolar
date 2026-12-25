@@ -4,10 +4,12 @@ id: "DTI-03"
 trail: Determinism
 repository: github.com/bajor/unpolar
 depends_on: ["DTI-02", "ENG-05"]
-status: Deferred
+status: Withdrawn
 release: R2
 ---
 # DTI-03. Qualify repeatability through the product handler
+
+**Withdrawn, 2026-12-24** ([ADR-0083](../../adr/0083-withdraw-deterministic-inference.md)): the deterministic-inference requirement (`REQ-DETERMINISTIC-INFERENCE`, `DEC-03`) is withdrawn from the architecture, so this card does not run. The following material records the earlier design.
 
 **[design choice]** Completes REQ-DETERMINISTIC-INFERENCE in the free app.
 The product integrates the qualified engine; it does not duplicate its

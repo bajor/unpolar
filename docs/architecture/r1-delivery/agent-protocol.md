@@ -8,10 +8,10 @@ a `Deferred` card cannot run in R1. From R2, compliant custom model import
 ([ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md));
 no R2 implementation card may start until the hard pre-implementation design
 blocker [BYOM-01](../r2-delivery/tasks/BYOM-01-custom-model-verification-architecture.md)
-is completed and owner-approved. R3 is the project's open model tuning; its
+is completed and owner-approved. R4 is the project's open model tuning; its
 cards run only in an eligible release after R2. No release has Premium, data
 collection, iCloud sync, export or personal training, and their cards are
-`Withdrawn` ([ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)). Older deferred steps never authorize R2/R3
+`Withdrawn` ([ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)). Older deferred steps never authorize R2/R3/R4
 capabilities inside R1.
 
 

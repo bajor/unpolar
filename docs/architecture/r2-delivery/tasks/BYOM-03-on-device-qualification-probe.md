@@ -5,7 +5,7 @@ trail: BYOM
 repository: github.com/bajor/unpolar-inference
 depends_on: ["BYOM-02"]
 status: Deferred
-release: R2
+release: R3
 ---
 # BYOM-03. Isolated crash-safe on-device qualification probe
 
@@ -20,7 +20,6 @@ before atomic activation, without risking the working active model.
   [Task BYOM-02](BYOM-02-generalized-decision-contract-and-cli.md)
 - [Section 36.2 and 36.3](../../36-custom-model-verification-and-import.md#362-hard-qualification-criteria-unpolar-performance-unpolar-inference-unpolar)
 - [Section 29.9 Runtime governor](../../29-device-performance.md#299-runtime-governor)
-- [Section 35 Deterministic inference](../../35-deterministic-inference.md)
 
 ## Deliver
 
@@ -40,10 +39,10 @@ before atomic activation, without risking the working active model.
      metadata-free weight files), Single Vocab Ownership memory compliance
      (mapping the pre-compiled `.uvocab` v1 read-only via `mmap` with zero JSON
      DOM parse and zero duplicate in-RAM vocabulary), cold-load time
-     (`< 15,000 ms`), per-item prefill + N-question latency, same-device
-     repeatability (`DEC-03` status), and clean post-free memory release
-     (`<= 20 MiB` fragmentation gate **[design choice, ADR-0064, ADR-0072]**
-     against the `5.70 MiB` **[verified, M-2026-12-09]** measured baseline).
+     (`< 15,000 ms`), per-item prefill + N-question latency, and clean post-free
+     memory release (`<= 20 MiB` fragmentation gate **[design choice, ADR-0064,
+     ADR-0072]** against the `5.70 MiB` **[verified, M-2026-12-09]** measured
+     baseline).
 2. Return a structured `QualificationVerdict` (`Admitted`, `AdmittedWithWarnings`,
    or `Rejected(reasons)`) with measured numbers and clear user-facing
    explanations for every criterion.

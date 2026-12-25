@@ -1,14 +1,14 @@
 ---
 id: "L0-03"
 trail: L0
-repository: github.com/bajor/unpolar-training
+repository: github.com/bajor/unpolar-post-training
 depends_on: ["L0-02"]
 status: Deferred
-release: R3
+release: R4
 ---
 # L0-03. Study items with their published labels
 
-**Moved to R3, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R3; this card does not run in R2.
+**Moved to R4, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R4; this card does not run in R1, R2 or R3.
 
 **[design choice]** The first runs train on items of the scrubbed public
 corpus with the labels the dataset publishes, the same kind of input the
@@ -19,7 +19,7 @@ REQ-OPEN-TRAINING). Nobody labels anything for a run.
 
 ## Read first
 
-- [How to execute R2 and R3 cards](../README.md#how-to-execute)
+- [How to execute R2, R3 and R4 cards](../README.md#how-to-execute)
 - [Section 8.8](../../08-ml-architecture.md#88-open-model-tuning-on-public-datasets)
   and the test items of
   [section 8.9](../../08-ml-architecture.md#89-measurement-against-the-original)

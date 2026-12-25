@@ -2,7 +2,7 @@
 type: ADR
 status: Proposed
 amends: "0074 (records why the engine is modular: native builds for other platforms and many device classes; decision 6's per-configuration tracking becomes the performance matrix, gate PERF-13 and card PERF-R2-02), 0050 decision 3 (a runner in the inference repository may run its CUDA engine configurations on a pod, reported only, never deciding)"
-amended_by: "0080 (extends engine-perf-matrix and PERF-13 with blocking TCB-01 residual validation against contract/hardware-tcb.yaml)"
+amended_by: "0080 (extends engine-perf-matrix and PERF-13 with blocking TCB-01 residual validation against contract/hardware-tcb.yaml), 0084 (moves full windows-cuda and linux-cuda CI builds to R4 ENG-R4-01; extends PERF-13 with dual-baseline slow-creep guard, 4-phase breakdown, ru_majflt and cold_to_warm_ratio), 0085 (pins PERF-13 cumulative_anchor to named milestones with per-metric drift caps, adds N >= 20 + thermal canary + TelemetrySink, and decouples ENG-01 from DEAD-R2-01/ARCH-SYNC-R2-01)"
 ---
 # ADR-0076: The R2 engine is modular so it can be built natively for other platforms, and every configuration is guarded against regressions on the device pool
 

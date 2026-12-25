@@ -36,10 +36,21 @@ interactive theorem-prover overhead
    measurement record and marking `contract/hardware-tcb.yaml` and `formal/**`
    as protected paths (`POL-01`, section 20.8), with `BUDGET-03` citation
    validation.
-3. Pin the `Kani`, `Miri`, and `cargo-fuzz` toolchains and add the
-   `cargo xtask check-formal` (`--fast` `<= 3 min` PR Stage `B`; `--full`
-   `<= 20 min` Nightly/release) workflow scaffolding plus `LINT-01` checking
-   that every `kani::assume(...)` cites an explicit contract invariant.
+3. Pin the formal and sanitizer toolchains and add `cargo xtask check-formal`
+   CI scaffolding with caching ([ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md),
+   [ADR-0085](../../adr/0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md)):
+   - keep toolchain count minimal and cached (3 toolchains: pinned stable in
+     `rust-toolchain.toml` for Apple cross-compile and `trybuild`, pinned `Kani`
+     release, and ONE pinned `nightly-YYYY-MM-DD` shared by `Miri`,
+     `cargo-fuzz`, and Rust sanitizers — plus pinned JRE/TLC for `FORM-01`);
+   - run parametric small-`N` `Kani` proofs (with explicit bounded symbolic
+     scopes and a 30 min CI hang-safety timeout so CBMC never stalls runners
+     for 6 h), `Miri` over pure slice cores, `ASan` + `UBSan` + `TSan` over
+     `ggml-sys` + C++ shims + `unpolar-ffi` + `DecisionKit`, `trybuild`, and
+     the committed 250k `cargo-fuzz` corpus on PR Stage `B`, Nightly, and
+     release;
+   - wire `LINT-01` checking that every `kani::assume(...)` cites an explicit
+     contract invariant.
 
 ## Verification and acceptance
 
