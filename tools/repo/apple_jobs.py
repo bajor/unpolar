@@ -30,6 +30,7 @@ from .apple_verify import (
     check_xcodeproj_drift,
     resolve_apple_build_root,
 )
+from .device_lab import DEVICE_LAB_ENABLED
 from .git_ops import run_git
 from .web_extension import build_and_check_web_extension
 
@@ -62,6 +63,10 @@ WARNING_AS_ERROR_SETTINGS: tuple[str, ...] = (
     "SWIFT_TREAT_WARNINGS_AS_ERRORS",
     "GCC_TREAT_WARNINGS_AS_ERRORS",
 )
+XCODEBUILD_WERROR_FLAGS: tuple[str, ...] = (
+    "SWIFT_TREAT_WARNINGS_AS_ERRORS=YES",
+    "GCC_TREAT_WARNINGS_AS_ERRORS=YES",
+)
 
 
 class AppleJobTarget(Enum):
@@ -83,6 +88,7 @@ class DestinationRunRecord:
     destination_label: str
     ipad_destination_covered: bool
     commit: str
+    dirty: bool
     exit_code: int
     status: str
     xcresult_path: str | None
@@ -111,23 +117,44 @@ class AppleJobResult:
     summary: str
 
 
-def _resolve_commit_sha(root: Path, explicit_commit: str | None) -> tuple[str | None, str | None]:
+def _resolve_commit_and_dirty(
+    root: Path, explicit_commit: str | None, *, gate: str
+) -> tuple[str | None, bool, str | None]:
+    head_proc = run_git(root, ["rev-parse", "HEAD"], check=False)
+    if head_proc.returncode != 0:
+        return None, True, f"{gate}: failed to resolve exact HEAD commit SHA"
+    head_sha = head_proc.stdout.decode("utf-8", errors="replace").strip()
+    if not COMMIT_SHA_RE.match(head_sha):
+        return None, True, f"{gate}: unexpected HEAD commit SHA '{head_sha}'"
+
     if explicit_commit is not None and explicit_commit.strip():
         candidate = explicit_commit.strip()
         if not COMMIT_SHA_RE.match(candidate):
-            return None, f"APL-01: invalid commit SHA '{candidate}' (expected 40 lowercase hex chars)"
-        return candidate, None
-    proc = run_git(root, ["rev-parse", "HEAD"], check=False)
-    if proc.returncode != 0:
-        return None, "APL-01: failed to resolve exact HEAD commit SHA"
-    sha = proc.stdout.decode("utf-8", errors="replace").strip()
-    if not COMMIT_SHA_RE.match(sha):
-        return None, f"APL-01: unexpected HEAD commit SHA '{sha}'"
-    return sha, None
+            return None, True, f"{gate}: invalid commit SHA '{candidate}' (expected 40 lowercase hex chars)"
+        if candidate != head_sha:
+            return None, True, f"{gate}: --commit '{candidate}' does not match HEAD '{head_sha}'"
+
+    status_proc = run_git(root, ["status", "--porcelain"], check=False)
+    dirty = bool(status_proc.stdout.decode("utf-8", errors="replace").strip()) if status_proc.returncode == 0 else True
+    is_ci = os.environ.get("CI", "").lower() == "true"
+    if dirty and (is_ci or (explicit_commit is not None and explicit_commit.strip())):
+        return head_sha, True, f"{gate}: refusing to stamp commit '{head_sha}' on a dirty working tree"
+    return head_sha, dirty, None
+
+
+def _check_werror_scope(scope_label: str, scope_map: Any) -> list[str]:
+    if not isinstance(scope_map, dict):
+        return []
+    errors: list[str] = []
+    for raw_key, val in scope_map.items():
+        base_key = str(raw_key).split("[", 1)[0].strip()
+        if base_key in WARNING_AS_ERROR_SETTINGS and val not in (True, "YES"):
+            errors.append(f"APL-01: {scope_label} disabled {raw_key}={val!r}")
+    return errors
 
 
 def validate_warnings_as_errors_config(root: Path) -> list[str]:
-    """Verify warnings-as-errors flags stay enabled in the Xcode project spec before building."""
+    """Verify warnings-as-errors flags stay enabled across all scopes in the Xcode project spec."""
     spec_path = root / PROJECT_SPEC_REL
     if not spec_path.is_file():
         return [f"APL-01: missing {PROJECT_SPEC_REL.as_posix()}"]
@@ -135,26 +162,33 @@ def validate_warnings_as_errors_config(root: Path) -> list[str]:
         doc = yaml.safe_load(spec_path.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as exc:
         return [f"APL-01: failed to parse {PROJECT_SPEC_REL.as_posix()} ({exc})"]
-    base = doc.get("settings", {}).get("base", {}) if isinstance(doc, dict) else {}
+    if not isinstance(doc, dict):
+        return [f"APL-01: {PROJECT_SPEC_REL.as_posix()} must be a YAML mapping"]
+
+    top_settings = doc.get("settings", {})
+    base = top_settings.get("base", {}) if isinstance(top_settings, dict) else {}
     errors: list[str] = []
     for key in WARNING_AS_ERROR_SETTINGS:
-        val = base.get(key)
+        val = base.get(key) if isinstance(base, dict) else None
         if val not in (True, "YES"):
             errors.append(f"APL-01: {PROJECT_SPEC_REL.as_posix()} must enable {key}=YES (got {val!r})")
-    targets = doc.get("targets", {}) if isinstance(doc, dict) else {}
+    errors.extend(_check_werror_scope("settings.base", base))
+    top_configs = top_settings.get("configs") if isinstance(top_settings, dict) else None
+    if isinstance(top_configs, dict):
+        for cfg_name, cfg_map in top_configs.items():
+            errors.extend(_check_werror_scope(f"settings.configs.{cfg_name}", cfg_map))
+
+    targets = doc.get("targets", {})
     if isinstance(targets, dict):
         for target_name, t_cfg in targets.items():
             t_settings = t_cfg.get("settings", {}) if isinstance(t_cfg, dict) else {}
             if not isinstance(t_settings, dict):
                 continue
-            for scope_name, scope_map in (("base", t_settings.get("base")), *(t_settings.get("configs") or {}).items()):
-                if not isinstance(scope_map, dict):
-                    continue
-                for key in WARNING_AS_ERROR_SETTINGS:
-                    if key in scope_map and scope_map[key] not in (True, "YES"):
-                        errors.append(
-                            f"APL-01: target '{target_name}' ({scope_name}) disabled {key}={scope_map[key]!r}"
-                        )
+            errors.extend(_check_werror_scope(f"target '{target_name}' (base)", t_settings.get("base")))
+            t_configs = t_settings.get("configs")
+            if isinstance(t_configs, dict):
+                for cfg_name, cfg_map in t_configs.items():
+                    errors.extend(_check_werror_scope(f"target '{target_name}' ({cfg_name})", cfg_map))
     return errors
 
 
@@ -268,6 +302,7 @@ def _execute_xcodebuild_test(
     destination_label: str,
     ipad_covered: bool,
     commit: str,
+    dirty: bool,
     derived_data: Path,
     out_dir: Path,
     bundle_stem: str,
@@ -296,6 +331,7 @@ def _execute_xcodebuild_test(
         str(derived_data),
         "-resultBundlePath",
         str(staging_bundle),
+        *XCODEBUILD_WERROR_FLAGS,
         *(f"-only-testing:{sel}" for sel in only_testing),
         *(f"-skip-testing:{sel}" for sel in skip_testing),
         "test",
@@ -332,6 +368,12 @@ def _execute_xcodebuild_test(
             f"{gate} ({target}, destination={destination_label}, commit={commit}, "
             f"xcresult_id={xcresult_id or 'none'}): {counts['failed']} failing test(s)"
         )
+    elif counts["passed"] <= 0:
+        status = "fail"
+        err_msg = (
+            f"{gate} ({target}, destination={destination_label}, commit={commit}, "
+            f"xcresult_id={xcresult_id or 'none'}): 0 passing tests ({counts['skipped']} skipped)"
+        )
 
     record = DestinationRunRecord(
         gate=gate,
@@ -341,6 +383,7 @@ def _execute_xcodebuild_test(
         destination_label=destination_label,
         ipad_destination_covered=ipad_covered,
         commit=commit,
+        dirty=dirty,
         exit_code=proc.returncode,
         status=status,
         xcresult_path=_rel_or_str(root, bundle_path) if bundle_path.exists() else None,
@@ -371,7 +414,9 @@ def _resolve_ios_destination(
     udid, label, sim_err = _select_ios_simulator_udid(root)
     if sim_err or udid is None:
         return None, "", False, f"{gate}: {sim_err or 'no eligible iOS 26+ simulator destination found (B3)'}"
-    return f"platform=iOS Simulator,id={udid}", label, "ipad" in label.lower(), None
+    if "ipad" not in label.lower():
+        return None, label, False, f"{gate}: selected simulator '{label}' does not cover floor-mobile iPad class (A1)"
+    return f"platform=iOS Simulator,id={udid}", label, True, None
 
 
 def _preflight_apple_job(
@@ -380,26 +425,114 @@ def _preflight_apple_job(
     gate: str,
     commit_override: str | None,
     selectors: list[str] | None,
-) -> tuple[str | None, tuple[str, ...] | None, list[str]]:
+) -> tuple[str | None, bool, tuple[str, ...] | None, list[str]]:
     if sys.platform != "darwin":
-        return None, None, [f"{gate}: requires macOS (darwin) with full Xcode"]
-    commit, commit_err = _resolve_commit_sha(root, commit_override)
+        return None, True, None, [f"{gate}: requires macOS (darwin) with full Xcode"]
+    commit, dirty, commit_err = _resolve_commit_and_dirty(root, commit_override, gate=gate)
     if commit_err or commit is None:
-        return None, None, [commit_err or f"{gate}: failed to resolve commit SHA"]
+        return None, dirty, None, [commit_err or f"{gate}: failed to resolve commit SHA"]
     parsed_selectors, sel_err = validate_selectors(selectors, gate=gate)
     if sel_err is not None:
-        return commit, None, [sel_err]
+        return commit, dirty, None, [sel_err]
     errors = [
         *check_xcodeproj_drift(root, require_tool=True, allow_download=True),
         *validate_warnings_as_errors_config(root),
     ]
     if errors:
-        return commit, parsed_selectors, errors
+        return commit, dirty, parsed_selectors, errors
     if (root / "platform/web-extension/manifest.base.json").is_file():
         web_res = build_and_check_web_extension(root)
         if not web_res.ok:
-            return commit, parsed_selectors, list(web_res.errors)
-    return commit, parsed_selectors, []
+            return commit, dirty, parsed_selectors, list(web_res.errors)
+    return commit, dirty, parsed_selectors, []
+
+
+def _run_macos_with_canary(
+    root: Path,
+    *,
+    gate: str,
+    mac_dest: str,
+    commit: str,
+    dirty: bool,
+    derived_data: Path,
+    res_root: Path,
+    base_stem: str,
+    full_only_testing: tuple[str, ...],
+    full_skip_testing: tuple[str, ...],
+    unit_fallback_only_testing: tuple[str, ...],
+    explicit_selectors: tuple[str, ...] | None,
+    run_direct_launch_on_fallback: bool,
+    device_lab_enabled: bool,
+) -> tuple[list[DestinationRunRecord], list[str]]:
+    """Run macOS suite with Aqua/TCC Accessibility canary, preserving canary + fallback bundles without overwriting."""
+    run_mac = functools.partial(
+        _execute_xcodebuild_test,
+        root,
+        gate=gate,
+        target="macos",
+        scheme="UnpolarMacOS",
+        destination=mac_dest,
+        destination_label=mac_dest,
+        ipad_covered=False,
+        commit=commit,
+        dirty=dirty,
+        derived_data=derived_data,
+        out_dir=res_root / "macos",
+        timeout=360,
+    )
+    if explicit_selectors is not None:
+        rec = run_mac(bundle_stem=base_stem, only_testing=explicit_selectors, skip_testing=())
+        return [rec], ([rec.error] if rec.error is not None else [])
+
+    records: list[DestinationRunRecord] = []
+    if _macos_automation_mode_ready(root):
+        canary_rec = run_mac(
+            bundle_stem=base_stem,
+            only_testing=full_only_testing,
+            skip_testing=full_skip_testing,
+            canary_mode="macos-xcuitest-canary-pass",
+        )
+        records.append(canary_rec)
+        if canary_rec.status == "pass":
+            return records, []
+        raw_text = (root / canary_rec.raw_log_path).read_text(encoding="utf-8", errors="replace")
+        is_ci = os.environ.get("CI", "").lower() == "true"
+        if not (is_ci and is_hosted_macos_tcc_canary_failure(raw_text, canary_rec.failed_tests)):
+            return records, ([canary_rec.error] if canary_rec.error is not None else [])
+
+    # Preserve canary artifacts intact and run Swift unit/bridge fallback into a separate -fallback stem.
+    fallback_mode = "fallback_device_lab_floor_mac" if device_lab_enabled else "blocked_missing_macos_gui_or_tcc"
+    unit_rec = run_mac(
+        bundle_stem=f"{base_stem}-fallback",
+        only_testing=unit_fallback_only_testing,
+        skip_testing=(),
+        canary_mode=fallback_mode,
+    )
+    records.append(unit_rec)
+    if unit_rec.error is not None:
+        return records, [unit_rec.error]
+
+    if run_direct_launch_on_fallback:
+        launch_errs = _run_direct_macos_launch_smoke(derived_data / "Build" / "Products" / "Debug" / "Unpolar.app")
+        if launch_errs:
+            return records, launch_errs
+
+    if not device_lab_enabled:
+        blocked_err = (
+            f"{gate} (macos, commit={commit}, xcresult_id={unit_rec.xcresult_id}): "
+            "blocked — missing macOS Aqua GUI / TCC Accessibility prerequisite for XCUITest "
+            "(Swift unit/bridge fallback passed, but device-lab floor-mac is not enabled until task 017b)"
+        )
+        blocked_rec = DestinationRunRecord(
+            **{**asdict(unit_rec), "status": "blocked", "error": blocked_err},
+        )
+        (res_root / "macos" / f"{base_stem}-fallback.result.json").write_text(
+            json.dumps(blocked_rec.to_dict(), indent=2) + "\n",
+            encoding="utf-8",
+        )
+        records[-1] = blocked_rec
+        return records, [blocked_err]
+    return records, []
 
 
 def run_apple_test(
@@ -412,9 +545,10 @@ def run_apple_test(
     macos_destination: str | None = None,
     xcresult_root: Path | None = None,
     derived_data: Path | None = None,
+    device_lab_enabled: bool = DEVICE_LAB_ENABLED,
 ) -> AppleJobResult:
     """Run APL-01 explicit-destination iOS simulator and macOS build/test jobs."""
-    resolved_commit, only_sel, pre_errs = _preflight_apple_job(
+    resolved_commit, dirty, only_sel, pre_errs = _preflight_apple_job(
         root,
         gate="APL-01",
         commit_override=commit,
@@ -439,31 +573,24 @@ def run_apple_test(
         if mac_dest_err or mac_dest is None:
             errors.append(mac_dest_err or "APL-01: missing macOS destination")
         else:
-            run_ui = _macos_automation_mode_ready(root)
-            mac_only = only_sel if only_sel is not None else (() if run_ui else ("UnpolarMacOSTests",))
-            mac_skip = (
-                () if only_sel is not None else tuple(f"UnpolarMacOSUITests/{t}" for t in DEVICE_ONLY_MACOS_TESTS)
-            )
-            rec = _execute_xcodebuild_test(
+            mac_recs, mac_errs = _run_macos_with_canary(
                 root,
                 gate="APL-01",
-                target="macos",
-                scheme="UnpolarMacOS",
-                destination=mac_dest,
-                destination_label=mac_dest,
-                ipad_covered=False,
+                mac_dest=mac_dest,
                 commit=resolved_commit,
+                dirty=dirty,
                 derived_data=dd,
-                out_dir=res_root / "macos",
-                bundle_stem=f"UnpolarMacOS-{short_sha}",
-                only_testing=mac_only,
-                skip_testing=mac_skip,
-                timeout=360,
-                canary_mode="macos-ui-enabled" if run_ui else "macos-unit-only-locked-session",
+                res_root=res_root,
+                base_stem=f"UnpolarMacOS-{short_sha}",
+                full_only_testing=(),
+                full_skip_testing=tuple(f"UnpolarMacOSUITests/{t}" for t in DEVICE_ONLY_MACOS_TESTS),
+                unit_fallback_only_testing=("UnpolarMacOSTests",),
+                explicit_selectors=only_sel,
+                run_direct_launch_on_fallback=False,
+                device_lab_enabled=device_lab_enabled,
             )
-            records.append(rec)
-            if rec.error is not None:
-                errors.append(rec.error)
+            records.extend(mac_recs)
+            errors.extend(mac_errs)
 
     if target in (AppleJobTarget.ALL, AppleJobTarget.IOS_SIMULATOR):
         ios_dest, ios_label, ipad_ok, ios_err = _resolve_ios_destination(root, ios_destination, gate="APL-01")
@@ -481,6 +608,7 @@ def run_apple_test(
                 destination_label=ios_label,
                 ipad_covered=ipad_ok,
                 commit=resolved_commit,
+                dirty=dirty,
                 derived_data=dd,
                 out_dir=res_root / "ios-simulator",
                 bundle_stem=f"UnpolarIOS-{short_sha}",
@@ -501,56 +629,6 @@ def run_apple_test(
     return AppleJobResult("APL-01", resolved_commit, tuple(records), tuple(errors), summary)
 
 
-def _run_macos_smoke_with_canary(
-    root: Path,
-    *,
-    mac_dest: str,
-    commit: str,
-    derived_data: Path,
-    res_root: Path,
-    explicit_selectors: tuple[str, ...] | None,
-) -> tuple[list[DestinationRunRecord], list[str]]:
-    run_mac = functools.partial(
-        _execute_xcodebuild_test,
-        root,
-        gate="SMK-01",
-        target="macos",
-        scheme="UnpolarMacOS",
-        destination=mac_dest,
-        destination_label=mac_dest,
-        ipad_covered=False,
-        commit=commit,
-        derived_data=derived_data,
-        out_dir=res_root / "macos",
-        bundle_stem=f"smoke-UnpolarMacOS-{commit[:12]}",
-        skip_testing=(),
-        timeout=360,
-    )
-    if explicit_selectors is not None:
-        rec = run_mac(only_testing=explicit_selectors)
-        return [rec], ([rec.error] if rec.error is not None else [])
-
-    if _macos_automation_mode_ready(root):
-        rec = run_mac(
-            only_testing=(*MACOS_SMOKE_UNIT_SELECTORS, *MACOS_SMOKE_UI_SELECTORS),
-            canary_mode="macos-xcuitest-canary-pass",
-        )
-        if rec.status == "pass":
-            return [rec], []
-        raw_text = (root / rec.raw_log_path).read_text(encoding="utf-8", errors="replace")
-        is_ci = os.environ.get("CI", "").lower() == "true"
-        if not (is_ci and is_hosted_macos_tcc_canary_failure(raw_text, rec.failed_tests)):
-            return [rec], ([rec.error] if rec.error is not None else [])
-
-    # Hosted macOS lacks TCC Accessibility or local session is screen-locked:
-    # run Swift unit/bridge smoke + direct inert launch smoke and route macOS XCUITest to device-lab floor-mac.
-    unit_rec = run_mac(only_testing=MACOS_SMOKE_UNIT_SELECTORS, canary_mode="fallback_device_lab_floor_mac")
-    if unit_rec.error is not None:
-        return [unit_rec], [unit_rec.error]
-    launch_errs = _run_direct_macos_launch_smoke(derived_data / "Build" / "Products" / "Debug" / "Unpolar.app")
-    return [unit_rec], launch_errs
-
-
 def run_apple_smoke(
     root: Path,
     *,
@@ -561,9 +639,10 @@ def run_apple_smoke(
     macos_destination: str | None = None,
     xcresult_root: Path | None = None,
     derived_data: Path | None = None,
+    device_lab_enabled: bool = DEVICE_LAB_ENABLED,
 ) -> AppleJobResult:
     """Run SMK-01 observable smoke journey (inert launch, absent consent, typed CON-01 bridge, zero collection)."""
-    resolved_commit, only_sel, pre_errs = _preflight_apple_job(
+    resolved_commit, dirty, only_sel, pre_errs = _preflight_apple_job(
         root,
         gate="SMK-01",
         commit_override=commit,
@@ -593,6 +672,7 @@ def run_apple_smoke(
                 destination_label=ios_label,
                 ipad_covered=ipad_ok,
                 commit=resolved_commit,
+                dirty=dirty,
                 derived_data=dd,
                 out_dir=res_root / "ios-simulator",
                 bundle_stem=f"smoke-UnpolarIOS-{short_sha}",
@@ -613,13 +693,21 @@ def run_apple_smoke(
         if mac_dest_err or mac_dest is None:
             errors.append(mac_dest_err or "SMK-01: missing macOS destination")
         else:
-            mac_recs, mac_errs = _run_macos_smoke_with_canary(
+            mac_recs, mac_errs = _run_macos_with_canary(
                 root,
+                gate="SMK-01",
                 mac_dest=mac_dest,
                 commit=resolved_commit,
+                dirty=dirty,
                 derived_data=dd,
                 res_root=res_root,
+                base_stem=f"smoke-UnpolarMacOS-{short_sha}",
+                full_only_testing=(*MACOS_SMOKE_UNIT_SELECTORS, *MACOS_SMOKE_UI_SELECTORS),
+                full_skip_testing=(),
+                unit_fallback_only_testing=MACOS_SMOKE_UNIT_SELECTORS,
                 explicit_selectors=only_sel,
+                run_direct_launch_on_fallback=True,
+                device_lab_enabled=device_lab_enabled,
             )
             records.extend(mac_recs)
             errors.extend(mac_errs)

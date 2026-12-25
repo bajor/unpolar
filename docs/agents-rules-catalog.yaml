@@ -142,10 +142,9 @@ rules:
   file: AGENTS.md
   section: While you work
   rule: Never send user data to the developer (REQ-NO-COLLECTION), and never add a field, log line or diagnostic that carries raw page text or filter text.
-  classification: automated
+  classification: later_task
+  task: '031'
   gate: SEC-01
-  command: make check-fast
-  stage: C P B
 - id: root-work-08
   file: AGENTS.md
   section: While you work

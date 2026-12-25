@@ -60,10 +60,11 @@ Expected:
   simulator (`floor-mobile` class per ADR-0065).
 - For local macOS `XCUITest`, the desktop GUI session is unlocked and
   `automationmodetool` reports that Automation Mode does not require user
-  authentication. On headless hosted `macos-26` VMs lacking TCC Accessibility,
-  `make apple-smoke` falls back cleanly to Swift unit/bridge smoke plus direct
-  inert launch verification while routing macOS `XCUITest` to `device-lab`
-  `floor-mac`.
+  authentication. When macOS GUI / TCC Accessibility is unavailable, both
+  `make apple-test` and `make apple-smoke` preserve the canary `.xcresult`
+  alongside a separate `-fallback` Swift unit/bridge run and mark macOS
+  `blocked` until `device-lab` `floor-mac` is enabled in task `017b` (after
+  `017b`, macOS `XCUITest` routes cleanly to `device-lab` `floor-mac`).
 
 ## Drive
 
@@ -104,8 +105,8 @@ artifacts under `build/xcresult/`:
 
 Inspect each `*.result.json` before claiming a pass:
 
-- `commit` equals the exact 40-character `git rev-parse HEAD` SHA.
-- `exit_code == 0`, `status == "pass"`, `executed_tests > 0`, `failed_tests == 0`.
+- `commit` equals the exact 40-character `git rev-parse HEAD` SHA and `dirty == false`.
+- `exit_code == 0`, `status == "pass"`, `executed_tests > 0`, `passed_tests > 0`, `failed_tests == 0`.
 - `xcresult_id` is non-empty and binds `target`, `commit`, and bundle metadata.
 - For `ios-simulator`, `ipad_destination_covered == true` (`floor-mobile` class).
 

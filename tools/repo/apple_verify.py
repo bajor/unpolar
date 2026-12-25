@@ -284,7 +284,7 @@ def _select_ios_simulator_from_simctl(root: Path) -> tuple[str | None, str]:
             is_ipad_air = 1 if "iPad Air" in name else 0
             is_ipad = 1 if "iPad" in name else 0
             ver_label = f"{major}.{minor}.{patch}" if patch else f"{major}.{minor}"
-            candidates.append(((major, minor, patch, is_ipad_air, is_ipad), udid, f"{name} (iOS {ver_label})"))
+            candidates.append(((is_ipad, is_ipad_air, major, minor, patch), udid, f"{name} (iOS {ver_label})"))
     if not candidates:
         return None, ""
     candidates.sort(reverse=True)
@@ -331,7 +331,7 @@ def _select_ios_simulator_udid(root: Path) -> tuple[str | None, str, str | None]
             is_ipad_air = 1 if "iPad Air" in name else 0
             is_ipad = 1 if "iPad" in name else 0
             ver_label = f"{major}.{minor}.{patch}" if patch else f"{major}.{minor}"
-            candidates.append(((major, minor, patch, is_ipad_air, is_ipad), udid, f"{name} (iOS {ver_label})"))
+            candidates.append(((is_ipad, is_ipad_air, major, minor, patch), udid, f"{name} (iOS {ver_label})"))
 
         if candidates:
             candidates.sort(reverse=True)

@@ -219,6 +219,7 @@ def _validate_ledger_profile(
     if not has_handler_baseline:
         errors.append(f"PERF-03: {profile_id} is missing required 'handler-baseline' entry")
 
+    # ponytail: Defaults to 0 B before DecisionKit is pinned; task 072a reads pinned engine peak/ledger sum.
     engine_peak = raw_profile.get("engine_peak_bytes", 0)
     if isinstance(engine_peak, bool) or not isinstance(engine_peak, int) or engine_peak < 0:
         errors.append(f"PERF-03: {profile_id}.engine_peak_bytes must be a non-negative integer")
