@@ -35,8 +35,10 @@ final class UnpolarMacOSSmokeTests: XCTestCase {
             consentText.waitForExistence(timeout: 10),
             "Expected absent-consent state on macOS launch. Hierarchy:\n\(app.debugDescription)"
         )
+        let consentCopy = (consentText.value as? String ?? consentText.label)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         XCTAssertFalse(
-            consentText.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            consentCopy.isEmpty,
             "Absent-consent state must present non-empty localized copy"
         )
 
