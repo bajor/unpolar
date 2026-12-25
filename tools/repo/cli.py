@@ -340,11 +340,19 @@ def _build_parser() -> argparse.ArgumentParser:
     configure_perf_validator_parser(sub.add_parser("check-memory-ledger", help="Validate memory ledger (PERF-03)"))
     configure_perf_validator_parser(sub.add_parser("check-budgets", help="Validate budget citations (BUDGET-03)"))
 
-    p_cut = sub.add_parser("release-cut", help="Move Unreleased changelog entries under a SemVer heading (P16)")
+    p_cut = sub.add_parser(
+        "release-cut",
+        help="Move Unreleased changelog entries under a section-11 SemVer heading (P16)",
+    )
     p_cut.add_argument("--date", required=True, help="Explicit release date (YYYY-MM-DD)")
     p_cut.add_argument("--module", action="append", default=[], help="Module ID to cut (repeatable)")
     p_cut.add_argument("--version", default=None, help="Explicit SemVer (validated against section 11)")
-    p_cut.add_argument("--breaking", action="append", default=[], help="Module ID with breaking changes")
+    p_cut.add_argument(
+        "--breaking",
+        action="append",
+        default=[],
+        help="Module ID with breaking contract changes (repeatable)",
+    )
     p_cut.add_argument("--dry-run", action="store_true", help="Compute cut plan without modifying disk")
 
     p_rman = sub.add_parser(
