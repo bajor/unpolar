@@ -601,7 +601,7 @@ def format_github_outputs(
         "base_sha": base_sha,
         "diff_scoped": "true" if diff_scoped else "false",
         "run_actionlint": "true" if run_actionlint else "false",
-        "run_apple": "true" if selection.product_closure_selected else "false",
+        "run_apple": "true" if (selection.product_closure_selected or selection.perf_closure_selected) else "false",
         "docs_only": "true" if effective_docs_only else "false",
         "root_set_changed": "true" if selection.root_set_files else "false",
         "run_swift_checks": "true" if selection.swift_checks_needed else "false",

@@ -254,7 +254,7 @@ def check_xcodeproj_drift(
         return errors
 
 
-def _select_ios_simulator_from_simctl(root: Path) -> tuple[str | None, str]:
+def _select_ios_simulator_from_simctl(root: Path, *, prefer_ipad: bool = False) -> tuple[str | None, str]:
     proc = _run(["xcrun", "simctl", "list", "devices", "available", "-j"], cwd=root, timeout=30)
     if proc.returncode != 0:
         return None, ""
@@ -284,7 +284,12 @@ def _select_ios_simulator_from_simctl(root: Path) -> tuple[str | None, str]:
             is_ipad_air = 1 if "iPad Air" in name else 0
             is_ipad = 1 if "iPad" in name else 0
             ver_label = f"{major}.{minor}.{patch}" if patch else f"{major}.{minor}"
-            candidates.append(((is_ipad, is_ipad_air, major, minor, patch), udid, f"{name} (iOS {ver_label})"))
+            sort_key = (
+                (is_ipad, is_ipad_air, major, minor, patch)
+                if prefer_ipad
+                else (major, minor, patch, is_ipad_air, is_ipad)
+            )
+            candidates.append((sort_key, udid, f"{name} (iOS {ver_label})"))
     if not candidates:
         return None, ""
     candidates.sort(reverse=True)
@@ -292,7 +297,7 @@ def _select_ios_simulator_from_simctl(root: Path) -> tuple[str | None, str]:
     return udid, label
 
 
-def _select_ios_simulator_udid(root: Path) -> tuple[str | None, str, str | None]:
+def _select_ios_simulator_udid(root: Path, *, prefer_ipad: bool = False) -> tuple[str | None, str, str | None]:
     dest_re = re.compile(
         r"\{\s*platform:iOS Simulator,(?:\s*arch:[^,]+,)?\s*id:([^,]+),\s*OS:(\d+)\.(\d+)(?:\.(\d+))?,\s*name:([^}]+?)\s*\}"
     )
@@ -331,14 +336,19 @@ def _select_ios_simulator_udid(root: Path) -> tuple[str | None, str, str | None]
             is_ipad_air = 1 if "iPad Air" in name else 0
             is_ipad = 1 if "iPad" in name else 0
             ver_label = f"{major}.{minor}.{patch}" if patch else f"{major}.{minor}"
-            candidates.append(((is_ipad, is_ipad_air, major, minor, patch), udid, f"{name} (iOS {ver_label})"))
+            sort_key = (
+                (is_ipad, is_ipad_air, major, minor, patch)
+                if prefer_ipad
+                else (major, minor, patch, is_ipad_air, is_ipad)
+            )
+            candidates.append((sort_key, udid, f"{name} (iOS {ver_label})"))
 
         if candidates:
             candidates.sort(reverse=True)
             _, udid, label = candidates[0]
             return udid, label, None
 
-        fallback_udid, fallback_label = _select_ios_simulator_from_simctl(root)
+        fallback_udid, fallback_label = _select_ios_simulator_from_simctl(root, prefer_ipad=prefer_ipad)
         if fallback_udid is not None:
             return fallback_udid, fallback_label, None
 
