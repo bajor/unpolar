@@ -600,11 +600,14 @@ class P03eR1BoundarySkillTests(unittest.TestCase):
     def test_agents_md_mandates_verify_r1_boundaries(self) -> None:
         """@task-P03e A1 & Deliver #3: root AGENTS.md mandates running verify-r1-boundaries as active before every push."""
         agents_text = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
-        self.assertIn(".agents/skills/verify-r1-boundaries/SKILL.md", agents_text)
-        self.assertIn("verify_r1_boundaries.py all", agents_text)
-        active_idx = agents_text.index(".agents/skills/verify-r1-boundaries/SKILL.md")
-        once_added_idx = agents_text.index("Once added by their cards:")
-        self.assertLess(active_idx, once_added_idx)
+        normalized = " ".join(agents_text.split())
+        self.assertIn(".agents/skills/verify-r1-boundaries/SKILL.md", normalized)
+        self.assertIn("verify_r1_boundaries.py all", normalized)
+        self.assertIn("**active, mandatory before every push**, task `P03e`", normalized)
+        if "Once added by their cards:" in normalized:
+            active_idx = normalized.index(".agents/skills/verify-r1-boundaries/SKILL.md")
+            once_added_idx = normalized.index("Once added by their cards:")
+            self.assertLess(active_idx, once_added_idx)
 
 
 if __name__ == "__main__":

@@ -31,21 +31,19 @@ from .perf_history import (
     validate_profiles_dir,
     validate_structured_record,
 )
+from .perf_validators import (
+    BUDGETS_REL,
+    PROFILE_CAPS_MIB,
+    check_memory_ledger,
+)
 
-MIB_BYTES = 1_048_576
 PERF_DIR = Path("perf")
-BUDGETS_REL = PERF_DIR / "budgets.yaml"
-LEDGER_REL = PERF_DIR / "memory-ledger.yaml"
 LIVE_CI_DEFAULT_DIR_REL = Path("build/perf")
 EXPECTED_DISTRIBUTION: dict[str, Any] = {
     "in_app_device_check": "none",
     "ios_required_device_capabilities": ["iphone-performance-gaming-tier"],
     "macos_architectures": ["arm64"],
     "deployment_target": {"ios": "26.0", "ipados": "26.0", "macos": "26.0"},
-}
-PROFILE_CAPS_MIB: dict[str, tuple[str, int]] = {
-    "ios-decision": ("peak_handler_footprint_mib", 124),
-    "macos-decision": ("peak_service_footprint_mib", 730),
 }
 
 
@@ -151,74 +149,9 @@ def validate_budgets(root: Path) -> tuple[dict[str, Any] | None, list[str]]:
     return budgets, errors
 
 
-def _validate_ledger_profile(profile_id: str, raw_profile: Any, expected_cap_mib: int) -> list[str]:
-    if not isinstance(raw_profile, dict):
-        return [f"PERF-03: {LEDGER_REL.as_posix()} missing profile '{profile_id}'"]
-    errors: list[str] = []
-    cap_mib = raw_profile.get("peak_cap_mib")
-    if cap_mib != expected_cap_mib or isinstance(cap_mib, bool):
-        errors.append(
-            f"PERF-03: {LEDGER_REL.as_posix()} profiles.{profile_id}.peak_cap_mib is {cap_mib!r}, "
-            f"expected {expected_cap_mib}"
-        )
-    entries = raw_profile.get("entries")
-    if not isinstance(entries, list) or not entries:
-        return [*errors, f"PERF-03: {LEDGER_REL.as_posix()} profiles.{profile_id}.entries must be non-empty"]
-
-    steady_bytes = 0
-    max_transient_bytes = 0
-    has_handler_baseline = False
-    for idx, entry in enumerate(entries):
-        if not isinstance(entry, dict):
-            errors.append(f"PERF-03: {profile_id}.entries[{idx}] must be a mapping")
-            continue
-        entry_id = str(entry.get("id", "")).strip()
-        if entry_id == "handler-baseline":
-            has_handler_baseline = True
-            standalone = entry.get("measured_standalone_bytes")
-            if not isinstance(standalone, int) or isinstance(standalone, bool) or standalone <= 0:
-                errors.append(f"PERF-03: {profile_id}.handler-baseline requires positive measured_standalone_bytes")
-        raw_max = entry.get("max_bytes")
-        charge = str(entry.get("charge", "")).strip()
-        if raw_max is None:
-            continue
-        if not isinstance(raw_max, int) or isinstance(raw_max, bool) or raw_max < 0:
-            errors.append(f"PERF-03: {profile_id}.{entry_id or idx} has invalid max_bytes {raw_max!r}")
-            continue
-        if charge == "steady":
-            steady_bytes += raw_max
-        elif charge == "transient":
-            max_transient_bytes = max(max_transient_bytes, raw_max)
-        else:
-            errors.append(f"PERF-03: {profile_id}.{entry_id or idx} has invalid charge '{charge}'")
-
-    if not has_handler_baseline:
-        errors.append(f"PERF-03: {profile_id} is missing required 'handler-baseline' entry")
-    total_bytes = steady_bytes + max_transient_bytes
-    cap_bytes = expected_cap_mib * MIB_BYTES
-    if total_bytes > cap_bytes:
-        errors.append(
-            f"PERF-03: {profile_id} ledger sum ({total_bytes} B) exceeds peak_cap_mib "
-            f"({expected_cap_mib} MiB = {cap_bytes} B)"
-        )
-    return errors
-
-
 def validate_memory_ledger(root: Path) -> list[str]:
     """Validate product memory ledger against binary MiB hard caps (PERF-03)."""
-    ledger, errors = _load_yaml_mapping(root / LEDGER_REL, LEDGER_REL.as_posix())
-    if errors or ledger is None:
-        return errors
-    if ledger.get("schema") != 1 or isinstance(ledger.get("schema"), bool):
-        errors.append(f"PERF-03: {LEDGER_REL.as_posix()} 'schema' must be 1")
-    if ledger.get("memory_unit") != "MiB":
-        errors.append(f"PERF-03: {LEDGER_REL.as_posix()} 'memory_unit' must be 'MiB' (ADR-0072)")
-    profiles = ledger.get("profiles")
-    if not isinstance(profiles, dict):
-        return [*errors, f"PERF-03: {LEDGER_REL.as_posix()} is missing 'profiles' mapping"]
-    for profile_id, (_, expected_cap) in PROFILE_CAPS_MIB.items():
-        errors.extend(_validate_ledger_profile(profile_id, profiles.get(profile_id), expected_cap))
-    return errors
+    return list(check_memory_ledger(root).errors)
 
 
 def _validate_legacy_flat_record(

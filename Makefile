@@ -24,6 +24,11 @@ DRY_RUN ?= 0
 REUSE_RESULTS ?=
 RESULTS_DIR ?=
 REGISTRY ?=
+TARGET ?= all
+SELECTOR ?=
+IOS_DESTINATION ?=
+MACOS_DESTINATION ?=
+XCRESULT_ROOT ?=
 _EFFECTIVE_MODULE_LANG = $(if $(filter command line,$(origin LANG)),$(LANG),$(MODULE_LANG))
 INSTALL_ACTIONLINT ?= 1
 ARCH_SOURCE ?= ../unpolar-architecture
@@ -33,10 +38,10 @@ REF ?=
 PERF_REPO ?= $(UNPOLAR_PERFORMANCE_REPO)
 REPORT_COMMIT ?= HEAD
 
-.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens visual-check check-release generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts check-graph check-licenses check-security check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-visual-reports check-apple check-fast check check-all-portable check-all-macos check-all test
+.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens visual-check check-release generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts check-graph check-licenses check-security check-memory-ledger check-budgets check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-visual-reports check-apple apple-test apple-smoke check-fast check check-all-portable check-all-macos check-all test
 
 help:
-	@echo "Targets: bootstrap, sync-ts, sync-macos-tools, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, gen-arch-diagram, check-arch-diagram, gen-tokens, check-tokens, visual-check, check-release, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-visual-reports, check-apple, check, check-all-portable, check-all-macos, check-all, test"
+	@echo "Targets: bootstrap, sync-ts, sync-macos-tools, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, gen-arch-diagram, check-arch-diagram, gen-tokens, check-tokens, visual-check, check-release, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-memory-ledger, check-budgets, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-visual-reports, check-apple, apple-test, apple-smoke, check, check-all-portable, check-all-macos, check-all, test"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -257,6 +262,18 @@ check-security:
 	if [ -n "$(PAYLOAD)" ]; then set -- "$$@" --payload "$(PAYLOAD)"; fi; \
 	$(REPO_PY) "$$@"
 
+check-memory-ledger:
+	@set -- tools/repo check-memory-ledger; \
+	if [ "$(STAGED)" = "1" ]; then set -- "$$@" --staged; fi; \
+	if [ -n "$(MODE)" ]; then set -- "$$@" --mode "$(MODE)"; fi; \
+	$(REPO_PY) "$$@"
+
+check-budgets:
+	@set -- tools/repo check-budgets; \
+	if [ "$(STAGED)" = "1" ]; then set -- "$$@" --staged; fi; \
+	if [ -n "$(MODE)" ]; then set -- "$$@" --mode "$(MODE)"; fi; \
+	$(REPO_PY) "$$@"
+
 check-fast-swift:
 	@if [ "$$(uname -s)" != "Darwin" ]; then \
 		echo "FMT-01/LINT-01: make check-fast-swift requires macOS (Darwin); never passes as a stub on Linux" >&2; \
@@ -290,6 +307,8 @@ check-fast-portable: preflight
 	@$(REPO_PY) tools/repo check-licenses
 	@$(REPO_PY) tools/repo gen-acknowledgements --check
 	@$(REPO_PY) tools/repo check-security
+	@$(REPO_PY) tools/repo check-memory-ledger
+	@$(REPO_PY) tools/repo check-budgets
 	@$(REPO_PY) tools/repo check-source-quality
 	@if [ -f package.json ]; then $(REPO_PY) tools/repo check-web-extension; fi
 	@$(REPO_PY) tools/repo check-graph
@@ -315,6 +334,8 @@ check-fast-staged:
 	@$(REPO_PY) tools/repo check-licenses --staged
 	@$(REPO_PY) tools/repo gen-acknowledgements --check --staged
 	@$(REPO_PY) tools/repo check-security --staged
+	@$(REPO_PY) tools/repo check-memory-ledger --staged
+	@$(REPO_PY) tools/repo check-budgets --staged
 	@$(REPO_PY) tools/repo check-source-quality --staged
 	@if [ -f package.json ]; then $(REPO_PY) tools/repo check-web-extension --staged; fi
 	@$(REPO_PY) tools/repo check-graph --staged
@@ -429,6 +450,24 @@ check-swift:
 
 check-apple:
 	@$(REPO_PY) tools/repo check-apple
+
+apple-test:
+	@set -- tools/repo apple-test --target "$(TARGET)"; \
+	if [ -n "$(COMMIT)" ]; then set -- "$$@" --commit "$(COMMIT)"; fi; \
+	if [ "$(origin SELECTOR)" = "command line" ] || [ -n "$(SELECTOR)" ]; then set -- "$$@" --selector "$(SELECTOR)"; fi; \
+	if [ -n "$(IOS_DESTINATION)" ]; then set -- "$$@" --ios-destination "$(IOS_DESTINATION)"; fi; \
+	if [ -n "$(MACOS_DESTINATION)" ]; then set -- "$$@" --macos-destination "$(MACOS_DESTINATION)"; fi; \
+	if [ -n "$(XCRESULT_ROOT)" ]; then set -- "$$@" --xcresult-root "$(XCRESULT_ROOT)"; fi; \
+	$(REPO_PY) "$$@"
+
+apple-smoke:
+	@set -- tools/repo apple-smoke --target "$(TARGET)"; \
+	if [ -n "$(COMMIT)" ]; then set -- "$$@" --commit "$(COMMIT)"; fi; \
+	if [ "$(origin SELECTOR)" = "command line" ] || [ -n "$(SELECTOR)" ]; then set -- "$$@" --selector "$(SELECTOR)"; fi; \
+	if [ -n "$(IOS_DESTINATION)" ]; then set -- "$$@" --ios-destination "$(IOS_DESTINATION)"; fi; \
+	if [ -n "$(MACOS_DESTINATION)" ]; then set -- "$$@" --macos-destination "$(MACOS_DESTINATION)"; fi; \
+	if [ -n "$(XCRESULT_ROOT)" ]; then set -- "$$@" --xcresult-root "$(XCRESULT_ROOT)"; fi; \
+	$(REPO_PY) "$$@"
 
 check-traceability:
 	@set -- tools/repo check-traceability; \

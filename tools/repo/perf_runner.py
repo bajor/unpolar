@@ -39,7 +39,8 @@ from .perf_history import (
     metric_direction,
     select_device_baseline,
 )
-from .r1_performance import MIB_BYTES, validate_budgets
+from .perf_validators import MIB_BYTES
+from .r1_performance import validate_budgets
 
 LOCK_DIR = Path("/tmp/unpolar-device-locks")
 REQUIRED_MOBILE_PRODUCT_TYPE = "iPad15,3"
