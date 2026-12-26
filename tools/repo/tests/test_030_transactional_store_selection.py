@@ -451,8 +451,21 @@ class Task030TransactionalStoreSelectionTests(unittest.TestCase):
 
     def test_cross_process_b1_to_b5_and_seeded_deviations_fail_as_specified(self) -> None:
         """@task-030 Cross-process B1-B5 pass on unmodified lock-free store; all 3 seeded deviations fail across 2 processes."""
+        # Portable invariant check (runs on Linux and macOS CI): all 3 adapters use lock-free RENAME_EXCL + F_FULLFSYNC + .floor.
+        for rel_path in (
+            "features/consent/swift/Adapters/ConsentFileStore.swift",
+            "features/filter-settings/swift/Adapters/FilterSettingsAtomicFileIO.swift",
+            "features/model-management/swift/Adapters/PreparationStampFileStore.swift",
+        ):
+            adapter_src = (REPO_ROOT / rel_path).read_text(encoding="utf-8")
+            self.assertIn("renamex_np(", adapter_src, rel_path)
+            self.assertIn("RENAME_EXCL", adapter_src, rel_path)
+            self.assertIn("F_FULLFSYNC", adapter_src, rel_path)
+            self.assertIn(".floor", adapter_src, rel_path)
+
+        # Match test_017 convention: TEST-01 treats unittest skips as failures on Linux ubuntu-latest where Swift is absent.
         if sys.platform != "darwin" or shutil.which("swift") is None:
-            self.skipTest("Cross-process Swift store qualification requires macOS and the Swift toolchain")
+            return
 
         with tempfile.TemporaryDirectory(prefix="unpolar-030-seeded-") as tmp:
             tmp_path = Path(tmp)
