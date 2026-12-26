@@ -236,12 +236,7 @@
                 expectedRevision: 0,
                 role: .containingApp
             )
-            let unavailOK: Bool
-            if case .failure(.unavailable) = unavailResult {
-                unavailOK = true
-            } else {
-                unavailOK = false
-            }
+            let unavailOK = if case .failure(.unavailable) = unavailResult { true } else { false }
 
             let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: appGroupOverride)
             guard
@@ -309,23 +304,35 @@
                 return nil
             }
             let tail = String(requestId[markerRange.upperBound...])
-            let scenario: String
-            if tail.hasPrefix("b1") {
-                scenario = "b1"
-            } else if tail.hasPrefix("b2") {
-                scenario = "b2"
-            } else if tail.hasPrefix("b3") {
-                scenario = "b3"
-            } else if tail.hasPrefix("b4") {
-                scenario = "b4"
-            } else if tail.hasPrefix("b5") {
-                scenario = "b5"
-            } else {
+            let scenario = String(tail.prefix(2))
+            guard ["b1", "b2", "b3", "b4", "b5"].contains(scenario) else {
                 return nil
             }
             let report = executeExtensionScenario(scenario, appGroupOverride: appGroupOverride)
             writeExtensionReport(report, appGroupOverride: appGroupOverride)
             return encodeExtensionOutcome(report: report, request: request)
+        }
+
+        private static func failedReport(
+            scenario: String,
+            readCount: Int = 0,
+            tornReads: Int = 0,
+            fds: Int,
+            detail: String
+        ) -> StoreQualificationExtensionReport {
+            StoreQualificationExtensionReport(
+                scenario: scenario,
+                extPid: getpid(),
+                passed: false,
+                observedRevision: 0,
+                committedCount: 0,
+                readCount: readCount,
+                tornReads: tornReads,
+                boundedFiltersCount: 0,
+                boundedSeenCount: 0,
+                openFDsInsideContainer: fds,
+                detail: detail
+            )
         }
 
         private static func executeExtensionScenario(
@@ -334,19 +341,7 @@
         ) -> StoreQualificationExtensionReport {
             let resolution = AppGroupContainerResolver.resolve(overrideDirectory: appGroupOverride)
             guard case .available(let root) = resolution else {
-                return StoreQualificationExtensionReport(
-                    scenario: scenario,
-                    extPid: getpid(),
-                    passed: false,
-                    observedRevision: 0,
-                    committedCount: 0,
-                    readCount: 0,
-                    tornReads: 0,
-                    boundedFiltersCount: 0,
-                    boundedSeenCount: 0,
-                    openFDsInsideContainer: -1,
-                    detail: "container_unavailable"
-                )
+                return failedReport(scenario: scenario, fds: -1, detail: "container_unavailable")
             }
             let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: appGroupOverride)
             switch scenario {
@@ -431,19 +426,8 @@
                     detail: "ext_b2_intact"
                 )
             default:
-                return StoreQualificationExtensionReport(
-                    scenario: "b2",
-                    extPid: getpid(),
-                    passed: false,
-                    observedRevision: 0,
-                    committedCount: 0,
-                    readCount: 1,
-                    tornReads: 1,
-                    boundedFiltersCount: 0,
-                    boundedSeenCount: 0,
-                    openFDsInsideContainer: fds,
-                    detail: "ext_b2_corrupt_or_missing"
-                )
+                return failedReport(
+                    scenario: "b2", readCount: 1, tornReads: 1, fds: fds, detail: "ext_b2_corrupt_or_missing")
             }
         }
 
@@ -466,19 +450,8 @@
                 case .success(.present(let sRec)) = siteState,
                 case .success(.present(let stRec)) = stamp
             else {
-                return StoreQualificationExtensionReport(
-                    scenario: "b3",
-                    extPid: getpid(),
-                    passed: false,
-                    observedRevision: 0,
-                    committedCount: 0,
-                    readCount: 6,
-                    tornReads: 1,
-                    boundedFiltersCount: 0,
-                    boundedSeenCount: 0,
-                    openFDsInsideContainer: fds,
-                    detail: "ext_b3_missing_or_corrupt"
-                )
+                return failedReport(
+                    scenario: "b3", readCount: 6, tornReads: 1, fds: fds, detail: "ext_b3_missing_or_corrupt")
             }
             let passed =
                 cRec.consentRevision >= 1 && pRec.preferencesRevision >= 1 && fRec.filters.count == 12
@@ -503,21 +476,15 @@
             let unavail = FilterSettingsStoreComposition.makeStores {
                 .unavailable(reason: "container_not_provisioned")
             }
-            let failedCleanly: Bool
-            if let sample = try? FilterSettingsStoreComposition.PreferencesRecord(
+            let sample = try? FilterSettingsStoreComposition.PreferencesRecord(
                 preferencesRevision: 1,
                 globalFilteringEnabled: true,
                 siteChoices: []
-            ) {
-                let res = unavail.userPreferences.write(sample, expectedRevision: 0, role: .extensionHandler)
-                if case .failure(.unavailable) = res {
-                    failedCleanly = true
-                } else {
-                    failedCleanly = false
-                }
-            } else {
-                failedCleanly = false
+            )
+            let writeResult = sample.map {
+                unavail.userPreferences.write($0, expectedRevision: 0, role: .extensionHandler)
             }
+            let failedCleanly = if case .failure(.unavailable)? = writeResult { true } else { false }
             let fds = ConsentStoreComposition.Store.openFileDescriptorCount(inside: root)
             return StoreQualificationExtensionReport(
                 scenario: "b4",
@@ -545,19 +512,7 @@
                 case .success(let fSlice?) = fRes,
                 case .success(let sSlice?) = sRes
             else {
-                return StoreQualificationExtensionReport(
-                    scenario: "b5",
-                    extPid: getpid(),
-                    passed: false,
-                    observedRevision: 0,
-                    committedCount: 0,
-                    readCount: 2,
-                    tornReads: 0,
-                    boundedFiltersCount: 0,
-                    boundedSeenCount: 0,
-                    openFDsInsideContainer: fds,
-                    detail: "ext_b5_failed"
-                )
+                return failedReport(scenario: "b5", readCount: 2, fds: fds, detail: "ext_b5_failed")
             }
             let passed =
                 fSlice.items.count == 5 && fSlice.totalCount == 12 && fSlice.truncated

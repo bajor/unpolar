@@ -14,28 +14,10 @@ struct AtomicWriteSpec<Record: Equatable & Sendable>: Sendable {
     let record: Record
     let expectedRevision: Int64?
     let role: FilterSettingsWriteRole
-    let allowCorruptOverwrite: Bool
+    var allowCorruptOverwrite: Bool = false
     let revisionOf: @Sendable (Record) -> Int64
     let encode: @Sendable (Record) -> [UInt8]
     let decodeRevision: @Sendable ([UInt8]) throws(FilterSettingsStoreError) -> Int64
-
-    init(
-        record: Record,
-        expectedRevision: Int64?,
-        role: FilterSettingsWriteRole,
-        allowCorruptOverwrite: Bool = false,
-        revisionOf: @escaping @Sendable (Record) -> Int64,
-        encode: @escaping @Sendable (Record) -> [UInt8],
-        decodeRevision: @escaping @Sendable ([UInt8]) throws(FilterSettingsStoreError) -> Int64
-    ) {
-        self.record = record
-        self.expectedRevision = expectedRevision
-        self.role = role
-        self.allowCorruptOverwrite = allowCorruptOverwrite
-        self.revisionOf = revisionOf
-        self.encode = encode
-        self.decodeRevision = decodeRevision
-    }
 }
 
 /// Narrow internal POSIX atomic-rename file engine scoped strictly to `FilterSettingsAdapters` (`030`).
