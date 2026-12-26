@@ -68,8 +68,28 @@ class SyncState(NamedTuple):
     initialized: bool
 
 
+SCRUBBED_GIT_ENV_VARS: tuple[str, ...] = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_INDEX_FILE",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_PREFIX",
+)
+
+
+def sanitized_subprocess_env(base_env: dict[str, str] | None = None) -> dict[str, str]:
+    env = dict(os.environ if base_env is None else base_env)
+    for var in SCRUBBED_GIT_ENV_VARS:
+        env.pop(var, None)
+    return env
+
+
 def run_cmd(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(cmd, cwd=str(cwd), capture_output=True, text=True, check=False)
+    return subprocess.run(
+        cmd, cwd=str(cwd), env=sanitized_subprocess_env(), capture_output=True, text=True, check=False
+    )
 
 
 def _has_pyyaml() -> bool:
@@ -492,6 +512,26 @@ def _check_html_links(repo_root: Path, perf_name: str, html_path: Path, has_sync
     return errors
 
 
+def _architecture_lock_matches_perf_meta(repo_root: Path, perf_root: Path) -> tuple[bool, str | None]:
+    lock_path = repo_root / "architecture.lock.json"
+    if not lock_path.is_file():
+        return True, None
+    try:
+        lock_data = json.loads(lock_path.read_text(encoding="utf-8"))
+        meta = load_meta(perf_root=perf_root)
+    except (json.JSONDecodeError, TypeError, ValueError, OSError):
+        return True, None
+    lock_commit = str(lock_data.get("commit", "")).strip() if isinstance(lock_data, dict) else ""
+    perf_arch = str(meta.get("source_commit", "")).strip()
+    if lock_commit and perf_arch and not (lock_commit.startswith(perf_arch) or perf_arch.startswith(lock_commit)):
+        return (
+            False,
+            f"architecture.lock.json ({lock_commit[:7]}) != unpolar-performance source_commit ({perf_arch[:7]}); "
+            "deferring cross-repo unpolar-architecture doc links to unpolar-architecture verify-performance-sync",
+        )
+    return True, None
+
+
 def check_links(
     repo_root: Path,
     perf_root: Path,
@@ -504,7 +544,10 @@ def check_links(
     src_dir = perf_root / "src"
     if not src_dir.exists():
         return [f"missing `{src_dir}`"]
-    has_synced_arch = (repo_root / "docs" / "architecture").is_dir()
+    arch_synced, arch_note = _architecture_lock_matches_perf_meta(repo_root=repo_root, perf_root=perf_root)
+    if arch_note:
+        print(f"[links] INFO: {arch_note}")
+    has_synced_arch = (repo_root / "docs" / "architecture").is_dir() and arch_synced
     errors: list[str] = []
     for html_path in sorted(src_dir.glob("*.html")):
         errors.extend(
@@ -872,6 +915,11 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Defer watched-path detect, links, and parity on non-main branches while running strictly on main",
     )
+    parser.add_argument(
+        "--allow-missing-sibling-in-ci",
+        action="store_true",
+        help="Exit 0 with warning when CI has no sibling unpolar-performance checkout",
+    )
     return parser
 
 
@@ -879,6 +927,9 @@ def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     repo_root = args.repo_root.resolve()
     perf_root = _resolve_perf_root(repo_root=repo_root, perf_root_arg=args.perf_root)
+    if args.allow_missing_sibling_in_ci and not perf_root.exists():
+        print(f"[perf-sync] WARN: skipping because sibling `{perf_root}` is absent (--allow-missing-sibling-in-ci)")
+        return 0
     branch_name = current_branch_name(repo_root=repo_root)
     feature_branch = args.branch_safe and branch_name != "main"
     suites = ("doctor", "detect", "links", "parity", "site") if args.command == "all" else (args.command,)

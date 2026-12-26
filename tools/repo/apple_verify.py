@@ -23,15 +23,16 @@ from pathlib import Path
 from .apple_audit_policy import (
     DEVICE_ONLY_IOS_TESTS,
     DEVICE_ONLY_MACOS_TESTS,
-    FORBIDDEN_LINK_MARKERS,
-    FORBIDDEN_SYMBOL_PATTERNS,
     IOS_MACHO_ALLOWED_ENTITLEMENTS,
     MACOS_DEBUG_ALLOWED_ENTITLEMENTS,
     MACOS_DEBUG_ALLOWED_MACH_EXCEPTIONS,
     MACOS_RELEASE_ALLOWED_ENTITLEMENTS,
     inspect_plist_values,
+    scan_binary_links,
+    scan_binary_symbols,
     scan_shared_settings_and_logs,
 )
+from .ownership import load_module_registry
 from .toolchain import (
     XCODEGEN_VER_RE,
     VersionRange,
@@ -426,6 +427,8 @@ def _inspect_binary_linkage_and_arch(
     expect_arm64_only: bool,
     expect_rpath_framework: bool = False,
     forbid_debug_fixture_strings: bool = False,
+    forbid_metal: bool = False,
+    forbid_llama_symbols: bool = False,
 ) -> list[str]:
     if not binary.is_file():
         return [f"APPLE-01: expected built binary missing: {binary.name}"]
@@ -448,17 +451,14 @@ def _inspect_binary_linkage_and_arch(
             errors.append(f"APPLE-01: otool -L failed for {item.name}: {otool_proc.stderr.strip()}")
         else:
             combined_otool += f"\n{otool_proc.stdout}"
-            for marker in FORBIDDEN_LINK_MARKERS:
-                if marker in otool_proc.stdout:
-                    errors.append(f"REL-01: {item.name} links forbidden framework '{marker}'")
+            errors.extend(scan_binary_links(item.name, otool_proc.stdout, forbid_metal=forbid_metal))
 
-        nm_proc = _run(["nm", "-u", str(item)], cwd=item.parent, timeout=15)
+        # Scan both defined and undefined external symbols so statically linked symbols cannot bypass audit.
+        nm_proc = _run(["nm", "-g", str(item)], cwd=item.parent, timeout=15)
         if nm_proc.returncode != 0:
-            errors.append(f"APPLE-01: nm -u failed for {item.name}: {nm_proc.stderr.strip()}")
+            errors.append(f"APPLE-01: nm -g failed for {item.name}: {nm_proc.stderr.strip()}")
         else:
-            for label, pat in FORBIDDEN_SYMBOL_PATTERNS:
-                if pat.search(nm_proc.stdout):
-                    errors.append(f"REL-01: {item.name} references forbidden symbol ({label})")
+            errors.extend(scan_binary_symbols(item.name, nm_proc.stdout, forbid_llama_symbols=forbid_llama_symbols))
 
         if forbid_debug_fixture_strings:
             str_proc = _run(["strings", str(item)], cwd=item.parent, timeout=15)
@@ -552,7 +552,12 @@ def _inspect_macho_entitlements(
     return errors
 
 
-def _inspect_macos_products(products_dir: Path, *, is_release: bool) -> list[str]:
+def _inspect_macos_products(
+    products_dir: Path,
+    *,
+    is_release: bool,
+    forbid_llama_symbols: bool = False,
+) -> list[str]:
     app = products_dir / "Unpolar.app"
     ext = app / "Contents" / "PlugIns" / "UnpolarSafariExtension.appex"
     xpc = app / "Contents" / "XPCServices" / "app.unpolar.macos.inference-xpc.xpc"
@@ -585,6 +590,7 @@ def _inspect_macos_products(products_dir: Path, *, is_release: bool) -> list[str
             app / "Contents" / "MacOS" / "Unpolar",
             expect_arm64_only=True,
             forbid_debug_fixture_strings=is_release,
+            forbid_llama_symbols=forbid_llama_symbols,
         )
     )
     errors.extend(
@@ -593,6 +599,7 @@ def _inspect_macos_products(products_dir: Path, *, is_release: bool) -> list[str
             expect_arm64_only=True,
             expect_rpath_framework=True,
             forbid_debug_fixture_strings=is_release,
+            forbid_llama_symbols=forbid_llama_symbols,
         )
     )
     errors.extend(
@@ -601,6 +608,7 @@ def _inspect_macos_products(products_dir: Path, *, is_release: bool) -> list[str
             expect_arm64_only=True,
             expect_rpath_framework=True,
             forbid_debug_fixture_strings=is_release,
+            forbid_llama_symbols=forbid_llama_symbols,
         )
     )
     errors.extend(
@@ -662,7 +670,12 @@ def _inspect_macos_products(products_dir: Path, *, is_release: bool) -> list[str
     return errors
 
 
-def _inspect_ios_products(products_dir: Path, *, is_release: bool) -> list[str]:
+def _inspect_ios_products(
+    products_dir: Path,
+    *,
+    is_release: bool,
+    forbid_llama_symbols: bool = False,
+) -> list[str]:
     app = products_dir / "Unpolar.app"
     ext = app / "PlugIns" / "UnpolarSafariExtension.appex"
     fw = app / "Frameworks" / "UnpolarBundledModel.framework"
@@ -695,6 +708,8 @@ def _inspect_ios_products(products_dir: Path, *, is_release: bool) -> list[str]:
             app / "Unpolar",
             expect_arm64_only=False,
             forbid_debug_fixture_strings=is_release,
+            forbid_metal=True,
+            forbid_llama_symbols=forbid_llama_symbols,
         )
     )
     errors.extend(
@@ -703,6 +718,8 @@ def _inspect_ios_products(products_dir: Path, *, is_release: bool) -> list[str]:
             expect_arm64_only=False,
             expect_rpath_framework=True,
             forbid_debug_fixture_strings=is_release,
+            forbid_metal=True,
+            forbid_llama_symbols=forbid_llama_symbols,
         )
     )
     errors.extend(
@@ -936,10 +953,16 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
             errors.append(f"APPLE-01: expected macOS XCUITest runner bundle missing: {ui_runner.name}")
         errors.extend(_run_direct_macos_launch_smoke(products / "Debug" / "Unpolar.app"))
 
-    errors.extend(_inspect_macos_products(products / "Debug", is_release=False))
-    errors.extend(_inspect_macos_products(products / "Release", is_release=True))
-    errors.extend(_inspect_ios_products(products / "Debug-iphonesimulator", is_release=False))
-    errors.extend(_inspect_ios_products(products / "Release-iphonesimulator", is_release=True))
+    reg, _ = load_module_registry(root)
+    forbid_llama = reg is not None and reg.target_release != "R1"
+    errors.extend(_inspect_macos_products(products / "Debug", is_release=False, forbid_llama_symbols=forbid_llama))
+    errors.extend(_inspect_macos_products(products / "Release", is_release=True, forbid_llama_symbols=forbid_llama))
+    errors.extend(
+        _inspect_ios_products(products / "Debug-iphonesimulator", is_release=False, forbid_llama_symbols=forbid_llama)
+    )
+    errors.extend(
+        _inspect_ios_products(products / "Release-iphonesimulator", is_release=True, forbid_llama_symbols=forbid_llama)
+    )
     errors.extend(
         scan_shared_settings_and_logs(
             root,

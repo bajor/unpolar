@@ -122,29 +122,37 @@ class ScopePatternRule:
     exts: frozenset[str] | None = None
 
 
-R1_SOURCE_RULES: tuple[ScopePatternRule, ...] = (
+ALWAYS_FORBIDDEN_SOURCE_RULES: tuple[ScopePatternRule, ...] = (
     ScopePatternRule(
-        label="CloudKit/iCloud entitlement (ADR-0063)",
+        label="CloudKit/iCloud entitlement (ADR-0063, ADR-0081)",
         pattern=re.compile(
             r"\bCloudKit\b|\bCKContainer\b|"
             r"com\.apple\.developer\.(?:icloud-[a-z0-9-]+|ubiquity-kvstore-identifier)"
         ),
     ),
     ScopePatternRule(
-        label="NLTagger redaction API in R1 app code (ADR-0055)",
-        pattern=re.compile(r"\bNLTagger\b"),
-        exts=APPLE_CODE_EXTS,
-    ),
-    ScopePatternRule(
-        label="optional_host_permissions in R1 (SITE-01, ADR-0064)",
-        pattern=re.compile(r"\boptional_host_permissions\b"),
-        exts=MANIFEST_EXTS,
-    ),
-    ScopePatternRule(
         label="<all_urls> broad host permission (SITE-01)",
         pattern=re.compile(r"<all_urls>"),
         exts=MANIFEST_EXTS,
     ),
+)
+
+PRE_R3_SOURCE_RULES: tuple[ScopePatternRule, ...] = (
+    ScopePatternRule(
+        label="NLTagger redaction API in R1/R2 app code (ADR-0055, ADR-0084)",
+        pattern=re.compile(r"\bNLTagger\b"),
+        exts=APPLE_CODE_EXTS,
+    ),
+    ScopePatternRule(
+        label="optional_host_permissions in R1/R2 (SITE-01, ADR-0064, ADR-0084)",
+        pattern=re.compile(r"\boptional_host_permissions\b"),
+        exts=MANIFEST_EXTS,
+    ),
+)
+
+R1_SOURCE_RULES: tuple[ScopePatternRule, ...] = (
+    *ALWAYS_FORBIDDEN_SOURCE_RULES,
+    *PRE_R3_SOURCE_RULES,
 )
 
 # FREE-01 StoreKit and Premium API banned imports/dependencies are owned exclusively by
@@ -206,7 +214,7 @@ def _check_raw_header_scope(raw_bytes: bytes) -> list[str]:
         )
     release = loaded.get("target_release")
     if not isinstance(release, str) or release not in VALID_RELEASES:
-        errors.append(f"REL-01: {REGISTRY_FILENAME}: invalid target_release '{release}' (expected R1, R2, or R3)")
+        errors.append(f"REL-01: {REGISTRY_FILENAME}: invalid target_release '{release}' (expected R1..R5)")
     return errors
 
 
@@ -553,7 +561,11 @@ def _check_repo_tree_scope(
                     f"REL-01: {rel}: unreleased {mod.release} module '{mod.id}' must remain an empty skeleton"
                 )
 
-    rules = (*FREE_TIER_SOURCE_RULES, *(R1_SOURCE_RULES if registry.target_release == "R1" else ()))
+    rules = (
+        *FREE_TIER_SOURCE_RULES,
+        *ALWAYS_FORBIDDEN_SOURCE_RULES,
+        *(PRE_R3_SOURCE_RULES if target_rank < RELEASE_ORDER["R3"] else ()),
+    )
     scan_targets = [rel for rel in paths if _is_scannable_source(rel)]
     blobs = read_staged_blobs_batch(root, scan_targets) if staged else {}
     scanned = 0

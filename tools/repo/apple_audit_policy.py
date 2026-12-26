@@ -29,11 +29,24 @@ FORBIDDEN_LINK_MARKERS: tuple[str, ...] = (
     "/Network.framework",
 )
 
+IOS_FORBIDDEN_LINK_MARKERS: tuple[str, ...] = (
+    "Metal.framework",
+    "MetalKit.framework",
+    "MetalPerformanceShaders.framework",
+)
+
 FORBIDDEN_SYMBOL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
-    ("NSURLSession symbol", re.compile(r"\b_OBJC_CLASS_\$_NSURLSession\b")),
-    ("CKContainer symbol", re.compile(r"\b_OBJC_CLASS_\$_CKContainer\b")),
-    ("StoreKit symbol", re.compile(r"\bSKPaymentQueue\b|\$s8StoreKit")),
-    ("NWConnection symbol", re.compile(r"\bnw_connection_create\b")),
+    ("NSURLSession symbol", re.compile(r"\b_?OBJC_CLASS_\$_NSURLSession\b")),
+    ("CKContainer symbol", re.compile(r"\b_?OBJC_CLASS_\$_CKContainer\b")),
+    ("StoreKit symbol", re.compile(r"\b_?SKPaymentQueue\b|\$s8StoreKit")),
+    ("NWConnection symbol", re.compile(r"\b_?nw_connection_create\b")),
+)
+
+FORBIDDEN_LLAMA_SYMBOL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "llama.cpp C API symbol (BUILD-01/REL-01)",
+        re.compile(r"(?:^|[\s:])_?llama_(?:model|context|decode|batch|vocab|tokenize|backend)\w*\b"),
+    ),
 )
 
 MACOS_DEBUG_ALLOWED_ENTITLEMENTS: frozenset[str] = frozenset(
@@ -97,6 +110,39 @@ DEVICE_ONLY_MACOS_TESTS: tuple[str, ...] = (
     "UnpolarMacOSSafariLifecycleTests/testB4CachedBackgroundNewTabOnMacOS",
     "UnpolarMacOSSafariLifecycleTests/testB6CanaryBehaviorWithContainingAppClosedOnMacOS",
 )
+
+
+def scan_binary_links(binary_name: str, otool_stdout: str, *, forbid_metal: bool = False) -> list[str]:
+    """Scan otool -L output for always-forbidden frameworks and iOS-forbidden Metal frameworks."""
+    errors = [
+        f"REL-01: {binary_name} links forbidden framework '{marker}'"
+        for marker in FORBIDDEN_LINK_MARKERS
+        if marker in otool_stdout
+    ]
+    if forbid_metal:
+        errors.extend(
+            f"PERF-08: {binary_name} links forbidden iOS Metal framework '{marker}'"
+            for marker in IOS_FORBIDDEN_LINK_MARKERS
+            if marker in otool_stdout
+        )
+    return errors
+
+
+def scan_binary_symbols(
+    binary_name: str,
+    nm_stdout: str,
+    *,
+    forbid_llama_symbols: bool = False,
+) -> list[str]:
+    """Scan nm -g (defined + undefined external symbols) for forbidden runtime/API symbols."""
+    patterns = (
+        (*FORBIDDEN_SYMBOL_PATTERNS, *FORBIDDEN_LLAMA_SYMBOL_PATTERNS)
+        if forbid_llama_symbols
+        else FORBIDDEN_SYMBOL_PATTERNS
+    )
+    return [
+        f"REL-01: {binary_name} contains forbidden symbol ({label})" for label, pat in patterns if pat.search(nm_stdout)
+    ]
 
 
 def scan_private_signing_identities(text: str) -> list[str]:
