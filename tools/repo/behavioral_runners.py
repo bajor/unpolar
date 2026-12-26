@@ -425,9 +425,17 @@ def run_python_unittest_subprocess(
     """Run selected unittest tests in an isolated subprocess and parse structured records."""
     if not tests:
         return []
-    # Keep per-file subprocess temp trees out of macOS _CS_DARWIN_USER_TEMP_DIR so parallel tests
-    # cannot race with Swift FileManager.default.temporaryDirectory before/after snapshots (030 B4).
-    base_tmp = "/tmp" if sys.platform == "darwin" and Path("/tmp").is_dir() else None
+    # Keep per-file subprocess temp trees out of macOS _CS_DARWIN_USER_TEMP_DIR (so parallel tests
+    # cannot race with Swift FileManager.default.temporaryDirectory snapshots) and out of /tmp
+    # (whose subtrees inherit macOS StdExclusions Time Machine exclusion).
+    base_tmp: str | None = None
+    if sys.platform == "darwin":
+        cache_tmp = Path.home() / ".cache" / "unpolar-unittest"
+        try:
+            cache_tmp.mkdir(parents=True, exist_ok=True)
+            base_tmp = str(cache_tmp)
+        except OSError:
+            base_tmp = None
     with tempfile.TemporaryDirectory(prefix="unpolar-unittest-", dir=base_tmp) as tmp:
         spec_path = Path(tmp) / "selection.json"
         out_path = Path(tmp) / "records.json"
