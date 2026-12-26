@@ -10,18 +10,20 @@ public enum ConsentStoreContainerLocation: Equatable, Sendable {
     case unavailable(reason: String)
 }
 
-/// Feature-owned atomic revisioned file store for `ConsentRecord` (`030`, ADR-0064 decision 10).
+/// Feature-owned lock-free atomic revisioned file store for `ConsentRecord` (`030`, ADR-0064 decision 10).
 ///
-/// - Extension reads use lock-free `open`/`read`/`close` with zero `NSFileCoordinator` XPC calls.
-/// - Writes use unique hidden temp-file + `F_FULLFSYNC`/`fsync` + POSIX `rename(2)` with
-///   `expectedRevision` compare-and-swap gated by a short-lived `O_CREAT | O_EXCL` commit lock.
+/// - Extension reads scan immutable revisioned files and read via lock-free `open`/`read`/`close`
+///   with zero `NSFileCoordinator` XPC calls.
+/// - Writes stage to a unique hidden temp file, `F_FULLFSYNC` (or fail closed if `fsync` fails),
+///   and commit atomically via `renamex_np(..., RENAME_EXCL)` onto the exclusive successor slot
+///   (zero kernel locks, zero lock files, zero stale-lock leases).
 /// - Containing-app writes wrap coordination in `ProcessInfo.performExpiringActivity` (iOS) /
 ///   `ProcessInfo.beginActivity` (macOS) + `NSFileCoordinator`.
-/// - Zero file descriptors or kernel locks survive after any method returns.
 public struct ConsentFileStore: Sendable {
-    private static let lockStaleThresholdSeconds: TimeInterval = 0.25
-    private static let maxLockWaitAttempts = 80
-    private static let lockRetrySleepMicroseconds: useconds_t = 5_000
+    private static let maxReadRetries = 8
+    private static let staleSlotRetentionSeconds: TimeInterval = 120.0
+    private static let longSleepGuardSeconds: TimeInterval = 60.0
+    private static let orphanTempAgeSeconds: TimeInterval = 60.0
 
     private let locationProvider: @Sendable () -> ConsentStoreContainerLocation
 
@@ -37,7 +39,7 @@ public struct ConsentFileStore: Sendable {
         guard case .available(let root) = locationProvider() else {
             return .failure(unavailableError())
         }
-        switch readFilePosix(at: recordFileURL(in: root)) {
+        switch readLatestBytes(in: sensitiveDirectoryURL(in: root)) {
         case .success(nil):
             return .success(.absent)
         case .success(let bytes?):
@@ -60,20 +62,17 @@ public struct ConsentFileStore: Sendable {
             return .failure(unavailableError())
         }
         let sensitiveDir = sensitiveDirectoryURL(in: root)
-        let targetURL = recordFileURL(in: root)
         if role == .containingApp {
             return executeContainingAppWrite(
                 record: record,
                 expectedRevision: expectedRevision,
-                sensitiveDir: sensitiveDir,
-                targetURL: targetURL
+                sensitiveDir: sensitiveDir
             )
         }
         return performAtomicCompareAndSwap(
             record: record,
             expectedRevision: expectedRevision,
-            sensitiveDir: sensitiveDir,
-            targetURL: targetURL
+            sensitiveDir: sensitiveDir
         )
     }
 
@@ -107,43 +106,80 @@ public struct ConsentFileStore: Sendable {
         root.appendingPathComponent(ConsentStoreSchema.subdirectoryName, isDirectory: true)
     }
 
-    private func recordFileURL(in root: URL) -> URL {
-        sensitiveDirectoryURL(in: root)
-            .appendingPathComponent(ConsentStoreSchema.fileName, isDirectory: false)
+    private var fileStem: String {
+        let name = ConsentStoreSchema.fileName
+        return name.hasSuffix(".json") ? String(name.dropLast(5)) : name
+    }
+
+    private func slotFileName(for slot: Int64) -> String {
+        let digits = String(slot)
+        let padCount = max(0, 20 - digits.count)
+        return "\(fileStem).r\(String(repeating: "0", count: padCount))\(digits).json"
     }
 }
 
+private struct ConsentSlotEntry {
+    let slot: Int64
+    let fileName: String
+}
+
+private struct ConsentSlotScan {
+    var highestSlot: ConsentSlotEntry?
+    var allSlots: [ConsentSlotEntry] = []
+    var orphanTemps: [String] = []
+    var hasLegacyFile = false
+}
+
 extension ConsentFileStore {
+    #if os(iOS)
+        private struct ExpiringActivityState: Sendable {
+            var started = false
+            var signaled = false
+            var result: Result<ConsentRecord, ConsentStoreError>?
+        }
+    #endif
+
     private func executeContainingAppWrite(
         record: ConsentRecord,
         expectedRevision: Int64?,
-        sensitiveDir: URL,
-        targetURL: URL
+        sensitiveDir: URL
     ) -> Result<ConsentRecord, ConsentStoreError> {
         #if os(iOS)
-            let outcomeLock = OSAllocatedUnfairLock<Result<ConsentRecord, ConsentStoreError>?>(
-                initialState: nil
-            )
+            let stateLock = OSAllocatedUnfairLock(initialState: ExpiringActivityState())
             let semaphore = DispatchSemaphore(value: 0)
             let reason = "unpolar.consent.atomic-write"
             ProcessInfo.processInfo.performExpiringActivity(withReason: reason) { expired in
-                defer { semaphore.signal() }
                 if expired {
-                    outcomeLock.withLock {
-                        $0 = .failure(.unavailable(reason: "expiring_activity_expired"))
+                    let shouldSignal = stateLock.withLock { state -> Bool in
+                        guard !state.started, !state.signaled else { return false }
+                        state.signaled = true
+                        state.result = .failure(.unavailable(reason: "expiring_activity_expired"))
+                        return true
                     }
+                    if shouldSignal { semaphore.signal() }
                     return
                 }
-                let result = coordinateWrite(
+                let shouldRun = stateLock.withLock { state -> Bool in
+                    guard !state.started, !state.signaled else { return false }
+                    state.started = true
+                    return true
+                }
+                guard shouldRun else { return }
+                let outcome = coordinateWrite(
                     record: record,
                     expectedRevision: expectedRevision,
-                    sensitiveDir: sensitiveDir,
-                    targetURL: targetURL
+                    sensitiveDir: sensitiveDir
                 )
-                outcomeLock.withLock { $0 = result }
+                let shouldSignal = stateLock.withLock { state -> Bool in
+                    state.result = outcome
+                    guard !state.signaled else { return false }
+                    state.signaled = true
+                    return true
+                }
+                if shouldSignal { semaphore.signal() }
             }
             semaphore.wait()
-            return outcomeLock.withLock { $0 }
+            return stateLock.withLock { $0.result }
                 ?? .failure(.unavailable(reason: "expiring_activity_incomplete"))
         #else
             let activity = ProcessInfo.processInfo.beginActivity(
@@ -154,8 +190,7 @@ extension ConsentFileStore {
             return coordinateWrite(
                 record: record,
                 expectedRevision: expectedRevision,
-                sensitiveDir: sensitiveDir,
-                targetURL: targetURL
+                sensitiveDir: sensitiveDir
             )
         #endif
     }
@@ -163,8 +198,7 @@ extension ConsentFileStore {
     private func coordinateWrite(
         record: ConsentRecord,
         expectedRevision: Int64?,
-        sensitiveDir: URL,
-        targetURL: URL
+        sensitiveDir: URL
     ) -> Result<ConsentRecord, ConsentStoreError> {
         if let dirErr = ensureSensitiveDirectory(sensitiveDir) {
             return .failure(dirErr)
@@ -173,15 +207,14 @@ extension ConsentFileStore {
         var writeResult: Result<ConsentRecord, ConsentStoreError> = .failure(.ioFailure(errno: EIO))
         let coordinator = NSFileCoordinator(filePresenter: nil)
         coordinator.coordinate(
-            writingItemAt: targetURL,
-            options: .forReplacing,
+            writingItemAt: sensitiveDir,
+            options: .forMerging,
             error: &coordinatorError
-        ) { url in
+        ) { coordinatedURL in
             writeResult = performAtomicCompareAndSwap(
                 record: record,
                 expectedRevision: expectedRevision,
-                sensitiveDir: sensitiveDir,
-                targetURL: url
+                sensitiveDir: coordinatedURL
             )
         }
         if let coordinatorError {
@@ -193,67 +226,209 @@ extension ConsentFileStore {
     private func performAtomicCompareAndSwap(
         record: ConsentRecord,
         expectedRevision: Int64?,
-        sensitiveDir: URL,
-        targetURL: URL
+        sensitiveDir: URL
     ) -> Result<ConsentRecord, ConsentStoreError> {
         if let dirErr = ensureSensitiveDirectory(sensitiveDir) {
             return .failure(dirErr)
         }
-        let lockURL = sensitiveDir.appendingPathComponent(
-            ".\(ConsentStoreSchema.fileName).lock",
-            isDirectory: false
-        )
-        if let lockErr = acquireCommitLock(at: lockURL) {
-            return .failure(lockErr)
-        }
-        defer { _ = Darwin.unlink(lockURL.path) }
-
-        let currentRevision: Int64
-        switch readCurrentRevision(at: targetURL) {
-        case .success(let rev):
-            currentRevision = rev
+        let startUptime = ProcessInfo.processInfo.systemUptime
+        let state: (slot: Int64, revision: Int64)
+        switch readCurrentSlotAndRevision(in: sensitiveDir) {
+        case .success(let observed):
+            state = observed
         case .failure(let error):
             return .failure(error)
         }
 
-        if let expectedRevision, expectedRevision != currentRevision {
-            return .failure(.revisionConflict(expected: expectedRevision, actual: currentRevision))
+        if let expectedRevision, expectedRevision != state.revision {
+            return .failure(.revisionConflict(expected: expectedRevision, actual: state.revision))
         }
-        if record.consentRevision <= currentRevision {
-            return .failure(.revisionConflict(expected: currentRevision + 1, actual: currentRevision))
+        if record.consentRevision <= state.revision {
+            return .failure(.revisionConflict(expected: state.revision + 1, actual: state.revision))
         }
+        let targetSlot = max(state.slot + 1, record.consentRevision)
+        return stageAndCommitExclusive(
+            record: record,
+            sensitiveDir: sensitiveDir,
+            targetSlot: targetSlot,
+            expectedOrObserved: expectedRevision ?? state.revision,
+            startUptime: startUptime
+        )
+    }
 
-        let payload = ConsentRecordCodec.encode(record)
+    private func stageAndCommitExclusive(
+        record: ConsentRecord,
+        sensitiveDir: URL,
+        targetSlot: Int64,
+        expectedOrObserved: Int64,
+        startUptime: TimeInterval
+    ) -> Result<ConsentRecord, ConsentStoreError> {
         let tempURL = sensitiveDir.appendingPathComponent(
             ".\(ConsentStoreSchema.fileName).tmp.\(UUID().uuidString)",
             isDirectory: false
         )
-        if let writeErr = writeTempFileAndSync(bytes: payload, to: tempURL) {
+        if let writeErr = writeTempFileAndSync(bytes: ConsentRecordCodec.encode(record), to: tempURL) {
             _ = Darwin.unlink(tempURL.path)
             return .failure(writeErr)
         }
-        guard Darwin.rename(tempURL.path, targetURL.path) == 0 else {
+        let dstURL = sensitiveDir.appendingPathComponent(slotFileName(for: targetSlot), isDirectory: false)
+        guard Darwin.renamex_np(tempURL.path, dstURL.path, UInt32(RENAME_EXCL)) == 0 else {
             let code = errno
             _ = Darwin.unlink(tempURL.path)
+            if code == EEXIST {
+                let latest = latestKnownRevision(in: sensitiveDir, fallback: expectedOrObserved)
+                return .failure(.revisionConflict(expected: expectedOrObserved, actual: latest))
+            }
             return .failure(mapPosixErrno(code))
         }
-        syncDirectory(sensitiveDir)
+        if ProcessInfo.processInfo.systemUptime - startUptime >= Self.longSleepGuardSeconds {
+            let postResult = scanSlots(in: sensitiveDir)
+            if case .success(let postScan) = postResult, let highest = postScan.highestSlot {
+                if highest.slot > targetSlot {
+                    _ = Darwin.unlink(dstURL.path)
+                    let latest = latestKnownRevision(in: sensitiveDir, fallback: highest.slot)
+                    return .failure(.revisionConflict(expected: expectedOrObserved, actual: latest))
+                }
+            }
+        }
+        if let syncErr = syncDirectory(sensitiveDir) {
+            return .failure(syncErr)
+        }
+        cleanupOldFilesBestEffort(in: sensitiveDir, keepingSlot: targetSlot)
         return .success(record)
     }
 
-    private func readCurrentRevision(at targetURL: URL) -> Result<Int64, ConsentStoreError> {
+    private func latestKnownRevision(in sensitiveDir: URL, fallback: Int64) -> Int64 {
+        if case .success(let bytes?) = readLatestBytes(in: sensitiveDir) {
+            if let rev = try? ConsentRecordCodec.decode(bytes).consentRevision { return rev }
+        }
+        if case .success(let scan) = scanSlots(in: sensitiveDir), let slot = scan.highestSlot?.slot {
+            return slot
+        }
+        return fallback
+    }
+
+    private func readCurrentSlotAndRevision(
+        in sensitiveDir: URL
+    ) -> Result<(slot: Int64, revision: Int64), ConsentStoreError> {
+        let scan: ConsentSlotScan
+        switch scanSlots(in: sensitiveDir) {
+        case .success(let result):
+            scan = result
+        case .failure(let error):
+            return .failure(error)
+        }
+        let currentSlot = scan.highestSlot?.slot ?? 0
+        guard
+            let targetName = scan.highestSlot?.fileName
+                ?? (scan.hasLegacyFile ? ConsentStoreSchema.fileName : nil)
+        else {
+            return .success((slot: 0, revision: 0))
+        }
+        let targetURL = sensitiveDir.appendingPathComponent(targetName, isDirectory: false)
         switch readFilePosix(at: targetURL) {
         case .success(nil):
-            return .success(0)
+            return .success((slot: currentSlot, revision: currentSlot))
         case .success(let bytes?):
             do {
-                return .success(try ConsentRecordCodec.decode(bytes).consentRevision)
+                return .success(
+                    (slot: currentSlot, revision: try ConsentRecordCodec.decode(bytes).consentRevision))
             } catch {
                 return .failure(error)
             }
         case .failure(let error):
             return .failure(error)
         }
+    }
+
+    private func readLatestBytes(in sensitiveDir: URL) -> Result<[UInt8]?, ConsentStoreError> {
+        for _ in 0..<Self.maxReadRetries {
+            let scan: ConsentSlotScan
+            switch scanSlots(in: sensitiveDir) {
+            case .success(let result):
+                scan = result
+            case .failure(let error):
+                return .failure(error)
+            }
+            guard
+                let name = scan.highestSlot?.fileName
+                    ?? (scan.hasLegacyFile ? ConsentStoreSchema.fileName : nil)
+            else {
+                return .success(nil)
+            }
+            let url = sensitiveDir.appendingPathComponent(name, isDirectory: false)
+            switch readFilePosix(at: url) {
+            case .success(nil):
+                continue
+            case .success(let bytes?):
+                return .success(bytes)
+            case .failure(let error):
+                return .failure(error)
+            }
+        }
+        return .failure(.ioFailure(errno: EAGAIN))
+    }
+
+    private func scanSlots(in sensitiveDir: URL) -> Result<ConsentSlotScan, ConsentStoreError> {
+        guard let dir = Darwin.opendir(sensitiveDir.path) else {
+            let code = errno
+            return code == ENOENT ? .success(ConsentSlotScan()) : .failure(mapPosixErrno(code))
+        }
+        defer { _ = Darwin.closedir(dir) }
+        var scan = ConsentSlotScan()
+        let prefix = "\(fileStem).r"
+        let tempPrefix = ".\(ConsentStoreSchema.fileName).tmp."
+        while let entry = Darwin.readdir(dir) {
+            let name = withUnsafePointer(to: &entry.pointee.d_name) { ptr in
+                ptr.withMemoryRebound(to: CChar.self, capacity: Int(MAXNAMLEN) + 1) { String(cString: $0) }
+            }
+            if name == ConsentStoreSchema.fileName {
+                scan.hasLegacyFile = true
+            } else if name.hasPrefix(tempPrefix) {
+                scan.orphanTemps.append(name)
+            } else if name.hasPrefix(prefix), name.hasSuffix(".json") {
+                let middle = name.dropFirst(prefix.count).dropLast(5)
+                if let slot = Int64(middle), slot > 0 {
+                    let item = ConsentSlotEntry(slot: slot, fileName: name)
+                    scan.allSlots.append(item)
+                    if scan.highestSlot == nil || slot > scan.highestSlot!.slot {
+                        scan.highestSlot = item
+                    }
+                }
+            }
+        }
+        return .success(scan)
+    }
+
+    private func cleanupOldFilesBestEffort(in sensitiveDir: URL, keepingSlot: Int64) {
+        guard case .success(let scan) = scanSlots(in: sensitiveDir) else { return }
+        let now = Date().timeIntervalSince1970
+        if scan.hasLegacyFile {
+            let legacyURL = sensitiveDir.appendingPathComponent(
+                ConsentStoreSchema.fileName, isDirectory: false)
+            _ = Darwin.unlink(legacyURL.path)
+        }
+        for item in scan.allSlots where item.slot < keepingSlot {
+            let url = sensitiveDir.appendingPathComponent(item.fileName, isDirectory: false)
+            if fileAgeSeconds(at: url, now: now) >= Self.staleSlotRetentionSeconds {
+                _ = Darwin.unlink(url.path)
+            }
+        }
+        for tempName in scan.orphanTemps {
+            let url = sensitiveDir.appendingPathComponent(tempName, isDirectory: false)
+            if fileAgeSeconds(at: url, now: now) >= Self.orphanTempAgeSeconds {
+                _ = Darwin.unlink(url.path)
+            }
+        }
+    }
+
+    private func fileAgeSeconds(at url: URL, now: TimeInterval) -> TimeInterval {
+        var info = stat()
+        guard Darwin.lstat(url.path, &info) == 0 else { return 0 }
+        let mod =
+            TimeInterval(info.st_mtimespec.tv_sec)
+            + TimeInterval(info.st_mtimespec.tv_nsec) / 1_000_000_000.0
+        return max(0, now - mod)
     }
 
     private func ensureSensitiveDirectory(_ directory: URL) -> ConsentStoreError? {
@@ -279,41 +454,6 @@ extension ConsentFileStore {
         #else
             return nil
         #endif
-    }
-
-    private func acquireCommitLock(at lockURL: URL) -> ConsentStoreError? {
-        for _ in 0..<Self.maxLockWaitAttempts {
-            let descriptor = Darwin.open(lockURL.path, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
-            if descriptor >= 0 {
-                let marker = "\(getpid())\n"
-                _ = marker.withCString { ptr in
-                    Darwin.write(descriptor, ptr, strlen(ptr))
-                }
-                _ = Darwin.close(descriptor)
-                return nil
-            }
-            let code = errno
-            if code != EEXIST {
-                return mapPosixErrno(code)
-            }
-            reclaimLockIfStale(at: lockURL)
-            usleep(Self.lockRetrySleepMicroseconds)
-        }
-        return .ioFailure(errno: EBUSY)
-    }
-
-    private func reclaimLockIfStale(at lockURL: URL) {
-        var info = stat()
-        guard Darwin.lstat(lockURL.path, &info) == 0 else { return }
-        let modTime =
-            TimeInterval(info.st_mtimespec.tv_sec)
-            + TimeInterval(info.st_mtimespec.tv_nsec) / 1_000_000_000.0
-        guard Date().timeIntervalSince1970 - modTime >= Self.lockStaleThresholdSeconds else { return }
-        let reclaimURL = lockURL.deletingLastPathComponent()
-            .appendingPathComponent(".reclaim.\(UUID().uuidString)", isDirectory: false)
-        if Darwin.rename(lockURL.path, reclaimURL.path) == 0 {
-            _ = Darwin.unlink(reclaimURL.path)
-        }
     }
 
     private func readFilePosix(at url: URL) -> Result<[UInt8]?, ConsentStoreError> {
@@ -359,7 +499,9 @@ extension ConsentFileStore {
             }
         }
         if writeError == nil && Darwin.fcntl(descriptor, F_FULLFSYNC) != 0 {
-            _ = Darwin.fsync(descriptor)
+            if Darwin.fsync(descriptor) != 0 {
+                writeError = mapPosixErrno(errno)
+            }
         }
         _ = Darwin.close(descriptor)
         if let writeError { return writeError }
@@ -380,13 +522,16 @@ extension ConsentFileStore {
         try? mutableURL.setResourceValues(values)
     }
 
-    private func syncDirectory(_ directory: URL) {
+    private func syncDirectory(_ directory: URL) -> ConsentStoreError? {
         let descriptor = Darwin.open(directory.path, O_RDONLY)
-        guard descriptor >= 0 else { return }
+        guard descriptor >= 0 else { return mapPosixErrno(errno) }
         defer { _ = Darwin.close(descriptor) }
         if Darwin.fcntl(descriptor, F_FULLFSYNC) != 0 {
-            _ = Darwin.fsync(descriptor)
+            if Darwin.fsync(descriptor) != 0 {
+                return mapPosixErrno(errno)
+            }
         }
+        return nil
     }
 
     private func mapPosixErrno(_ code: Int32) -> ConsentStoreError {

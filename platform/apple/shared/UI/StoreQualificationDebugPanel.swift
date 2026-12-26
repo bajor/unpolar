@@ -28,9 +28,10 @@
                     }
                     .accessibilityIdentifier("unpolar.030.store.seed")
                     Button("030 B1 Burst") {
-                        statusText = "unpolar-030-app:b1-running:pid=\(getpid())"
+                        statusText = "unpolar-030-app:b1-waiting:pid=\(getpid())"
                         Task.detached(priority: .userInitiated) {
-                            let result = StoreQualificationCanary.runAppB1ConcurrentBurst()
+                            let result = StoreQualificationCanary.runAppB1ConcurrentBurst(
+                                waitForBarrier: true)
                             await MainActor.run {
                                 statusText = result
                             }
@@ -100,9 +101,12 @@
             if args.contains("--unpolar-030-b2-interrupt") {
                 _ = StoreQualificationCanary.stageB2PartialTempFile()
                 DispatchQueue.global(qos: .userInitiated).async {
-                    _ = StoreQualificationCanary.runAppB1ConcurrentBurst(iterations: 400)
+                    _ = StoreQualificationCanary.runAppB2AckedBurst(iterations: 400)
                 }
                 return "unpolar-030-app:b2-running:pid=\(getpid())"
+            }
+            if args.contains("--unpolar-030-b2-verify") {
+                return StoreQualificationCanary.verifyB2AfterKill()
             }
             if args.contains("--unpolar-030-verify") {
                 return StoreQualificationCanary.verifyAllSixStoresAfterRestart()

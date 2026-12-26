@@ -8,6 +8,7 @@ public enum FilterSettingsStoreComposition: Sendable {
     public typealias WriteRole = FilterSettingsWriteRole
     public typealias StoreError = FilterSettingsStoreError
     public typealias ContainerLocation = FilterSettingsContainerLocation
+    public typealias PreferencesStore = UserPreferencesFileStore
     public typealias PreferencesRecord = UserPreferencesRecord
     public typealias PreferenceEntry = SitePreferenceEntry
     public typealias FilterRecord = FilterRevisionRecord

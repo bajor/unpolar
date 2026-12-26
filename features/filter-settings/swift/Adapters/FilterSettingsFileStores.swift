@@ -2,8 +2,6 @@ import FilterSettingsDomain
 import Foundation
 import SharedContracts
 
-private let resetFallbackRevision: Int64 = 1
-
 /// Feature-owned atomic file store for `UserPreferencesRecord` (`030`, `038`, `041a`).
 public struct UserPreferencesFileStore: Sendable {
     private let fileIO: FilterSettingsAtomicFileIO
@@ -111,11 +109,10 @@ public struct UserPreferencesFileStore: Sendable {
             }
             return write(clean, expectedRevision: existing.preferencesRevision, role: role)
         case .failure(.corrupt), .failure(.unsupportedSchemaVersion):
+            let previousSlot = (try? fileIO.highestRevisionSlot().get()) ?? 0
             guard
-                let clean = try? UserPreferencesRecord(
-                    preferencesRevision: resetFallbackRevision,
-                    globalFilteringEnabled: true,
-                    siteChoices: []
+                let clean = try? UserPreferencesRecord.cleanDefaultAfterReset(
+                    previousRevision: max(previousSlot, 0)
                 )
             else {
                 return .failure(.corrupt)
@@ -227,7 +224,11 @@ public struct FilterRevisionFileStore: Sendable {
             }
             return write(clean, expectedRevision: existing.filterRevision, role: role)
         case .failure(.corrupt), .failure(.unsupportedSchemaVersion):
-            guard let clean = try? FilterRevisionRecord(filterRevision: resetFallbackRevision, filters: [])
+            let previousSlot = (try? fileIO.highestRevisionSlot().get()) ?? 0
+            guard
+                let clean = try? FilterRevisionRecord.cleanDefaultAfterReset(
+                    previousRevision: max(previousSlot, 0)
+                )
             else {
                 return .failure(.corrupt)
             }
@@ -316,9 +317,10 @@ public struct DecisionSettingsFileStore: Sendable {
             }
             return write(clean, expectedRevision: existing.decisionSettingsRevision, role: role)
         case .failure(.corrupt), .failure(.unsupportedSchemaVersion):
+            let previousSlot = (try? fileIO.highestRevisionSlot().get()) ?? 0
             guard
                 let clean = try? DecisionSettingsRecord.cleanDefaultAfterReset(
-                    previousRevision: resetFallbackRevision - 1
+                    previousRevision: max(previousSlot, 0)
                 )
             else {
                 return .failure(.corrupt)
@@ -426,9 +428,11 @@ public struct DeviceSiteStateFileStore: Sendable {
             }
             return write(clean, expectedRevision: existing.deviceSiteStateRevision, role: role)
         case .failure(.corrupt), .failure(.unsupportedSchemaVersion):
+            let previousSlot = (try? fileIO.highestRevisionSlot().get()) ?? 0
             guard
-                let clean = try? DeviceSiteStateRecord(
-                    deviceSiteStateRevision: resetFallbackRevision, seenSiteIds: [])
+                let clean = try? DeviceSiteStateRecord.cleanDefaultAfterReset(
+                    previousRevision: max(previousSlot, 0)
+                )
             else {
                 return .failure(.corrupt)
             }

@@ -70,20 +70,6 @@ public struct BoundedReadSlice<Element: Equatable & Sendable>: Equatable, Sendab
     public let items: [Element]
     public let totalCount: Int
     public let truncated: Bool
-
-    public init(
-        schemaVersion: Int,
-        revision: Int64,
-        items: [Element],
-        totalCount: Int,
-        truncated: Bool
-    ) {
-        self.schemaVersion = schemaVersion
-        self.revision = revision
-        self.items = items
-        self.totalCount = totalCount
-        self.truncated = truncated
-    }
 }
 
 /// Explicit per-site on/off choice entry stored inside `UserPreferencesRecord` (`ADR-0041`).
