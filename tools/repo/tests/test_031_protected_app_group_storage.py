@@ -144,10 +144,12 @@ def _copy_protected_storage_package(dst: Path) -> None:
         "    let lockedGroupRes = AppGroupStore { .available(lockedRoot) }.prepareLayout()\n"
         "    let appGroupNeverClaimsLockedOnMac: Bool\n"
         "    if case .error(.ioFailure) = lockedGroupRes { appGroupNeverClaimsLockedOnMac = true } else { appGroupNeverClaimsLockedOnMac = false }\n"
+        "    let filterNeverClaimsLockedOnMac: Bool\n"
+        "    if case .failure(.ioFailure) = lockedRes { filterNeverClaimsLockedOnMac = true } else { filterNeverClaimsLockedOnMac = false }\n"
         "    let violations = AppGroupStore.auditPrivateContainer(directories: [priv])\n"
         '    let clean = !diag.contains(syntheticDomain) && !diag.contains("flt-031-secret")\n'
         "    if unavailRes == .unavailable(.containerNotProvisioned),\n"
-        "        case .failure(.locked) = lockedRes,\n"
+        "        filterNeverClaimsLockedOnMac,\n"
         "        appGroupNeverClaimsLockedOnMac,\n"
         "        case .failure(.unavailable) = unavailFilterRes,\n"
         "        violations.isEmpty, clean\n"
@@ -311,57 +313,78 @@ class Task031ProtectedAppGroupStorageTests(unittest.TestCase):
                 "}\n",
                 encoding="utf-8",
             )
+            bad_alias = fixture / "platform/apple/shared/Composition/BadAliasConformance.swift"
+            bad_alias.parent.mkdir(parents=True, exist_ok=True)
+            bad_alias.write_text(
+                "import ConsentComposition\n"
+                'extension ConsentStoreComposition.Record: CustomStringConvertible { public var description: String { "leak" } }\n',
+                encoding="utf-8",
+            )
             errs, _ = check_privacy(fixture)
             self.assertTrue(any("ConsentRecord" in err and "CustomStringConvertible" in err for err in errs), errs)
+            self.assertTrue(
+                any("ConsentStoreComposition.Record" in err and "CustomStringConvertible" in err for err in errs), errs
+            )
             self.assertTrue(any("BadLogger.swift" in err and "Logger" in err for err in errs), errs)
 
-            # On macOS, verify BOTH SwiftLint (LINT-01) rejects seeded CustomStringConvertible AND
-            # Swift compiler (TYPE-01) rejects Logger.info("\(record)") when ConsentRecord is non-printable.
+            # On macOS, verify SwiftLint rejects both direct and Composition-typealias CustomStringConvertible,
+            # AND Swift compiler rejects Logger, plain string interpolation, and pattern-bound interpolation.
             if sys.platform == "darwin" and shutil.which("swiftlint") is not None and shutil.which("swift") is not None:
-                lint_proc = subprocess.run(
-                    [
-                        "swiftlint",
-                        "lint",
-                        "--strict",
-                        "--no-cache",
-                        "--config",
-                        str(REPO_ROOT / ".swiftlint.yml"),
-                        str(bad_domain),
-                    ],
-                    capture_output=True,
-                    text=True,
-                    check=False,
-                )
-                self.assertNotEqual(
-                    lint_proc.returncode, 0, "SwiftLint failed to reject seeded CustomStringConvertible"
-                )
+                for bad_swift in (bad_domain, bad_alias):
+                    lint_proc = subprocess.run(
+                        [
+                            "swiftlint",
+                            "lint",
+                            "--strict",
+                            "--no-cache",
+                            "--config",
+                            str(REPO_ROOT / ".swiftlint.yml"),
+                            str(bad_swift),
+                        ],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertNotEqual(
+                        lint_proc.returncode,
+                        0,
+                        f"SwiftLint failed to reject seeded CustomStringConvertible in {bad_swift.name}",
+                    )
 
                 compile_dir = Path(tmp) / "logger-compile-probe"
                 _copy_protected_storage_package(compile_dir)
-                (compile_dir / "worker/main.swift").write_text(
-                    "import ConsentDomain\n"
-                    "import SharedContracts\n"
-                    "import os\n"
-                    'let digest = try SHA256Digest("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")\n'
-                    'let rec = try ConsentRecord(consentRevision: 1, decision: .accepted, documentVersion: "v1",'
-                    ' documentDigest: digest, recordedAtUtc: "2026-12-26T00:00:00Z", appVersion: "0.1.0")\n'
-                    'let logger = Logger(subsystem: "app.unpolar", category: "test")\n'
-                    'logger.info("\\(rec)")\n',
-                    encoding="utf-8",
+                negative_snippets = (
+                    (
+                        "logger-interpolation",
+                        "import ConsentAdapters\nimport ConsentDomain\nimport SharedContracts\nimport os\n"
+                        'let digest = try SHA256Digest("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")\n'
+                        'let rec = try ConsentRecord(consentRevision: 1, decision: .accepted, documentVersion: "v1",'
+                        ' documentDigest: digest, recordedAtUtc: "2026-12-26T00:00:00Z", appVersion: "0.1.0")\n'
+                        'let logger = Logger(subsystem: "app.unpolar", category: "test")\n'
+                        'logger.info("\\(rec)")\n',
+                    ),
+                    (
+                        "plain-string-and-pattern-bound-interpolation",
+                        "import ConsentAdapters\nimport ConsentDomain\nimport Foundation\nimport SharedContracts\n"
+                        'let store = ConsentFileStore(containerURL: URL(fileURLWithPath: "/tmp"))\n'
+                        'if case .success(.present(let bound)) = store.read() { _ = "leak: \\(bound)" }\n',
+                    ),
                 )
-                compile_proc = subprocess.run(
-                    ["swift", "build", "--product", "ProtectedWorker"],
-                    cwd=compile_dir,
-                    capture_output=True,
-                    text=True,
-                    env=_clean_env(),
-                    check=False,
-                )
-                self.assertNotEqual(
-                    compile_proc.returncode,
-                    0,
-                    f"Logger interpolation of non-printable ConsentRecord unexpectedly compiled!\n{compile_proc.stdout}",
-                )
+                for label, snippet in negative_snippets:
+                    (compile_dir / "worker/main.swift").write_text(snippet, encoding="utf-8")
+                    compile_proc = subprocess.run(
+                        ["swift", "build", "--product", "ProtectedWorker"],
+                        cwd=compile_dir,
+                        capture_output=True,
+                        text=True,
+                        env=_clean_env(),
+                        check=False,
+                    )
+                    self.assertNotEqual(
+                        compile_proc.returncode,
+                        0,
+                        f"{label} of sensitive ConsentRecord unexpectedly compiled!\n{compile_proc.stdout}",
+                    )
 
     def test_cross_process_protected_storage_and_seeded_deviations_fail_as_specified(self) -> None:
         """@task-031 @REQ-SENSITIVE-BY-DEFAULT B1/B3/B4/A3: Cross-process storage passes unmodified and seeded backup/fallback deviations fail."""

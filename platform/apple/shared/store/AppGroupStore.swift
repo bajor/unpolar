@@ -34,9 +34,33 @@ public struct AppGroupProtectedDirectories: Equatable, Hashable, Sendable {
     }
 }
 
-/// Closed, privacy-safe error taxonomy for production `AppGroupStore` operations (`031`, `PRIV-03`).
-/// Descriptions carry only symbolic error codes and never record contents or filesystem paths.
-public enum AppGroupStoreError: Error, Equatable, Hashable, Sendable {
+/// Closed, privacy-safe I/O failure taxonomy for `AppGroupStoreOutcome.error` (`031`, `PRIV-03`).
+/// Excludes `.unavailable` and `.locked` so impossible states like `.error(.locked)` are
+/// unconstructable at compile time.
+public enum AppGroupStoreIOError: Error, Equatable, Hashable, Sendable {
+    case corrupt
+    case noSpace
+    case ioFailure(errno: Int32)
+}
+
+extension AppGroupStoreIOError: CustomStringConvertible, CustomDebugStringConvertible {
+    public var description: String {
+        switch self {
+        case .corrupt:
+            return "AppGroupStoreIOError.corrupt"
+        case .noSpace:
+            return "AppGroupStoreIOError.noSpace"
+        case .ioFailure(let code):
+            return "AppGroupStoreIOError.ioFailure(errno=\(code))"
+        }
+    }
+
+    public var debugDescription: String { description }
+}
+
+/// Internal closed error taxonomy used across POSIX/Foundation helpers before lifting into
+/// `AppGroupStoreOutcome`.
+private enum AppGroupStoreError: Error, Equatable, Hashable, Sendable {
     case unavailable(AppGroupResolutionFailure)
     case locked
     case corrupt
@@ -44,31 +68,12 @@ public enum AppGroupStoreError: Error, Equatable, Hashable, Sendable {
     case ioFailure(errno: Int32)
 }
 
-extension AppGroupStoreError: CustomStringConvertible, CustomDebugStringConvertible {
-    public var description: String {
-        switch self {
-        case .unavailable(let reason):
-            return "AppGroupStoreError.unavailable(\(reason))"
-        case .locked:
-            return "AppGroupStoreError.locked"
-        case .corrupt:
-            return "AppGroupStoreError.corrupt"
-        case .noSpace:
-            return "AppGroupStoreError.noSpace"
-        case .ioFailure(let code):
-            return "AppGroupStoreError.ioFailure(errno=\(code))"
-        }
-    }
-
-    public var debugDescription: String { description }
-}
-
 /// Typed production outcome for `AppGroupStore` separating unavailable, locked, and I/O errors (`031`).
 public enum AppGroupStoreOutcome<Value: Equatable & Sendable>: Equatable, Sendable {
     case success(Value)
     case unavailable(AppGroupResolutionFailure)
     case locked
-    case error(AppGroupStoreError)
+    case error(AppGroupStoreIOError)
 }
 
 /// Non-sensitive inference execution phase recorded in the `RuntimeState/` crash marker (`031`, `076`).
@@ -367,8 +372,19 @@ public struct AppGroupStore: Sendable {
             let fileManager = FileManager.default
             let excludedPath = excludedSubtree?.standardizedFileURL.resolvingSymlinksInPath().path
             for directory in directories where fileManager.fileExists(atPath: directory.path) {
-                guard let enumerator = fileManager.enumerator(at: directory, includingPropertiesForKeys: nil)
-                else {
+                var enumerationErrors: [String] = []
+                let enumerator = fileManager.enumerator(
+                    at: directory,
+                    includingPropertiesForKeys: nil,
+                    options: [],
+                    errorHandler: { url, _ in
+                        enumerationErrors.append(
+                            "PRIV-03: failed to enumerate private container entry '\(url.lastPathComponent)'"
+                        )
+                        return true
+                    }
+                )
+                guard let enumerator else {
                     violations.append(
                         "PRIV-03: failed to enumerate private container directory '\(directory.lastPathComponent)'"
                     )
@@ -392,6 +408,7 @@ public struct AppGroupStore: Sendable {
                         )
                     }
                 }
+                violations.append(contentsOf: enumerationErrors)
             }
             return violations.sorted()
         }
@@ -405,7 +422,9 @@ extension AppGroupStore {
         switch error {
         case .unavailable(let reason): return .unavailable(reason)
         case .locked: return .locked
-        default: return .error(error)
+        case .corrupt: return .error(.corrupt)
+        case .noSpace: return .error(.noSpace)
+        case .ioFailure(let code): return .error(.ioFailure(errno: code))
         }
     }
 

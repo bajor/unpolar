@@ -156,10 +156,16 @@ struct ConsentFileStoreTests {
         let lockedRecord = try makeRecord(revision: 2, decision: .withdrawn, docVersion: syntheticVersion)
         let lockedResult = store.write(lockedRecord, expectedRevision: 1, role: .extensionHandler)
         guard case .failure(let lockedErr) = lockedResult else {
-            Issue.record("Expected .locked error on chmod 0o000 Sensitive/ directory")
+            Issue.record("Expected permission-denied/locked error on chmod 0o000 Sensitive/ directory")
             return
         }
-        #expect(lockedErr == .locked)
+        #if os(iOS)
+            #expect(lockedErr == .locked)
+        #else
+            let isIOFailure: Bool
+            if case .ioFailure = lockedErr { isIOFailure = true } else { isIOFailure = false }
+            #expect(isIOFailure, "macOS must not claim iOS .locked semantics; got \(lockedErr)")
+        #endif
         #expect(!lockedErr.description.contains(syntheticVersion))
         #expect(!lockedErr.description.contains(Self.sampleDigest))
     }

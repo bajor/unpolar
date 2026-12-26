@@ -147,11 +147,15 @@ struct PreparationStampFileStoreTests {
         )
         let lockedResult = store.write(next, expectedRevision: 1, role: .extensionHandler)
         guard case .failure(let err) = lockedResult else {
-            Issue.record("Expected .locked error on chmod 0o000 Sensitive/ directory")
+            Issue.record("Expected permission-denied/locked error on chmod 0o000 Sensitive/ directory")
             return
         }
-        #expect(err == .locked)
-        #expect(!err.description.contains(Self.artifactSha))
-        #expect(!err.description.contains("1.0.0-synthetic-031"))
+        #if os(iOS)
+            #expect(err == .locked)
+        #else
+            #expect(err != .locked && err != .corrupt && err != .noSpace)
+        #endif
+        #expect(
+            !err.description.contains(Self.artifactSha) && !err.description.contains("1.0.0-synthetic-031"))
     }
 }

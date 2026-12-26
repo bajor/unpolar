@@ -504,7 +504,7 @@
                 lastAvailableMemoryBytes: 64 * 1024 * 1024
             )
             guard case .success = stores.appGroup.writeCrashMarker(marker) else {
-                throw AppGroupStoreError.ioFailure(errno: EIO)
+                throw AppGroupStoreIOError.ioFailure(errno: EIO)
             }
         }
 
@@ -579,20 +579,23 @@
             let lockedFilters = FilterSettingsStoreComposition.makeStores { .available(lockedBase) }
             let prepareOutcome = lockedAppGroup.prepareLayout()
             let markerOutcome = lockedAppGroup.writeCrashMarker(marker)
-            var diagnostics =
-                "\(AppGroupStoreError.locked) \(AppGroupStoreError.unavailable(.containerNotProvisioned))"
+            var diagnostics = "\(AppGroupStoreIOError.ioFailure(errno: EACCES)) \(prepareOutcome)"
             var lockedStoreOK = false
             if let filterRecord = makeSyntheticFilterRecord() {
                 let res = lockedFilters.filterRevision.write(filterRecord, expectedRevision: 0, role: role)
                 if case .failure(let err) = res {
-                    lockedStoreOK = err == .locked
+                    #if os(iOS)
+                        lockedStoreOK = err == .locked
+                    #else
+                        if case .ioFailure = err { lockedStoreOK = true }
+                    #endif
                     diagnostics += " \(err.description)"
                 }
             }
             #if os(iOS)
                 let appGroupLockedOK = prepareOutcome == .locked && markerOutcome == .locked
             #else
-                // macOS has no iOS Data Protection lock class; AppGroupStore maps EACCES/EPERM to .error(.ioFailure).
+                // macOS has no iOS Data Protection lock class; all stores map EACCES/EPERM to .ioFailure.
                 let appGroupLockedOK: Bool
                 if case .error(.ioFailure) = prepareOutcome, case .error(.ioFailure) = markerOutcome {
                     appGroupLockedOK = true
