@@ -25,9 +25,11 @@ from .apple_audit_policy import (
     DEVICE_ONLY_MACOS_TESTS,
     IOS_MACHO_ALLOWED_ENTITLEMENTS,
     MACOS_DEBUG_ALLOWED_ENTITLEMENTS,
-    MACOS_DEBUG_ALLOWED_MACH_EXCEPTIONS,
     MACOS_RELEASE_ALLOWED_ENTITLEMENTS,
+    embedded_framework_binaries,
+    inspect_macho_entitlement_output,
     inspect_plist_values,
+    inspect_signed_entitlement_output,
     scan_binary_links,
     scan_binary_symbols,
     scan_shared_settings_and_logs,
@@ -451,14 +453,28 @@ def _inspect_binary_linkage_and_arch(
             errors.append(f"APPLE-01: otool -L failed for {item.name}: {otool_proc.stderr.strip()}")
         else:
             combined_otool += f"\n{otool_proc.stdout}"
-            errors.extend(scan_binary_links(item.name, otool_proc.stdout, forbid_metal=forbid_metal))
+            errors.extend(
+                scan_binary_links(
+                    item.name,
+                    otool_proc.stdout,
+                    forbid_metal=forbid_metal,
+                    forbid_llama=forbid_llama_symbols,
+                )
+            )
 
-        # Scan both defined and undefined external symbols so statically linked symbols cannot bypass audit.
-        nm_proc = _run(["nm", "-g", str(item)], cwd=item.parent, timeout=15)
+        # Scan full symbol table (external + local/private-external t/d/s) so hidden static symbols cannot evade audit.
+        nm_proc = _run(["nm", str(item)], cwd=item.parent, timeout=15)
         if nm_proc.returncode != 0:
-            errors.append(f"APPLE-01: nm -g failed for {item.name}: {nm_proc.stderr.strip()}")
+            errors.append(f"APPLE-01: nm failed for {item.name}: {nm_proc.stderr.strip()}")
         else:
-            errors.extend(scan_binary_symbols(item.name, nm_proc.stdout, forbid_llama_symbols=forbid_llama_symbols))
+            errors.extend(
+                scan_binary_symbols(
+                    item.name,
+                    nm_proc.stdout,
+                    forbid_metal=forbid_metal,
+                    forbid_llama_symbols=forbid_llama_symbols,
+                )
+            )
 
         if forbid_debug_fixture_strings:
             str_proc = _run(["strings", str(item)], cwd=item.parent, timeout=15)
@@ -483,27 +499,9 @@ def _inspect_signed_entitlements(
     proc = _run(["codesign", "-d", "--entitlements", "-", "--xml", str(bundle)], cwd=bundle.parent, timeout=15)
     if proc.returncode != 0 or not proc.stdout.strip():
         return [f"APPLE-01: codesign entitlement inspection failed for {bundle.name}: {proc.stderr.strip()}"]
-    try:
-        ent = plistlib.loads(proc.stdout.encode("utf-8"))
-    except (plistlib.InvalidFileException, ValueError) as exc:
-        return [f"APPLE-01: failed to parse signed entitlements for {bundle.name}: {exc}"]
-    if not isinstance(ent, dict):
-        return [f"APPLE-01: signed entitlements for {bundle.name} is not a dict"]
-
-    errors: list[str] = []
-    unexpected = sorted(set(ent.keys()) - allowed_keys)
-    if unexpected:
-        errors.append(f"REL-01: {bundle.name} has disallowed signed entitlement keys: {unexpected}")
-    mach_exc = ent.get("com.apple.security.temporary-exception.mach-lookup.global-name")
-    if isinstance(mach_exc, list):
-        bad_mach = sorted(str(s) for s in mach_exc if str(s) not in MACOS_DEBUG_ALLOWED_MACH_EXCEPTIONS)
-        if bad_mach:
-            errors.append(f"REL-01: {bundle.name} has disallowed mach-lookup exceptions: {bad_mach}")
-    if require_sandbox and ent.get("com.apple.security.app-sandbox") is not True:
-        errors.append(f"SEC-01: {bundle.name} missing com.apple.security.app-sandbox = true")
-    if "com.apple.security.application-groups" not in ent:
-        errors.append(f"APPLE-01: {bundle.name} missing com.apple.security.application-groups entitlement")
-    return errors
+    return inspect_signed_entitlement_output(
+        bundle.name, proc.stdout, allowed_keys=allowed_keys, require_sandbox=require_sandbox
+    )
 
 
 def _inspect_macho_entitlements(
@@ -520,36 +518,17 @@ def _inspect_macho_entitlements(
     )
     if proc.returncode != 0:
         return [f"APPLE-01: otool __TEXT,__entitlements failed for {binary.name}: {proc.stderr.strip()}"]
-    raw = bytearray()
-    for line in proc.stdout.splitlines():
-        parts = line.strip().split("\t", 1)
-        if len(parts) != 2:
-            continue
-        for tok in parts[1].split():
-            if len(tok) == 2:
-                raw.append(int(tok, 16))
-            elif len(tok) % 2 == 0:
-                raw.extend(bytes.fromhex(tok)[::-1])
-    data = bytes(raw).rstrip(b"\x00")
-    if not data:
-        return [f"APPLE-01: {binary.name} missing embedded __TEXT,__entitlements plist"]
-    try:
-        ent = plistlib.loads(data)
-    except (plistlib.InvalidFileException, ValueError) as exc:
-        return [f"APPLE-01: failed to parse Mach-O entitlements in {binary.name}: {exc}"]
-    if not isinstance(ent, dict):
-        return [f"APPLE-01: Mach-O entitlements in {binary.name} is not a dict"]
+    return inspect_macho_entitlement_output(
+        binary.name, proc.stdout, allowed_keys=allowed_keys, expected_groups=expected_groups
+    )
 
-    errors: list[str] = []
-    unexpected = sorted(set(ent.keys()) - allowed_keys)
-    if unexpected:
-        errors.append(f"REL-01: {binary.name} has disallowed embedded iOS entitlement keys: {unexpected}")
-    if ent.get("com.apple.security.application-groups") != expected_groups:
-        errors.append(
-            f"APPLE-01: {binary.name} embedded application-groups="
-            f"{ent.get('com.apple.security.application-groups')!r}, expected {expected_groups!r}"
-        )
-    return errors
+
+def resolve_forbid_llama_policy(root: Path) -> tuple[bool, list[str]]:
+    """Fail-closed lookup of whether built binaries must forbid llama.cpp symbols/links."""
+    reg, reg_errs = load_module_registry(root)
+    if reg_errs or reg is None:
+        return True, reg_errs or ["APPLE-01: failed to load module registry for release-policy audit"]
+    return reg.target_release != "R1", []
 
 
 def _inspect_macos_products(
@@ -611,12 +590,17 @@ def _inspect_macos_products(
             forbid_llama_symbols=forbid_llama_symbols,
         )
     )
-    errors.extend(
-        _inspect_binary_linkage_and_arch(
-            fw / "Versions" / "A" / "UnpolarBundledModel",
-            expect_arm64_only=True,
+    fw_bins = embedded_framework_binaries(app / "Contents" / "Frameworks", macos=True)
+    if (fw / "Versions" / "A" / "UnpolarBundledModel") not in fw_bins:
+        fw_bins.insert(0, fw / "Versions" / "A" / "UnpolarBundledModel")
+    for fw_bin in fw_bins:
+        errors.extend(
+            _inspect_binary_linkage_and_arch(
+                fw_bin,
+                expect_arm64_only=True,
+                forbid_llama_symbols=forbid_llama_symbols,
+            )
         )
-    )
 
     errors.extend(
         inspect_plist_values(
@@ -722,6 +706,19 @@ def _inspect_ios_products(
             forbid_llama_symbols=forbid_llama_symbols,
         )
     )
+    ios_fw_bins = embedded_framework_binaries(app / "Frameworks", macos=False)
+    if (fw / "UnpolarBundledModel") not in ios_fw_bins:
+        ios_fw_bins.insert(0, fw / "UnpolarBundledModel")
+    for fw_bin in ios_fw_bins:
+        errors.extend(
+            _inspect_binary_linkage_and_arch(
+                fw_bin,
+                expect_arm64_only=False,
+                forbid_debug_fixture_strings=is_release,
+                forbid_metal=True,
+                forbid_llama_symbols=forbid_llama_symbols,
+            )
+        )
     errors.extend(
         inspect_plist_values(
             app / "Info.plist",
@@ -953,8 +950,8 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
             errors.append(f"APPLE-01: expected macOS XCUITest runner bundle missing: {ui_runner.name}")
         errors.extend(_run_direct_macos_launch_smoke(products / "Debug" / "Unpolar.app"))
 
-    reg, _ = load_module_registry(root)
-    forbid_llama = reg is not None and reg.target_release != "R1"
+    forbid_llama, reg_errs = resolve_forbid_llama_policy(root)
+    errors.extend(reg_errs)
     errors.extend(_inspect_macos_products(products / "Debug", is_release=False, forbid_llama_symbols=forbid_llama))
     errors.extend(_inspect_macos_products(products / "Release", is_release=True, forbid_llama_symbols=forbid_llama))
     errors.extend(

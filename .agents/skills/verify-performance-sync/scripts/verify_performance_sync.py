@@ -113,6 +113,7 @@ def load_yaml(path: Path) -> Any:
             "puts JSON.generate(YAML.safe_load(File.read(ARGV[0]), aliases: true))",
             str(path),
         ],
+        env=sanitized_subprocess_env(),
         capture_output=True,
         text=True,
         check=False,
@@ -512,6 +513,16 @@ def _check_html_links(repo_root: Path, perf_name: str, html_path: Path, has_sync
     return errors
 
 
+HEX_SHA_RE = re.compile(r"^[0-9a-f]{7,40}$")
+
+
+def _validated_hex_sha(raw: Any) -> str:
+    if not isinstance(raw, str):
+        return ""
+    cleaned = raw.strip().lower()
+    return cleaned if HEX_SHA_RE.match(cleaned) else ""
+
+
 def _architecture_lock_matches_perf_meta(repo_root: Path, perf_root: Path) -> tuple[bool, str | None]:
     lock_path = repo_root / "architecture.lock.json"
     if not lock_path.is_file():
@@ -521,8 +532,14 @@ def _architecture_lock_matches_perf_meta(repo_root: Path, perf_root: Path) -> tu
         meta = load_meta(perf_root=perf_root)
     except (json.JSONDecodeError, TypeError, ValueError, OSError):
         return True, None
-    lock_commit = str(lock_data.get("commit", "")).strip() if isinstance(lock_data, dict) else ""
-    perf_arch = str(meta.get("source_commit", "")).strip()
+    lock_commit = _validated_hex_sha(lock_data.get("commit")) if isinstance(lock_data, dict) else ""
+    source_commits = meta.get("source_commits")
+    raw_perf_arch = (
+        source_commits.get("unpolar-architecture")
+        if isinstance(source_commits, dict) and source_commits.get("unpolar-architecture") is not None
+        else meta.get("source_commit")
+    )
+    perf_arch = _validated_hex_sha(raw_perf_arch)
     if lock_commit and perf_arch and not (lock_commit.startswith(perf_arch) or perf_arch.startswith(lock_commit)):
         return (
             False,
@@ -923,16 +940,34 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _is_ci_environment() -> bool:
+    return (
+        os.environ.get("CI", "").strip().lower() in {"1", "true", "yes"}
+        or os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
     repo_root = args.repo_root.resolve()
     perf_root = _resolve_perf_root(repo_root=repo_root, perf_root_arg=args.perf_root)
+    suites = ("doctor", "detect", "links", "parity", "site") if args.command == "all" else (args.command,)
     if args.allow_missing_sibling_in_ci and not perf_root.exists():
-        print(f"[perf-sync] WARN: skipping because sibling `{perf_root}` is absent (--allow-missing-sibling-in-ci)")
+        if not _is_ci_environment():
+            print(
+                f"[perf-sync] ERROR: --allow-missing-sibling-in-ci is only permitted when CI=true "
+                f"or GITHUB_ACTIONS=true; sibling `{perf_root}` is absent",
+                file=sys.stderr,
+            )
+            return 1
+        print(
+            f"[perf-sync] WARN: skipping in CI because sibling `{perf_root}` is absent (--allow-missing-sibling-in-ci)"
+        )
+        if args.evidence_dir is not None:
+            write_evidence(args.evidence_dir.resolve(), repo_root, perf_root, {suite: [] for suite in suites})
         return 0
     branch_name = current_branch_name(repo_root=repo_root)
     feature_branch = args.branch_safe and branch_name != "main"
-    suites = ("doctor", "detect", "links", "parity", "site") if args.command == "all" else (args.command,)
     results: dict[str, list[str]] = {}
     for suite in suites:
         errs = _run_suite(suite, repo_root, perf_root, feature_branch=feature_branch, branch_name=branch_name)

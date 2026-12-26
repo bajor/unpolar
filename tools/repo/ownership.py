@@ -25,7 +25,9 @@ MODULE_ID_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 SITE_ID_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 VALID_KINDS = frozenset({"feature", "platform", "shared", "perf", "tool", "docs"})
 VALID_LANGUAGES = frozenset({"swift", "typescript", "python"})
-VALID_RELEASES = frozenset({"R1", "R2", "R3", "R4", "R5"})
+RELEASE_SEQUENCE: tuple[str, ...] = ("R1", "R2", "R3", "R4", "R5", "R6")
+VALID_RELEASES = frozenset(RELEASE_SEQUENCE)
+RELEASE_ORDER: dict[str, int] = {rel: idx for idx, rel in enumerate(RELEASE_SEQUENCE, start=1)}
 VALID_TIERS = frozenset({"Free"})
 ALLOWED_TOP_KEYS = frozenset({"schema", "target_tier", "target_release", "root_set", "modules"})
 ALLOWED_MODULE_KEYS = frozenset(

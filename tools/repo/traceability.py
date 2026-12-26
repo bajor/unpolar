@@ -715,11 +715,17 @@ def _validate_single_declared_portion(
             f"TRACE-01: {REGISTRY_FILENAME}:modules.{mod.id}: unreleased {mod.release} portion "
             f"'{desc}' cannot be declared delivered under target_release '{target_release}'"
         )
-    if target_release == "R1" and req_id not in r1_core and req_id not in r1_group_i:
+    if req_id not in r1_core and req_id not in r1_group_i:
         portion_list = excluded.get(req_id, ())
-        desc = portion_list[0].label if portion_list else req_id
-        rel_label = portion_list[0].release if portion_list else "future"
-        return f"TRACE-01: {REGISTRY_FILENAME}:modules.{mod.id}: future {rel_label} portion '{desc}' cannot be declared delivered in R1"
+        if target_release == "R1":
+            desc = portion_list[0].label if portion_list else req_id
+            rel_label = portion_list[0].release if portion_list else "future"
+            return f"TRACE-01: {REGISTRY_FILENAME}:modules.{mod.id}: future {rel_label} portion '{desc}' cannot be declared delivered in R1"
+        if portion_list and all(RELEASE_ORDER.get(p.release, 99) > RELEASE_ORDER[target_release] for p in portion_list):
+            return (
+                f"TRACE-01: {REGISTRY_FILENAME}:modules.{mod.id}: future {portion_list[0].release} portion "
+                f"'{portion_list[0].label}' cannot be declared delivered in {target_release}"
+            )
     if target_release == "R1" and req_id in r1_group_i:
         gi_portion = r1_group_i[req_id]
         reason = _group_i_undelivered_reason(
