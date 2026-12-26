@@ -150,12 +150,18 @@ struct PreparationStampFileStoreTests {
             Issue.record("Expected permission-denied/locked error on chmod 0o000 Sensitive/ directory")
             return
         }
+        assertPermissionDeniedBoundary(err)
+        #expect(
+            !err.description.contains(Self.artifactSha) && !err.description.contains("1.0.0-synthetic-031"))
+    }
+
+    private func assertPermissionDeniedBoundary(_ err: PreparationStampStoreError) {
         #if os(iOS)
             #expect(err == .locked)
         #else
-            #expect(err != .locked && err != .corrupt && err != .noSpace)
+            let isIOFailure: Bool
+            if case .ioFailure = err { isIOFailure = true } else { isIOFailure = false }
+            #expect(isIOFailure, "macOS must not claim iOS .locked semantics; got \(err)")
         #endif
-        #expect(
-            !err.description.contains(Self.artifactSha) && !err.description.contains("1.0.0-synthetic-031"))
     }
 }

@@ -202,3 +202,16 @@ public enum ConsentRecordCodec: Sendable {
         )
     }
 }
+
+/// Compile-time PRIV-03 (B5) guard declared alongside `ConsentRecord` in `ConsentDomain`:
+/// paired non-mutating concrete overloads intentionally create compile-time overload ambiguity on
+/// `"\(record)"` for every consumer importing Domain, Adapters, or Composition (direct, typealias,
+/// and pattern-bound bindings).
+extension DefaultStringInterpolation {
+    public func appendInterpolation(
+        _ value: ConsentRecord, priv03ForbiddenInterpolationA: Bool = false
+    ) {}
+    public func appendInterpolation(
+        _ value: ConsentRecord, priv03ForbiddenInterpolationB: UInt8 = 0
+    ) {}
+}

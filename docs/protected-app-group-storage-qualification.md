@@ -23,9 +23,9 @@ paired with machine-readable
     `NSFileProtectionCompleteUntilFirstUserAuthentication` on iOS/iPadOS and
     `isExcludedFromBackup = true` on all Apple platforms so screen locking
     never blocks marker cleanup.
-  - **Fail-closed typed outcomes (`AppGroupStoreOutcome` / `AppGroupStoreError`):**
+  - **Fail-closed typed outcomes (`AppGroupStoreOutcome` / `AppGroupStoreIOError`):**
     separates `.unavailable(AppGroupResolutionFailure)`, `.locked`, and
-    `.error(AppGroupStoreError)` with zero fallback to app-private, caches,
+    `.error(AppGroupStoreIOError)` with zero fallback to app-private, caches,
     temp, or log locations. Debug `#if DEBUG` fixture override remains strictly
     compiled out in Release (`SITE-01`/`REL-01`).
   - **Non-printable sensitive types (`B5`):** removed `CustomStringConvertible`

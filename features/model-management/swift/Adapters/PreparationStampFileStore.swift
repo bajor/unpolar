@@ -634,16 +634,3 @@ extension PreparationStampFileStore {
         return .ioFailure(errno: EIO)
     }
 }
-
-/// Compile-time PRIV-03 (B5) guard: paired concrete overloads intentionally create compile-time
-/// overload ambiguity on `"\(record)"` (Swift ignores `@available(*, unavailable)` when stdlib's
-/// generic `appendInterpolation<T>` is available), rejecting direct, Composition-typealias, and
-/// pattern-bound string interpolation at compile time.
-extension DefaultStringInterpolation {
-    public mutating func appendInterpolation(
-        _ value: PreparationStampRecord, priv03ForbiddenInterpolationA: Bool = false
-    ) {}
-    public mutating func appendInterpolation(
-        _ value: PreparationStampRecord, priv03ForbiddenInterpolationB: UInt8 = 0
-    ) {}
-}
