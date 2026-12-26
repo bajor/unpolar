@@ -9,6 +9,7 @@ from pathlib import Path, PurePosixPath
 
 from .git_ops import list_repo_files, read_staged_blobs_batch
 from .source_lexers import lex_swift
+from .source_quality import SWIFTLINT_CONFIG
 
 SHIPPED_SWIFT_PREFIXES: tuple[str, ...] = ("features/", "platform/", "shared/")
 TEST_SEGMENTS: frozenset[str] = frozenset({"Tests", "UITests", "test", "tests", "__tests__", "fixtures"})
@@ -206,7 +207,7 @@ def _check_canonical_registry_sync(
     *,
     staged: bool,
 ) -> list[str]:
-    """Ensure AppGroupStore.swift stems and .swiftlint.yml sensitive types match PRIV-03's single registry."""
+    """Ensure AppGroupStore.swift stems and SwiftLint sensitive types match PRIV-03's single registry."""
     errors: list[str] = []
     app_group_rel = "platform/apple/shared/store/AppGroupStore.swift"
     app_group_raw = _read_bytes(root, app_group_rel, staged_blobs, staged=staged)
@@ -224,7 +225,7 @@ def _check_canonical_registry_sync(
                     f"(found={sorted(found_stems)}, expected={sorted(expected_stems)})"
                 )
 
-    swiftlint_raw = _read_bytes(root, ".swiftlint.yml", staged_blobs, staged=staged)
+    swiftlint_raw = _read_bytes(root, SWIFTLINT_CONFIG, staged_blobs, staged=staged)
     if swiftlint_raw is not None:
         sl_text = swiftlint_raw.decode("utf-8", errors="replace")
         m = re.search(
@@ -233,13 +234,13 @@ def _check_canonical_registry_sync(
             re.DOTALL,
         )
         if m is None:
-            errors.append("PRIV-03: .swiftlint.yml: missing priv03_no_sensitive_printable_conformance rule")
+            errors.append(f"PRIV-03: {SWIFTLINT_CONFIG}: missing priv03_no_sensitive_printable_conformance rule")
         else:
             rule_regex = m.group(1)
             missing_types = [t for t in SENSITIVE_STORAGE_TYPES if not re.search(rf"\b{re.escape(t)}\b", rule_regex)]
             if missing_types:
                 errors.append(
-                    f"PRIV-03: .swiftlint.yml: priv03_no_sensitive_printable_conformance missing types: {missing_types}"
+                    f"PRIV-03: {SWIFTLINT_CONFIG}: priv03_no_sensitive_printable_conformance missing types: {missing_types}"
                 )
     return errors
 
@@ -280,7 +281,7 @@ def check_privacy(
             p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and ".git" not in p.parts
         )
     swift_paths = [p for p in all_paths if _is_shipped_swift(p)]
-    extra_paths = [p for p in (".swiftlint.yml",) if p in all_paths or (root / p).is_file()]
+    extra_paths = [p for p in (SWIFTLINT_CONFIG,) if p in all_paths or (root / p).is_file()]
     staged_blobs = read_staged_blobs_batch(root, [*swift_paths, *extra_paths]) if staged else {}
 
     errors: list[str] = []
