@@ -500,8 +500,14 @@ class Task030TransactionalStoreSelectionTests(unittest.TestCase):
             )
             self.assertEqual(b3_verify.returncode, 0, b3_verify.stdout + b3_verify.stderr)
 
+            b4_ok_tmp = tmp_path / "private-tmp-b4-ok"
+            b4_ok_tmp.mkdir()
             b4_ok = subprocess.run(
-                [str(base_worker), "b4", str(tmp_path / "container-b4-ok")], capture_output=True, text=True, check=False
+                [str(base_worker), "b4", str(tmp_path / "container-b4-ok")],
+                capture_output=True,
+                text=True,
+                env=_clean_env({"TMPDIR": str(b4_ok_tmp)}),
+                check=False,
             )
             self.assertEqual(b4_ok.returncode, 0, b4_ok.stdout + b4_ok.stderr)
 
@@ -602,10 +608,13 @@ class Task030TransactionalStoreSelectionTests(unittest.TestCase):
             self.assertNotEqual(original_io, mutated_b4)
             io_b4.write_text(mutated_b4, encoding="utf-8")
             dev_b4_worker = _build_worker(dev_b4_pkg)
+            b4_fail_tmp = tmp_path / "private-tmp-b4-fail"
+            b4_fail_tmp.mkdir()
             b4_fail = subprocess.run(
                 [str(dev_b4_worker), "b4", str(tmp_path / "container-b4-fail")],
                 capture_output=True,
                 text=True,
+                env=_clean_env({"TMPDIR": str(b4_fail_tmp)}),
                 check=False,
             )
             self.assertNotEqual(b4_fail.returncode, 0, "Seeded fallback-write deviation unexpectedly passed B4")
