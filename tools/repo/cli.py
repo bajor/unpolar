@@ -47,6 +47,7 @@ from .ownership import check_ownership
 from .perf_runner import run_physical_benchmark, write_sanitized_profile
 from .perf_validators import configure_perf_validator_parser, run_check_budgets_cli, run_check_memory_ledger_cli
 from .policy import run_plan, run_policy_gate
+from .privacy_check import configure_check_privacy_parser, run_check_privacy_cli
 from .r1_performance import check_r1_performance
 from .release_cut import run_release_cut
 from .release_manifest import (
@@ -207,12 +208,9 @@ def _build_parser() -> argparse.ArgumentParser:
             "gen-acknowledgements", help="Generate or check Acknowledgements from the license register (GEN-01)"
         )
     )
-    configure_check_security_parser(
-        sub.add_parser("check-security", help="Verify R1 SEC-01 non-network security baseline (Task 011)")
-    )
-    configure_traceability_parser(
-        sub.add_parser("check-traceability", help="Verify TRACE-01 requirement traceability and TINV-01 inventory")
-    )
+    configure_check_security_parser(sub.add_parser("check-security", help="Verify R1 SEC-01 security baseline (011)"))
+    configure_check_privacy_parser(sub.add_parser("check-privacy", help="Verify PRIV-03 protected storage (031)"))
+    configure_traceability_parser(sub.add_parser("check-traceability", help="Verify TRACE-01 and TINV-01 inventory"))
 
     p_policy = sub.add_parser("policy-gate", help="Check protected paths (POL-01, PKG-01, SKL-02)")
     p_policy.add_argument("--base", required=True)
@@ -960,6 +958,7 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "check-licenses": run_check_licenses_cli,
     "gen-acknowledgements": run_gen_acknowledgements_cli,
     "check-security": run_check_security_cli,
+    "check-privacy": run_check_privacy_cli,
     "policy-gate": _cmd_policy_gate,
     "plan": _cmd_plan,
     "device-lab-select": _cmd_device_lab_select,

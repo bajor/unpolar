@@ -59,8 +59,8 @@ struct ConsentFileStoreTests {
         )
         #expect(store.write(rev2, expectedRevision: 1, role: .containingApp) == .success(rev2))
         #expect(store.read() == .success(.present(rev2)))
-        #expect(rev2.description == "ConsentRecord(redacted)")
-        #expect(rev2.debugDescription == "ConsentRecord(redacted)")
+        #expect(!(rev2 is any CustomStringConvertible))
+        #expect(!(rev2 is any CustomDebugStringConvertible))
         #expect(ConsentFileStore.openFileDescriptorCount(inside: dir) == 0)
     }
 
@@ -120,7 +120,49 @@ struct ConsentFileStoreTests {
             )
             let decoded = try ConsentRecordCodec.decode(ConsentRecordCodec.encode(record))
             #expect(decoded == record)
-            #expect(!record.description.contains(Self.sampleDigest))
+            #expect(!(record is any CustomStringConvertible))
+            #expect(!(record is any CustomDebugStringConvertible))
         }
+    }
+
+    /// @task-031 @REQ-SENSITIVE-BY-DEFAULT @entry-consent-20261226-02
+    @Test("Protected Sensitive/ backup exclusion and privacy-safe locked diagnostics @task-031")
+    func protectedStorageBackupExclusionAndPrivacySafeDiagnostics() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let store = ConsentFileStore(containerURL: dir)
+        let syntheticVersion = "r1-synthetic-031-secret-v1"
+        let record = try makeRecord(revision: 1, decision: .accepted, docVersion: syntheticVersion)
+        #expect(store.write(record, expectedRevision: 0, role: .containingApp) == .success(record))
+
+        let sensitiveDir = dir.appendingPathComponent(ConsentStoreSchema.subdirectoryName, isDirectory: true)
+        let dirValues = try sensitiveDir.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        #expect(dirValues.isExcludedFromBackup == true)
+        let items = try FileManager.default.contentsOfDirectory(
+            at: sensitiveDir,
+            includingPropertiesForKeys: [.isExcludedFromBackupKey],
+            options: []
+        )
+        #expect(!items.isEmpty)
+        for item in items {
+            let values = try item.resourceValues(forKeys: [.isExcludedFromBackupKey])
+            #expect(values.isExcludedFromBackup == true)
+        }
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: sensitiveDir.path)
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o700], ofItemAtPath: sensitiveDir.path)
+        }
+        let lockedRecord = try makeRecord(revision: 2, decision: .withdrawn, docVersion: syntheticVersion)
+        let lockedResult = store.write(lockedRecord, expectedRevision: 1, role: .extensionHandler)
+        guard case .failure(let lockedErr) = lockedResult else {
+            Issue.record("Expected .locked error on chmod 0o000 Sensitive/ directory")
+            return
+        }
+        #expect(lockedErr == .locked)
+        #expect(!lockedErr.description.contains(syntheticVersion))
+        #expect(!lockedErr.description.contains(Self.sampleDigest))
     }
 }

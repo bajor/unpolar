@@ -169,6 +169,80 @@ struct UnpolarMacOSSkeletonTests {
             #expect(b4b5.contains("unavail=1:filters=5/12:seen=3/8:fds=0"))
             #expect(StoreQualificationCanary.cleanup(appGroupOverride: tempDir) == 0)
         }
+
+        /// @task-031 @REQ-SENSITIVE-BY-DEFAULT @entry-platform-apple-20261226-02
+        /// @entry-platform-apple-macos-20261226-02
+        @Test("Task 031 AppGroupStore protects macOS storage without iOS protection claims @task-031")
+        func protectedAppGroupStorageMacOSLayoutResetAndBoundaries() throws {
+            let liveResolution = AppGroupContainerResolver.resolve(overrideDirectory: nil, arguments: [])
+            let tempFallback = FileManager.default.temporaryDirectory
+                .appendingPathComponent("unpolar-macos-031-\(UUID().uuidString)", isDirectory: true)
+            let targetRoot: URL
+            let isTempFallback: Bool
+            if case .available(let realAppGroup) = liveResolution {
+                targetRoot = realAppGroup
+                isTempFallback = false
+            } else {
+                try FileManager.default.createDirectory(at: tempFallback, withIntermediateDirectories: true)
+                targetRoot = tempFallback
+                isTempFallback = true
+            }
+            defer {
+                _ = ProtectedStorageCanary.cleanup(appGroupOverride: targetRoot)
+                if isTempFallback { try? FileManager.default.removeItem(at: tempFallback) }
+            }
+
+            try verifyMacOSProtectedLayoutAndReset(in: targetRoot)
+            try verifyMacOSLockedUnavailableAndPrivateAudit(in: targetRoot)
+            #expect(ProtectedStorageCanary.cleanup(appGroupOverride: targetRoot) == 0)
+        }
+
+        private func verifyMacOSProtectedLayoutAndReset(in targetRoot: URL) throws {
+            let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: targetRoot)
+            #expect(
+                StoreQualificationCanary.seedAllSixStores(appGroupOverride: targetRoot).contains(":seeded:"))
+
+            let marker = RuntimeCrashMarker(
+                pid: getpid(), bootSessionId: "mac-boot-031", phase: .decode,
+                startedAtEpochMs: 1_700_000_000_000
+            )
+            #expect(stores.appGroup.writeCrashMarker(marker) == .success(marker))
+            #expect(stores.appGroup.readCrashMarker() == .success(marker))
+
+            let before = ProtectedStorageCanary.runAppB1AndAudit(
+                phase: "mac-before", runReset: false, appGroupOverride: targetRoot
+            )
+            #expect(before.passed && before.audit?.allExcludedFromBackup == true)
+            #expect(
+                before.audit?.claimsIOSProtectionOnMacOS == false && before.audit?.zeroSQLiteSidecars == true)
+            #expect(before.sensitiveStagingAudit?.isExcludedFromBackup == true)
+            #expect(before.sensitiveStagingAudit?.fileProtectionClass == nil)
+            #expect(before.runtimeStagingAudit?.isExcludedFromBackup == true)
+            #expect(before.runtimeStagingAudit?.fileProtectionClass == nil)
+
+            let after = ProtectedStorageCanary.runAppB1AndAudit(
+                phase: "mac-reset", runReset: true, appGroupOverride: targetRoot
+            )
+            #expect(after.passed && after.consentRevision == 1 && after.stampRevision == 1)
+            #expect(after.prefsRevision == 2 && after.filterRevision == 2)
+            #expect(after.decisionRevision == 2 && after.siteStateRevision == 2)
+        }
+
+        private func verifyMacOSLockedUnavailableAndPrivateAudit(in targetRoot: URL) throws {
+            let b4Report = ProtectedStorageCanary.runAppB4LockedAndUnavailable(appGroupOverride: targetRoot)
+            #expect(
+                b4Report.passed && b4Report.diagnosticsClean && b4Report.privateContainerViolations.isEmpty)
+
+            let fakePrivate = FileManager.default.temporaryDirectory
+                .appendingPathComponent("unpolar-macos-031-priv-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: fakePrivate, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: fakePrivate) }
+            let leakedFile = fakePrivate.appendingPathComponent(
+                "consent-record.v1.r00000000000000000001.json")
+            try Data("{}".utf8).write(to: leakedFile)
+            let violations = AppGroupStore.auditPrivateContainer(directories: [fakePrivate])
+            #expect(violations.contains { $0.contains("consent-record.v1") })
+        }
     #endif
 
     @Test("UnpolarBundledModel framework has native macOS Versions/A layout and zero GGUF weights")

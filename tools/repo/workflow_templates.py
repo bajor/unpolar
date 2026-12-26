@@ -46,6 +46,7 @@ FOUNDATION_PORTABLE_GATES: tuple[str, ...] = (
     "OSS-01",
     "LIC-01",
     "SEC-01",
+    "PRIV-03",
     "FMT-01",
     "LINT-01",
     "SIZE-01",

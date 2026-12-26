@@ -4,8 +4,10 @@ import Foundation
 import ModelManagementComposition
 import SharedContracts
 
-/// Feature-owned R1 stores assembled at `platform-apple` composition (`030`, `DEP-01`).
+/// Feature-owned R1 stores and protected App Group boundary assembled at `platform-apple`
+/// composition (`030`, `031`, `DEP-01`).
 public struct UnpolarR1Stores: Sendable {
+    public let appGroup: AppGroupStore
     public let consent: ConsentStoreComposition.Store
     public let filterSettings: FilterSettingsStoreComposition.Stores
     public let preparationStamp: ModelManagementStoreComposition.Store
@@ -20,6 +22,7 @@ public struct UnpolarR1Stores: Sendable {
                 arguments: arguments
             )
         }
+        self.appGroup = AppGroupStore(resolutionProvider: resolveRoot)
         self.consent = ConsentStoreComposition.makeStore {
             Self.mapResolution(
                 resolveRoot(), available: { .available($0) }, unavailable: { .unavailable(reason: $0) })
@@ -32,6 +35,14 @@ public struct UnpolarR1Stores: Sendable {
             Self.mapResolution(
                 resolveRoot(), available: { .available($0) }, unavailable: { .unavailable(reason: $0) })
         }
+    }
+
+    /// Resets only the four resettable `filter-settings` stores (`031`, `041a`), leaving
+    /// `ConsentRecord` and `PreparationStamp` intact.
+    public func resetFilterSettings(
+        role: FilterSettingsStoreComposition.WriteRole
+    ) -> Result<FilterSettingsStoreComposition.ResetSummary, FilterSettingsStoreComposition.StoreError> {
+        filterSettings.resetAllResettableStores(role: role)
     }
 
     private static func mapResolution<Location>(

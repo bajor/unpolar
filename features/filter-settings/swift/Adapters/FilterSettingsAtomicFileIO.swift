@@ -453,6 +453,10 @@ extension FilterSettingsAtomicFileIO {
         let desc = Darwin.open(floorURL.path, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
         if desc >= 0 {
             _ = Darwin.close(desc)
+            if applyFileAttributes(at: floorURL) != nil {
+                _ = Darwin.unlink(floorURL.path)
+                return false
+            }
         } else if errno != EEXIST {
             return false
         }
@@ -488,11 +492,7 @@ extension FilterSettingsAtomicFileIO {
             if Darwin.access(directory.path, R_OK | W_OK | X_OK) != 0 {
                 return mapPosixErrno(errno)
             }
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            var mutableDir = directory
-            try mutableDir.setResourceValues(values)
-            return nil
+            return applyFileAttributes(at: directory)
         } catch let error as NSError {
             return mapFoundationError(error)
         }
@@ -533,6 +533,11 @@ extension FilterSettingsAtomicFileIO {
         guard descriptor >= 0 else {
             return mapPosixErrno(errno)
         }
+        // Apply protection class + backup exclusion before writing sensitive bytes (`031`, `B2`).
+        if let attrErr = applyFileAttributes(at: tempURL) {
+            _ = Darwin.close(descriptor)
+            return attrErr
+        }
         var writeError: FilterSettingsStoreError?
         bytes.withUnsafeBytes { raw in
             guard let base = raw.baseAddress else { return }
@@ -554,8 +559,7 @@ extension FilterSettingsAtomicFileIO {
             }
         }
         _ = Darwin.close(descriptor)
-        if let writeError { return writeError }
-        return applyFileAttributes(at: tempURL)
+        return writeError
     }
 
     private func applyFileAttributes(at url: URL) -> FilterSettingsStoreError? {

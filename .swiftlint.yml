@@ -72,11 +72,11 @@ custom_rules:
   pure01_impure_apis:
     name: "PURE-01 No impure clock, random, or IO APIs in Domain/Application"
     included: "(?:^|/)(?:features/[^/]+/swift/(?:Domain|Application)|shared/contracts/(?!swift/Tests/))/.*\\.swift$"
-    regex: "(?:\\bDate(?:\\s*\\(|\\.now\\b|\\.init\\s*\\()|\\bContinuousClock\\b|\\bSuspendingClock\\b|\\bCFAbsoluteTimeGetCurrent\\b|\\bCACurrentMediaTime\\b|\\bUUID(?:\\s*\\(|\\.init\\s*\\()|\\bFileManager\\b|\\bURLSession\\b|\\bProcessInfo\\b|\\bUserDefaults\\b|\\bNotificationCenter\\b|\\bDispatchQueue\\b|\\.random\\b|\\.randomElement\\b|\\barc4random\\w*\\b)"
+    regex: "(?:\\bDate(?:\\s*\\(|\\.now\\b|\\.init\\s*\\()|\\bContinuousClock\\b|\\bSuspendingClock\\b|\\bCFAbsoluteTimeGetCurrent\\b|\\bCACurrentMediaTime\\b|\\bUUID(?:\\s*\\(|\\.init\\s*\\()|\\bFileManager\\b|\\bURLSession\\b|\\bProcessInfo\\b|\\bUserDefaults\\b|\\bNotificationCenter\\b|\\bDispatchQueue\\b|\\.random\\b|\\.randomElement\\b|\\barc4random\\w*\\b|\\bisExcludedFromBackup\\b|\\bFileProtectionType\\b|\\bNSFileProtection\\w*\\b|\\.protectionKey\\b)"
     match_kinds:
       - identifier
       - typeidentifier
-    message: "PURE-01: Domain and Application layers must remain pure (no clocks, randomness, IO, or singletons)."
+    message: "PURE-01: Domain and Application layers must remain pure (no clocks, randomness, IO, file protection, or singletons)."
     severity: error
 
   pure01_reexported_io_import:
@@ -111,4 +111,15 @@ custom_rules:
       - identifier
       - typeidentifier
     message: "TYPE-01: @unchecked Sendable is forbidden; use immutable value types or explicit actor isolation."
+    severity: error
+
+  priv03_no_sensitive_printable_conformance:
+    name: "PRIV-03 No CustomStringConvertible on sensitive storage types"
+    included: "(?:^|/)(?:features|platform|shared)/.*\\.swift$"
+    regex: "\\b(?:struct|enum|class|actor|extension)\\s+(?:ConsentRecord|UserPreferences|UserPreferencesRecord|StoredDomainFilter|FilterRevision|FilterRevisionRecord|DecisionSettings|DecisionSettingsRecord|DeviceSiteState|DeviceSiteStateRecord|PreparationStamp|PreparationStampRecord)\\b[^{]*\\b(?:CustomStringConvertible|CustomDebugStringConvertible|CustomReflectable|TextOutputStreamable)\\b"
+    match_kinds:
+      - keyword
+      - identifier
+      - typeidentifier
+    message: "PRIV-03 (B5): Sensitive storage types must not conform to CustomStringConvertible or CustomDebugStringConvertible."
     severity: error

@@ -1,4 +1,5 @@
 import FilterSettingsAdapters
+import FilterSettingsComposition
 import FilterSettingsDomain
 import Foundation
 import PropertyBased
@@ -39,7 +40,8 @@ struct FilterSettingsFileStoreTests {
         let prefsReset = try prefsStore.resetAtomically(role: .containingApp).get()
         #expect(prefsReset.preferencesRevision == 2)
         #expect(prefsReset.siteChoices.isEmpty)
-        #expect(prefsReset.description == "UserPreferencesRecord(redacted)")
+        #expect(!(prefsReset is any CustomStringConvertible))
+        #expect(!(prefsReset is any CustomDebugStringConvertible))
 
         let filterStore = FilterRevisionFileStore(containerURL: dir)
         let filterItem = try StoredDomainFilter(
@@ -53,7 +55,10 @@ struct FilterSettingsFileStoreTests {
         let filtersReset = try filterStore.resetAtomically(role: .containingApp).get()
         #expect(filtersReset.filterRevision == 2)
         #expect(filtersReset.filters.isEmpty)
-        #expect(filters1.description == "FilterRevisionRecord(redacted)")
+        #expect(!(filters1 is any CustomStringConvertible))
+        #expect(!(filters1 is any CustomDebugStringConvertible))
+        #expect(!(filterItem is any CustomStringConvertible))
+        #expect(!(filterItem is any CustomDebugStringConvertible))
     }
 
     private func verifyDecisionAndSiteStateReset(in dir: URL) throws {
@@ -249,5 +254,96 @@ struct FilterSettingsFileStoreTests {
             #expect(slice.items.count <= bound)
             #expect(slice.totalCount == entries.count)
         }
+    }
+}
+
+@Suite(
+    "Filter-settings protected storage @task-031 @REQ-SENSITIVE-BY-DEFAULT @entry-filter-settings-20261226-02"
+)
+struct FilterSettingsProtectedStorageTests {
+    private func makeTempDir() throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("unpolar-filter-settings-031-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    /// @task-031 @REQ-SENSITIVE-BY-DEFAULT @entry-filter-settings-20261226-02
+    @Test("Protected Sensitive/ backup exclusion, atomic reset, and clean errors @task-031")
+    func protectedStorageBackupExclusionResetAndDiagnostics() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let stores = FilterSettingsStoreComposition.makeStores { .available(dir) }
+        let syntheticDomain = "synthetic-031-secret.example"
+        let filters = try seedFourFilterSettingsStores(stores, domain: syntheticDomain)
+
+        let summary = try stores.resetAllResettableStores(role: .containingApp).get()
+        #expect(summary.preferencesRevision == 2)
+        #expect(summary.filterRevision == 2)
+        #expect(summary.decisionSettingsRevision == 2)
+        #expect(summary.deviceSiteStateRevision == 2)
+
+        let sensitiveDir = dir.appendingPathComponent(
+            FilterSettingsStoreSchema.subdirectoryName, isDirectory: true)
+        #expect(
+            try sensitiveDir.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        let items = try FileManager.default.contentsOfDirectory(
+            at: sensitiveDir,
+            includingPropertiesForKeys: [.isExcludedFromBackupKey],
+            options: []
+        )
+        #expect(items.count >= 4)
+        for item in items {
+            #expect(try item.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        }
+
+        let unavail = FilterSettingsStoreComposition.makeStores { .unavailable(reason: "container_missing") }
+        let unavailResult = unavail.filterRevision.write(filters, expectedRevision: 0, role: .containingApp)
+        guard case .failure(let err) = unavailResult else {
+            Issue.record("Expected unavailable failure")
+            return
+        }
+        #expect(!err.description.contains(syntheticDomain))
+        #expect(!err.description.contains("flt-031-1"))
+    }
+
+    private func seedFourFilterSettingsStores(
+        _ stores: FilterSettingsStoreComposition.Stores,
+        domain: String
+    ) throws -> FilterRevisionRecord {
+        let prefs = try UserPreferencesRecord(
+            preferencesRevision: 1,
+            globalFilteringEnabled: false,
+            siteChoices: [SitePreferenceEntry(siteId: try SiteId("x"), enabled: true)]
+        )
+        let domainFilter = try StoredDomainFilter(
+            filterId: try FilterId("flt-031-1"),
+            domain: try RegistrableDomain(domain),
+            active: true,
+            questionIds: [try QuestionId("q-031-1")]
+        )
+        let filters = try FilterRevisionRecord(filterRevision: 1, filters: [domainFilter])
+        let decision = try DecisionSettingsRecord.cleanDefaultAfterReset(previousRevision: 0)
+        let siteState = try DeviceSiteStateRecord(
+            deviceSiteStateRevision: 1,
+            seenSiteIds: [try SiteId("x")]
+        )
+        #expect(
+            stores.userPreferences.write(prefs, expectedRevision: 0, role: .containingApp) == .success(prefs))
+        #expect(
+            stores.filterRevision.write(filters, expectedRevision: 0, role: .containingApp)
+                == .success(filters))
+        #expect(
+            stores.decisionSettings.write(decision, expectedRevision: 0, role: .containingApp)
+                == .success(decision))
+        #expect(
+            stores.deviceSiteState.write(siteState, expectedRevision: 0, role: .containingApp)
+                == .success(siteState))
+        #expect(!(decision is any CustomStringConvertible))
+        #expect(!(decision is any CustomDebugStringConvertible))
+        #expect(!(siteState is any CustomStringConvertible))
+        #expect(!(siteState is any CustomDebugStringConvertible))
+        return filters
     }
 }

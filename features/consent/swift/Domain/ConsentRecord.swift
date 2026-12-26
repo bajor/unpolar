@@ -129,14 +129,6 @@ public struct ConsentRecord: Equatable, Hashable, Sendable {
     }
 }
 
-extension ConsentRecord: CustomStringConvertible, CustomDebugStringConvertible {
-    public var description: String {
-        "ConsentRecord(redacted)"
-    }
-
-    public var debugDescription: String { description }
-}
-
 /// Pure strict RFC 8259 JSON codec for `ConsentRecord` (`PURE-01`, `030`, `058`).
 public enum ConsentRecordCodec: Sendable {
     private static let allowedKeys: Set<String> = [

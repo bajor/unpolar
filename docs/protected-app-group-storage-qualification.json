@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "task_id": "031",
+  "recorded_at_utc": "2026-12-26T17:58:00Z",
+  "release": "R1",
+  "tier": "Free",
+  "protected_layout": {
+    "ios_app_group_id": "group.app.unpolar.shared",
+    "macos_app_group_template": "$(TeamIdentifierPrefix)app.unpolar.shared",
+    "macos_entitlement_resolution": "SecTaskCopyValueForEntitlement + SecCodeCopySigningInformation Team ID verification",
+    "sensitive_subdirectory": "Sensitive",
+    "sensitive_ios_protection": "NSFileProtectionComplete",
+    "sensitive_entities": [
+      "ConsentRecord",
+      "UserPreferences",
+      "FilterRevision",
+      "DecisionSettings",
+      "DeviceSiteState",
+      "PreparationStamp"
+    ],
+    "resettable_entities_041a": [
+      "UserPreferences",
+      "FilterRevision",
+      "DecisionSettings",
+      "DeviceSiteState"
+    ],
+    "preserved_on_reset_entities_041a": [
+      "ConsentRecord",
+      "PreparationStamp"
+    ],
+    "runtime_state_subdirectory": "RuntimeState",
+    "runtime_state_ios_protection": "NSFileProtectionCompleteUntilFirstUserAuthentication",
+    "runtime_state_sole_file": "in-flight-marker.v1.json",
+    "backup_exclusion_applied_to_both": true,
+    "non_printable_sensitive_types": true,
+    "static_gate": "tools/repo check-privacy (PRIV-03)"
+  },
+  "toolchain": {
+    "xcode_version": "26.6",
+    "xcode_build": "17F113",
+    "swift_version": "6.3.3",
+    "host_os": "macOS 26.5.2 (25F84)"
+  },
+  "device_coverage": [
+    {
+      "row_id": "floor-ipad",
+      "device": "iPad Air M3",
+      "hardware_id": "iPad15,3",
+      "os_version": "iPadOS 27.2.1 (24B156)",
+      "safari_version": "27.2.1",
+      "transport": "local-network wireless debugging",
+      "status": "observed",
+      "process_boundary": "real containing app (Unpolar.app) + real Safari Web Extension (UnpolarIOSSafariExtension.appex) sharing group.app.unpolar.shared",
+      "distinct_app_and_ext_pids": true,
+      "all_sensitive_complete_ios": true,
+      "all_runtime_after_first_unlock_ios": true,
+      "all_excluded_from_backup": true,
+      "zero_sqlite_sidecars": true,
+      "open_fds_after_request": 0,
+      "cleanup_leftover_entries": 0,
+      "scenarios_passed": [
+        "B1",
+        "B2",
+        "B4",
+        "B5",
+        "A1",
+        "A2",
+        "A3"
+      ],
+      "evidence_summary": "UnpolarIOSProtectedStorageTests 2/2 PASS (64.497s + 31.052s): B1/B2 real .appex (extPid=15243) wrote all 6 Sensitive/ stores + RuntimeState/in-flight-marker.v1.json and real containing app (appPid=15245) read exact records across distinct PIDs; before and after reopening both processes (extPid=15256, appPid=15259), every Sensitive/ directory, committed file, and live staging temp file carried NSFileProtectionComplete + isExcludedFromBackup=true, every RuntimeState/ directory, marker file, and live staging temp file carried NSFileProtectionCompleteUntilFirstUserAuthentication + isExcludedFromBackup=true, sqliteSidecarFiles=[], privateContainerViolations=[], openFDsInsideContainer=0, 041a reset advanced only the 4 filter-settings stores to rev=2 while keeping ConsentRecord and PreparationStamp at rev=1, and cleanup leftover=0; B4/A3 both .appex (extPid=15271) and containing app (appPid=15274) returned typed .unavailable/.locked outcomes with zero private-container files and clean diagnostics."
+    },
+    {
+      "row_id": "floor-mac",
+      "device": "MacBook Air M4 16 GB",
+      "hardware_id": "Mac16,12",
+      "os_version": "macOS 26.5.2 (25F84)",
+      "safari_version": "26.5.2",
+      "transport": "local host",
+      "status": "observed_signed_host_and_workers",
+      "process_boundary": "signed UnpolarMacOSTests inside signed Unpolar.app resolving real $(TeamIdentifierPrefix)app.unpolar.shared via SecTaskCopyValueForEntitlement + real 2-process macOS OS workers + tmutil isexcluded verification (UnpolarMacOSProtectedStorageTests Safari GUI XCUITest built cleanly with warnings-as-errors; macOS Safari GUI XCUITest skipped locally because local desktop window session launched Unpolar disabled; floor-mac GUI is optional in R1 per ADR-0073)",
+      "distinct_app_and_ext_pids": false,
+      "distinct_worker_pids": true,
+      "claims_ios_protection_on_macos": false,
+      "all_excluded_from_backup": true,
+      "time_machine_excluded_verified": true,
+      "zero_sqlite_sidecars": true,
+      "open_fds_after_request": 0,
+      "cleanup_leftover_entries": 0,
+      "scenarios_passed": [
+        "B1",
+        "B3",
+        "B4",
+        "B5",
+        "A1",
+        "A2",
+        "A3"
+      ],
+      "evidence_summary": "Signed UnpolarMacOSTests 13/13 PASS against real signed macOS App Group container confirming Sensitive/ and RuntimeState/ directories, committed files, and live staging temp files all report isExcludedFromBackup=true, fileProtectionClass=nil (claimsIOSProtectionOnMacOS=false), zero SQLite sidecars, 041a reset boundary, typed .unavailable/.locked outcomes, zero private-container leaks, and cleanup leftover=0; 2-process macOS OS workers pass B1/B3/B4/A3 with tmutil isexcluded reporting [Excluded] on both Sensitive/ and RuntimeState/, swiftc rejecting Logger interpolation of non-printable ConsentRecord (B5), and all 3 seeded deviations failing."
+    }
+  ],
+  "seeded_deviations_verified": [
+    {
+      "deviation": "omit_backup_exclusion_on_atomic_temp_and_final_files",
+      "expected_failure": "B2/B3",
+      "observed": "failed_as_specified"
+    },
+    {
+      "deviation": "fallback_to_private_container_when_group_missing",
+      "expected_failure": "B4/A1",
+      "observed": "failed_as_specified"
+    },
+    {
+      "deviation": "add_custom_string_convertible_to_sensitive_type",
+      "expected_failure": "B5",
+      "observed": "failed_as_specified_in_priv03_and_swiftlint"
+    }
+  ]
+}

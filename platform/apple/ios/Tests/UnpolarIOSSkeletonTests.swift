@@ -69,5 +69,66 @@ struct UnpolarIOSSkeletonTests {
             #expect(b4b5.contains("unavail=1:filters=5/12:seen=3/8:fds=0"))
             #expect(StoreQualificationCanary.cleanup(appGroupOverride: tempDir) == 0)
         }
+
+        /// @task-031 @REQ-SENSITIVE-BY-DEFAULT @entry-platform-apple-20261226-02
+        /// @entry-platform-apple-ios-20261226-02
+        @Test("Task 031 AppGroupStore protects Sensitive/ and RuntimeState/ boundaries @task-031")
+        func protectedAppGroupStorageLayoutResetAndBoundaries() throws {
+            let tempDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("unpolar-ios-031-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tempDir) }
+
+            let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: tempDir)
+            let seeded = StoreQualificationCanary.seedAllSixStores(appGroupOverride: tempDir)
+            #expect(seeded.contains("unpolar-030-app:seeded:"))
+
+            let marker = RuntimeCrashMarker(
+                pid: getpid(),
+                bootSessionId: "sim-boot-031",
+                phase: .load,
+                startedAtEpochMs: 1_700_000_000_000
+            )
+            #expect(stores.appGroup.writeCrashMarker(marker) == .success(marker))
+            #expect(stores.appGroup.readCrashMarker() == .success(marker))
+
+            let beforeReport = ProtectedStorageCanary.runAppB1AndAudit(
+                phase: "sim-before", runReset: false, appGroupOverride: tempDir
+            )
+            #expect(beforeReport.passed)
+            #expect(beforeReport.audit?.allExcludedFromBackup == true)
+            #if !targetEnvironment(simulator)
+                #expect(beforeReport.audit?.allSensitiveCompleteOnIOS == true)
+                #expect(beforeReport.audit?.allRuntimeStateAfterFirstUnlockOnIOS == true)
+            #endif
+            #expect(beforeReport.audit?.zeroSQLiteSidecars == true)
+
+            let afterReport = ProtectedStorageCanary.runAppB1AndAudit(
+                phase: "sim-reset", runReset: true, appGroupOverride: tempDir
+            )
+            #expect(afterReport.passed)
+            #expect(afterReport.consentRevision == 1)
+            #expect(afterReport.stampRevision == 1)
+            #expect(afterReport.prefsRevision == 2)
+            #expect(afterReport.filterRevision == 2)
+            #expect(afterReport.decisionRevision == 2)
+            #expect(afterReport.siteStateRevision == 2)
+            #expect(stores.appGroup.readCrashMarker() == .success(nil))
+
+            let b4Report = ProtectedStorageCanary.runAppB4LockedAndUnavailable(appGroupOverride: tempDir)
+            #expect(b4Report.passed)
+            #expect(b4Report.diagnosticsClean)
+            #expect(b4Report.privateContainerViolations.isEmpty)
+
+            let fakePrivate = tempDir.appendingPathComponent("FakePrivateDocs", isDirectory: true)
+            try FileManager.default.createDirectory(at: fakePrivate, withIntermediateDirectories: true)
+            let leakedFile = fakePrivate.appendingPathComponent(
+                "user-preferences.v1.r00000000000000000001.json")
+            try Data("{}".utf8).write(to: leakedFile)
+            let violations = AppGroupStore.auditPrivateContainer(directories: [fakePrivate])
+            #expect(violations.contains { $0.contains("user-preferences.v1") })
+
+            #expect(ProtectedStorageCanary.cleanup(appGroupOverride: tempDir) == 0)
+        }
     #endif
 }

@@ -86,8 +86,37 @@
             }
         }
 
+        private static func applyTask031LaunchAction(args: [String]) -> String? {
+            if args.contains("--unpolar-031-cleanup") {
+                return "unpolar-031-app:cleaned:leftover=\(ProtectedStorageCanary.cleanup())"
+            }
+            if args.contains("--unpolar-031-b1-audit") {
+                let report = ProtectedStorageCanary.runAppB1AndAudit(
+                    phase: "b1-before-restart", runReset: false)
+                return ProtectedStorageCanary.encodeJSON(report, prefix: "unpolar-031-app")
+            }
+            if args.contains("--unpolar-031-b2-reopen-reset") {
+                let report = ProtectedStorageCanary.runAppB1AndAudit(phase: "b2-after-reopen", runReset: true)
+                return ProtectedStorageCanary.encodeJSON(report, prefix: "unpolar-031-app")
+            }
+            if args.contains("--unpolar-031-b4") {
+                let report = ProtectedStorageCanary.runAppB4LockedAndUnavailable()
+                return ProtectedStorageCanary.encodeJSON(report, prefix: "unpolar-031-app")
+            }
+            if args.contains("--unpolar-031-dump-ext") {
+                guard let extReport = ProtectedStorageCanary.readExtensionReport() else {
+                    return "unpolar-031-ext:missing"
+                }
+                return ProtectedStorageCanary.encodeJSON(extReport, prefix: "unpolar-031-ext")
+            }
+            return nil
+        }
+
         private static func applyInitialLaunchAction() -> String {
             let args = ProcessInfo.processInfo.arguments
+            if let task031Result = applyTask031LaunchAction(args: args) {
+                return task031Result
+            }
             if args.contains("--unpolar-030-cleanup") {
                 let leftover = StoreQualificationCanary.cleanup()
                 return "unpolar-030-app:cleaned:leftover=\(leftover)"

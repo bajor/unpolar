@@ -126,6 +126,8 @@ DEVICE_ONLY_IOS_TESTS: tuple[str, ...] = (
     "UnpolarIOSStoreQualificationTests/testB1ConcurrentWritesAndReadsAcrossAppAndExtensionOnIPadOS",
     "UnpolarIOSStoreQualificationTests/testB2InterruptedCommitKillAndReopenOnIPadOS",
     "UnpolarIOSStoreQualificationTests/testB3B4B5RestartUnavailableAndBoundedReadsOnIPadOS",
+    "UnpolarIOSProtectedStorageTests/testB1B2CrossProcessProtectionClassesBackupExclusionAndReopenOnIPadOS",
+    "UnpolarIOSProtectedStorageTests/testB4LockedAndUnavailableBoundariesWithCleanDiagnosticsOnIPadOS",
 )
 DEVICE_ONLY_MACOS_TESTS: tuple[str, ...] = (
     *DEVICE_ONLY_PERF_BENCHMARKS,
@@ -139,6 +141,8 @@ DEVICE_ONLY_MACOS_TESTS: tuple[str, ...] = (
     "UnpolarMacOSStoreQualificationTests/testB1ConcurrentWritesAndReadsAcrossAppAndExtensionOnMacOS",
     "UnpolarMacOSStoreQualificationTests/testB2InterruptedCommitKillAndReopenOnMacOS",
     "UnpolarMacOSStoreQualificationTests/testB3B4B5RestartUnavailableAndBoundedReadsOnMacOS",
+    "UnpolarMacOSProtectedStorageTests/testB1B3CrossProcessBackupExclusionAndReopenOnMacOS",
+    "UnpolarMacOSProtectedStorageTests/testB4LockedAndUnavailableBoundariesWithCleanDiagnosticsOnMacOS",
 )
 
 
