@@ -23,7 +23,16 @@ from tools.repo.tests.test_p01_foundation import REPO_ROOT, _clean_env, _git
 
 FIXED_SEED_RE = re.compile(r'\.fixedSeed\("([^"]+)"\)')
 SHRUNK_FAILURE_RE = re.compile(r"(Failure occured with input .*\n[ \t]*\(shrunk down from .*\))")
-FORBIDDEN_017_TARGET_TOKENS = ("training", "export", "cloudkit", "devicesync", "feedback", "model", "premium")
+FORBIDDEN_017_TARGET_TOKENS = (
+    "training",
+    "export",
+    "cloudkit",
+    "devicesync",
+    "feedback",
+    "modelimport",
+    "model-import",
+    "premium",
+)
 
 
 def _extract_seeded_failure(output: str) -> tuple[str | None, str | None]:

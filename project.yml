@@ -108,6 +108,12 @@ targets:
         embed: false
       - package: Unpolar
         product: SharedContracts
+      - package: Unpolar
+        product: ConsentComposition
+      - package: Unpolar
+        product: FilterSettingsComposition
+      - package: Unpolar
+        product: ModelManagementComposition
     postBuildScripts:
       - name: Copy Web Extension Resources
         path: platform/web-extension/copy-extension-resources.sh
@@ -170,6 +176,12 @@ targets:
         product: SharedContracts
       - package: Unpolar
         product: Tokens
+      - package: Unpolar
+        product: ConsentComposition
+      - package: Unpolar
+        product: FilterSettingsComposition
+      - package: Unpolar
+        product: ModelManagementComposition
     settings:
       base:
         PRODUCT_NAME: Unpolar
@@ -262,6 +274,12 @@ targets:
         embed: false
       - package: Unpolar
         product: SharedContracts
+      - package: Unpolar
+        product: ConsentComposition
+      - package: Unpolar
+        product: FilterSettingsComposition
+      - package: Unpolar
+        product: ModelManagementComposition
     postBuildScripts:
       - name: Copy Web Extension Resources
         path: platform/web-extension/copy-extension-resources.sh
@@ -328,6 +346,12 @@ targets:
         product: SharedContracts
       - package: Unpolar
         product: Tokens
+      - package: Unpolar
+        product: ConsentComposition
+      - package: Unpolar
+        product: FilterSettingsComposition
+      - package: Unpolar
+        product: ModelManagementComposition
     settings:
       base:
         PRODUCT_NAME: Unpolar

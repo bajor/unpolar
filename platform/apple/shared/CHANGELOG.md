@@ -5,6 +5,7 @@ Format: [Component changelogs and versions](../../../docs/architecture/11-versio
 ## Unreleased
 
 ### Added
+- [platform-apple-20261226-01] (transactional-store-selection) Wire feature-owned R1 stores into `UnpolarAppComposition.makeR1Stores` via `ConsentComposition`, `FilterSettingsComposition`, and `ModelManagementComposition`, and add `#if DEBUG` cross-process App Group store qualification canary (`StoreQualificationCanary`, `StoreQualificationDebugPanel`, `StoreQualificationRunner`) (task 030).
 - [platform-apple-20261225-02] (safari-lifecycle-qualification) Add `#if DEBUG` App Group lifecycle canary store, monotonic `beginRequest` trace sink, Debug panel, `/lifecycle-canary` route in `SafariFixtureHost`, and shared `SafariLifecycleCanaryRunner` for physical Safari qualification, plus macOS `SecCodeCopySigningInformation` Team ID fallback in `AppGroupContainerResolver` (task 023).
 - [platform-apple-20261225-01] (apple-build-and-smoke-jobs) Expose explicit `ConsentStatus.missing` in `UnpolarAppSnapshot` and render localized absent-consent state (`unpolar.inert.consent`) in `UnpolarInertStatusView` for observable `SMK-01` smoke journeys (task 022).
 - [platform-apple-20261224-02] (native-bridge) Implement shared Swift 6 `NativeBridgeHandler`, `SyntheticNativeBridgeEffectSink`, `BoundedRequestLedger`, privacy-safe `NativeBridgeError`, and trusted sender origin validation (`NativeBridgeTypes.swift`, `NativeBridgeAdapter.swift`) plus Debug loopback bridge probe support in `SafariFixtureHost` (task 021).

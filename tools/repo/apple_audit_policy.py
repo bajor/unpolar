@@ -123,6 +123,9 @@ DEVICE_ONLY_IOS_TESTS: tuple[str, ...] = (
     "UnpolarIOSSafariLifecycleTests/testB4CachedBackgroundNewTabOnIPadOS",
     "UnpolarIOSSafariLifecycleTests/testB5ReturnToSafariFromAppOnIPadOS",
     "UnpolarIOSSafariLifecycleTests/testB6CanaryBehaviorWithContainingAppClosedOnIPadOS",
+    "UnpolarIOSStoreQualificationTests/testB1ConcurrentWritesAndReadsAcrossAppAndExtensionOnIPadOS",
+    "UnpolarIOSStoreQualificationTests/testB2InterruptedCommitKillAndReopenOnIPadOS",
+    "UnpolarIOSStoreQualificationTests/testB3B4B5RestartUnavailableAndBoundedReadsOnIPadOS",
 )
 DEVICE_ONLY_MACOS_TESTS: tuple[str, ...] = (
     *DEVICE_ONLY_PERF_BENCHMARKS,
@@ -133,6 +136,9 @@ DEVICE_ONLY_MACOS_TESTS: tuple[str, ...] = (
     "UnpolarMacOSSafariLifecycleTests/testB3SideBySideFocusAndStaleBatchOnMacOS",
     "UnpolarMacOSSafariLifecycleTests/testB4CachedBackgroundNewTabOnMacOS",
     "UnpolarMacOSSafariLifecycleTests/testB6CanaryBehaviorWithContainingAppClosedOnMacOS",
+    "UnpolarMacOSStoreQualificationTests/testB1ConcurrentWritesAndReadsAcrossAppAndExtensionOnMacOS",
+    "UnpolarMacOSStoreQualificationTests/testB2InterruptedCommitKillAndReopenOnMacOS",
+    "UnpolarMacOSStoreQualificationTests/testB3B4B5RestartUnavailableAndBoundedReadsOnMacOS",
 )
 
 

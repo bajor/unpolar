@@ -50,16 +50,16 @@ modules:
   - id: consent
     path: features/consent
     kind: feature
-    languages: []
-    depends_on: []
+    languages: [swift]
+    depends_on: [shared-contracts]
     requirements: []
     release: R1
     device_perf: false
   - id: filter-settings
     path: features/filter-settings
     kind: feature
-    languages: []
-    depends_on: []
+    languages: [swift]
+    depends_on: [shared-contracts]
     requirements: []
     release: R1
     device_perf: false
@@ -74,8 +74,8 @@ modules:
   - id: model-management
     path: features/model-management
     kind: feature
-    languages: []
-    depends_on: []
+    languages: [swift]
+    depends_on: [shared-contracts]
     requirements: []
     release: R1
     device_perf: true
@@ -83,7 +83,7 @@ modules:
     path: platform/apple/shared
     kind: platform
     languages: [swift]
-    depends_on: [shared-contracts, tokens]
+    depends_on: [shared-contracts, tokens, consent, filter-settings, model-management]
     requirements: []
     release: R1
     device_perf: true

@@ -12,6 +12,9 @@ struct UnpolarIOSApp: App {
                     if LifecycleCanaryDebugPanel.isEnabledByLaunchArguments {
                         LifecycleCanaryDebugPanel()
                     }
+                    if StoreQualificationDebugPanel.isEnabledByLaunchArguments {
+                        StoreQualificationDebugPanel()
+                    }
                 #endif
             }
         }
