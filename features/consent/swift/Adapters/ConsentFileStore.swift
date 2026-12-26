@@ -22,7 +22,6 @@ public enum ConsentStoreContainerLocation: Equatable, Sendable {
 public struct ConsentFileStore: Sendable {
     private static let maxReadRetries = 8
     private static let staleSlotRetentionSeconds: TimeInterval = 120.0
-    private static let longSleepGuardSeconds: TimeInterval = 60.0
     private static let orphanTempAgeSeconds: TimeInterval = 60.0
 
     private let locationProvider: @Sendable () -> ConsentStoreContainerLocation
@@ -231,7 +230,6 @@ extension ConsentFileStore {
         if let dirErr = ensureSensitiveDirectory(sensitiveDir) {
             return .failure(dirErr)
         }
-        let startUptime = ProcessInfo.processInfo.systemUptime
         let state: (slot: Int64, revision: Int64)
         switch readCurrentSlotAndRevision(in: sensitiveDir) {
         case .success(let observed):
@@ -246,13 +244,12 @@ extension ConsentFileStore {
         if record.consentRevision <= state.revision {
             return .failure(.revisionConflict(expected: state.revision + 1, actual: state.revision))
         }
-        let targetSlot = max(state.slot + 1, record.consentRevision)
+        let targetSlot = state.slot + 1
         return stageAndCommitExclusive(
             record: record,
             sensitiveDir: sensitiveDir,
             targetSlot: targetSlot,
-            expectedOrObserved: expectedRevision ?? state.revision,
-            startUptime: startUptime
+            expectedOrObserved: expectedRevision ?? state.revision
         )
     }
 
@@ -260,8 +257,7 @@ extension ConsentFileStore {
         record: ConsentRecord,
         sensitiveDir: URL,
         targetSlot: Int64,
-        expectedOrObserved: Int64,
-        startUptime: TimeInterval
+        expectedOrObserved: Int64
     ) -> Result<ConsentRecord, ConsentStoreError> {
         let tempURL = sensitiveDir.appendingPathComponent(
             ".\(ConsentStoreSchema.fileName).tmp.\(UUID().uuidString)",
@@ -281,14 +277,12 @@ extension ConsentFileStore {
             }
             return .failure(mapPosixErrno(code))
         }
-        if ProcessInfo.processInfo.systemUptime - startUptime >= Self.longSleepGuardSeconds {
-            let postResult = scanSlots(in: sensitiveDir)
-            if case .success(let postScan) = postResult, let highest = postScan.highestSlot {
-                if highest.slot > targetSlot {
-                    _ = Darwin.unlink(dstURL.path)
-                    let latest = latestKnownRevision(in: sensitiveDir, fallback: highest.slot)
-                    return .failure(.revisionConflict(expected: expectedOrObserved, actual: latest))
-                }
+        let postResult = scanSlots(in: sensitiveDir)
+        if case .success(let postScan) = postResult, let highest = postScan.highestSlot {
+            if highest.slot > targetSlot {
+                _ = Darwin.unlink(dstURL.path)
+                let latest = latestKnownRevision(in: sensitiveDir, fallback: highest.slot)
+                return .failure(.revisionConflict(expected: expectedOrObserved, actual: latest))
             }
         }
         if let syncErr = syncDirectory(sensitiveDir) {
@@ -438,10 +432,13 @@ extension ConsentFileStore {
                 withIntermediateDirectories: true,
                 attributes: directoryProtectionAttributes()
             )
+            if Darwin.access(directory.path, R_OK | W_OK | X_OK) != 0 {
+                return mapPosixErrno(errno)
+            }
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
             var mutableDir = directory
-            try? mutableDir.setResourceValues(values)
+            try mutableDir.setResourceValues(values)
             return nil
         } catch let error as NSError {
             return mapFoundationError(error)
@@ -505,21 +502,25 @@ extension ConsentFileStore {
         }
         _ = Darwin.close(descriptor)
         if let writeError { return writeError }
-        applyFileAttributes(at: tempURL)
-        return nil
+        return applyFileAttributes(at: tempURL)
     }
 
-    private func applyFileAttributes(at url: URL) {
-        #if os(iOS)
-            try? FileManager.default.setAttributes(
-                [.protectionKey: FileProtectionType.complete],
-                ofItemAtPath: url.path
-            )
-        #endif
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        var mutableURL = url
-        try? mutableURL.setResourceValues(values)
+    private func applyFileAttributes(at url: URL) -> ConsentStoreError? {
+        do {
+            #if os(iOS)
+                try FileManager.default.setAttributes(
+                    [.protectionKey: FileProtectionType.complete],
+                    ofItemAtPath: url.path
+                )
+            #endif
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            var mutableURL = url
+            try mutableURL.setResourceValues(values)
+            return nil
+        } catch let error as NSError {
+            return mapFoundationError(error)
+        }
     }
 
     private func syncDirectory(_ directory: URL) -> ConsentStoreError? {

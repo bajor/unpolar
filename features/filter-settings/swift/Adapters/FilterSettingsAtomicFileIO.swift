@@ -31,7 +31,6 @@ struct AtomicWriteSpec<Record: Equatable & Sendable>: Sendable {
 struct FilterSettingsAtomicFileIO: Sendable {
     private static let maxReadRetries = 8
     private static let staleSlotRetentionSeconds: TimeInterval = 120.0
-    private static let longSleepGuardSeconds: TimeInterval = 60.0
     private static let orphanTempAgeSeconds: TimeInterval = 60.0
 
     let fileName: String
@@ -123,6 +122,12 @@ private struct FilterSettingsSlotScan {
     var hasLegacyFile = false
 }
 
+private struct ObservedSlotState {
+    let slot: Int64
+    let revision: Int64
+    let wasCorrupt: Bool
+}
+
 extension FilterSettingsAtomicFileIO {
     #if os(iOS)
         private struct ExpiringActivityState<Record: Sendable>: Sendable {
@@ -210,8 +215,7 @@ extension FilterSettingsAtomicFileIO {
         if let dirErr = ensureSensitiveDirectory(sensitiveDir) {
             return .failure(dirErr)
         }
-        let startUptime = ProcessInfo.processInfo.systemUptime
-        let state: (slot: Int64, revision: Int64)
+        let state: ObservedSlotState
         switch readCurrentSlotAndRevision(in: sensitiveDir, spec: spec) {
         case .success(let observed):
             state = observed
@@ -223,16 +227,16 @@ extension FilterSettingsAtomicFileIO {
             return .failure(.revisionConflict(expected: expected, actual: state.revision))
         }
         let nextRev = spec.revisionOf(spec.record)
-        if !spec.allowCorruptOverwrite && nextRev <= state.revision {
+        let allowCorruptBypass = spec.allowCorruptOverwrite && state.wasCorrupt
+        if !allowCorruptBypass && nextRev <= state.revision {
             return .failure(.revisionConflict(expected: state.revision + 1, actual: state.revision))
         }
-        let targetSlot = max(state.slot + 1, nextRev)
+        let targetSlot = state.slot + 1
         return stageAndCommitExclusive(
             spec: spec,
             sensitiveDir: sensitiveDir,
             targetSlot: targetSlot,
-            observedRevision: state.revision,
-            startUptime: startUptime
+            observedRevision: state.revision
         )
     }
 
@@ -240,8 +244,7 @@ extension FilterSettingsAtomicFileIO {
         spec: AtomicWriteSpec<Record>,
         sensitiveDir: URL,
         targetSlot: Int64,
-        observedRevision: Int64,
-        startUptime: TimeInterval
+        observedRevision: Int64
     ) -> Result<Record, FilterSettingsStoreError> {
         let tempURL = sensitiveDir.appendingPathComponent(
             ".\(fileName).tmp.\(UUID().uuidString)",
@@ -262,15 +265,13 @@ extension FilterSettingsAtomicFileIO {
             }
             return .failure(mapPosixErrno(code))
         }
-        if ProcessInfo.processInfo.systemUptime - startUptime >= Self.longSleepGuardSeconds {
-            let postResult = scanSlots(in: sensitiveDir)
-            if case .success(let postScan) = postResult, let highest = postScan.highestSlot {
-                if highest.slot > targetSlot {
-                    _ = Darwin.unlink(dstURL.path)
-                    let latest = latestKnownRevision(in: sensitiveDir, spec: spec, fallback: highest.slot)
-                    let expected = spec.expectedRevision ?? observedRevision
-                    return .failure(.revisionConflict(expected: expected, actual: latest))
-                }
+        let postResult = scanSlots(in: sensitiveDir)
+        if case .success(let postScan) = postResult, let highest = postScan.highestSlot {
+            if highest.slot > targetSlot {
+                _ = Darwin.unlink(dstURL.path)
+                let latest = latestKnownRevision(in: sensitiveDir, spec: spec, fallback: highest.slot)
+                let expected = spec.expectedRevision ?? observedRevision
+                return .failure(.revisionConflict(expected: expected, actual: latest))
             }
         }
         if let syncErr = syncDirectory(sensitiveDir) {
@@ -297,7 +298,7 @@ extension FilterSettingsAtomicFileIO {
     private func readCurrentSlotAndRevision<Record: Equatable & Sendable>(
         in sensitiveDir: URL,
         spec: AtomicWriteSpec<Record>
-    ) -> Result<(slot: Int64, revision: Int64), FilterSettingsStoreError> {
+    ) -> Result<ObservedSlotState, FilterSettingsStoreError> {
         let scan: FilterSettingsSlotScan
         switch scanSlots(in: sensitiveDir) {
         case .success(let result):
@@ -307,18 +308,20 @@ extension FilterSettingsAtomicFileIO {
         }
         let currentSlot = scan.highestSlot?.slot ?? 0
         guard let targetName = scan.highestSlot?.fileName ?? (scan.hasLegacyFile ? fileName : nil) else {
-            return .success((slot: 0, revision: 0))
+            return .success(ObservedSlotState(slot: 0, revision: 0, wasCorrupt: false))
         }
         let targetURL = sensitiveDir.appendingPathComponent(targetName, isDirectory: false)
         switch readFilePosix(at: targetURL) {
         case .success(nil):
-            return .success((slot: currentSlot, revision: currentSlot))
+            return .success(ObservedSlotState(slot: currentSlot, revision: currentSlot, wasCorrupt: false))
         case .success(let bytes?):
             do {
-                return .success((slot: currentSlot, revision: try spec.decodeRevision(bytes)))
+                let rev = try spec.decodeRevision(bytes)
+                return .success(ObservedSlotState(slot: currentSlot, revision: rev, wasCorrupt: false))
             } catch {
                 if spec.allowCorruptOverwrite {
-                    return .success((slot: currentSlot, revision: currentSlot))
+                    return .success(
+                        ObservedSlotState(slot: currentSlot, revision: currentSlot, wasCorrupt: true))
                 }
                 return .failure(error)
             }
@@ -420,10 +423,13 @@ extension FilterSettingsAtomicFileIO {
                 withIntermediateDirectories: true,
                 attributes: directoryProtectionAttributes()
             )
+            if Darwin.access(directory.path, R_OK | W_OK | X_OK) != 0 {
+                return mapPosixErrno(errno)
+            }
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
             var mutableDir = directory
-            try? mutableDir.setResourceValues(values)
+            try mutableDir.setResourceValues(values)
             return nil
         } catch let error as NSError {
             return mapFoundationError(error)
@@ -487,21 +493,25 @@ extension FilterSettingsAtomicFileIO {
         }
         _ = Darwin.close(descriptor)
         if let writeError { return writeError }
-        applyFileAttributes(at: tempURL)
-        return nil
+        return applyFileAttributes(at: tempURL)
     }
 
-    private func applyFileAttributes(at url: URL) {
-        #if os(iOS)
-            try? FileManager.default.setAttributes(
-                [.protectionKey: FileProtectionType.complete],
-                ofItemAtPath: url.path
-            )
-        #endif
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        var mutableURL = url
-        try? mutableURL.setResourceValues(values)
+    private func applyFileAttributes(at url: URL) -> FilterSettingsStoreError? {
+        do {
+            #if os(iOS)
+                try FileManager.default.setAttributes(
+                    [.protectionKey: FileProtectionType.complete],
+                    ofItemAtPath: url.path
+                )
+            #endif
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            var mutableURL = url
+            try mutableURL.setResourceValues(values)
+            return nil
+        } catch let error as NSError {
+            return mapFoundationError(error)
+        }
     }
 
     private func syncDirectory(_ directory: URL) -> FilterSettingsStoreError? {

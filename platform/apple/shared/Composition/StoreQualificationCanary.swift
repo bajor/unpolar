@@ -382,10 +382,8 @@
         private static func verifyUnavailableLeavesZeroFallbackFiles(
             role: FilterSettingsStoreComposition.WriteRole
         ) -> Bool {
-            let decoy = FileManager.default.temporaryDirectory
-                .appendingPathComponent("unpolar-030-b4-decoy-\(UUID().uuidString)", isDirectory: true)
-            try? FileManager.default.createDirectory(at: decoy, withIntermediateDirectories: true)
-            defer { try? FileManager.default.removeItem(at: decoy) }
+            let tempRoot = FileManager.default.temporaryDirectory
+            let beforeTemp = Set((try? FileManager.default.contentsOfDirectory(atPath: tempRoot.path)) ?? [])
             let unavail = FilterSettingsStoreComposition.makeStores {
                 .unavailable(reason: "container_not_provisioned")
             }
@@ -400,8 +398,8 @@
             }
             let writeRes = unavail.userPreferences.write(sample, expectedRevision: 0, role: role)
             let failedUnavailable = if case .failure(.unavailable) = writeRes { true } else { false }
-            let decoyEntries = (try? AppGroupContainerResolver.containerEntryCount(in: decoy)) ?? -1
-            return failedUnavailable && decoyEntries == 0
+            let afterTemp = Set((try? FileManager.default.contentsOfDirectory(atPath: tempRoot.path)) ?? [])
+            return failedUnavailable && afterTemp.subtracting(beforeTemp).isEmpty
         }
 
         private static func signalB1Barrier(in root: URL) {
