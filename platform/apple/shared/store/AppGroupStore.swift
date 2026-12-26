@@ -670,10 +670,12 @@ extension AppGroupStore {
     }
 
     private func mapPosixErrno(_ code: Int32) -> AppGroupStoreError {
-        switch code {
         #if os(iOS)
-            case EACCES, EPERM: return .locked
+            if code == EACCES || code == EPERM {
+                return .locked
+            }
         #endif
+        switch code {
         case ENOSPC, EDQUOT: return .noSpace
         default: return .ioFailure(errno: code)
         }
@@ -681,12 +683,13 @@ extension AppGroupStore {
 
     private func mapFoundationError(_ error: NSError) -> AppGroupStoreError {
         if error.domain == NSCocoaErrorDomain {
-            switch error.code {
             #if os(iOS)
-                case NSFileReadNoPermissionError, NSFileWriteNoPermissionError: return .locked
+                if error.code == NSFileReadNoPermissionError || error.code == NSFileWriteNoPermissionError {
+                    return .locked
+                }
             #endif
-            case NSFileWriteOutOfSpaceError: return .noSpace
-            default: break
+            if error.code == NSFileWriteOutOfSpaceError {
+                return .noSpace
             }
         }
         if error.domain == NSPOSIXErrorDomain {
