@@ -12,6 +12,9 @@ struct UnpolarMacOSApp: App {
                     if LifecycleCanaryDebugPanel.isEnabledByLaunchArguments {
                         LifecycleCanaryDebugPanel()
                     }
+                    if StoreQualificationDebugPanel.isEnabledByLaunchArguments {
+                        StoreQualificationDebugPanel()
+                    }
                 #endif
             }
             .frame(minWidth: 360, minHeight: 220)

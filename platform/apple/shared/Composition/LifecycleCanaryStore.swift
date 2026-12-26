@@ -201,6 +201,15 @@
             profileIdentifier: UUID?
         ) -> NativeBridgeOutcome {
             let reqId = SyntheticNativeBridgeEffectSink.requestId(of: request).rawValue
+            if case .getSiteStatus(let statusReq) = request {
+                if let storeOutcome = StoreQualificationCanary.handleExtensionRequest(
+                    requestId: reqId,
+                    request: statusReq,
+                    appGroupOverride: appGroupOverride
+                ) {
+                    return storeOutcome
+                }
+            }
             let state = LifecycleCanaryStore.readState(appGroupOverride: appGroupOverride)
             let isCanaryRequest = reqId.hasPrefix("req-023-")
             guard isCanaryRequest || state != nil else {

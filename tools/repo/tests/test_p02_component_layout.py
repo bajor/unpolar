@@ -312,10 +312,17 @@ class P02ComponentLayoutTests(unittest.TestCase):
     def _assert_module_folder_and_agents(self, mod: ModuleEntry) -> None:
         self.assertEqual(mod.release, "R1")
         expected_populated: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {
+            "consent": (("shared-contracts",), (), ("swift",)),
+            "filter-settings": (("shared-contracts",), (), ("swift",)),
+            "model-management": (("shared-contracts",), (), ("swift",)),
             "shared-contracts": ((), (), ("swift", "typescript")),
             "tokens": ((), (), ("swift",)),
             "platform-web-extension": (("shared-contracts", "tokens"), (), ("typescript",)),
-            "platform-apple": (("shared-contracts", "tokens"), (), ("swift",)),
+            "platform-apple": (
+                ("shared-contracts", "tokens", "consent", "filter-settings", "model-management"),
+                (),
+                ("swift",),
+            ),
             "platform-apple-ios": (("platform-apple",), (), ("swift",)),
             "platform-apple-macos": (("platform-apple",), (), ("swift",)),
             "perf": ((), (), ("swift",)),

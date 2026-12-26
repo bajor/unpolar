@@ -487,7 +487,7 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
         for outside in (
             ["docs/safari-fixture-route.md"],
             ["performance/README.md"],
-            ["features/consent/AGENTS.md"],
+            ["docs/transactional-store-qualification.md"],
         ):
             code, errs, rendered = run_plan(REPO_ROOT, event_name="", base_sha="", changed_files=outside)
             self.assertEqual((code, errs), (0, []), f"plan failed for {outside}: {errs}")
@@ -497,6 +497,7 @@ class Task022AppleBuildAndSmokeTests(unittest.TestCase):
 
         for inside, expect_product in (
             (["platform/apple/shared/UI/UnpolarInertStatusView.swift"], True),
+            (["features/consent/AGENTS.md"], True),
             (["platform/web-extension/src/content/index.ts"], True),
             (["shared/contracts/ts/src/index.ts"], True),
             (["shared/tokens/typography.json"], True),

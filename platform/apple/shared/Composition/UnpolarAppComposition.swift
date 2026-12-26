@@ -1,5 +1,51 @@
+import ConsentComposition
+import FilterSettingsComposition
 import Foundation
+import ModelManagementComposition
 import SharedContracts
+
+/// Feature-owned R1 stores assembled at `platform-apple` composition (`030`, `DEP-01`).
+public struct UnpolarR1Stores: Sendable {
+    public let consent: ConsentStoreComposition.Store
+    public let filterSettings: FilterSettingsStoreComposition.Stores
+    public let preparationStamp: ModelManagementStoreComposition.Store
+
+    public init(
+        appGroupOverride: URL? = nil,
+        arguments: [String] = ProcessInfo.processInfo.arguments
+    ) {
+        let resolveRoot: @Sendable () -> AppGroupResolution = {
+            AppGroupContainerResolver.resolve(
+                overrideDirectory: appGroupOverride,
+                arguments: arguments
+            )
+        }
+        self.consent = ConsentStoreComposition.makeStore {
+            switch resolveRoot() {
+            case .available(let url):
+                return .available(url)
+            case .unavailable(let failure):
+                return .unavailable(reason: String(describing: failure))
+            }
+        }
+        self.filterSettings = FilterSettingsStoreComposition.makeStores {
+            switch resolveRoot() {
+            case .available(let url):
+                return .available(url)
+            case .unavailable(let failure):
+                return .unavailable(reason: String(describing: failure))
+            }
+        }
+        self.preparationStamp = ModelManagementStoreComposition.makePreparationStampStore {
+            switch resolveRoot() {
+            case .available(let url):
+                return .available(url)
+            case .unavailable(let failure):
+                return .unavailable(reason: String(describing: failure))
+            }
+        }
+    }
+}
 
 /// Runtime launch state assembled by shared Apple composition for task 018/022 skeletons.
 /// Performs zero App Group writes, zero network calls, and zero account/purchase prompts.
@@ -25,6 +71,13 @@ public enum UnpolarAppComposition {
             arguments: arguments
         )
         return UnpolarAppSnapshot(appGroupStatus: resolution, consentStatus: .missing)
+    }
+
+    public static func makeR1Stores(
+        appGroupOverride: URL? = nil,
+        arguments: [String] = ProcessInfo.processInfo.arguments
+    ) -> UnpolarR1Stores {
+        UnpolarR1Stores(appGroupOverride: appGroupOverride, arguments: arguments)
     }
 
     public static func inertExtensionReplyPayload() -> [String: String] {

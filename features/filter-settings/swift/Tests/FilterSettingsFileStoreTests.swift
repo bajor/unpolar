@@ -1,0 +1,193 @@
+import FilterSettingsAdapters
+import FilterSettingsDomain
+import Foundation
+import PropertyBased
+import SharedContracts
+import Testing
+
+@Suite(
+    "Filter-settings atomic file stores @task-030 @REQ-SENSITIVE-BY-DEFAULT @entry-filter-settings-20261226-01"
+)
+struct FilterSettingsFileStoreTests {
+    private func makeTempDir() throws -> URL {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("unpolar-filter-settings-030-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    @Test(
+        "All four filter-settings stores persist atomically with monotonic reset and redacted descriptions @task-030"
+    )
+    func fourEntityStoresAndMonotonicReset() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        try verifyPreferencesAndFiltersReset(in: dir)
+        try verifyDecisionAndSiteStateReset(in: dir)
+        #expect(UserPreferencesFileStore.openFileDescriptorCount(inside: dir) == 0)
+    }
+
+    private func verifyPreferencesAndFiltersReset(in dir: URL) throws {
+        let prefsStore = UserPreferencesFileStore(containerURL: dir)
+        let prefs1 = try UserPreferencesRecord(
+            preferencesRevision: 1,
+            globalFilteringEnabled: true,
+            siteChoices: [SitePreferenceEntry(siteId: try SiteId("x"), enabled: false)]
+        )
+        #expect(prefsStore.write(prefs1, expectedRevision: 0, role: .containingApp) == .success(prefs1))
+        let prefsReset = try prefsStore.resetAtomically(role: .containingApp).get()
+        #expect(prefsReset.preferencesRevision == 2)
+        #expect(prefsReset.siteChoices.isEmpty)
+        #expect(prefsReset.description == "UserPreferencesRecord(redacted)")
+
+        let filterStore = FilterRevisionFileStore(containerURL: dir)
+        let filterItem = try StoredDomainFilter(
+            filterId: try FilterId("flt-x-1"),
+            domain: try RegistrableDomain("x.com"),
+            active: true,
+            questionIds: [try QuestionId("q-1")]
+        )
+        let filters1 = try FilterRevisionRecord(filterRevision: 1, filters: [filterItem])
+        #expect(filterStore.write(filters1, expectedRevision: 0, role: .containingApp) == .success(filters1))
+        let filtersReset = try filterStore.resetAtomically(role: .containingApp).get()
+        #expect(filtersReset.filterRevision == 2)
+        #expect(filtersReset.filters.isEmpty)
+        #expect(filters1.description == "FilterRevisionRecord(redacted)")
+    }
+
+    private func verifyDecisionAndSiteStateReset(in dir: URL) throws {
+        let decisionStore = DecisionSettingsFileStore(containerURL: dir)
+        let waitSettings = try DecisionWaitSettingsDTO(
+            timeoutMs: 7000,
+            windowItems: 8,
+            lookaheadItems: 4,
+            cacheEntries: 1500
+        )
+        let decision1 = try DecisionSettingsRecord(decisionSettingsRevision: 1, waitSettings: waitSettings)
+        #expect(
+            decisionStore.write(decision1, expectedRevision: 0, role: .containingApp) == .success(decision1))
+        let decisionReset = try decisionStore.resetAtomically(role: .containingApp).get()
+        #expect(decisionReset.decisionSettingsRevision == 2)
+        #expect(decisionReset.waitSettings.timeoutMs == 5000)
+
+        let siteStateStore = DeviceSiteStateFileStore(containerURL: dir)
+        let siteState1 = try DeviceSiteStateRecord(
+            deviceSiteStateRevision: 1,
+            seenSiteIds: [try SiteId("x"), try SiteId("instagram")]
+        )
+        #expect(
+            siteStateStore.write(siteState1, expectedRevision: 0, role: .extensionHandler)
+                == .success(siteState1))
+        let siteStateReset = try siteStateStore.resetAtomically(role: .containingApp).get()
+        #expect(siteStateReset.deviceSiteStateRevision == 2)
+        #expect(siteStateReset.seenSiteIds.isEmpty)
+    }
+
+    @Test("Bounded reads return at most the caller's bound when more records exist (B5) @task-030")
+    func boundedReadsCapReturnedRecords() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let filterStore = FilterRevisionFileStore(containerURL: dir)
+        let items: [StoredDomainFilter] = try (1...12).map { index in
+            try StoredDomainFilter(
+                filterId: try FilterId("flt-\(index)"),
+                domain: try RegistrableDomain("site\(index).example"),
+                active: true,
+                questionIds: [try QuestionId("q-\(index)")]
+            )
+        }
+        let record = try FilterRevisionRecord(filterRevision: 1, filters: items)
+        #expect(filterStore.write(record, expectedRevision: 0, role: .containingApp) == .success(record))
+
+        let slice5 = try filterStore.readBounded(limit: 5).get()
+        #expect(slice5?.items.count == 5)
+        #expect(slice5?.totalCount == 12)
+        #expect(slice5?.truncated == true)
+
+        let sliceZero = try filterStore.readBounded(limit: 0).get()
+        #expect(sliceZero?.items.isEmpty == true)
+        #expect(sliceZero?.truncated == true)
+
+        #expect(filterStore.readBounded(limit: -1) == .failure(.boundExceeded))
+    }
+
+    @Test(
+        "Unavailable and locked storage fail closed with typed errors and zero fallback writes (B4) @task-030"
+    )
+    func unavailableAndLockedStorageFailClosed() throws {
+        let decoyDir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: decoyDir) }
+
+        let unavailableStore = UserPreferencesFileStore { .unavailable(reason: "container_missing") }
+        let record = try UserPreferencesRecord(
+            preferencesRevision: 1,
+            globalFilteringEnabled: false,
+            siteChoices: []
+        )
+        #expect(
+            unavailableStore.write(record, expectedRevision: 0, role: .containingApp)
+                == .failure(.unavailable(reason: "container_missing"))
+        )
+        #expect(try FileManager.default.contentsOfDirectory(atPath: decoyDir.path).isEmpty)
+
+        let lockedRoot = try makeTempDir()
+        let sensitive = lockedRoot.appendingPathComponent(
+            FilterSettingsStoreSchema.subdirectoryName, isDirectory: true)
+        try FileManager.default.createDirectory(at: sensitive, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: sensitive.path)
+            try? FileManager.default.removeItem(at: lockedRoot)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: sensitive.path)
+        let lockedStore = UserPreferencesFileStore(containerURL: lockedRoot)
+        #expect(lockedStore.write(record, expectedRevision: 0, role: .extensionHandler) == .failure(.locked))
+    }
+
+    @Test("Interrupted temp-file staging leaves acknowledged revision intact on reopen (B2) @task-030")
+    func interruptedTempFileLeavesCommittedRecordIntact() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let store = UserPreferencesFileStore(containerURL: dir)
+        let committed = try UserPreferencesRecord(
+            preferencesRevision: 1,
+            globalFilteringEnabled: true,
+            siteChoices: [SitePreferenceEntry(siteId: try SiteId("instagram"), enabled: false)]
+        )
+        #expect(store.write(committed, expectedRevision: 0, role: .containingApp) == .success(committed))
+
+        let sensitive = dir.appendingPathComponent(
+            FilterSettingsStoreSchema.subdirectoryName, isDirectory: true)
+        let orphanTemp = sensitive.appendingPathComponent(
+            ".\(FilterSettingsStoreSchema.userPreferencesFileName).tmp.killed")
+        try Data("{\"preferencesRevision\":2,\"truncated\":".utf8).write(to: orphanTemp)
+
+        let reopened = UserPreferencesFileStore(containerURL: dir)
+        #expect(reopened.read() == .success(.present(committed)))
+    }
+
+    @Test("Property check: UserPreferences codec round-trips and preserves bounded slices @task-030")
+    func preferencesCodecAndBoundProperty() async throws {
+        let count = ProcessInfo.processInfo.environment["PROP_BUDGET"] == "nightly" ? 200 : 40
+        let gen = zip(Gen.int(in: 1...2000), Gen.bool, Gen.int(in: 0...5))
+        await propertyCheck(count: count, input: gen) { revision, globalOn, bound in
+            let entries: [SitePreferenceEntry] = try ["x", "instagram", "site-a", "site-b"].map { slug in
+                SitePreferenceEntry(siteId: try SiteId(slug), enabled: globalOn)
+            }
+            let record = try UserPreferencesRecord(
+                preferencesRevision: Int64(revision),
+                globalFilteringEnabled: globalOn,
+                siteChoices: entries
+            )
+            let decoded = try FilterSettingsRecordCodecs.decodeUserPreferences(
+                FilterSettingsRecordCodecs.encode(record)
+            )
+            #expect(decoded == record)
+            let slice = try decoded.boundedSiteChoices(limit: bound)
+            #expect(slice.items.count <= bound)
+            #expect(slice.totalCount == entries.count)
+        }
+    }
+}

@@ -50,5 +50,24 @@ struct UnpolarIOSSkeletonTests {
             )
             #expect(resolution == .unavailable(.fixtureOverrideInvalid))
         }
+
+        /// @task-030 @REQ-SENSITIVE-BY-DEFAULT @entry-platform-apple-20261226-01 @entry-platform-apple-ios-20261226-01
+        @Test(
+            "Task 030 store qualification canary exercises all 6 R1 stores and cleans up with zero FDs @task-030"
+        )
+        func storeQualificationCanaryRoundTrip() throws {
+            let tempDir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("unpolar-ios-030-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tempDir) }
+
+            let seeded = StoreQualificationCanary.seedAllSixStores(appGroupOverride: tempDir)
+            #expect(seeded.contains("unpolar-030-app:seeded:") && seeded.contains(":fds=0"))
+            let verified = StoreQualificationCanary.verifyAllSixStoresAfterRestart(appGroupOverride: tempDir)
+            #expect(verified.contains("unpolar-030-app:verified:") && verified.contains(":filters=12:"))
+            let b4b5 = StoreQualificationCanary.verifyAppB4AndB5(appGroupOverride: tempDir)
+            #expect(b4b5.contains("unavail=1:filters=5/12:seen=3/8:fds=0"))
+            #expect(StoreQualificationCanary.cleanup(appGroupOverride: tempDir) == 0)
+        }
     #endif
 }

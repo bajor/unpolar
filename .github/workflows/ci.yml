@@ -37,6 +37,9 @@ jobs:
       device_lab_eligible: ${{ steps.scope.outputs.device_lab_eligible }}
       device_lab_enabled: ${{ steps.scope.outputs.device_lab_enabled }}
       run_device_lab: ${{ steps.scope.outputs.run_device_lab }}
+      run_consent: ${{ steps.scope.outputs.run_consent }}
+      run_filter_settings: ${{ steps.scope.outputs.run_filter_settings }}
+      run_model_management: ${{ steps.scope.outputs.run_model_management }}
       run_platform_apple: ${{ steps.scope.outputs.run_platform_apple }}
       run_platform_apple_ios: ${{ steps.scope.outputs.run_platform_apple_ios }}
       run_platform_apple_macos: ${{ steps.scope.outputs.run_platform_apple_macos }}
@@ -293,6 +296,87 @@ jobs:
           else
             make check-fast-swift BASE_SHA=
           fi
+  consent-swift:
+    name: 'consent: swift module-check (TYPE-01 TEST-01 LEGAL-01 PROP-01; manual macos-26 advisory)'
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
+      - check-fast-swift
+    if: github.event_name == 'workflow_dispatch' && !failure() && !cancelled() && needs.plan.outputs.run_consent == 'true'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Run consent (swift) module check
+        run: make module-check MODULE=consent LANG=swift
+      - name: Upload consent (swift) test results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-consent-swift-${{ github.sha }}
+          path: build/results/consent/**/*
+          if-no-files-found: error
+  filter-settings-swift:
+    name: 'filter-settings: swift module-check (TYPE-01 TEST-01 SITE-01 FILTER-01 PRIV-03 PROP-01; manual macos-26 advisory)'
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
+      - check-fast-swift
+    if: github.event_name == 'workflow_dispatch' && !failure() && !cancelled() && needs.plan.outputs.run_filter_settings == 'true'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Run filter-settings (swift) module check
+        run: make module-check MODULE=filter-settings LANG=swift
+      - name: Upload filter-settings (swift) test results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-filter-settings-swift-${{ github.sha }}
+          path: build/results/filter-settings/**/*
+          if-no-files-found: error
+  model-management-swift:
+    name: 'model-management: swift module-check (TYPE-01 TEST-01 MODEL-03 MODEL-04 PERF-08 DEC-01 DEC-02 PROP-01; manual macos-26 advisory)'
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
+      - check-fast-swift
+    if: github.event_name == 'workflow_dispatch' && !failure() && !cancelled() && needs.plan.outputs.run_model_management == 'true'
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - name: Run model-management (swift) module check
+        run: make module-check MODULE=model-management LANG=swift
+      - name: Upload model-management (swift) test results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-model-management-swift-${{ github.sha }}
+          path: build/results/model-management/**/*
+          if-no-files-found: error
   platform-apple-swift:
     name: 'platform-apple: swift module-check (TYPE-01 TEST-01; manual macos-26 advisory)'
     needs:
@@ -630,6 +714,9 @@ jobs:
       - plan
       - check-fast-portable
       - hygiene
+      - consent-swift
+      - filter-settings-swift
+      - model-management-swift
       - platform-apple-swift
       - platform-apple-ios-swift
       - platform-apple-macos-swift
@@ -764,6 +851,9 @@ jobs:
       - check-behavioral-coverage
       - check-traceability
       - check-fast-swift
+      - consent-swift
+      - filter-settings-swift
+      - model-management-swift
       - platform-apple-swift
       - platform-apple-ios-swift
       - platform-apple-macos-swift
