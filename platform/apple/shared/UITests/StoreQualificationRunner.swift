@@ -35,7 +35,8 @@ enum StoreQualificationRunner {
             safari.terminate()
         }
 
-        // Start containing-app concurrent write burst, then immediately open Safari so both processes race.
+        // Arm containing-app barrier listener inside a background activity, then open Safari so
+        // `.appex` trips the barrier and both processes execute concurrent CAS bursts simultaneously.
         tapButton(app, identifier: "unpolar.030.store.b1")
         let safariMarker = await openAndWaitForMarker(
             safari: safari,
@@ -45,7 +46,7 @@ enum StoreQualificationRunner {
         )
 
         app.activate()
-        let appBurst = await waitForAppStatus(app, prefix: "unpolar-030-app:b1:", timeout: 20)
+        let appBurst = await waitForAppStatus(app, prefix: "unpolar-030-app:b1:", timeout: 30)
         tapButton(app, identifier: "unpolar.030.store.dump-ext")
         let extReport = readElementText(app, identifier: "unpolar.030.store.ext-report", timeout: 10) ?? ""
 
@@ -57,15 +58,56 @@ enum StoreQualificationRunner {
         attachText(safariMarker ?? "missing", name: "\(config.platformLabel)-030-b1-safari.txt", to: testCase)
         attachText(extReport, name: "\(config.platformLabel)-030-b1-ext-report.txt", to: testCase)
 
+        assertB1OverlapAndLinearizability(
+            appPid: appPid,
+            appBurst: appBurst,
+            safariMarker: safariMarker,
+            extReport: extReport,
+            requests: requests
+        )
+    }
+
+    private static func assertB1OverlapAndLinearizability(
+        appPid: Int?,
+        appBurst: String,
+        safariMarker: String?,
+        extReport: String,
+        requests: [FixtureRequestRecord]
+    ) {
         XCTAssertTrue(appBurst.contains("unpolar-030-app:b1:"), "App B1 failed: \(appBurst)")
         XCTAssertTrue(appBurst.contains(":torn=0:fds=0"), "App saw torn reads or FD leak: \(appBurst)")
-        let unwrappedSafari = try XCTUnwrap(safariMarker, "Missing Safari B1 completion marker")
-        XCTAssertTrue(unwrappedSafari.contains(":active:"), "Extension B1 did not pass: \(unwrappedSafari)")
+        let appCommitted = extractIntField(from: appBurst, key: "committed") ?? 0
+        let appMaxRev = extractIntField(from: appBurst, key: "maxRev") ?? 0
+        let appStartMs = extractIntField(from: appBurst, key: "startMs") ?? 0
+        let appEndMs = extractIntField(from: appBurst, key: "endMs") ?? 0
+        let appRetries = extractIntField(from: appBurst, key: "retries") ?? 0
+        let appForeign = extractIntField(from: appBurst, key: "foreign") ?? 0
+
+        let extCommitted = extractJSONInt(from: extReport, key: "committedCount") ?? 0
+        let extMaxRev = extractJSONInt(from: extReport, key: "observedRevision") ?? 0
+        let extStartMs = extractJSONInt(from: extReport, key: "startEpochMs") ?? 0
+        let extEndMs = extractJSONInt(from: extReport, key: "endEpochMs") ?? 0
+        let extRetries = extractJSONInt(from: extReport, key: "conflictRetries") ?? 0
+        let extForeign = extractJSONInt(from: extReport, key: "foreignObserved") ?? 0
+        let extPid = extractJSONInt(from: extReport, key: "extPid")
+
+        XCTAssertEqual(appCommitted, 25, "App B1 lost commits: \(appBurst)")
+        XCTAssertEqual(extCommitted, 25, "Extension B1 lost commits: \(extReport)")
+        XCTAssertEqual(max(appMaxRev, extMaxRev), 51, "Expected 1 seed + 25 app + 25 ext = rev 51")
+        XCTAssertTrue(
+            appStartMs < extEndMs && extStartMs < appEndMs,
+            "B1 intervals did not overlap: app=[\(appStartMs),\(appEndMs)] ext=[\(extStartMs),\(extEndMs)]"
+        )
+        XCTAssertGreaterThan(
+            appRetries + extRetries + appForeign + extForeign,
+            0,
+            "B1 processes never observed contention or foreign writes"
+        )
+        XCTAssertNotNil(safariMarker, "Missing Safari B1 completion marker")
         XCTAssertTrue(extReport.contains("\"passed\":true"), "Extension report failed: \(extReport)")
         XCTAssertTrue(extReport.contains("\"tornReads\":0"), "Extension saw torn reads: \(extReport)")
         XCTAssertTrue(
             extReport.contains("\"openFDsInsideContainer\":0"), "Extension leaked FDs: \(extReport)")
-        let extPid = extractJSONInt(from: extReport, key: "extPid")
         XCTAssertNotNil(appPid)
         XCTAssertNotNil(extPid)
         XCTAssertNotEqual(appPid, extPid, "B1 must execute across distinct app and .appex processes")
@@ -88,7 +130,7 @@ enum StoreQualificationRunner {
         let runningStatus = readStatus(writerApp)
         XCTAssertTrue(
             runningStatus.contains("unpolar-030-app:b2-running:"), "B2 start failed: \(runningStatus)")
-        try? await Task.sleep(for: .milliseconds(150))
+        try? await Task.sleep(for: .milliseconds(300))
         writerApp.terminate()
 
         let endpoint = try FixtureLoopbackEndpoint.defaultEndpoint()
@@ -107,7 +149,7 @@ enum StoreQualificationRunner {
             prefix: "unpolar-023-state:active:"
         )
 
-        let reopenedApp = launchApp(args: ["--unpolar-030-store-ui", "--unpolar-030-verify"])
+        let reopenedApp = launchApp(args: ["--unpolar-030-store-ui", "--unpolar-030-b2-verify"])
         let verifyStatus = readStatus(reopenedApp)
         tapButton(reopenedApp, identifier: "unpolar.030.store.dump-ext")
         let extReport =
@@ -119,14 +161,35 @@ enum StoreQualificationRunner {
 
         attachText(verifyStatus, name: "\(config.platformLabel)-030-b2-reopen-app.txt", to: testCase)
         attachText(extReport, name: "\(config.platformLabel)-030-b2-ext-report.txt", to: testCase)
+        try assertB2DurabilityResults(
+            verifyStatus: verifyStatus,
+            safariMarker: safariMarker,
+            extReport: extReport,
+            requests: requests
+        )
+    }
 
+    private static func assertB2DurabilityResults(
+        verifyStatus: String,
+        safariMarker: String?,
+        extReport: String,
+        requests: [FixtureRequestRecord]
+    ) throws {
         XCTAssertTrue(
-            verifyStatus.contains("unpolar-030-app:verified:"), "Reopened app failed: \(verifyStatus)")
+            verifyStatus.contains("unpolar-030-app:b2-verified:"), "Reopened app failed: \(verifyStatus)")
         XCTAssertTrue(verifyStatus.contains(":fds=0"), "Reopened app leaked FDs: \(verifyStatus)")
+        let appRev = extractIntField(from: verifyStatus, key: "rev") ?? 0
+        let appMaxAcked = extractIntField(from: verifyStatus, key: "maxAcked") ?? 0
+        XCTAssertGreaterThanOrEqual(appMaxAcked, 2, "Killed writer must acknowledge >= 2 commits before kill")
+        XCTAssertGreaterThanOrEqual(appRev, appMaxAcked, "Reopened app lost an acknowledged revision")
         let unwrappedSafari = try XCTUnwrap(safariMarker, "Missing Safari B2 marker")
         XCTAssertTrue(unwrappedSafari.contains(":active:"), "Extension B2 check failed: \(unwrappedSafari)")
         XCTAssertTrue(extReport.contains("\"passed\":true"), "Extension B2 report failed: \(extReport)")
         XCTAssertTrue(extReport.contains("\"tornReads\":0"), "Extension B2 saw corruption: \(extReport)")
+        let extRev = extractJSONInt(from: extReport, key: "observedRevision") ?? 0
+        let extMaxAcked = extractJSONInt(from: extReport, key: "maxAckedRevision") ?? 0
+        XCTAssertGreaterThanOrEqual(extMaxAcked, 2)
+        XCTAssertGreaterThanOrEqual(extRev, extMaxAcked, "Extension B2 lost an acknowledged revision")
         XCTAssertTrue(
             extReport.contains("\"openFDsInsideContainer\":0"), "Extension B2 leaked FDs: \(extReport)")
         assertLoopbackSyntheticOnly(requests)
@@ -178,7 +241,9 @@ enum StoreQualificationRunner {
         )
         assertB3B4B5Results(outcome, config: config, in: testCase)
     }
+}
 
+extension StoreQualificationRunner {
     private struct B3B4B5SafariMarkers {
         let b3Marker: String?
         let b4Marker: String?
@@ -299,6 +364,9 @@ extension StoreQualificationRunner {
         readElementText(app, identifier: "unpolar.030.store.status", timeout: 15) ?? ""
     }
 
+}
+
+extension StoreQualificationRunner {
     @MainActor private static func waitForAppStatus(
         _ app: XCUIApplication,
         prefix: String,

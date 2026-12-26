@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
   "task_id": "030",
-  "recorded_at_utc": "2026-12-26T12:05:00Z",
+  "recorded_at_utc": "2026-12-26T13:47:00Z",
   "release": "R1",
   "tier": "Free",
   "selected_mechanism": {
-    "name": "atomic-posix-rename-revisioned-files",
-    "read_path_appex": "lock-free Darwin.open/read/close with zero NSFileCoordinator XPC calls",
-    "write_path": "unique hidden temp-file + F_FULLFSYNC/fsync + POSIX rename(2) + parent dir fsync with expectedRevision compare-and-retry gated by short-lived O_CREAT|O_EXCL commit lock (zero flock, zero SQLite WAL)",
-    "containing_app_coordination": "NSFileCoordinator(.forReplacing) wrapped in ProcessInfo.performExpiringActivity (iOS/iPadOS) / ProcessInfo.beginActivity (macOS)",
-    "rationale": "Prevents iOS 0xdead10cc SIGKILL suspension crashes under NSFileProtectionComplete (ADR-0064 decision 10)",
+    "name": "lock-free-renamex-excl-immutable-revisioned-files",
+    "read_path_appex": "lock-free opendir/readdir/closedir + Darwin.open/read/close on highest immutable revision slot with zero NSFileCoordinator XPC calls",
+    "write_path": "unique hidden temp-file + F_FULLFSYNC (fail-closed fsync fallback) + atomic POSIX renamex_np(..., RENAME_EXCL) onto exclusive successor revision slot + parent dir F_FULLFSYNC (zero kernel locks, zero lock files, zero stale-lock leases, zero SQLite WAL)",
+    "containing_app_coordination": "NSFileCoordinator(.forMerging) wrapped in one-shot OSAllocatedUnfairLock-guarded ProcessInfo.performExpiringActivity (iOS/iPadOS) / ProcessInfo.beginActivity (macOS)",
+    "rationale": "Prevents iOS 0xdead10cc SIGKILL suspension crashes under NSFileProtectionComplete (ADR-0064 decision 10) while guaranteeing linearizable cross-process CAS without lease races",
     "external_dependencies_added": 0,
     "generic_repository_module_exists": false
   },
@@ -18,14 +18,14 @@
       "entity": "ConsentRecord",
       "owner_module": "consent",
       "schema_version": 1,
-      "file": "Sensitive/consent-record.v1.json",
+      "file_pattern": "Sensitive/consent-record.v1.r<20-digit-slot>.json",
       "non_printable_description": true
     },
     {
       "entity": "UserPreferences",
       "owner_module": "filter-settings",
       "schema_version": 1,
-      "file": "Sensitive/user-preferences.v1.json",
+      "file_pattern": "Sensitive/user-preferences.v1.r<20-digit-slot>.json",
       "non_printable_description": true,
       "monotonic_reset_previous_plus_1": true
     },
@@ -33,7 +33,7 @@
       "entity": "FilterRevision",
       "owner_module": "filter-settings",
       "schema_version": 1,
-      "file": "Sensitive/filter-revision.v1.json",
+      "file_pattern": "Sensitive/filter-revision.v1.r<20-digit-slot>.json",
       "non_printable_description": true,
       "monotonic_reset_previous_plus_1": true,
       "bounded_read_supported": true
@@ -42,7 +42,7 @@
       "entity": "DecisionSettings",
       "owner_module": "filter-settings",
       "schema_version": 1,
-      "file": "Sensitive/decision-settings.v1.json",
+      "file_pattern": "Sensitive/decision-settings.v1.r<20-digit-slot>.json",
       "non_printable_description": true,
       "monotonic_reset_previous_plus_1": true
     },
@@ -50,7 +50,7 @@
       "entity": "DeviceSiteState",
       "owner_module": "filter-settings",
       "schema_version": 1,
-      "file": "Sensitive/device-site-state.v1.json",
+      "file_pattern": "Sensitive/device-site-state.v1.r<20-digit-slot>.json",
       "non_printable_description": true,
       "monotonic_reset_previous_plus_1": true,
       "bounded_read_supported": true
@@ -59,7 +59,7 @@
       "entity": "PreparationStamp",
       "owner_module": "model-management",
       "schema_version": 1,
-      "file": "Sensitive/preparation-stamp.v1.json",
+      "file_pattern": "Sensitive/preparation-stamp.v1.r<20-digit-slot>.json",
       "non_printable_description": true,
       "omits_os_and_app_build_numbers": true
     }
@@ -91,7 +91,7 @@
       "torn_reads": 0,
       "open_fds_after_request": 0,
       "cleanup_leftover_entries": 0,
-      "evidence_summary": "UnpolarIOSStoreQualificationTests 3/3 PASS (85.206s): B1 concurrent burst across distinct app and .appex PIDs (25 app commits + 20 .appex commits -> rev=46, 0 lost, 0 torn, 0 FDs); B2 real SIGKILL (app.terminate) mid-burst + staged partial temp file -> .appex & restarted app read intact rev=166 with 0 corruption and 0 FDs; B3 restart of both app and Safari/.appex reads all 6 entities intact; B4 unavailable container returns typed failure with 0 fallback writes; B5 bounded reads return 5/12 filters and 3/8 seen sites in both processes; cleanup leftover=0."
+      "evidence_summary": "UnpolarIOSStoreQualificationTests 3/3 PASS (110.146s): B1 barrier-synchronized concurrent burst across distinct app (pid=14773) and .appex (extPid=14786) with verified 281ms time-interval overlap and 22 cross-process RENAME_EXCL CAS retries (1 seed + 25 app + 25 .appex -> rev=51, 0 lost, 0 torn, 0 FDs); B2 real SIGKILL (writerApp.terminate) mid-burst with append-only ack log -> both .appex (extPid=14798) and restarted app (pid=14801) verify rev=178 >= maxAcked=178 with 0 corruption and 0 FDs; B3 restart of both app and Safari/.appex reads all 6 entities intact; B4 unavailable container returns typed failure with 0 decoy/fallback files; B5 bounded reads return 5/12 filters and 3/8 seen sites in both processes; cleanup leftover=0."
     },
     {
       "row_id": "floor-mac",
@@ -100,9 +100,11 @@
       "os_version": "macOS 26.5.2 (25F84)",
       "safari_version": "26.5.2",
       "transport": "local host",
-      "status": "observed",
-      "process_boundary": "real multi-process macOS OS workers + signed UnpolarMacOSTests (UnpolarMacOSStoreQualificationTests Safari GUI XCUITest built cleanly with warnings-as-errors; skipped locally while CGSSessionScreenIsLocked=true)",
-      "distinct_app_and_ext_pids": true,
+      "status": "observed_host_workers",
+      "process_boundary": "real 2-process macOS OS workers + signed UnpolarMacOSTests (UnpolarMacOSStoreQualificationTests Safari GUI XCUITest built cleanly with warnings-as-errors; skipped locally while CGSSessionScreenIsLocked=true; floor-mac GUI is optional in R1 per ADR-0073)",
+      "distinct_app_and_ext_pids": false,
+      "distinct_worker_pids": true,
+      "safari_gui_xcuitest_status": "built_skipped_screen_locked",
       "scenarios_passed": [
         "B1",
         "B2",
@@ -113,24 +115,24 @@
       "torn_reads": 0,
       "open_fds_after_request": 0,
       "cleanup_leftover_entries": 0,
-      "evidence_summary": "Real 2-process macOS workers pass B1 (50/50 unique commits across distinct PIDs, 0 torn reads), B2 (real SIGKILL mid-write + reopen intact), B3 (restart durability), B4 (unavailable + chmod 0o000 locked typed failures, 0 fallback writes), B5 (bounded reads), 0 open FDs, plus all 3 seeded deviations verified to fail (in-process lock only fails B1, pre-durable ack fails B2, fallback write fails B4) and SwiftPM + Xcode Debug/Release macOS & iOS Simulator suites green."
+      "evidence_summary": "Real 2-process macOS OS workers pass B1 (barrier-synchronized overlapping burst across distinct PIDs, 50/50 unique commits, 0 torn reads, 0 FDs), B2 (deterministic SIGKILL after >=5 acked commits logged + separate reopen process verifies observedRev >= maxAcked and 0 FDs), B3/B5 (separate seed and verify worker processes read all 4 filter-settings stores and bounded slices 5/12 & 3/8 with 0 FDs), B4 (unavailable with 0 decoy files + chmod 0o000 locked typed failure), plus all 3 seeded deviations verified to fail across 2 processes, signed UnpolarMacOSTests 12/12 PASS, and SwiftPM + Xcode Debug/Release suites green."
     }
   ],
   "seeded_deviations_verified": [
     {
       "deviation": "serialize_writers_with_in_process_lock_only",
       "expected_failure": "B1",
-      "observed": "failed_as_specified"
+      "observed": "failed_as_specified_cross_process"
     },
     {
       "deviation": "acknowledge_before_commit_is_durable",
       "expected_failure": "B2",
-      "observed": "failed_as_specified"
+      "observed": "failed_as_specified_cross_process"
     },
     {
       "deviation": "write_outside_protected_store_when_unavailable",
       "expected_failure": "B4",
-      "observed": "failed_as_specified"
+      "observed": "failed_as_specified_cross_process"
     }
   ]
 }

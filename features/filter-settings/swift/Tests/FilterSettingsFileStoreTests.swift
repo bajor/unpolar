@@ -168,6 +168,30 @@ struct FilterSettingsFileStoreTests {
         #expect(reopened.read() == .success(.present(committed)))
     }
 
+    @Test("Monotonic reset after corrupt revisioned file advances strictly past previous slot @task-030")
+    func monotonicResetAfterCorruptRevisionedFile() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let store = UserPreferencesFileStore(containerURL: dir)
+        let rev5 = try UserPreferencesRecord(
+            preferencesRevision: 5,
+            globalFilteringEnabled: false,
+            siteChoices: []
+        )
+        #expect(store.write(rev5, expectedRevision: 0, role: .containingApp) == .success(rev5))
+
+        let sensitive = dir.appendingPathComponent(
+            FilterSettingsStoreSchema.subdirectoryName, isDirectory: true)
+        let slot5 = sensitive.appendingPathComponent("user-preferences.v1.r00000000000000000005.json")
+        try Data("{corrupt".utf8).write(to: slot5)
+        #expect(store.read() == .failure(.corrupt))
+
+        let reset = try store.resetAtomically(role: .containingApp).get()
+        #expect(reset.preferencesRevision == 6)
+        #expect(store.read() == .success(.present(reset)))
+    }
+
     @Test("Property check: UserPreferences codec round-trips and preserves bounded slices @task-030")
     func preferencesCodecAndBoundProperty() async throws {
         let count = ProcessInfo.processInfo.environment["PROP_BUDGET"] == "nightly" ? 200 : 40
