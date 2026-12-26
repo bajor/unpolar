@@ -492,36 +492,41 @@ class Task030TransactionalStoreSelectionTests(unittest.TestCase):
             )
             self.assertEqual(b4_ok.returncode, 0, b4_ok.stdout + b4_ok.stderr)
 
-            # 1b. Regression (BLOCKING-1 Path A): 2-process revision-jump race (rev=10 vs rev=2 at expectedRevision=1)
-            # must target the same contiguous slot so exactly one wins and the other gets revisionConflict.
+            # 1b. Regression: 2-process single-slot CAS race (both targeting rev=2 at expectedRevision=1)
+            # yields exactly 1 winner and 1 revisionConflict, and rev=10 jump is rejected.
             jump_dir = tmp_path / "container-jump-race"
             jump_dir.mkdir()
             seed_jump = subprocess.run(
                 [str(base_worker), "b3-seed", str(jump_dir)], capture_output=True, text=True, check=False
             )
             self.assertEqual(seed_jump.returncode, 0, seed_jump.stdout + seed_jump.stderr)
+            jump_reject = subprocess.run(
+                [str(base_worker), "jump-race", str(jump_dir), "10"], capture_output=True, text=True, check=False
+            )
+            self.assertEqual(jump_reject.returncode, 0, jump_reject.stdout + jump_reject.stderr)
+            self.assertIn("JUMP_CONFLICT:10", jump_reject.stdout)
             jump_flag = jump_dir / "jump-go.flag"
             with (
-                subprocess.Popen(
-                    [str(base_worker), "jump-race", str(jump_dir), "10", str(jump_flag)],
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                ) as proc_jump_10,
                 subprocess.Popen(
                     [str(base_worker), "jump-race", str(jump_dir), "2", str(jump_flag)],
                     stdout=subprocess.PIPE,
                     stderr=subprocess.PIPE,
                     text=True,
-                ) as proc_jump_2,
+                ) as proc_slot_a,
+                subprocess.Popen(
+                    [str(base_worker), "jump-race", str(jump_dir), "2", str(jump_flag)],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                ) as proc_slot_b,
             ):
                 time.sleep(0.05)
                 jump_flag.write_text("go\n", encoding="utf-8")
-                j_out_10, j_err_10 = proc_jump_10.communicate(timeout=20)
-                j_out_2, j_err_2 = proc_jump_2.communicate(timeout=20)
-                self.assertEqual(proc_jump_10.returncode, 0, j_out_10 + j_err_10)
-                self.assertEqual(proc_jump_2.returncode, 0, j_out_2 + j_err_2)
-            jump_outputs = [j_out_10.strip(), j_out_2.strip()]
+                j_out_a, j_err_a = proc_slot_a.communicate(timeout=20)
+                j_out_b, j_err_b = proc_slot_b.communicate(timeout=20)
+                self.assertEqual(proc_slot_a.returncode, 0, j_out_a + j_err_a)
+                self.assertEqual(proc_slot_b.returncode, 0, j_out_b + j_err_b)
+            jump_outputs = [j_out_a.strip(), j_out_b.strip()]
             self.assertEqual(sum(1 for o in jump_outputs if o.startswith("JUMP_WIN:")), 1, jump_outputs)
             self.assertEqual(sum(1 for o in jump_outputs if o.startswith("JUMP_CONFLICT:")), 1, jump_outputs)
 

@@ -194,8 +194,8 @@ struct FilterSettingsFileStoreTests {
         #expect(store.read() == .success(.present(reset)))
     }
 
-    @Test("Contiguous slot CAS rejects revision-jump race with zero lost updates @task-030")
-    func contiguousSlotCasRejectsRevisionJumpRace() throws {
+    @Test("Strict +1 revision invariant and monotonic floor watermark reject stale slots @task-030")
+    func strictIncrementAndFloorWatermarkGuard() throws {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
 
@@ -204,18 +204,28 @@ struct FilterSettingsFileStoreTests {
             preferencesRevision: 1, globalFilteringEnabled: true, siteChoices: [])
         #expect(store.write(rev1, expectedRevision: 0, role: .containingApp) == .success(rev1))
 
+        // Revision jump (1 -> 10) is rejected so slot == revision holds strictly for monotonic reset.
         let rev10 = try UserPreferencesRecord(
             preferencesRevision: 10, globalFilteringEnabled: false, siteChoices: [])
-        #expect(store.write(rev10, expectedRevision: 1, role: .extensionHandler) == .success(rev10))
+        #expect(
+            store.write(rev10, expectedRevision: 1, role: .extensionHandler)
+                == .failure(.revisionConflict(expected: 2, actual: 1))
+        )
 
-        // A stale writer expecting revision 1 attempting rev 2 targets the same contiguous slot (2) and fails.
+        // Simulate a retired slot via monotonic floor watermark (floor=2): a stale write targeting slot 2 fails
+        // and unlinks its stale file instead of succeeding under a higher floor.
+        let sensitive = dir.appendingPathComponent(
+            FilterSettingsStoreSchema.subdirectoryName, isDirectory: true)
+        let floor2 = sensitive.appendingPathComponent(".user-preferences.v1.f00000000000000000002.floor")
+        try Data().write(to: floor2)
         let rev2 = try UserPreferencesRecord(
-            preferencesRevision: 2, globalFilteringEnabled: true, siteChoices: [])
+            preferencesRevision: 2, globalFilteringEnabled: false, siteChoices: [])
         #expect(
             store.write(rev2, expectedRevision: 1, role: .containingApp)
-                == .failure(.revisionConflict(expected: 1, actual: 10))
+                == .failure(.revisionConflict(expected: 1, actual: 2))
         )
-        #expect(store.read() == .success(.present(rev10)))
+        let staleSlot2 = sensitive.appendingPathComponent("user-preferences.v1.r00000000000000000002.json")
+        #expect(!FileManager.default.fileExists(atPath: staleSlot2.path))
     }
 
     @Test("Property check: UserPreferences codec round-trips and preserves bounded slices @task-030")

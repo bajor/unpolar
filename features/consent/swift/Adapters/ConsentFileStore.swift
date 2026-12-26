@@ -115,6 +115,12 @@ public struct ConsentFileStore: Sendable {
         let padCount = max(0, 20 - digits.count)
         return "\(fileStem).r\(String(repeating: "0", count: padCount))\(digits).json"
     }
+
+    private func floorFileName(for floor: Int64) -> String {
+        let digits = String(floor)
+        let padCount = max(0, 20 - digits.count)
+        return ".\(fileStem).f\(String(repeating: "0", count: padCount))\(digits).floor"
+    }
 }
 
 private struct ConsentSlotEntry {
@@ -124,6 +130,8 @@ private struct ConsentSlotEntry {
 
 private struct ConsentSlotScan {
     var highestSlot: ConsentSlotEntry?
+    var highestFloor: Int64 = 0
+    var floorFiles: [ConsentSlotEntry] = []
     var allSlots: [ConsentSlotEntry] = []
     var orphanTemps: [String] = []
     var hasLegacyFile = false
@@ -241,7 +249,7 @@ extension ConsentFileStore {
         if let expectedRevision, expectedRevision != state.revision {
             return .failure(.revisionConflict(expected: expectedRevision, actual: state.revision))
         }
-        if record.consentRevision <= state.revision {
+        if record.consentRevision != state.revision + 1 {
             return .failure(.revisionConflict(expected: state.revision + 1, actual: state.revision))
         }
         let targetSlot = state.slot + 1
@@ -267,6 +275,7 @@ extension ConsentFileStore {
             _ = Darwin.unlink(tempURL.path)
             return .failure(writeErr)
         }
+        let tempInode = fileInode(at: tempURL)
         let dstURL = sensitiveDir.appendingPathComponent(slotFileName(for: targetSlot), isDirectory: false)
         guard Darwin.renamex_np(tempURL.path, dstURL.path, UInt32(RENAME_EXCL)) == 0 else {
             let code = errno
@@ -277,13 +286,15 @@ extension ConsentFileStore {
             }
             return .failure(mapPosixErrno(code))
         }
-        let postResult = scanSlots(in: sensitiveDir)
-        if case .success(let postScan) = postResult, let highest = postScan.highestSlot {
-            if highest.slot > targetSlot {
+        if case .success(let postScan) = scanSlots(in: sensitiveDir), postScan.highestFloor >= targetSlot {
+            if let tempInode, fileInode(at: dstURL) == tempInode {
                 _ = Darwin.unlink(dstURL.path)
-                let latest = latestKnownRevision(in: sensitiveDir, fallback: highest.slot)
-                return .failure(.revisionConflict(expected: expectedOrObserved, actual: latest))
             }
+            let latest = max(
+                latestKnownRevision(in: sensitiveDir, fallback: postScan.highestFloor),
+                postScan.highestFloor
+            )
+            return .failure(.revisionConflict(expected: expectedOrObserved, actual: latest))
         }
         if let syncErr = syncDirectory(sensitiveDir) {
             return .failure(syncErr)
@@ -305,34 +316,37 @@ extension ConsentFileStore {
     private func readCurrentSlotAndRevision(
         in sensitiveDir: URL
     ) -> Result<(slot: Int64, revision: Int64), ConsentStoreError> {
-        let scan: ConsentSlotScan
-        switch scanSlots(in: sensitiveDir) {
-        case .success(let result):
-            scan = result
-        case .failure(let error):
-            return .failure(error)
-        }
-        let currentSlot = scan.highestSlot?.slot ?? 0
-        guard
-            let targetName = scan.highestSlot?.fileName
-                ?? (scan.hasLegacyFile ? ConsentStoreSchema.fileName : nil)
-        else {
-            return .success((slot: 0, revision: 0))
-        }
-        let targetURL = sensitiveDir.appendingPathComponent(targetName, isDirectory: false)
-        switch readFilePosix(at: targetURL) {
-        case .success(nil):
-            return .success((slot: currentSlot, revision: currentSlot))
-        case .success(let bytes?):
-            do {
-                return .success(
-                    (slot: currentSlot, revision: try ConsentRecordCodec.decode(bytes).consentRevision))
-            } catch {
+        for _ in 0..<Self.maxReadRetries {
+            let scan: ConsentSlotScan
+            switch scanSlots(in: sensitiveDir) {
+            case .success(let result):
+                scan = result
+            case .failure(let error):
                 return .failure(error)
             }
-        case .failure(let error):
-            return .failure(error)
+            let currentSlot = scan.highestSlot?.slot ?? 0
+            guard
+                let targetName = scan.highestSlot?.fileName
+                    ?? (scan.hasLegacyFile ? ConsentStoreSchema.fileName : nil)
+            else {
+                return .success((slot: 0, revision: 0))
+            }
+            let targetURL = sensitiveDir.appendingPathComponent(targetName, isDirectory: false)
+            switch readFilePosix(at: targetURL) {
+            case .success(nil):
+                continue
+            case .success(let bytes?):
+                do {
+                    let rev = try ConsentRecordCodec.decode(bytes).consentRevision
+                    return .success((slot: currentSlot, revision: rev))
+                } catch {
+                    return .failure(error)
+                }
+            case .failure(let error):
+                return .failure(error)
+            }
         }
+        return .failure(.ioFailure(errno: EAGAIN))
     }
 
     private func readLatestBytes(in sensitiveDir: URL) -> Result<[UInt8]?, ConsentStoreError> {
@@ -370,28 +384,37 @@ extension ConsentFileStore {
         }
         defer { _ = Darwin.closedir(dir) }
         var scan = ConsentSlotScan()
-        let prefix = "\(fileStem).r"
-        let tempPrefix = ".\(ConsentStoreSchema.fileName).tmp."
         while let entry = Darwin.readdir(dir) {
             let name = withUnsafePointer(to: &entry.pointee.d_name) { ptr in
                 ptr.withMemoryRebound(to: CChar.self, capacity: Int(MAXNAMLEN) + 1) { String(cString: $0) }
             }
-            if name == ConsentStoreSchema.fileName {
-                scan.hasLegacyFile = true
-            } else if name.hasPrefix(tempPrefix) {
-                scan.orphanTemps.append(name)
-            } else if name.hasPrefix(prefix), name.hasSuffix(".json") {
-                let middle = name.dropFirst(prefix.count).dropLast(5)
-                if let slot = Int64(middle), slot > 0 {
-                    let item = ConsentSlotEntry(slot: slot, fileName: name)
-                    scan.allSlots.append(item)
-                    if scan.highestSlot == nil || slot > scan.highestSlot!.slot {
-                        scan.highestSlot = item
-                    }
-                }
-            }
+            classifyDirectoryEntry(name, into: &scan)
         }
         return .success(scan)
+    }
+
+    private func classifyDirectoryEntry(_ name: String, into scan: inout ConsentSlotScan) {
+        let slotPrefix = "\(fileStem).r"
+        let floorPrefix = ".\(fileStem).f"
+        let tempPrefix = ".\(ConsentStoreSchema.fileName).tmp."
+        if name == ConsentStoreSchema.fileName {
+            scan.hasLegacyFile = true
+        } else if name.hasPrefix(tempPrefix) {
+            scan.orphanTemps.append(name)
+        } else if name.hasPrefix(slotPrefix), name.hasSuffix(".json") {
+            let middle = name.dropFirst(slotPrefix.count).dropLast(5)
+            if let slot = Int64(middle), slot > 0 {
+                let item = ConsentSlotEntry(slot: slot, fileName: name)
+                scan.allSlots.append(item)
+                if scan.highestSlot == nil || slot > scan.highestSlot!.slot { scan.highestSlot = item }
+            }
+        } else if name.hasPrefix(floorPrefix), name.hasSuffix(".floor") {
+            let middle = name.dropFirst(floorPrefix.count).dropLast(6)
+            if let floor = Int64(middle), floor > 0 {
+                scan.floorFiles.append(ConsentSlotEntry(slot: floor, fileName: name))
+                scan.highestFloor = max(scan.highestFloor, floor)
+            }
+        }
     }
 
     private func cleanupOldFilesBestEffort(in sensitiveDir: URL, keepingSlot: Int64) {
@@ -402,10 +425,22 @@ extension ConsentFileStore {
                 ConsentStoreSchema.fileName, isDirectory: false)
             _ = Darwin.unlink(legacyURL.path)
         }
-        for item in scan.allSlots where item.slot < keepingSlot {
-            let url = sensitiveDir.appendingPathComponent(item.fileName, isDirectory: false)
-            if fileAgeSeconds(at: url, now: now) >= Self.staleSlotRetentionSeconds {
-                _ = Darwin.unlink(url.path)
+        let expiredSlots = scan.allSlots.filter { item in
+            item.slot < keepingSlot
+                && fileAgeSeconds(
+                    at: sensitiveDir.appendingPathComponent(item.fileName, isDirectory: false), now: now
+                ) >= Self.staleSlotRetentionSeconds
+        }
+        if let maxExpired = expiredSlots.map(\.slot).max() {
+            let effectiveFloor = max(scan.highestFloor, maxExpired)
+            if effectiveFloor > scan.highestFloor {
+                guard publishFloorWatermark(effectiveFloor, in: sensitiveDir, oldFloors: scan.floorFiles)
+                else {
+                    return
+                }
+            }
+            for item in expiredSlots where item.slot <= effectiveFloor {
+                _ = Darwin.unlink(sensitiveDir.appendingPathComponent(item.fileName, isDirectory: false).path)
             }
         }
         for tempName in scan.orphanTemps {
@@ -414,6 +449,31 @@ extension ConsentFileStore {
                 _ = Darwin.unlink(url.path)
             }
         }
+    }
+
+    private func publishFloorWatermark(
+        _ newFloor: Int64,
+        in sensitiveDir: URL,
+        oldFloors: [ConsentSlotEntry]
+    ) -> Bool {
+        let floorURL = sensitiveDir.appendingPathComponent(floorFileName(for: newFloor), isDirectory: false)
+        let desc = Darwin.open(floorURL.path, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
+        if desc >= 0 {
+            _ = Darwin.close(desc)
+        } else if errno != EEXIST {
+            return false
+        }
+        guard syncDirectory(sensitiveDir) == nil else { return false }
+        for old in oldFloors where old.slot < newFloor {
+            _ = Darwin.unlink(sensitiveDir.appendingPathComponent(old.fileName, isDirectory: false).path)
+        }
+        return true
+    }
+
+    private func fileInode(at url: URL) -> ino_t? {
+        var info = stat()
+        guard Darwin.lstat(url.path, &info) == 0 else { return nil }
+        return info.st_ino
     }
 
     private func fileAgeSeconds(at url: URL, now: TimeInterval) -> TimeInterval {

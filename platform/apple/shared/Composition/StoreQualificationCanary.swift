@@ -382,8 +382,14 @@
         private static func verifyUnavailableLeavesZeroFallbackFiles(
             role: FilterSettingsStoreComposition.WriteRole
         ) -> Bool {
-            let tempRoot = FileManager.default.temporaryDirectory
-            let beforeTemp = Set((try? FileManager.default.contentsOfDirectory(atPath: tempRoot.path)) ?? [])
+            let probeDirs = [
+                FileManager.default.temporaryDirectory,
+                FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
+                FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+            ].compactMap(\.self)
+            let beforeSets = probeDirs.map { dir in
+                Set((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
+            }
             let unavail = FilterSettingsStoreComposition.makeStores {
                 .unavailable(reason: "container_not_provisioned")
             }
@@ -398,8 +404,11 @@
             }
             let writeRes = unavail.userPreferences.write(sample, expectedRevision: 0, role: role)
             let failedUnavailable = if case .failure(.unavailable) = writeRes { true } else { false }
-            let afterTemp = Set((try? FileManager.default.contentsOfDirectory(atPath: tempRoot.path)) ?? [])
-            return failedUnavailable && afterTemp.subtracting(beforeTemp).isEmpty
+            let zeroFallbackFiles = zip(probeDirs, beforeSets).allSatisfy { dir, before in
+                let after = Set((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
+                return after.subtracting(before).isEmpty
+            }
+            return failedUnavailable && zeroFallbackFiles
         }
 
         private static func signalB1Barrier(in root: URL) {
