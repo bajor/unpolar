@@ -399,7 +399,15 @@ class Task031ProtectedAppGroupStorageTests(unittest.TestCase):
         if sys.platform != "darwin" or shutil.which("swift") is None:
             return
 
-        with tempfile.TemporaryDirectory(prefix="unpolar-031-seeded-") as tmp:
+        tm_base: str | None = None
+        if sys.platform == "darwin":
+            cache_base = Path.home() / ".cache" / "unpolar-031-tests"
+            try:
+                cache_base.mkdir(parents=True, exist_ok=True)
+                tm_base = str(cache_base)
+            except OSError:
+                tm_base = None
+        with tempfile.TemporaryDirectory(prefix="unpolar-031-seeded-", dir=tm_base) as tmp:
             tmp_path = Path(tmp)
 
             # 1. Baseline 2-process B1 + B3 + B4 + A3 on unmodified code.
@@ -431,8 +439,22 @@ class Task031ProtectedAppGroupStorageTests(unittest.TestCase):
             self.assertIn("APP_AUDIT_OK:", app_audit.stdout)
             self.assertIn("backup=true:claimsIOS=false", app_audit.stdout)
 
-            # Confirm real macOS Time Machine exclusion flag via `tmutil isexcluded` on Sensitive/ and RuntimeState/.
+            # Confirm real macOS Time Machine exclusion flag via `tmutil isexcluded` on Sensitive/ and RuntimeState/
+            # (non-tautological: container parent is [Included] while Sensitive/ and RuntimeState/ are [Excluded]).
             if shutil.which("tmutil") is not None:
+                if tm_base is not None:
+                    parent_tm = subprocess.run(
+                        ["tmutil", "isexcluded", str(container)],
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                    )
+                    self.assertEqual(parent_tm.returncode, 0, parent_tm.stderr)
+                    self.assertIn(
+                        "[Included]",
+                        parent_tm.stdout,
+                        f"Expected unexcluded parent dir for non-tautological tmutil check, got: {parent_tm.stdout}",
+                    )
                 for sub in ("Sensitive", "RuntimeState"):
                     tm_proc = subprocess.run(
                         ["tmutil", "isexcluded", str(container / sub)],
@@ -517,7 +539,8 @@ class Task031ProtectedAppGroupStorageTests(unittest.TestCase):
             self.assertNotEqual(
                 feat_backup_fail.returncode,
                 0,
-                "Seeded feature-adapter missing backup exclusion unexpectedly passed audit",
+                f"Seeded feature-adapter missing backup exclusion unexpectedly passed audit: "
+                f"{feat_backup_fail.stdout}{feat_backup_fail.stderr}",
             )
 
             # 2c. Seeded attribute-after-write regression in FilterSettingsAtomicFileIO -> PRIV-03 fails.
