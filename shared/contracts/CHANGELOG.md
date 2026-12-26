@@ -5,6 +5,7 @@ Format: [Component changelogs and versions](../../docs/architecture/11-versionin
 ## Unreleased
 
 ### Added
+- [shared-contracts-20261227-01] (consent-state-and-record) Add `valid/get_site_status_consent_outdated.json` golden fixture and `@task-032` Swift/TypeScript `CON-01` parity tests proving agreement on `missing`, `current`, and `outdated` consent statuses (`A3`, task 032).
 - [shared-contracts-20261224-01] (native-bridge) Add tree-shakable plain-object R1 wire decoders and encoders (`decodeExtensionMessageObject`, `decodeNativeRequestObject`, `decodeNativeResponseObject`, `decodePageStateResponseObject`, `encodeContractMessageObject`) reusing CON-01 contract validation for Safari Web Extension IPC within PERF-04 bundle budgets (task 021).
 - [shared-contracts-20261221-01] (r1-message-contracts) Add R1 JS<->Native and JS<->JS message schemas, strict handwritten Swift/TypeScript decoders and canonical encoders, 5-field effective state revisions, fixture-only release limit guard, and shared CON-01 golden fixtures (task 020).
 - [shared-contracts-20261220-02] (typescript-workspace) Add pinned `@unpolar/shared-contracts` strict TypeScript package mirroring `ContractSchemaVersion` (`1.0.0`) and explicit `EMPTY_SITE_CATALOG_STATE` with `fast-check` property tests (`PROP_BUDGET=nightly` support) and `eslint-plugin-functional` purity enforcement (task 019).

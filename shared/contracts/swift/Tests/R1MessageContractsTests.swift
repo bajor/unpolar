@@ -389,4 +389,26 @@ struct R1ContractBoundaryHardeningTests {
         #expect(!String(describing: preview).contains(secretQuestion))
         #expect(!String(reflecting: preview).contains(secretQuestion))
     }
+
+    @Test(
+        "CON-01 consent statuses match fixtures @task-032 @REQ-INFORMED-CONSENT @entry-shared-contracts-20261227-01"
+    )
+    func consentStatusParityAcrossFixtures() throws {
+        #expect(ConsentStatus.allCases.map(\.rawValue) == ["missing", "current", "outdated"])
+        let expected: [(String, ConsentStatus)] = [
+            ("valid/get_site_status_paused_variants.json", .missing),
+            ("valid/get_site_status_response.json", .current),
+            ("valid/get_site_status_consent_outdated.json", .outdated),
+        ]
+        for (relPath, expectedStatus) in expected {
+            let raw = try Data(contentsOf: sharedFixturesDir().appendingPathComponent(relPath))
+            let decoded = try ContractCodec.decodeMessage(utf8Bytes: Array(raw))
+            guard case .nativeResponse(.getSiteStatus(let response)) = decoded.body else {
+                Issue.record("Expected GetSiteStatusResponse in \(relPath)")
+                continue
+            }
+            #expect(response.consentStatus == expectedStatus)
+            #expect(ContractCodec.encodeMessage(decoded) == Array(raw))
+        }
+    }
 }

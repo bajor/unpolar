@@ -37,6 +37,15 @@ public struct UnpolarR1Stores: Sendable {
         }
     }
 
+    public func consentAuthority(
+        currentDocuments: ConsentStoreComposition.DocumentSet
+    ) -> ConsentStoreComposition.Authority {
+        ConsentStoreComposition.Authority(
+            store: consent,
+            currentDocuments: currentDocuments
+        )
+    }
+
     private static func mapResolution<Location>(
         _ resolution: AppGroupResolution,
         available: (URL) -> Location,
@@ -64,6 +73,13 @@ public struct UnpolarAppSnapshot: Equatable, Sendable {
 
 /// Shared Apple composition entry point for inert R1 skeleton wiring.
 public enum UnpolarAppComposition {
+    public typealias ConsentDocument = ConsentStoreComposition.Document
+    public typealias ConsentDocumentSet = ConsentStoreComposition.DocumentSet
+    public typealias ConsentAuthority = ConsentStoreComposition.Authority
+    public typealias ConsentAuthorizationToken = ConsentStoreComposition.AuthorizationToken
+    public typealias ConsentStoreSchema = ConsentStoreComposition.Schema
+    public typealias Digest = SHA256Digest
+
     public static func makeInertSnapshot(
         appGroupOverride: URL? = nil,
         arguments: [String] = ProcessInfo.processInfo.arguments
@@ -80,6 +96,15 @@ public enum UnpolarAppComposition {
         arguments: [String] = ProcessInfo.processInfo.arguments
     ) -> UnpolarR1Stores {
         UnpolarR1Stores(appGroupOverride: appGroupOverride, arguments: arguments)
+    }
+
+    public static func makeConsentAuthority(
+        currentDocuments: ConsentStoreComposition.DocumentSet,
+        appGroupOverride: URL? = nil,
+        arguments: [String] = ProcessInfo.processInfo.arguments
+    ) -> ConsentStoreComposition.Authority {
+        makeR1Stores(appGroupOverride: appGroupOverride, arguments: arguments)
+            .consentAuthority(currentDocuments: currentDocuments)
     }
 
     public static func inertExtensionReplyPayload() -> [String: String] {

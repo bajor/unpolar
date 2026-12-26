@@ -6,6 +6,7 @@ import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
+  CONSENT_STATUSES,
   FIXTURE_CONTRACT_LIMITS,
   FORBIDDEN_R2_FIELDS,
   GENERIC_ENVELOPE_FIELDS,
@@ -392,6 +393,26 @@ describe("020 R1 message contracts CON-01 @task-020", () => {
           expect(encodeContractMessage(psRes.value)).toEqual(rawBytes);
         }
       }
+    }
+  });
+
+  it("CON-01 consent statuses missing, current, outdated agree across fixtures @task-032 @REQ-INFORMED-CONSENT", () => {
+    expect([...CONSENT_STATUSES]).toEqual(["missing", "current", "outdated"]);
+    const expected: ReadonlyArray<readonly [string, (typeof CONSENT_STATUSES)[number]]> = [
+      ["valid/get_site_status_paused_variants.json", "missing"],
+      ["valid/get_site_status_response.json", "current"],
+      ["valid/get_site_status_consent_outdated.json", "outdated"],
+    ];
+    for (const [relPath, expectedStatus] of expected) {
+      const rawBytes = readFixtureBytes(relPath);
+      const decoded = decodeContractMessage(rawBytes);
+      expect(decoded.ok).toBe(true);
+      if (!decoded.ok) continue;
+      expect(decoded.value.type).toBe("GetSiteStatusResponse");
+      if (decoded.value.type === "GetSiteStatusResponse") {
+        expect(decoded.value.consentStatus).toBe(expectedStatus);
+      }
+      expect(encodeContractMessage(decoded.value)).toEqual(rawBytes);
     }
   });
 });
