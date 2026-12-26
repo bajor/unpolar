@@ -192,16 +192,11 @@ extension ProtectedStorageRunner {
         String(UUID().uuidString.prefix(8)).lowercased()
     }
 
-    @MainActor private static func launchApp(args: [String]) -> XCUIApplication {
+    @MainActor private static func launchAndRead(args: [String]) -> String {
         let app = XCUIApplication()
         app.terminate()
         app.launchArguments = args
         app.launch()
-        return app
-    }
-
-    @MainActor private static func launchAndRead(args: [String]) -> String {
-        let app = launchApp(args: args)
         let status = readStatus(app)
         app.terminate()
         return status
@@ -242,11 +237,6 @@ extension ProtectedStorageRunner {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             for element in webViews.staticTexts.allElementsBoundByIndex {
-                #if os(macOS)
-                    if let value = element.value as? String, value.hasPrefix(prefix) {
-                        return value
-                    }
-                #endif
                 if element.label.hasPrefix(prefix) { return element.label }
                 if let value = element.value as? String, value.hasPrefix(prefix) { return value }
             }

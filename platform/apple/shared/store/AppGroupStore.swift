@@ -12,12 +12,10 @@ public enum AppGroupSubdirectory: String, Equatable, Hashable, Sendable, CaseIte
 
 /// Resolved directory pair inside an available protected App Group container (`031`).
 public struct AppGroupProtectedDirectories: Equatable, Hashable, Sendable {
-    public let containerRoot: URL
     public let sensitiveDirectory: URL
     public let runtimeStateDirectory: URL
 
     public init(containerRoot: URL) {
-        self.containerRoot = containerRoot
         self.sensitiveDirectory = containerRoot.appendingPathComponent(
             AppGroupSubdirectory.sensitive.rawValue,
             isDirectory: true
@@ -41,11 +39,9 @@ public struct AppGroupProtectedDirectories: Equatable, Hashable, Sendable {
 public enum AppGroupStoreError: Error, Equatable, Hashable, Sendable {
     case unavailable(AppGroupResolutionFailure)
     case locked
-    case invalidFileName
     case corrupt
     case noSpace
     case ioFailure(errno: Int32)
-    case protectionAttributeFailed(errno: Int32)
 }
 
 extension AppGroupStoreError: CustomStringConvertible, CustomDebugStringConvertible {
@@ -55,16 +51,12 @@ extension AppGroupStoreError: CustomStringConvertible, CustomDebugStringConverti
             return "AppGroupStoreError.unavailable(\(reason))"
         case .locked:
             return "AppGroupStoreError.locked"
-        case .invalidFileName:
-            return "AppGroupStoreError.invalidFileName"
         case .corrupt:
             return "AppGroupStoreError.corrupt"
         case .noSpace:
             return "AppGroupStoreError.noSpace"
         case .ioFailure(let code):
             return "AppGroupStoreError.ioFailure(errno=\(code))"
-        case .protectionAttributeFailed(let code):
-            return "AppGroupStoreError.protectionAttributeFailed(errno=\(code))"
         }
     }
 
@@ -186,18 +178,6 @@ public struct AppGroupStore: Sendable {
 
     public init(resolutionProvider: @escaping @Sendable () -> AppGroupResolution) {
         self.resolutionProvider = resolutionProvider
-    }
-
-    public init(
-        appGroupOverride: URL? = nil,
-        arguments: [String] = ProcessInfo.processInfo.arguments
-    ) {
-        self.resolutionProvider = {
-            AppGroupContainerResolver.resolve(
-                overrideDirectory: appGroupOverride,
-                arguments: arguments
-            )
-        }
     }
 
     /// Resolves and hardens both `Sensitive/` and `RuntimeState/` subdirectories in the App Group.
@@ -323,24 +303,22 @@ public struct AppGroupStore: Sendable {
             return .unavailable(failure)
         case .available(let root):
             let layout = AppGroupProtectedDirectories(containerRoot: root)
-            let sensitiveEntries: [AppGroupPathAudit]
-            let runtimeEntries: [AppGroupPathAudit]
-            switch collectPathAudits(in: layout.sensitiveDirectory, kind: .sensitive) {
-            case .success(let entries): sensitiveEntries = entries
-            case .failure(let err): return outcomeFromError(err)
-            }
-            switch collectPathAudits(in: layout.runtimeStateDirectory, kind: .runtimeState) {
-            case .success(let entries): runtimeEntries = entries
-            case .failure(let err): return outcomeFromError(err)
-            }
-            let sidecars = collectSQLiteSidecars(in: root)
-            return .success(
-                buildAuditSummary(
-                    sensitiveEntries: sensitiveEntries,
-                    runtimeEntries: runtimeEntries,
-                    sidecars: sidecars
+            do {
+                let sensitiveEntries = try collectPathAudits(in: layout.sensitiveDirectory, kind: .sensitive)
+                    .get()
+                let runtimeEntries = try collectPathAudits(
+                    in: layout.runtimeStateDirectory, kind: .runtimeState
+                ).get()
+                return .success(
+                    buildAuditSummary(
+                        sensitiveEntries: sensitiveEntries,
+                        runtimeEntries: runtimeEntries,
+                        sidecars: collectSQLiteSidecars(in: root)
+                    )
                 )
-            )
+            } catch {
+                return outcomeFromError(error)
+            }
         }
     }
 

@@ -29,40 +29,28 @@ public enum FilterSettingsStoreComposition: Sendable {
             self.deviceSiteState = DeviceSiteStateFileStore(locationProvider: locationProvider)
         }
 
-        /// Atomically resets only the four resettable `filter-settings` entities (`031`, `041a`),
-        /// advancing each revision to `previousRevision + 1` while leaving `ConsentRecord` and
-        /// `PreparationStamp` untouched.
+        /// Atomically overwrites each of the four resettable `filter-settings` entities in sequence
+        /// (`031`, `041a`), advancing each revision to `previousRevision + 1` while leaving
+        /// `ConsentRecord` and `PreparationStamp` untouched.
         public func resetAllResettableStores(
             role: FilterSettingsWriteRole
         ) -> Result<ResetSummary, FilterSettingsStoreError> {
-            let prefs: UserPreferencesRecord
-            let filters: FilterRevisionRecord
-            let decision: DecisionSettingsRecord
-            let siteState: DeviceSiteStateRecord
-            switch userPreferences.resetAtomically(role: role) {
-            case .success(let val): prefs = val
-            case .failure(let err): return .failure(err)
-            }
-            switch filterRevision.resetAtomically(role: role) {
-            case .success(let val): filters = val
-            case .failure(let err): return .failure(err)
-            }
-            switch decisionSettings.resetAtomically(role: role) {
-            case .success(let val): decision = val
-            case .failure(let err): return .failure(err)
-            }
-            switch deviceSiteState.resetAtomically(role: role) {
-            case .success(let val): siteState = val
-            case .failure(let err): return .failure(err)
-            }
-            return .success(
-                ResetSummary(
-                    preferencesRevision: prefs.preferencesRevision,
-                    filterRevision: filters.filterRevision,
-                    decisionSettingsRevision: decision.decisionSettingsRevision,
-                    deviceSiteStateRevision: siteState.deviceSiteStateRevision
+            do {
+                let prefs = try userPreferences.resetAtomically(role: role).get()
+                let filters = try filterRevision.resetAtomically(role: role).get()
+                let decision = try decisionSettings.resetAtomically(role: role).get()
+                let siteState = try deviceSiteState.resetAtomically(role: role).get()
+                return .success(
+                    ResetSummary(
+                        preferencesRevision: prefs.preferencesRevision,
+                        filterRevision: filters.filterRevision,
+                        decisionSettingsRevision: decision.decisionSettingsRevision,
+                        deviceSiteStateRevision: siteState.deviceSiteStateRevision
+                    )
                 )
-            )
+            } catch {
+                return .failure(error)
+            }
         }
     }
 

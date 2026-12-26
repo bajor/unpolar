@@ -14,11 +14,10 @@ paired with machine-readable
     `NSFileProtectionComplete` on iOS/iPadOS (directory, committed files,
     `.floor` watermarks, and staging temp files before payload bytes are
     written) and `isExcludedFromBackup = true` on all Apple platforms.
-    `041a` reset (`FilterSettingsStoreComposition.Stores.resetAllResettableStores`
-    / `UnpolarR1Stores.resetFilterSettings`) atomically overwrites only
-    `UserPreferences`, `FilterRevision`, `DecisionSettings`, and
-    `DeviceSiteState` with `previousRevision + 1`, leaving `ConsentRecord` and
-    `PreparationStamp` intact.
+    `041a` reset (`FilterSettingsStoreComposition.Stores.resetAllResettableStores`)
+    atomically overwrites each of `UserPreferences`, `FilterRevision`,
+    `DecisionSettings`, and `DeviceSiteState` with `previousRevision + 1`,
+    leaving `ConsentRecord` and `PreparationStamp` intact.
   - `RuntimeState/`: holds solely the non-sensitive atomic in-flight crash
     marker (`in-flight-marker.v1.json`, card `076`), protected with
     `NSFileProtectionCompleteUntilFirstUserAuthentication` on iOS/iPadOS and

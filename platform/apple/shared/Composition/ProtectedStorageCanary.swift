@@ -73,10 +73,8 @@
             return encodeExtensionOutcome(report: report, request: request)
         }
 
-        public static func readExtensionReport(
-            appGroupOverride: URL? = nil
-        ) -> ProtectedStorageExtensionReport? {
-            let resolution = AppGroupContainerResolver.resolve(overrideDirectory: appGroupOverride)
+        public static func readExtensionReport() -> ProtectedStorageExtensionReport? {
+            let resolution = AppGroupContainerResolver.resolve()
             guard case .available(let root) = resolution else { return nil }
             let url = root.appendingPathComponent(resultDirName, isDirectory: true)
                 .appendingPathComponent(extReportFileName, isDirectory: false)
@@ -114,8 +112,7 @@
                 excluding: appGroupOverride
             )
             let fds = ConsentStoreComposition.Store.openFileDescriptorCount(inside: root)
-            let protectionOK = auditPassesPlatformRules(
-                audit: snap.audit,
+            let protectionOK = snap.audit.passesPlatformRules(
                 sensitiveStaging: snap.sensStaging,
                 runtimeStaging: snap.rtStaging
             )
@@ -276,7 +273,8 @@
             before: AppAuditSnapshot
         ) -> VerifiedResetOutcome {
             guard
-                case .success(let summary) = stores.resetFilterSettings(role: .containingApp),
+                case .success(let summary) = stores.filterSettings.resetAllResettableStores(
+                    role: .containingApp),
                 case .success(.present(let postConsent)) = stores.consent.read(),
                 case .success(.present(let postStamp)) = stores.preparationStamp.read(),
                 case .success(true) = stores.appGroup.clearCrashMarker()
@@ -315,17 +313,6 @@
             ].compactMap(\.self)
         }
 
-        private static func auditPassesPlatformRules(
-            audit: AppGroupStorageAudit,
-            sensitiveStaging: AppGroupPathAudit,
-            runtimeStaging: AppGroupPathAudit
-        ) -> Bool {
-            audit.passesPlatformRules(
-                sensitiveStaging: sensitiveStaging,
-                runtimeStaging: runtimeStaging
-            )
-        }
-
         private static func executeExtensionScenario(
             _ scenario: String,
             appGroupOverride: URL?
@@ -339,7 +326,9 @@
             case "write":
                 return runExtensionWrite(stores: stores, root: root, excludedSubtree: appGroupOverride)
             case "audit":
-                return runExtensionAudit(stores: stores, root: root, excludedSubtree: appGroupOverride)
+                return buildExtensionAuditReport(
+                    scenario: "audit", stores: stores, root: root, excludedSubtree: appGroupOverride
+                )
             default:
                 return runExtensionB4(root: root, excludedSubtree: appGroupOverride)
             }
@@ -355,22 +344,13 @@
                 return failedExtReport(scenario: "write", fds: 0, detail: "prepare_layout_failed")
             }
             do {
-                try writeAllEntitiesAndMarkerFromExtension(stores)
+                try writeConsentAndFilterSettings(stores)
+                try writeStampAndCrashMarker(stores)
             } catch {
                 return failedExtReport(scenario: "write", fds: 0, detail: "seed_write_failed")
             }
             return buildExtensionAuditReport(
                 scenario: "write", stores: stores, root: root, excludedSubtree: excludedSubtree
-            )
-        }
-
-        private static func runExtensionAudit(
-            stores: UnpolarR1Stores,
-            root: URL,
-            excludedSubtree: URL?
-        ) -> ProtectedStorageExtensionReport {
-            buildExtensionAuditReport(
-                scenario: "audit", stores: stores, root: root, excludedSubtree: excludedSubtree
             )
         }
 
@@ -397,8 +377,7 @@
             )
             let fds = ConsentStoreComposition.Store.openFileDescriptorCount(inside: root)
             let passed =
-                auditPassesPlatformRules(
-                    audit: audit,
+                audit.passesPlatformRules(
                     sensitiveStaging: sensStaging,
                     runtimeStaging: rtStaging
                 ) && violations.isEmpty && fds == 0
@@ -444,11 +423,6 @@
                 openFDsInsideContainer: fds,
                 detail: passed ? "ext_b4_ok" : outcome.detail
             )
-        }
-
-        private static func writeAllEntitiesAndMarkerFromExtension(_ stores: UnpolarR1Stores) throws {
-            try writeConsentAndFilterSettings(stores)
-            try writeStampAndCrashMarker(stores)
         }
 
         private static func writeConsentAndFilterSettings(_ stores: UnpolarR1Stores) throws {
@@ -583,7 +557,7 @@
             try? FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: lockedSens.path)
             try? FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: lockedRT.path)
 
-            let lockedAppGroup = AppGroupStore(appGroupOverride: lockedBase)
+            let lockedAppGroup = AppGroupStore { .available(lockedBase) }
             let lockedFilters = FilterSettingsStoreComposition.makeStores { .available(lockedBase) }
             var diagnostics =
                 "\(AppGroupStoreError.locked) \(AppGroupStoreError.unavailable(.containerNotProvisioned))"
