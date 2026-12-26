@@ -180,20 +180,34 @@ def _copy_minimal_store_package(dst: Path) -> None:
         "    let ok = prefs.preferencesRevision == 1 && fSlice.items.count == 5 && fSlice.totalCount == 12 && decision.decisionSettingsRevision == 1 && sSlice.items.count == 3 && sSlice.totalCount == 8 && fds == 0\n"
         "    guard ok else { exit(6) }\n"
         '    print("B3_B5_OK:pid=\\(getpid()):fds=\\(fds)")\n'
+        '} else if mode == "jump-race" {\n'
+        "    if let flagPath = extraArg {\n"
+        "        let deadline = ProcessInfo.processInfo.systemUptime + 10.0\n"
+        "        while ProcessInfo.processInfo.systemUptime < deadline && Darwin.access(flagPath, F_OK) != 0 {\n"
+        "            usleep(1_000)\n"
+        "        }\n"
+        "    }\n"
+        "    let targetRev = Int64(count)\n"
+        "    let rec = try UserPreferencesRecord(preferencesRevision: targetRev, globalFilteringEnabled: true, siteChoices: [])\n"
+        "    switch prefsStore.write(rec, expectedRevision: 1, role: .extensionHandler) {\n"
+        '    case .success(let saved): print("JUMP_WIN:\\(saved.preferencesRevision)")\n'
+        '    case .failure(.revisionConflict): print("JUMP_CONFLICT:\\(targetRev)")\n'
+        '    case .failure(let err): print("JUMP_ERR:\\(err)"); exit(7)\n'
+        "    }\n"
         '} else if mode == "b4" {\n'
-        '    let decoy = container.appendingPathComponent("decoy", isDirectory: true)\n'
-        "    try FileManager.default.createDirectory(at: decoy, withIntermediateDirectories: true)\n"
+        "    let tempRoot = FileManager.default.temporaryDirectory\n"
+        "    let beforeTemp = Set((try? FileManager.default.contentsOfDirectory(atPath: tempRoot.path)) ?? [])\n"
         '    let unavail = UserPreferencesFileStore { .unavailable(reason: "not_provisioned") }\n'
         "    let r1 = try UserPreferencesRecord(preferencesRevision: 1, globalFilteringEnabled: true, siteChoices: [])\n"
         "    let res = unavail.write(r1, expectedRevision: 0, role: .containingApp)\n"
-        "    let decoyEntries = (try? FileManager.default.contentsOfDirectory(atPath: decoy.path)) ?? []\n"
+        "    let afterTemp = Set((try? FileManager.default.contentsOfDirectory(atPath: tempRoot.path)) ?? [])\n"
         '    let lockedRoot = container.appendingPathComponent("locked", isDirectory: true)\n'
         "    let lockedSens = lockedRoot.appendingPathComponent(FilterSettingsStoreSchema.subdirectoryName, isDirectory: true)\n"
         "    try FileManager.default.createDirectory(at: lockedSens, withIntermediateDirectories: true)\n"
         "    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: lockedSens.path)\n"
         "    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: lockedSens.path) }\n"
         "    let lockedRes = UserPreferencesFileStore(containerURL: lockedRoot).write(r1, expectedRevision: 0, role: .extensionHandler)\n"
-        "    if case .failure(.unavailable) = res, case .failure(.locked) = lockedRes, decoyEntries.isEmpty {\n"
+        "    if case .failure(.unavailable) = res, case .failure(.locked) = lockedRes, afterTemp.subtracting(beforeTemp).isEmpty {\n"
         '        print("B4_OK")\n'
         "    } else {\n"
         '        print("B4_FAIL")\n'
@@ -477,6 +491,39 @@ class Task030TransactionalStoreSelectionTests(unittest.TestCase):
                 [str(base_worker), "b4", str(tmp_path / "container-b4-ok")], capture_output=True, text=True, check=False
             )
             self.assertEqual(b4_ok.returncode, 0, b4_ok.stdout + b4_ok.stderr)
+
+            # 1b. Regression (BLOCKING-1 Path A): 2-process revision-jump race (rev=10 vs rev=2 at expectedRevision=1)
+            # must target the same contiguous slot so exactly one wins and the other gets revisionConflict.
+            jump_dir = tmp_path / "container-jump-race"
+            jump_dir.mkdir()
+            seed_jump = subprocess.run(
+                [str(base_worker), "b3-seed", str(jump_dir)], capture_output=True, text=True, check=False
+            )
+            self.assertEqual(seed_jump.returncode, 0, seed_jump.stdout + seed_jump.stderr)
+            jump_flag = jump_dir / "jump-go.flag"
+            with (
+                subprocess.Popen(
+                    [str(base_worker), "jump-race", str(jump_dir), "10", str(jump_flag)],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                ) as proc_jump_10,
+                subprocess.Popen(
+                    [str(base_worker), "jump-race", str(jump_dir), "2", str(jump_flag)],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                ) as proc_jump_2,
+            ):
+                time.sleep(0.05)
+                jump_flag.write_text("go\n", encoding="utf-8")
+                j_out_10, j_err_10 = proc_jump_10.communicate(timeout=20)
+                j_out_2, j_err_2 = proc_jump_2.communicate(timeout=20)
+                self.assertEqual(proc_jump_10.returncode, 0, j_out_10 + j_err_10)
+                self.assertEqual(proc_jump_2.returncode, 0, j_out_2 + j_err_2)
+            jump_outputs = [j_out_10.strip(), j_out_2.strip()]
+            self.assertEqual(sum(1 for o in jump_outputs if o.startswith("JUMP_WIN:")), 1, jump_outputs)
+            self.assertEqual(sum(1 for o in jump_outputs if o.startswith("JUMP_CONFLICT:")), 1, jump_outputs)
 
             # 2. Seeded deviation #1: Serialize writers with an in-process lock only (plain rename, no RENAME_EXCL) -> B1 fails.
             dev_b1_pkg = tmp_path / "dev-b1"

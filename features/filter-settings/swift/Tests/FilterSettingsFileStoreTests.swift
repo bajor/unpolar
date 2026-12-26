@@ -174,12 +174,14 @@ struct FilterSettingsFileStoreTests {
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let store = UserPreferencesFileStore(containerURL: dir)
-        let rev5 = try UserPreferencesRecord(
-            preferencesRevision: 5,
-            globalFilteringEnabled: false,
-            siteChoices: []
-        )
-        #expect(store.write(rev5, expectedRevision: 0, role: .containingApp) == .success(rev5))
+        for rev in Int64(1)...Int64(5) {
+            let record = try UserPreferencesRecord(
+                preferencesRevision: rev,
+                globalFilteringEnabled: (rev % 2) == 1,
+                siteChoices: []
+            )
+            #expect(store.write(record, expectedRevision: rev - 1, role: .containingApp) == .success(record))
+        }
 
         let sensitive = dir.appendingPathComponent(
             FilterSettingsStoreSchema.subdirectoryName, isDirectory: true)
@@ -190,6 +192,30 @@ struct FilterSettingsFileStoreTests {
         let reset = try store.resetAtomically(role: .containingApp).get()
         #expect(reset.preferencesRevision == 6)
         #expect(store.read() == .success(.present(reset)))
+    }
+
+    @Test("Contiguous slot CAS rejects revision-jump race with zero lost updates @task-030")
+    func contiguousSlotCasRejectsRevisionJumpRace() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let store = UserPreferencesFileStore(containerURL: dir)
+        let rev1 = try UserPreferencesRecord(
+            preferencesRevision: 1, globalFilteringEnabled: true, siteChoices: [])
+        #expect(store.write(rev1, expectedRevision: 0, role: .containingApp) == .success(rev1))
+
+        let rev10 = try UserPreferencesRecord(
+            preferencesRevision: 10, globalFilteringEnabled: false, siteChoices: [])
+        #expect(store.write(rev10, expectedRevision: 1, role: .extensionHandler) == .success(rev10))
+
+        // A stale writer expecting revision 1 attempting rev 2 targets the same contiguous slot (2) and fails.
+        let rev2 = try UserPreferencesRecord(
+            preferencesRevision: 2, globalFilteringEnabled: true, siteChoices: [])
+        #expect(
+            store.write(rev2, expectedRevision: 1, role: .containingApp)
+                == .failure(.revisionConflict(expected: 1, actual: 10))
+        )
+        #expect(store.read() == .success(.present(rev10)))
     }
 
     @Test("Property check: UserPreferences codec round-trips and preserves bounded slices @task-030")
