@@ -85,6 +85,17 @@ MACOS_RELEASE_ALLOWED_ENTITLEMENTS: frozenset[str] = frozenset(
         "com.apple.security.get-task-allow",
     }
 )
+XCODE_DEBUG_TEST_FRAMEWORKS: frozenset[str] = frozenset(
+    {
+        "Testing.framework",
+        "XCTAutomationSupport.framework",
+        "XCTest.framework",
+        "XCTestCore.framework",
+        "XCTestSupport.framework",
+        "XCUIAutomation.framework",
+        "XCUnit.framework",
+    }
+)
 IOS_MACHO_ALLOWED_ENTITLEMENTS: frozenset[str] = frozenset(
     {
         "application-identifier",
@@ -201,16 +212,25 @@ def inspect_signed_entitlement_output(
     return errors
 
 
-def embedded_framework_binaries(frameworks_dir: Path, *, macos: bool) -> list[Path]:
-    """Discover main Mach-O binaries inside all embedded *.framework bundles."""
+def embedded_framework_binaries(
+    frameworks_dir: Path,
+    *,
+    macos: bool,
+    skip_names: frozenset[str] = frozenset(),
+) -> list[Path]:
+    """Discover main Mach-O binaries inside embedded *.framework bundles (excluding optional skip_names)."""
     if not frameworks_dir.is_dir():
         return []
     binaries: list[Path] = []
     for fw_bundle in sorted(frameworks_dir.glob("*.framework")):
+        if fw_bundle.name in skip_names:
+            continue
         name = fw_bundle.stem
-        candidate = fw_bundle / "Versions" / "A" / name if macos else fw_bundle / name
-        if candidate.is_file():
-            binaries.append(candidate)
+        candidates = (fw_bundle / "Versions" / "A" / name, fw_bundle / name) if macos else (fw_bundle / name,)
+        for candidate in candidates:
+            if candidate.is_file():
+                binaries.append(candidate)
+                break
     return binaries
 
 

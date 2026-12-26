@@ -26,6 +26,7 @@ from .apple_audit_policy import (
     IOS_MACHO_ALLOWED_ENTITLEMENTS,
     MACOS_DEBUG_ALLOWED_ENTITLEMENTS,
     MACOS_RELEASE_ALLOWED_ENTITLEMENTS,
+    XCODE_DEBUG_TEST_FRAMEWORKS,
     embedded_framework_binaries,
     inspect_macho_entitlement_output,
     inspect_plist_values,
@@ -590,7 +591,8 @@ def _inspect_macos_products(
             forbid_llama_symbols=forbid_llama_symbols,
         )
     )
-    fw_bins = embedded_framework_binaries(app / "Contents" / "Frameworks", macos=True)
+    skip_fw = frozenset() if is_release else XCODE_DEBUG_TEST_FRAMEWORKS
+    fw_bins = embedded_framework_binaries(app / "Contents" / "Frameworks", macos=True, skip_names=skip_fw)
     if (fw / "Versions" / "A" / "UnpolarBundledModel") not in fw_bins:
         fw_bins.insert(0, fw / "Versions" / "A" / "UnpolarBundledModel")
     for fw_bin in fw_bins:
@@ -706,7 +708,8 @@ def _inspect_ios_products(
             forbid_llama_symbols=forbid_llama_symbols,
         )
     )
-    ios_fw_bins = embedded_framework_binaries(app / "Frameworks", macos=False)
+    skip_fw = frozenset() if is_release else XCODE_DEBUG_TEST_FRAMEWORKS
+    ios_fw_bins = embedded_framework_binaries(app / "Frameworks", macos=False, skip_names=skip_fw)
     if (fw / "UnpolarBundledModel") not in ios_fw_bins:
         ios_fw_bins.insert(0, fw / "UnpolarBundledModel")
     for fw_bin in ios_fw_bins:

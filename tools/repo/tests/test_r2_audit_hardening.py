@@ -11,7 +11,12 @@ from pathlib import Path
 from unittest import mock
 
 from tools.repo import apple_verify
-from tools.repo.apple_audit_policy import scan_binary_links, scan_binary_symbols
+from tools.repo.apple_audit_policy import (
+    XCODE_DEBUG_TEST_FRAMEWORKS,
+    embedded_framework_binaries,
+    scan_binary_links,
+    scan_binary_symbols,
+)
 from tools.repo.ownership import RELEASE_ORDER as OWNERSHIP_RELEASE_ORDER
 from tools.repo.ownership import VALID_RELEASES
 from tools.repo.release_cut import RELEASE_ORDER
@@ -260,6 +265,22 @@ class AppleBinaryAuditHardeningTests(unittest.TestCase):
             self.assertTrue(any("PERF-08" in e and "/Metal.framework" in e for e in errs), errs)
             self.assertTrue(any("llama.cpp C API symbol" in e for e in errs), errs)
 
+    def test_embedded_framework_binaries_skips_xcode_test_frameworks_in_debug_only_and_supports_shallow_macos(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory(prefix="apple-fw-skip-") as tmp:
+            fw_dir = Path(tmp) / "Frameworks"
+            xctest_bin = fw_dir / "XCTest.framework" / "Versions" / "A" / "XCTest"
+            shallow_bin = fw_dir / "ShallowVendor.framework" / "ShallowVendor"
+            for path in (xctest_bin, shallow_bin):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"\xcf\xfa\xed\xfe")
+
+            debug_bins = embedded_framework_binaries(fw_dir, macos=True, skip_names=XCODE_DEBUG_TEST_FRAMEWORKS)
+            self.assertEqual(debug_bins, [shallow_bin])
+            release_bins = embedded_framework_binaries(fw_dir, macos=True)
+            self.assertEqual(release_bins, [shallow_bin, xctest_bin])
+
 
 class PerformanceSyncHardeningTests(unittest.TestCase):
     """B-17: GIT_* env scrubbing, architecture.lock.json matching/null/lagging, and CI-gated sibling skip."""
@@ -267,8 +288,10 @@ class PerformanceSyncHardeningTests(unittest.TestCase):
     def test_git_env_vars_are_scrubbed_so_foreign_git_dir_cannot_hijack_perf_sync(self) -> None:
         with tempfile.TemporaryDirectory(prefix="perf-sync-env-") as tmp:
             tmp_path = Path(tmp)
-            repo = _create_product_fixture(tmp_path, with_budgets=False)
-            perf = _create_perf_fixture(tmp_path, unpolar_commit=None)
+            repo = _create_product_fixture(tmp_path, with_budgets=True)
+            repo_head = _git(repo, "rev-parse", "HEAD").stdout.strip()
+            perf = _create_perf_fixture(tmp_path, unpolar_commit=repo_head)
+
             foreign = tmp_path / "foreign-repo"
             foreign.mkdir()
             _git(foreign, "init", "-b", "not-main")
@@ -281,15 +304,41 @@ class PerformanceSyncHardeningTests(unittest.TestCase):
             poisoned_env = _clean_env()
             poisoned_env["GIT_DIR"] = str(foreign / ".git")
             poisoned_env["GIT_WORK_TREE"] = str(foreign)
-            res = subprocess.run(
-                [sys.executable, str(PERF_SYNC_SCRIPT), "doctor", "--repo-root", str(repo), "--perf-root", str(perf)],
+
+            # 1. Clean repo on main pinned to repo_head (absent in foreign/.git) MUST pass detect.
+            ok = subprocess.run(
+                [sys.executable, str(PERF_SYNC_SCRIPT), "detect", "--repo-root", str(repo), "--perf-root", str(perf)],
                 cwd=repo,
                 capture_output=True,
                 text=True,
                 env=poisoned_env,
                 check=False,
             )
-            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+
+            # 2. Uncommitted watched-file edit on repo's main MUST still fail detect --branch-safe
+            #    (proving foreign's 'not-main' branch did not hijack current_branch_name via GIT_DIR).
+            budgets = repo / "perf/budgets.yaml"
+            budgets.write_text(budgets.read_text(encoding="utf-8") + "# drift\n", encoding="utf-8")
+            bad = subprocess.run(
+                [
+                    sys.executable,
+                    str(PERF_SYNC_SCRIPT),
+                    "detect",
+                    "--branch-safe",
+                    "--repo-root",
+                    str(repo),
+                    "--perf-root",
+                    str(perf),
+                ],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                env=poisoned_env,
+                check=False,
+            )
+            self.assertNotEqual(bad.returncode, 0, bad.stdout + bad.stderr)
+            self.assertIn("perf/budgets.yaml", bad.stdout)
 
     def test_links_checks_arch_docs_when_lock_matches_or_null_and_defers_only_when_lagging(self) -> None:
         with tempfile.TemporaryDirectory(prefix="perf-sync-lock-") as tmp:
