@@ -458,10 +458,12 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
             self.assertIn("en", locs, f"Missing EN localization for {key}")
             self.assertIn("pl", locs, f"Missing PL localization for {key}")
 
+        copy_ignore = shutil.ignore_patterns("node_modules", ".vitest-cache", ".build")
+
         # Seeded deviation #1a: adding an unscheduled model weight fails B3 inspection.
         with tempfile.TemporaryDirectory() as tmp:
             copy_root = Path(tmp) / "seeded-weight"
-            shutil.copytree(REPO_ROOT / "platform", copy_root / "platform")
+            shutil.copytree(REPO_ROOT / "platform", copy_root / "platform", ignore=copy_ignore)
             (copy_root / "platform/apple/shared/BundledModel/rogue.gguf").write_bytes(b"GGUF")
             errs = _inspect_packaging_tree(copy_root)
             self.assertTrue(any("rogue.gguf" in err for err in errs), errs)
@@ -469,7 +471,7 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         # Seeded deviation #1b: adding CloudKit entitlement fails strict allowlist inspection.
         with tempfile.TemporaryDirectory() as tmp:
             copy_root = Path(tmp) / "seeded-cloudkit"
-            shutil.copytree(REPO_ROOT / "platform", copy_root / "platform")
+            shutil.copytree(REPO_ROOT / "platform", copy_root / "platform", ignore=copy_ignore)
             ext_ent = copy_root / "platform/apple/ios/Extension/UnpolarIOSSafariExtension.entitlements"
             ent_data = _load_plist(ext_ent)
             ent_data["com.apple.developer.icloud-services"] = ["CloudKit"]
@@ -481,7 +483,7 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         # Seeded deviation #1c: adding iCloud ubiquity KV-store entitlement (non-obvious name) also fails allowlist.
         with tempfile.TemporaryDirectory() as tmp:
             copy_root = Path(tmp) / "seeded-ubiquity"
-            shutil.copytree(REPO_ROOT / "platform", copy_root / "platform")
+            shutil.copytree(REPO_ROOT / "platform", copy_root / "platform", ignore=copy_ignore)
             mac_ent = copy_root / "platform/apple/macos/App/UnpolarMacOS.entitlements"
             ent_data = _load_plist(mac_ent)
             ent_data["com.apple.developer.ubiquity-kvstore-identifier"] = "$(TeamIdentifierPrefix)app.unpolar.macos"
