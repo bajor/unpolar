@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_01GptWmjTgNF149cjq5FVusD",
+  "agent_id": "a1dfb25ff17b211a6",
+  "subagent_type": "general-purpose",
+  "task_description": "Simplify pass: filter-settings",
+  "token_usage": {
+    "input_tokens": 32,
+    "cache_creation_tokens": 108533,
+    "cache_read_tokens": 1248600,
+    "output_tokens": 16893,
+    "api_call_count": 16
+  },
+  "started_at": "2026-12-26T13:49:59.079921+01:00",
+  "completed_at": "2026-12-26T13:52:49.589874+01:00"
+}

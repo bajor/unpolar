@@ -1,0 +1,15 @@
+{
+  "tool_use_id": "toolu_0142xwB8NR9kFqVQKg4Y1hnd",
+  "agent_id": "a21d26112c28f60dd",
+  "subagent_type": "general-purpose",
+  "task_description": "Simplify pass: apple shared + tools",
+  "token_usage": {
+    "input_tokens": 52,
+    "cache_creation_tokens": 133824,
+    "cache_read_tokens": 2639982,
+    "output_tokens": 21427,
+    "api_call_count": 26
+  },
+  "started_at": "2026-12-26T13:49:59.164759+01:00",
+  "completed_at": "2026-12-26T13:53:46.235549+01:00"
+}
