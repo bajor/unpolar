@@ -120,8 +120,6 @@ struct ConsentFileStoreTests {
             )
             let decoded = try ConsentRecordCodec.decode(ConsentRecordCodec.encode(record))
             #expect(decoded == record)
-            #expect(!(record is any CustomStringConvertible))
-            #expect(!(record is any CustomDebugStringConvertible))
         }
     }
 

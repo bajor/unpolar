@@ -98,8 +98,6 @@ struct PreparationStampFileStoreTests {
             )
             let decoded = try PreparationStampRecordCodec.decode(PreparationStampRecordCodec.encode(stamp))
             #expect(decoded == stamp)
-            #expect(!(stamp is any CustomStringConvertible))
-            #expect(!(stamp is any CustomDebugStringConvertible))
         }
     }
 

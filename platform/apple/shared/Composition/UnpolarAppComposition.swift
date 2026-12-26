@@ -37,14 +37,6 @@ public struct UnpolarR1Stores: Sendable {
         }
     }
 
-    /// Resets only the four resettable `filter-settings` stores (`031`, `041a`), leaving
-    /// `ConsentRecord` and `PreparationStamp` intact.
-    public func resetFilterSettings(
-        role: FilterSettingsStoreComposition.WriteRole
-    ) -> Result<FilterSettingsStoreComposition.ResetSummary, FilterSettingsStoreComposition.StoreError> {
-        filterSettings.resetAllResettableStores(role: role)
-    }
-
     private static func mapResolution<Location>(
         _ resolution: AppGroupResolution,
         available: (URL) -> Location,
