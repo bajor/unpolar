@@ -280,3 +280,183 @@ struct UnpolarIOSNativeBridgeTests {
         #expect(LifecycleCanaryStore.readState(appGroupOverride: tempDir) == nil)
     }
 }
+
+/// @task-032 @REQ-INFORMED-CONSENT @entry-platform-apple-20261227-01 @entry-platform-apple-ios-20261227-01
+@Suite("Unpolar iOS consent-gated native bridge @task-032")
+struct UnpolarIOSConsentBridgeTests {
+    private static let sender = NativeBridgeSenderContext(
+        originSignal: .unavailableOnSafariNativeBoundary, declaredOrigin: nil, profileIdentifier: nil
+    )
+
+    private static func makeDocs(digestDigit: Character) throws -> UnpolarAppComposition.ConsentDocumentSet {
+        try UnpolarAppComposition.ConsentDocumentSet(
+            agreementVersion: "r1-2026-12",
+            documents: [
+                try UnpolarAppComposition.ConsentDocument(
+                    documentId: "privacy",
+                    version: "1.0",
+                    sha256: try UnpolarAppComposition.Digest(String(repeating: digestDigit, count: 64))
+                )
+            ]
+        )
+    }
+
+    private static func statusRequest(_ reqId: String) -> [String: Any] {
+        [
+            "schemaVersion": "1.0.0",
+            "requiredCapabilities": [],
+            "requestId": reqId,
+            "type": "GetSiteStatus",
+            "safariAccess": [["siteId": "x", "access": "granted"]],
+            "pluginHealth": [["siteId": "x", "health": ["kind": "ok"]]],
+        ]
+    }
+
+    private static func itemBatchRequest(_ reqId: String) -> [String: Any] {
+        [
+            "schemaVersion": "1.0.0",
+            "requiredCapabilities": ["r1.inference.core", "r1.window.piggyback"],
+            "requestId": reqId,
+            "type": "ItemBatch",
+            "token": ["instanceId": "bg-1", "counter": 1],
+            "siteId": "x",
+            "domain": "x.com",
+            "expectedEffectiveRevision": [
+                "preferencesRevision": 0, "consentRevision": 0, "filterRevision": 0,
+                "decisionSettingsRevision": 0, "modelGeneration": 0,
+            ],
+            "window": [
+                "token": ["instanceId": "bg-1", "counter": 1], "sequence": 1, "visible": ["s-1"], "below": [],
+            ],
+            "items": [
+                [
+                    "itemId": "post-1", "sightingId": "s-1", "contentRevision": 1,
+                    "domBindingId": "dom-1", "remainingMs": 4000, "isVisible": true,
+                    "item": [
+                        "stateText": "Synthetic post", "itemDigest": String(repeating: "a", count: 64),
+                        "contextRevision": 1, "normalizationRevision": 1,
+                    ],
+                ]
+            ],
+        ]
+    }
+
+    @Test("B1-B3: Missing, accepted current, and digest-changed outdated states on iOS bridge @task-032")
+    func consentBridgeMissingCurrentAndOutdated() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "unpolar-032-ios-a-\(UUID().uuidString)", isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let docsV1 = try Self.makeDocs(digestDigit: "1")
+        let appAuth = UnpolarAppComposition.makeConsentAuthority(
+            currentDocuments: docsV1, appGroupOverride: tempDir
+        )
+        let extAuth = UnpolarAppComposition.makeConsentAuthority(
+            currentDocuments: docsV1, appGroupOverride: tempDir
+        )
+        let effectCalls = OSAllocatedUnfairLock(initialState: 0)
+        let sink = ConsentGatedNativeBridgeEffectSink(authority: extAuth) { request, token, profileId in
+            effectCalls.withLock { $0 += 1 }
+            return ConsentGatedNativeBridgeEffectSink.defaultAuthorizedEffect(
+                request, token: token, profileIdentifier: profileId
+            )
+        }
+        let handler = NativeBridgeHandler(effectSink: sink, originPolicy: .safariNativeExtensionBoundary)
+
+        let b1Reply = handler.handleSafariMessageObject(Self.statusRequest("req-032-b1"), sender: Self.sender)
+        #expect(b1Reply["consentStatus"] as? String == "missing")
+        let b1Status = (b1Reply["sites"] as? [[String: Any]])?.first?["status"] as? [String: Any]
+        #expect(b1Status?["reason"] as? String == "agreementMissing")
+        let b1Batch = handler.handleSafariMessageObject(
+            Self.itemBatchRequest("req-032-b1-batch"), sender: Self.sender
+        )
+        #expect(b1Batch["stateTransition"] as? String == "stopAndReveal")
+        #expect(effectCalls.withLock { $0 } == 0)
+
+        _ = try appAuth.accept(recordedAtUtc: "2026-12-27T01:00:00Z", appVersion: "0.1.0").get()
+        let b2Reply = handler.handleSafariMessageObject(Self.statusRequest("req-032-b2"), sender: Self.sender)
+        #expect(b2Reply["consentStatus"] as? String == "current")
+        #expect(effectCalls.withLock { $0 } == 1)
+
+        let outdatedAuth = UnpolarAppComposition.makeConsentAuthority(
+            currentDocuments: try Self.makeDocs(digestDigit: "2"), appGroupOverride: tempDir
+        )
+        let outdatedHandler = NativeBridgeHandler(
+            effectSink: ConsentGatedNativeBridgeEffectSink(authority: outdatedAuth),
+            originPolicy: .safariNativeExtensionBoundary
+        )
+        let b3Reply = outdatedHandler.handleSafariMessageObject(
+            Self.statusRequest("req-032-b3"), sender: Self.sender
+        )
+        #expect(b3Reply["consentStatus"] as? String == "outdated")
+        let b3Status = (b3Reply["sites"] as? [[String: Any]])?.first?["status"] as? [String: Any]
+        #expect(b3Status?["reason"] as? String == "agreementMissing")
+    }
+
+    private static func latestConsentRecord(in tempDir: URL) throws -> URL {
+        let sensitiveDir = tempDir.appendingPathComponent(
+            UnpolarAppComposition.ConsentStoreSchema.subdirectoryName, isDirectory: true
+        )
+        return try #require(
+            FileManager.default.contentsOfDirectory(at: sensitiveDir, includingPropertiesForKeys: nil)
+                .filter {
+                    $0.lastPathComponent.hasPrefix("consent-record.v1.r") && $0.pathExtension == "json"
+                }
+                .sorted { $0.lastPathComponent < $1.lastPathComponent }
+                .last
+        )
+    }
+
+    @Test("B5-B6: Revalidation refusal, corrupt storageError, and iOS locked paused reason @task-032")
+    func consentBridgeRevalidationCorruptAndLocked() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "unpolar-032-ios-b-\(UUID().uuidString)", isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let docsV1 = try Self.makeDocs(digestDigit: "1")
+        let appAuth = UnpolarAppComposition.makeConsentAuthority(
+            currentDocuments: docsV1, appGroupOverride: tempDir
+        )
+        let extAuth = UnpolarAppComposition.makeConsentAuthority(
+            currentDocuments: docsV1, appGroupOverride: tempDir
+        )
+        let effectCalls = OSAllocatedUnfairLock(initialState: 0)
+        let sink = ConsentGatedNativeBridgeEffectSink(authority: extAuth) { request, token, profileId in
+            effectCalls.withLock { $0 += 1 }
+            return ConsentGatedNativeBridgeEffectSink.defaultAuthorizedEffect(
+                request, token: token, profileIdentifier: profileId
+            )
+        }
+        let handler = NativeBridgeHandler(effectSink: sink, originPolicy: .safariNativeExtensionBoundary)
+
+        let token = try appAuth.accept(recordedAtUtc: "2026-12-27T01:00:00Z", appVersion: "0.1.0").get()
+        _ = try appAuth.withdraw(recordedAtUtc: "2026-12-27T01:02:00Z", appVersion: "0.1.0").get()
+        let b6Reply = sink.executeRevalidatedSafariMessageObject(
+            Self.itemBatchRequest("req-032-b6"), token: token
+        )
+        #expect(b6Reply["stateTransition"] as? String == "stopAndReveal")
+        #expect(effectCalls.withLock { $0 } == 0)
+
+        let activeRecord = try Self.latestConsentRecord(in: tempDir)
+        try Data("{corrupt".utf8).write(to: activeRecord)
+        let b5Reply = handler.handleSafariMessageObject(Self.statusRequest("req-032-b5"), sender: Self.sender)
+        let b5Status = (b5Reply["sites"] as? [[String: Any]])?.first?["status"] as? [String: Any]
+        #expect(b5Status?["reason"] as? String == "storageError")
+
+        let sensitiveDir = activeRecord.deletingLastPathComponent()
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: sensitiveDir.path)
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o700], ofItemAtPath: sensitiveDir.path)
+        }
+        let lockedReply = handler.handleSafariMessageObject(
+            Self.statusRequest("req-032-locked"), sender: Self.sender
+        )
+        let lockedStatus = (lockedReply["sites"] as? [[String: Any]])?.first?["status"] as? [String: Any]
+        #expect(lockedStatus?["reason"] as? String == "locked")
+    }
+}

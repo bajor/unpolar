@@ -67,6 +67,7 @@ PRIVATE_CONTAINER_API_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("NSTemporaryDirectory", re.compile(r"\bNSTemporaryDirectory\s*\(")),
     ("NSHomeDirectory", re.compile(r"\bNSHomeDirectory\s*\(")),
     ("UserDefaults", re.compile(r"\bUserDefaults\b")),
+    ("NSUbiquitousKeyValueStore", re.compile(r"\bNSUbiquitousKeyValueStore\b")),
 )
 
 PROTECTION_BACKUP_API_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (

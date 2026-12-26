@@ -1,3 +1,4 @@
+import ConsentComposition
 import Foundation
 import SharedContracts
 import os
@@ -145,6 +146,253 @@ public struct SyntheticNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable 
         case .setFiltering(let req): return req.requestId
         case .markSeen(let req): return req.requestId
         }
+    }
+}
+
+/// Live consent-enforcing native bridge effect sink (`032`, `032-bdd` B1–B6).
+/// Queries `ConsentAuthority` live from the protected App Group store on every request
+/// and revalidates before invoking `authorizedEffect` so a concurrent withdrawal refuses
+/// the effect (`B6`). Maps `.locked` to `SiteStatus.paused(.locked)`, storage errors to
+/// `SiteStatus.paused(.storageError)`, and missing/outdated consent to `.agreementMissing`.
+public struct ConsentGatedNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable {
+    public typealias AuthorizedEffect =
+        @Sendable (
+            NativeRequest,
+            ConsentStoreComposition.AuthorizationToken,
+            UUID?
+        ) -> NativeBridgeOutcome
+
+    private struct DenialContext: Sendable {
+        let consentStatus: ConsentStatus
+        let pausedReason: PausedReason
+        let conflictReason: RevisionConflictReason
+        let consentRevision: Int64
+
+        static func fromFailure(_ failure: ConsentStoreComposition.RevalidationFailure) -> DenialContext {
+            switch failure {
+            case .unauthorized(let state, let revision):
+                return DenialContext(
+                    consentStatus: state.wireConsentStatus,
+                    pausedReason: .agreementMissing,
+                    conflictReason: .agreementMissing,
+                    consentRevision: revision
+                )
+            case .locked:
+                return DenialContext(
+                    consentStatus: .missing,
+                    pausedReason: .locked,
+                    conflictReason: .storageError,
+                    consentRevision: 0
+                )
+            case .storageError:
+                return DenialContext(
+                    consentStatus: .missing,
+                    pausedReason: .storageError,
+                    conflictReason: .storageError,
+                    consentRevision: 0
+                )
+            }
+        }
+    }
+
+    private let authority: ConsentStoreComposition.Authority
+    private let authorizedEffect: AuthorizedEffect
+
+    public init(
+        authority: ConsentStoreComposition.Authority,
+        authorizedEffect: @escaping AuthorizedEffect = Self.defaultAuthorizedEffect
+    ) {
+        self.authority = authority
+        self.authorizedEffect = authorizedEffect
+    }
+
+    public func execute(
+        _ request: NativeRequest,
+        profileIdentifier: UUID?
+    ) -> NativeBridgeOutcome {
+        switch authority.currentAuthorization() {
+        case .authorized(let token):
+            return executeRevalidated(request, token: token, profileIdentifier: profileIdentifier)
+        case .unauthorized(let state, let revision):
+            let denial = DenialContext.fromFailure(.unauthorized(state: state, consentRevision: revision))
+            return Self.wrapResponse(for: request, consentRevision: revision, denial: denial)
+        case .locked:
+            return Self.wrapResponse(for: request, consentRevision: 0, denial: .fromFailure(.locked))
+        case .storageError(let err):
+            return Self.wrapResponse(
+                for: request, consentRevision: 0, denial: .fromFailure(.storageError(err)))
+        }
+    }
+
+    /// Revalidates a previously acquired `AuthorizationToken` immediately before executing
+    /// `authorizedEffect` (`B6`). Refuses the effect without invoking `authorizedEffect` if
+    /// consent was withdrawn, documents changed, or storage became locked or corrupt.
+    public func executeRevalidated(
+        _ request: NativeRequest,
+        token: ConsentStoreComposition.AuthorizationToken,
+        profileIdentifier: UUID? = nil
+    ) -> NativeBridgeOutcome {
+        let result = authority.withRevalidatedAuthorization(token) { freshToken in
+            authorizedEffect(request, freshToken, profileIdentifier)
+        }
+        switch result {
+        case .success(let outcome):
+            return outcome
+        case .failure(let failure):
+            let denial = DenialContext.fromFailure(failure)
+            return Self.wrapResponse(for: request, consentRevision: denial.consentRevision, denial: denial)
+        }
+    }
+
+    /// Revalidates `token` for a raw Safari message dictionary immediately before invoking `authorizedEffect` (`B6`).
+    public func executeRevalidatedSafariMessageObject(
+        _ messageObject: Any?,
+        token: ConsentStoreComposition.AuthorizationToken,
+        profileIdentifier: UUID? = nil
+    ) -> [String: Any] {
+        guard let dictionary = messageObject as? [String: Any],
+            JSONSerialization.isValidJSONObject(dictionary),
+            let data = try? JSONSerialization.data(withJSONObject: dictionary, options: []),
+            let decoded = try? ContractCodec.decodeMessage(
+                utf8Bytes: Array(data), limits: ContractLimits.fixtureDefaults
+            ),
+            case .nativeRequest(let request) = decoded.body
+        else {
+            return NativeBridgeError(code: .malformedPayload, field: "root").toWireDictionary()
+        }
+        return NativeBridgeHandler.encodeOutcomeForSafari(
+            executeRevalidated(request, token: token, profileIdentifier: profileIdentifier)
+        )
+    }
+
+    public static func defaultAuthorizedEffect(
+        _ request: NativeRequest,
+        token: ConsentStoreComposition.AuthorizationToken,
+        profileIdentifier _: UUID?
+    ) -> NativeBridgeOutcome {
+        wrapResponse(for: request, consentRevision: token.consentRevision, denial: nil)
+    }
+
+    private static func wrapResponse(
+        for request: NativeRequest,
+        consentRevision: Int64,
+        denial: DenialContext?
+    ) -> NativeBridgeOutcome {
+        do {
+            let revision = try EffectiveStateRevision(
+                preferencesRevision: 0,
+                consentRevision: consentRevision,
+                filterRevision: 0,
+                decisionSettingsRevision: 0,
+                modelGeneration: 0
+            )
+            let response = try buildResponse(for: request, revision: revision, denial: denial)
+            let message = try ContractMessage(
+                schemaVersion: .current,
+                requiredCapabilities: [],
+                body: .nativeResponse(response)
+            )
+            return .reply(message)
+        } catch {
+            return .rejected(
+                NativeBridgeError(
+                    code: .internalFailure,
+                    requestId: SyntheticNativeBridgeEffectSink.requestId(of: request).rawValue
+                )
+            )
+        }
+    }
+
+    private static func buildResponse(
+        for request: NativeRequest,
+        revision: EffectiveStateRevision,
+        denial: DenialContext?
+    ) throws(ContractDecodeError) -> NativeResponse {
+        switch request {
+        case .getSiteStatus(let req):
+            return try buildSiteStatusResponse(req, revision: revision, denial: denial)
+        case .itemBatch(let req):
+            return try buildItemBatchResponse(req, revision: revision, stopAndReveal: denial != nil)
+        case .setSiteFiltering, .setFiltering:
+            return .setFiltering(
+                try SetFilteringResponse(
+                    requestId: SyntheticNativeBridgeEffectSink.requestId(of: request),
+                    committed: denial == nil,
+                    effectiveRevision: revision,
+                    conflictReason: denial?.conflictReason
+                )
+            )
+        case .warmup(let req):
+            return .warmup(
+                WarmupResponse(
+                    requestId: req.requestId,
+                    token: req.token,
+                    readiness: .needsPreparation,
+                    effectiveRevision: revision
+                )
+            )
+        case .window(let req):
+            return .window(
+                try WindowAckResponse(
+                    requestId: req.requestId,
+                    token: req.window.token,
+                    acceptedSequence: req.window.sequence
+                )
+            )
+        case .supersede(let req):
+            return .supersede(SupersedeAckResponse(requestId: req.requestId, token: req.token))
+        case .markSeen(let req):
+            return .markSeen(try MarkSeenAckResponse(requestId: req.requestId, markedSiteIds: req.siteIds))
+        }
+    }
+
+    private static func buildSiteStatusResponse(
+        _ req: GetSiteStatusRequest,
+        revision: EffectiveStateRevision,
+        denial: DenialContext?
+    ) throws(ContractDecodeError) -> NativeResponse {
+        let waitSettings = try DecisionWaitSettingsDTO(
+            timeoutMs: 5000, windowItems: 10, lookaheadItems: 3, cacheEntries: 2000
+        )
+        let siteStatus: SiteStatus = denial.map { .paused($0.pausedReason) } ?? .off
+        let sites = try req.safariAccess.map { entry throws(ContractDecodeError) in
+            try SiteStatusEntry(siteId: entry.siteId, status: siteStatus, activeQuestions: 0, isNew: false)
+        }
+        return .getSiteStatus(
+            try GetSiteStatusResponse(
+                requestId: req.requestId,
+                effectiveRevision: revision,
+                consentStatus: denial?.consentStatus ?? .current,
+                globalFilteringEnabled: false,
+                modelReadiness: .needsPreparation,
+                waitSettings: waitSettings,
+                sites: sites
+            )
+        )
+    }
+
+    private static func buildItemBatchResponse(
+        _ req: ItemBatchRequest,
+        revision: EffectiveStateRevision,
+        stopAndReveal: Bool
+    ) throws(ContractDecodeError) -> NativeResponse {
+        let results = try req.items.map { item throws(ContractDecodeError) in
+            try BatchItemResult(
+                itemId: item.itemId,
+                sightingId: item.sightingId,
+                contentRevision: item.contentRevision,
+                decision: .undecided(.unavailable)
+            )
+        }
+        return .itemBatch(
+            try ItemBatchResponse(
+                requestId: req.requestId,
+                token: req.token,
+                effectiveRevision: revision,
+                results: results,
+                stateTransition: stopAndReveal ? .stopAndReveal : nil
+            )
+        )
     }
 }
 

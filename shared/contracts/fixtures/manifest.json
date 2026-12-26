@@ -22,6 +22,11 @@
       "kind": "message"
     },
     {
+      "name": "get_site_status_consent_outdated",
+      "path": "valid/get_site_status_consent_outdated.json",
+      "kind": "message"
+    },
+    {
       "name": "get_site_status_paused_variants",
       "path": "valid/get_site_status_paused_variants.json",
       "kind": "message"
