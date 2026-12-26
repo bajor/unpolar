@@ -1,4 +1,4 @@
-"""Regression tests for R2 REL-01 release scope, nm -g/iOS Metal audits, and perf-sync safeguards."""
+"""Regression tests for R2 REL-01 release scope, nm/iOS Metal/framework audits, and perf-sync safeguards."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from unittest import mock
 
 from tools.repo import apple_verify
 from tools.repo.apple_audit_policy import scan_binary_links, scan_binary_symbols
+from tools.repo.ownership import RELEASE_ORDER as OWNERSHIP_RELEASE_ORDER
 from tools.repo.ownership import VALID_RELEASES
 from tools.repo.release_cut import RELEASE_ORDER
 from tools.repo.tests.test_008_registry_and_release_scope import (
@@ -19,7 +20,7 @@ from tools.repo.tests.test_008_registry_and_release_scope import (
     _init_minimal_fixture,
     _run_cli,
 )
-from tools.repo.tests.test_p01_foundation import REPO_ROOT, _clean_env
+from tools.repo.tests.test_p01_foundation import _clean_env, _git
 from tools.repo.tests.test_p03d_performance_sync_skill import SCRIPT_PATH as PERF_SYNC_SCRIPT
 from tools.repo.tests.test_p03d_performance_sync_skill import (
     _create_perf_fixture,
@@ -28,11 +29,32 @@ from tools.repo.tests.test_p03d_performance_sync_skill import (
 
 
 class R2ReleaseScopeHardeningTests(unittest.TestCase):
-    """B-11: R1..R5 release support + CloudKit/<all_urls>/optional_host_permissions/NLTagger enforcement in R2."""
+    """B-11: R1..R6 single-source releases + CloudKit/NLTagger/<all_urls>/site/traceability enforcement."""
 
-    def test_valid_releases_and_order_cover_r1_through_r5(self) -> None:
-        self.assertEqual(VALID_RELEASES, frozenset({"R1", "R2", "R3", "R4", "R5"}))
-        self.assertEqual(RELEASE_ORDER, {"R1": 1, "R2": 2, "R3": 3, "R4": 4, "R5": 5})
+    def test_valid_releases_and_order_share_single_source_r1_through_r6(self) -> None:
+        self.assertIs(RELEASE_ORDER, OWNERSHIP_RELEASE_ORDER)
+        self.assertEqual(VALID_RELEASES, frozenset({"R1", "R2", "R3", "R4", "R5", "R6"}))
+        self.assertEqual(RELEASE_ORDER, {"R1": 1, "R2": 2, "R3": 3, "R4": 4, "R5": 5, "R6": 6})
+
+        with tempfile.TemporaryDirectory(prefix="r6-rel01-") as tmp:
+            tmp_path = Path(tmp)
+            fixture = _init_minimal_fixture(tmp_path)
+            for rel in ("R4", "R5", "R6"):
+                reg_path = tmp_path / f"reg-{rel.lower()}.yaml"
+                reg_path.write_text(
+                    MINIMAL_VALID_REGISTRY.replace("target_release: R1", f"target_release: {rel}"),
+                    encoding="utf-8",
+                )
+                ok = _run_cli(fixture, "check-release", "--registry", str(reg_path))
+                self.assertEqual(ok.returncode, 0, f"{rel} rejected: {ok.stderr}")
+
+            bad_reg = tmp_path / "reg-r7.yaml"
+            bad_reg.write_text(
+                MINIMAL_VALID_REGISTRY.replace("target_release: R1", "target_release: R7"), encoding="utf-8"
+            )
+            bad = _run_cli(fixture, "check-release", "--registry", str(bad_reg))
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("REL-01", bad.stderr)
 
     def test_r2_release_still_forbids_cloudkit_all_urls_optional_hosts_and_nltagger(self) -> None:
         with tempfile.TemporaryDirectory(prefix="r2-rel01-") as tmp:
@@ -63,7 +85,7 @@ class R2ReleaseScopeHardeningTests(unittest.TestCase):
                     finally:
                         target.unlink()
 
-    def test_r3_release_still_forbids_cloudkit_and_all_urls_but_allows_optional_host_permissions(self) -> None:
+    def test_r3_release_forbids_cloudkit_nltagger_all_urls_and_allows_optional_hosts(self) -> None:
         with tempfile.TemporaryDirectory(prefix="r3-rel01-") as tmp:
             tmp_path = Path(tmp)
             fixture = _init_minimal_fixture(
@@ -78,95 +100,247 @@ class R2ReleaseScopeHardeningTests(unittest.TestCase):
 
             for rel, body, needle in (
                 ("features/consent/Cloud.swift", "import CloudKit\n", "CloudKit"),
+                ("features/consent/Tag.swift", "let t = NLTagger(tagSchemes: [])\n", "NLTagger"),
                 ("features/consent/all.json", '{"host_permissions":["<all_urls>"]}\n', "<all_urls>"),
             ):
-                target = fixture / rel
-                target.write_text(body, encoding="utf-8")
-                try:
-                    bad = _run_cli(fixture, "check-release")
-                    self.assertNotEqual(bad.returncode, 0, f"REL-01 allowed {rel} under target_release: R3")
-                    self.assertIn(needle, bad.stderr)
-                finally:
-                    target.unlink()
+                with self.subTest(rel=rel):
+                    target = fixture / rel
+                    target.write_text(body, encoding="utf-8")
+                    try:
+                        bad = _run_cli(fixture, "check-release")
+                        self.assertNotEqual(bad.returncode, 0, f"REL-01 allowed {rel} under target_release: R3")
+                        self.assertIn(needle, bad.stderr)
+                    finally:
+                        target.unlink()
+
+    def test_r2_rejects_non_r1_site_tagged_as_r1_and_future_r3_requirement(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="r2-site-req-") as tmp:
+            tmp_path = Path(tmp)
+            fixture = _init_minimal_fixture(tmp_path)
+            bad_site_reg = tmp_path / "bad-site.yaml"
+            bad_site_reg.write_text(
+                MINIMAL_VALID_REGISTRY.replace("target_release: R1", "target_release: R2")
+                + "  - id: content-filtering\n"
+                + "    path: features/content-filtering\n"
+                + "    kind: feature\n"
+                + "    languages: []\n"
+                + "    depends_on: []\n"
+                + "    requirements: []\n"
+                + "    release: R1\n"
+                + "    device_perf: false\n"
+                + "    sites:\n"
+                + "      - id: youtube\n"
+                + "        release: R1\n",
+                encoding="utf-8",
+            )
+            site_res = _run_cli(fixture, "check-release", "--registry", str(bad_site_reg))
+            self.assertNotEqual(site_res.returncode, 0)
+            self.assertIn("youtube", site_res.stderr)
+
+            bad_req_reg = tmp_path / "r2-future-req.yaml"
+            bad_req_reg.write_text(
+                MINIMAL_VALID_REGISTRY.replace("target_release: R1", "target_release: R2").replace(
+                    "requirements: [REQ-AGENCY]",
+                    "requirements: [REQ-AGENCY, REQ-USER-MODELS]",
+                ),
+                encoding="utf-8",
+            )
+            req_res = _run_cli(fixture, "check-release", "--registry", str(bad_req_reg))
+            self.assertNotEqual(req_res.returncode, 0)
+            self.assertIn("REQ-USER-MODELS", req_res.stderr)
 
 
 class AppleBinaryAuditHardeningTests(unittest.TestCase):
-    """I-06: nm -g defined+undefined symbol audit + iOS Metal framework ban."""
+    """I-06: full nm hidden-symbol audit, llama.cpp/LlamaRuntime ban, iOS Metal ban, and embedded framework scans."""
 
-    def test_scan_binary_symbols_catches_defined_static_llama_and_ignores_rust_llama_bpe(self) -> None:
-        defined_llama = "0000000100004000 T _llama_decode\n0000000100004100 T _llama_model_load_from_file\n"
-        errs_r2 = scan_binary_symbols("UnpolarSafariExtension", defined_llama, forbid_llama_symbols=True)
+    def test_scan_binary_symbols_catches_hidden_llama_metal_and_core_symbols_without_rust_fp(self) -> None:
+        hidden_llama = (
+            "0000000100004000 t _llama_decode\n"
+            "0000000100004100 t _llama_init_from_model\n"
+            "0000000100004200 t _ggml_backend_metal_init\n"
+        )
+        errs_r2 = scan_binary_symbols(
+            "UnpolarSafariExtension", hidden_llama, forbid_metal=True, forbid_llama_symbols=True
+        )
         self.assertTrue(any("llama.cpp C API symbol" in e for e in errs_r2), errs_r2)
+        self.assertTrue(any("ggml Metal backend symbol" in e for e in errs_r2), errs_r2)
 
-        errs_r1 = scan_binary_symbols("UnpolarSafariExtension", defined_llama, forbid_llama_symbols=False)
-        self.assertEqual(errs_r1, [])
+        errs_r1_mac = scan_binary_symbols(
+            "UnpolarSafariExtension", hidden_llama, forbid_metal=False, forbid_llama_symbols=False
+        )
+        self.assertEqual(errs_r1_mac, [])
 
-        rust_type = "0000000100004200 T __ZN17unpolar_tokenizer8LlamaBpe6encode17h1234E\n"
+        core_forbidden = (
+            "                 U _OBJC_CLASS_$_NSURLSession\n"
+            "                 U _SKPaymentQueue\n"
+            "                 U _nw_connection_create\n"
+        )
+        core_errs = scan_binary_symbols("Unpolar", core_forbidden)
+        self.assertEqual(len(core_errs), 3, core_errs)
+
+        rust_type = "0000000100004200 t __ZN17unpolar_tokenizer8LlamaBpe6encode17h1234E\n"
         self.assertEqual(
-            scan_binary_symbols("UnpolarSafariExtension", rust_type, forbid_llama_symbols=True),
+            scan_binary_symbols("UnpolarSafariExtension", rust_type, forbid_metal=True, forbid_llama_symbols=True),
             [],
         )
 
-    def test_scan_binary_links_forbids_metal_on_ios_only(self) -> None:
-        otool_metal = (
+    def test_scan_binary_links_forbids_ios_metal_and_post_r1_llama_while_allowing_libswift_metal(self) -> None:
+        otool_output = (
             "UnpolarSafariExtension:\n"
             "\t/System/Library/Frameworks/Accelerate.framework/Accelerate\n"
+            "\t/usr/lib/swift/libswiftMetal.dylib\n"
             "\t/System/Library/Frameworks/Metal.framework/Metal\n"
             "\t/System/Library/Frameworks/MetalKit.framework/MetalKit\n"
+            "\t@rpath/LlamaRuntime.framework/LlamaRuntime\n"
         )
-        ios_errs = scan_binary_links("UnpolarSafariExtension", otool_metal, forbid_metal=True)
-        self.assertEqual(len(ios_errs), 2, ios_errs)
-        self.assertTrue(all("PERF-08" in e for e in ios_errs), ios_errs)
-        self.assertEqual(scan_binary_links("UnpolarSafariExtension", otool_metal, forbid_metal=False), [])
+        ios_r2_errs = scan_binary_links("UnpolarSafariExtension", otool_output, forbid_metal=True, forbid_llama=True)
+        self.assertTrue(any("PERF-08" in e and "/Metal.framework" in e for e in ios_r2_errs), ios_r2_errs)
+        self.assertTrue(any("PERF-08" in e and "/MetalKit.framework" in e for e in ios_r2_errs), ios_r2_errs)
+        self.assertTrue(any("LlamaRuntime" in e for e in ios_r2_errs), ios_r2_errs)
 
-    def test_inspect_binary_uses_nm_g_to_catch_statically_linked_llama_and_ios_metal(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="apple-audit-mock-") as tmp:
-            fake_bin = Path(tmp) / "UnpolarSafariExtension"
-            fake_bin.write_bytes(b"\xcf\xfa\xed\xfe")
+        swift_metal_only = "\t/usr/lib/swift/libswiftMetal.dylib\n"
+        self.assertEqual(
+            scan_binary_links("UnpolarSafariExtension", swift_metal_only, forbid_metal=True, forbid_llama=True),
+            [],
+        )
+        self.assertEqual(scan_binary_links("Unpolar", otool_output, forbid_metal=False, forbid_llama=False), [])
+
+    def test_resolve_forbid_llama_policy_fails_closed_when_registry_missing_or_corrupt(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="apple-policy-") as tmp:
+            bad_root = Path(tmp)
+            forbid, errs = apple_verify.resolve_forbid_llama_policy(bad_root)
+            self.assertTrue(forbid)
+            self.assertTrue(errs, "Missing modules.yaml must emit an error instead of silently disabling audit")
+
+    def test_inspect_ios_products_runs_full_nm_and_audits_embedded_frameworks(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="apple-ios-fw-") as tmp:
+            products = Path(tmp) / "Release-iphonesimulator"
+            app = products / "Unpolar.app"
+            ext = app / "PlugIns" / "UnpolarSafariExtension.appex"
+            fw = app / "Frameworks" / "UnpolarBundledModel.framework"
+            extra_fw = app / "Frameworks" / "LlamaRuntime.framework"
+            for d in (app, ext, fw, extra_fw, app / "en.lproj", app / "pl.lproj"):
+                d.mkdir(parents=True, exist_ok=True)
+            for bin_path in (
+                app / "Unpolar",
+                ext / "UnpolarSafariExtension",
+                fw / "UnpolarBundledModel",
+                extra_fw / "LlamaRuntime",
+            ):
+                bin_path.write_bytes(b"\xcf\xfa\xed\xfe")
+            (fw / "BundledModelManifest.json").write_text("{}\n", encoding="utf-8")
+            for p in (app / "PrivacyInfo.xcprivacy", ext / "PrivacyInfo.xcprivacy", fw / "PrivacyInfo.xcprivacy"):
+                p.write_text("<plist/>", encoding="utf-8")
+
             seen_cmds: list[list[str]] = []
 
             def _fake_run(cmd: list[str], *, cwd: Path, timeout: int = 360) -> subprocess.CompletedProcess[str]:
                 seen_cmds.append(cmd)
                 if cmd[:2] == ["otool", "-L"]:
-                    return subprocess.CompletedProcess(
-                        cmd, 0, stdout="\t/System/Library/Frameworks/Metal.framework/Metal\n", stderr=""
-                    )
-                if cmd[:2] == ["nm", "-g"]:
-                    return subprocess.CompletedProcess(cmd, 0, stdout="0000000100004000 T _llama_decode\n", stderr="")
-                return subprocess.CompletedProcess(cmd, 0, stdout="Mach-O 64-bit executable arm64\n", stderr="")
+                    out = "\t@rpath/UnpolarBundledModel.framework/UnpolarBundledModel\n"
+                    if cmd[-1].endswith("LlamaRuntime"):
+                        out += "\t/System/Library/Frameworks/Metal.framework/Metal\n"
+                    return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+                if cmd[0] == "nm":
+                    out = "0000000100004000 t _llama_init_from_model\n" if cmd[-1].endswith("LlamaRuntime") else ""
+                    return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
-            with mock.patch.object(apple_verify, "_run", side_effect=_fake_run):
-                errs = apple_verify._inspect_binary_linkage_and_arch(
-                    fake_bin,
-                    expect_arm64_only=False,
-                    forbid_metal=True,
-                    forbid_llama_symbols=True,
-                )
+            with (
+                mock.patch.object(apple_verify, "_run", side_effect=_fake_run),
+                mock.patch.object(apple_verify, "_inspect_macho_entitlements", return_value=[]),
+                mock.patch.object(apple_verify, "inspect_plist_values", return_value=[]),
+                mock.patch.object(apple_verify, "audit_apple_appex_web_extension", return_value=[]),
+            ):
+                errs = apple_verify._inspect_ios_products(products, is_release=True, forbid_llama_symbols=True)
 
-            self.assertIn(["nm", "-g", str(fake_bin)], seen_cmds)
-            self.assertTrue(any("PERF-08" in e and "Metal.framework" in e for e in errs), errs)
+            self.assertIn(["nm", str(fw / "UnpolarBundledModel")], seen_cmds)
+            self.assertIn(["nm", str(extra_fw / "LlamaRuntime")], seen_cmds)
+            self.assertFalse(any(cmd[:2] == ["nm", "-g"] for cmd in seen_cmds), seen_cmds)
+            self.assertTrue(any("PERF-08" in e and "/Metal.framework" in e for e in errs), errs)
             self.assertTrue(any("llama.cpp C API symbol" in e for e in errs), errs)
 
 
 class PerformanceSyncHardeningTests(unittest.TestCase):
-    """B-17: architecture.lock.json mismatch scoping, GIT_* env scrubbing, and CI sibling skip flag."""
+    """B-17: GIT_* env scrubbing, architecture.lock.json matching/null/lagging, and CI-gated sibling skip."""
 
-    def test_links_defers_arch_docs_when_architecture_lock_lags_perf_meta_but_checks_unpolar_links(self) -> None:
+    def test_git_env_vars_are_scrubbed_so_foreign_git_dir_cannot_hijack_perf_sync(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="perf-sync-env-") as tmp:
+            tmp_path = Path(tmp)
+            repo = _create_product_fixture(tmp_path, with_budgets=False)
+            perf = _create_perf_fixture(tmp_path, unpolar_commit=None)
+            foreign = tmp_path / "foreign-repo"
+            foreign.mkdir()
+            _git(foreign, "init", "-b", "not-main")
+            _git(foreign, "config", "user.name", "Foreign")
+            _git(foreign, "config", "user.email", "foreign@unpolar.invalid")
+            (foreign / "README.md").write_text("foreign\n", encoding="utf-8")
+            _git(foreign, "add", ".")
+            _git(foreign, "commit", "-m", "foreign")
+
+            poisoned_env = _clean_env()
+            poisoned_env["GIT_DIR"] = str(foreign / ".git")
+            poisoned_env["GIT_WORK_TREE"] = str(foreign)
+            res = subprocess.run(
+                [sys.executable, str(PERF_SYNC_SCRIPT), "doctor", "--repo-root", str(repo), "--perf-root", str(perf)],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                env=poisoned_env,
+                check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+    def test_links_checks_arch_docs_when_lock_matches_or_null_and_defers_only_when_lagging(self) -> None:
         with tempfile.TemporaryDirectory(prefix="perf-sync-lock-") as tmp:
             tmp_path = Path(tmp)
             repo = _create_product_fixture(tmp_path, with_budgets=False)
             perf = _create_perf_fixture(tmp_path, unpolar_commit=None)
+            meta_path = perf / "data/meta.json"
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            full_arch_sha = "abcdef1234567890abcdef1234567890abcdef12"
+            meta["source_commit"] = "abcdef1"
+            meta["source_commits"] = {"unpolar-architecture": full_arch_sha}
+            meta_path.write_text(json.dumps(meta) + "\n", encoding="utf-8")
+
+            (repo / "docs/architecture").mkdir(parents=True, exist_ok=True)
+            (perf / "src/silnik-r2.html").write_text(
+                '<a href="https://github.com/bajor/unpolar-architecture/blob/main/docs/adr/0088-missing.md">ADR</a>\n',
+                encoding="utf-8",
+            )
+
+            # 1. Matching 40-char lock MUST fail on missing synced architecture doc.
+            (repo / "architecture.lock.json").write_text(json.dumps({"commit": full_arch_sha}) + "\n", encoding="utf-8")
+            matched_bad = subprocess.run(
+                [sys.executable, str(PERF_SYNC_SCRIPT), "links", "--repo-root", str(repo), "--perf-root", str(perf)],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                env=_clean_env(),
+                check=False,
+            )
+            self.assertNotEqual(matched_bad.returncode, 0, matched_bad.stdout)
+            self.assertIn("synced architecture doc missing", matched_bad.stdout)
+
+            # 2. JSON null commit MUST fail closed (never convert None -> "None" to defer checks).
+            (repo / "architecture.lock.json").write_text(json.dumps({"commit": None}) + "\n", encoding="utf-8")
+            null_bad = subprocess.run(
+                [sys.executable, str(PERF_SYNC_SCRIPT), "links", "--repo-root", str(repo), "--perf-root", str(perf)],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                env=_clean_env(),
+                check=False,
+            )
+            self.assertNotEqual(null_bad.returncode, 0, null_bad.stdout)
+            self.assertIn("synced architecture doc missing", null_bad.stdout)
+
+            # 3. Genuine lagging valid hex SHA defers architecture links, while broken unpolar links still fail.
             (repo / "architecture.lock.json").write_text(
                 json.dumps({"commit": "1111111111111111111111111111111111111111"}) + "\n",
                 encoding="utf-8",
             )
-            (repo / "docs/architecture").mkdir(parents=True, exist_ok=True)
-            (perf / "src/silnik-r2.html").write_text(
-                '<a href="https://github.com/bajor/unpolar-architecture/blob/main/docs/adr/0088-new.md">ADR</a>\n',
-                encoding="utf-8",
-            )
-
-            res = subprocess.run(
+            lag_ok = subprocess.run(
                 [sys.executable, str(PERF_SYNC_SCRIPT), "links", "--repo-root", str(repo), "--perf-root", str(perf)],
                 cwd=repo,
                 capture_output=True,
@@ -174,15 +348,14 @@ class PerformanceSyncHardeningTests(unittest.TestCase):
                 env=_clean_env(),
                 check=False,
             )
-            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-            self.assertIn("deferring cross-repo unpolar-architecture doc links", res.stdout)
+            self.assertEqual(lag_ok.returncode, 0, lag_ok.stdout + lag_ok.stderr)
+            self.assertIn("deferring cross-repo unpolar-architecture doc links", lag_ok.stdout)
 
-            # Broken unpolar link MUST still fail even when architecture.lock.json lags.
             (perf / "src/silnik-r2.html").write_text(
                 '<a href="https://github.com/bajor/unpolar/blob/main/does/not/exist.md">Bad</a>\n',
                 encoding="utf-8",
             )
-            bad = subprocess.run(
+            unpolar_bad = subprocess.run(
                 [sys.executable, str(PERF_SYNC_SCRIPT), "links", "--repo-root", str(repo), "--perf-root", str(perf)],
                 cwd=repo,
                 capture_output=True,
@@ -190,31 +363,81 @@ class PerformanceSyncHardeningTests(unittest.TestCase):
                 env=_clean_env(),
                 check=False,
             )
-            self.assertNotEqual(bad.returncode, 0, bad.stdout)
-            self.assertIn("broken unpolar file link", bad.stdout)
+            self.assertNotEqual(unpolar_bad.returncode, 0, unpolar_bad.stdout)
+            self.assertIn("broken unpolar file link", unpolar_bad.stdout)
 
-    def test_allow_missing_sibling_in_ci_exits_zero(self) -> None:
+    def test_allow_missing_sibling_in_ci_fails_locally_and_writes_evidence_in_ci(self) -> None:
         with tempfile.TemporaryDirectory(prefix="perf-sync-ci-") as tmp:
-            missing = Path(tmp) / "missing-unpolar-performance"
-            res = subprocess.run(
+            tmp_path = Path(tmp)
+            repo = _create_product_fixture(tmp_path, with_budgets=False)
+            missing = tmp_path / "missing-unpolar-performance"
+            evidence_dir = tmp_path / "evidence"
+
+            # 1. Local non-CI run MUST fail closed even with --allow-missing-sibling-in-ci.
+            local_res = subprocess.run(
                 [
                     sys.executable,
                     str(PERF_SYNC_SCRIPT),
                     "all",
                     "--repo-root",
-                    str(REPO_ROOT),
+                    str(repo),
                     "--perf-root",
                     str(missing),
                     "--allow-missing-sibling-in-ci",
                 ],
-                cwd=REPO_ROOT,
+                cwd=repo,
                 capture_output=True,
                 text=True,
                 env=_clean_env(),
                 check=False,
             )
-            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-            self.assertIn("--allow-missing-sibling-in-ci", res.stdout)
+            self.assertNotEqual(local_res.returncode, 0, local_res.stdout)
+            self.assertIn("only permitted when CI=true", local_res.stderr)
+
+            # 2. CI run without the flag MUST still fail closed.
+            ci_env = _clean_env()
+            ci_env["CI"] = "true"
+            no_flag_res = subprocess.run(
+                [
+                    sys.executable,
+                    str(PERF_SYNC_SCRIPT),
+                    "all",
+                    "--repo-root",
+                    str(repo),
+                    "--perf-root",
+                    str(missing),
+                ],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                env=ci_env,
+                check=False,
+            )
+            self.assertNotEqual(no_flag_res.returncode, 0, no_flag_res.stdout)
+
+            # 3. CI run with --allow-missing-sibling-in-ci exits 0 and writes evidence artifacts.
+            ci_res = subprocess.run(
+                [
+                    sys.executable,
+                    str(PERF_SYNC_SCRIPT),
+                    "all",
+                    "--repo-root",
+                    str(repo),
+                    "--perf-root",
+                    str(missing),
+                    "--allow-missing-sibling-in-ci",
+                    "--evidence-dir",
+                    str(evidence_dir),
+                ],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                env=ci_env,
+                check=False,
+            )
+            self.assertEqual(ci_res.returncode, 0, ci_res.stdout + ci_res.stderr)
+            self.assertTrue((evidence_dir / "report.json").is_file())
+            self.assertTrue((evidence_dir / "summary.md").is_file())
 
 
 if __name__ == "__main__":

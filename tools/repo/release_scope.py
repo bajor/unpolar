@@ -6,7 +6,7 @@ import json
 import os
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -111,6 +111,7 @@ class ContractRequirementSets:
     r1_allowed: frozenset[str]
     r2_free_only: frozenset[str]
     training_only: frozenset[str]
+    min_release_by_req: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -131,6 +132,11 @@ ALWAYS_FORBIDDEN_SOURCE_RULES: tuple[ScopePatternRule, ...] = (
         ),
     ),
     ScopePatternRule(
+        label="NLTagger redaction API in app code (ADR-0055, ADR-0081)",
+        pattern=re.compile(r"\bNLTagger\b"),
+        exts=APPLE_CODE_EXTS,
+    ),
+    ScopePatternRule(
         label="<all_urls> broad host permission (SITE-01)",
         pattern=re.compile(r"<all_urls>"),
         exts=MANIFEST_EXTS,
@@ -139,20 +145,10 @@ ALWAYS_FORBIDDEN_SOURCE_RULES: tuple[ScopePatternRule, ...] = (
 
 PRE_R3_SOURCE_RULES: tuple[ScopePatternRule, ...] = (
     ScopePatternRule(
-        label="NLTagger redaction API in R1/R2 app code (ADR-0055, ADR-0084)",
-        pattern=re.compile(r"\bNLTagger\b"),
-        exts=APPLE_CODE_EXTS,
-    ),
-    ScopePatternRule(
         label="optional_host_permissions in R1/R2 (SITE-01, ADR-0064, ADR-0084)",
         pattern=re.compile(r"\boptional_host_permissions\b"),
         exts=MANIFEST_EXTS,
     ),
-)
-
-R1_SOURCE_RULES: tuple[ScopePatternRule, ...] = (
-    *ALWAYS_FORBIDDEN_SOURCE_RULES,
-    *PRE_R3_SOURCE_RULES,
 )
 
 # FREE-01 StoreKit and Premium API banned imports/dependencies are owned exclusively by
@@ -214,7 +210,7 @@ def _check_raw_header_scope(raw_bytes: bytes) -> list[str]:
         )
     release = loaded.get("target_release")
     if not isinstance(release, str) or release not in VALID_RELEASES:
-        errors.append(f"REL-01: {REGISTRY_FILENAME}: invalid target_release '{release}' (expected R1..R5)")
+        errors.append(f"REL-01: {REGISTRY_FILENAME}: invalid target_release '{release}' (expected R1..R6)")
     return errors
 
 
@@ -322,7 +318,7 @@ def _check_sites_scope(registry: ModuleRegistry) -> list[str]:
                     f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: site '{site.id}' "
                     f"({site.release}) is not scheduled for {registry.target_release}"
                 )
-            elif registry.target_release == "R1" and site.id not in R1_ALLOWED_SITES:
+            elif site.release == "R1" and site.id not in R1_ALLOWED_SITES:
                 errors.append(
                     f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: site '{site.id}' is not bundled in R1 (ADR-0062)"
                 )
@@ -457,7 +453,17 @@ def load_contract_requirement_sets(
     )
     if not r1_allowed:
         return None, [f"REL-01: {CONTRACT_REL} defines no R1 requirement IDs"]
-    return ContractRequirementSets(r1_allowed, r2_free_only, training_only), []
+    min_release_by_req: dict[str, str] = {req: "R1" for req in r1_allowed}
+    for item in excluded:
+        if not isinstance(item, dict) or item.get("category") == "training":
+            continue
+        req_id = item.get("req_id")
+        rel = item.get("release")
+        if isinstance(req_id, str) and isinstance(rel, str) and rel in RELEASE_ORDER:
+            prev = min_release_by_req.get(req_id)
+            if prev is None or RELEASE_ORDER[rel] < RELEASE_ORDER[prev]:
+                min_release_by_req[req_id] = rel
+    return ContractRequirementSets(r1_allowed, r2_free_only, training_only, min_release_by_req), []
 
 
 def _check_module_requirements_scope(
@@ -493,7 +499,7 @@ def _check_module_requirements_scope(
             if req in contract_sets.training_only:
                 errors.append(
                     f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: requirement '{req}' belongs to "
-                    "the training repository / R3+ Premium and is forbidden in unpolar"
+                    "the training repository and is forbidden in unpolar"
                 )
             elif registry.target_release == "R1" and req not in contract_sets.r1_allowed:
                 errors.append(
@@ -505,6 +511,13 @@ def _check_module_requirements_scope(
                     f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: requirement '{req}' "
                     "is not scheduled for Free R2 (ADR-0071)"
                 )
+            else:
+                min_rel = contract_sets.min_release_by_req.get(req)
+                if min_rel is not None and RELEASE_ORDER[min_rel] > RELEASE_ORDER[registry.target_release]:
+                    errors.append(
+                        f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: requirement '{req}' "
+                        f"({min_rel}) is not scheduled for {registry.target_release}"
+                    )
     return errors
 
 

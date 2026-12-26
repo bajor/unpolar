@@ -30,9 +30,15 @@ FORBIDDEN_LINK_MARKERS: tuple[str, ...] = (
 )
 
 IOS_FORBIDDEN_LINK_MARKERS: tuple[str, ...] = (
-    "Metal.framework",
-    "MetalKit.framework",
-    "MetalPerformanceShaders.framework",
+    "/Metal.framework",
+    "/MetalKit.framework",
+    "/MetalPerformanceShaders.framework",
+    "/MetalPerformanceShadersGraph.framework",
+)
+
+FORBIDDEN_LLAMA_LINK_MARKERS: tuple[str, ...] = (
+    "LlamaRuntime",
+    "libllama",
 )
 
 FORBIDDEN_SYMBOL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
@@ -42,10 +48,17 @@ FORBIDDEN_SYMBOL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("NWConnection symbol", re.compile(r"\b_?nw_connection_create\b")),
 )
 
+IOS_FORBIDDEN_SYMBOL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("ggml Metal backend symbol (PERF-08)", re.compile(r"(?:^|[\s:])_?ggml_backend_metal_\w*\b")),
+)
+
 FORBIDDEN_LLAMA_SYMBOL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "llama.cpp C API symbol (BUILD-01/REL-01)",
-        re.compile(r"(?:^|[\s:])_?llama_(?:model|context|decode|batch|vocab|tokenize|backend)\w*\b"),
+        re.compile(
+            r"(?:^|[\s:])_?llama_(?:model|context|init|decode|encode|batch|vocab|"
+            r"tokenize|detokenize|backend|memory|free|sampler|state|get_logits)\w*\b"
+        ),
     ),
 )
 
@@ -112,8 +125,14 @@ DEVICE_ONLY_MACOS_TESTS: tuple[str, ...] = (
 )
 
 
-def scan_binary_links(binary_name: str, otool_stdout: str, *, forbid_metal: bool = False) -> list[str]:
-    """Scan otool -L output for always-forbidden frameworks and iOS-forbidden Metal frameworks."""
+def scan_binary_links(
+    binary_name: str,
+    otool_stdout: str,
+    *,
+    forbid_metal: bool = False,
+    forbid_llama: bool = False,
+) -> list[str]:
+    """Scan otool -L output for forbidden frameworks, iOS Metal frameworks, and post-R1 LlamaRuntime/libllama."""
     errors = [
         f"REL-01: {binary_name} links forbidden framework '{marker}'"
         for marker in FORBIDDEN_LINK_MARKERS
@@ -125,6 +144,12 @@ def scan_binary_links(binary_name: str, otool_stdout: str, *, forbid_metal: bool
             for marker in IOS_FORBIDDEN_LINK_MARKERS
             if marker in otool_stdout
         )
+    if forbid_llama:
+        errors.extend(
+            f"REL-01: {binary_name} links forbidden post-R1 llama.cpp library '{marker}'"
+            for marker in FORBIDDEN_LLAMA_LINK_MARKERS
+            if marker in otool_stdout
+        )
     return errors
 
 
@@ -132,17 +157,100 @@ def scan_binary_symbols(
     binary_name: str,
     nm_stdout: str,
     *,
+    forbid_metal: bool = False,
     forbid_llama_symbols: bool = False,
 ) -> list[str]:
-    """Scan nm -g (defined + undefined external symbols) for forbidden runtime/API symbols."""
-    patterns = (
-        (*FORBIDDEN_SYMBOL_PATTERNS, *FORBIDDEN_LLAMA_SYMBOL_PATTERNS)
-        if forbid_llama_symbols
-        else FORBIDDEN_SYMBOL_PATTERNS
-    )
+    """Scan full nm output (external + local/private-external symbols) for forbidden runtime/API symbols."""
+    patterns = list(FORBIDDEN_SYMBOL_PATTERNS)
+    if forbid_metal:
+        patterns.extend(IOS_FORBIDDEN_SYMBOL_PATTERNS)
+    if forbid_llama_symbols:
+        patterns.extend(FORBIDDEN_LLAMA_SYMBOL_PATTERNS)
     return [
         f"REL-01: {binary_name} contains forbidden symbol ({label})" for label, pat in patterns if pat.search(nm_stdout)
     ]
+
+
+def inspect_signed_entitlement_output(
+    bundle_name: str,
+    codesign_stdout: str,
+    *,
+    allowed_keys: frozenset[str],
+    require_sandbox: bool,
+) -> list[str]:
+    """Parse XML codesign entitlements and enforce allowed macOS keys, mach exceptions, and sandbox."""
+    try:
+        ent = plistlib.loads(codesign_stdout.encode("utf-8"))
+    except (plistlib.InvalidFileException, ValueError) as exc:
+        return [f"APPLE-01: failed to parse signed entitlements for {bundle_name}: {exc}"]
+    if not isinstance(ent, dict):
+        return [f"APPLE-01: signed entitlements for {bundle_name} is not a dict"]
+    errors: list[str] = []
+    unexpected = sorted(set(ent.keys()) - allowed_keys)
+    if unexpected:
+        errors.append(f"REL-01: {bundle_name} has disallowed signed entitlement keys: {unexpected}")
+    mach_exc = ent.get("com.apple.security.temporary-exception.mach-lookup.global-name")
+    if isinstance(mach_exc, list):
+        bad_mach = sorted(str(s) for s in mach_exc if str(s) not in MACOS_DEBUG_ALLOWED_MACH_EXCEPTIONS)
+        if bad_mach:
+            errors.append(f"REL-01: {bundle_name} has disallowed mach-lookup exceptions: {bad_mach}")
+    if require_sandbox and ent.get("com.apple.security.app-sandbox") is not True:
+        errors.append(f"SEC-01: {bundle_name} missing com.apple.security.app-sandbox = true")
+    if "com.apple.security.application-groups" not in ent:
+        errors.append(f"APPLE-01: {bundle_name} missing com.apple.security.application-groups entitlement")
+    return errors
+
+
+def embedded_framework_binaries(frameworks_dir: Path, *, macos: bool) -> list[Path]:
+    """Discover main Mach-O binaries inside all embedded *.framework bundles."""
+    if not frameworks_dir.is_dir():
+        return []
+    binaries: list[Path] = []
+    for fw_bundle in sorted(frameworks_dir.glob("*.framework")):
+        name = fw_bundle.stem
+        candidate = fw_bundle / "Versions" / "A" / name if macos else fw_bundle / name
+        if candidate.is_file():
+            binaries.append(candidate)
+    return binaries
+
+
+def inspect_macho_entitlement_output(
+    binary_name: str,
+    otool_stdout: str,
+    *,
+    allowed_keys: frozenset[str],
+    expected_groups: list[str],
+) -> list[str]:
+    """Parse hex-dumped Mach-O __TEXT,__entitlements section and enforce allowed iOS entitlement keys."""
+    raw = bytearray()
+    for line in otool_stdout.splitlines():
+        parts = line.strip().split("\t", 1)
+        if len(parts) != 2:
+            continue
+        for tok in parts[1].split():
+            if len(tok) == 2:
+                raw.append(int(tok, 16))
+            elif len(tok) % 2 == 0:
+                raw.extend(bytes.fromhex(tok)[::-1])
+    data = bytes(raw).rstrip(b"\x00")
+    if not data:
+        return [f"APPLE-01: {binary_name} missing embedded __TEXT,__entitlements plist"]
+    try:
+        ent = plistlib.loads(data)
+    except (plistlib.InvalidFileException, ValueError) as exc:
+        return [f"APPLE-01: failed to parse Mach-O entitlements in {binary_name}: {exc}"]
+    if not isinstance(ent, dict):
+        return [f"APPLE-01: Mach-O entitlements in {binary_name} is not a dict"]
+    errors: list[str] = []
+    unexpected = sorted(set(ent.keys()) - allowed_keys)
+    if unexpected:
+        errors.append(f"REL-01: {binary_name} has disallowed embedded iOS entitlement keys: {unexpected}")
+    if ent.get("com.apple.security.application-groups") != expected_groups:
+        errors.append(
+            f"APPLE-01: {binary_name} embedded application-groups="
+            f"{ent.get('com.apple.security.application-groups')!r}, expected {expected_groups!r}"
+        )
+    return errors
 
 
 def scan_private_signing_identities(text: str) -> list[str]:
