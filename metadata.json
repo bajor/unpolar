@@ -1,0 +1,78 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01MASSZRZSBF04EF1RT7NKT5JG",
+  "strategy": "manual-commit",
+  "branch": "r1/031-protected-app-group-storage",
+  "checkpoints_count": 1,
+  "files_touched": [
+    ".github/workflows/ci.yml",
+    ".swiftlint.yml",
+    "Makefile",
+    "Unpolar.xcodeproj/project.pbxproj",
+    "docs/protected-app-group-storage-qualification.json",
+    "docs/protected-app-group-storage-qualification.md",
+    "features/consent/CHANGELOG.md",
+    "features/consent/swift/Adapters/ConsentFileStore.swift",
+    "features/consent/swift/Domain/ConsentRecord.swift",
+    "features/consent/swift/Tests/ConsentFileStoreTests.swift",
+    "features/filter-settings/CHANGELOG.md",
+    "features/filter-settings/swift/Adapters/FilterSettingsAtomicFileIO.swift",
+    "features/filter-settings/swift/Composition/FilterSettingsStoreComposition.swift",
+    "features/filter-settings/swift/Domain/FilterSettingsStoreTypes.swift",
+    "features/filter-settings/swift/Tests/FilterSettingsFileStoreTests.swift",
+    "features/model-management/CHANGELOG.md",
+    "features/model-management/swift/Adapters/PreparationStampFileStore.swift",
+    "features/model-management/swift/Domain/PreparationStampRecord.swift",
+    "features/model-management/swift/Tests/PreparationStampFileStoreTests.swift",
+    "platform/apple/ios/CHANGELOG.md",
+    "platform/apple/ios/Tests/UnpolarIOSSkeletonTests.swift",
+    "platform/apple/ios/UITests/UnpolarIOSProtectedStorageTests.swift",
+    "platform/apple/macos/CHANGELOG.md",
+    "platform/apple/macos/Tests/UnpolarMacOSSkeletonTests.swift",
+    "platform/apple/macos/UITests/UnpolarMacOSProtectedStorageTests.swift",
+    "platform/apple/shared/CHANGELOG.md",
+    "platform/apple/shared/Composition/LifecycleCanaryStore.swift",
+    "platform/apple/shared/Composition/ProtectedStorageCanary.swift",
+    "platform/apple/shared/Composition/UnpolarAppComposition.swift",
+    "platform/apple/shared/UI/StoreQualificationDebugPanel.swift",
+    "platform/apple/shared/UITests/ProtectedStorageRunner.swift",
+    "platform/apple/shared/store/AppGroupStore.swift",
+    "tools/repo/apple_audit_policy.py",
+    "tools/repo/cli.py",
+    "tools/repo/privacy_check.py",
+    "tools/repo/source_quality.py",
+    "tools/repo/tests/test_030_transactional_store_selection.py",
+    "tools/repo/tests/test_031_protected_app_group_storage.py",
+    "tools/repo/workflow_templates.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 10,
+    "cache_creation_tokens": 47821,
+    "cache_read_tokens": 236746,
+    "output_tokens": 2731,
+    "api_call_count": 5
+  },
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
