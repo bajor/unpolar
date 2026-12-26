@@ -200,6 +200,73 @@ def audit_private_container(private_container: Path) -> list[str]:
     return errors
 
 
+def _check_canonical_registry_sync(
+    root: Path,
+    staged_blobs: dict[str, bytes],
+    *,
+    staged: bool,
+) -> list[str]:
+    """Ensure AppGroupStore.swift stems and .swiftlint.yml sensitive types match PRIV-03's single registry."""
+    errors: list[str] = []
+    app_group_rel = "platform/apple/shared/store/AppGroupStore.swift"
+    app_group_raw = _read_bytes(root, app_group_rel, staged_blobs, staged=staged)
+    if app_group_raw is not None:
+        text = app_group_raw.decode("utf-8", errors="replace")
+        m = re.search(r"sensitiveStoreFileStems\s*:\s*\[String\]\s*=\s*\[([^\]]+)\]", text, re.DOTALL)
+        if m is None:
+            errors.append(f"PRIV-03: {app_group_rel}: missing sensitiveStoreFileStems registry")
+        else:
+            found_stems = tuple(re.findall(r'"([^"]+)"', m.group(1)))
+            expected_stems = tuple(stem for stem, _ in SENSITIVE_STORE_STEMS)
+            if set(found_stems) != set(expected_stems):
+                errors.append(
+                    f"PRIV-03: {app_group_rel}: sensitiveStoreFileStems drift "
+                    f"(found={sorted(found_stems)}, expected={sorted(expected_stems)})"
+                )
+
+    swiftlint_raw = _read_bytes(root, ".swiftlint.yml", staged_blobs, staged=staged)
+    if swiftlint_raw is not None:
+        sl_text = swiftlint_raw.decode("utf-8", errors="replace")
+        m = re.search(
+            r"priv03_no_sensitive_printable_conformance:.*?regex:\s*\"([^\"]+)\"",
+            sl_text,
+            re.DOTALL,
+        )
+        if m is None:
+            errors.append("PRIV-03: .swiftlint.yml: missing priv03_no_sensitive_printable_conformance rule")
+        else:
+            rule_regex = m.group(1)
+            missing_types = [t for t in SENSITIVE_STORAGE_TYPES if not re.search(rf"\b{re.escape(t)}\b", rule_regex)]
+            if missing_types:
+                errors.append(
+                    f"PRIV-03: .swiftlint.yml: priv03_no_sensitive_printable_conformance missing types: {missing_types}"
+                )
+    return errors
+
+
+def _check_temp_file_attributes_before_write(rel_path: str, code: str) -> list[str]:
+    """Verify atomic temp-file writers apply protection + backup exclusion before writing payload bytes."""
+    fn_match = re.search(
+        r"\bfunc\s+(?:writeTempFileAndSync|writeProtectedTempFile)\s*\([^{]*\{",
+        code,
+    )
+    if fn_match is None:
+        return []
+    body = code[fn_match.end() :]
+    attr_pos = re.search(r"\b(?:applyFileAttributes|applyProtectionAndBackupAttributes)\s*\(", body)
+    write_pos = re.search(r"\bDarwin\s*\.\s*write\s*\(", body)
+    if attr_pos is None or write_pos is None:
+        return [
+            f"PRIV-03 (B2/B3): {rel_path}: atomic temp writer must call protection/backup attributes and Darwin.write"
+        ]
+    if attr_pos.start() > write_pos.start():
+        return [
+            f"PRIV-03 (B2/B3): {rel_path}: atomic temp writer must apply protection and isExcludedFromBackup "
+            "BEFORE writing payload bytes"
+        ]
+    return []
+
+
 def check_privacy(
     root: Path,
     *,
@@ -213,13 +280,20 @@ def check_privacy(
             p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and ".git" not in p.parts
         )
     swift_paths = [p for p in all_paths if _is_shipped_swift(p)]
-    staged_blobs = read_staged_blobs_batch(root, swift_paths) if staged else {}
+    extra_paths = [p for p in (".swiftlint.yml",) if p in all_paths or (root / p).is_file()]
+    staged_blobs = read_staged_blobs_batch(root, [*swift_paths, *extra_paths]) if staged else {}
 
     errors: list[str] = []
     for rel_path in swift_paths:
         raw = _read_bytes(root, rel_path, staged_blobs, staged=staged)
         if raw is not None:
             errors.extend(_check_shipped_swift_privacy(rel_path, raw))
+            if ADAPTER_SWIFT_RE.match(rel_path):
+                lexed = lex_swift(raw.decode("utf-8", errors="replace"))
+                if lexed.syntax_error is None:
+                    errors.extend(_check_temp_file_attributes_before_write(rel_path, lexed.code))
+
+    errors.extend(_check_canonical_registry_sync(root, staged_blobs, staged=staged))
 
     if private_container is not None:
         errors.extend(audit_private_container(private_container))

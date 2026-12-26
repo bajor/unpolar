@@ -141,10 +141,14 @@ def _copy_protected_storage_package(dst: Path) -> None:
         '    var diag = ""\n'
         '    if case .failure(let e) = lockedRes { diag += e.description + " " }\n'
         '    if case .failure(let e) = unavailFilterRes { diag += e.description + " " }\n'
+        "    let lockedGroupRes = AppGroupStore { .available(lockedRoot) }.prepareLayout()\n"
+        "    let appGroupNeverClaimsLockedOnMac: Bool\n"
+        "    if case .error(.ioFailure) = lockedGroupRes { appGroupNeverClaimsLockedOnMac = true } else { appGroupNeverClaimsLockedOnMac = false }\n"
         "    let violations = AppGroupStore.auditPrivateContainer(directories: [priv])\n"
         '    let clean = !diag.contains(syntheticDomain) && !diag.contains("flt-031-secret")\n'
         "    if unavailRes == .unavailable(.containerNotProvisioned),\n"
         "        case .failure(.locked) = lockedRes,\n"
+        "        appGroupNeverClaimsLockedOnMac,\n"
         "        case .failure(.unavailable) = unavailFilterRes,\n"
         "        violations.isEmpty, clean\n"
         "    {\n"
@@ -428,7 +432,7 @@ class Task031ProtectedAppGroupStorageTests(unittest.TestCase):
             self.assertIn("B4_OK:", b4_ok.stdout)
             self.assertNotIn("synthetic-031-secret.example", b4_ok.stdout)
 
-            # 2. Seeded deviation #1: Omit backup exclusion on atomic temp/final files -> B2/B3 audit fails.
+            # 2a. Seeded deviation #1 (AppGroupStore): Omit backup exclusion -> B2/B3 audit fails.
             dev_backup_pkg = tmp_path / "dev-backup"
             _copy_protected_storage_package(dev_backup_pkg)
             store_file = dev_backup_pkg / "platform/apple/shared/store/AppGroupStore.swift"
@@ -457,6 +461,58 @@ class Task031ProtectedAppGroupStorageTests(unittest.TestCase):
                 check=False,
             )
             self.assertNotEqual(backup_fail.returncode, 0, "Seeded missing backup exclusion unexpectedly passed audit")
+
+            # 2b. Seeded deviation #1 (feature adapter Sensitive/ writer): Omit backup exclusion in
+            # FilterSettingsAtomicFileIO while keeping AppGroupStore intact -> B2/B3 audit fails on Sensitive/.
+            dev_feat_pkg = tmp_path / "dev-backup-feature"
+            _copy_protected_storage_package(dev_feat_pkg)
+            feat_io_file = dev_feat_pkg / "features/filter-settings/swift/Adapters/FilterSettingsAtomicFileIO.swift"
+            orig_feat_io = feat_io_file.read_text(encoding="utf-8")
+            mutated_feat_io = orig_feat_io.replace(
+                "values.isExcludedFromBackup = true", "values.isExcludedFromBackup = false"
+            )
+            self.assertNotEqual(orig_feat_io, mutated_feat_io)
+            feat_io_file.write_text(mutated_feat_io, encoding="utf-8")
+            dev_feat_worker = _build_worker(dev_feat_pkg)
+            dev_feat_dir = tmp_path / "app-group-dev-feat-backup"
+            dev_feat_dir.mkdir()
+            self.assertEqual(
+                subprocess.run(
+                    [str(dev_feat_worker), "ext-write", str(dev_feat_dir)],
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                ).returncode,
+                0,
+            )
+            feat_backup_fail = subprocess.run(
+                [str(dev_feat_worker), "app-read-audit", str(dev_feat_dir)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(
+                feat_backup_fail.returncode,
+                0,
+                "Seeded feature-adapter missing backup exclusion unexpectedly passed audit",
+            )
+
+            # 2c. Seeded attribute-after-write regression in FilterSettingsAtomicFileIO -> PRIV-03 fails.
+            order_fixture = tmp_path / "order-fixture"
+            order_adapter = order_fixture / "features/filter-settings/swift/Adapters/FilterSettingsAtomicFileIO.swift"
+            order_adapter.parent.mkdir(parents=True)
+            order_adapter.write_text(
+                "func writeTempFileAndSync() {\n"
+                "    _ = Darwin.write(0, nil, 0)\n"
+                '    _ = applyFileAttributes(at: URL(fileURLWithPath: "/tmp/x"))\n'
+                "}\n",
+                encoding="utf-8",
+            )
+            order_errs, _ = check_privacy(order_fixture)
+            self.assertTrue(
+                any("BEFORE writing payload bytes" in e for e in order_errs),
+                f"Expected PRIV-03 to catch attributes-after-write ordering regression, got: {order_errs}",
+            )
 
             # 3. Seeded deviation #2: Fall back to private container when group is missing -> B4 fails.
             dev_fallback_pkg = tmp_path / "dev-fallback"

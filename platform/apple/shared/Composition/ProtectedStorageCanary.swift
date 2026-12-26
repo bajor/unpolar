@@ -138,22 +138,21 @@
             )
         }
 
-        /// B4 + A3: Unavailable and locked boundaries fail closed with zero private-container writes or leaks.
+        /// B4 + A3: Unavailable and permission-denied/locked-proxy boundaries fail closed with zero
+        /// private-container writes or leaks.
         public static func runAppB4LockedAndUnavailable(
             appGroupOverride: URL? = nil
         ) -> ProtectedStorageAppReport {
+            let resolution = AppGroupContainerResolver.resolve(overrideDirectory: appGroupOverride)
+            guard case .available(let root) = resolution else {
+                return failedAppReport(phase: "b4", detail: "container_unavailable")
+            }
             let outcome = evaluateLockedAndUnavailable(
+                probeParentRoot: root,
                 role: .containingApp,
                 excludedSubtree: appGroupOverride
             )
-            let fds: Int
-            if case .available(let root) = AppGroupContainerResolver.resolve(
-                overrideDirectory: appGroupOverride
-            ) {
-                fds = ConsentStoreComposition.Store.openFileDescriptorCount(inside: root)
-            } else {
-                fds = 0
-            }
+            let fds = ConsentStoreComposition.Store.openFileDescriptorCount(inside: root)
             let passed = outcome.passed && fds == 0
             return ProtectedStorageAppReport(
                 phase: "b4",
@@ -273,7 +272,13 @@
             before: AppAuditSnapshot
         ) -> VerifiedResetOutcome {
             guard
-                case .success(let summary) = stores.filterSettings.resetAllResettableStores(
+                case .success(let prefs) = stores.filterSettings.userPreferences.resetAtomically(
+                    role: .containingApp),
+                case .success(let filters) = stores.filterSettings.filterRevision.resetAtomically(
+                    role: .containingApp),
+                case .success(let decision) = stores.filterSettings.decisionSettings.resetAtomically(
+                    role: .containingApp),
+                case .success(let siteState) = stores.filterSettings.deviceSiteState.resetAtomically(
                     role: .containingApp),
                 case .success(.present(let postConsent)) = stores.consent.read(),
                 case .success(.present(let postStamp)) = stores.preparationStamp.read(),
@@ -288,27 +293,30 @@
                 )
             }
             let passed =
-                summary.preferencesRevision == before.prefs.preferencesRevision + 1
-                && summary.filterRevision == before.filters.filterRevision + 1
-                && summary.decisionSettingsRevision == before.decision.decisionSettingsRevision + 1
-                && summary.deviceSiteStateRevision == before.siteState.deviceSiteStateRevision + 1
+                prefs.preferencesRevision == before.prefs.preferencesRevision + 1
+                && filters.filterRevision == before.filters.filterRevision + 1
+                && decision.decisionSettingsRevision == before.decision.decisionSettingsRevision + 1
+                && siteState.deviceSiteStateRevision == before.siteState.deviceSiteStateRevision + 1
                 && postConsent == before.consent
                 && postStamp == before.stamp
             return VerifiedResetOutcome(
                 passed: passed,
-                prefsRev: summary.preferencesRevision,
-                filterRev: summary.filterRevision,
-                decisionRev: summary.decisionSettingsRevision,
-                siteRev: summary.deviceSiteStateRevision
+                prefsRev: prefs.preferencesRevision,
+                filterRev: filters.filterRevision,
+                decisionRev: decision.decisionSettingsRevision,
+                siteRev: siteState.deviceSiteStateRevision
             )
         }
 
         private static func appPrivateDirectories() -> [URL] {
             let fileManager = FileManager.default
+            let libraryURL = fileManager.urls(for: .libraryDirectory, in: .userDomainMask).first
             return [
                 fileManager.urls(for: .documentDirectory, in: .userDomainMask).first,
                 fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first,
                 fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+                libraryURL?.appendingPathComponent("Logs", isDirectory: true),
+                libraryURL?.appendingPathComponent("Preferences", isDirectory: true),
                 fileManager.temporaryDirectory,
             ].compactMap(\.self)
         }
@@ -403,6 +411,7 @@
             excludedSubtree: URL?
         ) -> ProtectedStorageExtensionReport {
             let outcome = evaluateLockedAndUnavailable(
+                probeParentRoot: root,
                 role: .extensionHandler,
                 excludedSubtree: excludedSubtree
             )
@@ -500,6 +509,7 @@
         }
 
         private static func evaluateLockedAndUnavailable(
+            probeParentRoot: URL,
             role: FilterSettingsStoreComposition.WriteRole,
             excludedSubtree: URL?
         ) -> B4Evaluation {
@@ -514,7 +524,11 @@
                 unavailAppGroup.prepareLayout() == .unavailable(.containerNotProvisioned)
                 && unavailAppGroup.writeCrashMarker(marker) == .unavailable(.containerNotProvisioned)
 
-            let lockedCheck = probeLockedDirectoryBoundary(marker: marker, role: role)
+            let lockedCheck = probeLockedDirectoryBoundary(
+                probeParentRoot: probeParentRoot,
+                marker: marker,
+                role: role
+            )
             let violations = AppGroupStore.auditPrivateContainer(
                 directories: appPrivateDirectories(),
                 excluding: excludedSubtree
@@ -534,11 +548,15 @@
         }
 
         private static func probeLockedDirectoryBoundary(
+            probeParentRoot: URL,
             marker: RuntimeCrashMarker,
             role: FilterSettingsStoreComposition.WriteRole
         ) -> (lockedOK: Bool, diagnostics: String) {
-            let lockedBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent("unpolar-031-locked-\(UUID().uuidString)", isDirectory: true)
+            // Keep the chmod 0o000 proxy strictly inside the App Group container so Sensitive/ is never created
+            // in the app's private tmp container (A1).
+            let lockedBase = probeParentRoot.appendingPathComponent(
+                "Probe031LockedProxy-\(UUID().uuidString)", isDirectory: true
+            )
             let lockedSens = lockedBase.appendingPathComponent(
                 AppGroupSubdirectory.sensitive.rawValue, isDirectory: true
             )
@@ -559,6 +577,8 @@
 
             let lockedAppGroup = AppGroupStore { .available(lockedBase) }
             let lockedFilters = FilterSettingsStoreComposition.makeStores { .available(lockedBase) }
+            let prepareOutcome = lockedAppGroup.prepareLayout()
+            let markerOutcome = lockedAppGroup.writeCrashMarker(marker)
             var diagnostics =
                 "\(AppGroupStoreError.locked) \(AppGroupStoreError.unavailable(.containerNotProvisioned))"
             var lockedStoreOK = false
@@ -569,11 +589,18 @@
                     diagnostics += " \(err.description)"
                 }
             }
-            let lockedOK =
-                lockedAppGroup.prepareLayout() == .locked
-                && lockedAppGroup.writeCrashMarker(marker) == .locked
-                && lockedStoreOK
-            return (lockedOK, diagnostics)
+            #if os(iOS)
+                let appGroupLockedOK = prepareOutcome == .locked && markerOutcome == .locked
+            #else
+                // macOS has no iOS Data Protection lock class; AppGroupStore maps EACCES/EPERM to .error(.ioFailure).
+                let appGroupLockedOK: Bool
+                if case .error(.ioFailure) = prepareOutcome, case .error(.ioFailure) = markerOutcome {
+                    appGroupLockedOK = true
+                } else {
+                    appGroupLockedOK = false
+                }
+            #endif
+            return (appGroupLockedOK && lockedStoreOK, diagnostics)
         }
 
         private static func makeSyntheticFilterRecord() -> FilterSettingsStoreComposition.FilterRecord? {

@@ -278,11 +278,14 @@ struct FilterSettingsProtectedStorageTests {
         let syntheticDomain = "synthetic-031-secret.example"
         let filters = try seedFourFilterSettingsStores(stores, domain: syntheticDomain)
 
-        let summary = try stores.resetAllResettableStores(role: .containingApp).get()
-        #expect(summary.preferencesRevision == 2)
-        #expect(summary.filterRevision == 2)
-        #expect(summary.decisionSettingsRevision == 2)
-        #expect(summary.deviceSiteStateRevision == 2)
+        let resetPrefs = try stores.userPreferences.resetAtomically(role: .containingApp).get()
+        let resetFilters = try stores.filterRevision.resetAtomically(role: .containingApp).get()
+        let resetDecision = try stores.decisionSettings.resetAtomically(role: .containingApp).get()
+        let resetSiteState = try stores.deviceSiteState.resetAtomically(role: .containingApp).get()
+        #expect(resetPrefs.preferencesRevision == 2)
+        #expect(resetFilters.filterRevision == 2)
+        #expect(resetDecision.decisionSettingsRevision == 2)
+        #expect(resetSiteState.deviceSiteStateRevision == 2)
 
         let sensitiveDir = dir.appendingPathComponent(
             FilterSettingsStoreSchema.subdirectoryName, isDirectory: true)
