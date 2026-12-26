@@ -2,6 +2,8 @@ import FilterSettingsDomain
 import Foundation
 import SharedContracts
 
+private let resetFallbackRevision: Int64 = 1
+
 /// Feature-owned atomic file store for `UserPreferencesRecord` (`030`, `038`, `041a`).
 public struct UserPreferencesFileStore: Sendable {
     private let fileIO: FilterSettingsAtomicFileIO
@@ -32,34 +34,26 @@ public struct UserPreferencesFileStore: Sendable {
         }
     }
 
-    public func readBoundedSiteChoices(
-        limit: Int
-    ) -> Result<BoundedReadSlice<SitePreferenceEntry>?, FilterSettingsStoreError> {
-        guard limit >= 0 else { return .failure(.boundExceeded) }
-        switch read() {
-        case .success(.absent):
-            return .success(nil)
-        case .success(.present(let record)):
-            do {
-                return .success(try record.boundedSiteChoices(limit: limit))
-            } catch {
-                return .failure(error)
-            }
-        case .failure(let error):
-            return .failure(error)
-        }
-    }
-
     public func write(
         _ record: UserPreferencesRecord,
         expectedRevision: Int64?,
         role: FilterSettingsWriteRole
+    ) -> Result<UserPreferencesRecord, FilterSettingsStoreError> {
+        write(record, expectedRevision: expectedRevision, role: role, allowCorruptOverwrite: false)
+    }
+
+    private func write(
+        _ record: UserPreferencesRecord,
+        expectedRevision: Int64?,
+        role: FilterSettingsWriteRole,
+        allowCorruptOverwrite: Bool
     ) -> Result<UserPreferencesRecord, FilterSettingsStoreError> {
         fileIO.writeAtomically(
             AtomicWriteSpec(
                 record: record,
                 expectedRevision: expectedRevision,
                 role: role,
+                allowCorruptOverwrite: allowCorruptOverwrite,
                 revisionOf: { $0.preferencesRevision },
                 encode: { FilterSettingsRecordCodecs.encode($0) },
                 decodeRevision: { bytes throws(FilterSettingsStoreError) in
@@ -99,10 +93,8 @@ public struct UserPreferencesFileStore: Sendable {
     }
 
     public func resetAtomically(
-        role: FilterSettingsWriteRole,
-        fallbackWatermark: Int64 = 1
+        role: FilterSettingsWriteRole
     ) -> Result<UserPreferencesRecord, FilterSettingsStoreError> {
-        let safeWatermark = max(1, fallbackWatermark)
         switch read() {
         case .success(.absent):
             guard let clean = try? UserPreferencesRecord.cleanDefaultAfterReset(previousRevision: 0) else {
@@ -121,26 +113,14 @@ public struct UserPreferencesFileStore: Sendable {
         case .failure(.corrupt), .failure(.unsupportedSchemaVersion):
             guard
                 let clean = try? UserPreferencesRecord(
-                    preferencesRevision: safeWatermark,
+                    preferencesRevision: resetFallbackRevision,
                     globalFilteringEnabled: true,
                     siteChoices: []
                 )
             else {
                 return .failure(.corrupt)
             }
-            return fileIO.writeAtomically(
-                AtomicWriteSpec(
-                    record: clean,
-                    expectedRevision: nil,
-                    role: role,
-                    allowCorruptOverwrite: true,
-                    revisionOf: { $0.preferencesRevision },
-                    encode: { FilterSettingsRecordCodecs.encode($0) },
-                    decodeRevision: { bytes throws(FilterSettingsStoreError) in
-                        try FilterSettingsRecordCodecs.decodeUserPreferences(bytes).preferencesRevision
-                    }
-                )
-            )
+            return write(clean, expectedRevision: nil, role: role, allowCorruptOverwrite: true)
         case .failure(let error):
             return .failure(error)
         }
@@ -204,11 +184,21 @@ public struct FilterRevisionFileStore: Sendable {
         expectedRevision: Int64?,
         role: FilterSettingsWriteRole
     ) -> Result<FilterRevisionRecord, FilterSettingsStoreError> {
+        write(record, expectedRevision: expectedRevision, role: role, allowCorruptOverwrite: false)
+    }
+
+    private func write(
+        _ record: FilterRevisionRecord,
+        expectedRevision: Int64?,
+        role: FilterSettingsWriteRole,
+        allowCorruptOverwrite: Bool
+    ) -> Result<FilterRevisionRecord, FilterSettingsStoreError> {
         fileIO.writeAtomically(
             AtomicWriteSpec(
                 record: record,
                 expectedRevision: expectedRevision,
                 role: role,
+                allowCorruptOverwrite: allowCorruptOverwrite,
                 revisionOf: { $0.filterRevision },
                 encode: { FilterSettingsRecordCodecs.encode($0) },
                 decodeRevision: { bytes throws(FilterSettingsStoreError) in
@@ -218,40 +208,9 @@ public struct FilterRevisionFileStore: Sendable {
         )
     }
 
-    public func update(
-        role: FilterSettingsWriteRole,
-        maxRetries: Int = 16,
-        transform: (FilterRevisionRecord?) throws(FilterSettingsStoreError) -> FilterRevisionRecord
-    ) -> Result<FilterRevisionRecord, FilterSettingsStoreError> {
-        let attempts = max(1, maxRetries)
-        for _ in 0..<attempts {
-            let current: FilterRevisionRecord?
-            switch read() {
-            case .success(.absent): current = nil
-            case .success(.present(let record)): current = record
-            case .failure(let error): return .failure(error)
-            }
-            let expectedRev = current?.filterRevision ?? 0
-            let next: FilterRevisionRecord
-            do {
-                next = try transform(current)
-            } catch {
-                return .failure(error)
-            }
-            switch write(next, expectedRevision: expectedRev, role: role) {
-            case .success(let committed): return .success(committed)
-            case .failure(.revisionConflict): continue
-            case .failure(let error): return .failure(error)
-            }
-        }
-        return .failure(.revisionConflict(expected: -1, actual: -1))
-    }
-
     public func resetAtomically(
-        role: FilterSettingsWriteRole,
-        fallbackWatermark: Int64 = 1
+        role: FilterSettingsWriteRole
     ) -> Result<FilterRevisionRecord, FilterSettingsStoreError> {
-        let safeWatermark = max(1, fallbackWatermark)
         switch read() {
         case .success(.absent):
             guard let clean = try? FilterRevisionRecord.cleanDefaultAfterReset(previousRevision: 0) else {
@@ -268,22 +227,11 @@ public struct FilterRevisionFileStore: Sendable {
             }
             return write(clean, expectedRevision: existing.filterRevision, role: role)
         case .failure(.corrupt), .failure(.unsupportedSchemaVersion):
-            guard let clean = try? FilterRevisionRecord(filterRevision: safeWatermark, filters: []) else {
+            guard let clean = try? FilterRevisionRecord(filterRevision: resetFallbackRevision, filters: [])
+            else {
                 return .failure(.corrupt)
             }
-            return fileIO.writeAtomically(
-                AtomicWriteSpec(
-                    record: clean,
-                    expectedRevision: nil,
-                    role: role,
-                    allowCorruptOverwrite: true,
-                    revisionOf: { $0.filterRevision },
-                    encode: { FilterSettingsRecordCodecs.encode($0) },
-                    decodeRevision: { bytes throws(FilterSettingsStoreError) in
-                        try FilterSettingsRecordCodecs.decodeFilterRevision(bytes).filterRevision
-                    }
-                )
-            )
+            return write(clean, expectedRevision: nil, role: role, allowCorruptOverwrite: true)
         case .failure(let error):
             return .failure(error)
         }
@@ -325,11 +273,21 @@ public struct DecisionSettingsFileStore: Sendable {
         expectedRevision: Int64?,
         role: FilterSettingsWriteRole
     ) -> Result<DecisionSettingsRecord, FilterSettingsStoreError> {
+        write(record, expectedRevision: expectedRevision, role: role, allowCorruptOverwrite: false)
+    }
+
+    private func write(
+        _ record: DecisionSettingsRecord,
+        expectedRevision: Int64?,
+        role: FilterSettingsWriteRole,
+        allowCorruptOverwrite: Bool
+    ) -> Result<DecisionSettingsRecord, FilterSettingsStoreError> {
         fileIO.writeAtomically(
             AtomicWriteSpec(
                 record: record,
                 expectedRevision: expectedRevision,
                 role: role,
+                allowCorruptOverwrite: allowCorruptOverwrite,
                 revisionOf: { $0.decisionSettingsRevision },
                 encode: { FilterSettingsRecordCodecs.encode($0) },
                 decodeRevision: { bytes throws(FilterSettingsStoreError) in
@@ -340,10 +298,8 @@ public struct DecisionSettingsFileStore: Sendable {
     }
 
     public func resetAtomically(
-        role: FilterSettingsWriteRole,
-        fallbackWatermark: Int64 = 1
+        role: FilterSettingsWriteRole
     ) -> Result<DecisionSettingsRecord, FilterSettingsStoreError> {
-        let safeWatermark = max(1, fallbackWatermark)
         switch read() {
         case .success(.absent):
             guard let clean = try? DecisionSettingsRecord.cleanDefaultAfterReset(previousRevision: 0) else {
@@ -362,24 +318,12 @@ public struct DecisionSettingsFileStore: Sendable {
         case .failure(.corrupt), .failure(.unsupportedSchemaVersion):
             guard
                 let clean = try? DecisionSettingsRecord.cleanDefaultAfterReset(
-                    previousRevision: safeWatermark - 1
+                    previousRevision: resetFallbackRevision - 1
                 )
             else {
                 return .failure(.corrupt)
             }
-            return fileIO.writeAtomically(
-                AtomicWriteSpec(
-                    record: clean,
-                    expectedRevision: nil,
-                    role: role,
-                    allowCorruptOverwrite: true,
-                    revisionOf: { $0.decisionSettingsRevision },
-                    encode: { FilterSettingsRecordCodecs.encode($0) },
-                    decodeRevision: { bytes throws(FilterSettingsStoreError) in
-                        try FilterSettingsRecordCodecs.decodeDecisionSettings(bytes).decisionSettingsRevision
-                    }
-                )
-            )
+            return write(clean, expectedRevision: nil, role: role, allowCorruptOverwrite: true)
         case .failure(let error):
             return .failure(error)
         }
@@ -439,11 +383,21 @@ public struct DeviceSiteStateFileStore: Sendable {
         expectedRevision: Int64?,
         role: FilterSettingsWriteRole
     ) -> Result<DeviceSiteStateRecord, FilterSettingsStoreError> {
+        write(record, expectedRevision: expectedRevision, role: role, allowCorruptOverwrite: false)
+    }
+
+    private func write(
+        _ record: DeviceSiteStateRecord,
+        expectedRevision: Int64?,
+        role: FilterSettingsWriteRole,
+        allowCorruptOverwrite: Bool
+    ) -> Result<DeviceSiteStateRecord, FilterSettingsStoreError> {
         fileIO.writeAtomically(
             AtomicWriteSpec(
                 record: record,
                 expectedRevision: expectedRevision,
                 role: role,
+                allowCorruptOverwrite: allowCorruptOverwrite,
                 revisionOf: { $0.deviceSiteStateRevision },
                 encode: { FilterSettingsRecordCodecs.encode($0) },
                 decodeRevision: { bytes throws(FilterSettingsStoreError) in
@@ -454,10 +408,8 @@ public struct DeviceSiteStateFileStore: Sendable {
     }
 
     public func resetAtomically(
-        role: FilterSettingsWriteRole,
-        fallbackWatermark: Int64 = 1
+        role: FilterSettingsWriteRole
     ) -> Result<DeviceSiteStateRecord, FilterSettingsStoreError> {
-        let safeWatermark = max(1, fallbackWatermark)
         switch read() {
         case .success(.absent):
             guard let clean = try? DeviceSiteStateRecord.cleanDefaultAfterReset(previousRevision: 0) else {
@@ -476,23 +428,11 @@ public struct DeviceSiteStateFileStore: Sendable {
         case .failure(.corrupt), .failure(.unsupportedSchemaVersion):
             guard
                 let clean = try? DeviceSiteStateRecord(
-                    deviceSiteStateRevision: safeWatermark, seenSiteIds: [])
+                    deviceSiteStateRevision: resetFallbackRevision, seenSiteIds: [])
             else {
                 return .failure(.corrupt)
             }
-            return fileIO.writeAtomically(
-                AtomicWriteSpec(
-                    record: clean,
-                    expectedRevision: nil,
-                    role: role,
-                    allowCorruptOverwrite: true,
-                    revisionOf: { $0.deviceSiteStateRevision },
-                    encode: { FilterSettingsRecordCodecs.encode($0) },
-                    decodeRevision: { bytes throws(FilterSettingsStoreError) in
-                        try FilterSettingsRecordCodecs.decodeDeviceSiteState(bytes).deviceSiteStateRevision
-                    }
-                )
-            )
+            return write(clean, expectedRevision: nil, role: role, allowCorruptOverwrite: true)
         case .failure(let error):
             return .failure(error)
         }

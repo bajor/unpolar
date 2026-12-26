@@ -77,41 +77,6 @@ public struct ConsentFileStore: Sendable {
         )
     }
 
-    public func update(
-        role: ConsentStoreWriteRole,
-        maxRetries: Int = 16,
-        transform: (ConsentRecord?) throws(ConsentStoreError) -> ConsentRecord
-    ) -> Result<ConsentRecord, ConsentStoreError> {
-        let attempts = max(1, maxRetries)
-        for _ in 0..<attempts {
-            let currentRecord: ConsentRecord?
-            switch read() {
-            case .success(.absent):
-                currentRecord = nil
-            case .success(.present(let existing)):
-                currentRecord = existing
-            case .failure(let error):
-                return .failure(error)
-            }
-            let expectedRev = currentRecord?.consentRevision ?? 0
-            let nextRecord: ConsentRecord
-            do {
-                nextRecord = try transform(currentRecord)
-            } catch {
-                return .failure(error)
-            }
-            switch write(nextRecord, expectedRevision: expectedRev, role: role) {
-            case .success(let committed):
-                return .success(committed)
-            case .failure(.revisionConflict):
-                continue
-            case .failure(let error):
-                return .failure(error)
-            }
-        }
-        return .failure(.revisionConflict(expected: -1, actual: -1))
-    }
-
     /// Counts open file descriptors in the current process whose kernel path lies inside `directory` (`030`).
     public static func openFileDescriptorCount(inside directory: URL) -> Int {
         let prefix = directory.standardizedFileURL.resolvingSymlinksInPath().path
