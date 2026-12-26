@@ -34,6 +34,7 @@ def _copy_protected_storage_package(dst: Path) -> None:
     shutil.copytree(REPO_ROOT / "shared/contracts/swift/Sources", dst / "shared/contracts/swift/Sources")
     shutil.copytree(REPO_ROOT / "features/consent/swift/Domain", dst / "features/consent/swift/Domain")
     shutil.copytree(REPO_ROOT / "features/consent/swift/Adapters", dst / "features/consent/swift/Adapters")
+    shutil.copytree(REPO_ROOT / "features/consent/swift/Composition", dst / "features/consent/swift/Composition")
     shutil.copytree(REPO_ROOT / "features/filter-settings/swift/Domain", dst / "features/filter-settings/swift/Domain")
     shutil.copytree(
         REPO_ROOT / "features/filter-settings/swift/Adapters", dst / "features/filter-settings/swift/Adapters"
@@ -52,6 +53,8 @@ def _copy_protected_storage_package(dst: Path) -> None:
         ' path: "features/consent/swift/Domain"),\n'
         '        .target(name: "ConsentAdapters", dependencies: ["ConsentDomain", "SharedContracts"],'
         ' path: "features/consent/swift/Adapters"),\n'
+        '        .target(name: "ConsentComposition", dependencies: ["ConsentDomain", "ConsentAdapters", "SharedContracts"],'
+        ' path: "features/consent/swift/Composition"),\n'
         '        .target(name: "FilterSettingsDomain", dependencies: ["SharedContracts"],'
         ' path: "features/filter-settings/swift/Domain"),\n'
         '        .target(name: "FilterSettingsAdapters", dependencies: ["FilterSettingsDomain", "SharedContracts"],'
@@ -59,7 +62,7 @@ def _copy_protected_storage_package(dst: Path) -> None:
         '        .target(name: "AppGroupStoreAdapter", path: "platform/apple/shared/store"),\n'
         "        .executableTarget(\n"
         '            name: "ProtectedWorker",\n'
-        '            dependencies: ["SharedContracts", "ConsentDomain", "ConsentAdapters",'
+        '            dependencies: ["SharedContracts", "ConsentDomain", "ConsentAdapters", "ConsentComposition",'
         ' "FilterSettingsDomain", "FilterSettingsAdapters", "AppGroupStoreAdapter"],\n'
         '            path: "worker"\n'
         "        ),\n"
@@ -345,32 +348,74 @@ class Task031ProtectedAppGroupStorageTests(unittest.TestCase):
                         text=True,
                         check=False,
                     )
+                    lint_output = lint_proc.stdout + lint_proc.stderr
                     self.assertNotEqual(
                         lint_proc.returncode,
                         0,
                         f"SwiftLint failed to reject seeded CustomStringConvertible in {bad_swift.name}",
                     )
+                    self.assertIn(
+                        "priv03_no_sensitive_printable_conformance",
+                        lint_output,
+                        f"SwiftLint failed for an unexpected reason on {bad_swift.name}:\n{lint_output}",
+                    )
 
                 compile_dir = Path(tmp) / "logger-compile-probe"
                 _copy_protected_storage_package(compile_dir)
+                # Positive control: verify unmodified ProtectedWorker compiles cleanly before running negative probes.
+                pos_proc = subprocess.run(
+                    ["swift", "build", "--product", "ProtectedWorker"],
+                    cwd=compile_dir,
+                    capture_output=True,
+                    text=True,
+                    env=_clean_env(),
+                    check=False,
+                )
+                self.assertEqual(
+                    pos_proc.returncode,
+                    0,
+                    f"Positive control build failed before B5 negative probes:\n{pos_proc.stdout}\n{pos_proc.stderr}",
+                )
+
                 negative_snippets = (
                     (
                         "logger-interpolation",
-                        "import ConsentAdapters\nimport ConsentDomain\nimport SharedContracts\nimport os\n"
+                        "import ConsentDomain\nimport SharedContracts\nimport os\n"
                         'let digest = try SHA256Digest("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")\n'
                         'let rec = try ConsentRecord(consentRevision: 1, decision: .accepted, documentVersion: "v1",'
                         ' documentDigest: digest, recordedAtUtc: "2026-12-26T00:00:00Z", appVersion: "0.1.0")\n'
                         'let logger = Logger(subsystem: "app.unpolar", category: "test")\n'
                         'logger.info("\\(rec)")\n',
+                        ("OSLogInterpolation", "CustomStringConvertible", "appendInterpolation"),
                     ),
                     (
-                        "plain-string-and-pattern-bound-interpolation",
-                        "import ConsentAdapters\nimport ConsentDomain\nimport Foundation\nimport SharedContracts\n"
-                        'let store = ConsentFileStore(containerURL: URL(fileURLWithPath: "/tmp"))\n'
+                        "domain-only-interpolation",
+                        "import ConsentDomain\nimport SharedContracts\n"
+                        'let digest = try SHA256Digest("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")\n'
+                        'let rec = try ConsentRecord(consentRevision: 1, decision: .accepted, documentVersion: "v1",'
+                        ' documentDigest: digest, recordedAtUtc: "2026-12-26T00:00:00Z", appVersion: "0.1.0")\n'
+                        '_ = "leak: \\(rec)"\n',
+                        ("ambiguous use of 'appendInterpolation'",),
+                    ),
+                    (
+                        "composition-typealias-interpolation",
+                        "import ConsentComposition\nimport SharedContracts\n"
+                        'let digest = try SHA256Digest("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")\n'
+                        "let alias: ConsentStoreComposition.Record = try ConsentStoreComposition.Record("
+                        'consentRevision: 1, decision: .accepted, documentVersion: "v1",'
+                        ' documentDigest: digest, recordedAtUtc: "2026-12-26T00:00:00Z", appVersion: "0.1.0")\n'
+                        '_ = "leak: \\(alias)"\n',
+                        ("ambiguous use of 'appendInterpolation'",),
+                    ),
+                    (
+                        "pattern-bound-interpolation",
+                        "import ConsentComposition\nimport Foundation\n"
+                        'let store = ConsentStoreComposition.makeStore { .available(URL(fileURLWithPath: "/tmp")) }\n'
                         'if case .success(.present(let bound)) = store.read() { _ = "leak: \\(bound)" }\n',
+                        ("ambiguous use of 'appendInterpolation'",),
                     ),
                 )
-                for label, snippet in negative_snippets:
+                for label, snippet, expected_tokens in negative_snippets:
                     (compile_dir / "worker/main.swift").write_text(snippet, encoding="utf-8")
                     compile_proc = subprocess.run(
                         ["swift", "build", "--product", "ProtectedWorker"],
@@ -380,10 +425,15 @@ class Task031ProtectedAppGroupStorageTests(unittest.TestCase):
                         env=_clean_env(),
                         check=False,
                     )
+                    compile_output = compile_proc.stdout + compile_proc.stderr
                     self.assertNotEqual(
                         compile_proc.returncode,
                         0,
-                        f"{label} of sensitive ConsentRecord unexpectedly compiled!\n{compile_proc.stdout}",
+                        f"{label} of sensitive ConsentRecord unexpectedly compiled!\n{compile_output}",
+                    )
+                    self.assertTrue(
+                        any(tok in compile_output for tok in expected_tokens),
+                        f"{label} failed for an unexpected reason (expected one of {expected_tokens}):\n{compile_output}",
                     )
 
     def test_cross_process_protected_storage_and_seeded_deviations_fail_as_specified(self) -> None:

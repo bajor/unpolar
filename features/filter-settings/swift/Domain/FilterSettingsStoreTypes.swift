@@ -349,3 +349,44 @@ public struct DeviceSiteStateRecord: Equatable, Hashable, Sendable {
         )
     }
 }
+
+/// Compile-time PRIV-03 (B5) guard declared alongside the sensitive records in `FilterSettingsDomain`:
+/// paired non-mutating concrete overloads intentionally create compile-time overload ambiguity on
+/// `"\(record)"` for every consumer importing Domain, Adapters, or Composition (direct, typealias,
+/// and pattern-bound bindings).
+extension DefaultStringInterpolation {
+    public func appendInterpolation(
+        _ value: UserPreferencesRecord, priv03ForbiddenInterpolationA: Bool = false
+    ) {}
+    public func appendInterpolation(
+        _ value: UserPreferencesRecord, priv03ForbiddenInterpolationB: UInt8 = 0
+    ) {}
+
+    public func appendInterpolation(
+        _ value: StoredDomainFilter, priv03ForbiddenInterpolationA: Bool = false
+    ) {}
+    public func appendInterpolation(
+        _ value: StoredDomainFilter, priv03ForbiddenInterpolationB: UInt8 = 0
+    ) {}
+
+    public func appendInterpolation(
+        _ value: FilterRevisionRecord, priv03ForbiddenInterpolationA: Bool = false
+    ) {}
+    public func appendInterpolation(
+        _ value: FilterRevisionRecord, priv03ForbiddenInterpolationB: UInt8 = 0
+    ) {}
+
+    public func appendInterpolation(
+        _ value: DecisionSettingsRecord, priv03ForbiddenInterpolationA: Bool = false
+    ) {}
+    public func appendInterpolation(
+        _ value: DecisionSettingsRecord, priv03ForbiddenInterpolationB: UInt8 = 0
+    ) {}
+
+    public func appendInterpolation(
+        _ value: DeviceSiteStateRecord, priv03ForbiddenInterpolationA: Bool = false
+    ) {}
+    public func appendInterpolation(
+        _ value: DeviceSiteStateRecord, priv03ForbiddenInterpolationB: UInt8 = 0
+    ) {}
+}

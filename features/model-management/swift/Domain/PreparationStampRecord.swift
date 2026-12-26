@@ -175,3 +175,16 @@ public enum PreparationStampRecordCodec: Sendable {
         )
     }
 }
+
+/// Compile-time PRIV-03 (B5) guard declared alongside `PreparationStampRecord` in
+/// `ModelManagementDomain`: paired non-mutating concrete overloads intentionally create compile-time
+/// overload ambiguity on `"\(record)"` for every consumer importing Domain, Adapters, or Composition
+/// (direct, typealias, and pattern-bound bindings).
+extension DefaultStringInterpolation {
+    public func appendInterpolation(
+        _ value: PreparationStampRecord, priv03ForbiddenInterpolationA: Bool = false
+    ) {}
+    public func appendInterpolation(
+        _ value: PreparationStampRecord, priv03ForbiddenInterpolationB: UInt8 = 0
+    ) {}
+}
