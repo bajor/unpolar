@@ -423,6 +423,9 @@ class PerformanceSyncHardeningTests(unittest.TestCase):
             evidence_dir = tmp_path / "evidence"
 
             # 1. Local non-CI run MUST fail closed even with --allow-missing-sibling-in-ci.
+            local_env = _clean_env()
+            local_env.pop("CI", None)
+            local_env.pop("GITHUB_ACTIONS", None)
             local_res = subprocess.run(
                 [
                     sys.executable,
@@ -437,7 +440,7 @@ class PerformanceSyncHardeningTests(unittest.TestCase):
                 cwd=repo,
                 capture_output=True,
                 text=True,
-                env=_clean_env(),
+                env=local_env,
                 check=False,
             )
             self.assertNotEqual(local_res.returncode, 0, local_res.stdout)
