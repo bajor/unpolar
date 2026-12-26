@@ -21,28 +21,27 @@ public struct UnpolarR1Stores: Sendable {
             )
         }
         self.consent = ConsentStoreComposition.makeStore {
-            switch resolveRoot() {
-            case .available(let url):
-                return .available(url)
-            case .unavailable(let failure):
-                return .unavailable(reason: String(describing: failure))
-            }
+            Self.mapResolution(
+                resolveRoot(), available: { .available($0) }, unavailable: { .unavailable(reason: $0) })
         }
         self.filterSettings = FilterSettingsStoreComposition.makeStores {
-            switch resolveRoot() {
-            case .available(let url):
-                return .available(url)
-            case .unavailable(let failure):
-                return .unavailable(reason: String(describing: failure))
-            }
+            Self.mapResolution(
+                resolveRoot(), available: { .available($0) }, unavailable: { .unavailable(reason: $0) })
         }
         self.preparationStamp = ModelManagementStoreComposition.makePreparationStampStore {
-            switch resolveRoot() {
-            case .available(let url):
-                return .available(url)
-            case .unavailable(let failure):
-                return .unavailable(reason: String(describing: failure))
-            }
+            Self.mapResolution(
+                resolveRoot(), available: { .available($0) }, unavailable: { .unavailable(reason: $0) })
+        }
+    }
+
+    private static func mapResolution<Location>(
+        _ resolution: AppGroupResolution,
+        available: (URL) -> Location,
+        unavailable: (String) -> Location
+    ) -> Location {
+        switch resolution {
+        case .available(let url): return available(url)
+        case .unavailable(let failure): return unavailable(String(describing: failure))
         }
     }
 }
