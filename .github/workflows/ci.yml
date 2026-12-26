@@ -67,8 +67,8 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: make plan EVENT_NAME="$EVENT_NAME" REF_NAME="$REF_NAME" BEFORE_SHA="$BEFORE_SHA" BASE_SHA="$BASE_SHA"
   check-fast-portable:
-    name: make check-fast-portable (GEN-01 OWN-01 REL-01 SKL-01 DOCS-01 OSS-01 LIC-01 SEC-01 FMT-01 LINT-01 SIZE-01 DEP-01 FREE-01 PERF-03 PERF-05 BUDGET-03 DEV-01
-      PURE-01 PERF-04)
+    name: make check-fast-portable (GEN-01 OWN-01 REL-01 SKL-01 DOCS-01 OSS-01 LIC-01 SEC-01 PRIV-03 FMT-01 LINT-01 SIZE-01 DEP-01 FREE-01 PERF-03 PERF-05 BUDGET-03
+      DEV-01 PURE-01 PERF-04)
     needs:
       - plan
     runs-on: ubuntu-latest

@@ -148,11 +148,6 @@ public struct UserPreferencesRecord: Equatable, Hashable, Sendable {
     }
 }
 
-extension UserPreferencesRecord: CustomStringConvertible, CustomDebugStringConvertible {
-    public var description: String { "UserPreferencesRecord(redacted)" }
-    public var debugDescription: String { description }
-}
-
 /// Persisted domain-filter summary owned by `filter-settings` (`PRIV-03`, `ADR-0045`).
 public struct StoredDomainFilter: Equatable, Hashable, Sendable {
     public let filterId: FilterId
@@ -181,11 +176,6 @@ public struct StoredDomainFilter: Equatable, Hashable, Sendable {
         self.active = active
         self.questionIds = questionIds
     }
-}
-
-extension StoredDomainFilter: CustomStringConvertible, CustomDebugStringConvertible {
-    public var description: String { "StoredDomainFilter(redacted)" }
-    public var debugDescription: String { description }
 }
 
 /// Device-local `FilterRevision` entity (`filter-settings` owner, max 1 filter per domain, `PRIV-03`).
@@ -250,11 +240,6 @@ public struct FilterRevisionRecord: Equatable, Hashable, Sendable {
     }
 }
 
-extension FilterRevisionRecord: CustomStringConvertible, CustomDebugStringConvertible {
-    public var description: String { "FilterRevisionRecord(redacted)" }
-    public var debugDescription: String { description }
-}
-
 /// Device-local `DecisionSettings` entity (`filter-settings` owner, `ADR-0057`).
 public struct DecisionSettingsRecord: Equatable, Hashable, Sendable {
     public let schemaVersion: Int
@@ -302,11 +287,6 @@ public struct DecisionSettingsRecord: Equatable, Hashable, Sendable {
             waitSettings: defaults
         )
     }
-}
-
-extension DecisionSettingsRecord: CustomStringConvertible, CustomDebugStringConvertible {
-    public var description: String { "DecisionSettingsRecord(redacted)" }
-    public var debugDescription: String { description }
 }
 
 /// Device-local `DeviceSiteState` entity (`filter-settings` owner, `PRIV-03`).
@@ -368,9 +348,4 @@ public struct DeviceSiteStateRecord: Equatable, Hashable, Sendable {
             truncated: seenSiteIds.count > capped.count
         )
     }
-}
-
-extension DeviceSiteStateRecord: CustomStringConvertible, CustomDebugStringConvertible {
-    public var description: String { "DeviceSiteStateRecord(redacted)" }
-    public var debugDescription: String { description }
 }

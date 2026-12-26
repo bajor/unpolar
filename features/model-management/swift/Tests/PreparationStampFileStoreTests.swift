@@ -40,7 +40,8 @@ struct PreparationStampFileStoreTests {
         )
         #expect(store.write(stamp1, expectedRevision: 0, role: .containingApp) == .success(stamp1))
         #expect(store.read() == .success(.present(stamp1)))
-        #expect(stamp1.description == "PreparationStampRecord(redacted)")
+        #expect(!(stamp1 is any CustomStringConvertible))
+        #expect(!(stamp1 is any CustomDebugStringConvertible))
 
         let raw = String(bytes: PreparationStampRecordCodec.encode(stamp1), encoding: .utf8) ?? ""
         #expect(!raw.contains("osBuild"))
@@ -97,7 +98,62 @@ struct PreparationStampFileStoreTests {
             )
             let decoded = try PreparationStampRecordCodec.decode(PreparationStampRecordCodec.encode(stamp))
             #expect(decoded == stamp)
-            #expect(!stamp.description.contains(Self.artifactSha))
+            #expect(!(stamp is any CustomStringConvertible))
+            #expect(!(stamp is any CustomDebugStringConvertible))
         }
+    }
+
+    /// @task-031 @REQ-SENSITIVE-BY-DEFAULT @entry-model-management-20261226-02
+    @Test("Protected Sensitive/ backup exclusion and privacy-safe stamp diagnostics @task-031")
+    func protectedStorageBackupExclusionAndDiagnostics() throws {
+        let dir = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let store = PreparationStampFileStore(containerURL: dir)
+        let stamp = try PreparationStampRecord(
+            stampRevision: 1,
+            artifactDigest: try SHA256Digest(Self.artifactSha),
+            artifactValidationVersion: "1.0.0-synthetic-031",
+            runtimeBinaryDigest: try SHA256Digest(Self.runtimeSha),
+            tokenizerDigest: try SHA256Digest(Self.tokenizerSha),
+            nUbatch: 64
+        )
+        #expect(store.write(stamp, expectedRevision: 0, role: .containingApp) == .success(stamp))
+
+        let sensitiveDir = dir.appendingPathComponent(
+            PreparationStampStoreSchema.subdirectoryName, isDirectory: true)
+        #expect(
+            try sensitiveDir.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        let items = try FileManager.default.contentsOfDirectory(
+            at: sensitiveDir,
+            includingPropertiesForKeys: [.isExcludedFromBackupKey],
+            options: []
+        )
+        #expect(!items.isEmpty)
+        for item in items {
+            #expect(try item.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        }
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: sensitiveDir.path)
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o700], ofItemAtPath: sensitiveDir.path)
+        }
+        let next = try PreparationStampRecord(
+            stampRevision: 2,
+            artifactDigest: try SHA256Digest(Self.artifactSha),
+            artifactValidationVersion: "1.0.0-synthetic-031",
+            runtimeBinaryDigest: try SHA256Digest(Self.runtimeSha),
+            tokenizerDigest: try SHA256Digest(Self.tokenizerSha),
+            nUbatch: 128
+        )
+        let lockedResult = store.write(next, expectedRevision: 1, role: .extensionHandler)
+        guard case .failure(let err) = lockedResult else {
+            Issue.record("Expected .locked error on chmod 0o000 Sensitive/ directory")
+            return
+        }
+        #expect(err == .locked)
+        #expect(!err.description.contains(Self.artifactSha))
+        #expect(!err.description.contains("1.0.0-synthetic-031"))
     }
 }

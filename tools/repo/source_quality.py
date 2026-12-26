@@ -169,6 +169,9 @@ PURE_SWIFT_IMPURE_APIS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("DispatchQueue", re.compile(r"\bDispatchQueue\b")),
     (".random", re.compile(r"\.\s*random(?:Element)?\b|\barc4random\w*\b")),
     ("print", re.compile(r"\b(?:debugPrint|print)\b")),
+    ("isExcludedFromBackup", re.compile(r"\bisExcludedFromBackup\b")),
+    ("FileProtectionType/NSFileProtection", re.compile(r"\b(?:FileProtectionType|NSFileProtection\w*)\b")),
+    (".protectionKey", re.compile(r"\.\s*protectionKey\b")),
 )
 PURE_SWIFT_MUTATION_RULES: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("inout parameter", re.compile(r"\binout\b")),

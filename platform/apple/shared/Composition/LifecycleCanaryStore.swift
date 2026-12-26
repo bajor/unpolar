@@ -202,6 +202,13 @@
         ) -> NativeBridgeOutcome {
             let reqId = SyntheticNativeBridgeEffectSink.requestId(of: request).rawValue
             if case .getSiteStatus(let statusReq) = request {
+                if let protOutcome = ProtectedStorageCanary.handleExtensionRequest(
+                    requestId: reqId,
+                    request: statusReq,
+                    appGroupOverride: appGroupOverride
+                ) {
+                    return protOutcome
+                }
                 if let storeOutcome = StoreQualificationCanary.handleExtensionRequest(
                     requestId: reqId,
                     request: statusReq,

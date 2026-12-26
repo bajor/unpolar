@@ -95,11 +95,6 @@ public struct PreparationStampRecord: Equatable, Hashable, Sendable {
     }
 }
 
-extension PreparationStampRecord: CustomStringConvertible, CustomDebugStringConvertible {
-    public var description: String { "PreparationStampRecord(redacted)" }
-    public var debugDescription: String { description }
-}
-
 /// Pure strict RFC 8259 JSON codec for `PreparationStampRecord` (`PURE-01`, `030`, `058`).
 public enum PreparationStampRecordCodec: Sendable {
     private static let allowedKeys: Set<String> = [
