@@ -58,6 +58,8 @@
       "zero_sqlite_sidecars": true,
       "open_fds_after_request": 0,
       "cleanup_leftover_entries": 0,
+      "true_hardware_keybag_lock_observed": false,
+      "locked_boundary_verification_method": "POSIX chmod 0o000 EACCES/EPERM boundary proxy inside the App Group container (true locked-screen NSFileProtectionComplete keybag eviction terminates attached xcodebuild XCUITest sessions and cannot be driven non-interactively)",
       "scenarios_passed": [
         "B1",
         "B2",
@@ -67,7 +69,7 @@
         "A2",
         "A3"
       ],
-      "evidence_summary": "UnpolarIOSProtectedStorageTests 2/2 PASS (64.497s + 31.052s): B1/B2 real .appex (extPid=15243) wrote all 6 Sensitive/ stores + RuntimeState/in-flight-marker.v1.json and real containing app (appPid=15245) read exact records across distinct PIDs; before and after reopening both processes (extPid=15256, appPid=15259), every Sensitive/ directory, committed file, and live staging temp file carried NSFileProtectionComplete + isExcludedFromBackup=true, every RuntimeState/ directory, marker file, and live staging temp file carried NSFileProtectionCompleteUntilFirstUserAuthentication + isExcludedFromBackup=true, sqliteSidecarFiles=[], privateContainerViolations=[], openFDsInsideContainer=0, 041a reset advanced only the 4 filter-settings stores to rev=2 while keeping ConsentRecord and PreparationStamp at rev=1, and cleanup leftover=0; B4/A3 both .appex (extPid=15271) and containing app (appPid=15274) returned typed .unavailable/.locked outcomes with zero private-container files and clean diagnostics."
+      "evidence_summary": "UnpolarIOSProtectedStorageTests 2/2 PASS on physical iPad Air M3: B1/B2 real .appex wrote all 6 Sensitive/ stores + RuntimeState/in-flight-marker.v1.json and real containing app read exact records across distinct PIDs; before and after reopening both processes, every Sensitive/ directory, committed file, and live staging temp file carried NSFileProtectionComplete + isExcludedFromBackup=true, every RuntimeState/ directory, marker file, and live staging temp file carried NSFileProtectionCompleteUntilFirstUserAuthentication + isExcludedFromBackup=true, sqliteSidecarFiles=[], privateContainerViolations=[] (including Library/Logs and Library/Preferences), openFDsInsideContainer=0, 041a reset advanced only the 4 filter-settings stores to rev=2 while keeping ConsentRecord and PreparationStamp at rev=1, and cleanup leftover=0; B4/A3 both .appex and containing app returned typed .unavailable and .locked via an in-App-Group POSIX chmod 0o000 boundary proxy (true hardware keybag lock not observed under XCUITest) with zero private-container files and clean diagnostics."
     },
     {
       "row_id": "floor-mac",
@@ -77,7 +79,7 @@
       "safari_version": "26.5.2",
       "transport": "local host",
       "status": "observed_signed_host_and_workers",
-      "process_boundary": "signed UnpolarMacOSTests inside signed Unpolar.app resolving real $(TeamIdentifierPrefix)app.unpolar.shared via SecTaskCopyValueForEntitlement + real 2-process macOS OS workers + tmutil isexcluded verification (UnpolarMacOSProtectedStorageTests Safari GUI XCUITest built cleanly with warnings-as-errors; macOS Safari GUI XCUITest skipped locally because local desktop window session launched Unpolar disabled; floor-mac GUI is optional in R1 per ADR-0073)",
+      "process_boundary": "signed UnpolarMacOSTests (UNPOLAR_REQUIRE_SIGNED_APP_GROUP=1, fail-closed) inside signed Unpolar.app resolving real $(TeamIdentifierPrefix)app.unpolar.shared via SecTaskCopyValueForEntitlement + real 2-process macOS OS workers + tmutil isexcluded verification (UnpolarMacOSProtectedStorageTests Safari GUI XCUITest built cleanly with warnings-as-errors; floor-mac Safari GUI is optional in R1 per ADR-0073)",
       "distinct_app_and_ext_pids": false,
       "distinct_worker_pids": true,
       "claims_ios_protection_on_macos": false,
@@ -95,7 +97,7 @@
         "A2",
         "A3"
       ],
-      "evidence_summary": "Signed UnpolarMacOSTests 13/13 PASS against real signed macOS App Group container confirming Sensitive/ and RuntimeState/ directories, committed files, and live staging temp files all report isExcludedFromBackup=true, fileProtectionClass=nil (claimsIOSProtectionOnMacOS=false), zero SQLite sidecars, 041a reset boundary, typed .unavailable/.locked outcomes, zero private-container leaks, and cleanup leftover=0; 2-process macOS OS workers pass B1/B3/B4/A3 with tmutil isexcluded reporting [Excluded] on both Sensitive/ and RuntimeState/, swiftc rejecting Logger interpolation of non-printable ConsentRecord (B5), and all 3 seeded deviations failing."
+      "evidence_summary": "Signed UnpolarMacOSTests 14/14 PASS (with UNPOLAR_REQUIRE_SIGNED_APP_GROUP=1 fail-closed) against an isolated probe subdirectory inside the real signed macOS App Group container confirming Sensitive/ and RuntimeState/ directories, committed files, and live staging temp files all report isExcludedFromBackup=true, fileProtectionClass=nil (claimsIOSProtectionOnMacOS=false), AppGroupStore maps macOS EACCES/EPERM to .error(.ioFailure) without claiming .locked on macOS, zero SQLite sidecars, 041a reset boundary, zero private-container leaks (including Library/Logs and Library/Preferences), and cleanup leftover=0; 2-process macOS OS workers pass B1/B3/B4/A3 with tmutil isexcluded reporting [Excluded] on both Sensitive/ and RuntimeState/, swiftc rejecting Logger interpolation of non-printable ConsentRecord (B5), and all 3 seeded deviations (including both AppGroupStore and FilterSettingsAtomicFileIO backup-exclusion and attribute-order mutations) failing."
     }
   ],
   "seeded_deviations_verified": [

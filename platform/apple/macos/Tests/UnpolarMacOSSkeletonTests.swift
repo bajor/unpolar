@@ -174,27 +174,53 @@ struct UnpolarMacOSSkeletonTests {
         /// @entry-platform-apple-macos-20261226-02
         @Test("Task 031 AppGroupStore protects macOS storage without iOS protection claims @task-031")
         func protectedAppGroupStorageMacOSLayoutResetAndBoundaries() throws {
-            let liveResolution = AppGroupContainerResolver.resolve(overrideDirectory: nil, arguments: [])
-            let tempFallback = FileManager.default.temporaryDirectory
-                .appendingPathComponent("unpolar-macos-031-\(UUID().uuidString)", isDirectory: true)
-            let targetRoot: URL
-            let isTempFallback: Bool
-            if case .available(let realAppGroup) = liveResolution {
-                targetRoot = realAppGroup
-                isTempFallback = false
-            } else {
-                try FileManager.default.createDirectory(at: tempFallback, withIntermediateDirectories: true)
-                targetRoot = tempFallback
-                isTempFallback = true
-            }
+            let tempRoot = FileManager.default.temporaryDirectory
+                .appendingPathComponent("unpolar-macos-031-portable-\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
             defer {
-                _ = ProtectedStorageCanary.cleanup(appGroupOverride: targetRoot)
-                if isTempFallback { try? FileManager.default.removeItem(at: tempFallback) }
+                _ = ProtectedStorageCanary.cleanup(appGroupOverride: tempRoot)
+                try? FileManager.default.removeItem(at: tempRoot)
             }
 
-            try verifyMacOSProtectedLayoutAndReset(in: targetRoot)
-            try verifyMacOSLockedUnavailableAndPrivateAudit(in: targetRoot)
-            #expect(ProtectedStorageCanary.cleanup(appGroupOverride: targetRoot) == 0)
+            try verifyMacOSProtectedLayoutAndReset(in: tempRoot)
+            try verifyMacOSLockedUnavailableAndPrivateAudit(in: tempRoot)
+            #expect(ProtectedStorageCanary.cleanup(appGroupOverride: tempRoot) == 0)
+        }
+
+        /// @task-031 @REQ-SENSITIVE-BY-DEFAULT @entry-platform-apple-20261226-02
+        /// @entry-platform-apple-macos-20261226-02
+        @Test(
+            "Task 031 B3 signed macOS App Group container excludes backup without iOS protection claims @task-031"
+        )
+        func protectedAppGroupStorageSignedMacOSAppGroupContainer() throws {
+            let requireSigned =
+                ProcessInfo.processInfo.environment["UNPOLAR_REQUIRE_SIGNED_APP_GROUP"] == "1"
+            let liveResolution = AppGroupContainerResolver.resolve(overrideDirectory: nil, arguments: [])
+            guard case .available(let realAppGroup) = liveResolution else {
+                if requireSigned {
+                    let message = "Expected signed macOS App Group container, got \(liveResolution)"
+                    Issue.record(Comment(rawValue: message))
+                }
+                // Unsigned ad-hoc Debug builds (CI/local) must fail closed without falling back to temp.
+                if case .unavailable = liveResolution {
+                    return
+                }
+                Issue.record("Unexpected resolution state: \(liveResolution)")
+                return
+            }
+
+            // Scope signed macOS verification inside an isolated probe subdirectory of the real App Group
+            // container so developer Sensitive/ and RuntimeState/ data is never deleted by test cleanup.
+            let probeRoot = realAppGroup.appendingPathComponent(
+                "Test031SignedProbe-\(UUID().uuidString)", isDirectory: true
+            )
+            try FileManager.default.createDirectory(at: probeRoot, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: probeRoot) }
+
+            #expect(probeRoot.path.hasPrefix(realAppGroup.path + "/"))
+            try verifyMacOSProtectedLayoutAndReset(in: probeRoot)
+            try verifyMacOSLockedUnavailableAndPrivateAudit(in: probeRoot)
+            #expect(ProtectedStorageCanary.cleanup(appGroupOverride: probeRoot) == 0)
         }
 
         private func verifyMacOSProtectedLayoutAndReset(in targetRoot: URL) throws {

@@ -201,19 +201,13 @@ def _copy_minimal_store_package(dst: Path) -> None:
         "    let r1 = try UserPreferencesRecord(preferencesRevision: 1, globalFilteringEnabled: true, siteChoices: [])\n"
         "    let res = unavail.write(r1, expectedRevision: 0, role: .containingApp)\n"
         "    let afterTemp = Set((try? FileManager.default.contentsOfDirectory(atPath: tempRoot.path)) ?? [])\n"
-        "    let newStoreLeaks = afterTemp.subtracting(beforeTemp).filter { name in\n"
-        '        name == "Sensitive" || name.contains("b4-leak") || name.contains("user-preferences")\n'
-        '            || name.contains("consent-record") || name.contains("filter-revision")\n'
-        '            || name.contains("decision-settings") || name.contains("device-site-state")\n'
-        '            || name.contains("preparation-stamp")\n'
-        "    }\n"
         '    let lockedRoot = container.appendingPathComponent("locked", isDirectory: true)\n'
         "    let lockedSens = lockedRoot.appendingPathComponent(FilterSettingsStoreSchema.subdirectoryName, isDirectory: true)\n"
         "    try FileManager.default.createDirectory(at: lockedSens, withIntermediateDirectories: true)\n"
         "    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: lockedSens.path)\n"
         "    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: lockedSens.path) }\n"
         "    let lockedRes = UserPreferencesFileStore(containerURL: lockedRoot).write(r1, expectedRevision: 0, role: .extensionHandler)\n"
-        "    if case .failure(.unavailable) = res, case .failure(.locked) = lockedRes, newStoreLeaks.isEmpty {\n"
+        "    if case .failure(.unavailable) = res, case .failure(.locked) = lockedRes, afterTemp.subtracting(beforeTemp).isEmpty {\n"
         '        print("B4_OK")\n'
         "    } else {\n"
         '        print("B4_FAIL")\n'

@@ -322,69 +322,80 @@ public struct AppGroupStore: Sendable {
         }
     }
 
-    /// Creates a real staging temp file in `subdirectory` via the production staging path,
-    /// inspects its live on-disk protection class and `isExcludedFromBackup` flag, and unlinks it.
-    public func inspectLiveStagingTempFile(
-        in subdirectory: AppGroupSubdirectory
-    ) -> AppGroupStoreOutcome<AppGroupPathAudit> {
-        switch resolutionProvider() {
-        case .unavailable(let failure):
-            return .unavailable(failure)
-        case .available(let root):
-            let layout = AppGroupProtectedDirectories(containerRoot: root)
-            let dir = layout.url(for: subdirectory)
-            if let err = ensureProtectedDirectory(dir, kind: subdirectory) {
-                return outcomeFromError(err)
-            }
-            let tempURL = dir.appendingPathComponent(
-                ".staging-audit.v1.json.tmp.\(UUID().uuidString)",
-                isDirectory: false
-            )
-            defer { _ = Darwin.unlink(tempURL.path) }
-            if let err = writeProtectedTempFile(bytes: Array("{}".utf8), to: tempURL, kind: subdirectory) {
-                return outcomeFromError(err)
-            }
-            switch inspectSinglePath(tempURL, relativePath: tempURL.lastPathComponent, kind: subdirectory) {
-            case .success(let audit): return .success(audit)
-            case .failure(let err): return outcomeFromError(err)
+    #if DEBUG
+        /// Creates a real staging temp file in `subdirectory` via the production staging path,
+        /// inspects its live on-disk protection class and `isExcludedFromBackup` flag, and unlinks it.
+        public func inspectLiveStagingTempFile(
+            in subdirectory: AppGroupSubdirectory
+        ) -> AppGroupStoreOutcome<AppGroupPathAudit> {
+            switch resolutionProvider() {
+            case .unavailable(let failure):
+                return .unavailable(failure)
+            case .available(let root):
+                let layout = AppGroupProtectedDirectories(containerRoot: root)
+                let dir = layout.url(for: subdirectory)
+                if let err = ensureProtectedDirectory(dir, kind: subdirectory) {
+                    return outcomeFromError(err)
+                }
+                let tempURL = dir.appendingPathComponent(
+                    ".staging-audit.v1.json.tmp.\(UUID().uuidString)",
+                    isDirectory: false
+                )
+                defer { _ = Darwin.unlink(tempURL.path) }
+                let payload = Array("{}".utf8)
+                if let err = writeProtectedTempFile(bytes: payload, to: tempURL, kind: subdirectory) {
+                    return outcomeFromError(err)
+                }
+                let inspected = inspectSinglePath(
+                    tempURL, relativePath: tempURL.lastPathComponent, kind: subdirectory
+                )
+                switch inspected {
+                case .success(let audit): return .success(audit)
+                case .failure(let err): return outcomeFromError(err)
+                }
             }
         }
-    }
 
-    /// Scans app-private directories (`Documents`, `Caches`, `Application Support`, `tmp`) and reports
-    /// every sensitive store file or `Sensitive/` directory illegally placed outside the App Group (`A1`, `B4`).
-    public static func auditPrivateContainer(
-        directories: [URL],
-        excluding excludedSubtree: URL? = nil
-    ) -> [String] {
-        var violations: [String] = []
-        let fileManager = FileManager.default
-        let excludedPath = excludedSubtree?.standardizedFileURL.resolvingSymlinksInPath().path
-        for directory in directories where fileManager.fileExists(atPath: directory.path) {
-            guard let enumerator = fileManager.enumerator(at: directory, includingPropertiesForKeys: nil)
-            else {
-                continue
-            }
-            for case let fileURL as URL in enumerator {
-                if let excludedPath {
-                    let resolved = fileURL.standardizedFileURL.resolvingSymlinksInPath().path
-                    if resolved == excludedPath || resolved.hasPrefix(excludedPath + "/") {
-                        enumerator.skipDescendants()
-                        continue
+        /// Scans app-private directories (`Documents`, `Caches`, `Application Support`, `Logs`, `Preferences`, `tmp`)
+        /// and reports every sensitive store file or `Sensitive/` directory illegally placed outside the App Group
+        /// (`A1`, `B4`). Fails closed if an existing directory cannot be enumerated.
+        public static func auditPrivateContainer(
+            directories: [URL],
+            excluding excludedSubtree: URL? = nil
+        ) -> [String] {
+            var violations: [String] = []
+            let fileManager = FileManager.default
+            let excludedPath = excludedSubtree?.standardizedFileURL.resolvingSymlinksInPath().path
+            for directory in directories where fileManager.fileExists(atPath: directory.path) {
+                guard let enumerator = fileManager.enumerator(at: directory, includingPropertiesForKeys: nil)
+                else {
+                    violations.append(
+                        "PRIV-03: failed to enumerate private container directory '\(directory.lastPathComponent)'"
+                    )
+                    continue
+                }
+                for case let fileURL as URL in enumerator {
+                    if let excludedPath {
+                        let resolved = fileURL.standardizedFileURL.resolvingSymlinksInPath().path
+                        if resolved == excludedPath || resolved.hasPrefix(excludedPath + "/") {
+                            enumerator.skipDescendants()
+                            continue
+                        }
+                    }
+                    let name = fileURL.lastPathComponent
+                    if name == AppGroupSubdirectory.sensitive.rawValue {
+                        violations.append(
+                            "PRIV-03: forbidden 'Sensitive' store directory in private container")
+                    } else if let stem = sensitiveStoreFileStems.first(where: { name.contains($0) }) {
+                        violations.append(
+                            "PRIV-03: sensitive store '\(name)' (\(stem)) found in private container"
+                        )
                     }
                 }
-                let name = fileURL.lastPathComponent
-                if name == AppGroupSubdirectory.sensitive.rawValue {
-                    violations.append("PRIV-03: forbidden 'Sensitive' store directory in private container")
-                } else if let stem = sensitiveStoreFileStems.first(where: { name.contains($0) }) {
-                    violations.append(
-                        "PRIV-03: sensitive store '\(name)' (\(stem)) found in private container"
-                    )
-                }
             }
+            return violations.sorted()
         }
-        return violations.sorted()
-    }
+    #endif
 }
 
 extension AppGroupStore {
@@ -660,7 +671,9 @@ extension AppGroupStore {
 
     private func mapPosixErrno(_ code: Int32) -> AppGroupStoreError {
         switch code {
-        case EACCES, EPERM: return .locked
+        #if os(iOS)
+            case EACCES, EPERM: return .locked
+        #endif
         case ENOSPC, EDQUOT: return .noSpace
         default: return .ioFailure(errno: code)
         }
@@ -669,7 +682,9 @@ extension AppGroupStore {
     private func mapFoundationError(_ error: NSError) -> AppGroupStoreError {
         if error.domain == NSCocoaErrorDomain {
             switch error.code {
-            case NSFileReadNoPermissionError, NSFileWriteNoPermissionError: return .locked
+            #if os(iOS)
+                case NSFileReadNoPermissionError, NSFileWriteNoPermissionError: return .locked
+            #endif
             case NSFileWriteOutOfSpaceError: return .noSpace
             default: break
             }
