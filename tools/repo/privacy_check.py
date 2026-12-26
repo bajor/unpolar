@@ -17,19 +17,26 @@ ADAPTER_SWIFT_RE = re.compile(r"^(?:features/[^/]+/swift/Adapters/|platform/appl
 
 SENSITIVE_STORAGE_TYPES: tuple[str, ...] = (
     "ConsentRecord",
+    "ConsentStoreComposition.Record",
     "UserPreferences",
     "UserPreferencesRecord",
+    "FilterSettingsStoreComposition.PreferencesRecord",
     "StoredDomainFilter",
+    "FilterSettingsStoreComposition.DomainFilter",
     "FilterRevision",
     "FilterRevisionRecord",
+    "FilterSettingsStoreComposition.FilterRecord",
     "DecisionSettings",
     "DecisionSettingsRecord",
+    "FilterSettingsStoreComposition.DecisionRecord",
     "DeviceSiteState",
     "DeviceSiteStateRecord",
+    "FilterSettingsStoreComposition.SiteStateRecord",
     "PreparationStamp",
     "PreparationStampRecord",
+    "ModelManagementStoreComposition.StampRecord",
 )
-SENSITIVE_TYPE_ALT = "|".join(SENSITIVE_STORAGE_TYPES)
+SENSITIVE_TYPE_ALT = "|".join(re.escape(t) for t in SENSITIVE_STORAGE_TYPES)
 SENSITIVE_STORE_STEMS: tuple[tuple[str, str], ...] = (
     ("consent-record.v1", "ConsentRecord"),
     ("user-preferences.v1", "UserPreferences"),
@@ -237,7 +244,11 @@ def _check_canonical_registry_sync(
             errors.append(f"PRIV-03: {SWIFTLINT_CONFIG}: missing priv03_no_sensitive_printable_conformance rule")
         else:
             rule_regex = m.group(1)
-            missing_types = [t for t in SENSITIVE_STORAGE_TYPES if not re.search(rf"\b{re.escape(t)}\b", rule_regex)]
+            missing_types = [
+                t
+                for t in SENSITIVE_STORAGE_TYPES
+                if not re.search(rf"\b{re.escape(t.replace('.', r'\\.'))}\b", rule_regex)
+            ]
             if missing_types:
                 errors.append(
                     f"PRIV-03: {SWIFTLINT_CONFIG}: priv03_no_sensitive_printable_conformance missing types: {missing_types}"

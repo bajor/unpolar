@@ -207,7 +207,12 @@ def _copy_minimal_store_package(dst: Path) -> None:
         "    try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: lockedSens.path)\n"
         "    defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: lockedSens.path) }\n"
         "    let lockedRes = UserPreferencesFileStore(containerURL: lockedRoot).write(r1, expectedRevision: 0, role: .extensionHandler)\n"
-        "    if case .failure(.unavailable) = res, case .failure(.locked) = lockedRes, afterTemp.subtracting(beforeTemp).isEmpty {\n"
+        "    #if os(iOS)\n"
+        "    let lockedDenied: Bool = { if case .failure(.locked) = lockedRes { return true }; return false }()\n"
+        "    #else\n"
+        "    let lockedDenied: Bool = { if case .failure(.ioFailure) = lockedRes { return true }; return false }()\n"
+        "    #endif\n"
+        "    if case .failure(.unavailable) = res, lockedDenied, afterTemp.subtracting(beforeTemp).isEmpty {\n"
         '        print("B4_OK")\n'
         "    } else {\n"
         '        print("B4_FAIL")\n'

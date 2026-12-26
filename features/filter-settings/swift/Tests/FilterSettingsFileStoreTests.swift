@@ -147,7 +147,14 @@ struct FilterSettingsFileStoreTests {
         }
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: sensitive.path)
         let lockedStore = UserPreferencesFileStore(containerURL: lockedRoot)
-        #expect(lockedStore.write(record, expectedRevision: 0, role: .extensionHandler) == .failure(.locked))
+        let lockedResult = lockedStore.write(record, expectedRevision: 0, role: .extensionHandler)
+        #if os(iOS)
+            #expect(lockedResult == .failure(.locked))
+        #else
+            let isIOFailure: Bool
+            if case .failure(.ioFailure) = lockedResult { isIOFailure = true } else { isIOFailure = false }
+            #expect(isIOFailure, "macOS must not claim iOS .locked semantics; got \(lockedResult)")
+        #endif
     }
 
     @Test("Interrupted temp-file staging leaves acknowledged revision intact on reopen (B2) @task-030")

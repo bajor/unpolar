@@ -187,25 +187,30 @@ struct UnpolarMacOSSkeletonTests {
             #expect(ProtectedStorageCanary.cleanup(appGroupOverride: tempRoot) == 0)
         }
 
+        private static var shouldRunSignedMacOSAppGroupTest: Bool {
+            if ProcessInfo.processInfo.environment["UNPOLAR_REQUIRE_SIGNED_APP_GROUP"] == "1" {
+                return true
+            }
+            if case .available = AppGroupContainerResolver.resolve(overrideDirectory: nil, arguments: []) {
+                return true
+            }
+            return false
+        }
+
         /// @task-031 @REQ-SENSITIVE-BY-DEFAULT @entry-platform-apple-20261226-02
         /// @entry-platform-apple-macos-20261226-02
         @Test(
-            "Task 031 B3 signed macOS App Group container excludes backup without iOS protection claims @task-031"
+            "Task 031 B3 signed macOS App Group container excludes backup without iOS protection claims @task-031",
+            .enabled(
+                if: shouldRunSignedMacOSAppGroupTest,
+                "Requires Apple Development signing or TEST_RUNNER_UNPOLAR_REQUIRE_SIGNED_APP_GROUP=1"
+            )
         )
         func protectedAppGroupStorageSignedMacOSAppGroupContainer() throws {
-            let requireSigned =
-                ProcessInfo.processInfo.environment["UNPOLAR_REQUIRE_SIGNED_APP_GROUP"] == "1"
             let liveResolution = AppGroupContainerResolver.resolve(overrideDirectory: nil, arguments: [])
             guard case .available(let realAppGroup) = liveResolution else {
-                if requireSigned {
-                    let message = "Expected signed macOS App Group container, got \(liveResolution)"
-                    Issue.record(Comment(rawValue: message))
-                }
-                // Unsigned ad-hoc Debug builds (CI/local) must fail closed without falling back to temp.
-                if case .unavailable = liveResolution {
-                    return
-                }
-                Issue.record("Unexpected resolution state: \(liveResolution)")
+                let message = "Expected signed macOS App Group container, got \(liveResolution)"
+                Issue.record(Comment(rawValue: message))
                 return
             }
 

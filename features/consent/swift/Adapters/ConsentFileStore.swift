@@ -600,8 +600,12 @@ extension ConsentFileStore {
     }
 
     private func mapPosixErrno(_ code: Int32) -> ConsentStoreError {
+        #if os(iOS)
+            if code == EACCES || code == EPERM {
+                return .locked
+            }
+        #endif
         switch code {
-        case EACCES, EPERM: return .locked
         case ENOSPC, EDQUOT: return .noSpace
         default: return .ioFailure(errno: code)
         }
@@ -609,10 +613,13 @@ extension ConsentFileStore {
 
     private func mapFoundationError(_ error: NSError) -> ConsentStoreError {
         if error.domain == NSCocoaErrorDomain {
-            switch error.code {
-            case NSFileReadNoPermissionError, NSFileWriteNoPermissionError: return .locked
-            case NSFileWriteOutOfSpaceError: return .noSpace
-            default: break
+            #if os(iOS)
+                if error.code == NSFileReadNoPermissionError || error.code == NSFileWriteNoPermissionError {
+                    return .locked
+                }
+            #endif
+            if error.code == NSFileWriteOutOfSpaceError {
+                return .noSpace
             }
         }
         if error.domain == NSPOSIXErrorDomain {
@@ -623,4 +630,17 @@ extension ConsentFileStore {
         }
         return .ioFailure(errno: EIO)
     }
+}
+
+/// Compile-time PRIV-03 (B5) guard: paired concrete overloads intentionally create compile-time
+/// overload ambiguity on `"\(record)"` (Swift ignores `@available(*, unavailable)` when stdlib's
+/// generic `appendInterpolation<T>` is available), rejecting direct, Composition-typealias, and
+/// pattern-bound string interpolation at compile time.
+extension DefaultStringInterpolation {
+    public mutating func appendInterpolation(
+        _ value: ConsentRecord, priv03ForbiddenInterpolationA: Bool = false
+    ) {}
+    public mutating func appendInterpolation(
+        _ value: ConsentRecord, priv03ForbiddenInterpolationB: UInt8 = 0
+    ) {}
 }
