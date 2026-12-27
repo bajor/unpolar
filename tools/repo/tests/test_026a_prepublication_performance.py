@@ -16,7 +16,12 @@ import yaml
 from tools.repo.perf_history import compute_code_tree_hash
 from tools.repo.perf_runner import DeviceDescriptor, build_blocked_measurement_record, build_measurement_record
 from tools.repo.policy import load_verification_skill_patterns, match_protected_paths
-from tools.repo.r1_performance import check_pre_push_performance, check_r1_performance, validate_budgets
+from tools.repo.r1_performance import (
+    check_pre_push_performance,
+    check_r1_performance,
+    is_perf_gated_change,
+    validate_budgets,
+)
 from tools.repo.tests._p09_fixtures import (
     REPO_ROOT,
     _clean_env,
@@ -570,6 +575,13 @@ class Task026aPrepublicationPerformanceTests(unittest.TestCase):
             docs_res = check_pre_push_performance(repo, base=main_sha, ref_name="docs/readme-edit")
             self.assertEqual(docs_res.errors, ())
             self.assertEqual(docs_res.status, "not-applicable")
+
+            # 1b) Ordinary v*-prefixed feature branches must not be misclassified as release tags.
+            self.assertFalse(is_perf_gated_change(repo, ref_name="visual-polish", changed_files=("docs/a.md",)))
+            self.assertFalse(
+                is_perf_gated_change(repo, ref_name="refs/heads/vendor-update", changed_files=("docs/a.md",))
+            )
+            self.assertTrue(is_perf_gated_change(repo, ref_name="refs/tags/v1.0.0", changed_files=("docs/a.md",)))
 
             # 2) App-affecting perf/* change without fresh measurement fails identically in pre-push and hosted CI.
             _git(repo, "checkout", "-b", "perf/a1-parity", main_sha)

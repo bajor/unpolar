@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shlex
 from dataclasses import dataclass
 from enum import Enum
@@ -127,12 +128,21 @@ def _is_ci_device_lab_ref(ref_name: str) -> bool:
     return branch == "main" or branch.startswith(("perf/", "bump/"))
 
 
-def _is_release_tag_ref(ref_name: str) -> bool:
+RELEASE_TAG_RE = re.compile(r"^v\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$")
+
+
+def is_release_tag_ref(ref_name: str) -> bool:
+    """Return True only for semver release tags (`refs/tags/vX.Y.Z...` or bare `vX.Y.Z...`)."""
     stripped = ref_name.strip()
+    if stripped.startswith("refs/heads/"):
+        return False
     if stripped.startswith("refs/tags/"):
-        tag = stripped[len("refs/tags/") :]
-        return tag.startswith("v") and len(tag) > 1
-    return stripped.startswith("v") and len(stripped) > 1
+        stripped = stripped[len("refs/tags/") :]
+    return bool(RELEASE_TAG_RE.fullmatch(stripped))
+
+
+def _is_release_tag_ref(ref_name: str) -> bool:
+    return is_release_tag_ref(ref_name)
 
 
 def is_docs_only_change(changed_files: list[str], registry: ModuleRegistry) -> bool:

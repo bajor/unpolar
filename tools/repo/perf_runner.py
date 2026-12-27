@@ -713,7 +713,7 @@ def _write_blocked_record(
         return None
     record = build_blocked_measurement_record(
         device_class=device.value,
-        device_model=REQUIRED_MOBILE_PRODUCT_TYPE if device is FloorDevice.FLOOR_MOBILE else "Mac16,12",
+        device_model="unavailable",
         os_version={
             "name": "iPadOS" if device is FloorDevice.FLOOR_MOBILE else "macOS",
             "version": "unavailable",
@@ -873,7 +873,12 @@ def run_physical_benchmark(
                 mem_stats = compute_samples_statistics(mem_samples)
                 effective_exploratory = {
                     **raw_exp,
-                    "hypothesis": "Repeated inert-extension lifecycle transitions retain stable memory with 1 bridge message per cycle.",
+                    "measurement_scope": "containing_app_physical_peak_and_loopback_bridge_requests",
+                    "hypothesis": (
+                        "Repeated inert-extension lifecycle transitions keep containing-app physical peak memory "
+                        "stable (iOS XCTMemoryMetric samples Unpolar.app, not the separate .appex process) with "
+                        "1 loopback bridge-probe request per cycle."
+                    ),
                     "retained_memory_mib": mem_stats["median"],
                     "retained_memory_delta_mib": round(mem_samples[-1] - mem_samples[0], 4) if mem_samples else 0.0,
                     "measured_commit": measured_commit,
