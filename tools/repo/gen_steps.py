@@ -314,21 +314,15 @@ def _describe_workflow_drift(actual_text: str, expected_text: str) -> str:
         expected_doc = yaml.safe_load(expected_text)
     except yaml.YAMLError:
         return ""
-    if not isinstance(actual_doc, dict) or not isinstance(expected_doc, dict):
+    if not isinstance(actual_doc, dict):
         return ""
     actual_jobs = actual_doc.get("jobs") if isinstance(actual_doc.get("jobs"), dict) else {}
-    expected_jobs = expected_doc.get("jobs") if isinstance(expected_doc.get("jobs"), dict) else {}
+    expected_jobs = expected_doc["jobs"]
     details: list[str] = []
     for job_id, exp_job in expected_jobs.items():
-        if not isinstance(exp_job, dict):
-            continue
-        exp_steps = exp_job.get("steps") if isinstance(exp_job.get("steps"), list) else []
+        exp_steps = exp_job.get("steps", [])
         if job_id not in actual_jobs:
-            run_cmds = [
-                str(s.get("run")).strip()
-                for s in exp_steps
-                if isinstance(s, dict) and isinstance(s.get("run"), str) and s.get("run").strip()
-            ]
+            run_cmds = [str(s["run"]).strip() for s in exp_steps if isinstance(s.get("run"), str) and s["run"].strip()]
             step_hint = f" (steps: {', '.join(run_cmds)})" if run_cmds else ""
             details.append(f"missing job '{job_id}'{step_hint}")
             continue
@@ -343,8 +337,6 @@ def _describe_workflow_drift(actual_text: str, expected_text: str) -> str:
             str(s.get("name")).strip() for s in act_steps if isinstance(s, dict) and isinstance(s.get("name"), str)
         }
         for step in exp_steps:
-            if not isinstance(step, dict):
-                continue
             run_val = str(step.get("run", "")).strip()
             name_val = str(step.get("name", "")).strip()
             if run_val and run_val not in act_runs:
