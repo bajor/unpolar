@@ -27,10 +27,7 @@ from .git_ops import normalize_rel_path, run_git
 from .perf_history import (
     DEVICE_CAP_MIB,
     MEASUREMENTS_DIR_REL,
-    PROFILES_DIR_REL,
-    RECORD_IDENTIFIER_PATTERNS,
     compute_code_tree_hash,
-    find_profile_violations,
     find_record_identifiers,
     is_metric_regression,
     load_measurement_records,
@@ -39,23 +36,42 @@ from .perf_history import (
     metric_direction,
     select_device_baseline,
 )
+from .perf_profiles import sanitize_profile_text, write_sanitized_profile
 from .perf_validators import MIB_BYTES
 from .r1_performance import validate_budgets
 
+__all__ = [
+    "DeviceDescriptor",
+    "INERT_BRIDGE_WORKLOAD",
+    "LAUNCH_IDLE_WORKLOAD",
+    "PerfRunResult",
+    "SUPPORTED_WORKLOADS",
+    "acquire_device_lock",
+    "build_blocked_measurement_record",
+    "build_measurement_record",
+    "compute_bundle_digest",
+    "compute_samples_statistics",
+    "detect_floor_device",
+    "detect_tool_versions",
+    "extract_inert_extension_bridge_metrics",
+    "extract_launch_idle_metrics",
+    "run_physical_benchmark",
+    "sanitize_profile_text",
+    "write_sanitized_profile",
+]
+
 LOCK_DIR = Path("/tmp/unpolar-device-locks")
+LOCK_DIR_ENV = "UNPOLAR_DEVICE_LOCK_DIR"
+LOCK_HELD_ENV = "UNPOLAR_DEVICE_LOCK_HELD"
 REQUIRED_MOBILE_PRODUCT_TYPE = "iPad15,3"
 LAUNCH_IDLE_WORKLOAD = "launch_idle"
-
-# Matches `sample(1)` indented call-tree lines preserving leading prefix for stack depth reconstruction.
-SAMPLE_TREE_LINE_RE = re.compile(
-    r"^(?P<prefix>[\s|+!:]*)(?P<count>\d+)\s+(?P<symbol>.+?)(?:\s+\(in\s+(?P<binary>[^)]+)\))?"
-    r"(?:\s+\+\s+\d+)?(?:\s+\[0x[0-9a-fA-F]+\])?(?:\s+\S+\.\w+:\d+)?\s*$"
-)
-HEX_ADDR_RE = re.compile(r"\b0x[0-9a-fA-F]+\b")
-PATH_FRAGMENT_RE = re.compile(
-    r"(?:/Users/|/home/|/Applications/|/System/|/Library/|/Volumes/|/private/|/var/|/tmp/|/opt/|~/)[^\s)\]'\"`]+"
-)
-SOURCE_LOC_RE = re.compile(r"\b[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.(?:swift|mm|m|cpp|cc|c|h|py|ts)(?::\d+)?\b")
+INERT_BRIDGE_WORKLOAD = "inert_extension_bridge"
+SUPPORTED_WORKLOADS: tuple[str, ...] = (LAUNCH_IDLE_WORKLOAD, INERT_BRIDGE_WORKLOAD)
+WORKLOAD_FIXTURE_IDENTITIES: dict[str, str] = {
+    LAUNCH_IDLE_WORKLOAD: "unpolar-inert-app-launch-v1",
+    INERT_BRIDGE_WORKLOAD: "loopback-127.0.0.1:41973-synthetic-v1",
+}
+EXPLORATION_MARKER_RE = re.compile(r"\[026A-EXPLORATION\]\s+(\{.*\})")
 
 
 @dataclass(frozen=True)
@@ -112,9 +128,13 @@ def _run_cmd(
 
 @contextmanager
 def acquire_device_lock(device_class: str) -> Iterator[Path]:
-    """Acquire shared per-device advisory OS lock matching task 017a (/tmp/unpolar-device-locks)."""
-    LOCK_DIR.mkdir(parents=True, exist_ok=True)
-    lock_path = LOCK_DIR / f"{device_class}.lock"
+    """Acquire shared per-device advisory OS lock matching tools/device-lock (/tmp/unpolar-device-locks)."""
+    lock_dir = Path(os.environ.get(LOCK_DIR_ENV, str(LOCK_DIR)))
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    lock_path = lock_dir / f"{device_class}.lock"
+    if os.environ.get(LOCK_HELD_ENV) == device_class:
+        yield lock_path
+        return
     with lock_path.open("a+", encoding="utf-8") as handle:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
         try:
@@ -343,6 +363,7 @@ def compute_samples_statistics(samples: list[float]) -> dict[str, Any]:
     mean_val = float(statistics.fmean(ordered))
     p95_idx = min(count - 1, max(0, math.ceil(0.95 * count) - 1))
     stddev_val = float(statistics.stdev(ordered)) if count > 1 else 0.0
+    cv_pct = round((stddev_val / abs(mean_val)) * 100.0, 2) if mean_val > 0 else 0.0
     return {
         "count": count,
         "min": round(ordered[0], 4),
@@ -351,6 +372,7 @@ def compute_samples_statistics(samples: list[float]) -> dict[str, Any]:
         "p95": round(ordered[p95_idx], 4),
         "max": round(ordered[-1], 4),
         "stddev": round(stddev_val, 4),
+        "cv_pct": cv_pct,
     }
 
 
@@ -380,32 +402,54 @@ def compute_bundle_digest(app_bundle: Path) -> str:
     return f"sha256:{hasher.hexdigest()}"
 
 
-def extract_launch_idle_metrics(xcresult_path: Path) -> tuple[dict[str, tuple[list[float], str]], list[str]]:
-    """Extract app_launch_cold_ms, app_launch_warm_ms, and app_idle_memory_mib from xcresult."""
+def _detect_power_state(root: Path, device: FloorDevice, transport: str) -> str:
+    if device is FloorDevice.FLOOR_MAC and sys.platform == "darwin":
+        batt = _run_cmd(["pmset", "-g", "batt"], cwd=root, timeout=10).stdout.lower()
+        if "ac power" in batt:
+            return "ac_power"
+        if "battery power" in batt:
+            return "battery"
+        return "unknown"
+    return "wired_usb" if transport == "wired" else "wireless_unplugged_or_unknown"
+
+
+def _convert_memory_samples_mib(raw: list[float], unit: str) -> list[float]:
+    if unit == "kB":
+        return [round((v * 1000.0) / MIB_BYTES, 4) for v in raw]
+    if unit == "MB":
+        return [round((v * 1_000_000.0) / MIB_BYTES, 4) for v in raw]
+    return [round(v, 4) for v in raw]
+
+
+def _extract_exploration_summary(xcodebuild_output: str) -> dict[str, Any] | None:
+    matches = EXPLORATION_MARKER_RE.findall(xcodebuild_output)
+    if not matches:
+        return None
+    try:
+        parsed = json.loads(matches[-1])
+    except json.JSONDecodeError:
+        return None
+    return parsed if isinstance(parsed, dict) else None
+
+
+def _load_xcresult_metrics_entries(xcresult_path: Path) -> tuple[list[Any], list[str]]:
     proc = _run_cmd(
-        [
-            "xcrun",
-            "xcresulttool",
-            "get",
-            "test-results",
-            "metrics",
-            "--path",
-            str(xcresult_path),
-            "--compact",
-        ],
+        ["xcrun", "xcresulttool", "get", "test-results", "metrics", "--path", str(xcresult_path), "--compact"],
         cwd=xcresult_path.parent,
         timeout=60,
     )
     if proc.returncode != 0:
-        return {}, [f"PERF-09: xcresulttool metrics extraction failed: {proc.stderr.strip()}"]
+        return [], [f"PERF-09: xcresulttool metrics extraction failed: {proc.stderr.strip()}"]
     try:
         entries = json.loads(proc.stdout)
     except json.JSONDecodeError as exc:
-        return {}, [f"PERF-09: xcresulttool returned invalid JSON: {exc}"]
+        return [], [f"PERF-09: xcresulttool returned invalid JSON: {exc}"]
     if not isinstance(entries, list):
-        return {}, ["PERF-09: xcresulttool metrics output must be a list"]
+        return [], ["PERF-09: xcresulttool metrics output must be a list"]
+    return entries, []
 
-    extracted: dict[str, tuple[list[float], str]] = {}
+
+def _iter_xcresult_metrics(entries: list[Any]) -> Iterator[tuple[str, str, str, list[float]]]:
     for entry in entries:
         test_id = str(entry.get("testIdentifier") or "")
         for run in entry.get("testRuns", []):
@@ -413,24 +457,85 @@ def extract_launch_idle_metrics(xcresult_path: Path) -> tuple[dict[str, tuple[li
                 m_id = str(metric.get("identifier") or "")
                 unit = str(metric.get("unitOfMeasurement") or "")
                 raw = [float(x) for x in metric.get("measurements", []) if isinstance(x, (int, float))]
-                if not raw:
-                    continue
-                if "testApplicationLaunchSmokeMetric" in test_id and (
-                    "ApplicationLaunch" in m_id or ("Clock" in m_id and "app_launch_cold_ms" not in extracted)
-                ):
-                    scale = 1000.0 if unit == "s" else 1.0
-                    extracted["app_launch_cold_ms"] = ([round(v * scale, 4) for v in raw], "ms")
-                elif "testApplicationWarmLaunchSmokeMetric" in test_id and "Clock" in m_id:
-                    scale = 1000.0 if unit == "s" else 1.0
-                    extracted["app_launch_warm_ms"] = ([round(v * scale, 4) for v in raw], "ms")
-                elif "testApplicationIdleMemorySmokeMetric" in test_id and m_id.endswith(".physical_peak"):
-                    if unit == "kB":
-                        converted = [round((v * 1000.0) / MIB_BYTES, 4) for v in raw]
-                    elif unit == "MB":
-                        converted = [round((v * 1_000_000.0) / MIB_BYTES, 4) for v in raw]
-                    else:
-                        converted = [round(v, 4) for v in raw]
-                    extracted["app_idle_memory_mib"] = (converted, "MiB")
+                if raw:
+                    yield test_id, m_id, unit, raw
+
+
+def extract_inert_extension_bridge_metrics(
+    xcresult_path: Path,
+    xcodebuild_output: str,
+) -> tuple[dict[str, tuple[list[float], str]], dict[str, Any] | None, list[str]]:
+    """Extract inert_extension_bridge metrics and repeated-lifecycle exploratory record."""
+    entries, errs = _load_xcresult_metrics_entries(xcresult_path)
+    if errs:
+        return {}, None, errs
+    extracted: dict[str, tuple[list[float], str]] = {}
+    for test_id, m_id, unit, raw in _iter_xcresult_metrics(entries):
+        scale = 1000.0 if unit == "s" else 1.0
+        if "testInertExtensionLoadSmokeMetric" in test_id and "Clock" in m_id:
+            extracted["inert_extension_load_ms"] = ([round(v * scale, 4) for v in raw], "ms")
+        elif "testSyntheticBridgeRoundtripSmokeMetric" in test_id and "Clock" in m_id:
+            extracted["synthetic_bridge_roundtrip_ms"] = ([round(v * scale, 4) for v in raw], "ms")
+        elif "testRepeatedInertExtensionLifecycleTransitionsExploration" in test_id and m_id.endswith(".physical_peak"):
+            extracted["lifecycle_retained_memory_mib"] = (_convert_memory_samples_mib(raw, unit), "MiB")
+    exploration = _extract_exploration_summary(xcodebuild_output)
+    if exploration is not None and isinstance(exploration.get("message_count"), int):
+        extracted["lifecycle_message_count"] = ([float(exploration["message_count"])], "count")
+    return extracted, exploration, []
+
+
+def build_blocked_measurement_record(
+    *,
+    device_class: str,
+    device_model: str,
+    os_version: dict[str, str],
+    tool_versions: dict[str, str],
+    workload: str,
+    measured_commit: str,
+    code_tree_hash: str,
+    blocked_reason: str,
+    recorded_at_utc: str | None = None,
+) -> dict[str, Any]:
+    """Build an explicit blocked record without fabricating zero-cost metric values (026a-bdd B5)."""
+    timestamp = recorded_at_utc or dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    safe_ts = timestamp.replace(":", "").replace("-", "")
+    return {
+        "schema": 1,
+        "record_id": f"{safe_ts}-{device_class}-{workload}-{measured_commit[:7]}-blocked",
+        "recorded_at_utc": timestamp,
+        "device_class": device_class,
+        "device_model": device_model,
+        "os_version": os_version,
+        "tool_versions": tool_versions,
+        "fixture_identity": WORKLOAD_FIXTURE_IDENTITIES.get(workload, workload),
+        "workload": workload,
+        "measured_commit": measured_commit,
+        "code_tree_hash": code_tree_hash,
+        "build_digest": None,
+        "baseline_record": None,
+        "baseline_reason": "blocked",
+        "outcome": "blocked",
+        "blocked_reason": blocked_reason,
+        "values": [],
+    }
+
+
+def extract_launch_idle_metrics(xcresult_path: Path) -> tuple[dict[str, tuple[list[float], str]], list[str]]:
+    """Extract app_launch_cold_ms, app_launch_warm_ms, and app_idle_memory_mib from xcresult."""
+    entries, errs = _load_xcresult_metrics_entries(xcresult_path)
+    if errs:
+        return {}, errs
+    extracted: dict[str, tuple[list[float], str]] = {}
+    for test_id, m_id, unit, raw in _iter_xcresult_metrics(entries):
+        scale = 1000.0 if unit == "s" else 1.0
+        if "testApplicationLaunchSmokeMetric" in test_id and (
+            "ApplicationLaunch" in m_id or ("Clock" in m_id and "app_launch_cold_ms" not in extracted)
+        ):
+            extracted["app_launch_cold_ms"] = ([round(v * scale, 4) for v in raw], "ms")
+        elif "testApplicationWarmLaunchSmokeMetric" in test_id and "Clock" in m_id:
+            extracted["app_launch_warm_ms"] = ([round(v * scale, 4) for v in raw], "ms")
+        elif "testApplicationIdleMemorySmokeMetric" in test_id and m_id.endswith(".physical_peak"):
+            extracted["app_idle_memory_mib"] = (_convert_memory_samples_mib(raw, unit), "MiB")
     return extracted, []
 
 
@@ -576,8 +681,10 @@ def build_measurement_record(
         "tool_versions": tool_versions,
         "environment": {
             "transport": descriptor.transport,
+            "power_state": _detect_power_state(root, FloorDevice(descriptor.device_class), descriptor.transport),
             "thermal_state": "unmeasured",
         },
+        "fixture_identity": WORKLOAD_FIXTURE_IDENTITIES.get(workload, workload),
         "workload": workload,
         "measured_commit": measured_commit,
         "code_tree_hash": code_tree_hash,
@@ -596,6 +703,56 @@ def build_measurement_record(
     return record, not hard_cap_failed
 
 
+def _write_blocked_record_if_requested(
+    root: Path,
+    *,
+    device: FloorDevice,
+    workload: str,
+    reason: str,
+    tool_versions: dict[str, str] | None,
+    output_dir: Path | None,
+    write_blocked_record: bool,
+) -> Path | None:
+    if not write_blocked_record:
+        return None
+    measured_commit = run_git(root, ["rev-parse", "HEAD"]).stdout.decode("utf-8").strip()
+    code_tree_hash, _ = compute_code_tree_hash(root, ref="HEAD", include_worktree=True)
+    record = build_blocked_measurement_record(
+        device_class=device.value,
+        device_model=REQUIRED_MOBILE_PRODUCT_TYPE if device is FloorDevice.FLOOR_MOBILE else "Mac16,12",
+        os_version={
+            "name": "iPadOS" if device is FloorDevice.FLOOR_MOBILE else "macOS",
+            "version": "unavailable",
+            "build": "unavailable",
+        },
+        tool_versions=tool_versions or {"xcode": "unavailable", "swift": "unavailable"},
+        workload=workload,
+        measured_commit=measured_commit if len(measured_commit) == 40 else ("0" * 40),
+        code_tree_hash=code_tree_hash or ("sha256:" + "0" * 64),
+        blocked_reason=reason,
+    )
+    target_dir = output_dir or (root / MEASUREMENTS_DIR_REL)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    ts_slug = record["recorded_at_utc"].replace(":", "").replace("T", "-")
+    path = target_dir / f"{ts_slug}-{device.value}-{workload}-{record['measured_commit'][:7]}-blocked.json"
+    path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+    return path
+
+
+def _workload_only_testing_flags(ui_target: str, workload: str) -> list[str]:
+    if workload == INERT_BRIDGE_WORKLOAD:
+        return [
+            f"-only-testing:{ui_target}/InertExtensionBridgeBenchmarks/testInertExtensionLoadSmokeMetric",
+            f"-only-testing:{ui_target}/InertExtensionBridgeBenchmarks/testSyntheticBridgeRoundtripSmokeMetric",
+            f"-only-testing:{ui_target}/InertExtensionBridgeBenchmarks/testRepeatedInertExtensionLifecycleTransitionsExploration",
+        ]
+    return [
+        f"-only-testing:{ui_target}/LaunchIdleSmokeBenchmarks/testApplicationLaunchSmokeMetric",
+        f"-only-testing:{ui_target}/LaunchIdleSmokeBenchmarks/testApplicationWarmLaunchSmokeMetric",
+        f"-only-testing:{ui_target}/LaunchIdleSmokeBenchmarks/testApplicationIdleMemorySmokeMetric",
+    ]
+
+
 def run_physical_benchmark(
     root: Path,
     *,
@@ -607,12 +764,12 @@ def run_physical_benchmark(
     devicectl_json: Path | None = None,
     cause: dict[str, Any] | str | None = None,
     exploratory_check: dict[str, Any] | None = None,
+    write_blocked_record: bool = False,
 ) -> PerfRunResult:
-    """Execute physical floor-device benchmarks under per-device OS lock and write a P09 record."""
-    if workload != LAUNCH_IDLE_WORKLOAD:
-        return PerfRunResult(
-            1, "fail", f"PERF-09: unsupported R1 workload '{workload}' (expected '{LAUNCH_IDLE_WORKLOAD}')"
-        )
+    """Execute physical floor-device benchmarks under per-device OS lock and write a P09/026a record."""
+    if workload not in SUPPORTED_WORKLOADS:
+        allowed = ", ".join(SUPPORTED_WORKLOADS)
+        return PerfRunResult(1, "fail", f"PERF-09: unsupported R1 workload '{workload}' (expected one of: {allowed})")
 
     budgets, budget_errs = validate_budgets(root)
     if budget_errs or budgets is None:
@@ -620,12 +777,32 @@ def run_physical_benchmark(
 
     tool_versions, tool_err = detect_tool_versions(root)
     if tool_err or tool_versions is None:
-        return PerfRunResult(2, "blocked", tool_err or "PERF-09: BLOCKED — missing Xcode/Swift tools")
+        reason = tool_err or "PERF-09: BLOCKED — missing Xcode/Swift tools"
+        rec_path = _write_blocked_record_if_requested(
+            root,
+            device=device,
+            workload=workload,
+            reason=reason,
+            tool_versions=None,
+            output_dir=output_dir,
+            write_blocked_record=write_blocked_record,
+        )
+        return PerfRunResult(2, "blocked", reason, record_path=rec_path)
 
     with acquire_device_lock(device.value):
         descriptor, dev_err = detect_floor_device(root, device, devicectl_json=devicectl_json)
         if dev_err or descriptor is None:
-            return PerfRunResult(2, "blocked", dev_err or f"PERF-09: BLOCKED — {device.value} unavailable")
+            reason = dev_err or f"PERF-09: BLOCKED — {device.value} unavailable"
+            rec_path = _write_blocked_record_if_requested(
+                root,
+                device=device,
+                workload=workload,
+                reason=reason,
+                tool_versions=tool_versions,
+                output_dir=output_dir,
+                write_blocked_record=write_blocked_record,
+            )
+            return PerfRunResult(2, "blocked", reason, record_path=rec_path)
 
         if doctor_only:
             return PerfRunResult(
@@ -641,12 +818,20 @@ def run_physical_benchmark(
 
         resolved_team = _resolve_development_team(team_id)
         if not resolved_team:
-            return PerfRunResult(
-                2,
-                "blocked",
+            reason = (
                 "PERF-09: BLOCKED — unable to resolve Apple Development Team ID "
-                "(pass --team-id or set UNPOLAR_DEV_TEAM)",
+                "(pass --team-id or set UNPOLAR_DEV_TEAM)"
             )
+            rec_path = _write_blocked_record_if_requested(
+                root,
+                device=device,
+                workload=workload,
+                reason=reason,
+                tool_versions=tool_versions,
+                output_dir=output_dir,
+                write_blocked_record=write_blocked_record,
+            )
+            return PerfRunResult(2, "blocked", reason, record_path=rec_path)
 
         measured_commit = run_git(root, ["rev-parse", "HEAD"]).stdout.decode("utf-8").strip()
         code_tree_hash, tree_err = compute_code_tree_hash(root, ref="HEAD", include_worktree=True)
@@ -677,23 +862,52 @@ def run_physical_benchmark(
             str(dd),
             "-resultBundlePath",
             str(xcresult),
-            f"-only-testing:{ui_target}/LaunchIdleSmokeBenchmarks/testApplicationLaunchSmokeMetric",
-            f"-only-testing:{ui_target}/LaunchIdleSmokeBenchmarks/testApplicationWarmLaunchSmokeMetric",
-            f"-only-testing:{ui_target}/LaunchIdleSmokeBenchmarks/testApplicationIdleMemorySmokeMetric",
+            *_workload_only_testing_flags(ui_target, workload),
             "-allowProvisioningUpdates",
             "CODE_SIGN_STYLE=Automatic",
             "CODE_SIGN_IDENTITY=Apple Development",
             f"DEVELOPMENT_TEAM={resolved_team}",
         ]
-        proc = _run_cmd(cmd, cwd=root, timeout=360, detach_tty=True)
+        proc = _run_cmd(cmd, cwd=root, timeout=480, detach_tty=True)
         if proc.returncode != 0:
             tail = "\n".join(f"{proc.stdout}\n{proc.stderr}".strip().splitlines()[-30:])
             return PerfRunResult(1, "fail", f"PERF-09: xcodebuild test failed on {device.value}:\n{tail}")
 
-        extracted, ext_errs = extract_launch_idle_metrics(xcresult)
+        products_subdir = "Debug-iphoneos" if device is FloorDevice.FLOOR_MOBILE else "Debug"
+        app_bundle = dd / "Build" / "Products" / products_subdir / "Unpolar.app"
+        build_digest = compute_bundle_digest(app_bundle)
+
+        effective_exploratory = exploratory_check
+        if workload == INERT_BRIDGE_WORKLOAD:
+            extracted, raw_exp, ext_errs = extract_inert_extension_bridge_metrics(
+                xcresult, f"{proc.stdout}\n{proc.stderr}"
+            )
+            required_metrics: tuple[str, ...] = (
+                "inert_extension_load_ms",
+                "synthetic_bridge_roundtrip_ms",
+                "lifecycle_retained_memory_mib",
+                "lifecycle_message_count",
+            )
+            if raw_exp is not None and "lifecycle_retained_memory_mib" in extracted:
+                mem_samples = extracted["lifecycle_retained_memory_mib"][0]
+                mem_stats = compute_samples_statistics(mem_samples)
+                effective_exploratory = {
+                    **raw_exp,
+                    "hypothesis": "Repeated inert-extension lifecycle transitions retain stable memory with 1 bridge message per cycle.",
+                    "retained_memory_mib": mem_stats["median"],
+                    "retained_memory_delta_mib": round(mem_samples[-1] - mem_samples[0], 4) if mem_samples else 0.0,
+                    "measured_commit": measured_commit,
+                    "code_tree_hash": code_tree_hash,
+                    "build_digest": build_digest,
+                    "outcome": "pass"
+                    if raw_exp.get("message_count") == raw_exp.get("expected_message_count")
+                    else "fail",
+                }
+        else:
+            extracted, ext_errs = extract_launch_idle_metrics(xcresult)
+            required_metrics = ("app_launch_cold_ms", "app_launch_warm_ms", "app_idle_memory_mib")
         if ext_errs:
             return PerfRunResult(1, "fail", "\n".join(ext_errs))
-        required_metrics = ("app_launch_cold_ms", "app_launch_warm_ms", "app_idle_memory_mib")
         missing_metrics = [m for m in required_metrics if m not in extracted]
         if missing_metrics:
             return PerfRunResult(
@@ -701,10 +915,6 @@ def run_physical_benchmark(
                 "fail",
                 f"PERF-09: {device.value} xcresult missing expected metrics: {', '.join(missing_metrics)}",
             )
-
-        products_subdir = "Debug-iphoneos" if device is FloorDevice.FLOOR_MOBILE else "Debug"
-        app_bundle = dd / "Build" / "Products" / products_subdir / "Unpolar.app"
-        build_digest = compute_bundle_digest(app_bundle)
 
         repro_cmd = f"tools/repo perf-run --device {device.value} --workload {workload}"
         record, passed = build_measurement_record(
@@ -719,7 +929,7 @@ def run_physical_benchmark(
             budgets=budgets,
             command=repro_cmd,
             cause=cause,
-            exploratory_check=exploratory_check,
+            exploratory_check=effective_exploratory,
         )
 
         serialized = json.dumps(record, indent=2) + "\n"
@@ -759,92 +969,3 @@ def run_physical_benchmark(
                 "(non-blocking in R1; record 'cause' before committing; merge-blocking deferred to R2 PERF-R2-01)"
             )
         return PerfRunResult(0 if passed else 1, record["outcome"], msg, record_path=record_path)
-
-
-def _strip_sensitive_tokens(text: str) -> str:
-    cleaned = PATH_FRAGMENT_RE.sub("", text)
-    cleaned = SOURCE_LOC_RE.sub("", cleaned)
-    for _, pattern in RECORD_IDENTIFIER_PATTERNS:
-        cleaned = pattern.sub("", cleaned)
-    cleaned = HEX_ADDR_RE.sub("", cleaned)
-    return " ".join(cleaned.split()).strip()
-
-
-def sanitize_profile_text(raw_text: str, *, max_paths: int = 20) -> str:
-    """Convert raw sample/xctrace call-tree text into sanitized heaviest leaf call-path lines."""
-    stack: list[tuple[int, int, str, str]] = []
-    leaf_paths: list[tuple[int, str, str]] = []
-
-    def _flush_leaf(node: tuple[int, int, str, str], chain: list[tuple[int, int, str, str]]) -> None:
-        _, weight, _, _ = node
-        symbols = " -> ".join(item[2] for item in chain)
-        binaries = ", ".join(dict.fromkeys(item[3] for item in chain))
-        leaf_paths.append((weight, symbols, binaries))
-
-    has_child: list[bool] = []
-    for raw_line in raw_text.splitlines():
-        match = SAMPLE_TREE_LINE_RE.match(raw_line)
-        if not match:
-            continue
-        depth = len(match.group("prefix") or "")
-        weight = int(match.group("count"))
-        symbol = _strip_sensitive_tokens(match.group("symbol") or "")
-        binary = _strip_sensitive_tokens(match.group("binary") or "unknown") or "unknown"
-        if not symbol or weight <= 0:
-            continue
-        while stack and stack[-1][0] >= depth:
-            popped = stack.pop()
-            popped_had_child = has_child.pop()
-            if not popped_had_child:
-                _flush_leaf(popped, [*stack, popped])
-        if has_child:
-            has_child[-1] = True
-        stack.append((depth, weight, symbol, binary))
-        has_child.append(False)
-
-    while stack:
-        popped = stack.pop()
-        popped_had_child = has_child.pop()
-        if not popped_had_child:
-            _flush_leaf(popped, [*stack, popped])
-
-    leaf_paths.sort(key=lambda item: (-item[0], item[2], item[1]))
-    deduped: list[str] = []
-    seen: set[tuple[str, str]] = set()
-    for weight, path_symbols, binaries in leaf_paths:
-        key = (path_symbols, binaries)
-        if key in seen:
-            continue
-        seen.add(key)
-        deduped.append(f"weight={weight} | {path_symbols} | {binaries}")
-        if len(deduped) >= max_paths:
-            break
-    return ("\n".join(deduped) + "\n") if deduped else ""
-
-
-def write_sanitized_profile(
-    root: Path,
-    *,
-    input_path: Path,
-    output_path: Path,
-    max_paths: int = 20,
-) -> tuple[Path | None, list[str]]:
-    """Sanitize a raw profile export and write clean call paths under performance/profiles/."""
-    if not input_path.is_file():
-        return None, [f"PERF-09: raw profile input '{input_path}' does not exist"]
-    norm_out = (
-        normalize_rel_path(output_path.resolve().relative_to(root.resolve()).as_posix())
-        if output_path.resolve().is_relative_to(root.resolve())
-        else ""
-    )
-    if not norm_out.startswith(f"{PROFILES_DIR_REL.as_posix()}/"):
-        return None, [f"PERF-09: sanitized profile output must live under '{PROFILES_DIR_REL.as_posix()}/'"]
-    sanitized = sanitize_profile_text(input_path.read_text(encoding="utf-8", errors="replace"), max_paths=max_paths)
-    if not sanitized.strip():
-        return None, [f"PERF-09: no call paths parsed from '{input_path}'"]
-    violations = find_profile_violations(sanitized)
-    if violations:
-        return None, [f"PERF-09: sanitized profile still contains forbidden content: {', '.join(violations)}"]
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(sanitized, encoding="utf-8")
-    return output_path, []

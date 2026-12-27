@@ -175,10 +175,12 @@ class P15GitHubActionsEvidenceGatesTests(unittest.TestCase):
         jobs = doc["jobs"]
         self.assertIn("check-changelog", jobs)
         self.assertIn("check-behavioral-coverage", jobs)
-        self.assertIn("device-lab-floor-mobile", jobs)
-        self.assertIn("device-lab-floor-mac", jobs)
+        self.assertIn("check-r1-performance", jobs)
         for job_id, job in jobs.items():
             self.assertNotEqual(job.get("continue-on-error"), True, f"job {job_id} allows continue-on-error")
+            runs_on = job.get("runs-on")
+            runs_on_list = [runs_on] if isinstance(runs_on, str) else (runs_on or [])
+            self.assertNotIn("self-hosted", runs_on_list, f"job {job_id} uses forbidden self-hosted runner (ADR-0092)")
             for step in job.get("steps", []):
                 self.assertNotEqual(step.get("continue-on-error"), True, f"step in {job_id} allows continue-on-error")
 
@@ -219,7 +221,8 @@ class P15GitHubActionsEvidenceGatesTests(unittest.TestCase):
         )
         for surface in (WorkflowSurface.CI, WorkflowSurface.NIGHTLY, WorkflowSurface.RELEASE):
             generated = generate_device_lab_jobs(surface=surface, enabled=False)
-            self.assertEqual(set(generated.keys()), {"device-lab-floor-mobile", "device-lab-floor-mac"})
+            self.assertEqual(set(generated.keys()), {"check-r1-performance"})
+            self.assertEqual(generated["check-r1-performance"]["runs-on"], "ubuntu-latest")
 
         # Seeded deviation #1: setting continue-on-error: true on check-behavioral-coverage fails B1.
         with tempfile.TemporaryDirectory() as tmp:
@@ -346,7 +349,7 @@ class P15GitHubActionsEvidenceGatesTests(unittest.TestCase):
             self.assertEqual(bdd_ok.returncode, 0, bdd_ok.stdout + bdd_ok.stderr)
             self.assertEqual(_run_make(fixture, "check-hooks-and-ci").returncode, 0)
 
-            # ci-gate accepts skipped device-lab when run_device_lab=false, rejects when run_device_lab=true.
+            # ci-gate requires hosted check-r1-performance to succeed and rejects failure/skip.
             base_needs = {
                 "plan": {"result": "success"},
                 "check-fast-portable": {"result": "success"},
@@ -357,8 +360,7 @@ class P15GitHubActionsEvidenceGatesTests(unittest.TestCase):
                 "policy-gate": {"result": "success"},
                 "policy-approval": {"result": "skipped"},
                 "actionlint": {"result": "skipped"},
-                "device-lab-floor-mobile": {"result": "skipped"},
-                "device-lab-floor-mac": {"result": "skipped"},
+                "check-r1-performance": {"result": "success"},
             }
             gate_ok = _run_make(
                 REPO_ROOT,
@@ -371,17 +373,18 @@ class P15GitHubActionsEvidenceGatesTests(unittest.TestCase):
             )
             self.assertEqual(gate_ok.returncode, 0, gate_ok.stdout + gate_ok.stderr)
 
+            bad_needs = {**base_needs, "check-r1-performance": {"result": "skipped"}}
             gate_bad = _run_make(
                 REPO_ROOT,
                 "ci-gate",
                 extra_env={
-                    "NEEDS_JSON": json.dumps(base_needs),
-                    "PLAN_JSON": json.dumps({"run_actionlint": "false", "run_device_lab": "true"}),
+                    "NEEDS_JSON": json.dumps(bad_needs),
+                    "PLAN_JSON": json.dumps({"run_actionlint": "false", "run_device_lab": "false"}),
                     "POLICY_JSON": json.dumps({"needs_maintainer_approval": "false"}),
                 },
             )
             self.assertNotEqual(gate_bad.returncode, 0)
-            self.assertIn("device-lab-floor-mobile", gate_bad.stdout + gate_bad.stderr)
+            self.assertIn("check-r1-performance", gate_bad.stdout + gate_bad.stderr)
 
     def test_b5_device_lab_template_wraps_delivered_workloads_and_device_tests_in_device_lock(self) -> None:
         """@task-P15 B5: device-lab command template wraps workloads and device-tagged tests in tools/device-lock."""
@@ -430,11 +433,11 @@ class P15GitHubActionsEvidenceGatesTests(unittest.TestCase):
                 self.assertNotIn("unrecognized arguments", inner_out)
                 self.assertIn("PERF-09", inner_out)
 
-            # Executing check-device-lab via make and enabled+locked path both fail closed before 017b.
+            # Executing check-device-lab without tools/device-lock or on unknown workload fails closed with PERF-09.
             run_proc = _run_make(fixture, "check-device-lab", "DEVICE_CLASS=floor-mobile")
             self.assertNotEqual(run_proc.returncode, 0)
             self.assertIn("PERF-09", run_proc.stdout + run_proc.stderr)
-            self.assertIn("017b", run_proc.stdout + run_proc.stderr)
+            self.assertIn("tools/device-lock", run_proc.stdout + run_proc.stderr)
 
             enabled_code, enabled_errs, _ = run_device_lab(
                 fixture,
@@ -445,7 +448,7 @@ class P15GitHubActionsEvidenceGatesTests(unittest.TestCase):
                 enabled=True,
             )
             self.assertEqual(enabled_code, 1)
-            self.assertTrue(any("PERF-09" in e and "017b" in e for e in enabled_errs), enabled_errs)
+            self.assertTrue(any("PERF-09" in e and "unsupported" in e for e in enabled_errs), enabled_errs)
 
     def test_b6_device_lab_selects_only_changed_module_device_tests_and_catches_workload_only_deviation(
         self,
@@ -541,8 +544,7 @@ class P15GitHubActionsEvidenceGatesTests(unittest.TestCase):
         expected_targets = {
             "check-changelog": "make check-changelog",
             "check-behavioral-coverage": "make check-behavioral-coverage",
-            "device-lab-floor-mobile": "make check-device-lab DEVICE_CLASS=floor-mobile",
-            "device-lab-floor-mac": "make check-device-lab DEVICE_CLASS=floor-mac",
+            "check-r1-performance": "make check-r1-performance CHECK_COMMITTED_HISTORY=1",
         }
         for job_id, expected_call in expected_targets.items():
             run_script = jobs[job_id]["steps"][-1]["run"]
@@ -561,34 +563,28 @@ class P15GitHubActionsEvidenceGatesTests(unittest.TestCase):
             self.assertTrue(any("check-changelog" in e and "inline check logic" in e for e in errs), errs)
 
     def test_a2_device_lab_template_targets_device_lab_queue_and_uses_device_lock_wrapper(self) -> None:
-        """@task-P15 A2: device-lab jobs target device-lab queue and rely on tools/device-lock beyond concurrency."""
+        """@task-P15 A2: CI runs hosted ubuntu-latest PERF-09 evidence verification (zero self-hosted runners, ADR-0092) and local device commands use tools/device-lock."""
         doc = yaml.safe_load((REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
         jobs = doc["jobs"]
+        perf_job = jobs["check-r1-performance"]
+        self.assertEqual(perf_job["runs-on"], "ubuntu-latest")
         for device in (FloorDevice.FLOOR_MOBILE, FloorDevice.FLOOR_MAC):
-            job = jobs[f"device-lab-{device.value}"]
-            self.assertEqual(
-                job["runs-on"],
-                ["self-hosted", "macOS", "ARM64", "device-lab", device.value],
-            )
-            self.assertEqual(
-                job["concurrency"],
-                {"group": f"device-lab-{device.value}", "cancel-in-progress": False},
-            )
             lock_cmd = build_device_lab_lock_command(device)
             self.assertTrue(
                 lock_cmd.startswith(f"{DEVICE_LOCK_CLI} acquire --device {device.value} -- "),
                 lock_cmd,
             )
 
-        # Template drift (e.g., removing device-lab label) fails check_hooks_and_ci guard.
+        # Template drift (e.g., introducing a self-hosted runner) fails check_hooks_and_ci guard.
         with tempfile.TemporaryDirectory() as tmp:
             fixture, _ = _init_p15_fixture(Path(tmp))
             wf_path = fixture / ".github/workflows/ci.yml"
             wf_doc = yaml.safe_load(wf_path.read_text(encoding="utf-8"))
-            wf_doc["jobs"]["device-lab-floor-mobile"]["runs-on"] = ["macos-26"]
+            wf_doc["jobs"]["check-r1-performance"]["runs-on"] = ["self-hosted", "macOS"]
             wf_path.write_text(yaml.safe_dump(wf_doc, sort_keys=False), encoding="utf-8")
             errs, _ = check_hooks_and_ci(fixture)
-            self.assertTrue(any("device-lab-floor-mobile" in e and "drifted" in e for e in errs), errs)
+            self.assertTrue(any("self-hosted" in e for e in errs), errs)
+            self.assertTrue(any("check-r1-performance" in e and "drifted" in e for e in errs), errs)
 
 
 if __name__ == "__main__":

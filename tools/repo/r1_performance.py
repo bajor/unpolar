@@ -10,7 +10,8 @@ import yaml
 
 from .affected import compute_affected_for_repo
 from .changelog import resolve_merge_base
-from .git_ops import normalize_rel_path
+from .git_ops import normalize_rel_path, run_git
+from .ownership import load_module_registry
 from .perf_history import (
     DEVICE_CAP_MIB,
     MEASUREMENTS_DIR_REL,
@@ -20,6 +21,7 @@ from .perf_history import (
     LoadedRecord,
     check_append_only_evidence,
     check_metric_against_budget,
+    check_simulator_rejection,
     collect_informational_regressions,
     compute_code_tree_hash,
     is_number,
@@ -36,9 +38,33 @@ from .perf_validators import (
     PROFILE_CAPS_MIB,
     check_memory_ledger,
 )
+from .release_scope import FORBIDDEN_ALWAYS_MODULES
 
 PERF_DIR = Path("perf")
+WORKLOADS_REL = Path("perf/workloads.yaml")
 LIVE_CI_DEFAULT_DIR_REL = Path("build/perf")
+PERF_CLOSURE_ROOT_FILES: frozenset[str] = frozenset(
+    {
+        "perf/budgets.yaml",
+        "perf/memory-ledger.yaml",
+        "perf/bundled-models.lock.json",
+        "Package.swift",
+        "Package.resolved",
+        "package.json",
+        "pnpm-lock.yaml",
+        "project.yml",
+    }
+)
+PERF_CLOSURE_ROOT_PREFIXES: tuple[str, ...] = ("Unpolar.xcodeproj/",)
+FORBIDDEN_WORKLOAD_DEP_TOKENS: tuple[str, ...] = (
+    "collection",
+    "redaction",
+    "training",
+    "sync",
+    "premium",
+    "cloudkit",
+    "storekit",
+)
 EXPECTED_DISTRIBUTION: dict[str, Any] = {
     "in_app_device_check": "none",
     "ios_required_device_capabilities": ["iphone-performance-gaming-tier"],
@@ -98,6 +124,56 @@ def _validate_bootstrap_tolerances(budgets: dict[str, Any]) -> list[str]:
         reg = entry.get("max_regression_pct")
         if not is_number(reg) or reg <= 0:
             errors.append(f"PERF-09: bootstrap_tolerances.launch_idle.{metric}.max_regression_pct must be > 0")
+    inert = bt.get("inert_extension_bridge")
+    if isinstance(inert, dict):
+        for metric, min_reg in (
+            ("inert_extension_load_ms", 0.0001),
+            ("synthetic_bridge_roundtrip_ms", 0.0001),
+            ("lifecycle_retained_memory_mib", 0.0001),
+            ("lifecycle_message_count", 0.0),
+        ):
+            entry = inert.get(metric)
+            if not isinstance(entry, dict):
+                errors.append(f"PERF-09: bootstrap_tolerances.inert_extension_bridge missing '{metric}'")
+                continue
+            reg = entry.get("max_regression_pct")
+            if not is_number(reg) or float(reg) < min_reg:
+                errors.append(
+                    f"PERF-09: bootstrap_tolerances.inert_extension_bridge.{metric}.max_regression_pct is invalid"
+                )
+    return errors
+
+
+def validate_workloads_manifest(root: Path) -> list[str]:
+    """Validate perf/workloads.yaml delivered R1 cases load zero unscheduled collection/training deps (026a-bdd A3)."""
+    manifest_path = root / WORKLOADS_REL
+    if not manifest_path.is_file():
+        return []
+    doc, errs = _load_yaml_mapping(manifest_path, WORKLOADS_REL.as_posix())
+    if errs or doc is None:
+        return errs
+    workloads = doc.get("workloads")
+    if not isinstance(workloads, list) or not workloads:
+        return [f"PERF-09: {WORKLOADS_REL.as_posix()} must define a non-empty 'workloads' list"]
+    errors: list[str] = []
+    for idx, item in enumerate(workloads):
+        if not isinstance(item, dict):
+            errors.append(f"PERF-09: {WORKLOADS_REL.as_posix()} workloads[{idx}] must be a mapping")
+            continue
+        wl_id = str(item.get("id") or f"workloads[{idx}]").strip()
+        if item.get("delivered") is True and str(item.get("release") or "R1").strip() != "R1":
+            errors.append(f"REL-01: delivered workload '{wl_id}' must target release R1")
+        deps = item.get("dependencies", [])
+        if isinstance(deps, list):
+            for dep in deps:
+                dep_str = str(dep).strip()
+                lower_dep = dep_str.lower()
+                if dep_str in FORBIDDEN_ALWAYS_MODULES or any(
+                    tok in lower_dep for tok in FORBIDDEN_WORKLOAD_DEP_TOKENS
+                ):
+                    errors.append(
+                        f"REL-01: workload '{wl_id}' loads unscheduled collection/training dependency '{dep_str}'"
+                    )
     return errors
 
 
@@ -163,7 +239,7 @@ def _validate_legacy_flat_record(
         )
         return None, [msg]
 
-    errors: list[str] = []
+    errors: list[str] = check_simulator_rejection(rec, f"candidate record[{idx}]", raw_device)
     raw_outcome = rec.get("outcome")
     if not isinstance(raw_outcome, str) or not raw_outcome.strip():
         errors.append(f"PERF-09: candidate record[{idx}] for '{raw_device}' is missing explicit 'outcome'")
@@ -276,6 +352,7 @@ def _evaluate_live_ci_records(
     records_path: Path,
     required_devices: tuple[str, ...],
     enforce_regression_budget: bool = False,
+    require_exploratory: bool = False,
     head: str = "HEAD",
     include_worktree: bool = True,
 ) -> tuple[list[str], list[str], int, set[str]]:
@@ -307,6 +384,7 @@ def _evaluate_live_ci_records(
                 root=root,
                 require_cause_on_threshold=False,
                 enforce_regression_budget=enforce_regression_budget,
+                require_exploratory=require_exploratory,
             )
             if expected_tree_hash is not None:
                 rec_tree = str(enriched.data.get("code_tree_hash") or "").strip()
@@ -347,6 +425,8 @@ def _check_committed_history_mode(
     base: str | None,
     head: str,
     include_worktree: bool,
+    enforce_regressions: bool = False,
+    require_exploratory: bool = False,
 ) -> PerformanceCheckResult:
     docs_only, scope_errs = _evaluate_docs_only_scope(root, base=base, head=head, include_worktree=include_worktree)
     if scope_errs:
@@ -462,16 +542,18 @@ def _check_committed_history_mode(
                     )
 
             # ADR-0073: R1 slowdown deltas past max_regression_pct are informational (non-blocking)
-            # once cause is recorded; merge-blocking regression enforcement moves to R2 PERF-R2-01.
+            # unless enforce_regressions=True is requested (026a B2 / R2 PERF-R2-01).
             _, newest_budget_errs = validate_structured_record(
                 newest,
                 budgets=budgets,
                 records_by_path=records_by_path,
                 root=root,
-                require_cause_on_threshold=True,
-                enforce_regression_budget=False,
+                require_cause_on_threshold=not enforce_regressions,
+                enforce_regression_budget=enforce_regressions,
+                require_exploratory=require_exploratory,
             )
-            informational_notices.extend(collect_informational_regressions(newest, budgets))
+            if not enforce_regressions:
+                informational_notices.extend(collect_informational_regressions(newest, budgets))
             for err in newest_budget_errs:
                 if err not in errors:
                     errors.append(err)
@@ -495,6 +577,85 @@ def _check_committed_history_mode(
     )
 
 
+def _detect_current_ref(root: Path, explicit_ref: str | None) -> str:
+    if explicit_ref and explicit_ref.strip():
+        return explicit_ref.strip()
+    tag_proc = run_git(root, ["describe", "--tags", "--exact-match", "HEAD"], check=False)
+    if tag_proc.returncode == 0 and tag_proc.stdout.decode("utf-8", errors="replace").strip():
+        return f"refs/tags/{tag_proc.stdout.decode('utf-8', errors='replace').strip()}"
+    branch_proc = run_git(root, ["symbolic-ref", "--short", "HEAD"], check=False)
+    if branch_proc.returncode == 0:
+        return branch_proc.stdout.decode("utf-8", errors="replace").strip()
+    return ""
+
+
+def _is_perf_gated_ref(ref_name: str) -> bool:
+    cleaned = ref_name.strip()
+    if cleaned.startswith("refs/tags/"):
+        tag = cleaned[len("refs/tags/") :]
+        return tag.startswith("v") and len(tag) > 1
+    if cleaned.startswith("refs/heads/"):
+        cleaned = cleaned[len("refs/heads/") :]
+    return cleaned.startswith(("perf/", "bump/")) or (cleaned.startswith("v") and len(cleaned) > 1)
+
+
+def _direct_perf_closure_touched(root: Path, changed_files: tuple[str, ...]) -> bool:
+    registry, errs = load_module_registry(root)
+    if errs or registry is None:
+        return False
+    perf_prefixes = tuple(f"{mod.path.rstrip('/')}/" for mod in registry.modules if mod.device_perf)
+    for raw in changed_files:
+        norm = normalize_rel_path(raw)
+        if norm in PERF_CLOSURE_ROOT_FILES or norm.startswith(PERF_CLOSURE_ROOT_PREFIXES):
+            return True
+        if any(norm.startswith(prefix) for prefix in perf_prefixes):
+            return True
+    return False
+
+
+def is_perf_gated_change(root: Path, *, ref_name: str, changed_files: tuple[str, ...]) -> bool:
+    """Return True when ref_name (perf/*, bump/*, release tag) or changed_files require PERF-09 evidence."""
+    return _is_perf_gated_ref(ref_name) or _direct_perf_closure_touched(root, changed_files)
+
+
+def check_pre_push_performance(
+    root: Path,
+    *,
+    base: str | None = None,
+    head: str = "HEAD",
+    ref_name: str | None = None,
+) -> PerformanceCheckResult:
+    """Enforce PERF-09 locally in .githooks/pre-push on perf/*, bump/*, release tags, and perf-closure changes (ADR-0092)."""
+    effective_base = base
+    if effective_base is None:
+        for candidate in ("origin/main", "main"):
+            if run_git(root, ["rev-parse", "--verify", f"{candidate}^{{commit}}"], check=False).returncode == 0:
+                effective_base = candidate
+                break
+    selection, scope_errs = compute_affected_for_repo(
+        root,
+        base=effective_base,
+        head=head,
+        include_worktree=False,
+    )
+    if scope_errs or selection is None:
+        return PerformanceCheckResult(tuple(scope_errs or ["PERF-09: affected scope check failed"]), "", 0, (), "fail")
+    if not selection.changed_files or selection.docs_only:
+        return PerformanceCheckResult((), "", 0, (), "not-applicable")
+
+    resolved_ref = _detect_current_ref(root, ref_name)
+    if not _is_perf_gated_ref(resolved_ref) and not _direct_perf_closure_touched(root, selection.changed_files):
+        return PerformanceCheckResult((), "", 0, (), "not-applicable")
+
+    return check_r1_performance(
+        root,
+        check_committed_history=True,
+        base=effective_base,
+        head=head,
+        include_worktree=False,
+    )
+
+
 def check_r1_performance(
     root: Path,
     *,
@@ -504,11 +665,13 @@ def check_r1_performance(
     require_records: bool = False,
     live_ci: bool = False,
     check_committed_history: bool = False,
+    enforce_regressions: bool = False,
+    require_exploratory: bool = False,
     base: str | None = None,
     head: str = "HEAD",
     include_worktree: bool = True,
 ) -> PerformanceCheckResult:
-    """Validate R1 budgets, memory ledger (PERF-03), and live/committed device history (PERF-09)."""
+    """Validate R1 budgets, memory ledger (PERF-03), workloads (A3), and device history (PERF-09)."""
     if live_ci and check_committed_history:
         return PerformanceCheckResult(
             ("PERF-09: --live-ci and --check-committed-history are mutually exclusive modes",),
@@ -519,7 +682,8 @@ def check_r1_performance(
         )
     budgets, budget_errs = validate_budgets(root)
     ledger_errs = list(check_memory_ledger(root).errors)
-    errors: list[str] = [*budget_errs, *ledger_errs]
+    workload_errs = validate_workloads_manifest(root)
+    errors: list[str] = [*budget_errs, *ledger_errs, *workload_errs]
 
     if device_class is not None and device_class not in REQUIRED_FLOOR_DEVICE_NAMES:
         errors.append(
@@ -545,6 +709,8 @@ def check_r1_performance(
             base=base,
             head=head,
             include_worktree=include_worktree,
+            enforce_regressions=enforce_regressions,
+            require_exploratory=require_exploratory,
         )
 
     if live_ci or records_path is not None:
@@ -567,7 +733,8 @@ def check_r1_performance(
             budgets=budgets,
             records_path=target_records,
             required_devices=live_required,
-            enforce_regression_budget=not live_ci,
+            enforce_regression_budget=enforce_regressions or (not live_ci),
+            require_exploratory=require_exploratory,
             head=head,
             include_worktree=include_worktree,
         )

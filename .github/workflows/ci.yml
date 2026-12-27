@@ -37,6 +37,7 @@ jobs:
       device_lab_eligible: ${{ steps.scope.outputs.device_lab_eligible }}
       device_lab_enabled: ${{ steps.scope.outputs.device_lab_enabled }}
       run_device_lab: ${{ steps.scope.outputs.run_device_lab }}
+      run_perf_evidence: ${{ steps.scope.outputs.run_perf_evidence }}
       run_consent: ${{ steps.scope.outputs.run_consent }}
       run_filter_settings: ${{ steps.scope.outputs.run_filter_settings }}
       run_model_management: ${{ steps.scope.outputs.run_model_management }}
@@ -755,19 +756,14 @@ jobs:
           else
             make check-behavioral-evidence BASE_SHA= COMMIT="$COMMIT"
           fi
-  device-lab-floor-mobile:
-    name: device-lab floor-mobile (disabled until 017b; PERF-09 BDD-01)
-    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_device_lab == 'true' }}
-    runs-on:
-      - self-hosted
-      - macOS
-      - ARM64
-      - device-lab
-      - floor-mobile
-    concurrency:
-      group: device-lab-floor-mobile
-      cancel-in-progress: false
-    timeout-minutes: 60
+  check-r1-performance:
+    name: make check-r1-performance (PERF-09; hosted evidence verification)
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -779,64 +775,19 @@ jobs:
           enable-cache: true
       - name: Sync tooling environment
         run: uv sync --frozen --no-install-project
-      - name: Run floor-mobile device-lab checks (activated in 017b)
+      - name: Verify R1 performance budgets, workloads, and history hygiene (PERF-09)
+        if: ${{ needs.plan.outputs.run_perf_evidence != 'true' }}
+        run: make check-r1-performance
+      - name: Verify committed R1 performance evidence freshness and verdicts (PERF-09)
+        if: ${{ needs.plan.outputs.run_perf_evidence == 'true' }}
         env:
           PLAN_BASE_SHA: ${{ needs.plan.outputs.base_sha }}
-          COMMIT: ${{ github.sha }}
         run: |
           if [ -n "$PLAN_BASE_SHA" ]; then
-            make check-device-lab DEVICE_CLASS=floor-mobile BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT"
+            make check-r1-performance CHECK_COMMITTED_HISTORY=1 BASE_SHA="$PLAN_BASE_SHA"
           else
-            make check-device-lab DEVICE_CLASS=floor-mobile BASE_SHA= COMMIT="$COMMIT"
+            make check-r1-performance CHECK_COMMITTED_HISTORY=1 BASE_SHA=
           fi
-    needs:
-      - plan
-      - check-fast-portable
-      - check-changelog
-      - check-behavioral-coverage
-      - check-traceability
-      - hygiene
-  device-lab-floor-mac:
-    name: device-lab floor-mac (disabled until 017b; PERF-09 BDD-01)
-    if: ${{ !failure() && !cancelled() && needs.plan.outputs.run_device_lab == 'true' }}
-    runs-on:
-      - self-hosted
-      - macOS
-      - ARM64
-      - device-lab
-      - floor-mac
-    concurrency:
-      group: device-lab-floor-mac
-      cancel-in-progress: false
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: 0.11.7
-          python-version: '3.12'
-          enable-cache: true
-      - name: Sync tooling environment
-        run: uv sync --frozen --no-install-project
-      - name: Run floor-mac device-lab checks (activated in 017b)
-        env:
-          PLAN_BASE_SHA: ${{ needs.plan.outputs.base_sha }}
-          COMMIT: ${{ github.sha }}
-        run: |
-          if [ -n "$PLAN_BASE_SHA" ]; then
-            make check-device-lab DEVICE_CLASS=floor-mac BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT"
-          else
-            make check-device-lab DEVICE_CLASS=floor-mac BASE_SHA= COMMIT="$COMMIT"
-          fi
-    needs:
-      - plan
-      - check-fast-portable
-      - check-changelog
-      - check-behavioral-coverage
-      - check-traceability
-      - hygiene
   ci-gate:
     name: ci-gate
     if: always()
@@ -865,8 +816,7 @@ jobs:
       - check-apple
       - apple-smoke
       - check-behavioral-evidence
-      - device-lab-floor-mobile
-      - device-lab-floor-mac
+      - check-r1-performance
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

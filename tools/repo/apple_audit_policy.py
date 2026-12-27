@@ -113,6 +113,9 @@ DEVICE_ONLY_PERF_BENCHMARKS: tuple[str, ...] = (
     "LaunchIdleSmokeBenchmarks/testApplicationLaunchSmokeMetric",
     "LaunchIdleSmokeBenchmarks/testApplicationWarmLaunchSmokeMetric",
     "LaunchIdleSmokeBenchmarks/testApplicationIdleMemorySmokeMetric",
+    "InertExtensionBridgeBenchmarks/testInertExtensionLoadSmokeMetric",
+    "InertExtensionBridgeBenchmarks/testSyntheticBridgeRoundtripSmokeMetric",
+    "InertExtensionBridgeBenchmarks/testRepeatedInertExtensionLifecycleTransitionsExploration",
 )
 DEVICE_ONLY_IOS_TESTS: tuple[str, ...] = (
     *DEVICE_ONLY_PERF_BENCHMARKS,

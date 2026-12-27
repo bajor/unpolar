@@ -43,6 +43,22 @@ bootstrap_tolerances:
     app_idle_memory_mib:
       max: null
       max_regression_pct: 10
+  inert_extension_bridge:
+    warmup_iterations: 1
+    measured_iterations: 5
+    lifecycle_cycles: 5
+    inert_extension_load_ms:
+      max: null
+      max_regression_pct: 20
+    synthetic_bridge_roundtrip_ms:
+      max: null
+      max_regression_pct: 20
+    lifecycle_retained_memory_mib:
+      max: null
+      max_regression_pct: 10
+    lifecycle_message_count:
+      max: null
+      max_regression_pct: 0
 # [design choice] PERF-04 script bundle byte caps enforced from the esbuild metafile (Task 019).
 extension_bundle_bytes:
   background.js: 32768

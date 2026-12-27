@@ -16,21 +16,19 @@ from .behavioral_tags import ScopeTag, discover_tests_in_tree
 from .git_ops import list_changed_files, list_diff_paths
 from .ownership import ModuleRegistry, OwnerKind, classify_path, load_module_registry
 
-# Activated by task 017b once owner-supplied self-hosted device-lab runners exist.
+# Local-only physical device execution behind tools/device-lock (ADR-0092; self-hosted runners 017b/017c withdrawn).
 DEVICE_LAB_ENABLED = False
 DEVICE_LOCK_CLI = "tools/device-lock"
 DEVICE_LAB_PYTHON_BIN = ".venv/bin/python"
 WORKLOADS_MANIFEST_REL = Path("perf/workloads.yaml")
+PERF_EVIDENCE_JOB_ID = "check-r1-performance"
 CHECKOUT_ACTION = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"
 SETUP_UV_ACTION = "astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951"
 UV_VERSION = "0.11.7"
 PYTHON_VERSION = "3.12"
-CI_DEVICE_LAB_NEEDS: tuple[str, ...] = (
+CI_PERF_EVIDENCE_NEEDS: tuple[str, ...] = (
     "plan",
     "check-fast-portable",
-    "check-changelog",
-    "check-behavioral-coverage",
-    "check-traceability",
     "hygiene",
 )
 
@@ -356,55 +354,57 @@ def select_device_lab_targets(
     ), []
 
 
-def _device_lab_job_if_expr(surface: WorkflowSurface, *, enabled: bool) -> str:
+def _build_hosted_perf_evidence_job(*, surface: WorkflowSurface) -> dict[str, Any]:
+    """Build portable GitHub-hosted ubuntu-latest PERF-09 evidence verification job (ADR-0092)."""
+    steps: list[dict[str, Any]] = [
+        {"uses": CHECKOUT_ACTION, "with": {"fetch-depth": 0}},
+        {
+            "uses": SETUP_UV_ACTION,
+            "with": {"version": UV_VERSION, "python-version": PYTHON_VERSION, "enable-cache": True},
+        },
+        {"name": "Sync tooling environment", "run": "uv sync --frozen --no-install-project"},
+    ]
     if surface is WorkflowSurface.CI:
-        return "${{ !failure() && !cancelled() && needs.plan.outputs.run_device_lab == 'true' }}"
-    if enabled:
-        return "${{ !failure() && !cancelled() }}"
-    return "${{ false && !failure() && !cancelled() }}"
-
-
-def _build_single_device_lab_job(
-    device: FloorDevice,
-    *,
-    surface: WorkflowSurface,
-    enabled: bool,
-) -> dict[str, Any]:
-    state_label = "enabled" if enabled else "disabled until 017b"
-    run_block = (
-        'if [ -n "$PLAN_BASE_SHA" ]; then\n'
-        f"  make check-device-lab DEVICE_CLASS={device.value} "
-        'BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT"\n'
-        "else\n"
-        f'  make check-device-lab DEVICE_CLASS={device.value} BASE_SHA= COMMIT="$COMMIT"\n'
-        "fi\n"
-    )
-    job: dict[str, Any] = {
-        "name": f"device-lab {device.value} ({state_label}; PERF-09 BDD-01)",
-        "if": _device_lab_job_if_expr(surface, enabled=enabled),
-        "runs-on": device_lab_runner_labels(device),
-        "concurrency": device_lab_concurrency(device),
-        "timeout-minutes": 60,
-        "steps": [
-            {"uses": CHECKOUT_ACTION, "with": {"fetch-depth": 0}},
-            {
-                "uses": SETUP_UV_ACTION,
-                "with": {"version": UV_VERSION, "python-version": PYTHON_VERSION, "enable-cache": True},
-            },
-            {"name": "Sync tooling environment", "run": "uv sync --frozen --no-install-project"},
-            {
-                "name": f"Run {device.value} device-lab checks (activated in 017b)",
-                "env": {
-                    "PLAN_BASE_SHA": "${{ needs.plan.outputs.base_sha }}" if surface is WorkflowSurface.CI else "",
-                    "COMMIT": "${{ github.sha }}",
+        steps.extend(
+            [
+                {
+                    "name": "Verify R1 performance budgets, workloads, and history hygiene (PERF-09)",
+                    "if": "${{ needs.plan.outputs.run_perf_evidence != 'true' }}",
+                    "run": "make check-r1-performance",
                 },
-                "run": run_block,
-            },
-        ],
+                {
+                    "name": "Verify committed R1 performance evidence freshness and verdicts (PERF-09)",
+                    "if": "${{ needs.plan.outputs.run_perf_evidence == 'true' }}",
+                    "env": {"PLAN_BASE_SHA": "${{ needs.plan.outputs.base_sha }}"},
+                    "run": (
+                        'if [ -n "$PLAN_BASE_SHA" ]; then\n'
+                        '  make check-r1-performance CHECK_COMMITTED_HISTORY=1 BASE_SHA="$PLAN_BASE_SHA"\n'
+                        "else\n"
+                        "  make check-r1-performance CHECK_COMMITTED_HISTORY=1 BASE_SHA=\n"
+                        "fi\n"
+                    ),
+                },
+            ]
+        )
+        return {
+            "name": "make check-r1-performance (PERF-09; hosted evidence verification)",
+            "needs": list(CI_PERF_EVIDENCE_NEEDS),
+            "runs-on": "ubuntu-latest",
+            "timeout-minutes": 10,
+            "steps": steps,
+        }
+    steps.append(
+        {
+            "name": "Verify committed R1 performance evidence on nightly schedule (PERF-09)",
+            "run": "make check-r1-performance CHECK_COMMITTED_HISTORY=1",
+        }
+    )
+    return {
+        "name": "nightly PERF-09 committed evidence verification (PERF-09)",
+        "runs-on": "ubuntu-latest",
+        "timeout-minutes": 10,
+        "steps": steps,
     }
-    if surface is WorkflowSurface.CI:
-        job["needs"] = list(CI_DEVICE_LAB_NEEDS)
-    return job
 
 
 def generate_device_lab_jobs(
@@ -412,24 +412,22 @@ def generate_device_lab_jobs(
     surface: WorkflowSurface = WorkflowSurface.CI,
     enabled: bool = DEVICE_LAB_ENABLED,
 ) -> dict[str, dict[str, Any]]:
-    """Generate canonical device-lab job definitions for floor-mobile and floor-mac."""
-    return {
-        device_lab_job_id(device): _build_single_device_lab_job(device, surface=surface, enabled=enabled)
-        for device in REQUIRED_FLOOR_DEVICES
-    }
+    """Generate GitHub-hosted PERF-09 evidence verification job (zero self-hosted runners, ADR-0092)."""
+    _ = enabled
+    return {PERF_EVIDENCE_JOB_ID: _build_hosted_perf_evidence_job(surface=surface)}
 
 
-def _diff_single_device_lab_job(
+def _diff_hosted_perf_job(
     rel_path: str,
     job_id: str,
     actual: Any,
     expected_job: dict[str, Any],
 ) -> list[str]:
     if not isinstance(actual, dict):
-        return [f"GEN-01: {rel_path}: missing required device-lab template job '{job_id}'"]
+        return [f"GEN-01: {rel_path}: missing required hosted PERF-09 evidence job '{job_id}'"]
     drifted = [
         field
-        for field in ("needs", "if", "runs-on", "concurrency", "timeout-minutes", "steps")
+        for field in ("needs", "runs-on", "timeout-minutes", "steps")
         if actual.get(field) != expected_job.get(field)
     ]
     return [
@@ -444,11 +442,11 @@ def check_ci_device_lab_jobs(
     *,
     enabled: bool = DEVICE_LAB_ENABLED,
 ) -> list[str]:
-    """Verify .github/workflows/ci.yml carries exact canonical device-lab job templates."""
+    """Verify .github/workflows/ci.yml carries exact hosted PERF-09 evidence job with zero self-hosted runners."""
     expected = generate_device_lab_jobs(surface=WorkflowSurface.CI, enabled=enabled)
     errors: list[str] = []
     for job_id, expected_job in expected.items():
-        errors.extend(_diff_single_device_lab_job(rel_path, job_id, jobs.get(job_id), expected_job))
+        errors.extend(_diff_hosted_perf_job(rel_path, job_id, jobs.get(job_id), expected_job))
     return errors
 
 
@@ -463,7 +461,7 @@ def run_device_lab(
     locked: bool = False,
     enabled: bool = DEVICE_LAB_ENABLED,
 ) -> tuple[int, list[str], str]:
-    """Fail-closed device-lab execution entry point prior to 017b runner provisioning."""
+    """Local physical-device runner behind tools/device-lock (ADR-0092)."""
     selection, errors = select_device_lab_targets(
         root,
         device=device,
@@ -473,24 +471,24 @@ def run_device_lab(
     )
     if errors or selection is None:
         return 1, errors, ""
-    if not enabled:
-        disabled_msg = (
-            f"PERF-09: device-lab execution for '{device.value}' is disabled until task 017b "
-            "provisions self-hosted device-lab runners and tools/device-lock"
-        )
-        return 1, [disabled_msg], ""
     lock_path = root / DEVICE_LOCK_CLI
     if not locked and not lock_path.is_file():
         missing_lock_msg = (
             f"PERF-09: missing canonical OS lockfile wrapper '{DEVICE_LOCK_CLI}' "
-            f"required before running '{device.value}' checks (section 24.3)"
+            f"required before running '{device.value}' checks (ADR-0092)"
         )
         return 1, [missing_lock_msg], ""
     planned_workloads = workloads or selection.delivered_workloads
-    planned_tests = device_tests or selection.device_tests
-    not_impl_msg = (
-        f"PERF-09: physical device-lab execution for '{device.value}' "
-        f"(commit={commit or 'HEAD'}, workloads={len(planned_workloads)}, "
-        f"device_tests={len(planned_tests)}) is not activated until task 017b provisions runners"
-    )
-    return 1, [not_impl_msg], ""
+    if not planned_workloads:
+        return 1, [f"PERF-09: no delivered workloads configured for '{device.value}' in perf/workloads.yaml"], ""
+
+    from .perf_runner import run_physical_benchmark
+
+    messages: list[str] = []
+    for workload_id in planned_workloads:
+        res = run_physical_benchmark(root, device=device, workload=workload_id)
+        if res.exit_code != 0:
+            return res.exit_code, [res.message], "\n".join(messages)
+        messages.append(res.message)
+    _ = commit, device_tests
+    return 0, [], "\n".join(messages)

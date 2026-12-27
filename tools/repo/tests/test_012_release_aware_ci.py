@@ -645,8 +645,7 @@ class Task012ReleaseAwareCITests(unittest.TestCase):
             "check-fast-swift",
             "check-apple",
             "check-behavioral-evidence",
-            "device-lab-floor-mobile",
-            "device-lab-floor-mac",
+            "check-r1-performance",
             "ci-gate",
         ):
             self.assertIn(required_job, jobs, f"Missing required CI job '{required_job}'")
@@ -790,6 +789,7 @@ class Task012ReleaseAwareCITests(unittest.TestCase):
             "policy-gate": {"result": "success"},
             "policy-approval": {"result": "skipped"},
             "actionlint": {"result": "skipped"},
+            "check-r1-performance": {"result": "success"},
             "check-behavioral-evidence": {"result": "success"},
             "shared-contracts-ts": {"result": "success"},
         }

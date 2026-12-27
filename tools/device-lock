@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""Per-device advisory OS lockfile wrapper for local physical device runs (ADR-0092, Task 026a)."""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+VALID_DEVICES: frozenset[str] = frozenset({"floor-mobile", "floor-mac"})
+DEFAULT_LOCK_DIR = Path("/tmp/unpolar-device-locks")
+LOCK_DIR_ENV = "UNPOLAR_DEVICE_LOCK_DIR"
+LOCK_HELD_ENV = "UNPOLAR_DEVICE_LOCK_HELD"
+
+
+def _parse_args(argv: list[str]) -> tuple[str, list[str]]:
+    parser = argparse.ArgumentParser(
+        prog="tools/device-lock",
+        description="Acquire an exclusive per-device OS lock before running a physical device command.",
+    )
+    sub = parser.add_subparsers(dest="action", required=True)
+    acq = sub.add_parser("acquire", help="Acquire exclusive device lock and run command after '--'")
+    acq.add_argument("--device", choices=sorted(VALID_DEVICES), required=True)
+    acq.add_argument("command", nargs=argparse.REMAINDER)
+
+    args = parser.parse_args(argv)
+    cmd = list(args.command)
+    if cmd and cmd[0] == "--":
+        cmd = cmd[1:]
+    if not cmd:
+        parser.error("missing command after '--'")
+    return str(args.device), cmd
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Acquire exclusive flock for --device and execute the wrapped command."""
+    device, command = _parse_args(sys.argv[1:] if argv is None else argv)
+    lock_dir = Path(os.environ.get(LOCK_DIR_ENV, str(DEFAULT_LOCK_DIR)))
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    lock_path = lock_dir / f"{device}.lock"
+
+    child_env = dict(os.environ)
+    child_env[LOCK_HELD_ENV] = device
+
+    if os.environ.get(LOCK_HELD_ENV) == device:
+        return subprocess.run(command, env=child_env, check=False).returncode
+
+    with lock_path.open("a+", encoding="utf-8") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            proc = subprocess.run(command, env=child_env, check=False)
+            return proc.returncode
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

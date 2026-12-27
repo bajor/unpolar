@@ -312,6 +312,12 @@ rules:
   rule: '`.agents/skills/scenario-coverage/SKILL.md` (active, mandatory before every trail, task `P08`): runs `tools/repo check-behavioral-coverage` (`BDD-01`) and audits every linked changelog-entry test and `@task-<ID>` test to confirm assertions drive public interfaces or external boundaries rather than mocks of internal collaborators.'
   classification: judgment
   skill: scenario-coverage
+- id: root-done-02e1
+  file: AGENTS.md
+  section: Before you say you are done
+  rule: '`.agents/skills/device-perf/SKILL.md` (active, mandatory for physical device qualification, task `026a`, `ADR-0092`): runs locked local physical benchmarks under `tools/device-lock` for delivered workloads (`launch_idle`, `inert_extension_bridge`) and repeated lifecycle transition exploration on `floor-mobile` (`iPad Air M3`, mandatory in R1) and `floor-mac` (`Mac16,12`, optional in R1 / mandatory in R2 `PERF-R2-01`), rejecting simulator rows and recording blocked runs without zero-cost placeholders.'
+  classification: judgment
+  skill: device-perf
 - id: root-done-02e
   file: AGENTS.md
   section: Before you say you are done
