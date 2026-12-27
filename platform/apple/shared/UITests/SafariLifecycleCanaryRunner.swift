@@ -47,6 +47,11 @@ enum SafariLifecycleCanaryRunner {
 
             openInSafari(safari, url: clearURL, activate: config.activateAfterOpen)
             _ = await waitForText(in: safari.webViews, prefix: "unpolar-023-badge-cleared", timeout: 15)
+            #if os(iOS)
+                try await verifyB5UnsupportedTabPopup(
+                    in: safari, endpoint: endpoint, platformLabel: config.platformLabel, testCase: testCase
+                )
+            #endif
         }
         let requests = await host.recordedRequests()
         await host.stop()
@@ -308,6 +313,45 @@ extension SafariLifecycleCanaryRunner {
         assertLoopbackSyntheticOnly(requests)
     }
 
+    @MainActor private static func verifyB5UnsupportedTabPopup(
+        in safari: XCUIApplication,
+        endpoint: FixtureLoopbackEndpoint,
+        platformLabel: String,
+        testCase: XCTestCase
+    ) async throws {
+        let feedURL = try endpoint.pageURL(path: "/feed")
+        openInSafari(safari, url: feedURL, activate: false)
+        let heading = safari.webViews.staticTexts[SafariFixtureHost.syntheticHeading].firstMatch
+        XCTAssertTrue(heading.waitForExistence(timeout: 20), "Expected synthetic page at \(feedURL)")
+        let (button, summary) = findUnpolarButton(in: safari)
+        attachText(summary, name: "\(platformLabel)-039-b5-toolbar-buttons.txt", to: testCase)
+        let unwrappedButton = try XCTUnwrap(button, "Missing unpolar Safari toolbar button for 039 B5")
+        unwrappedButton.tap()
+        let unsupportedPrefixes = [
+            "This page is not supported by unpolar.",
+            "Ta strona nie jest obsługiwana przez unpolar.",
+        ]
+        let unsupportedText = await waitForAnyText(
+            in: safari.webViews,
+            prefixes: unsupportedPrefixes,
+            timeout: 8
+        )
+        let hasCurrentSite =
+            safari.webViews.staticTexts["Current site"].exists
+            || safari.webViews.staticTexts["Bieżąca strona"].exists
+        attachScreen(name: "\(platformLabel)-039-b5-popup-screen.png", to: testCase)
+        attachText(unsupportedText ?? "missing", name: "\(platformLabel)-039-b5-popup-text.txt", to: testCase)
+        let observed = try XCTUnwrap(
+            unsupportedText,
+            "Expected real Safari popup on unsupported tab to display unsupported-page message (039 B5)"
+        )
+        XCTAssertTrue(
+            unsupportedPrefixes.contains { observed.contains($0) },
+            "Unexpected unsupported-page text: \(observed)"
+        )
+        XCTAssertFalse(hasCurrentSite, "Unsupported tab popup must not show a current-site entry (039 B5)")
+    }
+
     @MainActor static func runB6ContainingAppClosed(
         in testCase: XCTestCase,
         config: PlatformConfig
@@ -444,19 +488,28 @@ extension SafariLifecycleCanaryRunner {
         prefix: String,
         timeout: TimeInterval
     ) async -> String? {
+        await waitForAnyText(in: webViews, prefixes: [prefix], timeout: timeout)
+    }
+
+    @MainActor private static func waitForAnyText(
+        in webViews: XCUIElementQuery,
+        prefixes: [String],
+        timeout: TimeInterval
+    ) async -> String? {
         let deadline = Date().addingTimeInterval(timeout)
+        let hasPrefix: (String) -> Bool = { text in prefixes.contains(where: { text.hasPrefix($0) }) }
         while Date() < deadline {
             for element in webViews.staticTexts.allElementsBoundByIndex {
                 #if os(macOS)
-                    if let value = element.value as? String, value.hasPrefix(prefix) {
+                    if let value = element.value as? String, hasPrefix(value) {
                         return value
                     }
                 #endif
                 let label = element.label
-                if label.hasPrefix(prefix) {
+                if hasPrefix(label) {
                     return label
                 }
-                if let value = element.value as? String, value.hasPrefix(prefix) {
+                if let value = element.value as? String, hasPrefix(value) {
                     return value
                 }
             }

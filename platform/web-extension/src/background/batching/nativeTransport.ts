@@ -4,6 +4,7 @@
  */
 
 import {
+  type ContractResult,
   type NativeRequestMessage,
   type NativeResponseMessage,
   decodeNativeResponseObject,
@@ -38,6 +39,7 @@ export interface NativeTransport {
 function validateNativeReply(
   rawReply: unknown,
   expectedRequestId: string,
+  decodeResponse: (raw: unknown) => ContractResult<NativeResponseMessage>,
 ): BridgeOutcome<NativeResponseMessage> {
   if (rawReply === undefined || rawReply === null) {
     return failedOutcome(
@@ -48,7 +50,7 @@ function validateNativeReply(
   }
   const wireRejection = parseBridgeRejectionWire(rawReply);
   if (wireRejection !== null) return failedOutcome("rejected", wireRejection, 1);
-  const decoded = decodeNativeResponseObject(rawReply);
+  const decoded = decodeResponse(rawReply);
   if (!decoded.ok) {
     return failedOutcome("rejected", mapContractDecodeError(decoded.error, expectedRequestId), 1);
   }
@@ -72,8 +74,9 @@ export interface SafariNativeTransportOptions {
   readonly invokeNative?: RawNativeInvoker;
 }
 
-/** Create the Safari `browser.runtime.sendNativeMessage` transport with timeout, cancel, and late-reply guards. */
-export function createSafariNativeTransport(
+/** Create the Safari `browser.runtime.sendNativeMessage` transport using a caller-supplied CON-01 response decoder. */
+export function createSafariNativeTransportWithDecoder(
+  decodeResponse: (raw: unknown) => ContractResult<NativeResponseMessage>,
   api: SafariExtensionApi | undefined = getSafariExtensionApi(),
   options: SafariNativeTransportOptions = {},
 ): NativeTransport {
@@ -158,7 +161,7 @@ export function createSafariNativeTransport(
               sendOpts.onLateReply?.(request.requestId);
               return;
             }
-            finish(validateNativeReply(rawReply, request.requestId));
+            finish(validateNativeReply(rawReply, request.requestId, decodeResponse));
           },
           () => {
             if (settled) {
@@ -177,4 +180,12 @@ export function createSafariNativeTransport(
       });
     },
   };
+}
+
+/** Create the Safari `browser.runtime.sendNativeMessage` transport with the full R1 native response decoder. */
+export function createSafariNativeTransport(
+  api: SafariExtensionApi | undefined = getSafariExtensionApi(),
+  options: SafariNativeTransportOptions = {},
+): NativeTransport {
+  return createSafariNativeTransportWithDecoder(decodeNativeResponseObject, api, options);
 }

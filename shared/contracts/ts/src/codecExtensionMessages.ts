@@ -10,11 +10,11 @@ import {
   contractOk,
 } from "./errorsAndLimits.js";
 import { decodePageStateResponseFields } from "./contentCodec.js";
+import { decodeInboundExtensionMessageBody } from "./inboundExtensionCodec.js";
 import type { ExtensionMessage } from "./messages.js";
 import { PRESENTATION_ACTIONS, SITE_STATE_TRANSITIONS, validateIdentifier } from "./primitives.js";
 import {
   type JsonObject,
-  decodePluginHealth,
   decodePresentationTarget,
   decodeRevision,
   decodeSiteStatus,
@@ -43,21 +43,17 @@ export function decodeExtensionMessageBody(
   const header = { schemaVersion, requiredCapabilities, requestId: reqId.value };
 
   switch (msgType) {
-    case "GetPageState": {
-      const siteId = requireSlugField(obj, "siteId");
-      if (!siteId.ok) return siteId;
-      const origin = requireOriginField(obj);
-      if (!origin.ok) return origin;
-      const pageSessionId = requireIdField(obj, "pageSessionId");
-      if (!pageSessionId.ok) return pageSessionId;
-      return contractOk({
-        ...header,
-        type: "GetPageState",
-        siteId: siteId.value,
-        origin: origin.value,
-        pageSessionId: pageSessionId.value,
-      });
-    }
+    case "GetPageState":
+    case "ReportPluginHealth":
+    case "RevealItem":
+    case "GetRevealedItems":
+      return decodeInboundExtensionMessageBody(
+        msgType,
+        obj,
+        schemaVersion,
+        requiredCapabilities,
+        reqId.value,
+      );
     case "PageStateResponse":
       return decodePageStateResponseFields(
         obj,
@@ -115,51 +111,6 @@ export function decodeExtensionMessageBody(
         transition: transition.value,
         waitSettings: wait.value,
         reSubmitVisibleItems: reSubmit.value,
-      });
-    }
-    case "ReportPluginHealth": {
-      const siteId = requireSlugField(obj, "siteId");
-      if (!siteId.ok) return siteId;
-      const pageSessionId = requireIdField(obj, "pageSessionId");
-      if (!pageSessionId.ok) return pageSessionId;
-      const health = decodePluginHealth(obj["health"], "health");
-      if (!health.ok) return health;
-      return contractOk({
-        ...header,
-        type: "ReportPluginHealth",
-        siteId: siteId.value,
-        pageSessionId: pageSessionId.value,
-        health: health.value,
-      });
-    }
-    case "RevealItem": {
-      const siteId = requireSlugField(obj, "siteId");
-      if (!siteId.ok) return siteId;
-      const itemId = requireIdField(obj, "itemId");
-      if (!itemId.ok) return itemId;
-      const origin = requireOriginField(obj);
-      if (!origin.ok) return origin;
-      const pageSessionId = requireIdField(obj, "pageSessionId");
-      if (!pageSessionId.ok) return pageSessionId;
-      return contractOk({
-        ...header,
-        type: "RevealItem",
-        siteId: siteId.value,
-        itemId: itemId.value,
-        origin: origin.value,
-        pageSessionId: pageSessionId.value,
-      });
-    }
-    case "GetRevealedItems": {
-      const siteId = requireSlugField(obj, "siteId");
-      if (!siteId.ok) return siteId;
-      const origin = requireOriginField(obj);
-      if (!origin.ok) return origin;
-      return contractOk({
-        ...header,
-        type: "GetRevealedItems",
-        siteId: siteId.value,
-        origin: origin.value,
       });
     }
     case "RevealedItemsResponse": {

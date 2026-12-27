@@ -4,7 +4,7 @@
  */
 
 export interface ExtensionI18nApi {
-  readonly getMessage: (messageName: string) => string;
+  readonly getMessage: (messageName: string, substitutions?: string | readonly string[]) => string;
 }
 
 export interface ExtensionMessageSender {
@@ -80,6 +80,8 @@ export interface ExtensionTabsApi {
   readonly sendMessage?: (tabId: number, message: unknown) => Promise<unknown>;
   readonly query?: (queryInfo: {
     readonly active?: boolean;
+    readonly currentWindow?: boolean;
+    readonly lastFocusedWindow?: boolean;
     readonly url?: string;
   }) => Promise<readonly ExtensionTabInfo[]>;
 }
@@ -112,7 +114,13 @@ export function resolveLocalizedMessage(
   api: SafariExtensionApi | undefined,
   key: string,
   fallback: string,
+  substitutions?: readonly string[],
 ): string {
-  const localized = api?.i18n?.getMessage(key);
-  return typeof localized === "string" && localized.length > 0 ? localized : fallback;
+  const localized = api?.i18n?.getMessage(key, substitutions);
+  if (typeof localized === "string" && localized.length > 0) return localized;
+  if (substitutions === undefined || substitutions.length === 0) return fallback;
+  return substitutions.reduce(
+    (text, val, idx) => text.replaceAll(`$${String(idx + 1)}`, val),
+    fallback,
+  );
 }

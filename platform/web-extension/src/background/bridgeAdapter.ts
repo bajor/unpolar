@@ -9,7 +9,7 @@ import {
   type NativeRequestMessage,
   type NativeResponseMessage,
   type PluginHealth,
-  decodeExtensionMessageObject,
+  decodeInboundExtensionMessageObject,
   encodeContractMessageObject,
   formatContractSchemaVersion,
   validateOrigin,
@@ -235,6 +235,7 @@ export interface BackgroundBridgeAdapter {
   ): Promise<BridgeRejectionWire | Readonly<Record<string, unknown>>>;
   clearTabHealth(tabId: number): void;
   getTabPluginHealth(tabId: number | undefined, siteId: string): PluginHealth;
+  hasTabPluginReport(tabId: number | undefined, siteId: string): boolean;
   shutdownForRestart(): void;
 }
 
@@ -265,6 +266,10 @@ export function createBackgroundBridgeAdapter(
     return tabHealth.get(`${String(tabId)}:${siteId}`) ?? { kind: "ok" };
   }
 
+  function hasTabPluginReport(tabId: number | undefined, siteId: string): boolean {
+    return tabId !== undefined && tabHealth.has(`${String(tabId)}:${siteId}`);
+  }
+
   function clearTabHealth(tabId: number): void {
     const prefix = `${String(tabId)}:`;
     for (const key of [...tabHealth.keys()]) {
@@ -283,7 +288,7 @@ export function createBackgroundBridgeAdapter(
     const senderRes = extractTrustedSenderOrigin(sender, config.expectedExtensionId);
     if (!senderRes.ok) return toBridgeRejectionWire(senderRes.error);
 
-    const decoded = decodeExtensionMessageObject(rawMessage);
+    const decoded = decodeInboundExtensionMessageObject(rawMessage);
     if (!decoded.ok) return toBridgeRejectionWire(mapContractDecodeError(decoded.error));
     const message = decoded.value;
 
@@ -374,6 +379,7 @@ export function createBackgroundBridgeAdapter(
     handleContentMessage,
     clearTabHealth,
     getTabPluginHealth,
+    hasTabPluginReport,
     shutdownForRestart: () => {
       runner.shutdownForRestart();
     },

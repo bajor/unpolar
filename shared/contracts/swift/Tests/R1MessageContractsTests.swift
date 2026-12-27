@@ -411,4 +411,46 @@ struct R1ContractBoundaryHardeningTests {
             #expect(ContractCodec.encodeMessage(decoded) == Array(raw))
         }
     }
+
+    /// @task-039 @REQ-SITE-CHOICE @entry-shared-contracts-20261227-03
+    @Test("A3 Swift decodes popup preference commands as task-020 CON-01 messages @task-039")
+    func popupPreferenceCommandsDecodeInSwift() throws {
+        let samples = [
+            #"{"enabled":false,"expectedRevision":3,"requestId":"popup-site-1","#
+                + #""requiredCapabilities":["r1.control.bypass"],"schemaVersion":"1.0.0","#
+                + #""siteId":"alpha-feed","type":"SetSiteFiltering"}"#,
+            #"{"enabled":false,"expectedRevision":4,"requestId":"popup-global-2","#
+                + #""requiredCapabilities":["r1.control.bypass"],"schemaVersion":"1.0.0","#
+                + #""type":"SetFiltering"}"#,
+            #"{"pluginHealth":[{"health":{"kind":"ok"},"siteId":"alpha-feed"}],"#
+                + #""requestId":"popup-state-1","requiredCapabilities":[],"#
+                + #""safariAccess":[{"access":"granted","siteId":"alpha-feed"}],"#
+                + #""schemaVersion":"1.0.0","type":"GetSiteStatus"}"#,
+            #"{"requestId":"popup-seen-1","requiredCapabilities":[],"#
+                + #""schemaVersion":"1.0.0","siteIds":["alpha-feed"],"type":"MarkSeen"}"#,
+        ]
+        var decodedTypes: [String] = []
+        for json in samples {
+            let bytes = Array(json.utf8)
+            let decoded = try ContractCodec.decodeMessage(utf8Bytes: bytes)
+            #expect(ContractCodec.encodeMessage(decoded) == bytes)
+            switch decoded.body {
+            case .nativeRequest(.setSiteFiltering(let req)):
+                #expect(req.siteId.rawValue == "alpha-feed" && !req.enabled && req.expectedRevision == 3)
+                decodedTypes.append("SetSiteFiltering")
+            case .nativeRequest(.setFiltering(let req)):
+                #expect(!req.enabled && req.expectedRevision == 4)
+                decodedTypes.append("SetFiltering")
+            case .nativeRequest(.getSiteStatus(let req)):
+                #expect(req.safariAccess.count == 1 && req.pluginHealth.count == 1)
+                decodedTypes.append("GetSiteStatus")
+            case .nativeRequest(.markSeen(let req)):
+                #expect(req.siteIds.map(\.rawValue) == ["alpha-feed"])
+                decodedTypes.append("MarkSeen")
+            default:
+                Issue.record("Unexpected decoded message body")
+            }
+        }
+        #expect(decodedTypes == ["SetSiteFiltering", "SetFiltering", "GetSiteStatus", "MarkSeen"])
+    }
 }

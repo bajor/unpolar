@@ -15,7 +15,9 @@ final class UnpolarIOSSafariLifecycleTests: XCTestCase {
         continueAfterFailure = true
     }
 
-    /// @device @task-023 @entry-platform-apple-ios-20261225-02
+    /// @device @task-023 @task-039 @REQ-SITE-CHOICE
+    /// @entry-platform-apple-ios-20261225-02 @entry-platform-apple-ios-20261227-03
+    /// @entry-platform-apple-20261227-04 @entry-platform-web-extension-20261227-02
     @MainActor func testB1PopupPermissionsAndBadgeOnIPadOS() async throws {
         try await SafariLifecycleCanaryRunner.runB1PermissionsAndBadge(in: self, config: config)
     }

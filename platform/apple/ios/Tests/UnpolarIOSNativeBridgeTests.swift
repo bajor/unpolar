@@ -703,4 +703,56 @@ struct UnpolarIOSPreferencesBridgeTests {
         let alpha4 = (corruptReply["sites"] as? [[String: Any]])?.first { $0["siteId"] as? String == "alpha" }
         #expect((alpha4?["status"] as? [String: Any])?["reason"] as? String == "storageError")
     }
+
+    /// @task-039 @REQ-SITE-CHOICE @entry-platform-web-extension-20261227-02
+    /// @entry-platform-apple-20261227-04 @entry-platform-apple-ios-20261227-03
+    @Test("039 B5 A3: Empty-catalog popup GetSiteStatus returns zero sites and rejects SetFiltering")
+    func emptyCatalogPopupStatusAndMissingConsentRejection() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "unpolar-039-ios-empty-\(UUID().uuidString)", isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: dir)
+        let consentAuth = stores.consentAuthority(currentDocuments: try Self.makeDocs())
+        let emptyCatalog = try UnpolarAppComposition.Catalog(sites: [])
+        let prefsAuth = stores.preferencesAuthority(catalog: emptyCatalog)
+        let sink = SiteStatusNativeBridgeEffectSink(
+            consentAuthority: consentAuth,
+            preferencesAuthority: prefsAuth,
+            modelReadinessProvider: { .needsPreparation }
+        )
+        let handler = NativeBridgeHandler(effectSink: sink, originPolicy: .safariNativeExtensionBoundary)
+
+        let statusReply = handler.handleSafariMessageObject(
+            [
+                "schemaVersion": "1.0.0",
+                "requiredCapabilities": [],
+                "requestId": "popup-state-empty-1",
+                "type": "GetSiteStatus",
+                "safariAccess": [],
+                "pluginHealth": [],
+            ],
+            sender: Self.sender
+        )
+        #expect(statusReply["type"] as? String == "GetSiteStatusResponse")
+        #expect(statusReply["consentStatus"] as? String == "missing")
+        #expect((statusReply["sites"] as? [[String: Any]])?.isEmpty == true)
+
+        let toggleReply = handler.handleSafariMessageObject(
+            [
+                "schemaVersion": "1.0.0",
+                "requiredCapabilities": ["r1.control.bypass"],
+                "requestId": "popup-global-empty-2",
+                "type": "SetFiltering",
+                "enabled": false,
+                "expectedRevision": 0,
+            ],
+            sender: Self.sender
+        )
+        #expect(toggleReply["type"] as? String == "SetFilteringResponse")
+        #expect(toggleReply["committed"] as? Bool == false)
+        #expect(toggleReply["conflictReason"] as? String == "agreementMissing")
+    }
 }

@@ -5,19 +5,25 @@
  * never imported by production Release `platform/web-extension/dist/background.js`.
  */
 
-import { EMPTY_SITE_CATALOG_STATE, type SiteCatalogState } from "@unpolar/shared-contracts";
+import {
+  EMPTY_SITE_CATALOG_STATE,
+  type SiteCatalog,
+  type SiteCatalogState,
+} from "@unpolar/shared-contracts";
 
 import {
   getSafariExtensionApi,
   type ExtensionMessageSender,
   type SafariExtensionApi,
 } from "../browserApi.js";
+import { isPopupRequest } from "../popupProtocol.js";
 import { createSafariNativeTransport } from "./batching/nativeTransport.js";
 import { createBackgroundBridgeAdapter, extractTrustedSenderOrigin } from "./bridgeAdapter.js";
 import {
   createLifecycleFreshnessCoordinator,
   type LifecycleTriggerKind,
 } from "./lifecycleFreshness.js";
+import { createPopupBackgroundController } from "./popupController.js";
 import { DEFAULT_REVEAL_LRU_CAPACITY } from "./revealLru.js";
 
 const FIXTURE_LOOPBACK_ORIGIN = ["http:", "", "127.0.0.1:41973"].join("/");
@@ -93,6 +99,16 @@ export function initializeFixtureLifecycleBackground(
     instanceId,
     api,
   });
+  const liveEmptyCatalog: SiteCatalog = Object.freeze({ schema: 1, sites: Object.freeze([]) });
+  const popup = createPopupBackgroundController({
+    transport,
+    instanceId,
+    expectedExtensionId: api?.runtime?.id,
+    api,
+    catalog: liveEmptyCatalog,
+    getTabPluginHealth: (tabId, siteId) => bridge.getTabPluginHealth(tabId, siteId),
+    hasTabPluginReport: (tabId, siteId) => bridge.hasTabPluginReport(tabId, siteId),
+  });
 
   api?.runtime?.onInstalled?.addListener(() => {
     // Inert bootstrap shell; zero storage writes.
@@ -121,6 +137,9 @@ export function initializeFixtureLifecycleBackground(
   }
 
   api?.runtime?.onMessage?.addListener((message, sender) => {
+    if (isPopupRequest(message)) {
+      return popup.handlePopupMessage(message, sender);
+    }
     if (!isCanaryCommand(message)) {
       return bridge.handleContentMessage(message, sender);
     }
