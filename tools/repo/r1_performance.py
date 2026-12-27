@@ -10,6 +10,7 @@ import yaml
 
 from .affected import compute_affected_for_repo
 from .changelog import resolve_merge_base
+from .device_lab import is_release_tag_ref
 from .git_ops import normalize_rel_path, run_git
 from .ownership import load_module_registry
 from .perf_history import (
@@ -578,18 +579,17 @@ def _detect_current_ref(root: Path, explicit_ref: str | None) -> str:
 
 def _is_perf_gated_ref(ref_name: str) -> bool:
     cleaned = ref_name.strip()
-    if cleaned.startswith("refs/tags/"):
-        tag = cleaned[len("refs/tags/") :]
-        return tag.startswith("v") and len(tag) > 1
+    if is_release_tag_ref(cleaned):
+        return True
     if cleaned.startswith("refs/heads/"):
         cleaned = cleaned[len("refs/heads/") :]
-    return cleaned.startswith(("perf/", "bump/")) or (cleaned.startswith("v") and len(cleaned) > 1)
+    return cleaned.startswith(("perf/", "bump/"))
 
 
 def _direct_perf_closure_touched(root: Path, changed_files: tuple[str, ...]) -> bool:
     registry, errs = load_module_registry(root)
     if errs or registry is None:
-        return False
+        return True
     perf_prefixes = tuple(f"{mod.path.rstrip('/')}/" for mod in registry.modules if mod.device_perf)
     for raw in changed_files:
         norm = normalize_rel_path(raw)

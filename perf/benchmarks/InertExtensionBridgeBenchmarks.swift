@@ -162,15 +162,15 @@ final class InertExtensionBridgeBenchmarks: XCTestCase {
         assertLoopbackSyntheticOnly(requests)
 
         let bridgeRequests = requests.filter { $0.path == "/bridge-probe" }.count
-        XCTAssertEqual(counts.bridgeRepliesObserved, counts.cyclesCompleted)
-        XCTAssertEqual(counts.inertLoadsObserved, counts.cyclesCompleted)
-        XCTAssertEqual(bridgeRequests, counts.cyclesCompleted)
         attachExplorationSummary(
             cycles: counts.cyclesCompleted,
-            bridgeMessageCount: counts.bridgeRepliesObserved,
+            bridgeMessageCount: bridgeRequests,
             inertLoadCount: counts.inertLoadsObserved,
             httpRequestCount: requests.count
         )
+        XCTAssertEqual(counts.bridgeRepliesObserved, counts.cyclesCompleted)
+        XCTAssertEqual(counts.inertLoadsObserved, counts.cyclesCompleted)
+        XCTAssertEqual(bridgeRequests, counts.cyclesCompleted)
     }
 
     private struct LifecycleCycleContext {
