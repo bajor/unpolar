@@ -233,14 +233,7 @@ public struct ConsentGatedNativeBridgeEffectSink: NativeBridgeEffectSink, Sendab
         token: ConsentStoreComposition.AuthorizationToken,
         profileIdentifier _: UUID?
     ) -> NativeBridgeOutcome {
-        if case .markSeen(let req) = request {
-            return .rejected(
-                NativeBridgeError(
-                    code: .unsupportedOperation, field: "markSeen", requestId: req.requestId.rawValue
-                )
-            )
-        }
-        return wrapOutcome(for: request, denial: nil) {
+        wrapOutcome(for: request, denial: nil) {
             try EffectiveStateRevision(
                 preferencesRevision: 0, consentRevision: token.consentRevision,
                 filterRevision: 0, decisionSettingsRevision: 0, modelGeneration: 0
@@ -252,14 +245,7 @@ public struct ConsentGatedNativeBridgeEffectSink: NativeBridgeEffectSink, Sendab
         for request: NativeRequest,
         denial: ConsentStoreComposition.Denial
     ) -> NativeBridgeOutcome {
-        if case .markSeen(let req) = request {
-            return .rejected(
-                NativeBridgeError(
-                    code: .unsupportedOperation, field: "consent", requestId: req.requestId.rawValue
-                )
-            )
-        }
-        return wrapOutcome(for: request, denial: denial) {
+        wrapOutcome(for: request, denial: denial) {
             try deniedRevision(for: request, denial: denial)
         }
     }
@@ -269,6 +255,15 @@ public struct ConsentGatedNativeBridgeEffectSink: NativeBridgeEffectSink, Sendab
         denial: ConsentStoreComposition.Denial?,
         revisionBuilder: () throws -> EffectiveStateRevision
     ) -> NativeBridgeOutcome {
+        if case .markSeen(let req) = request {
+            return .rejected(
+                NativeBridgeError(
+                    code: .unsupportedOperation,
+                    field: denial == nil ? "markSeen" : "consent",
+                    requestId: req.requestId.rawValue
+                )
+            )
+        }
         do {
             let revision = try revisionBuilder()
             let response = try buildResponse(for: request, revision: revision, denial: denial)
@@ -367,8 +362,8 @@ public struct ConsentGatedNativeBridgeEffectSink: NativeBridgeEffectSink, Sendab
             )
         case .supersede(let req):
             return .supersede(SupersedeAckResponse(requestId: req.requestId, token: req.token))
-        case .markSeen(let req):
-            return .markSeen(try MarkSeenAckResponse(requestId: req.requestId, markedSiteIds: req.siteIds))
+        case .markSeen:
+            preconditionFailure("MarkSeen is rejected in wrapOutcome before buildResponse")
         }
     }
 
