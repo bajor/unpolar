@@ -275,3 +275,137 @@ struct UnpolarMacOSConsentBridgeTests {
         #expect(b5Status?["reason"] as? String == "storageError")
     }
 }
+
+/// @task-038 @REQ-SITE-CHOICE @entry-platform-apple-20261227-03 @entry-platform-apple-macos-20261227-02
+@Suite("Unpolar macOS preference revisions and site status bridge @task-038")
+struct UnpolarMacOSPreferencesBridgeTests {
+    private static let sender = NativeBridgeSenderContext(
+        originSignal: .unavailableOnSafariNativeBoundary, declaredOrigin: nil, profileIdentifier: nil
+    )
+
+    private static func makeFixtureCatalog() throws -> UnpolarAppComposition.Catalog {
+        let domainA = try UnpolarAppComposition.Domain("alpha.example")
+        return try UnpolarAppComposition.Catalog(sites: [
+            try UnpolarAppComposition.CatalogEntry(
+                siteId: try UnpolarAppComposition.SiteIdentifier("alpha"),
+                name: "Alpha",
+                matches: [
+                    try UnpolarAppComposition.CatalogMatch(
+                        pattern: "https://alpha.example/*",
+                        registrableDomain: domainA,
+                        canonicalDomain: domainA
+                    )
+                ],
+                reads: ["post text"]
+            )
+        ])
+    }
+
+    private static func makeDocs() throws -> UnpolarAppComposition.ConsentDocumentSet {
+        try UnpolarAppComposition.ConsentDocumentSet(
+            agreementVersion: "r1-2026-12",
+            documents: [
+                try UnpolarAppComposition.ConsentDocument(
+                    documentId: "privacy",
+                    version: "1.0",
+                    sha256: try UnpolarAppComposition.Digest(String(repeating: "1", count: 64))
+                )
+            ]
+        )
+    }
+
+    private static func statusReq(_ reqId: String) -> [String: Any] {
+        [
+            "schemaVersion": "1.0.0",
+            "requiredCapabilities": [],
+            "requestId": reqId,
+            "type": "GetSiteStatus",
+            "safariAccess": [["siteId": "alpha", "access": "granted"]],
+            "pluginHealth": [["siteId": "alpha", "health": ["kind": "ok"]]],
+        ]
+    }
+
+    @Test("B1 B5 B8: macOS bridge reports needsPreparation, ready, and MarkSeen @task-038")
+    func macOSBridgeReportsReadinessAndMarkSeen() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "unpolar-038-macos-a-\(UUID().uuidString)", isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: dir)
+        let consentAuth = stores.consentAuthority(currentDocuments: try Self.makeDocs())
+        let prefsAuth = stores.preferencesAuthority(catalog: try Self.makeFixtureCatalog())
+        _ = try consentAuth.accept(recordedAtUtc: "2026-12-27T12:00:00Z", appVersion: "0.1.0").get()
+        let readinessBox = OSAllocatedUnfairLock<UnpolarAppComposition.Readiness>(
+            initialState: .needsPreparation
+        )
+        let sink = SiteStatusNativeBridgeEffectSink(
+            consentAuthority: consentAuth,
+            preferencesAuthority: prefsAuth,
+            modelReadinessProvider: { readinessBox.withLock { $0 } }
+        )
+        let handler = NativeBridgeHandler(effectSink: sink, originPolicy: .safariNativeExtensionBoundary)
+
+        let prepReply = handler.handleSafariMessageObject(
+            Self.statusReq("req-038-mac-1"), sender: Self.sender)
+        let prepAlpha = (prepReply["sites"] as? [[String: Any]])?.first
+        #expect((prepAlpha?["status"] as? [String: Any])?["reason"] as? String == "needsPreparation")
+        #expect(prepAlpha?["isNew"] as? Bool == true)
+
+        let rev1 = try #require(prepReply["effectiveRevision"] as? [String: Int])
+        let mark = handler.handleSafariMessageObject(
+            [
+                "schemaVersion": "1.0.0", "requiredCapabilities": [],
+                "requestId": "req-038-mac-mark", "type": "MarkSeen", "siteIds": ["alpha"],
+            ],
+            sender: Self.sender
+        )
+        #expect(mark["type"] as? String == "MarkSeenAck")
+
+        readinessBox.withLock { $0 = .ready }
+        let readyReply = handler.handleSafariMessageObject(
+            Self.statusReq("req-038-mac-2"), sender: Self.sender)
+        let readyAlpha = (readyReply["sites"] as? [[String: Any]])?.first
+        #expect(readyReply["effectiveRevision"] as? [String: Int] == rev1)
+        #expect((readyAlpha?["status"] as? [String: Any])?["kind"] as? String == "on")
+        #expect(readyAlpha?["isNew"] as? Bool == false)
+    }
+
+    @Test("B2: macOS bridge rejects stale extension write after app revision commit @task-038")
+    func macOSBridgeRejectsStaleExtensionWrite() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "unpolar-038-macos-b-\(UUID().uuidString)", isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let docs = try Self.makeDocs()
+        let catalog = try Self.makeFixtureCatalog()
+        let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: dir)
+        let consentAuth = stores.consentAuthority(currentDocuments: docs)
+        let prefsAuth = stores.preferencesAuthority(catalog: catalog)
+        _ = try consentAuth.accept(recordedAtUtc: "2026-12-27T12:00:00Z", appVersion: "0.1.0").get()
+        let handler = UnpolarAppComposition.makeSiteStatusBridgeHandler(
+            currentDocuments: docs,
+            catalog: catalog,
+            modelReadinessProvider: { .ready },
+            appGroupOverride: dir
+        )
+
+        #expect(
+            prefsAuth.apply(.setFiltering(enabled: false, expectedRevision: 0), role: .containingApp)
+                == .committed(revision: 1, changed: true)
+        )
+        let stale = handler.handleSafariMessageObject(
+            [
+                "schemaVersion": "1.0.0", "requiredCapabilities": [],
+                "requestId": "req-038-mac-stale", "type": "SetSiteFiltering",
+                "siteId": "alpha", "enabled": false, "expectedRevision": 0,
+            ],
+            sender: Self.sender
+        )
+        #expect(stale["committed"] as? Bool == false)
+        #expect(stale["conflictReason"] as? String == "staleRevision")
+    }
+}

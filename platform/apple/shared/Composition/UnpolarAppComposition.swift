@@ -46,6 +46,12 @@ public struct UnpolarR1Stores: Sendable {
         )
     }
 
+    public func preferencesAuthority(
+        catalog: SiteCatalog
+    ) -> FilterSettingsStoreComposition.StateAuthority {
+        filterSettings.preferencesAuthority(catalog: catalog)
+    }
+
     private static func mapResolution<Location>(
         _ resolution: AppGroupResolution,
         available: (URL) -> Location,
@@ -77,6 +83,17 @@ public enum UnpolarAppComposition {
     public typealias ConsentDocumentSet = ConsentStoreComposition.DocumentSet
     public typealias ConsentStoreSchema = ConsentStoreComposition.Schema
     public typealias Digest = SHA256Digest
+    public typealias Catalog = SiteCatalog
+    public typealias CatalogEntry = SiteCatalogEntry
+    public typealias CatalogMatch = SiteCatalogMatch
+    public typealias SiteIdentifier = SiteId
+    public typealias Domain = RegistrableDomain
+    public typealias FilterIdentifier = FilterId
+    public typealias QuestionIdentifier = QuestionId
+    public typealias Readiness = ModelReadiness
+    public typealias FilterRecord = FilterSettingsStoreComposition.FilterRecord
+    public typealias DomainFilter = FilterSettingsStoreComposition.DomainFilter
+    public typealias FilterStoreSchema = FilterSettingsStoreComposition.Schema
 
     public static func makeInertSnapshot(
         appGroupOverride: URL? = nil,
@@ -103,6 +120,35 @@ public enum UnpolarAppComposition {
     ) -> ConsentStoreComposition.Authority {
         makeR1Stores(appGroupOverride: appGroupOverride, arguments: arguments)
             .consentAuthority(currentDocuments: currentDocuments)
+    }
+
+    public static func makePreferencesAuthority(
+        catalog: SiteCatalog,
+        appGroupOverride: URL? = nil,
+        arguments: [String] = ProcessInfo.processInfo.arguments
+    ) -> FilterSettingsStoreComposition.StateAuthority {
+        makeR1Stores(appGroupOverride: appGroupOverride, arguments: arguments)
+            .preferencesAuthority(catalog: catalog)
+    }
+
+    // ponytail: SafariWebExtensionHandler keeps the inert bootstrap sink until task 041 ships the
+    // canonical R1 AgreementDocumentSet and task 039 wires the popup/settings UIs through this factory.
+    public static func makeSiteStatusBridgeHandler(
+        currentDocuments: ConsentStoreComposition.DocumentSet,
+        catalog: SiteCatalog,
+        modelReadinessProvider: @escaping @Sendable () -> ModelReadiness = { .needsPreparation },
+        modelGenerationProvider: @escaping @Sendable () -> Int64 = { 0 },
+        appGroupOverride: URL? = nil,
+        arguments: [String] = ProcessInfo.processInfo.arguments
+    ) -> NativeBridgeHandler {
+        let stores = makeR1Stores(appGroupOverride: appGroupOverride, arguments: arguments)
+        let sink = SiteStatusNativeBridgeEffectSink(
+            consentAuthority: stores.consentAuthority(currentDocuments: currentDocuments),
+            preferencesAuthority: stores.preferencesAuthority(catalog: catalog),
+            modelReadinessProvider: modelReadinessProvider,
+            modelGenerationProvider: modelGenerationProvider
+        )
+        return NativeBridgeHandler(effectSink: sink, originPolicy: .safariNativeExtensionBoundary)
     }
 
     public static func inertExtensionReplyPayload() -> [String: String] {

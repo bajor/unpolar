@@ -43,6 +43,9 @@ export function initializeInertBackground(
   api?.runtime?.onMessage?.addListener((message, sender) =>
     bridge.handleContentMessage(message, sender),
   );
+  api?.tabs?.onRemoved?.addListener((tabId) => {
+    bridge.clearTabHealth(tabId);
+  });
   return status;
 }
 

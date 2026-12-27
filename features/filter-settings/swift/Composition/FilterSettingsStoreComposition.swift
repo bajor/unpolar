@@ -1,8 +1,10 @@
 public import FilterSettingsAdapters
 public import FilterSettingsDomain
 import Foundation
+import SharedContracts
 
-/// Composition entry point exposing feature-owned `filter-settings` stores to `platform-apple` (`DEP-01`).
+/// Composition entry point exposing feature-owned `filter-settings` stores and durable
+/// preferences/site-status authority to `platform-apple` (`DEP-01`, `030`, `038`).
 public enum FilterSettingsStoreComposition: Sendable {
     public typealias Schema = FilterSettingsStoreSchema
     public typealias WriteRole = FilterSettingsWriteRole
@@ -15,6 +17,10 @@ public enum FilterSettingsStoreComposition: Sendable {
     public typealias DomainFilter = StoredDomainFilter
     public typealias DecisionRecord = DecisionSettingsRecord
     public typealias SiteStateRecord = DeviceSiteStateRecord
+    public typealias Command = PreferencesCommand
+    public typealias StoreHealth = SensitiveStoreHealth
+    public typealias StateAuthority = PreferencesStateAuthority
+    public static let extensionHandlerRole: FilterSettingsWriteRole = .extensionHandler
 
     public struct Stores: Sendable {
         public let userPreferences: UserPreferencesFileStore
@@ -27,6 +33,16 @@ public enum FilterSettingsStoreComposition: Sendable {
             self.filterRevision = FilterRevisionFileStore(locationProvider: locationProvider)
             self.decisionSettings = DecisionSettingsFileStore(locationProvider: locationProvider)
             self.deviceSiteState = DeviceSiteStateFileStore(locationProvider: locationProvider)
+        }
+
+        public func preferencesAuthority(catalog: SiteCatalog) -> PreferencesStateAuthority {
+            PreferencesStateAuthority(
+                preferencesStore: userPreferences,
+                filterStore: filterRevision,
+                decisionSettingsStore: decisionSettings,
+                deviceSiteStateStore: deviceSiteState,
+                catalog: catalog
+            )
         }
     }
 

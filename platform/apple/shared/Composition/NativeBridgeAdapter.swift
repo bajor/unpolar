@@ -1,4 +1,5 @@
 import ConsentComposition
+import FilterSettingsComposition
 import Foundation
 import SharedContracts
 import os
@@ -606,5 +607,259 @@ public final class NativeBridgeHandler: Sendable {
         }
         let host = authority.split(separator: ":", maxSplits: 1).first.map(String.init) ?? ""
         return host == domain.rawValue || host.hasSuffix(".\(domain.rawValue)")
+    }
+}
+
+/// Live durable native bridge sink combining `ConsentAuthority` and `PreferencesStateAuthority` (`038`).
+/// Handles `GetSiteStatus`, `SetFiltering`, `SetSiteFiltering`, and `MarkSeen` directly outside any
+/// serial inference executor against the shared protected App Group `Sensitive/` stores.
+public struct SiteStatusNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable {
+    private let consentAuthority: ConsentStoreComposition.Authority
+    private let preferencesAuthority: FilterSettingsStoreComposition.StateAuthority
+    private let modelReadinessProvider: @Sendable () -> ModelReadiness
+    private let modelGenerationProvider: @Sendable () -> Int64
+
+    public init(
+        consentAuthority: ConsentStoreComposition.Authority,
+        preferencesAuthority: FilterSettingsStoreComposition.StateAuthority,
+        modelReadinessProvider: @escaping @Sendable () -> ModelReadiness = { .needsPreparation },
+        modelGenerationProvider: @escaping @Sendable () -> Int64 = { 0 }
+    ) {
+        self.consentAuthority = consentAuthority
+        self.preferencesAuthority = preferencesAuthority
+        self.modelReadinessProvider = modelReadinessProvider
+        self.modelGenerationProvider = modelGenerationProvider
+    }
+
+    public func execute(
+        _ request: NativeRequest,
+        profileIdentifier _: UUID?
+    ) -> NativeBridgeOutcome {
+        let auth = consentAuthority.currentAuthorization()
+        if case .markSeen(let req) = request {
+            return handleMarkSeen(req, auth: auth)
+        }
+        do {
+            let response = try dispatchNonMarkSeen(
+                request,
+                auth: auth,
+                modelGeneration: max(0, modelGenerationProvider())
+            )
+            let message = try ContractMessage(
+                schemaVersion: .current, requiredCapabilities: [], body: .nativeResponse(response)
+            )
+            return .reply(message)
+        } catch {
+            return .rejected(
+                NativeBridgeError(
+                    code: .internalFailure,
+                    requestId: SyntheticNativeBridgeEffectSink.requestId(of: request).rawValue
+                )
+            )
+        }
+    }
+
+    private func dispatchNonMarkSeen(
+        _ request: NativeRequest,
+        auth: ConsentStoreComposition.AuthorizationOutcome,
+        modelGeneration: Int64
+    ) throws(ContractDecodeError) -> NativeResponse {
+        switch request {
+        case .getSiteStatus(let req):
+            return try handleGetSiteStatus(req, auth: auth, modelGeneration: modelGeneration)
+        case .setFiltering(let req):
+            return try handlePreferencesMutation(
+                requestId: req.requestId,
+                command: .setFiltering(enabled: req.enabled, expectedRevision: req.expectedRevision),
+                auth: auth,
+                modelGeneration: modelGeneration
+            )
+        case .setSiteFiltering(let req):
+            return try handlePreferencesMutation(
+                requestId: req.requestId,
+                command: .setSiteFiltering(
+                    siteId: req.siteId, enabled: req.enabled, expectedRevision: req.expectedRevision),
+                auth: auth,
+                modelGeneration: modelGeneration
+            )
+        case .supersede(let req):
+            return .supersede(SupersedeAckResponse(requestId: req.requestId, token: req.token))
+        case .window(let req):
+            return .window(
+                try WindowAckResponse(
+                    requestId: req.requestId,
+                    token: req.window.token,
+                    acceptedSequence: req.window.sequence
+                )
+            )
+        case .warmup(let req):
+            let rev = try preferencesAuthority.currentEffectiveRevision(
+                consentRevision: auth.consentRevision, modelGeneration: modelGeneration
+            )
+            return .warmup(
+                WarmupResponse(
+                    requestId: req.requestId,
+                    token: req.token,
+                    readiness: modelReadinessProvider(),
+                    effectiveRevision: rev
+                )
+            )
+        case .itemBatch(let req):
+            return try handleItemBatch(req, auth: auth, modelGeneration: modelGeneration)
+        case .markSeen:
+            preconditionFailure("MarkSeen is handled before dispatchNonMarkSeen")
+        }
+    }
+
+    private func handleGetSiteStatus(
+        _ req: GetSiteStatusRequest,
+        auth: ConsentStoreComposition.AuthorizationOutcome,
+        modelGeneration: Int64
+    ) throws(ContractDecodeError) -> NativeResponse {
+        let consentHealth = Self.consentStoreHealth(from: auth)
+        let authoritative = try preferencesAuthority.evaluateSiteStatus(
+            consentStatus: auth.wireConsentStatus,
+            consentRevision: auth.consentRevision,
+            consentStoreHealth: consentHealth,
+            modelReadiness: modelReadinessProvider(),
+            modelGeneration: modelGeneration,
+            safariAccess: req.safariAccess,
+            pluginHealth: req.pluginHealth
+        )
+        return .getSiteStatus(
+            try GetSiteStatusResponse(
+                requestId: req.requestId,
+                effectiveRevision: authoritative.effectiveRevision,
+                consentStatus: authoritative.snapshot.consentStatus,
+                globalFilteringEnabled: authoritative.snapshot.globalFilteringEnabled,
+                modelReadiness: authoritative.snapshot.modelReadiness,
+                waitSettings: authoritative.waitSettings,
+                sites: authoritative.snapshot.sites
+            )
+        )
+    }
+
+    private func handlePreferencesMutation(
+        requestId: RequestId,
+        command: FilterSettingsStoreComposition.Command,
+        auth: ConsentStoreComposition.AuthorizationOutcome,
+        modelGeneration: Int64
+    ) throws(ContractDecodeError) -> NativeResponse {
+        guard case .authorized(let token) = auth else {
+            let rev = try preferencesAuthority.currentEffectiveRevision(
+                consentRevision: auth.consentRevision, modelGeneration: modelGeneration
+            )
+            return .setFiltering(
+                try SetFilteringResponse(
+                    requestId: requestId,
+                    committed: false,
+                    effectiveRevision: rev,
+                    conflictReason: auth.filteringConflictReason ?? .agreementMissing
+                )
+            )
+        }
+        let outcome = preferencesAuthority.apply(
+            command, role: FilterSettingsStoreComposition.extensionHandlerRole
+        )
+        let rev = try preferencesAuthority.currentEffectiveRevision(
+            consentRevision: token.consentRevision, modelGeneration: modelGeneration
+        )
+        let (committed, conflictReason): (Bool, RevisionConflictReason?) =
+            switch outcome {
+            case .committed:
+                (true, nil)
+            case .conflict(let conflict, _):
+                (false, conflict.wireConflictReason)
+            case .storageFailure:
+                (false, .storageError)
+            }
+        return .setFiltering(
+            try SetFilteringResponse(
+                requestId: requestId,
+                committed: committed,
+                effectiveRevision: rev,
+                conflictReason: conflictReason
+            )
+        )
+    }
+
+    private func handleMarkSeen(
+        _ req: MarkSeenRequest,
+        auth: ConsentStoreComposition.AuthorizationOutcome
+    ) -> NativeBridgeOutcome {
+        guard case .authorized = auth else {
+            return .rejected(
+                NativeBridgeError(
+                    code: .unsupportedOperation, field: "consent", requestId: req.requestId.rawValue
+                )
+            )
+        }
+        switch preferencesAuthority.markSeen(
+            req.siteIds, role: FilterSettingsStoreComposition.extensionHandlerRole
+        ) {
+        case .committed:
+            do {
+                let ack = try MarkSeenAckResponse(requestId: req.requestId, markedSiteIds: req.siteIds)
+                let msg = try ContractMessage(
+                    schemaVersion: .current, requiredCapabilities: [], body: .nativeResponse(.markSeen(ack))
+                )
+                return .reply(msg)
+            } catch {
+                return .rejected(
+                    NativeBridgeError(code: .internalFailure, requestId: req.requestId.rawValue)
+                )
+            }
+        case .rejected(.unknownSite):
+            return .rejected(
+                NativeBridgeError(
+                    code: .malformedPayload, field: "siteIds", requestId: req.requestId.rawValue
+                )
+            )
+        case .rejected, .storageFailure:
+            return .rejected(
+                NativeBridgeError(code: .internalFailure, requestId: req.requestId.rawValue)
+            )
+        }
+    }
+
+    private func handleItemBatch(
+        _ req: ItemBatchRequest,
+        auth: ConsentStoreComposition.AuthorizationOutcome,
+        modelGeneration: Int64
+    ) throws(ContractDecodeError) -> NativeResponse {
+        let rev = try preferencesAuthority.currentEffectiveRevision(
+            consentRevision: auth.consentRevision, modelGeneration: modelGeneration
+        )
+        let isAuthorizedAndCurrent = auth.isAuthorized && req.expectedEffectiveRevision == rev
+        let results = try req.items.map { item throws(ContractDecodeError) in
+            try BatchItemResult(
+                itemId: item.itemId,
+                sightingId: item.sightingId,
+                contentRevision: item.contentRevision,
+                decision: .undecided(isAuthorizedAndCurrent ? .unavailable : .staleRevision)
+            )
+        }
+        return .itemBatch(
+            try ItemBatchResponse(
+                requestId: req.requestId,
+                token: req.token,
+                effectiveRevision: rev,
+                results: results,
+                stateTransition: isAuthorizedAndCurrent ? nil : .stopAndReveal
+            )
+        )
+    }
+
+    private static func consentStoreHealth(
+        from auth: ConsentStoreComposition.AuthorizationOutcome
+    ) -> FilterSettingsStoreComposition.StoreHealth {
+        switch auth {
+        case .authorized, .denied(.unauthorized):
+            return .healthy
+        case .denied(.locked):
+            return .locked
+        case .denied(.storageError):
+            return .storageError
+        }
     }
 }

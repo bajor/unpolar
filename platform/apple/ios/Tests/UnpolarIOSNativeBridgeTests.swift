@@ -507,3 +507,200 @@ struct UnpolarIOSConsentBridgeTests {
         #expect(lockedStatus?["reason"] as? String == "locked")
     }
 }
+
+/// @task-038 @REQ-SITE-CHOICE @entry-platform-apple-20261227-03 @entry-platform-apple-ios-20261227-02
+/// @entry-platform-web-extension-20261227-01
+@Suite("Unpolar iOS preference revisions and site status bridge @task-038")
+struct UnpolarIOSPreferencesBridgeTests {
+    private static let sender = NativeBridgeSenderContext(
+        originSignal: .unavailableOnSafariNativeBoundary, declaredOrigin: nil, profileIdentifier: nil
+    )
+
+    private static func makeFixtureCatalog() throws -> UnpolarAppComposition.Catalog {
+        let domainA = try UnpolarAppComposition.Domain("alpha.example")
+        let domainB = try UnpolarAppComposition.Domain("beta.example")
+        return try UnpolarAppComposition.Catalog(sites: [
+            try UnpolarAppComposition.CatalogEntry(
+                siteId: try UnpolarAppComposition.SiteIdentifier("alpha"),
+                name: "Alpha",
+                matches: [
+                    try UnpolarAppComposition.CatalogMatch(
+                        pattern: "https://alpha.example/*",
+                        registrableDomain: domainA,
+                        canonicalDomain: domainA
+                    )
+                ],
+                reads: ["post text"]
+            ),
+            try UnpolarAppComposition.CatalogEntry(
+                siteId: try UnpolarAppComposition.SiteIdentifier("beta"),
+                name: "Beta",
+                matches: [
+                    try UnpolarAppComposition.CatalogMatch(
+                        pattern: "https://beta.example/*",
+                        registrableDomain: domainB,
+                        canonicalDomain: domainB
+                    )
+                ],
+                reads: ["post captions"]
+            ),
+        ])
+    }
+
+    private static func makeDocs() throws -> UnpolarAppComposition.ConsentDocumentSet {
+        try UnpolarAppComposition.ConsentDocumentSet(
+            agreementVersion: "r1-2026-12",
+            documents: [
+                try UnpolarAppComposition.ConsentDocument(
+                    documentId: "privacy",
+                    version: "1.0",
+                    sha256: try UnpolarAppComposition.Digest(String(repeating: "1", count: 64))
+                )
+            ]
+        )
+    }
+
+    private static func statusReq(_ reqId: String, healthKind: String = "ok") -> [String: Any] {
+        let alphaHealth: [String: Any] =
+            healthKind == "ok" ? ["kind": "ok"] : ["kind": "degraded", "reason": healthKind]
+        return [
+            "schemaVersion": "1.0.0",
+            "requiredCapabilities": [],
+            "requestId": reqId,
+            "type": "GetSiteStatus",
+            "safariAccess": [
+                ["siteId": "alpha", "access": "granted"],
+                ["siteId": "beta", "access": "unknown"],
+            ],
+            "pluginHealth": [
+                ["siteId": "alpha", "health": alphaHealth],
+                ["siteId": "beta", "health": ["kind": "ok"]],
+            ],
+        ]
+    }
+
+    private static func makeWiredBridge(
+        in dir: URL,
+        readiness: OSAllocatedUnfairLock<UnpolarAppComposition.Readiness>
+    ) throws -> (UnpolarR1Stores, NativeBridgeHandler) {
+        let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: dir)
+        let consentAuth = stores.consentAuthority(currentDocuments: try Self.makeDocs())
+        let prefsAuth = stores.preferencesAuthority(catalog: try Self.makeFixtureCatalog())
+        _ = try consentAuth.accept(recordedAtUtc: "2026-12-27T12:00:00Z", appVersion: "0.1.0").get()
+        let sink = SiteStatusNativeBridgeEffectSink(
+            consentAuthority: consentAuth,
+            preferencesAuthority: prefsAuth,
+            modelReadinessProvider: { readiness.withLock { $0 } }
+        )
+        return (stores, NativeBridgeHandler(effectSink: sink, originPolicy: .safariNativeExtensionBoundary))
+    }
+
+    @Test("B1 B4 B8: Shared authority computes status, activeQuestions, and MarkSeen @task-038")
+    func sharedAuthorityComputesStatusAndMarkSeen() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "unpolar-038-ios-a-\(UUID().uuidString)", isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let readiness = OSAllocatedUnfairLock<UnpolarAppComposition.Readiness>(initialState: .ready)
+        let (stores, handler) = try Self.makeWiredBridge(in: dir, readiness: readiness)
+        let filterRec = try UnpolarAppComposition.FilterRecord(
+            filterRevision: 1,
+            filters: [
+                try UnpolarAppComposition.DomainFilter(
+                    filterId: try UnpolarAppComposition.FilterIdentifier("flt-alpha"),
+                    domain: try UnpolarAppComposition.Domain("alpha.example"),
+                    active: true,
+                    questionIds: [
+                        try UnpolarAppComposition.QuestionIdentifier("q-1"),
+                        try UnpolarAppComposition.QuestionIdentifier("q-2"),
+                    ]
+                )
+            ]
+        )
+        _ = try stores.filterSettings.filterRevision.write(
+            filterRec, expectedRevision: 0, role: .containingApp
+        ).get()
+
+        let initialReply = handler.handleSafariMessageObject(
+            Self.statusReq("req-038-s1"), sender: Self.sender)
+        let sites1 = try #require(initialReply["sites"] as? [[String: Any]])
+        let alpha1 = try #require(sites1.first { $0["siteId"] as? String == "alpha" })
+        let beta1 = try #require(sites1.first { $0["siteId"] as? String == "beta" })
+        #expect((alpha1["status"] as? [String: Any])?["kind"] as? String == "on")
+        #expect(alpha1["activeQuestions"] as? Int == 2)
+        #expect(alpha1["isNew"] as? Bool == true)
+        #expect((beta1["status"] as? [String: Any])?["kind"] as? String == "on")
+
+        let revBefore = try #require(initialReply["effectiveRevision"] as? [String: Int])
+        let markReply = handler.handleSafariMessageObject(
+            [
+                "schemaVersion": "1.0.0", "requiredCapabilities": [],
+                "requestId": "req-038-mark", "type": "MarkSeen", "siteIds": ["alpha"],
+            ],
+            sender: Self.sender
+        )
+        #expect(markReply["type"] as? String == "MarkSeenAck")
+        let afterMarkReply = handler.handleSafariMessageObject(
+            Self.statusReq("req-038-s2"), sender: Self.sender)
+        #expect(afterMarkReply["effectiveRevision"] as? [String: Int] == revBefore)
+        let alpha2 = (afterMarkReply["sites"] as? [[String: Any]])?.first {
+            $0["siteId"] as? String == "alpha"
+        }
+        #expect(alpha2?["isNew"] as? Bool == false)
+    }
+
+    @Test("B2 B5: Bridge enforces CAS conflicts, Off before ModelUnavailable, and storageError @task-038")
+    func bridgeEnforcesCASModelUnavailableAndStorageError() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "unpolar-038-ios-b-\(UUID().uuidString)", isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let readiness = OSAllocatedUnfairLock<UnpolarAppComposition.Readiness>(initialState: .ready)
+        let (_, handler) = try Self.makeWiredBridge(in: dir, readiness: readiness)
+
+        let setOff = handler.handleSafariMessageObject(
+            [
+                "schemaVersion": "1.0.0", "requiredCapabilities": [],
+                "requestId": "req-038-off", "type": "SetSiteFiltering",
+                "siteId": "beta", "enabled": false, "expectedRevision": 0,
+            ],
+            sender: Self.sender
+        )
+        #expect(setOff["committed"] as? Bool == true)
+        let stale = handler.handleSafariMessageObject(
+            [
+                "schemaVersion": "1.0.0", "requiredCapabilities": [],
+                "requestId": "req-038-stale", "type": "SetSiteFiltering",
+                "siteId": "beta", "enabled": true, "expectedRevision": 0,
+            ],
+            sender: Self.sender
+        )
+        #expect(stale["committed"] as? Bool == false)
+        #expect(stale["conflictReason"] as? String == "staleRevision")
+
+        readiness.withLock { $0 = .unavailable(.memory) }
+        let unavailReply = handler.handleSafariMessageObject(
+            Self.statusReq("req-038-s3"), sender: Self.sender)
+        let sites3 = try #require(unavailReply["sites"] as? [[String: Any]])
+        let alpha3 = try #require(sites3.first { $0["siteId"] as? String == "alpha" })
+        let beta3 = try #require(sites3.first { $0["siteId"] as? String == "beta" })
+        #expect((alpha3["status"] as? [String: Any])?["kind"] as? String == "modelUnavailable")
+        #expect((beta3["status"] as? [String: Any])?["kind"] as? String == "off")
+
+        let sensDir = dir.appendingPathComponent(
+            UnpolarAppComposition.FilterStoreSchema.subdirectoryName, isDirectory: true)
+        let prefFile = try #require(
+            FileManager.default.contentsOfDirectory(at: sensDir, includingPropertiesForKeys: nil)
+                .first { $0.lastPathComponent.hasPrefix("user-preferences.v1.r") }
+        )
+        try Data("{corrupt".utf8).write(to: prefFile)
+        let corruptReply = handler.handleSafariMessageObject(
+            Self.statusReq("req-038-s4"), sender: Self.sender)
+        let alpha4 = (corruptReply["sites"] as? [[String: Any]])?.first { $0["siteId"] as? String == "alpha" }
+        #expect((alpha4?["status"] as? [String: Any])?["reason"] as? String == "storageError")
+    }
+}
