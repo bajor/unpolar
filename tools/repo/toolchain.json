@@ -81,6 +81,58 @@
       "tag": "v1.0.0",
       "commit": "c8900ca9b264b6e2b0e16f14fa84e06e940b85b1",
       "used_by": "make check-hygiene"
+    },
+    "stryker": {
+      "exact": "10.2.0",
+      "packages": [
+        "@stryker-mutator/core",
+        "@stryker-mutator/vitest-runner",
+        "@stryker-mutator/typescript-checker"
+      ],
+      "license": "Apache-2.0",
+      "used_by": "make module-mutation"
+    },
+    "muter": {
+      "exact": "17",
+      "url": "https://github.com/muter-mutation-testing/muter/releases/download/17/muter-17-macos-universal.tar.gz",
+      "sha256": "77d8fd147fadb25d838e8673cfc78747bf6f17c1b73727197b77c20e3ab54210",
+      "license": "MIT",
+      "used_by": "make module-mutation"
+    },
+    "tla2tools": {
+      "exact": "1.7.4",
+      "tlc_version": "2.19",
+      "url": "https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar",
+      "sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+      "license": "MIT",
+      "used_by": "make check-formal-canary"
+    },
+    "temurin_jre": {
+      "exact": "21.0.13.1+2",
+      "platforms": {
+        "linux/x86_64": {
+          "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_x64_linux_hotspot_21.0.13.1_2.tar.gz",
+          "sha256": "18f44fab9065217f3ba61d0eef8a7b5f3c3713aa7293001b0d4ac10ede3850f0",
+          "java_rel": "jdk-21.0.13.1+2-jre/bin/java"
+        },
+        "linux/aarch64": {
+          "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_aarch64_linux_hotspot_21.0.13.1_2.tar.gz",
+          "sha256": "52bc58323d9266538a6361a3cf8365fc1186dd9510d7f33f623681c4aabb7e72",
+          "java_rel": "jdk-21.0.13.1+2-jre/bin/java"
+        },
+        "darwin/arm64": {
+          "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_aarch64_mac_hotspot_21.0.13.1_2.tar.gz",
+          "sha256": "848feb1906c7de79de4f8391636042193fbd46eff86e26299506c4656f62c260",
+          "java_rel": "jdk-21.0.13.1+2-jre/Contents/Home/bin/java"
+        },
+        "darwin/x86_64": {
+          "url": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.13.1%2B2/OpenJDK21U-jre_x64_mac_hotspot_21.0.13.1_2.tar.gz",
+          "sha256": "10cee6ba4cd83fd4613a3f0bb3ef9dddd68c68d5f3ccfcc7e456707c9e1eafe0",
+          "java_rel": "jdk-21.0.13.1+2-jre/Contents/Home/bin/java"
+        }
+      },
+      "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+      "used_by": "make check-formal-canary"
     }
   },
   "parser_grammars": {

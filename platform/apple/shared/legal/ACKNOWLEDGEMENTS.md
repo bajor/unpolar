@@ -165,6 +165,20 @@ Notice (MIT License (gitleaks)):
 > Copyright (c) 2019 Zachary Rice
 > Licensed under the MIT License.
 
+### muter
+
+- **License:** `MIT`
+- **Kind / Scope:** `tool` / `testing`
+- **Source:** <https://github.com/muter-mutation-testing/muter>
+- **Pinned revision:** version `17`
+- **Use:** Nightly advisory Swift mutation testing runner (MUT-01, task 025)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-27`, source: `https://github.com/muter-mutation-testing/muter/blob/17/LICENSE`)
+
+Notice (MIT License (Muter)):
+
+> Copyright (c) 2020 Muter
+> Licensed under the MIT License.
+
 ### postcss
 
 - **License:** `MIT`
@@ -255,6 +269,48 @@ Notice (MIT License (Ruff)):
 > Copyright (c) 2022 Charles Marsh and Astral Software Inc.
 > Licensed under the MIT License.
 
+### stryker-mutator-core
+
+- **License:** `Apache-2.0`
+- **Kind / Scope:** `tool` / `testing`
+- **Source:** <https://github.com/stryker-mutator/stryker-js>
+- **Pinned revision:** version `10.2.0`
+- **Use:** Nightly TypeScript mutation testing runner (MUT-01, task 025)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-27`, source: `https://github.com/stryker-mutator/stryker-js/blob/master/LICENSE`)
+
+Notice (Apache-2.0 License (StrykerJS)):
+
+> Copyright (c) Stryker Mutator contributors
+> Licensed under the Apache License, Version 2.0.
+
+### stryker-mutator-typescript-checker
+
+- **License:** `Apache-2.0`
+- **Kind / Scope:** `package` / `testing`
+- **Source:** <https://github.com/stryker-mutator/stryker-js>
+- **Pinned revision:** version `10.2.0`
+- **Use:** StrykerJS TypeScript compile-error checker for MUT-01 (task 025)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-27`, source: `https://github.com/stryker-mutator/stryker-js/blob/master/LICENSE`)
+
+Notice (Apache-2.0 License (StrykerJS TypeScript Checker)):
+
+> Copyright (c) Stryker Mutator contributors
+> Licensed under the Apache License, Version 2.0.
+
+### stryker-mutator-vitest-runner
+
+- **License:** `Apache-2.0`
+- **Kind / Scope:** `package` / `testing`
+- **Source:** <https://github.com/stryker-mutator/stryker-js>
+- **Pinned revision:** version `10.2.0`
+- **Use:** StrykerJS Vitest runner integration for TypeScript MUT-01 (task 025)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-27`, source: `https://github.com/stryker-mutator/stryker-js/blob/master/LICENSE`)
+
+Notice (Apache-2.0 License (StrykerJS Vitest Runner)):
+
+> Copyright (c) Stryker Mutator contributors
+> Licensed under the Apache License, Version 2.0.
+
 ### swift-format
 
 - **License:** `Apache-2.0`
@@ -295,6 +351,35 @@ Notice (MIT License (swift-property-based)):
 Notice (MIT License (SwiftLint)):
 
 > Copyright (c) 2015 Realm Inc.
+> Licensed under the MIT License.
+
+### temurin-jre
+
+- **License:** `GPL-2.0-only WITH Classpath-exception-2.0`
+- **Kind / Scope:** `tool` / `ci`
+- **Source:** <https://github.com/adoptium/temurin21-binaries>
+- **Pinned revision:** version `21.0.13.1+2`
+- **Use:** Pinned JRE runtime executing SHA-256-verified tla2tools.jar for FORM-01 (task 025)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-27`, source: `https://github.com/openjdk/jdk21u/blob/master/LICENSE`)
+
+Notice (GPL-2.0-only WITH Classpath-exception-2.0 (Eclipse Temurin OpenJDK 21 JRE)):
+
+> Eclipse Temurin OpenJDK 21 Runtime Environment.
+> Licensed under the GNU General Public License, version 2, with the Classpath Exception.
+
+### tla2tools
+
+- **License:** `MIT`
+- **Kind / Scope:** `tool` / `ci`
+- **Source:** <https://github.com/tlaplus/tlaplus>
+- **Pinned revision:** version `1.7.4`
+- **Use:** Nightly TLC TLA+ formal model checker canary (FORM-01, task 025)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-27`, source: `https://github.com/tlaplus/tlaplus/blob/v1.7.4/LICENSE`)
+
+Notice (MIT License (TLA+ Tools and TLC)):
+
+> Copyright (c) 2003 Compaq Corporation. All rights reserved.
+> Portions Copyright (c) Microsoft Corporation.
 > Licensed under the MIT License.
 
 ### tree-sitter

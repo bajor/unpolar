@@ -28,6 +28,7 @@ from .changelog import check_changelog
 from .ci_gate import git_hook_scrub_vars, run_ci_gate_from_env, staged_apple_paths_require_check
 from .device_lab import FloorDevice, WorkflowSurface, run_device_lab, select_device_lab_targets
 from .docs_check import check_docs
+from .formal_check import register_formal_cli
 from .gen_steps import configure_gen_steps_parser, run_gen_steps_cli
 from .git_ops import list_staged_paths
 from .governance import check_open_source, check_runtime_pins, run_hygiene
@@ -43,6 +44,7 @@ from .licenses import (
     run_gen_acknowledgements_cli,
 )
 from .module_check import configure_module_check_parser, run_module_check_cli
+from .mutation import register_mutation_cli
 from .ownership import check_ownership
 from .perf_runner import run_physical_benchmark, write_sanitized_profile
 from .perf_validators import configure_perf_validator_parser, run_check_budgets_cli, run_check_memory_ledger_cli
@@ -184,6 +186,8 @@ def _build_parser() -> argparse.ArgumentParser:
     configure_module_check_parser(
         sub.add_parser("module-check", help="Dispatch language check for one module (Task 009)")
     )
+    register_mutation_cli(sub, COMMANDS)
+    register_formal_cli(sub, COMMANDS)
     configure_source_quality_parser(
         sub.add_parser("check-source-quality", help="Run FMT-01, LINT-01, SIZE-01, PERF-05, DEV-01, PURE-01")
     )

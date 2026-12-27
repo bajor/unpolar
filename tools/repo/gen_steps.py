@@ -272,7 +272,7 @@ def build_workflows(
     )
     nightly_header = (
         "# Generated from the live module registry by `tools/repo gen-steps` (GEN-01). Do not edit by hand.",
-        "# Nightly workflow for R1: DIAG-01 (P03b) and STYLE-01 (P11) active; tasks 025 (MUT-01, FORM-01), 061b, and 017b plug in here.",
+        "# Nightly workflow for R1: DIAG-01 (P03b), STYLE-01 (P11), MUT-01 (025), and FORM-01 (025) active; tasks 061b and 017b plug in here.",
     )
     ci_yaml = render_workflow_yaml(ci_doc, ci_header)
     nightly_yaml = render_workflow_yaml(nightly_doc, nightly_header)
@@ -305,6 +305,54 @@ def _read_existing_workflow(root: Path, rel_path: str, *, staged: bool, explicit
     if explicit_path is not None:
         return explicit_path.read_text(encoding="utf-8", errors="replace") if explicit_path.is_file() else None
     return _read_text_input(root, rel_path, staged=staged)
+
+
+def _describe_workflow_drift(actual_text: str, expected_text: str) -> str:
+    """Identify dropped jobs or steps in a drifted workflow for actionable GEN-01 errors (025-bdd B5)."""
+    try:
+        actual_doc = yaml.safe_load(actual_text)
+        expected_doc = yaml.safe_load(expected_text)
+    except yaml.YAMLError:
+        return ""
+    if not isinstance(actual_doc, dict) or not isinstance(expected_doc, dict):
+        return ""
+    actual_jobs = actual_doc.get("jobs") if isinstance(actual_doc.get("jobs"), dict) else {}
+    expected_jobs = expected_doc.get("jobs") if isinstance(expected_doc.get("jobs"), dict) else {}
+    details: list[str] = []
+    for job_id, exp_job in expected_jobs.items():
+        if not isinstance(exp_job, dict):
+            continue
+        exp_steps = exp_job.get("steps") if isinstance(exp_job.get("steps"), list) else []
+        if job_id not in actual_jobs:
+            run_cmds = [
+                str(s.get("run")).strip()
+                for s in exp_steps
+                if isinstance(s, dict) and isinstance(s.get("run"), str) and s.get("run").strip()
+            ]
+            step_hint = f" (steps: {', '.join(run_cmds)})" if run_cmds else ""
+            details.append(f"missing job '{job_id}'{step_hint}")
+            continue
+        act_job = actual_jobs.get(job_id)
+        if not isinstance(act_job, dict):
+            continue
+        act_steps = act_job.get("steps") if isinstance(act_job.get("steps"), list) else []
+        act_runs = {
+            str(s.get("run")).strip() for s in act_steps if isinstance(s, dict) and isinstance(s.get("run"), str)
+        }
+        act_names = {
+            str(s.get("name")).strip() for s in act_steps if isinstance(s, dict) and isinstance(s.get("name"), str)
+        }
+        for step in exp_steps:
+            if not isinstance(step, dict):
+                continue
+            run_val = str(step.get("run", "")).strip()
+            name_val = str(step.get("name", "")).strip()
+            if run_val and run_val not in act_runs:
+                label = f"'{name_val}' (`{run_val}`)" if name_val else f"`{run_val}`"
+                details.append(f"job '{job_id}' missing step {label}")
+            elif name_val and not run_val and name_val not in act_names:
+                details.append(f"job '{job_id}' missing step '{name_val}'")
+    return f" [{'; '.join(details)}]" if details else ""
 
 
 def check_generated_workflows(
@@ -340,9 +388,10 @@ def check_generated_workflows(
         if actual is None:
             drift_errors.append(f"GEN-01: missing generated workflow '{rel_label}'; run 'make gen-steps'")
         elif actual != expected_text:
+            drift_detail = _describe_workflow_drift(actual, expected_text)
             drift_errors.append(
-                f"GEN-01: stale generated workflow '{rel_label}' differs from 'tools/repo gen-steps'; "
-                "run 'make gen-steps'"
+                f"GEN-01: stale generated workflow '{rel_label}' differs from 'tools/repo gen-steps'"
+                f"{drift_detail}; run 'make gen-steps'"
             )
     return drift_errors, bundle
 
