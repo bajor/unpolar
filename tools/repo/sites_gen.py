@@ -53,6 +53,7 @@ BASE_MANIFEST_KEY_ORDER: tuple[str, ...] = (
     "action",
     "icons",
 )
+ALLOWED_MANIFEST_KEYS = frozenset(BASE_MANIFEST_KEY_ORDER) | GENERATED_MANIFEST_KEYS
 PRODUCTION_SCAN_PREFIXES: tuple[str, ...] = (
     "platform/web-extension/src/",
     "platform/apple/",
@@ -447,10 +448,18 @@ def _render_prettier_manifest_json(doc: dict[str, Any]) -> str:
 
 
 def _validate_base_manifest_doc(base_manifest: dict[str, Any], label: str) -> list[str]:
-    """Reject forbidden or tampered base manifest fields before regenerating outputs (SITE-01)."""
+    """Reject forbidden, unknown, or tampered base manifest fields before regenerating outputs (SITE-01)."""
     errors: list[str] = []
     if "optional_host_permissions" in base_manifest:
         errors.append(f"SITE-01: {label}: R1 manifest forbids optional_host_permissions (ADR-0064)")
+    unknown_keys = sorted(
+        key for key in base_manifest if key not in ALLOWED_MANIFEST_KEYS and key != "optional_host_permissions"
+    )
+    if unknown_keys:
+        errors.append(
+            f"SITE-01: {label}: unsupported manifest key(s) {unknown_keys} outside allowed MV3 schema "
+            "(never add host-bearing or unreviewed keys outside the generated site catalog)"
+        )
     if "manifest_version" in base_manifest and base_manifest["manifest_version"] != 3:
         errors.append(f"SITE-01: {label}: manifest_version must be 3")
     if "permissions" in base_manifest and list(base_manifest.get("permissions") or []) != list(
@@ -469,7 +478,7 @@ def _build_manifest_doc(
     base_manifest: dict[str, Any],
     catalog_sites: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Assemble deterministic MV3 manifest preserving non-generated static keys and deriving site scope."""
+    """Assemble deterministic MV3 manifest from validated static base keys and derived catalog site scope."""
     ordered: dict[str, Any] = {}
     for key in BASE_MANIFEST_KEY_ORDER:
         if key in base_manifest:
@@ -478,10 +487,6 @@ def _build_manifest_doc(
     ordered["manifest_version"] = 3
     ordered["permissions"] = list(REQUIRED_MANIFEST_PERMISSIONS)
     ordered["background"] = {"scripts": ["background.js"], "persistent": False}
-
-    for extra_key in sorted(base_manifest):
-        if extra_key not in ordered and extra_key not in GENERATED_MANIFEST_KEYS:
-            ordered[extra_key] = base_manifest[extra_key]
 
     if catalog_sites:
         all_hosts: list[str] = []
@@ -521,6 +526,11 @@ def audit_manifest_against_catalog(
         errors.append(f"SITE-01: {label}: background must be non-persistent MV3 scripts ['background.js']")
     if "optional_host_permissions" in manifest:
         errors.append(f"SITE-01: {label}: R1 manifest forbids optional_host_permissions (ADR-0064)")
+    unknown_keys = sorted(
+        key for key in manifest if key not in ALLOWED_MANIFEST_KEYS and key != "optional_host_permissions"
+    )
+    if unknown_keys:
+        errors.append(f"SITE-01: {label}: unsupported manifest key(s) {unknown_keys} outside allowed MV3 schema")
 
     allowed_hosts = {
         m["pattern"]

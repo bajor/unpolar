@@ -111,7 +111,7 @@ function decodeSiteEntry(raw: unknown): ContractResult<SiteCatalogEntry> {
     typeof nameRaw !== "string" ||
     nameRaw.length === 0 ||
     nameRaw !== nameRaw.trim() ||
-    nameRaw.length > 60
+    Array.from(nameRaw).length > 60
   ) {
     return contractErr("invalid_identifier", "name", "site name must be trimmed 1..60 chars");
   }
@@ -135,7 +135,9 @@ function decodeSiteEntry(raw: unknown): ContractResult<SiteCatalogEntry> {
   if (
     !Array.isArray(rawReads) ||
     rawReads.length === 0 ||
-    rawReads.some((r) => typeof r !== "string" || r.length === 0 || r !== r.trim() || r.length > 64)
+    rawReads.some(
+      (r) => typeof r !== "string" || r.length === 0 || r !== r.trim() || Array.from(r).length > 64,
+    )
   ) {
     return contractErr("invalid_type", "reads", "reads must be a non-empty string array");
   }

@@ -98,6 +98,22 @@ public struct SiteCatalogEntry: Equatable, Hashable, Sendable {
                 detail: "Site catalog entry must declare at least one read description."
             )
         }
+        for readItem in reads {
+            let readScalars = readItem.unicodeScalars
+            guard
+                let first = readScalars.first,
+                let last = readScalars.last,
+                !first.properties.isWhitespace,
+                !last.properties.isWhitespace,
+                readScalars.count <= 64
+            else {
+                throw ContractDecodeError(
+                    code: .invalidIdentifier,
+                    field: "reads",
+                    detail: "Each site catalog read description must be a trimmed 1...64 character string."
+                )
+            }
+        }
         self.siteId = siteId
         self.name = name
         self.matches = matches
