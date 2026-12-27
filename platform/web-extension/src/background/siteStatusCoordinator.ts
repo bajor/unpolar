@@ -25,6 +25,7 @@ import type { BridgeOutcome } from "../bridgeTypes.js";
 import {
   type BackgroundBridgeOptions,
   type BridgeCallOptions,
+  type NativeRequestRunner,
   createNativeRequestRunner,
 } from "./bridgeAdapter.js";
 
@@ -37,6 +38,7 @@ export interface PopupSiteStatusQuery {
 
 export interface SiteStatusCoordinatorOptions extends BackgroundBridgeOptions {
   readonly getTabPluginHealth: (tabId: number | undefined, siteId: string) => PluginHealth;
+  readonly runner?: NativeRequestRunner | undefined;
 }
 
 export interface SiteStatusCoordinator {
@@ -44,6 +46,10 @@ export interface SiteStatusCoordinator {
   markSeen(
     requestId: string,
     siteIds: readonly string[],
+    options?: BridgeCallOptions,
+  ): Promise<BridgeOutcome<NativeResponseMessage>>;
+  sendControlRequest(
+    request: NativeRequestMessage,
     options?: BridgeCallOptions,
   ): Promise<BridgeOutcome<NativeResponseMessage>>;
   setWarmingUp(active: boolean): void;
@@ -97,7 +103,7 @@ function resolveWarmingUpSiteStatus(
 export function createSiteStatusCoordinator(
   config: SiteStatusCoordinatorOptions,
 ): SiteStatusCoordinator {
-  const runner = createNativeRequestRunner(config);
+  const runner = config.runner ?? createNativeRequestRunner(config);
   const schemaVersion = formatContractSchemaVersion(CURRENT_CONTRACT_SCHEMA_VERSION);
   let warmingUp = false;
   let lastResponse: SiteStatusReply | null = null;
@@ -189,6 +195,7 @@ export function createSiteStatusCoordinator(
   return {
     querySiteStatus,
     markSeen,
+    sendControlRequest: (request, options) => runner.sendWithRetry(request, options),
     setWarmingUp: (active) => {
       warmingUp = active;
     },

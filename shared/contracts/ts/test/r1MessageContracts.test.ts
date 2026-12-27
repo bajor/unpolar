@@ -15,7 +15,9 @@ import {
   type NativeRequestMessage,
   createEffectiveStateRevision,
   decodeContractMessage,
+  decodeControlNativeResponseObject,
   decodeExtensionMessageObject,
+  decodeInboundExtensionMessageObject,
   decodeModelTuple,
   decodeNativeRequestObject,
   decodeNativeResponseObject,
@@ -392,6 +394,52 @@ describe("020 R1 message contracts CON-01 @task-020", () => {
         if (psRes.ok) {
           expect(encodeContractMessage(psRes.value)).toEqual(rawBytes);
         }
+      }
+    }
+  });
+
+  it("tree-shakable inbound extension and control response codecs match CON-01 fixtures @task-039", () => {
+    const manifest = loadManifest();
+    for (const entry of manifest.valid) {
+      if (entry.kind !== "message") continue;
+      const rawBytes = readFixtureBytes(entry.path);
+      const byteDecoded = decodeContractMessage(rawBytes);
+      expect(byteDecoded.ok).toBe(true);
+      if (!byteDecoded.ok) continue;
+      const wireObj = encodeContractMessageObject(byteDecoded.value);
+      if (
+        byteDecoded.value.type === "GetPageState" ||
+        byteDecoded.value.type === "ReportPluginHealth" ||
+        byteDecoded.value.type === "RevealItem" ||
+        byteDecoded.value.type === "GetRevealedItems"
+      ) {
+        const inboundRes = decodeInboundExtensionMessageObject(wireObj);
+        expect(inboundRes.ok).toBe(true);
+        if (inboundRes.ok) {
+          expect(encodeContractMessage(inboundRes.value)).toEqual(rawBytes);
+        }
+      }
+      if (
+        byteDecoded.value.type === "GetSiteStatusResponse" ||
+        byteDecoded.value.type === "SetFilteringResponse" ||
+        byteDecoded.value.type === "MarkSeenAck"
+      ) {
+        const ctrlRes = decodeControlNativeResponseObject(wireObj);
+        expect(ctrlRes.ok).toBe(true);
+        if (ctrlRes.ok) {
+          expect(encodeContractMessage(ctrlRes.value)).toEqual(rawBytes);
+        }
+        const polluted = { ...(wireObj as Record<string, unknown>), unexpectedExtraKey: 1 };
+        expect(decodeControlNativeResponseObject(polluted).ok).toBe(false);
+      }
+      if (
+        byteDecoded.value.type === "GetPageState" ||
+        byteDecoded.value.type === "ReportPluginHealth" ||
+        byteDecoded.value.type === "ItemBatch" ||
+        byteDecoded.value.type === "CheckPageState"
+      ) {
+        const polluted = { ...(wireObj as Record<string, unknown>), unexpectedExtraKey: 1 };
+        expect(decodeInboundExtensionMessageObject(polluted).ok).toBe(false);
       }
     }
   });

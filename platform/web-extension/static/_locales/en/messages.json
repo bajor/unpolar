@@ -14,5 +14,201 @@
   "popup_no_sites_status": {
     "message": "No sites are configured in this build.",
     "description": "Explicit status line shown when the site catalog is empty."
+  },
+  "popup_unsupported_page": {
+    "message": "This page is not supported by unpolar.",
+    "description": "Status line shown when the active tab does not match any supported site."
+  },
+  "popup_current_site_heading": {
+    "message": "Current site",
+    "description": "Section heading for the active tab's supported site."
+  },
+  "popup_other_sites_heading": {
+    "message": "Supported sites",
+    "description": "Section heading for the remaining supported sites in the catalog."
+  },
+  "popup_all_filtering_label": {
+    "message": "All filtering",
+    "description": "Label for the global switch that controls all site filtering."
+  },
+  "popup_site_switch_label": {
+    "message": "Filter $SITE$",
+    "description": "Accessible switch label for toggling filtering on a supported site.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_reads_prefix": {
+    "message": "Reads: $ITEMS$",
+    "description": "Line describing what content a site plugin reads.",
+    "placeholders": {
+      "items": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_new_badge": {
+    "message": "New",
+    "description": "Badge displayed beside a newly added site until seen."
+  },
+  "popup_revision_label": {
+    "message": "Revision $REV$",
+    "description": "Committed preferences revision displayed in the popup.",
+    "placeholders": {
+      "rev": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_safari_access_guidance": {
+    "message": "Allow unpolar in Safari Settings (macOS: Safari > Settings > Extensions; iPhone/iPad: Settings > Apps > Safari > Extensions > unpolar).",
+    "description": "Platform recovery guidance when Safari has not granted access to a site."
+  },
+  "popup_conflict_stale_revision": {
+    "message": "Settings changed elsewhere. Showing the latest committed state (revision $REV$).",
+    "description": "Conflict message when a toggle raced with a newer committed revision.",
+    "placeholders": {
+      "rev": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_conflict_agreement_missing": {
+    "message": "Could not save change: accept the agreement in the unpolar app.",
+    "description": "Conflict message when the user agreement is not current."
+  },
+  "popup_conflict_unknown_site": {
+    "message": "Could not save change: this site is not recognized by unpolar.",
+    "description": "Conflict message when the requested site is unknown to the native store."
+  },
+  "popup_conflict_storage_error": {
+    "message": "Could not save change: unpolar settings could not be read or written.",
+    "description": "Conflict message when the native store failed to commit."
+  },
+  "popup_stale_response": {
+    "message": "Ignored an outdated response. Showing the latest committed state (revision $REV$).",
+    "description": "Notice shown when a stale or out-of-order response arrives after a newer state.",
+    "placeholders": {
+      "rev": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_command_failed": {
+    "message": "Could not reach unpolar. Showing the last known state.",
+    "description": "Error shown when a popup command fails over the native bridge."
+  },
+  "status_on_safari_unknown": {
+    "message": "On where Safari allows unpolar.",
+    "description": "Section 6 wording when site is On, Safari access is unknown, and no tab report exists."
+  },
+  "status_on_no_filters": {
+    "message": "On. No active filters for this site, so nothing is dimmed.",
+    "description": "Section 6 wording when site is On with zero active filter questions."
+  },
+  "status_on_active_questions": {
+    "message": "On. Questions active: $COUNT$.",
+    "description": "Section 6 wording when site is On with N active filter questions.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "status_paused_locked": {
+    "message": "Paused while device is locked. Nothing is dimmed.",
+    "description": "Section 6 wording for Paused(locked)."
+  },
+  "status_paused_storage_error": {
+    "message": "Paused: unpolar settings could not be read. Open the unpolar app to reset or update.",
+    "description": "Section 6 wording for Paused(storageError)."
+  },
+  "status_paused_needs_preparation": {
+    "message": "Paused: open the unpolar app to prepare the on-device model.",
+    "description": "Section 6 wording for Paused(needsPreparation)."
+  },
+  "status_paused_warming_up": {
+    "message": "Warming up on-device model...",
+    "description": "Section 6 wording for Paused(warmingUp)."
+  },
+  "status_off": {
+    "message": "Off. unpolar reads nothing here.",
+    "description": "Section 6 wording for Off."
+  },
+  "status_model_unavailable": {
+    "message": "Paused: on-device model unavailable ($REASON$). Nothing is dimmed.",
+    "description": "Section 6 wording for ModelUnavailable(reason).",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "status_needs_safari_access": {
+    "message": "On, but Safari has not allowed unpolar here. Allow it in Safari to start.",
+    "description": "Section 6 wording for NeedsSafariAccess."
+  },
+  "status_paused_filtering_off": {
+    "message": "Paused: all filtering is off.",
+    "description": "Section 6 wording for Paused(filteringOff)."
+  },
+  "status_paused_agreement_missing": {
+    "message": "Paused: accept the agreement in the unpolar app.",
+    "description": "Section 6 wording for Paused(agreementMissing)."
+  },
+  "status_paused_settings_pending": {
+    "message": "Paused while unpolar updates this site's settings.",
+    "description": "Section 6 wording for Paused(settingsPending)."
+  },
+  "status_degraded_extraction_broken": {
+    "message": "On, but unpolar cannot read this page. Nothing is dimmed.",
+    "description": "Section 6 wording for Degraded(extractionBroken)."
+  },
+  "status_degraded_reduced_rate": {
+    "message": "On (reduced rate: $REASON$). Visible posts are still filtered.",
+    "description": "Section 6 wording for Degraded(slowDevice | memoryPressure).",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "reason_memory": {
+    "message": "memory",
+    "description": "Localized label for ModelUnavailableReason.memory."
+  },
+  "reason_thermal": {
+    "message": "thermal",
+    "description": "Localized label for ModelUnavailableReason.thermal."
+  },
+  "reason_low_power_mode": {
+    "message": "low power mode",
+    "description": "Localized label for ModelUnavailableReason.lowPowerMode."
+  },
+  "reason_repeated_crashes": {
+    "message": "repeated crashes",
+    "description": "Localized label for ModelUnavailableReason.repeatedCrashes."
+  },
+  "reason_slow_device_pause": {
+    "message": "slow device",
+    "description": "Localized label for ModelUnavailableReason.slowDevicePause."
+  },
+  "reason_no_metal": {
+    "message": "no Metal",
+    "description": "Localized label for ModelUnavailableReason.noMetal."
+  },
+  "reason_invalid_artifact": {
+    "message": "invalid artifact",
+    "description": "Localized label for ModelUnavailableReason.invalidArtifact."
+  },
+  "reason_slow_device": {
+    "message": "slow device",
+    "description": "Localized label for DegradedReason.slowDevice."
+  },
+  "reason_memory_pressure": {
+    "message": "memory pressure",
+    "description": "Localized label for DegradedReason.memoryPressure."
   }
 }

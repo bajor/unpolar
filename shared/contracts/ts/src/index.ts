@@ -34,4 +34,6 @@ export * from "./pureJson.js";
 export * from "./codec.js";
 export * from "./objectCodec.js";
 export * from "./contentCodec.js";
+export * from "./inboundExtensionCodec.js";
+export * from "./controlResponseCodec.js";
 export * from "./siteCatalog.js";

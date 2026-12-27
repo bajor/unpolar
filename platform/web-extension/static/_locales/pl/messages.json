@@ -14,5 +14,201 @@
   "popup_no_sites_status": {
     "message": "W tej kompilacji nie skonfigurowano żadnych stron.",
     "description": "Jawny komunikat stanu, gdy katalog stron jest pusty."
+  },
+  "popup_unsupported_page": {
+    "message": "Ta strona nie jest obsługiwana przez unpolar.",
+    "description": "Komunikat stanu, gdy aktywna karta nie pasuje do żadnej obsługiwanej strony."
+  },
+  "popup_current_site_heading": {
+    "message": "Bieżąca strona",
+    "description": "Nagłówek sekcji dla obsługiwanej strony aktywnej karty."
+  },
+  "popup_other_sites_heading": {
+    "message": "Obsługiwane strony",
+    "description": "Nagłówek sekcji dla pozostałych obsługiwanych stron w katalogu."
+  },
+  "popup_all_filtering_label": {
+    "message": "Całe filtrowanie",
+    "description": "Etykieta globalnego przełącznika sterującego całym filtrowaniem."
+  },
+  "popup_site_switch_label": {
+    "message": "Filtruj $SITE$",
+    "description": "Dostępna etykieta przełącznika filtrowania dla obsługiwanej strony.",
+    "placeholders": {
+      "site": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_reads_prefix": {
+    "message": "Czyta: $ITEMS$",
+    "description": "Wiersz opisujący, jakie treści czyta wtyczka strony.",
+    "placeholders": {
+      "items": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_new_badge": {
+    "message": "Nowe",
+    "description": "Oznaczenie wyświetlane obok nowo dodanej strony do momentu jej zobaczenia."
+  },
+  "popup_revision_label": {
+    "message": "Wersja $REV$",
+    "description": "Zapisana rewizja preferencji wyświetlana w oknie popup.",
+    "placeholders": {
+      "rev": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_safari_access_guidance": {
+    "message": "Zezwól unpolar w ustawieniach Safari (macOS: Safari > Ustawienia > Rozszerzenia; iPhone/iPad: Ustawienia > Aplikacje > Safari > Rozszerzenia > unpolar).",
+    "description": "Wskazówka odzyskiwania dostępu, gdy Safari nie zezwoliło na stronę."
+  },
+  "popup_conflict_stale_revision": {
+    "message": "Ustawienia zostały zmienione gdzie indziej. Pokazuję ostatni zapisany stan (wersja $REV$).",
+    "description": "Komunikat konfliktu, gdy przełączenie nastąpiło na nieaktualnej rewizji.",
+    "placeholders": {
+      "rev": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_conflict_agreement_missing": {
+    "message": "Nie udało się zapisać zmiany: zaakceptuj umowę w aplikacji unpolar.",
+    "description": "Komunikat konfliktu, gdy umowa użytkownika nie jest aktualna."
+  },
+  "popup_conflict_unknown_site": {
+    "message": "Nie udało się zapisać zmiany: ta strona nie jest rozpoznawana przez unpolar.",
+    "description": "Komunikat konfliktu, gdy wskazana strona jest nieznana dla magazynu natywnego."
+  },
+  "popup_conflict_storage_error": {
+    "message": "Nie udało się zapisać zmiany: nie udało się odczytać ani zapisać ustawień unpolar.",
+    "description": "Komunikat konfliktu przy błędzie zapisu magazynu natywnego."
+  },
+  "popup_stale_response": {
+    "message": "Zignorowano nieaktualną odpowiedź. Pokazuję ostatni zapisany stan (wersja $REV$).",
+    "description": "Komunikat przy odebraniu spóźnionej lub nieaktualnej odpowiedzi.",
+    "placeholders": {
+      "rev": {
+        "content": "$1"
+      }
+    }
+  },
+  "popup_command_failed": {
+    "message": "Nie udało się połączyć z unpolar. Pokazuję ostatni znany stan.",
+    "description": "Błąd wyświetlany, gdy polecenie z popupu nie powiedzie się przez most natywny."
+  },
+  "status_on_safari_unknown": {
+    "message": "Włączone tam, gdzie Safari zezwala unpolar.",
+    "description": "Treść sekcji 6 dla On przy nieznanym dostępie Safari i braku raportu karty."
+  },
+  "status_on_no_filters": {
+    "message": "Włączone. Brak aktywnych filtrów dla tej strony, więc nic nie jest przyciemniane.",
+    "description": "Treść sekcji 6 dla On bez aktywnych pytań filtrów."
+  },
+  "status_on_active_questions": {
+    "message": "Włączone. Aktywne pytania: $COUNT$.",
+    "description": "Treść sekcji 6 dla On z N aktywnymi pytaniami.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "status_paused_locked": {
+    "message": "Wstrzymane, gdy urządzenie jest zablokowane. Nic nie jest przyciemniane.",
+    "description": "Treść sekcji 6 dla Paused(locked)."
+  },
+  "status_paused_storage_error": {
+    "message": "Wstrzymane: nie można odczytać ustawień unpolar. Otwórz aplikację unpolar, aby zresetować lub zaktualizować.",
+    "description": "Treść sekcji 6 dla Paused(storageError)."
+  },
+  "status_paused_needs_preparation": {
+    "message": "Wstrzymane: otwórz aplikację unpolar, aby przygotować model na urządzeniu.",
+    "description": "Treść sekcji 6 dla Paused(needsPreparation)."
+  },
+  "status_paused_warming_up": {
+    "message": "Przygotowywanie modelu na urządzeniu...",
+    "description": "Treść sekcji 6 dla Paused(warmingUp)."
+  },
+  "status_off": {
+    "message": "Wyłączone. unpolar nic tu nie czyta.",
+    "description": "Treść sekcji 6 dla Off."
+  },
+  "status_model_unavailable": {
+    "message": "Wstrzymane: model na urządzeniu jest niedostępny ($REASON$). Nic nie jest przyciemniane.",
+    "description": "Treść sekcji 6 dla ModelUnavailable(reason).",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "status_needs_safari_access": {
+    "message": "Włączone, ale Safari nie zezwoliło tu na działanie unpolar. Zezwól w Safari, aby uruchomić.",
+    "description": "Treść sekcji 6 dla NeedsSafariAccess."
+  },
+  "status_paused_filtering_off": {
+    "message": "Wstrzymane: całe filtrowanie jest wyłączone.",
+    "description": "Treść sekcji 6 dla Paused(filteringOff)."
+  },
+  "status_paused_agreement_missing": {
+    "message": "Wstrzymane: zaakceptuj umowę w aplikacji unpolar.",
+    "description": "Treść sekcji 6 dla Paused(agreementMissing)."
+  },
+  "status_paused_settings_pending": {
+    "message": "Wstrzymane na czas aktualizacji ustawień tej strony przez unpolar.",
+    "description": "Treść sekcji 6 dla Paused(settingsPending)."
+  },
+  "status_degraded_extraction_broken": {
+    "message": "Włączone, ale unpolar nie może odczytać tej strony. Nic nie jest przyciemniane.",
+    "description": "Treść sekcji 6 dla Degraded(extractionBroken)."
+  },
+  "status_degraded_reduced_rate": {
+    "message": "Włączone (ograniczone tempo: $REASON$). Widoczne wpisy są nadal filtrowane.",
+    "description": "Treść sekcji 6 dla Degraded(slowDevice | memoryPressure).",
+    "placeholders": {
+      "reason": {
+        "content": "$1"
+      }
+    }
+  },
+  "reason_memory": {
+    "message": "pamięć",
+    "description": "Zlokalizowana etykieta dla ModelUnavailableReason.memory."
+  },
+  "reason_thermal": {
+    "message": "temperatura",
+    "description": "Zlokalizowana etykieta dla ModelUnavailableReason.thermal."
+  },
+  "reason_low_power_mode": {
+    "message": "tryb niskiego zużycia energii",
+    "description": "Zlokalizowana etykieta dla ModelUnavailableReason.lowPowerMode."
+  },
+  "reason_repeated_crashes": {
+    "message": "powtarzające się awarie",
+    "description": "Zlokalizowana etykieta dla ModelUnavailableReason.repeatedCrashes."
+  },
+  "reason_slow_device_pause": {
+    "message": "wolne urządzenie",
+    "description": "Zlokalizowana etykieta dla ModelUnavailableReason.slowDevicePause."
+  },
+  "reason_no_metal": {
+    "message": "brak Metal",
+    "description": "Zlokalizowana etykieta dla ModelUnavailableReason.noMetal."
+  },
+  "reason_invalid_artifact": {
+    "message": "nieprawidłowy artefakt",
+    "description": "Zlokalizowana etykieta dla ModelUnavailableReason.invalidArtifact."
+  },
+  "reason_slow_device": {
+    "message": "wolne urządzenie",
+    "description": "Zlokalizowana etykieta dla DegradedReason.slowDevice."
+  },
+  "reason_memory_pressure": {
+    "message": "obciążenie pamięci",
+    "description": "Zlokalizowana etykieta dla DegradedReason.memoryPressure."
   }
 }
