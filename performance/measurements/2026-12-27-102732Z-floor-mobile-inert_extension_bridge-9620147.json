@@ -1,0 +1,166 @@
+{
+  "schema": 1,
+  "record_id": "20261227T102732Z-floor-mobile-inert_extension_bridge-9620147",
+  "recorded_at_utc": "2026-12-27T10:27:32Z",
+  "device_class": "floor-mobile",
+  "device_model": "iPad15,3",
+  "os_version": {
+    "name": "iPadOS",
+    "version": "27.2.1",
+    "build": "24B156"
+  },
+  "tool_versions": {
+    "xcode": "26.6 (17F113)",
+    "swift": "6.3.3"
+  },
+  "environment": {
+    "transport": "local_network",
+    "power_state": "wireless_unplugged_or_unknown",
+    "thermal_state": "unmeasured"
+  },
+  "fixture_identity": "loopback-127.0.0.1:41973-synthetic-v1",
+  "workload": "inert_extension_bridge",
+  "measured_commit": "96201476836ddacb4ad6edfa83985c0af60be525",
+  "code_tree_hash": "sha256:c3f25216ad1bddad91c642834578479c77a532195a350d6cbe4b055a54e13474",
+  "build_digest": "sha256:8f61c40cedab691f5d1d294d1ef5f51f55de0af604fdc789648acbc9dadb9a15",
+  "baseline_record": null,
+  "baseline_reason": "initial_baseline",
+  "outcome": "pass",
+  "values": [
+    {
+      "metric": "inert_extension_load_ms",
+      "statistic": "median",
+      "unit": "ms",
+      "value": 2186.541,
+      "raw_samples": [
+        2177.4166,
+        2191.7158,
+        2193.2794,
+        2171.5414,
+        2186.541
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 2171.5414,
+        "median": 2186.541,
+        "mean": 2184.0988,
+        "p95": 2193.2794,
+        "max": 2193.2794,
+        "stddev": 9.3622,
+        "cv_pct": 0.43
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload inert_extension_bridge",
+      "budget_max": null,
+      "threshold_pct": 20.0,
+      "baseline_record": null,
+      "baseline_value": null,
+      "delta_pct": null,
+      "verdict": "new baseline",
+      "outcome": "pass"
+    },
+    {
+      "metric": "lifecycle_message_count",
+      "statistic": "median",
+      "unit": "count",
+      "value": 6.0,
+      "raw_samples": [
+        6.0
+      ],
+      "statistics": {
+        "count": 1,
+        "min": 6.0,
+        "median": 6.0,
+        "mean": 6.0,
+        "p95": 6.0,
+        "max": 6.0,
+        "stddev": 0.0,
+        "cv_pct": 0.0
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload inert_extension_bridge",
+      "budget_max": null,
+      "threshold_pct": 0.0,
+      "baseline_record": null,
+      "baseline_value": null,
+      "delta_pct": null,
+      "verdict": "new baseline",
+      "outcome": "pass"
+    },
+    {
+      "metric": "lifecycle_retained_memory_mib",
+      "statistic": "median",
+      "unit": "MiB",
+      "value": 17.6423,
+      "raw_samples": [
+        17.658,
+        17.6423,
+        17.6267,
+        17.6423,
+        17.6892
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 17.6267,
+        "median": 17.6423,
+        "mean": 17.6517,
+        "p95": 17.6892,
+        "max": 17.6892,
+        "stddev": 0.0237,
+        "cv_pct": 0.13
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload inert_extension_bridge",
+      "budget_max": null,
+      "threshold_pct": 10.0,
+      "baseline_record": null,
+      "baseline_value": null,
+      "delta_pct": null,
+      "verdict": "new baseline",
+      "outcome": "pass"
+    },
+    {
+      "metric": "synthetic_bridge_roundtrip_ms",
+      "statistic": "median",
+      "unit": "ms",
+      "value": 2177.2055,
+      "raw_samples": [
+        2176.6726,
+        2187.6305,
+        2177.2055,
+        2183.5919,
+        2167.7935
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 2167.7935,
+        "median": 2177.2055,
+        "mean": 2178.5788,
+        "p95": 2187.6305,
+        "max": 2187.6305,
+        "stddev": 7.5648,
+        "cv_pct": 0.35
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload inert_extension_bridge",
+      "budget_max": null,
+      "threshold_pct": 20.0,
+      "baseline_record": null,
+      "baseline_value": null,
+      "delta_pct": null,
+      "verdict": "new baseline",
+      "outcome": "pass"
+    }
+  ],
+  "exploratory_check": {
+    "cycles": 6,
+    "expected_message_count": 6,
+    "inert_load_count": 6,
+    "loopback_http_requests": 12,
+    "message_count": 6,
+    "scenario": "repeated_inert_extension_lifecycle_transitions",
+    "hypothesis": "Repeated inert-extension lifecycle transitions retain stable memory with 1 bridge message per cycle.",
+    "retained_memory_mib": 17.6423,
+    "retained_memory_delta_mib": 0.0312,
+    "measured_commit": "96201476836ddacb4ad6edfa83985c0af60be525",
+    "code_tree_hash": "sha256:c3f25216ad1bddad91c642834578479c77a532195a350d6cbe4b055a54e13474",
+    "build_digest": "sha256:8f61c40cedab691f5d1d294d1ef5f51f55de0af604fdc789648acbc9dadb9a15",
+    "outcome": "pass"
+  }
+}
