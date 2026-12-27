@@ -271,3 +271,8 @@ REL-01; never import later-release modules to implement an earlier milestone.
 | `make check-all` | Everything, as on `main`; on Linux the Apple-only tasks are listed as left out and run on macOS |
 | `make check-all-portable` | Tasks that need no Apple framework (Linux nightly) |
 | `make skills-sync REF=<commit>` | Update vendored generic skills |
+
+<!-- entire-agent:begin -->
+Read .entire/agent-guide.md for this repository's workflow, source inspection, and verification guidance.
+@.entire/agent-guide.md
+<!-- entire-agent:end -->
