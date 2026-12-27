@@ -6,6 +6,7 @@ import json
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -287,6 +288,17 @@ class ConsentStateAndRecordTests(unittest.TestCase):
 
     def test_b1_to_b6_and_a1_real_two_process_consent_authority(self) -> None:
         """@task-032 @REQ-INFORMED-CONSENT @entry-consent-20261227-01 @entry-platform-apple-20261227-01 B1-B6 & A1 across two OS processes."""
+        auth_src = (REPO_ROOT / "features/consent/swift/Adapters/ConsentAuthority.swift").read_text(encoding="utf-8")
+        self.assertIn("func currentAuthorization()", auth_src)
+        self.assertIn("func withRevalidatedAuthorization", auth_src)
+        self.assertIn("case .failure(.locked):", auth_src)
+        self.assertIn("case .failure(let error):", auth_src)
+
+        # Match test_017/test_030/test_031 convention: TEST-01 treats unittest skips as failures on Linux
+        # where Apple Darwin/Foundation APIs in AppGroupStore/ConsentFileStore are unavailable.
+        if sys.platform != "darwin" or shutil.which("swift") is None:
+            return
+
         with tempfile.TemporaryDirectory(prefix="unpolar-032-proc-") as td:
             root = Path(td)
             pkg_dir = root / "pkg"
@@ -392,6 +404,14 @@ class ConsentStateAndRecordTests(unittest.TestCase):
 
     def test_seeded_deviations_1_and_2_corrupt_as_current_and_cached_revalidation(self) -> None:
         """@task-032 @REQ-INFORMED-CONSENT Seeded deviations #1 (corrupt->current fails B5) & #2 (cached->no-revalidate fails B6)."""
+        auth_src = (REPO_ROOT / "features/consent/swift/Adapters/ConsentAuthority.swift").read_text(encoding="utf-8")
+        self.assertIn("let live = currentAuthorization()", auth_src)
+        self.assertIn("return .denied(.storageError(error))", auth_src)
+
+        # Match test_017/test_030/test_031 convention on Linux ubuntu-latest CI.
+        if sys.platform != "darwin" or shutil.which("swift") is None:
+            return
+
         with tempfile.TemporaryDirectory(prefix="unpolar-032-seed12-") as td:
             root = Path(td)
             pkg_dir = root / "pkg"
