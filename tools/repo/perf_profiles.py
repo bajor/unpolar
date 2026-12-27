@@ -118,9 +118,7 @@ def write_sanitized_profile(
 
 
 def _resolve_opt(root: Path, raw: Path | None) -> Path | None:
-    if raw is None:
-        return None
-    return raw if raw.is_absolute() else (root / raw)
+    return None if raw is None else root / raw
 
 
 def configure_check_r1_performance_parser(parser: argparse.ArgumentParser) -> None:
@@ -248,13 +246,10 @@ def run_perf_run_cli(root: Path, args: argparse.Namespace) -> int:
 
 def run_perf_sanitize_cli(root: Path, args: argparse.Namespace) -> int:
     """Execute `tools/repo perf-sanitize-profile`."""
-    out_path = _resolve_opt(root, args.output)
-    in_path = _resolve_opt(root, args.input)
-    assert out_path is not None and in_path is not None
     written, errors = write_sanitized_profile(
         root,
-        input_path=in_path,
-        output_path=out_path,
+        input_path=root / args.input,
+        output_path=root / args.output,
         max_paths=args.max_paths,
     )
     if errors or written is None:

@@ -42,8 +42,7 @@ def main(argv: list[str] | None = None) -> int:
     lock_dir.mkdir(parents=True, exist_ok=True)
     lock_path = lock_dir / f"{device}.lock"
 
-    child_env = dict(os.environ)
-    child_env[LOCK_HELD_ENV] = device
+    child_env = {**os.environ, LOCK_HELD_ENV: device}
 
     if os.environ.get(LOCK_HELD_ENV) == device:
         return subprocess.run(command, env=child_env, check=False).returncode
@@ -51,8 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     with lock_path.open("a+", encoding="utf-8") as handle:
         fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
         try:
-            proc = subprocess.run(command, env=child_env, check=False)
-            return proc.returncode
+            return subprocess.run(command, env=child_env, check=False).returncode
         finally:
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 

@@ -168,7 +168,6 @@ final class InertExtensionBridgeBenchmarks: XCTestCase {
         attachExplorationSummary(
             cycles: counts.cyclesCompleted,
             bridgeMessageCount: counts.bridgeRepliesObserved,
-            expectedMessageCount: counts.cyclesCompleted,
             inertLoadCount: counts.inertLoadsObserved,
             httpRequestCount: requests.count
         )
@@ -249,7 +248,6 @@ final class InertExtensionBridgeBenchmarks: XCTestCase {
     @MainActor private func attachExplorationSummary(
         cycles: Int,
         bridgeMessageCount: Int,
-        expectedMessageCount: Int,
         inertLoadCount: Int,
         httpRequestCount: Int
     ) {
@@ -257,7 +255,7 @@ final class InertExtensionBridgeBenchmarks: XCTestCase {
             "scenario": "repeated_inert_extension_lifecycle_transitions",
             "cycles": cycles,
             "message_count": bridgeMessageCount,
-            "expected_message_count": expectedMessageCount,
+            "expected_message_count": cycles,
             "inert_load_count": inertLoadCount,
             "loopback_http_requests": httpRequestCount,
         ]

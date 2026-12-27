@@ -461,13 +461,19 @@ class Task026aPrepublicationPerformanceTests(unittest.TestCase):
                 code_tree_hash=base_tree,
                 recorded_at_utc="2026-12-27T02:00:00Z",
             )
-            exp = rec["exploratory_check"]
-            self.assertEqual(exp["scenario"], "repeated_inert_extension_lifecycle_transitions")
-            self.assertEqual(exp["retained_memory_mib"], 18.0)
-            self.assertEqual(exp["message_count"], 5)
-            self.assertEqual(exp["measured_commit"], base_sha)
-            self.assertEqual(exp["code_tree_hash"], base_tree)
-            self.assertEqual(exp["build_digest"], rec["build_digest"])
+            ok_dir = Path(tmp) / "ok-exp-id"
+            ok_dir.mkdir()
+            (ok_dir / "floor-mobile.json").write_text(json.dumps(rec), encoding="utf-8")
+            ok_proc = _run_cli(
+                repo,
+                "check-r1-performance",
+                "--records",
+                str(ok_dir),
+                "--device",
+                "floor-mobile",
+                "--require-exploratory",
+            )
+            self.assertEqual(ok_proc.returncode, 0, f"expected pass:\n{ok_proc.stderr}")
 
             # Mismatched candidate identity on exploratory_check must fail closed.
             bad_rec = json.loads(json.dumps(rec))
