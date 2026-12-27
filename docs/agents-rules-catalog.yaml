@@ -33,9 +33,10 @@ rules:
   file: AGENTS.md
   section: Hard R1 Guardrails (NEVER IN R1)
   rule: 'Zero imported sites or broad host access: never add `SiteDocument` import UI, `optional_host_permissions`, or `<all_urls>` in R1 (`ADR-0064`).'
-  classification: later_task
-  task: '037'
+  classification: automated
   gate: SITE-01
+  command: make check-fast
+  stage: C P B
 - id: root-guardrails-04
   file: AGENTS.md
   section: Hard R1 Guardrails (NEVER IN R1)
@@ -179,10 +180,9 @@ rules:
   file: AGENTS.md
   section: While you work
   rule: Bundled site plugins (`x` and `instagram`, `ADR-0062`) live in `github.com/bajor/unpolar-sites` (`ADR-0038`, `ADR-0068`) and arrive as an immutable HTTPS release tarball from `github.com/bajor/unpolar-sites` pinned in `package.json` and `pnpm-lock.yaml` (`PIN-01`, `OSS-01`, never `entire://` and never locally under `features/content-filtering/sites/`). Register bundled plugins through `sites` in `modules.yaml`; `tools/repo gen-sites` generates `shared/contracts/sites/catalog.json` and manifest entries from the installed package's `plugin.json` (`GEN-01`). Pin bumps remain protected and blocked for a maintainer (`POL-01`, `PKG-01`, `ADR-0052`). The host keeps every plugin inert until the background says its site is on, and turning a site off reveals what it dimmed (`SITE-01`). Never add `<all_urls>`, `optional_host_permissions` in R1, a host outside the site catalog, or a second list of sites.
-  classification: automated
+  classification: later_task
+  task: 045a
   gate: SITE-01
-  command: make check-fast
-  stage: C P B
 - id: root-work-13
   file: AGENTS.md
   section: While you work
@@ -779,9 +779,10 @@ rules:
   file: platform/web-extension/AGENTS.md
   section: Local red lines
   rule: 'Thin relay only: zero domain decisions, zero local site plugin code, and zero `<all_urls>` or `optional_host_permissions` in R1 (`SITE-01`).'
-  classification: later_task
-  task: '037'
+  classification: automated
   gate: SITE-01
+  command: make check-fast
+  stage: C P B
 - id: platform-web-ext-03
   file: platform/web-extension/AGENTS.md
   section: Local red lines

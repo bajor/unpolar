@@ -135,6 +135,10 @@ public struct UserPreferencesRecord: Equatable, Hashable, Sendable {
         siteChoices.first(where: { $0.siteId == siteId })?.enabled ?? true
     }
 
+    public func canReadSite(_ siteId: SiteId, safariHostAccessGranted: Bool) -> Bool {
+        safariHostAccessGranted && globalFilteringEnabled && isSiteEnabled(siteId)
+    }
+
     public func boundedSiteChoices(
         limit: Int
     ) throws(FilterSettingsStoreError) -> BoundedReadSlice<SitePreferenceEntry> {

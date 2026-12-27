@@ -33,6 +33,24 @@ public struct SiteCatalogMatch: Equatable, Hashable, Sendable {
                 detail: "Site catalog match pattern must use a literal lowercase host."
             )
         }
+        let pathTail = remainder[remainder.index(after: slashIndex)...]
+        guard !pathTail.unicodeScalars.contains(where: \.properties.isWhitespace) else {
+            throw ContractDecodeError(
+                code: .invalidIdentifier,
+                field: "pattern",
+                detail: "Site catalog match pattern path must not contain whitespace."
+            )
+        }
+        if let starIndex = pathTail.firstIndex(of: "*") {
+            let lastIndex = pathTail.index(before: pathTail.endIndex)
+            guard starIndex == lastIndex else {
+                throw ContractDecodeError(
+                    code: .invalidIdentifier,
+                    field: "pattern",
+                    detail: "Site catalog match pattern allows '*' only as the final path character."
+                )
+            }
+        }
         self.pattern = pattern
         self.registrableDomain = registrableDomain
         self.canonicalDomain = canonicalDomain

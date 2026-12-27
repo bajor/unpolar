@@ -24,6 +24,7 @@ export interface SiteCatalog {
   readonly sites: readonly SiteCatalogEntry[];
 }
 
+const SITE_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
 const ALLOWED_CATALOG_KEYS = new Set(["schema", "sites"]);
 const ALLOWED_ENTRY_KEYS = new Set(["siteId", "name", "matches", "reads"]);
 const ALLOWED_MATCH_KEYS = new Set(["pattern", "registrableDomain", "canonicalDomain"]);
@@ -52,6 +53,22 @@ function decodeMatch(raw: unknown): ContractResult<SiteCatalogMatch> {
   const host = rest.slice(0, slashIdx);
   if (host.includes("*") || !validateRegistrableDomain(host).ok) {
     return contractErr("invalid_identifier", "pattern", "match pattern must use a literal host");
+  }
+  const pathTail = rest.slice(slashIdx + 1);
+  if (/\s/.test(pathTail)) {
+    return contractErr(
+      "invalid_identifier",
+      "pattern",
+      "match pattern path must not contain whitespace",
+    );
+  }
+  const starIdx = pathTail.indexOf("*");
+  if (starIdx !== -1 && starIdx !== pathTail.length - 1) {
+    return contractErr(
+      "invalid_identifier",
+      "pattern",
+      "match pattern allows '*' only as final path char",
+    );
   }
   const regRaw = raw["registrableDomain"];
   const canRaw = raw["canonicalDomain"];
@@ -83,7 +100,10 @@ function decodeSiteEntry(raw: unknown): ContractResult<SiteCatalogEntry> {
   if (typeof siteIdRaw !== "string") {
     return contractErr("invalid_type", "siteId", "siteId must be a string");
   }
-  const siteIdRes = validateIdentifier(siteIdRaw, "siteId", 64, true);
+  if (!SITE_ID_RE.test(siteIdRaw)) {
+    return contractErr("invalid_identifier", "siteId", "siteId must match ^[a-z][a-z0-9-]{0,31}$");
+  }
+  const siteIdRes = validateIdentifier(siteIdRaw, "siteId", 32, true);
   if (!siteIdRes.ok) return siteIdRes;
 
   const nameRaw = raw["name"];

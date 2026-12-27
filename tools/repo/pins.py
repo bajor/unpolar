@@ -9,6 +9,9 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -21,6 +24,7 @@ from .web_extension import PACKAGE_JSON_REL, PNPM_LOCK_REL, PNPM_WORKSPACE_REL
 SITES_PKG_NAME = "@unpolar/sites"
 SITES_INSTALLED_REL = Path("node_modules/@unpolar/sites")
 SITES_REPO_HTTPS = "https://github.com/bajor/unpolar-sites"
+SITES_GIT_REMOTE = f"{SITES_REPO_HTTPS}.git"
 SITES_TAG_RE = re.compile(r"^v([1-9][0-9]*)\.([0-9]+)\.0$")
 SITES_TARBALL_URL_RE = re.compile(
     r"^https://github\.com/bajor/unpolar-sites/releases/download/"
@@ -66,7 +70,8 @@ class PinCheckResult:
         return not self.errors
 
 
-def _read_text(root: Path, rel_path: str, *, staged: bool) -> str | None:
+def read_repo_text(root: Path, rel_path: str, *, staged: bool) -> str | None:
+    """Read a UTF-8 text file from the git index (staged) or working tree."""
     if staged:
         raw = read_staged_blobs_batch(root, [rel_path]).get(rel_path)
         return raw.decode("utf-8", errors="replace") if raw is not None else None
@@ -115,7 +120,7 @@ def _validate_tarball_url(spec: str, source_label: str) -> tuple[str | None, str
 
 def _extract_root_sites_spec(root: Path, *, staged: bool) -> tuple[str | None, str | None, list[str]]:
     pkg_rel = PACKAGE_JSON_REL.as_posix()
-    raw = _read_text(root, pkg_rel, staged=staged)
+    raw = read_repo_text(root, pkg_rel, staged=staged)
     if raw is None:
         return None, None, [f"PIN-01: missing root '{pkg_rel}'"]
     try:
@@ -138,7 +143,7 @@ def _extract_root_sites_spec(root: Path, *, staged: bool) -> tuple[str | None, s
         return None, None, [f"PIN-01: '{pkg_rel}' declares '{SITES_PKG_NAME}' in multiple sections ({sections})"]
 
     errors: list[str] = []
-    ws_raw = _read_text(root, PNPM_WORKSPACE_REL.as_posix(), staged=staged)
+    ws_raw = read_repo_text(root, PNPM_WORKSPACE_REL.as_posix(), staged=staged)
     if ws_raw is not None:
         try:
             ws_doc = yaml.safe_load(ws_raw)
@@ -147,7 +152,7 @@ def _extract_root_sites_spec(root: Path, *, staged: bool) -> tuple[str | None, s
         if isinstance(ws_doc, dict):
             for ws_rel in ws_doc.get("packages") or ():
                 sub_rel = f"{str(ws_rel).strip().strip('/')}/{PACKAGE_JSON_REL.name}"
-                sub_raw = _read_text(root, sub_rel, staged=staged)
+                sub_raw = read_repo_text(root, sub_rel, staged=staged)
                 if sub_raw is None:
                     continue
                 try:
@@ -177,7 +182,7 @@ def _validate_lockfile_pin(
     staged: bool,
 ) -> tuple[str | None, list[str]]:
     lock_rel = PNPM_LOCK_REL.as_posix()
-    raw = _read_text(root, lock_rel, staged=staged)
+    raw = read_repo_text(root, lock_rel, staged=staged)
     if raw is None:
         return None, [f"PIN-01: missing '{lock_rel}'"]
     if "entire://" in raw.lower():
@@ -403,7 +408,7 @@ def _verify_sites_repo_tag_on_main(
     tag: str,
     expected_commit: str | None,
 ) -> list[str]:
-    if not (sites_repo / ".git").exists():
+    if not ((sites_repo / ".git").exists() or (sites_repo / "HEAD").is_file()):
         return [f"PIN-01: --sites-repo '{sites_repo}' is not a git repository"]
     tag_proc = subprocess.run(
         ["git", "-C", str(sites_repo), "rev-parse", "--verify", f"refs/tags/{tag}^{{commit}}"],
@@ -444,6 +449,55 @@ def _verify_sites_repo_tag_on_main(
     return errors
 
 
+def verify_remote_sites_release(
+    *,
+    tag: str,
+    expected_commit: str | None,
+    expected_sri: str,
+    release_base_url: str | None = None,
+    git_remote_url: str = SITES_GIT_REMOTE,
+) -> list[str]:
+    """Verify live GitHub Release release.json, SHA256SUMS, and tag ancestry on main (PIN-01)."""
+    base_url = (release_base_url or f"{SITES_REPO_HTTPS}/releases/download/{tag}").rstrip("/")
+    try:
+        with urllib.request.urlopen(f"{base_url}/release.json", timeout=15) as resp:
+            rel_bytes = resp.read()
+        with urllib.request.urlopen(f"{base_url}/SHA256SUMS", timeout=15) as resp:
+            sums_text = resp.read().decode("utf-8")
+    except (urllib.error.URLError, OSError, UnicodeDecodeError) as exc:
+        return [f"PIN-01: failed to fetch release metadata from {base_url} ({exc})"]
+
+    errors = _validate_release_assets(
+        release_json_bytes=rel_bytes,
+        sha256sums_text=sums_text,
+        expected_tag=tag,
+        expected_commit=expected_commit,
+        expected_sri=expected_sri,
+        label=base_url,
+    )
+    with tempfile.TemporaryDirectory(prefix="unpolar-sites-pin-") as tmp:
+        bare_dir = Path(tmp) / "unpolar-sites.git"
+        clone_proc = subprocess.run(
+            ["git", "clone", "--bare", "--filter=blob:none", git_remote_url, str(bare_dir)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if clone_proc.returncode != 0:
+            clone_proc = subprocess.run(
+                ["git", "clone", "--bare", git_remote_url, str(bare_dir)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        if clone_proc.returncode != 0:
+            detail = (clone_proc.stderr or clone_proc.stdout).strip()
+            errors.append(f"PIN-01: failed to inspect git history of '{git_remote_url}' ({detail})")
+        else:
+            errors.extend(_verify_sites_repo_tag_on_main(bare_dir, tag=tag, expected_commit=expected_commit))
+    return errors
+
+
 def check_pins(
     root: Path,
     *,
@@ -452,6 +506,7 @@ def check_pins(
     sites_repo: Path | None = None,
     release_json_path: Path | None = None,
     sha256sums_path: Path | None = None,
+    verify_remote: bool = False,
 ) -> PinCheckResult:
     """Verify PIN-01 external dependency pins (@unpolar/sites; extended for DecisionKit in 072a)."""
     section, spec, pkg_errs = _extract_root_sites_spec(root, staged=staged)
@@ -512,6 +567,9 @@ def check_pins(
     if sites_repo is not None:
         errors.extend(_verify_sites_repo_tag_on_main(sites_repo, tag=tag, expected_commit=commit_sha))
 
+    if verify_remote and not errors:
+        errors.extend(verify_remote_sites_release(tag=tag, expected_commit=commit_sha, expected_sri=sri_sha512))
+
     pin_spec = SitesPinSpec(
         tag=tag,
         version=expected_version,
@@ -537,6 +595,11 @@ def configure_check_pins_parser(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--sites-repo", type=Path, default=None, help="Verify tag ancestry in local unpolar-sites repo")
     parser.add_argument("--release-json", type=Path, default=None, help="Verify against GitHub Release release.json")
     parser.add_argument("--sha256sums", type=Path, default=None, help="Verify against GitHub Release SHA256SUMS")
+    parser.add_argument(
+        "--verify-remote",
+        action="store_true",
+        help="Verify release.json, SHA256SUMS, and main tag ancestry against github.com/bajor/unpolar-sites over HTTPS",
+    )
 
 
 def run_check_pins_cli(root: Path, args: argparse.Namespace) -> int:
@@ -554,6 +617,7 @@ def run_check_pins_cli(root: Path, args: argparse.Namespace) -> int:
         sites_repo=_opt(args.sites_repo),
         release_json_path=_opt(args.release_json),
         sha256sums_path=_opt(args.sha256sums),
+        verify_remote=args.verify_remote,
     )
     if not res.ok:
         for err in res.errors:
