@@ -46,22 +46,35 @@ struct ConsentStateTests {
         )
     }
 
-    @Test("PureSHA256 matches FIPS 180-4 NIST test vectors @task-032 @REQ-INFORMED-CONSENT")
-    func pureSHA256MatchesNISTVectors() {
-        #expect(
-            PureSHA256.digestHex([])
-                == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-        )
-        #expect(
-            PureSHA256.digestHex(Array("abc".utf8))
-                == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        )
-        #expect(
-            PureSHA256.digestHex(
-                Array("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq".utf8)
-            )
-                == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
-        )
+    @Test(
+        "PureSHA256 matches FIPS 180-4 NIST and block-boundary vectors @task-032 @REQ-INFORMED-CONSENT",
+        arguments: [
+            ("", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+            ("abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+            (
+                String(repeating: "a", count: 55),
+                "9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318"
+            ),
+            (
+                "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+                "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
+            ),
+            (
+                String(repeating: "a", count: 64),
+                "ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"
+            ),
+            (
+                String(repeating: "a", count: 119),
+                "31eba51c313a5c08226adf18d4a359cfdfd8d2e816b13f4af952f7ea6584dcfb"
+            ),
+            (
+                String(repeating: "a", count: 120),
+                "2f3d335432c70b580af0e8e1b3674a7c020d683aa5f73aaaedfdc55af904c21c"
+            ),
+        ]
+    )
+    func pureSHA256MatchesNISTAndBlockBoundaryVectors(input: String, expectedHex: String) {
+        #expect(PureSHA256.digestHex(Array(input.utf8)) == expectedHex)
     }
 
     @Test("AgreementDocumentSet validates non-empty unique documents and order-independent digest @task-032")
@@ -114,20 +127,13 @@ struct ConsentStateTests {
         // B1: No consent record -> both app and extension get missing, unauthorized.
         let appB1 = appAuthority.currentAuthorization()
         let extB1 = extAuthority.currentAuthorization()
-        #expect(appB1 == .unauthorized(state: .missing, consentRevision: 0))
-        #expect(extB1 == .unauthorized(state: .missing, consentRevision: 0))
+        #expect(appB1 == .denied(.unauthorized(state: .missing, consentRevision: 0)))
+        #expect(extB1 == .denied(.unauthorized(state: .missing, consentRevision: 0)))
         #expect(!appB1.isAuthorized && appB1.wireConsentStatus == .missing)
         #expect(appB1.sitePausedReason == .agreementMissing)
 
         // B2: Accept current document set -> both get current with revision 1.
-        let acceptResult = appAuthority.accept(
-            recordedAtUtc: "2026-12-27T01:00:00Z",
-            appVersion: "0.1.0"
-        )
-        guard case .success(let token) = acceptResult else {
-            Issue.record("Expected acceptance to succeed, got \(acceptResult)")
-            return
-        }
+        let token = try appAuthority.accept(recordedAtUtc: "2026-12-27T01:00:00Z", appVersion: "0.1.0").get()
         #expect(token.consentRevision == 1)
         #expect(appAuthority.currentAuthorization() == .authorized(token))
         #expect(extAuthority.currentAuthorization() == .authorized(token))
@@ -142,27 +148,26 @@ struct ConsentStateTests {
         let extB3 = ConsentStoreComposition.makeAuthority(currentDocuments: docsDigestChanged) {
             .available(dir)
         }
-        #expect(appB3.currentAuthorization() == .unauthorized(state: .outdated, consentRevision: 1))
-        #expect(extB3.currentAuthorization() == .unauthorized(state: .outdated, consentRevision: 1))
+        #expect(appB3.currentAuthorization() == .denied(.unauthorized(state: .outdated, consentRevision: 1)))
+        #expect(extB3.currentAuthorization() == .denied(.unauthorized(state: .outdated, consentRevision: 1)))
         #expect(extB3.currentAuthorization().wireConsentStatus == .outdated)
         #expect(extB3.currentAuthorization().sitePausedReason == .agreementMissing)
 
         // B4: Withdraw increments consentRevision and remains unauthorized after fresh authority instances.
-        let withdrawResult = appAuthority.withdraw(
-            recordedAtUtc: "2026-12-27T01:05:00Z",
-            appVersion: "0.1.0"
-        )
-        guard case .success(let withdrawnRecord) = withdrawResult else {
-            Issue.record("Expected withdrawal to succeed, got \(withdrawResult)")
-            return
-        }
+        let withdrawnRecord = try appAuthority.withdraw(
+            recordedAtUtc: "2026-12-27T01:05:00Z", appVersion: "0.1.0"
+        ).get()
         #expect(withdrawnRecord.consentRevision == 2)
         #expect(withdrawnRecord.decision == .withdrawn)
 
         let restartedApp = ConsentStoreComposition.makeAuthority(currentDocuments: docsV1) { .available(dir) }
         let restartedExt = ConsentStoreComposition.makeAuthority(currentDocuments: docsV1) { .available(dir) }
-        #expect(restartedApp.currentAuthorization() == .unauthorized(state: .missing, consentRevision: 2))
-        #expect(restartedExt.currentAuthorization() == .unauthorized(state: .missing, consentRevision: 2))
+        #expect(
+            restartedApp.currentAuthorization() == .denied(.unauthorized(state: .missing, consentRevision: 2))
+        )
+        #expect(
+            restartedExt.currentAuthorization() == .denied(.unauthorized(state: .missing, consentRevision: 2))
+        )
         #expect(ConsentFileStore.openFileDescriptorCount(inside: dir) == 0)
     }
 
@@ -196,25 +201,21 @@ struct ConsentStateTests {
         // B5 (wrong document version): re-accept under v1, query under v2 -> outdated / agreementMissing.
         _ = try appAuth.accept(recordedAtUtc: "2026-12-27T01:12:00Z", appVersion: "0.1.0").get()
         let v2Auth = ConsentStoreComposition.makeAuthority(currentDocuments: docsV2) { .available(dir) }
-        #expect(v2Auth.currentAuthorization() == .unauthorized(state: .outdated, consentRevision: 3))
+        #expect(v2Auth.currentAuthorization() == .denied(.unauthorized(state: .outdated, consentRevision: 3)))
         #expect(v2Auth.currentAuthorization().sitePausedReason == .agreementMissing)
 
         // B5 (corrupt payload): overwrite active revisioned record -> maps explicitly to storageError.
-        let sensitiveDir = dir.appendingPathComponent(
-            ConsentStoreSchema.subdirectoryName, isDirectory: true
-        )
+        let sensitiveDir = dir.appendingPathComponent(ConsentStoreSchema.subdirectoryName, isDirectory: true)
         let activeRecordFile = try #require(
             FileManager.default.contentsOfDirectory(at: sensitiveDir, includingPropertiesForKeys: nil)
                 .filter {
                     $0.lastPathComponent.hasPrefix("consent-record.v1.r") && $0.pathExtension == "json"
                 }
-                .sorted { $0.lastPathComponent < $1.lastPathComponent }
-                .last
+                .sorted { $0.lastPathComponent < $1.lastPathComponent }.last
         )
         try Data("{not-json".utf8).write(to: activeRecordFile)
         let corruptOutcome = extAuth.currentAuthorization()
-        #expect(corruptOutcome == .storageError(.corrupt))
-        #expect(!corruptOutcome.isAuthorized)
+        #expect(corruptOutcome == .denied(.storageError(.corrupt)) && !corruptOutcome.isAuthorized)
         #expect(corruptOutcome.sitePausedReason == .storageError)
         #expect(corruptOutcome.filteringConflictReason == .storageError)
 
@@ -225,13 +226,14 @@ struct ConsentStateTests {
             + "\"recordedAtUtc\":\"2026-12-27T01:13:00Z\",\"schemaVersion\":99}"
         try Data(futureJSON.utf8).write(to: activeRecordFile)
         let futureOutcome = extAuth.currentAuthorization()
-        #expect(futureOutcome == .storageError(.unsupportedSchemaVersion(99)))
+        #expect(futureOutcome == .denied(.storageError(.unsupportedSchemaVersion(99))))
         #expect(futureOutcome.sitePausedReason == .storageError)
 
         // Explicit locked outcome mapping.
-        #expect(ConsentAuthorizationOutcome.locked.sitePausedReason == .locked)
-        #expect(ConsentAuthorizationOutcome.locked.filteringConflictReason == .storageError)
-        #expect(!ConsentAuthorizationOutcome.locked.isAuthorized)
+        let lockedOutcome = ConsentAuthorizationOutcome.denied(.locked)
+        #expect(lockedOutcome.sitePausedReason == .locked)
+        #expect(lockedOutcome.filteringConflictReason == .storageError)
+        #expect(!lockedOutcome.isAuthorized)
     }
 }
 

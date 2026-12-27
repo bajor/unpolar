@@ -151,9 +151,9 @@ public struct SyntheticNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable 
 
 /// Live consent-enforcing native bridge effect sink (`032`, `032-bdd` B1–B6).
 /// Queries `ConsentAuthority` live from the protected App Group store on every request
-/// and revalidates before invoking `authorizedEffect` so a concurrent withdrawal refuses
-/// the effect (`B6`). Maps `.locked` to `SiteStatus.paused(.locked)`, storage errors to
-/// `SiteStatus.paused(.storageError)`, and missing/outdated consent to `.agreementMissing`.
+/// and exposes `executeRevalidated` for callers holding a token across async work (`B6`,
+/// post-decode pre-reply in tasks 038/041). Delegates paused/conflict semantics directly to
+/// `ConsentStoreComposition.Denial` so there is one source of truth.
 public struct ConsentGatedNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable {
     public typealias AuthorizedEffect =
         @Sendable (
@@ -162,45 +162,12 @@ public struct ConsentGatedNativeBridgeEffectSink: NativeBridgeEffectSink, Sendab
             UUID?
         ) -> NativeBridgeOutcome
 
-    private struct DenialContext: Sendable {
-        let consentStatus: ConsentStatus
-        let pausedReason: PausedReason
-        let conflictReason: RevisionConflictReason
-        let consentRevision: Int64
-
-        static func fromFailure(_ failure: ConsentStoreComposition.RevalidationFailure) -> DenialContext {
-            switch failure {
-            case .unauthorized(let state, let revision):
-                return DenialContext(
-                    consentStatus: state.wireConsentStatus,
-                    pausedReason: .agreementMissing,
-                    conflictReason: .agreementMissing,
-                    consentRevision: revision
-                )
-            case .locked:
-                return DenialContext(
-                    consentStatus: .missing,
-                    pausedReason: .locked,
-                    conflictReason: .storageError,
-                    consentRevision: 0
-                )
-            case .storageError:
-                return DenialContext(
-                    consentStatus: .missing,
-                    pausedReason: .storageError,
-                    conflictReason: .storageError,
-                    consentRevision: 0
-                )
-            }
-        }
-    }
-
     private let authority: ConsentStoreComposition.Authority
     private let authorizedEffect: AuthorizedEffect
 
     public init(
         authority: ConsentStoreComposition.Authority,
-        authorizedEffect: @escaping AuthorizedEffect = Self.defaultAuthorizedEffect
+        authorizedEffect: @escaping AuthorizedEffect
     ) {
         self.authority = authority
         self.authorizedEffect = authorizedEffect
@@ -212,15 +179,9 @@ public struct ConsentGatedNativeBridgeEffectSink: NativeBridgeEffectSink, Sendab
     ) -> NativeBridgeOutcome {
         switch authority.currentAuthorization() {
         case .authorized(let token):
-            return executeRevalidated(request, token: token, profileIdentifier: profileIdentifier)
-        case .unauthorized(let state, let revision):
-            let denial = DenialContext.fromFailure(.unauthorized(state: state, consentRevision: revision))
-            return Self.wrapResponse(for: request, consentRevision: revision, denial: denial)
-        case .locked:
-            return Self.wrapResponse(for: request, consentRevision: 0, denial: .fromFailure(.locked))
-        case .storageError(let err):
-            return Self.wrapResponse(
-                for: request, consentRevision: 0, denial: .fromFailure(.storageError(err)))
+            return authorizedEffect(request, token, profileIdentifier)
+        case .denied(let denial):
+            return Self.wrapDeniedResponse(for: request, denial: denial)
         }
     }
 
@@ -238,14 +199,14 @@ public struct ConsentGatedNativeBridgeEffectSink: NativeBridgeEffectSink, Sendab
         switch result {
         case .success(let outcome):
             return outcome
-        case .failure(let failure):
-            let denial = DenialContext.fromFailure(failure)
-            return Self.wrapResponse(for: request, consentRevision: denial.consentRevision, denial: denial)
+        case .failure(let denial):
+            return Self.wrapDeniedResponse(for: request, denial: denial)
         }
     }
 
-    /// Revalidates `token` for a raw Safari message dictionary immediately before invoking `authorizedEffect` (`B6`).
-    public func executeRevalidatedSafariMessageObject(
+    /// Revalidates `token` for a raw Safari message dictionary in unit tests without exposing a
+    /// public bypass of `NativeBridgeHandler` (`B6`).
+    func executeRevalidatedSafariMessageObject(
         _ messageObject: Any?,
         token: ConsentStoreComposition.AuthorizationToken,
         profileIdentifier: UUID? = nil
@@ -265,27 +226,53 @@ public struct ConsentGatedNativeBridgeEffectSink: NativeBridgeEffectSink, Sendab
         )
     }
 
-    public static func defaultAuthorizedEffect(
+    /// Read-only authorized effect for pre-engine wiring and tests. Never reports `committed: true`
+    /// on `SetFiltering`/`SetSiteFiltering` because no filter state is persisted here.
+    public static func inertAuthorizedEffect(
         _ request: NativeRequest,
         token: ConsentStoreComposition.AuthorizationToken,
         profileIdentifier _: UUID?
     ) -> NativeBridgeOutcome {
-        wrapResponse(for: request, consentRevision: token.consentRevision, denial: nil)
-    }
-
-    private static func wrapResponse(
-        for request: NativeRequest,
-        consentRevision: Int64,
-        denial: DenialContext?
-    ) -> NativeBridgeOutcome {
         do {
             let revision = try EffectiveStateRevision(
                 preferencesRevision: 0,
-                consentRevision: consentRevision,
+                consentRevision: token.consentRevision,
                 filterRevision: 0,
                 decisionSettingsRevision: 0,
                 modelGeneration: 0
             )
+            let response = try buildResponse(for: request, revision: revision, denial: nil)
+            let message = try ContractMessage(
+                schemaVersion: .current,
+                requiredCapabilities: [],
+                body: .nativeResponse(response)
+            )
+            return .reply(message)
+        } catch {
+            return .rejected(
+                NativeBridgeError(
+                    code: .internalFailure,
+                    requestId: SyntheticNativeBridgeEffectSink.requestId(of: request).rawValue
+                )
+            )
+        }
+    }
+
+    private static func wrapDeniedResponse(
+        for request: NativeRequest,
+        denial: ConsentStoreComposition.Denial
+    ) -> NativeBridgeOutcome {
+        if case .markSeen(let req) = request {
+            return .rejected(
+                NativeBridgeError(
+                    code: .unsupportedOperation,
+                    field: "consent",
+                    requestId: req.requestId.rawValue
+                )
+            )
+        }
+        do {
+            let revision = try deniedRevision(for: request, denial: denial)
             let response = try buildResponse(for: request, revision: revision, denial: denial)
             let message = try ContractMessage(
                 schemaVersion: .current,
@@ -303,10 +290,53 @@ public struct ConsentGatedNativeBridgeEffectSink: NativeBridgeEffectSink, Sendab
         }
     }
 
+    private static func deniedRevision(
+        for request: NativeRequest,
+        denial: ConsentStoreComposition.Denial
+    ) throws(ContractDecodeError) -> EffectiveStateRevision {
+        switch request {
+        case .itemBatch(let req):
+            let exp = req.expectedEffectiveRevision
+            return try EffectiveStateRevision(
+                preferencesRevision: exp.preferencesRevision,
+                consentRevision: max(exp.consentRevision, denial.consentRevision),
+                filterRevision: exp.filterRevision,
+                decisionSettingsRevision: exp.decisionSettingsRevision,
+                modelGeneration: exp.modelGeneration
+            )
+        case .setFiltering(let req):
+            return try EffectiveStateRevision(
+                preferencesRevision: req.expectedRevision,
+                consentRevision: denial.consentRevision,
+                filterRevision: 0,
+                decisionSettingsRevision: 0,
+                modelGeneration: 0
+            )
+        case .setSiteFiltering(let req):
+            return try EffectiveStateRevision(
+                preferencesRevision: req.expectedRevision,
+                consentRevision: denial.consentRevision,
+                filterRevision: 0,
+                decisionSettingsRevision: 0,
+                modelGeneration: 0
+            )
+        default:
+            // ponytail: GetSiteStatusRequest carries no revision; tasks 038/041 must apply
+            // SiteStatus.paused(.locked/.storageError) unconditionally rather than discarding on rev=0.
+            return try EffectiveStateRevision(
+                preferencesRevision: 0,
+                consentRevision: denial.consentRevision,
+                filterRevision: 0,
+                decisionSettingsRevision: 0,
+                modelGeneration: 0
+            )
+        }
+    }
+
     private static func buildResponse(
         for request: NativeRequest,
         revision: EffectiveStateRevision,
-        denial: DenialContext?
+        denial: ConsentStoreComposition.Denial?
     ) throws(ContractDecodeError) -> NativeResponse {
         switch request {
         case .getSiteStatus(let req):
@@ -317,9 +347,9 @@ public struct ConsentGatedNativeBridgeEffectSink: NativeBridgeEffectSink, Sendab
             return .setFiltering(
                 try SetFilteringResponse(
                     requestId: SyntheticNativeBridgeEffectSink.requestId(of: request),
-                    committed: denial == nil,
+                    committed: false,
                     effectiveRevision: revision,
-                    conflictReason: denial?.conflictReason
+                    conflictReason: denial?.filteringConflictReason ?? .storageError
                 )
             )
         case .warmup(let req):
@@ -349,12 +379,12 @@ public struct ConsentGatedNativeBridgeEffectSink: NativeBridgeEffectSink, Sendab
     private static func buildSiteStatusResponse(
         _ req: GetSiteStatusRequest,
         revision: EffectiveStateRevision,
-        denial: DenialContext?
+        denial: ConsentStoreComposition.Denial?
     ) throws(ContractDecodeError) -> NativeResponse {
         let waitSettings = try DecisionWaitSettingsDTO(
             timeoutMs: 5000, windowItems: 10, lookaheadItems: 3, cacheEntries: 2000
         )
-        let siteStatus: SiteStatus = denial.map { .paused($0.pausedReason) } ?? .off
+        let siteStatus: SiteStatus = denial.map { .paused($0.sitePausedReason) } ?? .off
         let sites = try req.safariAccess.map { entry throws(ContractDecodeError) in
             try SiteStatusEntry(siteId: entry.siteId, status: siteStatus, activeQuestions: 0, isNew: false)
         }
@@ -362,7 +392,7 @@ public struct ConsentGatedNativeBridgeEffectSink: NativeBridgeEffectSink, Sendab
             try GetSiteStatusResponse(
                 requestId: req.requestId,
                 effectiveRevision: revision,
-                consentStatus: denial?.consentStatus ?? .current,
+                consentStatus: denial?.wireConsentStatus ?? .current,
                 globalFilteringEnabled: false,
                 modelReadiness: .needsPreparation,
                 waitSettings: waitSettings,

@@ -83,11 +83,11 @@ def _copy_consent_worker_package(dst: Path) -> None:
         "    switch outcome {\n"
         "    case .authorized(let token):\n"
         '        return "AUTH:pid=\\(getpid()):kind=authorized:state=current:authorized=true:rev=\\(token.consentRevision):paused=\\(paused)"\n'
-        "    case .unauthorized(let state, let rev):\n"
+        "    case .denied(.unauthorized(let state, let rev)):\n"
         '        return "AUTH:pid=\\(getpid()):kind=unauthorized:state=\\(state.rawValue):authorized=false:rev=\\(rev):paused=\\(paused)"\n'
-        "    case .locked:\n"
+        "    case .denied(.locked):\n"
         '        return "AUTH:pid=\\(getpid()):kind=locked:state=missing:authorized=false:rev=0:paused=\\(paused)"\n'
-        "    case .storageError:\n"
+        "    case .denied(.storageError):\n"
         '        return "AUTH:pid=\\(getpid()):kind=storageError:state=missing:authorized=false:rev=0:paused=\\(paused)"\n'
         "    }\n"
         "}\n\n"
@@ -102,7 +102,7 @@ def _copy_consent_worker_package(dst: Path) -> None:
         '} else if mode == "b5-corrupt" {\n'
         "    let outcome = authority.currentAuthorization()\n"
         "    print(formatOutcome(outcome))\n"
-        "    if case .storageError = outcome, !outcome.isAuthorized, outcome.sitePausedReason == .storageError {\n"
+        "    if case .denied(.storageError) = outcome, !outcome.isAuthorized, outcome.sitePausedReason == .storageError {\n"
         '        print("B5_CORRUPT_OK")\n'
         "    } else {\n"
         '        print("B5_CORRUPT_DEVIATION_DETECTED")\n'
@@ -426,7 +426,7 @@ class ConsentStateAndRecordTests(unittest.TestCase):
                 "            ), let tok = ConsentAuthorizationToken.issueIfAuthorized(record: fake, currentDocuments: currentDocuments) {\n"
                 "                return .authorized(tok)\n"
                 "            }\n"
-                "            return .storageError(.corrupt)\n"
+                "            return .denied(.storageError(.corrupt))\n"
                 "        case .failure(let error):"
             )
             self.assertIn("        case .failure(let error):", original_auth)

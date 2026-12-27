@@ -193,7 +193,7 @@ struct UnpolarMacOSConsentBridgeTests {
         let effectCalls = OSAllocatedUnfairLock(initialState: 0)
         let sink = ConsentGatedNativeBridgeEffectSink(authority: extAuth) { request, token, profileId in
             effectCalls.withLock { $0 += 1 }
-            return ConsentGatedNativeBridgeEffectSink.defaultAuthorizedEffect(
+            return ConsentGatedNativeBridgeEffectSink.inertAuthorizedEffect(
                 request, token: token, profileIdentifier: profileId
             )
         }
@@ -211,6 +211,17 @@ struct UnpolarMacOSConsentBridgeTests {
             Self.statusRequest("req-032-mac-b2"), sender: Self.sender)
         #expect(b2Reply["consentStatus"] as? String == "current")
         #expect(effectCalls.withLock { $0 } == 1)
+
+        let setFilteringObj: [String: Any] = [
+            "schemaVersion": "1.0.0",
+            "requiredCapabilities": [],
+            "requestId": "req-032-mac-set",
+            "type": "SetFiltering",
+            "enabled": true,
+            "expectedRevision": 0,
+        ]
+        let setReply = handler.handleSafariMessageObject(setFilteringObj, sender: Self.sender)
+        #expect(setReply["committed"] as? Bool == false)
     }
 
     @Test(
@@ -232,7 +243,7 @@ struct UnpolarMacOSConsentBridgeTests {
         let effectCalls = OSAllocatedUnfairLock(initialState: 0)
         let sink = ConsentGatedNativeBridgeEffectSink(authority: extAuth) { request, token, profileId in
             effectCalls.withLock { $0 += 1 }
-            return ConsentGatedNativeBridgeEffectSink.defaultAuthorizedEffect(
+            return ConsentGatedNativeBridgeEffectSink.inertAuthorizedEffect(
                 request, token: token, profileIdentifier: profileId
             )
         }
