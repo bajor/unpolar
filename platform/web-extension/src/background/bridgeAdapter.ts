@@ -8,6 +8,7 @@ import {
   type ExtensionMessage,
   type NativeRequestMessage,
   type NativeResponseMessage,
+  type PluginHealth,
   decodeExtensionMessageObject,
   encodeContractMessageObject,
   formatContractSchemaVersion,
@@ -232,8 +233,12 @@ export interface BackgroundBridgeAdapter {
     sender: ExtensionMessageSender | undefined,
     options?: BridgeCallOptions,
   ): Promise<BridgeRejectionWire | Readonly<Record<string, unknown>>>;
+  clearTabHealth(tabId: number): void;
+  getTabPluginHealth(tabId: number | undefined, siteId: string): PluginHealth;
   shutdownForRestart(): void;
 }
+
+const MAX_TAB_HEALTH_ENTRIES = 64;
 
 /** Create the background bridge adapter for content->background->native handshakes. */
 export function createBackgroundBridgeAdapter(
@@ -242,6 +247,30 @@ export function createBackgroundBridgeAdapter(
   const nowMs = config.nowMs ?? (() => Date.now());
   const requestRing = createBoundedRequestRing();
   const runner = createNativeRequestRunner(config);
+  const tabHealth = new Map<string, PluginHealth>();
+
+  function recordTabHealth(tabId: number | undefined, siteId: string, health: PluginHealth): void {
+    if (tabId === undefined) return;
+    const key = `${String(tabId)}:${siteId}`;
+    tabHealth.delete(key);
+    tabHealth.set(key, health);
+    if (tabHealth.size > MAX_TAB_HEALTH_ENTRIES) {
+      const oldest = tabHealth.keys().next().value;
+      if (oldest !== undefined) tabHealth.delete(oldest);
+    }
+  }
+
+  function getTabPluginHealth(tabId: number | undefined, siteId: string): PluginHealth {
+    if (tabId === undefined) return { kind: "ok" };
+    return tabHealth.get(`${String(tabId)}:${siteId}`) ?? { kind: "ok" };
+  }
+
+  function clearTabHealth(tabId: number): void {
+    const prefix = `${String(tabId)}:`;
+    for (const key of [...tabHealth.keys()]) {
+      if (key.startsWith(prefix)) tabHealth.delete(key);
+    }
+  }
 
   async function handleContentMessage(
     rawMessage: unknown,
@@ -278,6 +307,15 @@ export function createBackgroundBridgeAdapter(
         createBridgeError("duplicate_request", "requestId", message.requestId),
       );
     }
+    if (message.type === "ReportPluginHealth") {
+      if (!siteIdMatchesTrustedHost(message.siteId, senderRes.host)) {
+        return toBridgeRejectionWire(
+          createBridgeError("origin_mismatch", "siteId", message.requestId),
+        );
+      }
+      recordTabHealth(sender?.tab?.id, message.siteId, message.health);
+      return { ok: true, requestId: message.requestId };
+    }
     if (message.type !== "GetPageState") {
       return toBridgeRejectionWire(
         createBridgeError("unsupported_operation", "type", message.requestId),
@@ -294,9 +332,11 @@ export function createBackgroundBridgeAdapter(
       requiredCapabilities: [],
       requestId: message.requestId,
       type: "GetSiteStatus",
-      // ponytail: Task 023/043 wires real browser.permissions.contains into safariAccess.
+      // ponytail: Task 043 wires real browser.permissions.contains into safariAccess.
       safariAccess: [{ siteId: message.siteId, access: "unknown" }],
-      pluginHealth: [{ siteId: message.siteId, health: { kind: "ok" } }],
+      pluginHealth: [
+        { siteId: message.siteId, health: getTabPluginHealth(sender?.tab?.id, message.siteId) },
+      ],
     };
 
     const nativeOutcome = await runner.sendWithRetry(nativeReq, options);
@@ -332,6 +372,8 @@ export function createBackgroundBridgeAdapter(
   return {
     instanceId: config.instanceId,
     handleContentMessage,
+    clearTabHealth,
+    getTabPluginHealth,
     shutdownForRestart: () => {
       runner.shutdownForRestart();
     },
