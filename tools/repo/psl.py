@@ -92,36 +92,23 @@ class PublicSuffixList:
 
     def registrable_domain(self, host: str) -> str | None:
         """Return the registrable domain (public suffix + 1 label) for host, or None if invalid/suffix."""
-        if not host or host.startswith("."):
-            return None
         trimmed = host[:-1] if host.endswith(".") else host
-        if not trimmed or trimmed.endswith("."):
-            return None
-        raw_labels = tuple(trimmed.lower().split("."))
-        if any(not label for label in raw_labels):
-            return None
         ascii_labels = _normalize_labels(trimmed)
         if ascii_labels is None:
             return None
         suffix_len = self._public_suffix_length(ascii_labels)
         if len(ascii_labels) <= suffix_len:
             return None
-        reg_count = suffix_len + 1
-        return ".".join(raw_labels[-reg_count:])
+        raw_labels = trimmed.lower().split(".")
+        return ".".join(raw_labels[-(suffix_len + 1) :])
 
 
 def load_bundled_psl(
     root: Path,
     *,
     staged: bool = False,
-    psl_path: Path | None = None,
 ) -> tuple[PublicSuffixList | None, list[str]]:
     """Load the bundled Public Suffix List snapshot from disk or staged git index."""
-    if psl_path is not None:
-        if not psl_path.is_file():
-            return None, [f"FILTER-02: missing Public Suffix List snapshot '{psl_path}'"]
-        return PublicSuffixList.parse(psl_path.read_text(encoding="utf-8")), []
-
     rel_str = BUNDLED_PSL_REL.as_posix()
     if staged:
         raw = read_staged_blobs_batch(root, [rel_str]).get(rel_str)

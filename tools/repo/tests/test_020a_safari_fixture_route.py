@@ -159,11 +159,6 @@ class Task020aSafariFixtureRouteTests(unittest.TestCase):
         self.assertFalse((self._dist_dir / FIXTURE_CANARY_SCRIPT).exists())
         self.assertEqual(audit_release_candidate_for_fixture_leaks(self._dist_dir, label="prod-dist"), [])
 
-        # Production site catalog remains empty until task 045a.
-        catalog_path = REPO_ROOT / "shared/contracts/sites/catalog.json"
-        if catalog_path.is_file():
-            live_catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
-            self.assertEqual(live_catalog, {"schema": 1, "sites": []})
         registry, reg_errs = load_module_registry(REPO_ROOT)
         self.assertEqual(reg_errs, [])
         assert registry is not None

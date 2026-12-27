@@ -91,20 +91,10 @@ public struct SiteCatalogEntry: Equatable, Hashable, Sendable {
 public struct SiteCatalog: Equatable, Hashable, Sendable {
     public static let currentSchemaVersion = 1
 
-    public let schema: Int
+    public let schema = SiteCatalog.currentSchemaVersion
     public let sites: [SiteCatalogEntry]
 
-    public init(
-        schema: Int = SiteCatalog.currentSchemaVersion,
-        sites: [SiteCatalogEntry]
-    ) throws(ContractDecodeError) {
-        guard schema == SiteCatalog.currentSchemaVersion else {
-            throw ContractDecodeError(
-                code: .unsupportedVersion,
-                field: "schema",
-                detail: "Site catalog schema must be \(SiteCatalog.currentSchemaVersion)."
-            )
-        }
+    public init(sites: [SiteCatalogEntry]) throws(ContractDecodeError) {
         var seenIds: Set<SiteId> = []
         for entry in sites {
             guard seenIds.insert(entry.siteId).inserted else {
@@ -115,7 +105,6 @@ public struct SiteCatalog: Equatable, Hashable, Sendable {
                 )
             }
         }
-        self.schema = schema
         self.sites = sites
     }
 
