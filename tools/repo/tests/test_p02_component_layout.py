@@ -267,13 +267,17 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
         dst = repo / mod_path
         dst.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO_ROOT / mod_path / "AGENTS.md", dst / "AGENTS.md")
-    ack_rel = Path("platform/apple/shared/legal/ACKNOWLEDGEMENTS.md")
-    (repo / ack_rel).parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(REPO_ROOT / ack_rel, repo / ack_rel)
+    for legal_rel in (
+        Path("platform/apple/shared/legal/ACKNOWLEDGEMENTS.md"),
+        Path("platform/apple/shared/legal/MPL-2.0.txt"),
+    ):
+        (repo / legal_rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPO_ROOT / legal_rel, repo / legal_rel)
     shutil.copy2(REPO_ROOT / "perf/budgets.yaml", repo / "perf/budgets.yaml")
     shutil.copy2(REPO_ROOT / "perf/memory-ledger.yaml", repo / "perf/memory-ledger.yaml")
     shutil.copytree(REPO_ROOT / "shared/contracts/ts", repo / "shared/contracts/ts")
     shutil.copytree(REPO_ROOT / "shared/contracts/fixtures", repo / "shared/contracts/fixtures")
+    shutil.copytree(REPO_ROOT / "shared/contracts/sites", repo / "shared/contracts/sites")
     shutil.copytree(
         REPO_ROOT / "shared/tokens",
         repo / "shared/tokens",

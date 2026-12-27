@@ -175,7 +175,9 @@ def _build_plan_job(module_jobs: tuple[ModuleJobSpec, ...]) -> dict[str, Any]:
 
 
 def _build_stage1_jobs(*, has_ts: bool) -> dict[str, dict[str, Any]]:
-    portable_gates = " ".join((*FOUNDATION_PORTABLE_GATES, "PERF-04") if has_ts else FOUNDATION_PORTABLE_GATES)
+    portable_gates = " ".join(
+        (*FOUNDATION_PORTABLE_GATES, "PERF-04", "PIN-01", "SITE-01") if has_ts else FOUNDATION_PORTABLE_GATES
+    )
     policy_gates = " ".join(POLICY_GATES)
     return {
         "check-fast-portable": {

@@ -40,10 +40,10 @@ REF ?=
 PERF_REPO ?= $(UNPOLAR_PERFORMANCE_REPO)
 REPORT_COMMIT ?= HEAD
 
-.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens visual-check check-release generate-project impact module-check module-mutation check-formal-canary changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts check-graph check-licenses check-security check-privacy check-memory-ledger check-budgets check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-pre-push-perf check-perf-reports check-ux-reports check-visual-reports check-apple apple-test apple-smoke check-fast check check-all-portable check-all-macos check-all test
+.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens gen-sites check-sites check-pins visual-check check-release generate-project impact module-check module-mutation check-formal-canary changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts check-graph check-licenses check-security check-privacy check-memory-ledger check-budgets check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-pre-push-perf check-perf-reports check-ux-reports check-visual-reports check-apple apple-test apple-smoke check-fast check check-all-portable check-all-macos check-all test
 
 help:
-	@echo "Targets: bootstrap, sync-ts, sync-macos-tools, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, gen-arch-diagram, check-arch-diagram, gen-tokens, check-tokens, visual-check, check-release, generate-project, impact, module-check, module-mutation, check-formal-canary, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-privacy, check-memory-ledger, check-budgets, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-pre-push-perf, check-perf-reports, check-ux-reports, check-visual-reports, check-apple, apple-test, apple-smoke, check, check-all-portable, check-all-macos, check-all, test"
+	@echo "Targets: bootstrap, sync-ts, sync-macos-tools, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, gen-arch-diagram, check-arch-diagram, gen-tokens, check-tokens, gen-sites, check-sites, check-pins, visual-check, check-release, generate-project, impact, module-check, module-mutation, check-formal-canary, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-privacy, check-memory-ledger, check-budgets, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-pre-push-perf, check-perf-reports, check-ux-reports, check-visual-reports, check-apple, apple-test, apple-smoke, check, check-all-portable, check-all-macos, check-all, test"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -124,6 +124,23 @@ check-tokens:
 		$(REPO_PY) tools/repo gen-tokens --check --staged; \
 	else \
 		$(REPO_PY) tools/repo gen-tokens --check; \
+	fi
+
+gen-sites:
+	@$(REPO_PY) tools/repo gen-sites
+
+check-sites:
+	@if [ "$(STAGED)" = "1" ]; then \
+		$(REPO_PY) tools/repo gen-sites --check --staged; \
+	else \
+		$(REPO_PY) tools/repo gen-sites --check; \
+	fi
+
+check-pins:
+	@if [ "$(STAGED)" = "1" ]; then \
+		$(REPO_PY) tools/repo check-pins --staged; \
+	else \
+		$(REPO_PY) tools/repo check-pins; \
 	fi
 
 visual-check:
@@ -331,6 +348,8 @@ check-fast-portable: preflight
 	@$(REPO_PY) tools/repo check-memory-ledger
 	@$(REPO_PY) tools/repo check-budgets
 	@$(REPO_PY) tools/repo check-source-quality
+	@if [ -f package.json ]; then $(REPO_PY) tools/repo check-pins; fi
+	@if [ -f package.json ]; then $(REPO_PY) tools/repo gen-sites --check; fi
 	@if [ -f package.json ]; then $(REPO_PY) tools/repo check-web-extension; fi
 	@$(REPO_PY) tools/repo check-graph
 	@env -u BASE_SHA -u BEFORE_SHA -u COMMIT -u REUSE_RESULTS -u HEAD_REF \
@@ -359,6 +378,8 @@ check-fast-staged:
 	@$(REPO_PY) tools/repo check-memory-ledger --staged
 	@$(REPO_PY) tools/repo check-budgets --staged
 	@$(REPO_PY) tools/repo check-source-quality --staged
+	@if [ -f package.json ]; then $(REPO_PY) tools/repo check-pins --staged; fi
+	@if [ -f package.json ]; then $(REPO_PY) tools/repo gen-sites --check --staged; fi
 	@if [ -f package.json ]; then $(REPO_PY) tools/repo check-web-extension --staged; fi
 	@$(REPO_PY) tools/repo check-graph --staged
 	@$(REPO_PY) tools/repo check-hygiene --staged

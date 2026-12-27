@@ -1,0 +1,129 @@
+/// Scope-only bundled site catalog types generated from `@unpolar/sites` (`037`, `SITE-01`, `GEN-01`).
+/// Carries declared scope only (zero activation state or default; `filter-settings` owns site choices).
+public struct SiteCatalogMatch: Equatable, Hashable, Sendable {
+    public let pattern: String
+    public let registrableDomain: RegistrableDomain
+    public let canonicalDomain: RegistrableDomain
+
+    public init(
+        pattern: String,
+        registrableDomain: RegistrableDomain,
+        canonicalDomain: RegistrableDomain
+    ) throws(ContractDecodeError) {
+        guard pattern.hasPrefix("https://") else {
+            throw ContractDecodeError(
+                code: .invalidIdentifier,
+                field: "pattern",
+                detail: "Site catalog match pattern must be a literal https:// pattern."
+            )
+        }
+        let remainder = pattern.dropFirst("https://".count)
+        guard let slashIndex = remainder.firstIndex(of: "/") else {
+            throw ContractDecodeError(
+                code: .invalidIdentifier,
+                field: "pattern",
+                detail: "Site catalog match pattern must include a host and path."
+            )
+        }
+        let host = String(remainder[..<slashIndex])
+        guard !host.contains("*"), (try? RegistrableDomain(host)) != nil else {
+            throw ContractDecodeError(
+                code: .invalidIdentifier,
+                field: "pattern",
+                detail: "Site catalog match pattern must use a literal lowercase host."
+            )
+        }
+        self.pattern = pattern
+        self.registrableDomain = registrableDomain
+        self.canonicalDomain = canonicalDomain
+    }
+}
+
+/// One bundled site plugin's scope entry in `shared/contracts/sites/catalog.json` (`037-bdd` B4).
+public struct SiteCatalogEntry: Equatable, Hashable, Sendable {
+    public let siteId: SiteId
+    public let name: String
+    public let matches: [SiteCatalogMatch]
+    public let reads: [String]
+
+    public init(
+        siteId: SiteId,
+        name: String,
+        matches: [SiteCatalogMatch],
+        reads: [String]
+    ) throws(ContractDecodeError) {
+        let scalars = name.unicodeScalars
+        guard
+            let first = scalars.first,
+            let last = scalars.last,
+            !first.properties.isWhitespace,
+            !last.properties.isWhitespace,
+            scalars.count <= 60
+        else {
+            throw ContractDecodeError(
+                code: .invalidIdentifier,
+                field: "name",
+                detail: "Site catalog name must be a trimmed 1...60 character string."
+            )
+        }
+        guard !matches.isEmpty else {
+            throw ContractDecodeError(
+                code: .invalidIdentifier,
+                field: "matches",
+                detail: "Site catalog entry must declare at least one match pattern."
+            )
+        }
+        guard !reads.isEmpty else {
+            throw ContractDecodeError(
+                code: .invalidIdentifier,
+                field: "reads",
+                detail: "Site catalog entry must declare at least one read description."
+            )
+        }
+        self.siteId = siteId
+        self.name = name
+        self.matches = matches
+        self.reads = reads
+    }
+}
+
+/// Immutable generated site catalog (`shared/contracts/sites/catalog.json`, `037`).
+public struct SiteCatalog: Equatable, Hashable, Sendable {
+    public static let currentSchemaVersion = 1
+
+    public let schema: Int
+    public let sites: [SiteCatalogEntry]
+
+    public init(
+        schema: Int = SiteCatalog.currentSchemaVersion,
+        sites: [SiteCatalogEntry]
+    ) throws(ContractDecodeError) {
+        guard schema == SiteCatalog.currentSchemaVersion else {
+            throw ContractDecodeError(
+                code: .unsupportedVersion,
+                field: "schema",
+                detail: "Site catalog schema must be \(SiteCatalog.currentSchemaVersion)."
+            )
+        }
+        var seenIds: Set<SiteId> = []
+        for entry in sites {
+            guard seenIds.insert(entry.siteId).inserted else {
+                throw ContractDecodeError(
+                    code: .invalidIdentifier,
+                    field: "siteId",
+                    detail: "Duplicate siteId in site catalog."
+                )
+            }
+        }
+        self.schema = schema
+        self.sites = sites
+    }
+
+    public static let empty: SiteCatalog = {
+        do {
+            return try SiteCatalog(sites: [])
+        } catch {
+            preconditionFailure("Empty SiteCatalog construction must always succeed.")
+        }
+    }()
+}

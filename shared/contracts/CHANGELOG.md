@@ -5,6 +5,7 @@ Format: [Component changelogs and versions](../../docs/architecture/11-versionin
 ## Unreleased
 
 ### Added
+- [shared-contracts-20261227-02] (site-catalog-generation) Bundle pinned Public Suffix List snapshot (`public_suffix_list.dat`, `a41d764`, MPL-2.0) and `test_psl.txt`, generate empty scope-only `sites/catalog.json` via `tools/repo gen-sites`, and add pure Swift/TypeScript `SiteCatalog` contract types rejecting activation-state or unknown fields (`GEN-01`, `SITE-01`, `FILTER-02`, task 037).
 - [shared-contracts-20261227-01] (consent-state-and-record) Add `valid/get_site_status_consent_outdated.json` golden fixture and `@task-032` Swift/TypeScript `CON-01` parity tests proving agreement on `missing`, `current`, and `outdated` consent statuses (`A3`, task 032).
 - [shared-contracts-20261224-01] (native-bridge) Add tree-shakable plain-object R1 wire decoders and encoders (`decodeExtensionMessageObject`, `decodeNativeRequestObject`, `decodeNativeResponseObject`, `decodePageStateResponseObject`, `encodeContractMessageObject`) reusing CON-01 contract validation for Safari Web Extension IPC within PERF-04 bundle budgets (task 021).
 - [shared-contracts-20261221-01] (r1-message-contracts) Add R1 JS<->Native and JS<->JS message schemas, strict handwritten Swift/TypeScript decoders and canonical encoders, 5-field effective state revisions, fixture-only release limit guard, and shared CON-01 golden fixtures (task 020).

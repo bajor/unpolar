@@ -14,6 +14,12 @@ pnpm-lock.yaml linguist-generated
 platform/apple/shared/legal/ACKNOWLEDGEMENTS.md linguist-generated
 shared/tokens/swift/Sources/UnpolarTokens.swift linguist-generated
 shared/tokens/css/tokens.css linguist-generated
+shared/contracts/sites/catalog.json linguist-generated
+
+# Vendored third-party data and license notices (ADR-0045, LIC-01)
+shared/contracts/sites/public_suffix_list.dat linguist-vendored
+shared/contracts/sites/test_psl.txt linguist-vendored
+platform/apple/shared/legal/MPL-2.0.txt linguist-vendored
 
 # Vendored third-party skills synced from github.com/bajor/skills (SKL-01)
 .agents/LICENSES/** linguist-vendored

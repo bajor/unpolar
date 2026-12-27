@@ -54,6 +54,7 @@ from .perf_profiles import (
     run_perf_sanitize_cli,
 )
 from .perf_validators import configure_perf_validator_parser, run_check_budgets_cli, run_check_memory_ledger_cli
+from .pins import configure_check_pins_parser, run_check_pins_cli
 from .policy import run_plan, run_policy_gate
 from .privacy_check import configure_check_privacy_parser, run_check_privacy_cli
 from .release_cut import run_release_cut
@@ -65,6 +66,7 @@ from .release_manifest import (
 )
 from .release_scope import ReleaseValidationMode, check_release_scope
 from .security_check import configure_check_security_parser, run_check_security_cli
+from .sites_gen import configure_gen_sites_parser, run_gen_sites_cli
 from .skills_sync import SKILLS_LOCK_FILENAME, check_skill_links, check_skills, sync_skill_links, sync_skills
 from .source_quality import configure_source_quality_parser, run_source_quality_cli
 from .tokens_gen import configure_gen_tokens_parser, run_gen_tokens_cli
@@ -198,6 +200,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     configure_web_extension_parser(
         sub.add_parser("check-web-extension", help="Build and audit web-extension bundle (PERF-04, SITE-01, A1)")
+    )
+    configure_check_pins_parser(
+        sub.add_parser("check-pins", help="Verify immutable external dependency pins (PIN-01, Task 037)")
+    )
+    configure_gen_sites_parser(
+        sub.add_parser("gen-sites", help="Generate or check site catalog and MV3 manifest (GEN-01, SITE-01, Task 037)")
     )
     configure_check_graph_parser(
         sub.add_parser("check-graph", help="Verify DEP-01 import graph and FREE-01 banned imports (Task 010)")
@@ -867,6 +875,8 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "module-check": run_module_check_cli,
     "check-source-quality": run_source_quality_cli,
     "check-web-extension": run_web_extension_cli,
+    "check-pins": run_check_pins_cli,
+    "gen-sites": run_gen_sites_cli,
     "check-graph": run_check_graph_cli,
     "gen-arch-diagram": run_gen_arch_diagram_cli,
     "gen-tokens": run_gen_tokens_cli,

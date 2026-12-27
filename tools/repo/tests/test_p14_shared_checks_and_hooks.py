@@ -299,13 +299,11 @@ def _init_p14_fixture(
     wf_errors, _ = write_generated_workflows(repo)
     assert wf_errors == [], wf_errors
     shutil.copy2(REPO_ROOT / ".github/actionlint.yaml", repo / ".github/actionlint.yaml")
-    fixture_licenses = (
-        (REPO_ROOT / "licenses.yaml")
-        .read_text(encoding="utf-8")
-        .replace("4fbd45cf0393898b627000fbf38b43a919e3b1a0", "c" * 40)
-        .replace(".agents/LICENSES/pstack-MIT.txt", ".agents/LICENSES/fixture-MIT.txt")
-        .replace(".agents/LICENSES/dimillian-skills-MIT.txt", ".agents/LICENSES/fixture-MIT.txt")
-    )
+    fixture_licenses = (REPO_ROOT / "licenses.yaml").read_text(encoding="utf-8")
+    fixture_licenses = fixture_licenses.replace("4fbd45cf0393898b627000fbf38b43a919e3b1a0", "c" * 40)
+    notices = ".agents/LICENSES/pstack-MIT.txt .agents/LICENSES/dimillian-skills-MIT.txt platform/apple/shared/legal/MPL-2.0.txt"
+    for notice in notices.split():
+        fixture_licenses = fixture_licenses.replace(notice, ".agents/LICENSES/fixture-MIT.txt")
     (repo / "licenses.yaml").write_text(fixture_licenses, encoding="utf-8")
     ack_errors, _ = generate_acknowledgements(repo)
     assert ack_errors == [], ack_errors

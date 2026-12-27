@@ -24,6 +24,7 @@ SKILLS_LOCK_REL = "skills.lock.json"
 PACKAGE_RESOLVED_REL = "Package.resolved"
 PACKAGE_JSON_REL = "package.json"
 BUNDLED_MODELS_LOCK_REL = "perf/bundled-models.lock.json"
+BUNDLED_PSL_SNAPSHOT_REL = "shared/contracts/sites/public_suffix_list.dat"
 ADOPTED_APPLE_TOOLCHAIN_KEYS: tuple[str, ...] = ("swift_format", "swiftlint", "xcodegen")
 HTTPS_URL_RE = re.compile(r"^https://[^\s]+$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -550,6 +551,15 @@ def _discover_optional_lock_inputs(
                             expected_revision=_parse_optional_str(model.get("revision")),
                         )
                     )
+
+    if _file_exists(root, BUNDLED_PSL_SNAPSHOT_REL, staged=staged, index_files=index_files):
+        discovered.append(
+            AdoptedInput(
+                origin=BUNDLED_PSL_SNAPSHOT_REL,
+                identifier="public-suffix-list",
+                lookup_keys=("public-suffix-list", "https://github.com/publicsuffix/list"),
+            )
+        )
     return discovered, errors
 
 

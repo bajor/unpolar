@@ -131,6 +131,10 @@ public struct UserPreferencesRecord: Equatable, Hashable, Sendable {
         )
     }
 
+    public func isSiteEnabled(_ siteId: SiteId) -> Bool {
+        siteChoices.first(where: { $0.siteId == siteId })?.enabled ?? true
+    }
+
     public func boundedSiteChoices(
         limit: Int
     ) throws(FilterSettingsStoreError) -> BoundedReadSlice<SitePreferenceEntry> {
