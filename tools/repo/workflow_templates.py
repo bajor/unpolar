@@ -200,6 +200,16 @@ def _build_stage1_jobs(*, has_ts: bool) -> dict[str, dict[str, Any]]:
                         "fi\n"
                     ),
                 },
+                *(
+                    [
+                        {
+                            "name": "Verify remote @unpolar/sites release assets and main tag ancestry (PIN-01)",
+                            "run": "make check-pins-remote",
+                        }
+                    ]
+                    if has_ts
+                    else []
+                ),
                 {
                     "name": "Upload exact-commit portable test results",
                     "uses": UPLOAD_ARTIFACT_ACTION,

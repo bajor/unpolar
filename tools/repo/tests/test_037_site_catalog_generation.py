@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import functools
 import hashlib
+import http.server
 import json
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from typing import Any
@@ -14,7 +17,7 @@ from typing import Any
 import yaml
 
 from tools.repo.licenses import check_licenses
-from tools.repo.pins import SITES_PKG_NAME, check_pins
+from tools.repo.pins import SITES_PKG_NAME, check_pins, verify_remote_sites_release
 from tools.repo.policy import run_policy_gate
 from tools.repo.psl import BUNDLED_PSL_REL, BUNDLED_PSL_SHA256, load_bundled_psl
 from tools.repo.release_scope import (
@@ -314,7 +317,8 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
             self.assertFalse(hash_res.ok)
             self.assertTrue(any("PIN-01" in e for e in hash_res.errors), hash_res.errors)
 
-            # Non-main tag in a local unpolar-sites git fixture fails PIN-01.
+            # Non-main tag in a local unpolar-sites git fixture fails PIN-01, while a valid main tag + matching
+            # SHA256SUMS/release.json passes verify_remote_sites_release and a missing tag fails PIN-01.
             sites_git = tmp_path / "fake-unpolar-sites"
             sites_git.mkdir()
             _git(sites_git, "init", "-b", "main")
@@ -323,6 +327,8 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
             (sites_git / "README.md").write_text("main\n", encoding="utf-8")
             _git(sites_git, "add", ".")
             _git(sites_git, "commit", "-m", "main")
+            main_sha = _git(sites_git, "rev-parse", "HEAD").stdout.strip()
+            _git(sites_git, "tag", "v2.0.0")
             _git(sites_git, "checkout", "-b", "side-branch")
             (sites_git / "README.md").write_text("side\n", encoding="utf-8")
             _git(sites_git, "add", ".")
@@ -333,11 +339,83 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
             self.assertFalse(tag_res.ok)
             self.assertTrue(any("PIN-01" in e and "ancestor" in e for e in tag_res.errors), tag_res.errors)
 
-            # 6. Seed stale generated catalog.json -> fails GEN-01 naming catalog.json;
-            #    seeded deviation #2: build_sites_bundle alone (skipping stale comparison) succeeds, proving B3's check is load-bearing.
+            # Deterministic local HTTP + local git remote verification for verify_remote_sites_release (PIN-01).
+            http_dir = tmp_path / "release-http"
+            http_dir.mkdir()
+            good_sri = "sha512-" + "B" * 86 + "=="
+            good_rel_bytes = json.dumps(
+                {
+                    "schema_version": 1,
+                    "tag": "v2.0.0",
+                    "commit_sha": main_sha,
+                    "tarball": "unpolar-sites-v2.0.0.tgz",
+                    "tarball_sha256": "a" * 64,
+                    "tarball_sri_sha512": good_sri,
+                }
+            ).encode("utf-8")
+            (http_dir / "release.json").write_bytes(good_rel_bytes)
+            rel_sha = hashlib.sha256(good_rel_bytes).hexdigest()
+            (http_dir / "SHA256SUMS").write_text(
+                f"{'a' * 64}  unpolar-sites-v2.0.0.tgz\n{rel_sha}  release.json\n",
+                encoding="utf-8",
+            )
+
+            class _QuietHandler(http.server.SimpleHTTPRequestHandler):
+                def log_message(self, fmt: str, *args: object) -> None:
+                    _ = (fmt, args)
+
+            handler = functools.partial(_QuietHandler, directory=str(http_dir))
+            server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base_url = f"http://127.0.0.1:{server.server_port}"
+                self.assertEqual(
+                    verify_remote_sites_release(
+                        tag="v2.0.0",
+                        expected_commit=main_sha,
+                        expected_sri=good_sri,
+                        release_base_url=base_url,
+                        git_remote_url=str(sites_git),
+                    ),
+                    [],
+                )
+                missing_tag_errs = verify_remote_sites_release(
+                    tag="v1.9.0",
+                    expected_commit=main_sha,
+                    expected_sri=good_sri,
+                    release_base_url=base_url,
+                    git_remote_url=str(sites_git),
+                )
+                self.assertTrue(any("PIN-01" in e for e in missing_tag_errs), missing_tag_errs)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+            # 6. Seed semantic drift in catalog.json -> fails GEN-01 naming catalog.json;
+            #    seeded deviation #2: build_sites_bundle alone (without stale comparison) misses the committed drift.
             cat_path = repo / PROD_SITE_CATALOG_REL
             orig_cat = cat_path.read_text(encoding="utf-8")
-            cat_path.write_text('{"schema": 1, "sites": []}\n', encoding="utf-8")
+            _write_json(
+                cat_path,
+                {
+                    "schema": 1,
+                    "sites": [
+                        {
+                            "siteId": "stale-site",
+                            "name": "Stale",
+                            "matches": [
+                                {
+                                    "pattern": "https://example.com/*",
+                                    "registrableDomain": "example.com",
+                                    "canonicalDomain": "example.com",
+                                }
+                            ],
+                            "reads": ["post text"],
+                        }
+                    ],
+                },
+            )
             stale_res = check_generated_sites(repo)
             self.assertFalse(stale_res.ok)
             self.assertTrue(
@@ -345,8 +423,41 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
                 stale_res.errors,
             )
             without_stale_compare = build_sites_bundle(repo)
-            self.assertTrue(without_stale_compare.ok, "build_sites_bundle without stale diff skips stale detection")
+            self.assertTrue(without_stale_compare.ok, "build_sites_bundle without stale diff misses committed drift")
             cat_path.write_text(orig_cat, encoding="utf-8")
+
+            # 7. gen-sites preserves unknown static manifest keys and rejects optional_host_permissions in write mode;
+            #    future-release declared site directories are not misreported as orphans.
+            custom_man = tmp_path / "custom-manifest.json"
+            custom_doc = json.loads(orig_man)
+            custom_doc["browser_specific_settings"] = {"gecko": {"id": "unpolar@example.invalid"}}
+            _write_json(custom_man, custom_doc)
+            custom_cat = tmp_path / "custom-catalog.json"
+            r2_reg = tmp_path / "modules.r2.yaml"
+            _write_registry_with_sites(r2_reg, [{"id": "future-r2", "release": "R2"}])
+            r2_pkg = tmp_path / "r2-sites-pkg"
+            _seed_fixture_sites_package(r2_pkg, {"future-r2": {**SAMPLE_FIXTURE_PLUGIN, "siteId": "future-r2"}})
+            preserved = write_generated_sites(
+                repo,
+                registry_path=r2_reg,
+                sites_package_dir=r2_pkg,
+                catalog_output=custom_cat,
+                manifest_output=custom_man,
+            )
+            self.assertTrue(preserved.ok, preserved.errors)
+            self.assertEqual(
+                json.loads(custom_man.read_text(encoding="utf-8"))["browser_specific_settings"],
+                {"gecko": {"id": "unpolar@example.invalid"}},
+            )
+            opt_man = tmp_path / "opt-manifest.json"
+            opt_doc = json.loads(orig_man)
+            opt_doc["optional_host_permissions"] = ["https://example.com/*"]
+            _write_json(opt_man, opt_doc)
+            opt_res = write_generated_sites(repo, catalog_output=custom_cat, manifest_output=opt_man)
+            self.assertFalse(opt_res.ok)
+            self.assertTrue(
+                any("SITE-01" in e and "optional_host_permissions" in e for e in opt_res.errors), opt_res.errors
+            )
 
     def test_b4_generated_catalog_entry_declares_scope_only_with_no_activation_state(self) -> None:
         """@task-037 @REQ-SITE-CHOICE B4: regenerated catalog entry carries scope only and zero activation state or default."""
@@ -419,12 +530,22 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
             repo = _init_p02_fixture_repo(Path(tmp))
             popup_rel = "platform/web-extension/src/popup/index.ts"
             popup_path = repo / popup_rel
+            orig_popup = popup_path.read_text(encoding="utf-8")
+            # Benign non-site docs URL does not false-positive.
             popup_path.write_text(
-                popup_path.read_text(encoding="utf-8") + '\nexport const HANDWRITTEN = ["https://x.com/*"];\n',
-                encoding="utf-8",
+                orig_popup + '\nexport const DOCS = "https://github.com/bajor/unpolar";\n', encoding="utf-8"
             )
+            self.assertEqual(check_no_handwritten_site_hosts(repo), [])
+
+            # Hand-written host pattern fails A1.
+            popup_path.write_text(orig_popup + '\nexport const HANDWRITTEN = ["https://x.com/*"];\n', encoding="utf-8")
             errs = check_no_handwritten_site_hosts(repo)
             self.assertTrue(any("SITE-01" in e and popup_rel in e and "https://x.com/*" in e for e in errs), errs)
+
+            # Hand-written site ID literal also fails A1.
+            popup_path.write_text(orig_popup + '\nexport const SITE = { siteId: "x" };\n', encoding="utf-8")
+            id_errs = check_no_handwritten_site_hosts(repo)
+            self.assertTrue(any("SITE-01" in e and popup_rel in e and 'siteId: "x"' in e for e in id_errs), id_errs)
 
     def test_a2_sites_pin_bump_or_modules_sites_addition_requires_maintainer_approval(self) -> None:
         """@task-037 A2: updating @unpolar/sites in package.json/pnpm-lock.yaml or adding a host to modules.yaml sites triggers POL-01/PKG-01."""
@@ -467,15 +588,41 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
         self.assertEqual(rel_errs, [])
 
         with tempfile.TemporaryDirectory() as tmp:
-            candidate = Path(tmp) / "release-candidate"
+            tmp_path = Path(tmp)
+            # Generate a real fixture catalog via write_generated_sites into a release candidate checkout and verify A3 fails.
+            pkg_dir = tmp_path / "fixture-pkg"
+            _seed_fixture_sites_package(
+                pkg_dir, {"safari-fixture": {**SAMPLE_FIXTURE_PLUGIN, "siteId": "safari-fixture"}}
+            )
+            reg_path = tmp_path / "modules.fixture.yaml"
+            _write_registry_with_sites(reg_path, [{"id": "safari-fixture", "release": "R1"}])
+            candidate = tmp_path / "release-candidate"
+            cand_cat = candidate / PROD_SITE_CATALOG_REL
+            cand_man = candidate / PROD_MANIFEST_REL
+            cand_man.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(REPO_ROOT / PROD_MANIFEST_REL, cand_man)
+            gen_fix = write_generated_sites(
+                REPO_ROOT,
+                registry_path=reg_path,
+                sites_package_dir=pkg_dir,
+                catalog_output=cand_cat,
+                manifest_output=cand_man,
+            )
+            self.assertTrue(gen_fix.ok, gen_fix.errors)
+            errs = audit_release_candidate_for_fixture_leaks(candidate, label="seeded-release")
+            self.assertTrue(
+                any("REL-01" in e and "safari-fixture" in e for e in errs),
+                errs,
+            )
+            # Also verify a 127.0.0.1 fixture host pattern in release catalog fails REL-01.
             _write_json(
-                candidate / "shared/contracts/sites/catalog.json",
+                cand_cat,
                 {
                     "schema": 1,
                     "sites": [
                         {
-                            "siteId": "safari-fixture",
-                            "name": "Safari Fixture",
+                            "siteId": "fixture-loopback",
+                            "name": "Fixture Loopback",
                             "matches": [
                                 {
                                     "pattern": FIXTURE_HOST_PERMISSION,
@@ -488,10 +635,10 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
                     ],
                 },
             )
-            errs = audit_release_candidate_for_fixture_leaks(candidate, label="seeded-release")
+            host_errs = audit_release_candidate_for_fixture_leaks(candidate, label="seeded-release-host")
             self.assertTrue(
-                any("REL-01" in e and ("safari-fixture" in e or FIXTURE_HOST_PERMISSION in e) for e in errs),
-                errs,
+                any("REL-01" in e and FIXTURE_HOST_PERMISSION in e for e in host_errs),
+                host_errs,
             )
 
 

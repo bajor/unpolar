@@ -13,7 +13,7 @@ from typing import Any
 
 from .git_ops import list_repo_files, read_staged_blobs_batch
 from .ownership import REGISTRY_FILENAME, ModuleRegistry, SiteEntry, load_module_registry
-from .pins import SITES_INSTALLED_REL, _read_text
+from .pins import SITES_INSTALLED_REL, read_repo_text
 from .psl import PublicSuffixList, load_bundled_psl
 from .release_cut import RELEASE_ORDER
 from .release_scope import FORBIDDEN_LOCAL_SITES_PREFIX, PROD_MANIFEST_REL, PROD_SITE_CATALOG_REL
@@ -31,12 +31,27 @@ MAX_NAME_LENGTH = 60
 MAX_READ_LENGTH = 64
 REMOTE_SCRIPT_RE = re.compile(r"^(?:https?:|//|data:|blob:|javascript:)", re.IGNORECASE)
 HANDWRITTEN_HOST_PATTERN_RE = re.compile(
-    r"""(?:<all_urls>|https?://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+/[^\s"'`]*)""",
+    r"""(?:<all_urls>|https?://[a-z0-9*](?:[a-z0-9*-]{0,61}[a-z0-9*])?(?:\.[a-z0-9*](?:[a-z0-9*-]{0,61}[a-z0-9*])?)+/[^\s"'`]*\*[^\s"'`]*)""",
     re.IGNORECASE,
 )
 HARDCODED_SITE_HOST_LIST_RE = re.compile(
     r"""(?:\b(?:x\.com|twitter\.com|instagram\.com|youtube\.com)\b)""",
     re.IGNORECASE,
+)
+HARDCODED_SITE_ID_RE = re.compile(
+    r"""(?:\bSiteId\(\s*["'](?:x|instagram)["']\s*\)|\bsiteId\s*[:=]\s*["'](?:x|instagram)["'])""",
+)
+GENERATED_MANIFEST_KEYS = frozenset({"host_permissions", "content_scripts"})
+BASE_MANIFEST_KEY_ORDER: tuple[str, ...] = (
+    "manifest_version",
+    "default_locale",
+    "name",
+    "description",
+    "version",
+    "permissions",
+    "background",
+    "action",
+    "icons",
 )
 PRODUCTION_SCAN_PREFIXES: tuple[str, ...] = (
     "platform/web-extension/src/",
@@ -50,6 +65,8 @@ FIXTURE_PROBE_NAMES: frozenset[str] = frozenset(
         "fixtureBridgeProbe.ts",
         "fixtureLifecycleBackground.ts",
         "fixtureLifecyclePopup.ts",
+        "ProtectedStorageCanary.swift",
+        "StoreQualificationCanary.swift",
     }
 )
 
@@ -330,13 +347,16 @@ def _active_registry_sites(registry: ModuleRegistry) -> tuple[SiteEntry, ...]:
     return tuple(out)
 
 
+def _all_registry_site_ids(registry: ModuleRegistry) -> frozenset[str]:
+    return frozenset(site.id for mod in registry.modules for site in mod.sites)
+
+
 def _check_plugin_directories(
     sites_pkg_dir: Path,
-    declared_sites: tuple[SiteEntry, ...],
+    all_declared_ids: frozenset[str],
 ) -> list[str]:
     """Fail on orphan plugin directories or duplicate plugin siteIds inside @unpolar/sites/plugins/."""
     plugins_dir = sites_pkg_dir / "plugins"
-    declared_ids = {site.id for site in declared_sites}
     if not plugins_dir.is_dir():
         return []
 
@@ -346,7 +366,7 @@ def _check_plugin_directories(
         if not entry.is_dir():
             continue
         manifest_path = entry / "plugin.json"
-        if entry.name not in declared_ids:
+        if entry.name not in all_declared_ids:
             errors.append(
                 f"SITE-01: plugins/{entry.name}: orphan plugin directory is not declared in '{REGISTRY_FILENAME}' content-filtering.sites"
             )
@@ -426,29 +446,42 @@ def _render_prettier_manifest_json(doc: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _validate_base_manifest_doc(base_manifest: dict[str, Any], label: str) -> list[str]:
+    """Reject forbidden or tampered base manifest fields before regenerating outputs (SITE-01)."""
+    errors: list[str] = []
+    if "optional_host_permissions" in base_manifest:
+        errors.append(f"SITE-01: {label}: R1 manifest forbids optional_host_permissions (ADR-0064)")
+    if "manifest_version" in base_manifest and base_manifest["manifest_version"] != 3:
+        errors.append(f"SITE-01: {label}: manifest_version must be 3")
+    if "permissions" in base_manifest and list(base_manifest.get("permissions") or []) != list(
+        REQUIRED_MANIFEST_PERMISSIONS
+    ):
+        errors.append(f"SITE-01: {label}: permissions must equal {list(REQUIRED_MANIFEST_PERMISSIONS)}")
+    if "background" in base_manifest and base_manifest["background"] != {
+        "scripts": ["background.js"],
+        "persistent": False,
+    }:
+        errors.append(f"SITE-01: {label}: background must be non-persistent MV3 scripts ['background.js']")
+    return errors
+
+
 def _build_manifest_doc(
     base_manifest: dict[str, Any],
     catalog_sites: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Assemble deterministic MV3 manifest from base static fields and generated catalog sites."""
+    """Assemble deterministic MV3 manifest preserving non-generated static keys and deriving site scope."""
     ordered: dict[str, Any] = {}
-    for key in (
-        "manifest_version",
-        "default_locale",
-        "name",
-        "description",
-        "version",
-        "permissions",
-        "background",
-        "action",
-        "icons",
-    ):
+    for key in BASE_MANIFEST_KEY_ORDER:
         if key in base_manifest:
             ordered[key] = base_manifest[key]
 
     ordered["manifest_version"] = 3
     ordered["permissions"] = list(REQUIRED_MANIFEST_PERMISSIONS)
     ordered["background"] = {"scripts": ["background.js"], "persistent": False}
+
+    for extra_key in sorted(base_manifest):
+        if extra_key not in ordered and extra_key not in GENERATED_MANIFEST_KEYS:
+            ordered[extra_key] = base_manifest[extra_key]
 
     if catalog_sites:
         all_hosts: list[str] = []
@@ -613,6 +646,13 @@ def check_no_handwritten_site_hosts(root: Path, *, staged: bool = False) -> list
                     f"SITE-01: {rel_path}:{lineno}: hand-written site host '{domain_hit.group(0)}' "
                     f"forbidden outside generated '{PROD_SITE_CATALOG_REL}'"
                 )
+                continue
+            site_id_hit = HARDCODED_SITE_ID_RE.search(line)
+            if site_id_hit is not None:
+                errors.append(
+                    f"SITE-01: {rel_path}:{lineno}: hand-written site identifier '{site_id_hit.group(0)}' "
+                    f"forbidden outside generated '{PROD_SITE_CATALOG_REL}'"
+                )
     return errors
 
 
@@ -644,7 +684,7 @@ def build_sites_bundle(
 
     declared_sites = _active_registry_sites(registry)
     pkg_dir = sites_package_dir if sites_package_dir is not None else (root / SITES_INSTALLED_REL)
-    errors: list[str] = _check_plugin_directories(pkg_dir, declared_sites)
+    errors: list[str] = _check_plugin_directories(pkg_dir, _all_registry_site_ids(registry))
 
     catalog_sites: list[dict[str, Any]] = []
     seen_patterns: list[tuple[str, str]] = []
@@ -680,6 +720,7 @@ def build_sites_bundle(
     if base_errs or not isinstance(base_doc, dict):
         errors.extend(base_errs or [f"SITE-01: {base_label}: root must be a JSON object"])
         return SitesGenResult(tuple(errors), None, "")
+    errors.extend(_validate_base_manifest_doc(base_doc, base_label))
 
     if errors:
         return SitesGenResult(tuple(errors), None, "")
@@ -709,7 +750,7 @@ def _display_rel(root: Path, default_rel: str, explicit: Path | None) -> str:
 def _read_target_text(root: Path, default_rel: str, explicit: Path | None, *, staged: bool) -> str | None:
     if explicit is not None:
         return explicit.read_text(encoding="utf-8", errors="replace") if explicit.is_file() else None
-    return _read_text(root, default_rel, staged=staged)
+    return read_repo_text(root, default_rel, staged=staged)
 
 
 def check_generated_sites(

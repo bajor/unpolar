@@ -101,6 +101,8 @@ jobs:
           else
             make check-fast-portable BASE_SHA=
           fi
+      - name: Verify remote @unpolar/sites release assets and main tag ancestry (PIN-01)
+        run: make check-pins-remote
       - name: Upload exact-commit portable test results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
