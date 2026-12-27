@@ -619,6 +619,13 @@ def _compute_plan_outputs(
         docs_only=docs_only,
         enabled=device_lab_enabled,
     )
+    from .r1_performance import is_perf_gated_change
+
+    run_perf_evidence = eligibility.eligible and (
+        event_name == "workflow_dispatch"
+        or not selection.changed_files
+        or is_perf_gated_change(root, ref_name=ref_name, changed_files=selection.changed_files)
+    )
     outputs = format_github_outputs(
         selection,
         base_sha=normalized_base,
@@ -628,6 +635,7 @@ def _compute_plan_outputs(
         device_lab_eligible=eligibility.eligible,
         device_lab_enabled=eligibility.enabled,
         run_device_lab=eligibility.run_device_lab,
+        run_perf_evidence=run_perf_evidence,
     )
     return list(selection.changed_files), outputs, []
 

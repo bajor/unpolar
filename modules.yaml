@@ -36,6 +36,7 @@ root_set:
   - skills.lock.json
   - architecture.lock.json
   - licenses.yaml
+  - tools/device-lock
   - tools/repo/**
   - .github/workflows/**
   - .github/actionlint.yaml

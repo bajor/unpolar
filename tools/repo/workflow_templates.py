@@ -143,6 +143,7 @@ def _build_plan_job(module_jobs: tuple[ModuleJobSpec, ...]) -> dict[str, Any]:
         "device_lab_eligible": "${{ steps.scope.outputs.device_lab_eligible }}",
         "device_lab_enabled": "${{ steps.scope.outputs.device_lab_enabled }}",
         "run_device_lab": "${{ steps.scope.outputs.run_device_lab }}",
+        "run_perf_evidence": "${{ steps.scope.outputs.run_perf_evidence }}",
     }
     seen_mods: set[str] = set()
     for spec in module_jobs:

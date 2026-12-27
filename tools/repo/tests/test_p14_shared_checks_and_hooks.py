@@ -940,6 +940,7 @@ class P14SharedChecksAndHooksTests(unittest.TestCase):
             "policy-gate": {"result": "success"},
             "policy-approval": {"result": "skipped"},
             "actionlint": {"result": "skipped"},
+            "check-r1-performance": {"result": "success"},
         }
         base_env = _clean_env(
             extra={

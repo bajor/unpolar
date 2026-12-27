@@ -1,5 +1,5 @@
 # Generated from the live module registry by `tools/repo gen-steps` (GEN-01). Do not edit by hand.
-# Nightly workflow for R1: DIAG-01 (P03b), STYLE-01 (P11), MUT-01 (025), and FORM-01 (025) active; tasks 061b and 017b plug in here.
+# Nightly workflow for R1: DIAG-01 (P03b), STYLE-01 (P11), MUT-01/FORM-01 (025), and hosted PERF-09 evidence (026a, ADR-0092).
 name: Nightly
 'on':
   schedule:
@@ -209,19 +209,10 @@ jobs:
           path: build/xcresult/**/*
           if-no-files-found: error
     if: github.event_name == 'workflow_dispatch'
-  device-lab-floor-mobile:
-    name: device-lab floor-mobile (disabled until 017b; PERF-09 BDD-01)
-    if: ${{ false && !failure() && !cancelled() }}
-    runs-on:
-      - self-hosted
-      - macOS
-      - ARM64
-      - device-lab
-      - floor-mobile
-    concurrency:
-      group: device-lab-floor-mobile
-      cancel-in-progress: false
-    timeout-minutes: 60
+  check-r1-performance:
+    name: nightly PERF-09 committed evidence verification (PERF-09)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -233,47 +224,5 @@ jobs:
           enable-cache: true
       - name: Sync tooling environment
         run: uv sync --frozen --no-install-project
-      - name: Run floor-mobile device-lab checks (activated in 017b)
-        env:
-          PLAN_BASE_SHA: ''
-          COMMIT: ${{ github.sha }}
-        run: |
-          if [ -n "$PLAN_BASE_SHA" ]; then
-            make check-device-lab DEVICE_CLASS=floor-mobile BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT"
-          else
-            make check-device-lab DEVICE_CLASS=floor-mobile BASE_SHA= COMMIT="$COMMIT"
-          fi
-  device-lab-floor-mac:
-    name: device-lab floor-mac (disabled until 017b; PERF-09 BDD-01)
-    if: ${{ false && !failure() && !cancelled() }}
-    runs-on:
-      - self-hosted
-      - macOS
-      - ARM64
-      - device-lab
-      - floor-mac
-    concurrency:
-      group: device-lab-floor-mac
-      cancel-in-progress: false
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: 0.11.7
-          python-version: '3.12'
-          enable-cache: true
-      - name: Sync tooling environment
-        run: uv sync --frozen --no-install-project
-      - name: Run floor-mac device-lab checks (activated in 017b)
-        env:
-          PLAN_BASE_SHA: ''
-          COMMIT: ${{ github.sha }}
-        run: |
-          if [ -n "$PLAN_BASE_SHA" ]; then
-            make check-device-lab DEVICE_CLASS=floor-mac BASE_SHA="$PLAN_BASE_SHA" COMMIT="$COMMIT"
-          else
-            make check-device-lab DEVICE_CLASS=floor-mac BASE_SHA= COMMIT="$COMMIT"
-          fi
+      - name: Verify committed R1 performance evidence on nightly schedule (PERF-09)
+        run: make check-r1-performance CHECK_COMMITTED_HISTORY=1

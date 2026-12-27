@@ -84,7 +84,7 @@ ALLOWED_UV_SYNC_LINES: frozenset[str] = frozenset(
 )
 STRICT_MAKE_LINE_RE = re.compile(
     r"^make\s+([A-Za-z0-9][A-Za-z0-9_.-]*)"
-    r"(?:\s+(?:STAGED|BASE_SHA|BEFORE_SHA|EVENT_NAME|REF_NAME|COMMIT|DEVICE_CLASS|INSTALL_ACTIONLINT|MODULE|LANG|MODULE_LANG|FORMAT|PROP_BUDGET|MODE|PAYLOAD|RESULTS_DIR|REUSE_RESULTS|REGISTRY)="
+    r"(?:\s+(?:STAGED|BASE_SHA|BEFORE_SHA|EVENT_NAME|REF_NAME|COMMIT|DEVICE_CLASS|INSTALL_ACTIONLINT|MODULE|LANG|MODULE_LANG|FORMAT|PROP_BUDGET|MODE|PAYLOAD|RESULTS_DIR|REUSE_RESULTS|REGISTRY|CHECK_COMMITTED_HISTORY|LIVE_CI|ENFORCE_REGRESSIONS|REQUIRE_EXPLORATORY|RECORDS)="
     r'(?:[A-Za-z0-9_./:-]*|"\$[A-Za-z_][A-Za-z0-9_]*"|"\$\{[A-Za-z_][A-Za-z0-9_]*\}"))*$'
 )
 ARTIFACT_UPLOAD_PREFIX = "build/"
@@ -493,6 +493,13 @@ def _audit_single_workflow(
     for job_id, job in jobs.items():
         if not isinstance(job, dict):
             continue
+        runs_on = job.get("runs-on")
+        runs_on_items = [runs_on] if isinstance(runs_on, str) else (runs_on if isinstance(runs_on, list) else [])
+        if any(str(label).strip().lower() == "self-hosted" for label in runs_on_items):
+            errors.append(
+                f"GEN-01: {rel_path}: job '{job_id}' uses forbidden self-hosted runner "
+                "(ADR-0092 requires GitHub-hosted runners only)"
+            )
         if not ((rel_path, str(job_id)) in ADVISORY_CONTINUE_ON_ERROR_JOBS and job.get("continue-on-error") is True):
             errors.extend(_check_continue_on_error(rel_path, f"job '{job_id}'", job.get("continue-on-error")))
         errors.extend(_check_env_mapping(rel_path, f"job '{job_id}'", job.get("env")))

@@ -2295,6 +2295,7 @@
   "local_skills": [
     ".agents/skills/architecture-diagram",
     ".agents/skills/changelog-entry",
+    ".agents/skills/device-perf",
     ".agents/skills/perf-check",
     ".agents/skills/perf-report",
     ".agents/skills/scenario-coverage",

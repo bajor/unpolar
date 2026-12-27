@@ -1,0 +1,33 @@
+# Delivered R1 physical performance workloads (Task 026a, PERF-09, REL-01).
+# Group I adds real inference workloads (PERF-01 / PERF-02) before R1 qualification.
+schema: 1
+release: R1
+workloads:
+  - id: launch_idle
+    delivered: true
+    release: R1
+    category: app_launch_and_idle
+    devices: [floor-mobile, floor-mac]
+    fixture_identity: unpolar-inert-app-launch-v1
+    xcuitest_class: LaunchIdleSmokeBenchmarks
+    metrics:
+      - app_launch_cold_ms
+      - app_launch_warm_ms
+      - app_idle_memory_mib
+    requires_exploratory: false
+    dependencies: []
+  - id: inert_extension_bridge
+    delivered: true
+    release: R1
+    category: inert_extension_and_synthetic_bridge
+    devices: [floor-mobile, floor-mac]
+    fixture_identity: loopback-127.0.0.1:41973-synthetic-v1
+    xcuitest_class: InertExtensionBridgeBenchmarks
+    metrics:
+      - inert_extension_load_ms
+      - synthetic_bridge_roundtrip_ms
+      - lifecycle_retained_memory_mib
+      - lifecycle_message_count
+    requires_exploratory: true
+    exploratory_scenario: repeated_inert_extension_lifecycle_transitions
+    dependencies: []

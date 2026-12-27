@@ -8,7 +8,6 @@ import os
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 from .affected import (
     configure_affected_parser,
@@ -46,11 +45,17 @@ from .licenses import (
 from .module_check import configure_module_check_parser, run_module_check_cli
 from .mutation import register_mutation_cli
 from .ownership import check_ownership
-from .perf_runner import run_physical_benchmark, write_sanitized_profile
+from .perf_profiles import (
+    configure_check_r1_performance_parser,
+    configure_perf_run_parser,
+    configure_perf_sanitize_parser,
+    run_check_r1_performance_cli,
+    run_perf_run_cli,
+    run_perf_sanitize_cli,
+)
 from .perf_validators import configure_perf_validator_parser, run_check_budgets_cli, run_check_memory_ledger_cli
 from .policy import run_plan, run_policy_gate
 from .privacy_check import configure_check_privacy_parser, run_check_privacy_cli
-from .r1_performance import check_r1_performance
 from .release_cut import run_release_cut
 from .release_manifest import (
     ReleaseTarget,
@@ -288,51 +293,16 @@ def _build_parser() -> argparse.ArgumentParser:
     p_hyg.add_argument("--staged", action="store_true")
     p_hyg.add_argument("--base", default=None)
 
-    p_perf = sub.add_parser("check-r1-performance", help="Validate R1 budgets, ledger, and device records")
-    p_perf.add_argument("--records", type=Path, default=None, help="Candidate record file or directory")
-    p_perf.add_argument("--device", default=None, help="Optional floor device class (floor-mobile/floor-mac)")
-    p_perf.add_argument("--payload", type=Path, default=None, help="Optional sealed release payload path")
-    p_perf.add_argument("--require-records", action="store_true", help="Fail when no candidate records supplied")
-    p_perf.add_argument("--live-ci", action="store_true", help="Live CI mode against newest main baseline")
-    p_perf.add_argument("--check-committed-history", action="store_true", help="Committed history mode")
-    p_perf.add_argument("--base", default=None, help="Base git ref for scope and append-only checks")
-    p_perf.add_argument("--head", default="HEAD", help="Head git ref for committed history checks")
-    p_perf.add_argument("--no-worktree", action="store_true", help="Evaluate strictly committed tree at --head")
-
-    p_prun = sub.add_parser("perf-run", help="Run physical floor-device benchmarks under OS lock (P09)")
-    p_prun.add_argument("--device", choices=[d.value for d in FloorDevice], required=True)
-    p_prun.add_argument("--workload", default="launch_idle", help="Delivered workload ID (default: launch_idle)")
-    p_prun.add_argument(
-        "--output-dir", type=Path, default=None, help="Output directory (default: performance/measurements)"
+    configure_check_r1_performance_parser(
+        sub.add_parser("check-r1-performance", help="Validate R1 budgets, ledger, and device records")
     )
-    p_prun.add_argument("--team-id", default=None, help="Optional local Apple Development Team ID override")
-    p_prun.add_argument(
-        "--doctor", action="store_true", help="Check physical device and tool readiness without running tests"
+    configure_perf_run_parser(sub.add_parser("perf-run", help="Run physical floor-device benchmarks under OS lock"))
+    configure_perf_sanitize_parser(
+        sub.add_parser(
+            "perf-sanitize-profile",
+            help="Extract sanitized heaviest call paths from a raw profile export into performance/profiles/ (P09)",
+        )
     )
-    p_prun.add_argument(
-        "--devicectl-json",
-        type=Path,
-        default=None,
-        help="Optional devicectl JSON fixture path for doctor tests",
-    )
-    p_prun.add_argument(
-        "--cause-commit", default=None, help="Attributed commit SHA (or 'unknown') for past-threshold delta"
-    )
-    p_prun.add_argument(
-        "--cause-evidence", default=None, help="How the cause was shown (or what was tried when unknown)"
-    )
-    p_prun.add_argument("--cause-summary", default=None, help="Concise explanation of the regression or improvement")
-    p_prun.add_argument(
-        "--cause-profile", default=None, help="Optional sanitized profile path under performance/profiles/"
-    )
-
-    p_psan = sub.add_parser(
-        "perf-sanitize-profile",
-        help="Extract sanitized heaviest call paths from a raw profile export into performance/profiles/ (P09)",
-    )
-    p_psan.add_argument("--input", type=Path, required=True, help="Raw sample/xctrace profile text file")
-    p_psan.add_argument("--output", type=Path, required=True, help="Destination text file under performance/profiles/")
-    p_psan.add_argument("--max-paths", type=int, default=20, help="Maximum call paths to retain (default: 20)")
 
     p_apple = sub.add_parser("check-apple", help="Run native Apple drift check, builds, tests, and product audits")
     p_apple.add_argument("--derived-data", type=Path, default=None, help="Optional DerivedData path override")
@@ -748,64 +718,6 @@ def _cmd_hygiene(root: Path, args: argparse.Namespace) -> int:
     return code
 
 
-def _cmd_check_r1_performance(root: Path, args: argparse.Namespace) -> int:
-    result = check_r1_performance(
-        root,
-        records_path=_resolve_opt_path(root, args.records),
-        device_class=args.device,
-        payload_path=_resolve_opt_path(root, args.payload),
-        require_records=args.require_records,
-        live_ci=args.live_ci,
-        check_committed_history=args.check_committed_history,
-        base=args.base,
-        head=args.head,
-        include_worktree=not args.no_worktree,
-    )
-    if result.errors:
-        return _print_errors(list(result.errors))
-    print(result.summary)
-    return 0
-
-
-def _cmd_perf_run(root: Path, args: argparse.Namespace) -> int:
-    cause: dict[str, Any] | None = None
-    if any((args.cause_commit, args.cause_evidence, args.cause_summary, args.cause_profile)):
-        cause = {
-            "attributed_commit": (args.cause_commit or "").strip(),
-            "evidence": (args.cause_evidence or "").strip(),
-            "summary": (args.cause_summary or "").strip(),
-            "profile_file": args.cause_profile,
-        }
-    result = run_physical_benchmark(
-        root,
-        device=FloorDevice(args.device),
-        workload=args.workload,
-        output_dir=_resolve_opt_path(root, args.output_dir),
-        team_id=args.team_id,
-        doctor_only=args.doctor,
-        devicectl_json=_resolve_opt_path(root, args.devicectl_json),
-        cause=cause,
-    )
-    print(result.message, file=sys.stderr if result.exit_code != 0 else sys.stdout)
-    return result.exit_code
-
-
-def _cmd_perf_sanitize_profile(root: Path, args: argparse.Namespace) -> int:
-    out_path = _resolve_opt_path(root, args.output)
-    in_path = _resolve_opt_path(root, args.input)
-    assert out_path is not None and in_path is not None
-    written, errors = write_sanitized_profile(
-        root,
-        input_path=in_path,
-        output_path=out_path,
-        max_paths=args.max_paths,
-    )
-    if errors or written is None:
-        return _print_errors(errors)
-    print(f"PERF-09: sanitized profile written to {written.relative_to(root).as_posix()}")
-    return 0
-
-
 def _cmd_check_apple(root: Path, args: argparse.Namespace) -> int:
     if args.staged:
         if (
@@ -971,9 +883,9 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "check-runtime": _cmd_check_runtime,
     "preflight": _cmd_preflight,
     "check-hygiene": _cmd_hygiene,
-    "check-r1-performance": _cmd_check_r1_performance,
-    "perf-run": _cmd_perf_run,
-    "perf-sanitize-profile": _cmd_perf_sanitize_profile,
+    "check-r1-performance": run_check_r1_performance_cli,
+    "perf-run": run_perf_run_cli,
+    "perf-sanitize-profile": run_perf_sanitize_cli,
     "check-apple": _cmd_check_apple,
     "apple-test": run_apple_test_cli,
     "apple-smoke": run_apple_smoke_cli,

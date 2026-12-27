@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from .apple_verify import PROJECT_SPEC_REL, XCODEPROJ_REL
-from .device_lab import REQUIRED_FLOOR_DEVICES, device_lab_job_id
+from .device_lab import PERF_EVIDENCE_JOB_ID
 from .git_ops import normalize_rel_path, run_git
 from .hooks_audit import CI_WORKFLOW_REL
 
@@ -21,8 +21,8 @@ UNCONDITIONAL_JOBS: tuple[str, ...] = (
     "check-traceability",
     "hygiene",
     "policy-gate",
+    PERF_EVIDENCE_JOB_ID,
 )
-DEVICE_LAB_JOBS: tuple[str, ...] = tuple(device_lab_job_id(device) for device in REQUIRED_FLOOR_DEVICES)
 SCRUBBED_HOOK_ENV_VARS: tuple[str, ...] = (
     "BASE_SHA",
     "MAKEFLAGS",
@@ -101,9 +101,6 @@ def evaluate_ci_gate(
                     required.append((job_id, f"selected module job ({flag}=true)"))
     # Advisory R1 macos-26 jobs (check-fast-swift, *-swift, check-apple) skip cleanly when
     # not dispatched on PR/push (CI-R2-01); any failure when manually run is still caught by `bad`.
-    if plan_outputs.get("run_device_lab") == "true":
-        required.extend((job_id, "selected device-lab job") for job_id in DEVICE_LAB_JOBS)
-
     return [err for job_id, reason in required if (err := _require_job_success(needs, job_id, reason)) is not None]
 
 

@@ -15,6 +15,8 @@ PAYLOAD ?=
 MODE ?=
 LIVE_CI ?=
 CHECK_COMMITTED_HISTORY ?=
+ENFORCE_REGRESSIONS ?=
+REQUIRE_EXPLORATORY ?=
 HEAD_REF ?=
 FORMAT ?=
 MODULE ?=
@@ -38,10 +40,10 @@ REF ?=
 PERF_REPO ?= $(UNPOLAR_PERFORMANCE_REPO)
 REPORT_COMMIT ?= HEAD
 
-.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens visual-check check-release generate-project impact module-check module-mutation check-formal-canary changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts check-graph check-licenses check-security check-privacy check-memory-ledger check-budgets check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-visual-reports check-apple apple-test apple-smoke check-fast check check-all-portable check-all-macos check-all test
+.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens visual-check check-release generate-project impact module-check module-mutation check-formal-canary changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts check-graph check-licenses check-security check-privacy check-memory-ledger check-budgets check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-pre-push-perf check-perf-reports check-ux-reports check-visual-reports check-apple apple-test apple-smoke check-fast check check-all-portable check-all-macos check-all test
 
 help:
-	@echo "Targets: bootstrap, sync-ts, sync-macos-tools, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, gen-arch-diagram, check-arch-diagram, gen-tokens, check-tokens, visual-check, check-release, generate-project, impact, module-check, module-mutation, check-formal-canary, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-privacy, check-memory-ledger, check-budgets, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-visual-reports, check-apple, apple-test, apple-smoke, check, check-all-portable, check-all-macos, check-all, test"
+	@echo "Targets: bootstrap, sync-ts, sync-macos-tools, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, gen-arch-diagram, check-arch-diagram, gen-tokens, check-tokens, visual-check, check-release, generate-project, impact, module-check, module-mutation, check-formal-canary, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-privacy, check-memory-ledger, check-budgets, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-pre-push-perf, check-perf-reports, check-ux-reports, check-visual-reports, check-apple, apple-test, apple-smoke, check, check-all-portable, check-all-macos, check-all, test"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -408,9 +410,18 @@ check-r1-performance:
 	if [ -n "$(PAYLOAD)" ]; then set -- "$$@" --payload "$(PAYLOAD)"; fi; \
 	if [ "$(LIVE_CI)" = "1" ]; then set -- "$$@" --live-ci; fi; \
 	if [ "$(CHECK_COMMITTED_HISTORY)" = "1" ]; then set -- "$$@" --check-committed-history; fi; \
+	if [ "$(ENFORCE_REGRESSIONS)" = "1" ]; then set -- "$$@" --enforce-regressions; fi; \
+	if [ "$(REQUIRE_EXPLORATORY)" = "1" ]; then set -- "$$@" --require-exploratory; fi; \
 	if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
 	if [ -n "$(HEAD_REF)" ]; then set -- "$$@" --head "$(HEAD_REF)"; fi; \
 	$(REPO_PY) "$$@"
+
+check-pre-push-perf:
+	@set -- tools/repo check-r1-performance --pre-push; \
+	if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
+	if [ -n "$(REF_NAME)" ]; then set -- "$$@" --ref "$(REF_NAME)"; fi; \
+	if [ -n "$(HEAD_REF)" ]; then set -- "$$@" --head "$(HEAD_REF)"; fi; \
+	$(REPO_PY) "$$@" </dev/null
 
 check-perf-reports:
 	@perf_repo="$(PERF_REPO)"; \

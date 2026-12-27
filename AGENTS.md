@@ -191,6 +191,14 @@ REL-01; never import later-release modules to implement an earlier milestone.
      (`BDD-01`) and audits every linked changelog-entry test and `@task-<ID>`
      test to confirm assertions drive public interfaces or external boundaries
      rather than mocks of internal collaborators.
+   - `.agents/skills/device-perf/SKILL.md` (**active, mandatory for physical
+     device qualification**, task `026a`, `ADR-0092`): runs locked local
+     physical benchmarks under `tools/device-lock` for delivered workloads
+     (`launch_idle`, `inert_extension_bridge`) and repeated lifecycle
+     transition exploration on `floor-mobile` (`iPad Air M3`, mandatory in R1)
+     and `floor-mac` (`Mac16,12`, optional in R1 / mandatory in R2
+     `PERF-R2-01`), rejecting simulator rows and recording blocked runs without
+     zero-cost placeholders.
    - `.agents/skills/perf-check/SKILL.md` (**active, mandatory before
      perf-gated runs**, task `P09`, ADR-0073): runs physical benchmarks on
      `floor-mobile` (`iPad Air M3`; `floor-mac` optional in R1), writes

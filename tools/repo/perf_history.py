@@ -36,6 +36,13 @@ DEVICE_CAP_MIB: dict[str, int] = {
 
 FULL_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 SHA256_DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
+SIMULATOR_MARKER_RE = re.compile(
+    r"\b(?:simulator|iphonesimulator|xrsimulator|watchsimulator|appletvsimulator|simulated)\b",
+    re.IGNORECASE,
+)
+PHYSICAL_MOBILE_MODELS: frozenset[str] = frozenset({"iPad15,3", "iPhone18,4"})
+PHYSICAL_MAC_MODEL_RE = re.compile(r"^Mac\d+,\d+$")
+EXPLORATORY_WORKLOADS: frozenset[str] = frozenset({"inert_extension_bridge"})
 
 RECORD_IDENTIFIER_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("email address", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")),
@@ -78,6 +85,10 @@ LOWER_IS_BETTER_METRICS: frozenset[str] = frozenset(
         "app_launch_cold_ms",
         "app_launch_warm_ms",
         "app_idle_memory_mib",
+        "inert_extension_load_ms",
+        "synthetic_bridge_roundtrip_ms",
+        "lifecycle_retained_memory_mib",
+        "lifecycle_message_count",
         "item_latency_ms",
         "item_latency_p50_ms",
         "item_latency_p95_ms",
@@ -368,7 +379,7 @@ def load_measurement_records(records_path: Path, root: Path) -> tuple[list[Loade
 
 
 def lookup_metric_budget(budgets: dict[str, Any], device_class: str, metric: str) -> dict[str, Any] | None:
-    """Resolve metric budget entry from budgets.<device> or bootstrap_tolerances.launch_idle."""
+    """Resolve metric budget entry from budgets.<device> or any bootstrap_tolerances.<workload>."""
     budgets_map = budgets.get("budgets")
     if isinstance(budgets_map, dict):
         dev_map = budgets_map.get(device_class)
@@ -376,9 +387,9 @@ def lookup_metric_budget(budgets: dict[str, Any], device_class: str, metric: str
             return dev_map[metric]
     bt = budgets.get("bootstrap_tolerances")
     if isinstance(bt, dict):
-        bt_map = bt.get("launch_idle")
-        if isinstance(bt_map, dict) and isinstance(bt_map.get(metric), dict):
-            return bt_map[metric]
+        for wl_map in bt.values():
+            if isinstance(wl_map, dict) and isinstance(wl_map.get(metric), dict):
+                return wl_map[metric]
     return None
 
 
@@ -514,6 +525,100 @@ def _validate_cause_field(cause: Any, rel_path: str, metric: str, root: Path) ->
     return errors
 
 
+def check_simulator_rejection(rec: dict[str, Any], rel_path: str, device_class: str | None) -> list[str]:
+    """Reject simulator or non-physical-floor records from filling a required device row (026a-bdd A2)."""
+    if rec.get("is_simulator") is True or rec.get("simulated") is True:
+        return [f"PERF-09: '{rel_path}' is marked simulated/simulator; simulator records cannot fill a device row"]
+    inspect_blobs = [
+        str(rec.get("device_model") or ""),
+        json.dumps(rec.get("os_version") or "", sort_keys=True),
+        json.dumps(rec.get("environment") or "", sort_keys=True),
+        str(rec.get("xcode_destination") or ""),
+        str(rec.get("platform") or ""),
+    ]
+    for blob in inspect_blobs:
+        match = SIMULATOR_MARKER_RE.search(blob)
+        if match is not None:
+            return [
+                f"PERF-09: '{rel_path}' contains simulator marker '{match.group(0)}'; "
+                "simulator records are rejected as a device row"
+            ]
+    model = str(rec.get("device_model") or "").strip()
+    if device_class == FloorDevice.FLOOR_MOBILE.value and model and model not in PHYSICAL_MOBILE_MODELS:
+        return [
+            f"PERF-09: '{rel_path}' device_model '{model}' is not an admitted physical floor-mobile model "
+            f"({', '.join(sorted(PHYSICAL_MOBILE_MODELS))}); simulator or non-floor rows are rejected"
+        ]
+    if device_class == FloorDevice.FLOOR_MAC.value and model and not PHYSICAL_MAC_MODEL_RE.match(model):
+        return [
+            f"PERF-09: '{rel_path}' device_model '{model}' is not a physical Apple silicon floor-mac model "
+            "(expected Mac<M>,<N>); simulator or non-floor rows are rejected"
+        ]
+    return []
+
+
+def _validate_exploratory_check(exploratory: Any, rec: dict[str, Any], rel_path: str) -> list[str]:
+    if not isinstance(exploratory, dict):
+        return [f"PERF-09: '{rel_path}' field 'exploratory_check' must be an object"]
+    errors: list[str] = []
+    for req_str in ("scenario", "hypothesis", "outcome"):
+        if not isinstance(exploratory.get(req_str), str) or not str(exploratory.get(req_str)).strip():
+            errors.append(f"PERF-09: '{rel_path}' exploratory_check missing required field '{req_str}'")
+    for id_field in ("measured_commit", "code_tree_hash", "build_digest"):
+        exp_val = exploratory.get(id_field)
+        if exp_val is not None and str(exp_val).strip() != str(rec.get(id_field) or "").strip():
+            errors.append(
+                f"PERF-09: '{rel_path}' exploratory_check.{id_field} does not match candidate record {id_field}"
+            )
+    scenario = str(exploratory.get("scenario") or "").strip()
+    if scenario == "repeated_inert_extension_lifecycle_transitions":
+        cycles = exploratory.get("cycles")
+        if isinstance(cycles, bool) or not isinstance(cycles, int) or cycles < 1:
+            errors.append(f"PERF-09: '{rel_path}' exploratory_check.cycles must be an integer >= 1")
+        if not is_number(exploratory.get("retained_memory_mib")) or float(exploratory["retained_memory_mib"]) < 0:
+            errors.append(f"PERF-09: '{rel_path}' exploratory_check.retained_memory_mib must be non-negative numeric")
+        for count_key in ("message_count", "expected_message_count"):
+            cnt = exploratory.get(count_key)
+            if isinstance(cnt, bool) or not isinstance(cnt, int) or cnt < 0:
+                errors.append(f"PERF-09: '{rel_path}' exploratory_check.{count_key} must be a non-negative integer")
+        if (
+            isinstance(exploratory.get("message_count"), int)
+            and isinstance(exploratory.get("expected_message_count"), int)
+            and exploratory["message_count"] != exploratory["expected_message_count"]
+        ):
+            errors.append(
+                f"PERF-09: '{rel_path}' exploratory_check message_count ({exploratory['message_count']}) "
+                f"diverges from expected_message_count ({exploratory['expected_message_count']})"
+            )
+    exp_outcome = str(exploratory.get("outcome") or "").strip().lower()
+    if exp_outcome and exp_outcome not in VALID_RECORD_OUTCOMES:
+        errors.append(f"PERF-09: '{rel_path}' exploratory_check has invalid outcome '{exp_outcome}'")
+    elif exp_outcome in ("fail", "blocked", "none"):
+        errors.append(f"PERF-09: '{rel_path}' exploratory_check has non-passing outcome '{exp_outcome}'")
+    return errors
+
+
+def _validate_blocked_record(rec: dict[str, Any], rel_path: str) -> list[str]:
+    """Ensure blocked measurements carry blocked_reason and never fake zero-cost values (026a-bdd B5)."""
+    errors: list[str] = []
+    reason = rec.get("blocked_reason")
+    if not isinstance(reason, str) or not reason.strip():
+        errors.append(f"PERF-09: '{rel_path}' has outcome='blocked' without required 'blocked_reason'")
+    raw_values = rec.get("values")
+    if isinstance(raw_values, list):
+        for idx, val_entry in enumerate(raw_values):
+            if not isinstance(val_entry, dict):
+                continue
+            val_num = val_entry.get("value")
+            val_out = str(val_entry.get("outcome") or "").strip().lower()
+            if val_num is not None or val_out in PASSING_OUTCOMES:
+                errors.append(
+                    f"PERF-09: '{rel_path}' values[{idx}] records blocked measurement as numeric/passing "
+                    "(blocked measurements must never be recorded as zero-cost results)"
+                )
+    return errors
+
+
 def _validate_structured_header(rec: dict[str, Any], rel_path: str) -> tuple[str | None, list[str]]:
     errors: list[str] = []
     for hit in find_record_identifiers(json.dumps(rec, sort_keys=True)):
@@ -540,10 +645,12 @@ def _validate_structured_header(rec: dict[str, Any], rel_path: str) -> tuple[str
         errors.append(f"PERF-09: '{rel_path}' field 'measured_commit' must be a full 40-char commit SHA")
     if not SHA256_DIGEST_RE.match(str(rec.get("code_tree_hash") or "").strip()):
         errors.append(f"PERF-09: '{rel_path}' field 'code_tree_hash' must be a 'sha256:<64-hex>' digest")
-    if not SHA256_DIGEST_RE.match(str(rec.get("build_digest") or "").strip()):
+    outcome = str(rec.get("outcome") or "").strip().lower()
+    if outcome != "blocked" and not SHA256_DIGEST_RE.match(str(rec.get("build_digest") or "").strip()):
         errors.append(f"PERF-09: '{rel_path}' field 'build_digest' must be a 'sha256:<64-hex>' digest")
-    if str(rec.get("outcome") or "").strip().lower() not in VALID_RECORD_OUTCOMES:
+    if outcome not in VALID_RECORD_OUTCOMES:
         errors.append(f"PERF-09: '{rel_path}' missing or invalid field 'outcome' ({rec.get('outcome')!r})")
+    errors.extend(check_simulator_rejection(rec, rel_path, dev_out))
     return dev_out, errors
 
 
@@ -553,6 +660,7 @@ def _validate_value_entry(
     *,
     rel_path: str,
     device_class: str,
+    workload: str,
     record_cause: Any,
     record_baseline_ref: str | None,
     budgets: dict[str, Any],
@@ -665,7 +773,7 @@ def _validate_value_entry(
             if enforce_regression_budget and budget_entry is not None:
                 errors.extend(
                     check_metric_against_budget(
-                        label=f"'{rel_path}' ({device_class})",
+                        label=f"'{rel_path}' (device '{device_class}', workload '{workload}')",
                         metric=metric,
                         value=val_num,
                         baseline_val=bval,
@@ -724,11 +832,27 @@ def validate_structured_record(
     root: Path,
     require_cause_on_threshold: bool,
     enforce_regression_budget: bool,
+    require_exploratory: bool = False,
 ) -> tuple[str | None, list[str]]:
-    """Validate one full P09/P01a structured performance record."""
+    """Validate one full P09/P01a/026a structured performance record."""
     dev, errors = _validate_structured_header(item.data, item.rel_path)
+    outcome = str(item.data.get("outcome") or "").strip().lower()
+    if outcome == "blocked":
+        errors.extend(_validate_blocked_record(item.data, item.rel_path))
+        return dev, errors
+
     base_values, base_errs = _validate_baseline_link(item, records_by_path, root)
     errors.extend(base_errs)
+
+    workload = str(item.data.get("workload") or "").strip()
+    exploratory = item.data.get("exploratory_check")
+    if exploratory is not None:
+        errors.extend(_validate_exploratory_check(exploratory, item.data, item.rel_path))
+    elif require_exploratory or workload in EXPLORATORY_WORKLOADS:
+        errors.append(
+            f"PERF-09: '{item.rel_path}' is missing required exploratory record ('exploratory_check') "
+            f"for workload '{workload or '?'}' on device '{dev or '?'}'"
+        )
 
     raw_values = item.data.get("values")
     if not isinstance(raw_values, list) or not raw_values:
@@ -748,6 +872,7 @@ def validate_structured_record(
                     idx,
                     rel_path=item.rel_path,
                     device_class=dev,
+                    workload=workload,
                     record_cause=record_cause,
                     record_baseline_ref=norm_base_ref,
                     budgets=budgets,

@@ -593,6 +593,7 @@ def format_github_outputs(
     device_lab_eligible: bool = False,
     device_lab_enabled: bool = False,
     run_device_lab: bool = False,
+    run_perf_evidence: bool = False,
 ) -> dict[str, str]:
     """Build deterministic key=value outputs for GitHub Actions plan job consumption."""
     effective_docs_only = selection.docs_only if docs_only_override is None else docs_only_override
@@ -611,6 +612,7 @@ def format_github_outputs(
         "device_lab_eligible": "true" if device_lab_eligible else "false",
         "device_lab_enabled": "true" if device_lab_enabled else "false",
         "run_device_lab": "true" if run_device_lab else "false",
+        "run_perf_evidence": "true" if run_perf_evidence else "false",
         "affected_modules": json.dumps(list(selection.selected_module_ids), separators=(",", ":")),
         "affected_reasons": json.dumps(selection.reasons_by_module(), separators=(",", ":"), sort_keys=True),
     }
