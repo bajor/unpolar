@@ -227,33 +227,23 @@ public struct ConsentGatedNativeBridgeEffectSink: NativeBridgeEffectSink, Sendab
     }
 
     /// Read-only authorized effect for pre-engine wiring and tests. Never reports `committed: true`
-    /// on `SetFiltering`/`SetSiteFiltering` because no filter state is persisted here.
+    /// on `SetFiltering`/`SetSiteFiltering` or fakes durable persistence on `MarkSeen`.
     public static func inertAuthorizedEffect(
         _ request: NativeRequest,
         token: ConsentStoreComposition.AuthorizationToken,
         profileIdentifier _: UUID?
     ) -> NativeBridgeOutcome {
-        do {
-            let revision = try EffectiveStateRevision(
-                preferencesRevision: 0,
-                consentRevision: token.consentRevision,
-                filterRevision: 0,
-                decisionSettingsRevision: 0,
-                modelGeneration: 0
-            )
-            let response = try buildResponse(for: request, revision: revision, denial: nil)
-            let message = try ContractMessage(
-                schemaVersion: .current,
-                requiredCapabilities: [],
-                body: .nativeResponse(response)
-            )
-            return .reply(message)
-        } catch {
+        if case .markSeen(let req) = request {
             return .rejected(
                 NativeBridgeError(
-                    code: .internalFailure,
-                    requestId: SyntheticNativeBridgeEffectSink.requestId(of: request).rawValue
+                    code: .unsupportedOperation, field: "markSeen", requestId: req.requestId.rawValue
                 )
+            )
+        }
+        return wrapOutcome(for: request, denial: nil) {
+            try EffectiveStateRevision(
+                preferencesRevision: 0, consentRevision: token.consentRevision,
+                filterRevision: 0, decisionSettingsRevision: 0, modelGeneration: 0
             )
         }
     }
@@ -265,19 +255,25 @@ public struct ConsentGatedNativeBridgeEffectSink: NativeBridgeEffectSink, Sendab
         if case .markSeen(let req) = request {
             return .rejected(
                 NativeBridgeError(
-                    code: .unsupportedOperation,
-                    field: "consent",
-                    requestId: req.requestId.rawValue
+                    code: .unsupportedOperation, field: "consent", requestId: req.requestId.rawValue
                 )
             )
         }
+        return wrapOutcome(for: request, denial: denial) {
+            try deniedRevision(for: request, denial: denial)
+        }
+    }
+
+    private static func wrapOutcome(
+        for request: NativeRequest,
+        denial: ConsentStoreComposition.Denial?,
+        revisionBuilder: () throws -> EffectiveStateRevision
+    ) -> NativeBridgeOutcome {
         do {
-            let revision = try deniedRevision(for: request, denial: denial)
+            let revision = try revisionBuilder()
             let response = try buildResponse(for: request, revision: revision, denial: denial)
             let message = try ContractMessage(
-                schemaVersion: .current,
-                requiredCapabilities: [],
-                body: .nativeResponse(response)
+                schemaVersion: .current, requiredCapabilities: [], body: .nativeResponse(response)
             )
             return .reply(message)
         } catch {
