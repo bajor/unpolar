@@ -351,6 +351,34 @@ struct UnpolarIOSConsentBridgeTests {
         ]
     }
 
+    private static func setFilteringRequest(_ reqId: String, expectedRevision: Int) -> [String: Any] {
+        [
+            "schemaVersion": "1.0.0",
+            "requiredCapabilities": [],
+            "requestId": reqId,
+            "type": "SetFiltering",
+            "enabled": true,
+            "expectedRevision": expectedRevision,
+        ]
+    }
+
+    private static func makeBridge(
+        docs: UnpolarAppComposition.ConsentDocumentSet,
+        tempDir: URL,
+        effectCalls: OSAllocatedUnfairLock<Int>
+    ) -> (ConsentGatedNativeBridgeEffectSink, NativeBridgeHandler) {
+        let extAuth = UnpolarAppComposition.makeConsentAuthority(
+            currentDocuments: docs, appGroupOverride: tempDir
+        )
+        let sink = ConsentGatedNativeBridgeEffectSink(authority: extAuth) { request, token, profileId in
+            effectCalls.withLock { $0 += 1 }
+            return ConsentGatedNativeBridgeEffectSink.inertAuthorizedEffect(
+                request, token: token, profileIdentifier: profileId
+            )
+        }
+        return (sink, NativeBridgeHandler(effectSink: sink, originPolicy: .safariNativeExtensionBoundary))
+    }
+
     @Test("B1-B3: Missing, accepted current, and digest-changed outdated states on iOS bridge @task-032")
     func consentBridgeMissingCurrentAndOutdated() throws {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(
@@ -363,17 +391,8 @@ struct UnpolarIOSConsentBridgeTests {
         let appAuth = UnpolarAppComposition.makeConsentAuthority(
             currentDocuments: docsV1, appGroupOverride: tempDir
         )
-        let extAuth = UnpolarAppComposition.makeConsentAuthority(
-            currentDocuments: docsV1, appGroupOverride: tempDir
-        )
         let effectCalls = OSAllocatedUnfairLock(initialState: 0)
-        let sink = ConsentGatedNativeBridgeEffectSink(authority: extAuth) { request, token, profileId in
-            effectCalls.withLock { $0 += 1 }
-            return ConsentGatedNativeBridgeEffectSink.inertAuthorizedEffect(
-                request, token: token, profileIdentifier: profileId
-            )
-        }
-        let handler = NativeBridgeHandler(effectSink: sink, originPolicy: .safariNativeExtensionBoundary)
+        let (_, handler) = Self.makeBridge(docs: docsV1, tempDir: tempDir, effectCalls: effectCalls)
 
         let b1Reply = handler.handleSafariMessageObject(Self.statusRequest("req-032-b1"), sender: Self.sender)
         let b1Status = (b1Reply["sites"] as? [[String: Any]])?.first?["status"] as? [String: Any]
@@ -383,11 +402,16 @@ struct UnpolarIOSConsentBridgeTests {
             Self.itemBatchRequest("req-032-b1-batch"), sender: Self.sender)
         let b1MarkSeen = handler.handleSafariMessageObject(
             Self.markSeenRequest("req-032-b1-mark"), sender: Self.sender)
+        let b1Set = handler.handleSafariMessageObject(
+            Self.setFilteringRequest("req-032-b1-set", expectedRevision: 5), sender: Self.sender)
+        let b1SetRev = b1Set["effectiveRevision"] as? [String: Any]
         #expect(b1Batch["stateTransition"] as? String == "stopAndReveal")
         #expect(
             b1MarkSeen["bridgeOutcome"] as? String == "rejected"
                 && b1MarkSeen["field"] as? String == "consent")
-        #expect(effectCalls.withLock { $0 } == 0)
+        #expect(
+            b1Set["committed"] as? Bool == false && b1Set["conflictReason"] as? String == "agreementMissing")
+        #expect(b1SetRev?["preferencesRevision"] as? Int == 5 && effectCalls.withLock { $0 } == 0)
 
         _ = try appAuth.accept(recordedAtUtc: "2026-12-27T01:00:00Z", appVersion: "0.1.0").get()
         let b2Reply = handler.handleSafariMessageObject(Self.statusRequest("req-032-b2"), sender: Self.sender)
@@ -450,8 +474,9 @@ struct UnpolarIOSConsentBridgeTests {
         let b6Reply = sink.executeRevalidatedSafariMessageObject(
             Self.itemBatchRequest("req-032-b6", consentRevision: 1), token: token
         )
+        let b6Rev = b6Reply["effectiveRevision"] as? [String: Any]
         #expect(b6Reply["stateTransition"] as? String == "stopAndReveal")
-        #expect(effectCalls.withLock { $0 } == 0)
+        #expect(b6Rev?["consentRevision"] as? Int == 2 && effectCalls.withLock { $0 } == 0)
 
         let activeRecord = try Self.latestConsentRecord(in: tempDir)
         try Data("{corrupt".utf8).write(to: activeRecord)
