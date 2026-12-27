@@ -133,6 +133,9 @@ jobs:
       - id: mut-ts-shared-contracts
         name: Run TypeScript mutation suite for shared-contracts (MUT-01)
         run: make module-mutation MODULE=shared-contracts LANG=typescript
+      - id: mut-ts-platform-web-extension
+        name: Run TypeScript mutation suite for platform-web-extension (MUT-01)
+        run: make module-mutation MODULE=platform-web-extension LANG=typescript
       - name: Upload MUT-01 TypeScript mutation artifacts
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -360,7 +360,7 @@ Notice (MIT License (SwiftLint)):
 - **Source:** <https://github.com/adoptium/temurin21-binaries>
 - **Pinned revision:** version `21.0.13.1+2`
 - **Use:** Pinned JRE runtime executing SHA-256-verified tla2tools.jar for FORM-01 (task 025)
-- **Commercial-use review:** `published_permissive_license_checked` (verified `2026-12-27`, source: `https://github.com/openjdk/jdk21u/blob/master/LICENSE`)
+- **Commercial-use review:** `unmodified_external_tool_runtime` (verified `2026-12-27`, source: `https://github.com/openjdk/jdk21u/blob/master/LICENSE`)
 
 Notice (GPL-2.0-only WITH Classpath-exception-2.0 (Eclipse Temurin OpenJDK 21 JRE)):
 

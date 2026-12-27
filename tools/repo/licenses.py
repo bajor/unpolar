@@ -58,6 +58,7 @@ class CommercialUseBasis(Enum):
     PROJECT_DERIVED_FROM_APPROVED_PARENT = "project_derived_from_approved_parent"
     PUBLIC_DOMAIN_DEDICATION_CHECKED = "public_domain_dedication_checked"
     COMMISSIONED_RIGHTS_ASSIGNED = "commissioned_rights_assigned"
+    UNMODIFIED_EXTERNAL_TOOL_RUNTIME = "unmodified_external_tool_runtime"
 
 
 class LicenseCheckMode(Enum):

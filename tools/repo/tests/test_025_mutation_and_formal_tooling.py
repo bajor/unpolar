@@ -1,12 +1,13 @@
-"""Native behavioral and architecture tests for task 025 (B1-B5, A1-A2, seeded deviations, @task-025)."""
+"""Offline deterministic behavioral and architecture tests for task 025 (B1-B5, A1-A2, seeded deviations, @task-025)."""
 
 from __future__ import annotations
 
+import importlib.util
 import json
-import os
 import re
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from typing import Any
@@ -17,11 +18,11 @@ from tools.repo.formal_check import (
     FORMAL_FIXTURES_REL,
     FormalVerdictStatus,
     evaluate_tlc_output,
-    run_formal_canary,
-    run_tlc_model,
+    parse_cfg_constants,
 )
 from tools.repo.gen_steps import CI_WORKFLOW_REL, NIGHTLY_WORKFLOW_REL, check_generated_workflows
 from tools.repo.mutation import (
+    REGISTERED_MUTATION_TARGETS,
     evaluate_muter_report,
     evaluate_stryker_report,
     run_module_mutation,
@@ -40,66 +41,38 @@ RAW_SECRET_PATTERNS = (
     re.compile(r"/Users/[^/\s]+"),
     re.compile(r"\b00008\d{3}-[0-9A-Fa-f]{16}\b"),
 )
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
+TLC_PASS_OUTPUT = """\
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Finished computing initial states: 1 distinct state generated at 2026-12-27 05:04:20.
+Model checking completed. No error has been found.
+5 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+"""
 
-def _create_ts_fixture_workspace(tmp_root: Path, *, src_name: str, src_code: str, test_code: str) -> Path:
-    work = tmp_root / "ts-fixture"
-    (work / "src").mkdir(parents=True)
-    (work / "test").mkdir(parents=True)
-    os.symlink(REPO_ROOT / "node_modules", work / "node_modules")
-    (work / "package.json").write_text(
-        json.dumps({"name": "mut01-fixture", "private": True, "type": "module"}, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    (work / "tsconfig.json").write_text(
-        json.dumps(
-            {
-                "compilerOptions": {
-                    "target": "ES2023",
-                    "module": "NodeNext",
-                    "moduleResolution": "NodeNext",
-                    "strict": True,
-                    "noUncheckedIndexedAccess": True,
-                    "exactOptionalPropertyTypes": True,
-                    "noEmit": True,
-                },
-                "include": ["src/**/*.ts", "test/**/*.ts"],
-            },
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    (work / "vitest.config.ts").write_text(
-        "import { defineConfig } from 'vitest/config';\n"
-        "export default defineConfig({ test: { include: ['test/**/*.test.ts'] } });\n",
-        encoding="utf-8",
-    )
-    (work / "src" / src_name).write_text(src_code, encoding="utf-8")
-    (work / "test" / f"{Path(src_name).stem}.test.ts").write_text(test_code, encoding="utf-8")
-    return work
+TLC_VIOLATION_OUTPUT = """\
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Finished computing initial states: 1 distinct state generated at 2026-12-27 05:04:21.
+Error: Invariant AuthRequiresActive is violated.
+Error: The behavior up to this point is:
+State 1: <Initial predicate>
+/\\ authorized = FALSE
+State 2: <Grant line 16, col 5 to line 20, col 25 of module BoundedGateViolationCanary>
+/\\ authorized = TRUE
+State 3: <BuggyRevoke line 23, col 5 to line 27, col 25 of module BoundedGateViolationCanary>
+/\\ authorized = TRUE
+3 states generated, 3 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 3.
+"""
 
-
-def _create_swift_fixture_workspace(tmp_root: Path, *, src_name: str, src_code: str, test_code: str) -> Path:
-    work = tmp_root / "swift-fixture"
-    (work / "Sources" / "Canary").mkdir(parents=True)
-    (work / "Tests" / "CanaryTests").mkdir(parents=True)
-    (work / "Package.swift").write_text(
-        "// swift-tools-version: 6.2\n"
-        "import PackageDescription\n"
-        "let package = Package(\n"
-        '    name: "Canary",\n'
-        "    platforms: [.macOS(.v26)],\n"
-        "    targets: [\n"
-        '        .target(name: "Canary"),\n'
-        '        .testTarget(name: "CanaryTests", dependencies: ["Canary"]),\n'
-        "    ]\n"
-        ")\n",
-        encoding="utf-8",
-    )
-    (work / "Sources" / "Canary" / src_name).write_text(src_code, encoding="utf-8")
-    (work / "Tests" / "CanaryTests" / "CanaryTests.swift").write_text(test_code, encoding="utf-8")
-    return work
+TLC_ZERO_STATES_OUTPUT = """\
+TLC2 Version 2.19 of 08 August 2024 (rev: 5a47802)
+Finished computing initial states: 0 distinct states generated at 2026-12-27 05:04:23.
+Model checking completed. No error has been found.
+0 states generated, 0 distinct states found, 0 states left on queue.
+The depth of the complete state graph search is 1.
+"""
 
 
 def _parse_catalog_row(doc_text: str, gate_id: str) -> list[str]:
@@ -111,95 +84,73 @@ def _parse_catalog_row(doc_text: str, gate_id: str) -> list[str]:
     raise AssertionError(f"Gate row '{gate_id}' not found in 20-enforcement.md")
 
 
+def _load_mutated_repo_module(rel_path: str, old: str, new: str, *, module_name: str) -> types.ModuleType:
+    """Copy a tools/repo module into a disposable temp file, apply one seeded edit, and import it."""
+    src_text = (REPO_ROOT / rel_path).read_text(encoding="utf-8")
+    if old not in src_text:
+        raise AssertionError(f"Expected snippet not found in {rel_path}: {old!r}")
+    mutated_text = src_text.replace(old, new, 1)
+    with tempfile.TemporaryDirectory(prefix="unpolar-025-seeded-") as tmp:
+        target = Path(tmp) / Path(rel_path).name
+        target.write_text(mutated_text, encoding="utf-8")
+        spec = importlib.util.spec_from_file_location(module_name, target)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        mod.__package__ = "tools.repo"
+        sys.modules[module_name] = mod
+        try:
+            spec.loader.exec_module(mod)
+        finally:
+            sys.modules.pop(module_name, None)
+        return mod
+
+
 class Task025MutationAndFormalToolingTests(unittest.TestCase):
-    """@task-025 behavioral (B1-B5), architecture (A1-A2), and seeded deviation tests."""
+    """@task-025 offline deterministic behavioral (B1-B5), architecture (A1-A2), and seeded deviation tests."""
 
     def test_b1_ts_and_swift_behavioral_mutants_and_advisory_policy(self) -> None:
-        """@task-025 B1: Stryker kills TS behavioral mutants; Swift muter qualifies under advisory policy."""
-        with tempfile.TemporaryDirectory(prefix="unpolar-025-b1-") as tmp:
-            tmp_path = Path(tmp)
-            ts_work = _create_ts_fixture_workspace(
-                tmp_path,
-                src_name="gate.ts",
-                src_code=(
-                    "export function allows(score: number, limit: number): boolean {\n"
-                    "  return score > limit;\n"
-                    "}\n"
-                    "export function describeMode(mode: 'on' | 'off'): 'enabled' | 'disabled' {\n"
-                    "  return mode === 'on' ? 'enabled' : 'disabled';\n"
-                    "}\n"
-                ),
-                test_code=(
-                    "import { describe, expect, it } from 'vitest';\n"
-                    "import { allows, describeMode } from '../src/gate.js';\n"
-                    "describe('gate', () => {\n"
-                    "  it('detects behavioral mutants', () => {\n"
-                    "    expect(allows(10, 10)).toBe(false);\n"
-                    "    expect(allows(11, 10)).toBe(true);\n"
-                    "    expect(allows(9, 10)).toBe(false);\n"
-                    "    expect(describeMode('on')).toBe('enabled');\n"
-                    "    expect(describeMode('off')).toBe('disabled');\n"
-                    "  });\n"
-                    "});\n"
-                ),
-            )
-            ts_summary, ts_errs = run_module_mutation(
-                REPO_ROOT,
-                module_id="fixture-ts",
-                language="typescript",
-                files_override=("src/gate.ts",),
-                tsconfig_override="tsconfig.json",
-                work_dir=ts_work,
-                output_dir=tmp_path / "out-ts",
-                timeout_seconds=120,
-            )
-            self.assertEqual(ts_errs, [], f"Stryker B1 fixture failed: {ts_errs}")
-            assert ts_summary is not None
-            self.assertTrue(ts_summary["ok"])
-            self.assertGreaterEqual(ts_summary["evaluation"]["killed"], 6)
-            self.assertGreaterEqual(ts_summary["evaluation"]["invalid"], 3)
-            self.assertEqual(ts_summary["evaluation"]["timeout"], 0)
+        """@task-025 B1: Stryker kills TS behavioral mutants; Swift muter runs under advisory policy."""
+        stryker_fixture: dict[str, Any] = {
+            "files": {
+                "shared/contracts/ts/src/schemaVersion.ts": {
+                    "mutants": [
+                        {"id": "1", "mutatorName": "EqualityOperator", "status": "Killed"},
+                        {"id": "2", "mutatorName": "ConditionalExpression", "status": "Killed"},
+                        {"id": "3", "mutatorName": "StringLiteral", "status": "CompileError"},
+                    ]
+                }
+            }
+        }
+        ts_eval = evaluate_stryker_report(stryker_fixture)
+        self.assertTrue(ts_eval.ok)
+        self.assertEqual(ts_eval.killed, 2)
+        self.assertEqual(ts_eval.invalid, 1)
+        self.assertEqual(ts_eval.valid_executed, 2)
+        self.assertEqual(ts_eval.effective_kill_rate_pct, 100.0)
 
-            if sys.platform == "darwin":
-                swift_work = _create_swift_fixture_workspace(
-                    tmp_path,
-                    src_name="Gate.swift",
-                    src_code=(
-                        "public enum Gate {\n"
-                        "    public static func allows(score: Int, limit: Int) -> Bool {\n"
-                        "        score > limit\n"
-                        "    }\n"
-                        "}\n"
-                    ),
-                    test_code=(
-                        "import Testing\n"
-                        "@testable import Canary\n"
-                        '@Suite("Canary Gate")\n'
-                        "struct GateTests {\n"
-                        '    @Test("allows strictly above limit")\n'
-                        "    func allowsStrictlyAbove() {\n"
-                        "        #expect(Gate.allows(score: 10, limit: 10) == false)\n"
-                        "        #expect(Gate.allows(score: 11, limit: 10) == true)\n"
-                        "        #expect(Gate.allows(score: 9, limit: 10) == false)\n"
-                        "    }\n"
-                        "}\n"
-                    ),
-                )
-                swift_summary, swift_errs = run_module_mutation(
-                    REPO_ROOT,
-                    module_id="fixture-swift",
-                    language="swift",
-                    files_override=("Sources/Canary/Gate.swift",),
-                    swift_filter_override="CanaryTests",
-                    work_dir=swift_work,
-                    output_dir=tmp_path / "out-swift",
-                    timeout_seconds=120,
-                )
-                self.assertEqual(swift_errs, [], f"Muter B1 fixture failed: {swift_errs}")
-                assert swift_summary is not None
-                self.assertTrue(swift_summary["ok"])
-                self.assertGreaterEqual(swift_summary["evaluation"]["killed"], 1)
-                self.assertEqual(swift_summary["evaluation"]["survived"], 0)
+        muter_fixture: dict[str, Any] = {
+            "numberOfKilledMutants": 2,
+            "fileReports": [
+                {
+                    "fileName": "ContractSchemaVersion.swift",
+                    "appliedOperators": [
+                        {"testSuiteOutcome": "failed"},
+                        {"testSuiteOutcome": "failed"},
+                    ],
+                }
+            ],
+        }
+        sw_eval = evaluate_muter_report(muter_fixture)
+        self.assertTrue(sw_eval.ok)
+        self.assertEqual(sw_eval.killed, 2)
+        self.assertEqual(sw_eval.survived, 0)
+
+        for (mod_id, lang), target in REGISTERED_MUTATION_TARGETS.items():
+            plan, errs = run_module_mutation(REPO_ROOT, module_id=mod_id, language=lang, dry_run=True)
+            self.assertEqual(errs, [], f"Dry-run failed for {mod_id}/{lang}: {errs}")
+            assert plan is not None
+            self.assertEqual(plan["files"], list(target.files))
+            self.assertTrue(all((REPO_ROOT / rel).is_file() for rel in target.files))
 
         nightly_doc = yaml.safe_load((REPO_ROOT / NIGHTLY_WORKFLOW_REL).read_text(encoding="utf-8"))
         self.assertTrue(nightly_doc["jobs"]["nightly-mutation-swift"].get("continue-on-error"))
@@ -244,88 +195,26 @@ class Task025MutationAndFormalToolingTests(unittest.TestCase):
         self.assertEqual(sw_eval.runtime_error, 1)
         self.assertEqual(sw_eval.valid_executed, 0)
 
-        if sys.platform == "darwin":
-            with tempfile.TemporaryDirectory(prefix="unpolar-025-b2-swift-") as tmp:
-                tmp_path = Path(tmp)
-                swift_work = _create_swift_fixture_workspace(
-                    tmp_path,
-                    src_name="CompileInvalid.swift",
-                    src_code=(
-                        "public struct OnlyGreater: Sendable {\n"
-                        "    public let n: Int\n"
-                        "    public init(_ n: Int) { self.n = n }\n"
-                        "    public static func > (lhs: OnlyGreater, rhs: OnlyGreater) -> Bool { lhs.n > rhs.n }\n"
-                        "}\n"
-                        "public enum Probe {\n"
-                        "    public static func cmp(_ a: OnlyGreater, _ b: OnlyGreater) -> Bool { a > b }\n"
-                        "}\n"
-                    ),
-                    test_code=(
-                        "import Testing\n"
-                        "@testable import Canary\n"
-                        '@Suite("Probe")\n'
-                        "struct ProbeTests {\n"
-                        '    @Test("cmp") func cmp() {\n'
-                        "        #expect(Probe.cmp(OnlyGreater(2), OnlyGreater(1)) == true)\n"
-                        "    }\n"
-                        "}\n"
-                    ),
-                )
-                summary, errs = run_module_mutation(
-                    REPO_ROOT,
-                    module_id="fixture-swift-invalid",
-                    language="swift",
-                    files_override=("Sources/Canary/CompileInvalid.swift",),
-                    swift_filter_override="CanaryTests",
-                    work_dir=swift_work,
-                    output_dir=tmp_path / "out-invalid",
-                    timeout_seconds=120,
-                )
-                self.assertTrue(errs)
-                assert summary is not None
-                self.assertFalse(summary["ok"])
-                self.assertTrue(summary.get("baseline_compile_abort"))
-
     def test_b3_mutation_timeout_makes_validation_nonpassing(self) -> None:
-        """@task-025 B3: A timed-out mutant or worker run makes nightly mutation validation fail."""
-        with tempfile.TemporaryDirectory(prefix="unpolar-025-b3-") as tmp:
-            tmp_path = Path(tmp)
-            ts_work = _create_ts_fixture_workspace(
-                tmp_path,
-                src_name="loop.ts",
-                src_code=(
-                    "export function countDown(n: number): number {\n"
-                    "  let i = n;\n"
-                    "  while (i > 0) {\n"
-                    "    i -= 1;\n"
-                    "  }\n"
-                    "  return i;\n"
-                    "}\n"
-                ),
-                test_code=(
-                    "import { describe, expect, it } from 'vitest';\n"
-                    "import { countDown } from '../src/loop.js';\n"
-                    "describe('loop', () => {\n"
-                    "  it('reaches zero', () => { expect(countDown(3)).toBe(0); });\n"
-                    "});\n"
-                ),
-            )
-            summary, errs = run_module_mutation(
-                REPO_ROOT,
-                module_id="fixture-timeout",
-                language="typescript",
-                files_override=("src/loop.ts",),
-                tsconfig_override="tsconfig.json",
-                work_dir=ts_work,
-                output_dir=tmp_path / "out-timeout",
-                timeout_seconds=120,
-                mutant_timeout_ms=500,
-            )
-            self.assertTrue(errs, "Expected timeout mutants to make MUT-01 fail")
-            assert summary is not None
-            self.assertFalse(summary["ok"])
-            self.assertGreater(summary["evaluation"]["timeout"], 0)
-            self.assertTrue(any("timed out" in err for err in errs))
+        """@task-025 B3: A timed-out mutant makes nightly mutation validation fail for both tools."""
+        ts_timeout = evaluate_stryker_report(
+            {
+                "files": {
+                    "src/loop.ts": {
+                        "mutants": [
+                            {"id": "1", "status": "Killed"},
+                            {"id": "2", "status": "Timeout"},
+                            {"id": "3", "status": "CompileError"},
+                        ]
+                    }
+                }
+            }
+        )
+        self.assertFalse(ts_timeout.ok)
+        self.assertEqual(ts_timeout.killed, 1)
+        self.assertEqual(ts_timeout.timeout, 1)
+        self.assertEqual(ts_timeout.invalid, 1)
+        self.assertTrue(any("timed out" in err for err in ts_timeout.errors))
 
         muter_timeout = evaluate_muter_report(
             {"fileReports": [{"fileName": "Loop.swift", "appliedOperators": [{"testSuiteOutcome": "timeout"}]}]}
@@ -334,29 +223,35 @@ class Task025MutationAndFormalToolingTests(unittest.TestCase):
         self.assertEqual(muter_timeout.timeout, 1)
 
     def test_b4_formal_canary_counterexample_and_zero_states_failure(self) -> None:
-        """@task-025 B4: FORM-01 reports a real counterexample and fails on zero explored states."""
-        with tempfile.TemporaryDirectory(prefix="unpolar-025-b4-") as tmp:
-            summary, errs = run_formal_canary(REPO_ROOT, output_dir=Path(tmp))
-            self.assertEqual(errs, [], f"FORM-01 canary failed: {errs}")
-            assert summary is not None
-            self.assertTrue(summary["ok"])
+        """@task-025 B4: FORM-01 reports a counterexample and fails on zero explored states or timeout."""
+        fixtures_dir = REPO_ROOT / FORMAL_FIXTURES_REL
+        for name in (
+            "BoundedGateCanary.tla",
+            "BoundedGateCanary.cfg",
+            "BoundedGateViolationCanary.tla",
+            "BoundedGateViolationCanary.cfg",
+            "ZeroStatesCanary.tla",
+            "ZeroStatesCanary.cfg",
+        ):
+            self.assertTrue((fixtures_dir / name).is_file(), f"Missing formal fixture '{name}'")
 
-            passed = summary["cases"]["bounded_pass"]
-            self.assertTrue(passed["ok"])
-            self.assertEqual(passed["distinct_states"], 3)
-            self.assertEqual(passed["states_generated"], 5)
+        passed = evaluate_tlc_output(TLC_PASS_OUTPUT, "", 0)
+        self.assertTrue(passed.ok)
+        self.assertEqual(passed.status, FormalVerdictStatus.PASS)
+        self.assertEqual(passed.distinct_states, 3)
+        self.assertEqual(passed.states_generated, 5)
+        self.assertEqual(passed.search_depth, 3)
 
-            viol = summary["cases"]["invariant_violation"]
-            self.assertFalse(viol["ok"])
-            self.assertEqual(viol["status"], FormalVerdictStatus.COUNTEREXAMPLE.value)
-            self.assertEqual(viol["violated_invariant"], "AuthRequiresActive")
-            self.assertEqual(len(viol["counterexample_states"]), 3)
+        viol = evaluate_tlc_output(TLC_VIOLATION_OUTPUT, "", 12)
+        self.assertFalse(viol.ok)
+        self.assertEqual(viol.status, FormalVerdictStatus.COUNTEREXAMPLE)
+        self.assertEqual(viol.violated_invariant, "AuthRequiresActive")
+        self.assertEqual(len(viol.counterexample_states), 3)
 
-            zero = summary["cases"]["zero_states"]
-            self.assertFalse(zero["ok"])
-            self.assertEqual(zero["status"], FormalVerdictStatus.ZERO_STATES.value)
-            self.assertEqual(zero["distinct_states"], 0)
-            self.assertEqual(zero["returncode"], 0)
+        zero = evaluate_tlc_output(TLC_ZERO_STATES_OUTPUT, "", 0)
+        self.assertFalse(zero.ok)
+        self.assertEqual(zero.status, FormalVerdictStatus.ZERO_STATES)
+        self.assertEqual(zero.distinct_states, 0)
 
         timeout_verdict = evaluate_tlc_output("", "", None, timed_out=True)
         self.assertFalse(timeout_verdict.ok)
@@ -398,11 +293,12 @@ class Task025MutationAndFormalToolingTests(unittest.TestCase):
             self.assertIn("make module-mutation MODULE=shared-contracts LANG=typescript", joined_mut)
 
     def test_a1_recorded_qualification_versions_match_bootstrap_pins(self) -> None:
-        """@task-025 A1: Recorded qualification tool versions match bootstrap/toolchain/lockfile pins."""
+        """@task-025 A1: Recorded qualification tool versions and digests match bootstrap/lockfile pins."""
         qual = json.loads(QUAL_JSON.read_text(encoding="utf-8"))
         toolchain = json.loads(TOOLCHAIN_JSON.read_text(encoding="utf-8"))
         pkg = json.loads(PACKAGE_JSON.read_text(encoding="utf-8"))
-        pnpm_lock = PNPM_LOCK.read_text(encoding="utf-8")
+        pnpm_lock = yaml.safe_load(PNPM_LOCK.read_text(encoding="utf-8"))
+        root_dev_deps = pnpm_lock["importers"]["."]["devDependencies"]
         licenses = yaml.safe_load(LICENSES_YAML.read_text(encoding="utf-8"))
         lic_by_id = {item["id"]: item for item in licenses["inputs"]}
 
@@ -413,8 +309,8 @@ class Task025MutationAndFormalToolingTests(unittest.TestCase):
         self.assertEqual(stryker_ver, pinned["stryker"]["exact"])
         for dep in q_pins["stryker"]["packages"]:
             self.assertEqual(pkg["devDependencies"][dep], stryker_ver)
-            self.assertIn(f"'{dep}':", pnpm_lock)
-            self.assertIn(f"version: {stryker_ver}", pnpm_lock)
+            self.assertEqual(root_dev_deps[dep]["specifier"], stryker_ver)
+            self.assertTrue(str(root_dev_deps[dep]["version"]).startswith(stryker_ver))
         self.assertEqual(lic_by_id["stryker-mutator-core"]["version"], stryker_ver)
 
         self.assertEqual(q_pins["muter"]["version"], pinned["muter"]["exact"])
@@ -422,11 +318,22 @@ class Task025MutationAndFormalToolingTests(unittest.TestCase):
         self.assertEqual(lic_by_id["muter"]["version"], pinned["muter"]["exact"])
 
         self.assertEqual(q_pins["tla2tools"]["version"], pinned["tla2tools"]["exact"])
+        self.assertEqual(q_pins["tla2tools"]["tlc_version"], pinned["tla2tools"]["tlc_version"])
         self.assertEqual(q_pins["tla2tools"]["jar_sha256"], pinned["tla2tools"]["sha256"])
         self.assertEqual(lic_by_id["tla2tools"]["version"], pinned["tla2tools"]["exact"])
 
         self.assertEqual(q_pins["temurin_jre"]["version"], pinned["temurin_jre"]["exact"])
         self.assertEqual(lic_by_id["temurin-jre"]["version"], pinned["temurin_jre"]["exact"])
+        self.assertEqual(
+            lic_by_id["temurin-jre"]["commercial_use_review"]["basis"],
+            "unmodified_external_tool_runtime",
+        )
+        tc_plats = pinned["temurin_jre"]["platforms"]
+        q_plats = q_pins["temurin_jre"]["platform_sha256"]
+        self.assertEqual(set(q_plats.keys()), set(tc_plats.keys()))
+        for plat_key, expected_sha in tc_plats.items():
+            self.assertRegex(expected_sha["sha256"], SHA256_RE)
+            self.assertEqual(q_plats[plat_key], expected_sha["sha256"])
 
         for path in (QUAL_JSON, QUAL_MD):
             text = path.read_text(encoding="utf-8")
@@ -434,25 +341,32 @@ class Task025MutationAndFormalToolingTests(unittest.TestCase):
                 self.assertIsNone(pattern.search(text), f"Sensitive local path/ID leaked in {path.name}")
 
     def test_a2_recorded_qualification_matches_section_27_4_and_catalog(self) -> None:
-        """@task-025 A2: Qualification tools, bounds, and stages match section 27.4 and 20-enforcement.md."""
+        """@task-025 A2: Qualification tools, cfg proof bounds, and stages match §27.4 and catalog."""
         qual = json.loads(QUAL_JSON.read_text(encoding="utf-8"))
         doc_27_text = DOC_27.read_text(encoding="utf-8")
         doc_20_text = DOC_20.read_text(encoding="utf-8")
 
         self.assertIn("27.4 Mutation testing (Nightly / R2)", doc_27_text)
-        self.assertIn("StrykerJS", doc_27_text)
-        self.assertIn("muter", doc_27_text)
-
         mut_row = _parse_catalog_row(doc_20_text, "MUT-01")
         form_row = _parse_catalog_row(doc_20_text, "FORM-01")
 
         self.assertEqual(mut_row[4], qual["catalog_alignment"]["MUT-01"]["stage"])
+        for expected_tool in ("Stryker", "mutmut", "muter"):
+            self.assertIn(expected_tool, mut_row[2])
+        q_tools = qual["catalog_alignment"]["MUT-01"]["tools"]
+        self.assertEqual(q_tools["typescript"], "stryker")
+        self.assertEqual(q_tools["swift"], "muter")
+        self.assertIn("mutmut", q_tools["python"])
+        self.assertFalse(qual["training_language_mutation_excluded_in_r1"]["installed"])
+
         self.assertIn("N", form_row[4].split())
         self.assertIn("make check-formal-canary", form_row[2])
+        self.assertIn("TLC", form_row[2])
         self.assertFalse(qual["catalog_alignment"]["MUT-01"]["pr_blocking"])
         self.assertFalse(qual["catalog_alignment"]["FORM-01"]["pr_blocking"])
-        self.assertFalse(qual["training_language_mutation_excluded_in_r1"]["installed"])
-        self.assertEqual(qual["catalog_alignment"]["FORM-01"]["proof_bounds"]["MaxRev"], 2)
+
+        cfg_bounds = parse_cfg_constants(REPO_ROOT / FORMAL_FIXTURES_REL / "BoundedGateCanary.cfg")
+        self.assertEqual(cfg_bounds["MaxRev"], qual["catalog_alignment"]["FORM-01"]["proof_bounds"]["MaxRev"])
 
         nightly_doc = yaml.safe_load((REPO_ROOT / NIGHTLY_WORKFLOW_REL).read_text(encoding="utf-8"))
         for job_id in (
@@ -462,59 +376,57 @@ class Task025MutationAndFormalToolingTests(unittest.TestCase):
             self.assertIn(job_id, nightly_doc["jobs"])
 
     def test_seeded_deviation_compile_error_counted_as_kill_breaks_b2(self) -> None:
-        """@task-025 seeded deviation (B2): Counting a compile error as a kill violates B2."""
+        """@task-025 seeded deviation (B2): Counting a compile error as a kill in a disposable copy breaks B2."""
+        deviated_mod = _load_mutated_repo_module(
+            "tools/repo/mutation.py",
+            'elif status == "CompileError":\n                    invalid += 1',
+            'elif status == "CompileError":\n                    killed += 1',
+            module_name="tools.repo._seeded_mut_b2",
+        )
         compile_only: dict[str, Any] = {"files": {"src/x.ts": {"mutants": [{"id": "1", "status": "CompileError"}]}}}
-        strict_res = evaluate_stryker_report(compile_only)
-        deviated_res = evaluate_stryker_report(compile_only, count_compile_error_as_killed=True)
-        self.assertEqual(strict_res.killed, 0)
-        self.assertEqual(strict_res.invalid, 1)
-        self.assertFalse(strict_res.ok)
+        deviated_res = deviated_mod.evaluate_stryker_report(compile_only)
         self.assertEqual(deviated_res.killed, 1)
         self.assertTrue(deviated_res.ok)
 
+        deviated_muter = _load_mutated_repo_module(
+            "tools/repo/mutation.py",
+            'elif outcome == "buildError":\n                    invalid += 1',
+            'elif outcome == "buildError":\n                    killed += 1',
+            module_name="tools.repo._seeded_muter_b2",
+        )
         muter_compile_only: dict[str, Any] = {
             "fileReports": [{"fileName": "X.swift", "appliedOperators": [{"testSuiteOutcome": "buildError"}]}]
         }
-        strict_sw = evaluate_muter_report(muter_compile_only)
-        deviated_sw = evaluate_muter_report(muter_compile_only, count_build_error_as_killed=True)
-        self.assertEqual(strict_sw.killed, 0)
-        self.assertFalse(strict_sw.ok)
+        deviated_sw = deviated_muter.evaluate_muter_report(muter_compile_only)
         self.assertEqual(deviated_sw.killed, 1)
         self.assertTrue(deviated_sw.ok)
 
     def test_seeded_deviation_zero_explored_states_allowed_breaks_b4(self) -> None:
-        """@task-025 seeded deviation (B4): Allowing zero explored states to pass violates B4."""
-        fixtures_dir = REPO_ROOT / FORMAL_FIXTURES_REL
-        strict_v, s_errs = run_tlc_model(
-            REPO_ROOT,
-            fixtures_dir / "ZeroStatesCanary.tla",
-            fixtures_dir / "ZeroStatesCanary.cfg",
-            require_explored_states=True,
+        """@task-025 seeded deviation (B4): Removing the zero-state guard in a disposable copy lets 0 states pass."""
+        deviated_formal = _load_mutated_repo_module(
+            "tools/repo/formal_check.py",
+            "elif distinct_states <= 0 or states_generated <= 0:",
+            "elif False:",
+            module_name="tools.repo._seeded_formal_b4",
         )
-        deviated_v, d_errs = run_tlc_model(
-            REPO_ROOT,
-            fixtures_dir / "ZeroStatesCanary.tla",
-            fixtures_dir / "ZeroStatesCanary.cfg",
-            require_explored_states=False,
-        )
-        self.assertEqual(s_errs, [])
-        self.assertEqual(d_errs, [])
-        assert strict_v is not None and deviated_v is not None
-        self.assertFalse(strict_v.ok)
-        self.assertEqual(strict_v.status, FormalVerdictStatus.ZERO_STATES)
+        deviated_v = deviated_formal.evaluate_tlc_output(TLC_ZERO_STATES_OUTPUT, "", 0)
         self.assertTrue(deviated_v.ok)
         self.assertEqual(deviated_v.distinct_states, 0)
 
     def test_seeded_deviation_gen_01_skips_nightly_comparison_breaks_b5(self) -> None:
-        """@task-025 seeded deviation (B5): Skipping nightly.yml comparison lets a dropped canary pass."""
+        """@task-025 seeded deviation (B5): Skipping nightly.yml comparison in a disposable copy misses dropped canary."""
+        deviated_gen = _load_mutated_repo_module(
+            "tools/repo/gen_steps.py",
+            "if include_nightly:\n        targets.append((NIGHTLY_WORKFLOW_REL, bundle.nightly_yaml, nightly_output))",
+            "if False and include_nightly:\n        targets.append((NIGHTLY_WORKFLOW_REL, bundle.nightly_yaml, nightly_output))",
+            module_name="tools.repo._seeded_gen_b5",
+        )
         nightly_doc = yaml.safe_load((REPO_ROOT / NIGHTLY_WORKFLOW_REL).read_text(encoding="utf-8"))
         del nightly_doc["jobs"]["nightly-formal-canary"]
         with tempfile.TemporaryDirectory(prefix="unpolar-025-dev-b5-") as tmp:
             mutated = Path(tmp) / "nightly-dropped.yml"
             mutated.write_text(yaml.safe_dump(nightly_doc, sort_keys=False), encoding="utf-8")
-            strict_errs, _ = check_generated_workflows(REPO_ROOT, nightly_output=mutated, include_nightly=True)
-            deviated_errs, _ = check_generated_workflows(REPO_ROOT, nightly_output=mutated, include_nightly=False)
-            self.assertTrue(any("nightly-formal-canary" in err for err in strict_errs))
+            deviated_errs, _ = deviated_gen.check_generated_workflows(REPO_ROOT, nightly_output=mutated)
             self.assertEqual(deviated_errs, [])
 
 

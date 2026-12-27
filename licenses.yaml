@@ -695,9 +695,9 @@ inputs:
     status: approved
     commercial_use_review:
       verified_date: "2026-12-27"
-      basis: published_permissive_license_checked
+      basis: unmodified_external_tool_runtime
       source_document: https://github.com/openjdk/jdk21u/blob/master/LICENSE
-      notes: OpenJDK GPL-2.0 with Classpath Exception permits running unmodified Eclipse Temurin JRE solely as a CI/developer runtime for TLC without linking or shipping in product artifacts.
+      notes: OpenJDK GPL-2.0 with Classpath Exception permits running unmodified Eclipse Temurin JRE solely as an external CI/developer runtime for TLC without linking or shipping in product artifacts.
     uses:
       - Pinned JRE runtime executing SHA-256-verified tla2tools.jar for FORM-01 (task 025)
     notices:

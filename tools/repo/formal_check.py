@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import hashlib
 import json
@@ -10,6 +11,7 @@ import os
 import platform
 import re
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -28,6 +30,7 @@ FORMAL_FIXTURES_REL = Path("tools/repo/formal")
 DEFAULT_FORMAL_OUTPUT_REL = Path("build/formal")
 TLC_PINNED_FLAGS: tuple[str, ...] = ("-workers", "1", "-fp", "0", "-lncheck", "final")
 DEFAULT_TLC_TIMEOUT_SECONDS = 120
+DOWNLOAD_TIMEOUT_SECONDS = 60
 
 STATES_LINE_RE = re.compile(r"(\d+)\s+states generated,\s+(\d+)\s+distinct states found,\s+(\d+)\s+states left")
 INITIAL_STATES_RE = re.compile(r"Finished computing initial states:\s+(\d+)\s+distinct state")
@@ -35,6 +38,7 @@ DEPTH_RE = re.compile(r"The depth of the complete state graph search is\s+(\d+)\
 INVARIANT_VIOLATION_RE = re.compile(r"Error:\s+Invariant\s+([A-Za-z0-9_]+)\s+is violated\.")
 DEADLOCK_RE = re.compile(r"Error:\s+Deadlock reached\.")
 TRACE_STATE_RE = re.compile(r"^State\s+(\d+):\s+<(.+)>\s*$", re.MULTILINE)
+CFG_CONSTANT_RE = re.compile(r"^\s*CONSTANT\s+([A-Za-z0-9_]+)\s*=\s*(.+?)\s*$")
 
 
 class FormalVerdictStatus(Enum):
@@ -108,13 +112,24 @@ def load_formal_pins(root: Path) -> tuple[FormalToolchainPins | None, list[str]]
     )
 
 
+def parse_cfg_constants(cfg_path: Path) -> dict[str, int | str]:
+    """Parse `CONSTANT Name = Value` bounds directly from a TLC .cfg file."""
+    bounds: dict[str, int | str] = {}
+    for line in cfg_path.read_text(encoding="utf-8").splitlines():
+        match = CFG_CONSTANT_RE.match(line)
+        if match is None:
+            continue
+        raw_val = match.group(2).strip()
+        bounds[match.group(1)] = int(raw_val) if raw_val.isdigit() else raw_val
+    return bounds
+
+
 def evaluate_tlc_output(
     stdout: str,
     stderr: str,
     returncode: int | None,
     *,
     timed_out: bool = False,
-    require_explored_states: bool = True,
 ) -> FormalRunVerdict:
     """Pure parser and policy evaluator for one TLC run (fail-closed on 0 states or timeout)."""
     combined = "\n".join(part for part in (stdout, stderr) if part)
@@ -140,7 +155,7 @@ def evaluate_tlc_output(
     elif returncode != 0:
         status = FormalVerdictStatus.ERROR
         detail = f"FORM-01: TLC exited with non-zero status {returncode}"
-    elif require_explored_states and (distinct_states <= 0 or states_generated <= 0):
+    elif distinct_states <= 0 or states_generated <= 0:
         status = FormalVerdictStatus.ZERO_STATES
         detail = "FORM-01: model explored zero states (distinct_states=0); zero-state runs must fail"
     else:
@@ -176,6 +191,11 @@ def _sha256_file(path: Path) -> str:
         return hashlib.file_digest(fh, "sha256").hexdigest()
 
 
+def _download_with_timeout(url: str, dest: Path) -> None:
+    with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT_SECONDS) as resp, dest.open("wb") as out_fh:
+        shutil.copyfileobj(resp, out_fh)
+
+
 def _resolve_tla2tools_jar(pins: FormalToolchainPins) -> tuple[Path | None, str | None]:
     env_jar = os.environ.get("UNPOLAR_TLA2TOOLS_JAR", "").strip()
     if env_jar:
@@ -199,7 +219,7 @@ def _resolve_tla2tools_jar(pins: FormalToolchainPins) -> tuple[Path | None, str 
         with tempfile.TemporaryDirectory(prefix="tla2tools-", dir=cache_dir) as tmp:
             tmp_jar = Path(tmp) / "tla2tools.jar"
             try:
-                urllib.request.urlretrieve(pins.tla2tools_url, tmp_jar)
+                _download_with_timeout(pins.tla2tools_url, tmp_jar)
             except OSError as exc:
                 return None, f"FORM-01: failed to download tla2tools.jar ({exc})"
             actual = _sha256_file(tmp_jar)
@@ -243,7 +263,7 @@ def _resolve_java_binary(pins: FormalToolchainPins) -> tuple[Path | None, str | 
             tmp_path = Path(tmp)
             archive = tmp_path / "jre.tar.gz"
             try:
-                urllib.request.urlretrieve(spec["url"], archive)
+                _download_with_timeout(spec["url"], archive)
             except OSError as exc:
                 return None, f"FORM-01: failed to download Temurin JRE ({exc})"
             actual = _sha256_file(archive)
@@ -265,13 +285,33 @@ def _resolve_java_binary(pins: FormalToolchainPins) -> tuple[Path | None, str | 
     return cached_java, None
 
 
+def _run_process_group(cmd: list[str], *, cwd: Path, timeout_seconds: int) -> tuple[int | None, str, str, bool]:
+    """Run command in its own process group and kill the entire group on timeout."""
+    proc = subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout_seconds)
+        return proc.returncode, stdout, stderr, False
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        stdout, stderr = proc.communicate()
+        return None, stdout, stderr, True
+
+
 def run_tlc_model(
     root: Path,
     spec_path: Path,
     config_path: Path,
     *,
     timeout_seconds: int = DEFAULT_TLC_TIMEOUT_SECONDS,
-    require_explored_states: bool = True,
 ) -> tuple[FormalRunVerdict | None, list[str]]:
     """Run pinned TLC on one TLA+ spec/config pair and evaluate its output."""
     pins, pin_errs = load_formal_pins(root)
@@ -291,6 +331,7 @@ def run_tlc_model(
 
     with tempfile.TemporaryDirectory(prefix="unpolar-tlc-") as tmp:
         tmp_path = Path(tmp)
+        (tmp_path / "jtmp").mkdir()
         cmd = [
             str(java_path),
             f"-Djava.io.tmpdir={tmp_path / 'jtmp'}",
@@ -306,40 +347,8 @@ def run_tlc_model(
             str(config_path.resolve()),
             str(spec_path.resolve()),
         ]
-        (tmp_path / "jtmp").mkdir()
-        try:
-            proc = subprocess.run(
-                cmd,
-                cwd=tmp_path,
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                timeout=timeout_seconds,
-                check=False,
-            )
-        except subprocess.TimeoutExpired as exc:
-            out = exc.stdout.decode("utf-8", errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-            err = exc.stderr.decode("utf-8", errors="replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
-            return (
-                evaluate_tlc_output(
-                    out,
-                    err,
-                    None,
-                    timed_out=True,
-                    require_explored_states=require_explored_states,
-                ),
-                [],
-            )
-        return (
-            evaluate_tlc_output(
-                proc.stdout,
-                proc.stderr,
-                proc.returncode,
-                timed_out=False,
-                require_explored_states=require_explored_states,
-            ),
-            [],
-        )
+        returncode, stdout, stderr, timed_out = _run_process_group(cmd, cwd=tmp_path, timeout_seconds=timeout_seconds)
+        return evaluate_tlc_output(stdout, stderr, returncode, timed_out=timed_out), []
 
 
 def run_formal_canary(
@@ -388,6 +397,7 @@ def run_formal_canary(
     if zero_v.status is not FormalVerdictStatus.ZERO_STATES or zero_v.distinct_states != 0:
         errors.append(f"FORM-01: zero-states canary did not fail closed ({zero_v.detail})")
 
+    parsed_bounds = parse_cfg_constants(fixtures_dir / "BoundedGateCanary.cfg")
     summary: dict[str, Any] = {
         "schema_version": 1,
         "gate": "FORM-01",
@@ -396,7 +406,7 @@ def run_formal_canary(
         "tla2tools_sha256": pins.tla2tools_sha256,
         "jre_version": pins.jre_version,
         "pinned_flags": list(TLC_PINNED_FLAGS),
-        "proof_bounds": {"MaxRev": 2, "timeout_seconds": timeout_seconds},
+        "proof_bounds": {**parsed_bounds, "timeout_seconds": timeout_seconds},
         "ok": not errors,
         "cases": {cid: v.to_dict() for cid, v in verdicts.items()},
         "errors": errors,
