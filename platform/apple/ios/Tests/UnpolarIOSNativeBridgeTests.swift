@@ -312,7 +312,7 @@ struct UnpolarIOSConsentBridgeTests {
         ]
     }
 
-    private static func itemBatchRequest(_ reqId: String) -> [String: Any] {
+    private static func itemBatchRequest(_ reqId: String, consentRevision: Int = 0) -> [String: Any] {
         [
             "schemaVersion": "1.0.0",
             "requiredCapabilities": ["r1.inference.core", "r1.window.piggyback"],
@@ -322,7 +322,7 @@ struct UnpolarIOSConsentBridgeTests {
             "siteId": "x",
             "domain": "x.com",
             "expectedEffectiveRevision": [
-                "preferencesRevision": 0, "consentRevision": 0, "filterRevision": 0,
+                "preferencesRevision": 0, "consentRevision": consentRevision, "filterRevision": 0,
                 "decisionSettingsRevision": 0, "modelGeneration": 0,
             ],
             "window": [
@@ -338,6 +338,16 @@ struct UnpolarIOSConsentBridgeTests {
                     ],
                 ]
             ],
+        ]
+    }
+
+    private static func markSeenRequest(_ reqId: String) -> [String: Any] {
+        [
+            "schemaVersion": "1.0.0",
+            "requiredCapabilities": [],
+            "requestId": reqId,
+            "type": "MarkSeen",
+            "siteIds": ["x"],
         ]
     }
 
@@ -359,39 +369,41 @@ struct UnpolarIOSConsentBridgeTests {
         let effectCalls = OSAllocatedUnfairLock(initialState: 0)
         let sink = ConsentGatedNativeBridgeEffectSink(authority: extAuth) { request, token, profileId in
             effectCalls.withLock { $0 += 1 }
-            return ConsentGatedNativeBridgeEffectSink.defaultAuthorizedEffect(
+            return ConsentGatedNativeBridgeEffectSink.inertAuthorizedEffect(
                 request, token: token, profileIdentifier: profileId
             )
         }
         let handler = NativeBridgeHandler(effectSink: sink, originPolicy: .safariNativeExtensionBoundary)
 
         let b1Reply = handler.handleSafariMessageObject(Self.statusRequest("req-032-b1"), sender: Self.sender)
-        #expect(b1Reply["consentStatus"] as? String == "missing")
         let b1Status = (b1Reply["sites"] as? [[String: Any]])?.first?["status"] as? [String: Any]
+        #expect(b1Reply["consentStatus"] as? String == "missing")
         #expect(b1Status?["reason"] as? String == "agreementMissing")
         let b1Batch = handler.handleSafariMessageObject(
-            Self.itemBatchRequest("req-032-b1-batch"), sender: Self.sender
-        )
+            Self.itemBatchRequest("req-032-b1-batch"), sender: Self.sender)
+        let b1MarkSeen = handler.handleSafariMessageObject(
+            Self.markSeenRequest("req-032-b1-mark"), sender: Self.sender)
         #expect(b1Batch["stateTransition"] as? String == "stopAndReveal")
+        #expect(
+            b1MarkSeen["bridgeOutcome"] as? String == "rejected"
+                && b1MarkSeen["field"] as? String == "consent")
         #expect(effectCalls.withLock { $0 } == 0)
 
         _ = try appAuth.accept(recordedAtUtc: "2026-12-27T01:00:00Z", appVersion: "0.1.0").get()
         let b2Reply = handler.handleSafariMessageObject(Self.statusRequest("req-032-b2"), sender: Self.sender)
-        #expect(b2Reply["consentStatus"] as? String == "current")
-        #expect(effectCalls.withLock { $0 } == 1)
+        #expect(b2Reply["consentStatus"] as? String == "current" && effectCalls.withLock { $0 } == 1)
 
         let outdatedAuth = UnpolarAppComposition.makeConsentAuthority(
-            currentDocuments: try Self.makeDocs(digestDigit: "2"), appGroupOverride: tempDir
-        )
+            currentDocuments: try Self.makeDocs(digestDigit: "2"), appGroupOverride: tempDir)
         let outdatedHandler = NativeBridgeHandler(
-            effectSink: ConsentGatedNativeBridgeEffectSink(authority: outdatedAuth),
-            originPolicy: .safariNativeExtensionBoundary
-        )
+            effectSink: ConsentGatedNativeBridgeEffectSink(
+                authority: outdatedAuth,
+                authorizedEffect: ConsentGatedNativeBridgeEffectSink.inertAuthorizedEffect),
+            originPolicy: .safariNativeExtensionBoundary)
         let b3Reply = outdatedHandler.handleSafariMessageObject(
-            Self.statusRequest("req-032-b3"), sender: Self.sender
-        )
-        #expect(b3Reply["consentStatus"] as? String == "outdated")
+            Self.statusRequest("req-032-b3"), sender: Self.sender)
         let b3Status = (b3Reply["sites"] as? [[String: Any]])?.first?["status"] as? [String: Any]
+        #expect(b3Reply["consentStatus"] as? String == "outdated")
         #expect(b3Status?["reason"] as? String == "agreementMissing")
     }
 
@@ -427,7 +439,7 @@ struct UnpolarIOSConsentBridgeTests {
         let effectCalls = OSAllocatedUnfairLock(initialState: 0)
         let sink = ConsentGatedNativeBridgeEffectSink(authority: extAuth) { request, token, profileId in
             effectCalls.withLock { $0 += 1 }
-            return ConsentGatedNativeBridgeEffectSink.defaultAuthorizedEffect(
+            return ConsentGatedNativeBridgeEffectSink.inertAuthorizedEffect(
                 request, token: token, profileIdentifier: profileId
             )
         }
@@ -436,7 +448,7 @@ struct UnpolarIOSConsentBridgeTests {
         let token = try appAuth.accept(recordedAtUtc: "2026-12-27T01:00:00Z", appVersion: "0.1.0").get()
         _ = try appAuth.withdraw(recordedAtUtc: "2026-12-27T01:02:00Z", appVersion: "0.1.0").get()
         let b6Reply = sink.executeRevalidatedSafariMessageObject(
-            Self.itemBatchRequest("req-032-b6"), token: token
+            Self.itemBatchRequest("req-032-b6", consentRevision: 1), token: token
         )
         #expect(b6Reply["stateTransition"] as? String == "stopAndReveal")
         #expect(effectCalls.withLock { $0 } == 0)
@@ -446,6 +458,11 @@ struct UnpolarIOSConsentBridgeTests {
         let b5Reply = handler.handleSafariMessageObject(Self.statusRequest("req-032-b5"), sender: Self.sender)
         let b5Status = (b5Reply["sites"] as? [[String: Any]])?.first?["status"] as? [String: Any]
         #expect(b5Status?["reason"] as? String == "storageError")
+        let b5Batch = handler.handleSafariMessageObject(
+            Self.itemBatchRequest("req-032-b5-batch", consentRevision: 3), sender: Self.sender
+        )
+        let b5Rev = b5Batch["effectiveRevision"] as? [String: Any]
+        #expect(b5Rev?["consentRevision"] as? Int == 3)
 
         let sensitiveDir = activeRecord.deletingLastPathComponent()
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: sensitiveDir.path)

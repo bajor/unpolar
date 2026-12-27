@@ -75,8 +75,6 @@ public struct UnpolarAppSnapshot: Equatable, Sendable {
 public enum UnpolarAppComposition {
     public typealias ConsentDocument = ConsentStoreComposition.Document
     public typealias ConsentDocumentSet = ConsentStoreComposition.DocumentSet
-    public typealias ConsentAuthority = ConsentStoreComposition.Authority
-    public typealias ConsentAuthorizationToken = ConsentStoreComposition.AuthorizationToken
     public typealias ConsentStoreSchema = ConsentStoreComposition.Schema
     public typealias Digest = SHA256Digest
 

@@ -34,24 +34,13 @@ public struct ConsentAuthority: Sendable {
     public func currentAuthorization() -> ConsentAuthorizationOutcome {
         switch store.read() {
         case .success(.absent):
-            return .unauthorized(state: .missing, consentRevision: 0)
+            return AgreementStateMachine.authorize(record: nil, currentDocuments: currentDocuments)
         case .success(.present(let record)):
-            if let token = ConsentAuthorizationToken.issueIfAuthorized(
-                record: record,
-                currentDocuments: currentDocuments
-            ) {
-                return .authorized(token)
-            }
-            let state = AgreementStateMachine.evaluate(
-                record: record,
-                currentDocuments: currentDocuments
-            )
-            let unauthState: UnauthorizedAgreementState = (state == .outdated) ? .outdated : .missing
-            return .unauthorized(state: unauthState, consentRevision: record.consentRevision)
+            return AgreementStateMachine.authorize(record: record, currentDocuments: currentDocuments)
         case .failure(.locked):
-            return .locked
+            return .denied(.locked)
         case .failure(let error):
-            return .storageError(error)
+            return .denied(.storageError(error))
         }
     }
 
@@ -66,7 +55,7 @@ public struct ConsentAuthority: Sendable {
             fresh.documentDigest == token.documentDigest,
             fresh.consentRevision >= token.consentRevision
         else {
-            return .unauthorized(state: .outdated, consentRevision: fresh.consentRevision)
+            return .denied(.unauthorized(state: .outdated, consentRevision: fresh.consentRevision))
         }
         return .authorized(fresh)
     }
@@ -76,16 +65,12 @@ public struct ConsentAuthority: Sendable {
     public func withRevalidatedAuthorization<T>(
         _ token: ConsentAuthorizationToken,
         perform: (ConsentAuthorizationToken) throws -> T
-    ) rethrows -> Result<T, ConsentRevalidationFailure> {
+    ) rethrows -> Result<T, ConsentDenial> {
         switch revalidate(token) {
         case .authorized(let fresh):
             return .success(try perform(fresh))
-        case .unauthorized(let state, let revision):
-            return .failure(.unauthorized(state: state, consentRevision: revision))
-        case .locked:
-            return .failure(.locked)
-        case .storageError(let error):
-            return .failure(.storageError(error))
+        case .denied(let denial):
+            return .failure(denial)
         }
     }
 

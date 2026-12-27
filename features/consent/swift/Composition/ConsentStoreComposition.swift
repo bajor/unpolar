@@ -15,14 +15,9 @@ public enum ConsentStoreComposition: Sendable {
     public typealias Schema = ConsentStoreSchema
     public typealias Document = AgreementDocument
     public typealias DocumentSet = AgreementDocumentSet
-    public typealias State = AgreementState
-    public typealias UnauthorizedState = UnauthorizedAgreementState
-    public typealias Command = AgreementCommand
-    public typealias TransitionOutcome = AgreementTransitionOutcome
-    public typealias StateMachine = AgreementStateMachine
     public typealias AuthorizationToken = ConsentAuthorizationToken
+    public typealias Denial = ConsentDenial
     public typealias AuthorizationOutcome = ConsentAuthorizationOutcome
-    public typealias RevalidationFailure = ConsentRevalidationFailure
     public typealias Authority = ConsentAuthority
 
     public static func makeStore(

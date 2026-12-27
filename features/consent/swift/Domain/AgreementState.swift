@@ -273,16 +273,36 @@ public enum AgreementStateMachine: Sendable {
         }
     }
 
+    /// Evaluates `record` against `currentDocuments` once and produces a closed authorization outcome.
+    public static func authorize(
+        record: ConsentRecord?,
+        currentDocuments: AgreementDocumentSet
+    ) -> ConsentAuthorizationOutcome {
+        guard let record else {
+            return .denied(.unauthorized(state: .missing, consentRevision: 0))
+        }
+        switch evaluate(record: record, currentDocuments: currentDocuments) {
+        case .current:
+            return .authorized(
+                ConsentAuthorizationToken(
+                    consentRevision: record.consentRevision,
+                    documentVersion: record.documentVersion,
+                    documentDigest: record.documentDigest
+                )
+            )
+        case .missing:
+            return .denied(.unauthorized(state: .missing, consentRevision: record.consentRevision))
+        case .outdated:
+            return .denied(.unauthorized(state: .outdated, consentRevision: record.consentRevision))
+        }
+    }
+
     /// Applies `command` purely with strictly monotonic `consentRevision` on both `accept` and `withdraw`.
     public static func apply(
         command: AgreementCommand,
         currentRecord: ConsentRecord?
     ) throws(ConsentStoreError) -> AgreementTransitionOutcome {
-        let currentRevision = currentRecord?.consentRevision ?? 0
-        guard currentRevision >= 0, currentRevision < EffectiveStateRevision.maxSafeRevision else {
-            throw .corrupt
-        }
-        let nextRevision = currentRevision + 1
+        let nextRevision = (currentRecord?.consentRevision ?? 0) + 1
         switch command {
         case .accept(let documentSet, let recordedAtUtc, let appVersion):
             let nextRecord = try ConsentRecord(
@@ -318,14 +338,15 @@ public enum AgreementStateMachine: Sendable {
     }
 }
 
-/// Proof token issued strictly when `AgreementState == .current` on a live store read (`032`).
+/// Proof token issued by `issueIfAuthorized(record:currentDocuments:)` or `AgreementStateMachine.authorize`
+/// strictly when `record` evaluates to `.current` against `currentDocuments` (`032`).
 /// Cannot be constructed for `.missing`, `.outdated`, `.withdrawn`, or corrupt records.
 public struct ConsentAuthorizationToken: Equatable, Hashable, Sendable {
     public let consentRevision: Int64
     public let documentVersion: String
     public let documentDigest: SHA256Digest
 
-    private init(consentRevision: Int64, documentVersion: String, documentDigest: SHA256Digest) {
+    fileprivate init(consentRevision: Int64, documentVersion: String, documentDigest: SHA256Digest) {
         self.consentRevision = consentRevision
         self.documentVersion = documentVersion
         self.documentDigest = documentDigest
@@ -336,16 +357,14 @@ public struct ConsentAuthorizationToken: Equatable, Hashable, Sendable {
         record: ConsentRecord?,
         currentDocuments: AgreementDocumentSet
     ) -> ConsentAuthorizationToken? {
-        guard let record,
-            AgreementStateMachine.evaluate(record: record, currentDocuments: currentDocuments) == .current
+        guard
+            case .authorized(let token) = AgreementStateMachine.authorize(
+                record: record, currentDocuments: currentDocuments
+            )
         else {
             return nil
         }
-        return ConsentAuthorizationToken(
-            consentRevision: record.consentRevision,
-            documentVersion: record.documentVersion,
-            documentDigest: record.documentDigest
-        )
+        return token
     }
 }
 
@@ -359,77 +378,86 @@ extension DefaultStringInterpolation {
     ) {}
 }
 
-/// Closed, typed native authorization outcome distinguishing unauthorized consent from
-/// screen-locked storage (`.locked` -> `SiteStatus.paused(.locked)`) and storage corruption /
-/// future-schema errors (`.storageError` -> `SiteStatus.paused(.storageError)`) (`032` Deliver #3).
-public enum ConsentAuthorizationOutcome: Equatable, Sendable {
-    case authorized(ConsentAuthorizationToken)
+/// Single authoritative refusal taxonomy distinguishing unauthorized consent from screen-locked
+/// storage (`.locked` -> `SiteStatus.paused(.locked)`) and storage corruption / unsupported
+/// future schemas (`.storageError` -> `SiteStatus.paused(.storageError)`) (`032` Deliver #3).
+public enum ConsentDenial: Error, Equatable, Sendable {
     case unauthorized(state: UnauthorizedAgreementState, consentRevision: Int64)
     case locked
     case storageError(ConsentStoreError)
 
-    public var isAuthorized: Bool {
-        if case .authorized = self { return true }
-        return false
-    }
-
-    public var authorizationToken: ConsentAuthorizationToken? {
-        if case .authorized(let token) = self { return token }
-        return nil
-    }
-
     public var consentRevision: Int64 {
         switch self {
-        case .authorized(let token): return token.consentRevision
         case .unauthorized(_, let revision): return revision
         case .locked, .storageError: return 0
         }
     }
 
-    /// Wire `ConsentStatus` mirror (`missing | current | outdated`, `A3`).
+    /// Wire `ConsentStatus` mirror (`missing | outdated`, `A3`).
+    /// For `.locked`/`.storageError`, `sitePausedReason` carries the authoritative distinction.
     public var wireConsentStatus: ConsentStatus {
         switch self {
-        case .authorized: return .current
         case .unauthorized(let state, _): return state.wireConsentStatus
         case .locked, .storageError: return .missing
         }
     }
 
-    /// Exact `SiteStatus.paused(...)` mapping required by `032` Deliver #3 & section 6/7:
-    /// - `.authorized` -> `nil` (consent does not pause the site)
+    /// Exact `SiteStatus.paused(...)` mapping required by `032` Deliver #3:
     /// - `.unauthorized` (`.missing` / `.outdated`) -> `.agreementMissing`
     /// - `.locked` -> `.locked`
     /// - `.storageError` (`.corrupt`, `.unsupportedSchemaVersion`, etc.) -> `.storageError`
-    public var sitePausedReason: PausedReason? {
+    public var sitePausedReason: PausedReason {
         switch self {
-        case .authorized: return nil
         case .unauthorized: return .agreementMissing
         case .locked: return .locked
         case .storageError: return .storageError
         }
     }
 
-    /// Maps consent failure to `SetFiltering` / `SetSiteFiltering` conflict reason.
-    public var filteringConflictReason: RevisionConflictReason? {
+    /// Maps consent denial to `SetFiltering` / `SetSiteFiltering` conflict reason.
+    public var filteringConflictReason: RevisionConflictReason {
         switch self {
-        case .authorized: return nil
         case .unauthorized: return .agreementMissing
         case .locked, .storageError: return .storageError
         }
     }
 }
 
-/// Typed failure returned when pre-effect consent revalidation refuses an effect (`B6`).
-public enum ConsentRevalidationFailure: Error, Equatable, Sendable {
-    case unauthorized(state: UnauthorizedAgreementState, consentRevision: Int64)
-    case locked
-    case storageError(ConsentStoreError)
+/// Closed, typed native authorization outcome (`032` Deliver #3).
+public enum ConsentAuthorizationOutcome: Equatable, Sendable {
+    case authorized(ConsentAuthorizationToken)
+    case denied(ConsentDenial)
 
-    public var sitePausedReason: PausedReason {
+    public var isAuthorized: Bool {
+        if case .authorized = self { return true }
+        return false
+    }
+
+    public var consentRevision: Int64 {
         switch self {
-        case .unauthorized: return .agreementMissing
-        case .locked: return .locked
-        case .storageError: return .storageError
+        case .authorized(let token): return token.consentRevision
+        case .denied(let denial): return denial.consentRevision
+        }
+    }
+
+    public var wireConsentStatus: ConsentStatus {
+        switch self {
+        case .authorized: return .current
+        case .denied(let denial): return denial.wireConsentStatus
+        }
+    }
+
+    public var sitePausedReason: PausedReason? {
+        switch self {
+        case .authorized: return nil
+        case .denied(let denial): return denial.sitePausedReason
+        }
+    }
+
+    public var filteringConflictReason: RevisionConflictReason? {
+        switch self {
+        case .authorized: return nil
+        case .denied(let denial): return denial.filteringConflictReason
         }
     }
 }
