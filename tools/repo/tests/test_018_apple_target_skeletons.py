@@ -806,6 +806,7 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
             "policy-gate": {"result": "success"},
             "policy-approval": {"result": "skipped"},
             "actionlint": {"result": "skipped"},
+            "check-r1-performance": {"result": "success"},
             "check-apple": {"result": "skipped"},
         }
         self.assertEqual(

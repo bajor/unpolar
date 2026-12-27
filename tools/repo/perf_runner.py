@@ -315,6 +315,18 @@ def _detect_floor_mobile(
     )
 
 
+def _check_devtools_security(root: Path) -> str | None:
+    if sys.platform != "darwin":
+        return None
+    proc = _run_cmd(["DevToolsSecurity", "-status"], cwd=root, timeout=10)
+    if proc.returncode == 0 and "currently disabled" in proc.stdout.lower():
+        return (
+            "PERF-09: BLOCKED — macOS DevToolsSecurity is disabled "
+            "(run 'sudo DevToolsSecurity -enable' so xcodebuild UI Automation does not prompt for Password:)"
+        )
+    return None
+
+
 def detect_floor_device(
     root: Path,
     device: FloorDevice,
@@ -322,6 +334,10 @@ def detect_floor_device(
     devicectl_json: Path | None = None,
 ) -> tuple[DeviceDescriptor | None, str | None]:
     """Discover physical floor device readiness without exposing device identifiers."""
+    if devicectl_json is None:
+        sec_err = _check_devtools_security(root)
+        if sec_err is not None:
+            return None, sec_err
     if device is FloorDevice.FLOOR_MAC:
         return _detect_floor_mac(root)
     return _detect_floor_mobile(root, devicectl_json=devicectl_json)
@@ -868,7 +884,7 @@ def run_physical_benchmark(
             "CODE_SIGN_IDENTITY=Apple Development",
             f"DEVELOPMENT_TEAM={resolved_team}",
         ]
-        proc = _run_cmd(cmd, cwd=root, timeout=480, detach_tty=True)
+        proc = _run_cmd(cmd, cwd=root, timeout=900, detach_tty=True)
         if proc.returncode != 0:
             tail = "\n".join(f"{proc.stdout}\n{proc.stderr}".strip().splitlines()[-30:])
             return PerfRunResult(1, "fail", f"PERF-09: xcodebuild test failed on {device.value}:\n{tail}")

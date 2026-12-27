@@ -398,6 +398,7 @@ class Task016TraceabilityAndTestInventoryTests(unittest.TestCase):
                 "check-changelog": {"result": "success"},
                 "check-behavioral-coverage": {"result": "success"},
                 "check-traceability": {"result": "success"},
+                "check-r1-performance": {"result": "success"},
             }
             held_errs = evaluate_ci_gate(
                 needs=needs_waiting,

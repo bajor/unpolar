@@ -163,6 +163,7 @@ def _seed_minimal_skills_lock(repo: Path) -> None:
         "verify-r1-boundaries",
         "verify-unpolar",
         "changelog-entry",
+        "device-perf",
         "scenario-coverage",
         "perf-check",
         "perf-report",
