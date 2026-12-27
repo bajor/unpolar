@@ -16,7 +16,7 @@ import tarfile
 import tempfile
 import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -100,20 +100,7 @@ class MutationEvaluation:
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize evaluation summary as JSON-compatible dict."""
-        return {
-            "tool": self.tool,
-            "ok": self.ok,
-            "killed": self.killed,
-            "survived": self.survived,
-            "no_coverage": self.no_coverage,
-            "invalid": self.invalid,
-            "timeout": self.timeout,
-            "runtime_error": self.runtime_error,
-            "other_unresolved": self.other_unresolved,
-            "valid_executed": self.valid_executed,
-            "effective_kill_rate_pct": self.effective_kill_rate_pct,
-            "errors": list(self.errors),
-        }
+        return asdict(self)
 
 
 def load_mutation_pins(root: Path) -> tuple[MutationToolchainPins | None, list[str]]:
@@ -149,13 +136,12 @@ def _finalize_evaluation(
     timeout: int,
     runtime_error: int,
     other_unresolved: int,
-    allow_timeouts: bool = False,
 ) -> MutationEvaluation:
     valid_executed = killed + survived + no_coverage
     errors: list[str] = []
     if valid_executed <= 0:
         errors.append(f"MUT-01 ({tool}): zero valid mutants executed (invalid={invalid}, timeout={timeout})")
-    if timeout > 0 and not allow_timeouts:
+    if timeout > 0:
         errors.append(f"MUT-01 ({tool}): {timeout} mutant(s) timed out; timeouts make nightly validation nonpassing")
     if runtime_error > 0:
         errors.append(
@@ -184,7 +170,6 @@ def evaluate_stryker_report(
     report: dict[str, Any],
     *,
     count_compile_error_as_killed: bool = False,
-    allow_timeouts: bool = False,
 ) -> MutationEvaluation:
     """Evaluate a Stryker JSON report strictly under section 27.4 rules."""
     killed = survived = no_coverage = invalid = timeout = runtime_error = other = 0
@@ -220,7 +205,6 @@ def evaluate_stryker_report(
         timeout=timeout,
         runtime_error=runtime_error,
         other_unresolved=other,
-        allow_timeouts=allow_timeouts,
     )
 
 
@@ -228,7 +212,6 @@ def evaluate_muter_report(
     report: dict[str, Any],
     *,
     count_build_error_as_killed: bool = False,
-    allow_timeouts: bool = False,
 ) -> MutationEvaluation:
     """Evaluate a Muter JSON report strictly under section 27.4 rules (ignoring runtimeError kill inflation)."""
     killed = survived = no_coverage = invalid = timeout = runtime_error = other = 0
@@ -264,16 +247,30 @@ def evaluate_muter_report(
         timeout=timeout,
         runtime_error=runtime_error,
         other_unresolved=other,
-        allow_timeouts=allow_timeouts,
     )
 
 
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+def _mutation_summary(
+    target: RegisteredMutationTarget,
+    *,
+    tool: str,
+    tool_version: str,
+    errors: list[str],
+    **extra: Any,
+) -> dict[str, Any]:
+    return {
+        "schema_version": 1,
+        "gate": "MUT-01",
+        "module": target.module_id,
+        "language": target.language,
+        "tool": tool,
+        "tool_version": tool_version,
+        "files": list(target.files),
+        "advisory": target.advisory,
+        "ok": not errors,
+        **extra,
+        "errors": errors,
+    }
 
 
 def resolve_muter_binary(pins: MutationToolchainPins) -> tuple[Path | None, str | None]:
@@ -304,7 +301,8 @@ def resolve_muter_binary(pins: MutationToolchainPins) -> tuple[Path | None, str 
                 urllib.request.urlretrieve(pins.muter_url, tarball)
             except OSError as exc:
                 return None, f"MUT-01: failed to download muter {pins.muter_version} ({exc})"
-            actual = _sha256_file(tarball)
+            with tarball.open("rb") as fh:
+                actual = hashlib.file_digest(fh, "sha256").hexdigest()
             if actual != pins.muter_sha256:
                 return None, f"MUT-01: muter tarball SHA-256 mismatch (got {actual}, expected {pins.muter_sha256})"
             with tarfile.open(tarball, "r:gz") as tf:
@@ -366,8 +364,6 @@ def resolve_mutation_target(
         return None, [f"MUT-01: no nonempty mutation target registered for '{cleaned_mod}/{cleaned_lang}'"]
 
     files = files_override or registered.files
-    if not files:
-        return None, [f"MUT-01: empty file list for '{cleaned_mod}/{cleaned_lang}'"]
     missing = [rel for rel in files if not (root / rel).is_file()]
     if missing:
         return None, [f"MUT-01: missing mutation target file(s): {', '.join(missing)}"]
@@ -450,8 +446,7 @@ def _run_stryker_target(
         except subprocess.TimeoutExpired:
             return None, [f"MUT-01 (stryker): worker run timed out after {timeout_seconds}s"]
         finally:
-            if stryker_tmp.exists():
-                shutil.rmtree(stryker_tmp, ignore_errors=True)
+            shutil.rmtree(stryker_tmp, ignore_errors=True)
 
     if not raw_report.is_file():
         detail = (proc.stderr or proc.stdout).strip()
@@ -462,19 +457,13 @@ def _run_stryker_target(
     errors = list(evaluation.errors)
     if proc.returncode != 0 and not errors:
         errors.append(f"MUT-01 (stryker): exited {proc.returncode}")
-    summary = {
-        "schema_version": 1,
-        "gate": "MUT-01",
-        "module": target.module_id,
-        "language": "typescript",
-        "tool": "stryker",
-        "tool_version": pins.stryker_version,
-        "files": list(target.files),
-        "advisory": target.advisory,
-        "ok": not errors,
-        "evaluation": evaluation.to_dict(),
-        "errors": errors,
-    }
+    summary = _mutation_summary(
+        target,
+        tool="stryker",
+        tool_version=pins.stryker_version,
+        errors=errors,
+        evaluation=evaluation.to_dict(),
+    )
     (out_dir / f"{target.module_id}-typescript-summary.json").write_text(
         json.dumps(summary, indent=2) + "\n", encoding="utf-8"
     )
@@ -552,9 +541,7 @@ def _run_muter_target(
         except subprocess.TimeoutExpired:
             return None, [f"MUT-01 (muter): worker run timed out after {timeout_seconds}s"]
         finally:
-            mutated_copy = Path(f"{staged}_mutated")
-            if mutated_copy.exists():
-                shutil.rmtree(mutated_copy, ignore_errors=True)
+            shutil.rmtree(Path(f"{staged}_mutated"), ignore_errors=True)
 
     combined = "\n".join(part for part in (proc.stdout.strip(), proc.stderr.strip()) if part)
     if not raw_report.is_file():
@@ -565,19 +552,13 @@ def _run_muter_target(
             else f"MUT-01 (muter): report missing (exit {proc.returncode}): {combined[-400:]}"
         )
         return (
-            {
-                "schema_version": 1,
-                "gate": "MUT-01",
-                "module": target.module_id,
-                "language": "swift",
-                "tool": "muter",
-                "tool_version": pins.muter_version,
-                "files": list(target.files),
-                "advisory": target.advisory,
-                "ok": False,
-                "baseline_compile_abort": baseline_compile_abort,
-                "errors": [err],
-            },
+            _mutation_summary(
+                target,
+                tool="muter",
+                tool_version=pins.muter_version,
+                errors=[err],
+                baseline_compile_abort=baseline_compile_abort,
+            ),
             [err],
         )
 
@@ -586,19 +567,13 @@ def _run_muter_target(
     errors = list(evaluation.errors)
     if proc.returncode != 0 and not errors:
         errors.append(f"MUT-01 (muter): exited {proc.returncode}")
-    summary = {
-        "schema_version": 1,
-        "gate": "MUT-01",
-        "module": target.module_id,
-        "language": "swift",
-        "tool": "muter",
-        "tool_version": pins.muter_version,
-        "files": list(target.files),
-        "advisory": target.advisory,
-        "ok": not errors,
-        "evaluation": evaluation.to_dict(),
-        "errors": errors,
-    }
+    summary = _mutation_summary(
+        target,
+        tool="muter",
+        tool_version=pins.muter_version,
+        errors=errors,
+        evaluation=evaluation.to_dict(),
+    )
     (out_dir / f"{target.module_id}-swift-summary.json").write_text(
         json.dumps(summary, indent=2) + "\n", encoding="utf-8"
     )
@@ -672,23 +647,13 @@ def run_module_mutation(
 
 def run_module_mutation_cli(root: Path, args: argparse.Namespace) -> int:
     """Execute `tools/repo module-mutation` from CLI arguments."""
-    out_dir = None
-    if args.output_dir is not None:
-        out_dir = args.output_dir if args.output_dir.is_absolute() else (root / args.output_dir)
-    work_dir = None
-    if args.work_dir is not None:
-        work_dir = args.work_dir if args.work_dir.is_absolute() else (root / args.work_dir)
+    out_dir = root / args.output_dir if args.output_dir is not None else None
     summary, errors = run_module_mutation(
         root,
         module_id=args.module,
         language=args.lang,
-        files_override=tuple(args.files),
-        tsconfig_override=args.tsconfig,
-        swift_filter_override=args.swift_filter,
-        work_dir=work_dir,
         output_dir=out_dir,
         timeout_seconds=args.timeout_seconds,
-        mutant_timeout_ms=args.mutant_timeout_ms,
         dry_run=args.dry_run,
     )
     if summary is not None and args.json:
@@ -721,10 +686,6 @@ def register_mutation_cli(
     )
     parser.add_argument("--module", required=True, help="Registered module ID")
     parser.add_argument("--lang", required=True, help="Language (typescript or swift)")
-    parser.add_argument("--files", action="append", default=[], help="Override relative files to mutate")
-    parser.add_argument("--tsconfig", default=None, help="Override tsconfig path for Stryker")
-    parser.add_argument("--swift-filter", default=None, help="Override swift test --filter for Muter")
-    parser.add_argument("--work-dir", type=Path, default=None, help="Override working directory for fixture tests")
     parser.add_argument("--output-dir", type=Path, default=None, help="Directory for JSON mutation artifacts")
     parser.add_argument(
         "--timeout-seconds",
@@ -732,7 +693,6 @@ def register_mutation_cli(
         default=DEFAULT_MUTATION_TIMEOUT_SECONDS,
         help="Hard wall-clock timeout for mutation run",
     )
-    parser.add_argument("--mutant-timeout-ms", type=int, default=5000, help="Per-mutant timeoutMS for Stryker")
     parser.add_argument("--dry-run", action="store_true", help="Print resolved mutation plan without executing")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     commands["module-mutation"] = run_module_mutation_cli

@@ -17,7 +17,7 @@ import tarfile
 import tempfile
 import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any
@@ -65,19 +65,7 @@ class FormalRunVerdict:
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize verdict to JSON-compatible dictionary."""
-        return {
-            "status": self.status.value,
-            "ok": self.ok,
-            "returncode": self.returncode,
-            "states_generated": self.states_generated,
-            "distinct_states": self.distinct_states,
-            "initial_states": self.initial_states,
-            "search_depth": self.search_depth,
-            "violated_invariant": self.violated_invariant,
-            "deadlock_detected": self.deadlock_detected,
-            "counterexample_states": list(self.counterexample_states),
-            "detail": self.detail,
-        }
+        return {**asdict(self), "status": self.status.value}
 
 
 @dataclass(frozen=True)
@@ -143,74 +131,36 @@ def evaluate_tlc_output(
     trace_states = tuple(f"State {m.group(1)}: <{m.group(2)}>" for m in TRACE_STATE_RE.finditer(combined))
 
     if timed_out:
-        return FormalRunVerdict(
-            FormalVerdictStatus.TIMEOUT,
-            False,
-            returncode,
-            states_generated,
-            distinct_states,
-            initial_states,
-            search_depth,
-            violated_invariant,
-            deadlock_detected,
-            trace_states,
-            "FORM-01: TLC model-checking run exceeded wall-clock timeout",
-        )
-    if violated_invariant is not None or deadlock_detected:
+        status = FormalVerdictStatus.TIMEOUT
+        detail = "FORM-01: TLC model-checking run exceeded wall-clock timeout"
+    elif violated_invariant is not None or deadlock_detected:
         reason = f"invariant '{violated_invariant}' violated" if violated_invariant is not None else "deadlock reached"
-        return FormalRunVerdict(
-            FormalVerdictStatus.COUNTEREXAMPLE,
-            False,
-            returncode,
-            states_generated,
-            distinct_states,
-            initial_states,
-            search_depth,
-            violated_invariant,
-            deadlock_detected,
-            trace_states,
-            f"FORM-01: counterexample reported ({reason}; trace_states={len(trace_states)})",
-        )
-    if returncode != 0:
-        return FormalRunVerdict(
-            FormalVerdictStatus.ERROR,
-            False,
-            returncode,
-            states_generated,
-            distinct_states,
-            initial_states,
-            search_depth,
-            None,
-            False,
-            trace_states,
-            f"FORM-01: TLC exited with non-zero status {returncode}",
-        )
-    if require_explored_states and (distinct_states <= 0 or states_generated <= 0):
-        return FormalRunVerdict(
-            FormalVerdictStatus.ZERO_STATES,
-            False,
-            returncode,
-            states_generated,
-            distinct_states,
-            initial_states,
-            search_depth,
-            None,
-            False,
-            trace_states,
-            "FORM-01: model explored zero states (distinct_states=0); zero-state runs must fail",
+        status = FormalVerdictStatus.COUNTEREXAMPLE
+        detail = f"FORM-01: counterexample reported ({reason}; trace_states={len(trace_states)})"
+    elif returncode != 0:
+        status = FormalVerdictStatus.ERROR
+        detail = f"FORM-01: TLC exited with non-zero status {returncode}"
+    elif require_explored_states and (distinct_states <= 0 or states_generated <= 0):
+        status = FormalVerdictStatus.ZERO_STATES
+        detail = "FORM-01: model explored zero states (distinct_states=0); zero-state runs must fail"
+    else:
+        status = FormalVerdictStatus.PASS
+        detail = (
+            f"FORM-01: OK (states_generated={states_generated}, "
+            f"distinct_states={distinct_states}, depth={search_depth})"
         )
     return FormalRunVerdict(
-        FormalVerdictStatus.PASS,
-        True,
-        returncode,
-        states_generated,
-        distinct_states,
-        initial_states,
-        search_depth,
-        None,
-        False,
-        trace_states,
-        f"FORM-01: OK (states_generated={states_generated}, distinct_states={distinct_states}, depth={search_depth})",
+        status=status,
+        ok=status is FormalVerdictStatus.PASS,
+        returncode=returncode,
+        states_generated=states_generated,
+        distinct_states=distinct_states,
+        initial_states=initial_states,
+        search_depth=search_depth,
+        violated_invariant=violated_invariant,
+        deadlock_detected=deadlock_detected,
+        counterexample_states=trace_states,
+        detail=detail,
     )
 
 
@@ -222,11 +172,8 @@ def _formal_cache_dir() -> Path:
 
 
 def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
     with path.open("rb") as fh:
-        for chunk in iter(lambda: fh.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+        return hashlib.file_digest(fh, "sha256").hexdigest()
 
 
 def _resolve_tla2tools_jar(pins: FormalToolchainPins) -> tuple[Path | None, str | None]:
@@ -426,20 +373,19 @@ def run_formal_canary(
 
     errors: list[str] = []
     pass_v = verdicts["bounded_pass"]
-    if not pass_v.ok or pass_v.distinct_states <= 0:
+    if not pass_v.ok:
         errors.append(f"FORM-01: bounded passing canary failed ({pass_v.detail})")
 
     viol_v = verdicts["invariant_violation"]
     if (
-        viol_v.ok
-        or viol_v.status is not FormalVerdictStatus.COUNTEREXAMPLE
+        viol_v.status is not FormalVerdictStatus.COUNTEREXAMPLE
         or viol_v.violated_invariant != "AuthRequiresActive"
         or not viol_v.counterexample_states
     ):
         errors.append(f"FORM-01: invariant-violation canary did not report expected counterexample ({viol_v.detail})")
 
     zero_v = verdicts["zero_states"]
-    if zero_v.ok or zero_v.status is not FormalVerdictStatus.ZERO_STATES or zero_v.distinct_states != 0:
+    if zero_v.status is not FormalVerdictStatus.ZERO_STATES or zero_v.distinct_states != 0:
         errors.append(f"FORM-01: zero-states canary did not fail closed ({zero_v.detail})")
 
     summary: dict[str, Any] = {
@@ -463,34 +409,7 @@ def run_formal_canary(
 
 def run_formal_canary_cli(root: Path, args: argparse.Namespace) -> int:
     """Execute `tools/repo check-formal-canary` from CLI arguments."""
-    out_dir = None
-    if args.output_dir is not None:
-        out_dir = args.output_dir if args.output_dir.is_absolute() else (root / args.output_dir)
-
-    if args.spec is not None:
-        if args.config is None:
-            print("FORM-01: --config is required when --spec is supplied", file=sys.stderr)
-            return 1
-        spec_p = args.spec if args.spec.is_absolute() else (root / args.spec)
-        cfg_p = args.config if args.config.is_absolute() else (root / args.config)
-        verdict, errs = run_tlc_model(
-            root,
-            spec_p,
-            cfg_p,
-            timeout_seconds=args.timeout_seconds,
-            require_explored_states=not args.allow_zero_states_for_test,
-        )
-        if errs or verdict is None:
-            for err in errs:
-                print(err, file=sys.stderr)
-            return 1
-        if args.json:
-            print(json.dumps(verdict.to_dict(), indent=2))
-        else:
-            stream = sys.stdout if verdict.ok else sys.stderr
-            print(verdict.detail, file=stream)
-        return 0 if verdict.ok else 1
-
+    out_dir = root / args.output_dir if args.output_dir is not None else None
     summary, errs = run_formal_canary(root, output_dir=out_dir, timeout_seconds=args.timeout_seconds)
     if summary is not None and args.json:
         print(json.dumps(summary, indent=2))
@@ -519,8 +438,6 @@ def register_formal_cli(
         "check-formal-canary",
         help="Run pinned TLC FORM-01 bounded state-machine canary (Task 025)",
     )
-    parser.add_argument("--spec", type=Path, default=None, help="Run a single TLA+ specification file")
-    parser.add_argument("--config", type=Path, default=None, help="TLC .cfg file for --spec")
     parser.add_argument(
         "--timeout-seconds",
         type=int,
@@ -529,5 +446,4 @@ def register_formal_cli(
     )
     parser.add_argument("--output-dir", type=Path, default=None, help="Directory for JSON summary artifact")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
-    parser.add_argument("--allow-zero-states-for-test", action="store_true", help=argparse.SUPPRESS)
     commands["check-formal-canary"] = run_formal_canary_cli
