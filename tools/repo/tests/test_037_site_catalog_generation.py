@@ -339,26 +339,37 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
             self.assertFalse(tag_res.ok)
             self.assertTrue(any("PIN-01" in e and "ancestor" in e for e in tag_res.errors), tag_res.errors)
 
-            # Deterministic local HTTP + local git remote verification for verify_remote_sites_release (PIN-01).
+            # Deterministic local HTTP + local git remote verification for verify_remote_sites_release (PIN-01):
+            # valid main tag passes; genuinely missing git tag (with matching release.json/SHA256SUMS),
+            # non-main tag, and SHA256SUMS mismatch each fail PIN-01.
             http_dir = tmp_path / "release-http"
             http_dir.mkdir()
             good_sri = "sha512-" + "B" * 86 + "=="
-            good_rel_bytes = json.dumps(
-                {
-                    "schema_version": 1,
-                    "tag": "v2.0.0",
-                    "commit_sha": main_sha,
-                    "tarball": "unpolar-sites-v2.0.0.tgz",
-                    "tarball_sha256": "a" * 64,
-                    "tarball_sri_sha512": good_sri,
-                }
-            ).encode("utf-8")
-            (http_dir / "release.json").write_bytes(good_rel_bytes)
-            rel_sha = hashlib.sha256(good_rel_bytes).hexdigest()
-            (http_dir / "SHA256SUMS").write_text(
-                f"{'a' * 64}  unpolar-sites-v2.0.0.tgz\n{rel_sha}  release.json\n",
-                encoding="utf-8",
-            )
+
+            def _seed_release_dir(target_dir: Path, *, tag_name: str, sha: str, tamper_sums: bool = False) -> None:
+                target_dir.mkdir(parents=True, exist_ok=True)
+                rel_bytes = json.dumps(
+                    {
+                        "schema_version": 1,
+                        "tag": tag_name,
+                        "commit_sha": sha,
+                        "tarball": f"unpolar-sites-{tag_name}.tgz",
+                        "tarball_sha256": "a" * 64,
+                        "tarball_sri_sha512": good_sri,
+                    }
+                ).encode("utf-8")
+                (target_dir / "release.json").write_bytes(rel_bytes)
+                rel_sha = "0" * 64 if tamper_sums else hashlib.sha256(rel_bytes).hexdigest()
+                (target_dir / "SHA256SUMS").write_text(
+                    f"{'a' * 64}  unpolar-sites-{tag_name}.tgz\n{rel_sha}  release.json\n",
+                    encoding="utf-8",
+                )
+
+            side_sha = _git(sites_git, "rev-parse", "refs/tags/v1.0.0^{commit}").stdout.strip()
+            _seed_release_dir(http_dir / "v2.0.0", tag_name="v2.0.0", sha=main_sha)
+            _seed_release_dir(http_dir / "v1.9.0", tag_name="v1.9.0", sha=main_sha)
+            _seed_release_dir(http_dir / "v1.0.0", tag_name="v1.0.0", sha=side_sha)
+            _seed_release_dir(http_dir / "bad-sums", tag_name="v2.0.0", sha=main_sha, tamper_sums=True)
 
             class _QuietHandler(http.server.SimpleHTTPRequestHandler):
                 def log_message(self, fmt: str, *args: object) -> None:
@@ -375,7 +386,7 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
                         tag="v2.0.0",
                         expected_commit=main_sha,
                         expected_sri=good_sri,
-                        release_base_url=base_url,
+                        release_base_url=f"{base_url}/v2.0.0",
                         git_remote_url=str(sites_git),
                     ),
                     [],
@@ -384,10 +395,28 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
                     tag="v1.9.0",
                     expected_commit=main_sha,
                     expected_sri=good_sri,
-                    release_base_url=base_url,
+                    release_base_url=f"{base_url}/v1.9.0",
                     git_remote_url=str(sites_git),
                 )
-                self.assertTrue(any("PIN-01" in e for e in missing_tag_errs), missing_tag_errs)
+                self.assertTrue(any("does not exist" in e for e in missing_tag_errs), missing_tag_errs)
+
+                non_main_errs = verify_remote_sites_release(
+                    tag="v1.0.0",
+                    expected_commit=side_sha,
+                    expected_sri=good_sri,
+                    release_base_url=f"{base_url}/v1.0.0",
+                    git_remote_url=str(sites_git),
+                )
+                self.assertTrue(any("ancestor" in e for e in non_main_errs), non_main_errs)
+
+                bad_sums_errs = verify_remote_sites_release(
+                    tag="v2.0.0",
+                    expected_commit=main_sha,
+                    expected_sri=good_sri,
+                    release_base_url=f"{base_url}/bad-sums",
+                    git_remote_url=str(sites_git),
+                )
+                self.assertTrue(any("SHA256SUMS" in e for e in bad_sums_errs), bad_sums_errs)
             finally:
                 server.shutdown()
                 server.server_close()
@@ -426,38 +455,55 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
             self.assertTrue(without_stale_compare.ok, "build_sites_bundle without stale diff misses committed drift")
             cat_path.write_text(orig_cat, encoding="utf-8")
 
-            # 7. gen-sites preserves unknown static manifest keys and rejects optional_host_permissions in write mode;
-            #    future-release declared site directories are not misreported as orphans.
+            # 7. Future-release declared site directories are not misreported as orphans, while unsupported
+            #    manifest keys (optional_permissions, web_accessible_resources, optional_host_permissions) and
+            #    tampered MV3 core fields each fail SITE-01 in both write and --check modes.
             custom_man = tmp_path / "custom-manifest.json"
-            custom_doc = json.loads(orig_man)
-            custom_doc["browser_specific_settings"] = {"gecko": {"id": "unpolar@example.invalid"}}
-            _write_json(custom_man, custom_doc)
+            custom_man.write_text(orig_man, encoding="utf-8")
             custom_cat = tmp_path / "custom-catalog.json"
             r2_reg = tmp_path / "modules.r2.yaml"
             _write_registry_with_sites(r2_reg, [{"id": "future-r2", "release": "R2"}])
             r2_pkg = tmp_path / "r2-sites-pkg"
             _seed_fixture_sites_package(r2_pkg, {"future-r2": {**SAMPLE_FIXTURE_PLUGIN, "siteId": "future-r2"}})
-            preserved = write_generated_sites(
+            r2_ok = write_generated_sites(
                 repo,
                 registry_path=r2_reg,
                 sites_package_dir=r2_pkg,
                 catalog_output=custom_cat,
                 manifest_output=custom_man,
             )
-            self.assertTrue(preserved.ok, preserved.errors)
-            self.assertEqual(
-                json.loads(custom_man.read_text(encoding="utf-8"))["browser_specific_settings"],
-                {"gecko": {"id": "unpolar@example.invalid"}},
-            )
-            opt_man = tmp_path / "opt-manifest.json"
-            opt_doc = json.loads(orig_man)
-            opt_doc["optional_host_permissions"] = ["https://example.com/*"]
-            _write_json(opt_man, opt_doc)
-            opt_res = write_generated_sites(repo, catalog_output=custom_cat, manifest_output=opt_man)
-            self.assertFalse(opt_res.ok)
-            self.assertTrue(
-                any("SITE-01" in e and "optional_host_permissions" in e for e in opt_res.errors), opt_res.errors
-            )
+            self.assertTrue(r2_ok.ok, r2_ok.errors)
+
+            for field_name, bad_val, expected_token in (
+                ("optional_host_permissions", ["https://example.com/*"], "optional_host_permissions"),
+                ("optional_permissions", ["https://evil.example/*"], "optional_permissions"),
+                (
+                    "web_accessible_resources",
+                    [{"resources": ["*"], "matches": ["https://evil.example/*"]}],
+                    "web_accessible_resources",
+                ),
+                ("manifest_version", 2, "manifest_version"),
+                ("permissions", ["nativeMessaging", "storage", "tabs", "cookies"], "permissions"),
+                ("background", {"scripts": ["background.js"], "persistent": True}, "background"),
+            ):
+                bad_man_path = tmp_path / f"bad-{field_name}.json"
+                bad_doc = json.loads(orig_man)
+                bad_doc[field_name] = bad_val
+                _write_json(bad_man_path, bad_doc)
+                write_res = write_generated_sites(repo, catalog_output=custom_cat, manifest_output=bad_man_path)
+                self.assertFalse(write_res.ok, f"write_generated_sites unexpectedly accepted {field_name}")
+                self.assertTrue(
+                    any("SITE-01" in e and expected_token in e for e in write_res.errors),
+                    write_res.errors,
+                )
+                chk_res = check_generated_sites(
+                    repo, catalog_output=custom_cat, manifest_output=bad_man_path, scan_sources=False
+                )
+                self.assertFalse(chk_res.ok, f"check_generated_sites unexpectedly accepted {field_name}")
+                self.assertTrue(
+                    any("SITE-01" in e and expected_token in e for e in chk_res.errors),
+                    chk_res.errors,
+                )
 
     def test_b4_generated_catalog_entry_declares_scope_only_with_no_activation_state(self) -> None:
         """@task-037 @REQ-SITE-CHOICE B4: regenerated catalog entry carries scope only and zero activation state or default."""

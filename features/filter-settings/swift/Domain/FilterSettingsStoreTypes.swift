@@ -83,6 +83,12 @@ public struct SitePreferenceEntry: Equatable, Hashable, Sendable {
     }
 }
 
+/// Safari host-access state gating whether the extension may read a site (`SITE-01`, task 037).
+public enum SafariHostAccess: Equatable, Hashable, Sendable {
+    case granted
+    case denied
+}
+
 /// Device-local `UserPreferences` entity (`filter-settings` owner, `PRIV-03`).
 public struct UserPreferencesRecord: Equatable, Hashable, Sendable {
     public let schemaVersion: Int
@@ -135,8 +141,8 @@ public struct UserPreferencesRecord: Equatable, Hashable, Sendable {
         siteChoices.first(where: { $0.siteId == siteId })?.enabled ?? true
     }
 
-    public func canReadSite(_ siteId: SiteId, safariHostAccessGranted: Bool) -> Bool {
-        safariHostAccessGranted && globalFilteringEnabled && isSiteEnabled(siteId)
+    public func canReadSite(_ siteId: SiteId, safariHostAccess: SafariHostAccess) -> Bool {
+        safariHostAccess == .granted && globalFilteringEnabled && isSiteEnabled(siteId)
     }
 
     public func boundedSiteChoices(

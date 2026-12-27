@@ -20,8 +20,8 @@ struct SiteChoiceDefaultsTests {
         #expect(prefs.isSiteEnabled(newlyAdded) == true)
         #expect(prefs.isSiteEnabled(existingOff) == false)
         // Safari access still gates reading even when a newly added catalog site defaults on.
-        #expect(prefs.canReadSite(newlyAdded, safariHostAccessGranted: false) == false)
-        #expect(prefs.canReadSite(newlyAdded, safariHostAccessGranted: true) == true)
-        #expect(prefs.canReadSite(existingOff, safariHostAccessGranted: true) == false)
+        #expect(prefs.canReadSite(newlyAdded, safariHostAccess: .denied) == false)
+        #expect(prefs.canReadSite(newlyAdded, safariHostAccess: .granted) == true)
+        #expect(prefs.canReadSite(existingOff, safariHostAccess: .granted) == false)
     }
 }
