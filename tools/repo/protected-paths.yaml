@@ -53,6 +53,8 @@ verification_skills:
   - .agents/skills/architecture-diagram/**
   - .agents/skills/changelog-entry/**
   - .agents/skills/device-perf/**
+  - .agents/skills/entire/**
+  - .agents/skills/entire-search/**
   - .agents/skills/perf-check/**
   - .agents/skills/perf-report/**
   - .agents/skills/scenario-coverage/**
