@@ -465,6 +465,7 @@ class P01FoundationTests(unittest.TestCase):
                 "perf/bundled-models.lock.json",
             },
             "tools/repo/module_check.py": {"Package.swift", "package.json"},
+            "tools/repo/mutation.py": {"Package.swift", "Package.resolved"},
             "tools/repo/ownership.py": {"modules.yaml"},
             "tools/repo/perf_validators.py": {"perf/budgets.yaml", "perf/memory-ledger.yaml"},
             "tools/repo/r1_performance.py": {"perf/budgets.yaml", "perf/memory-ledger.yaml"},

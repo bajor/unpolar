@@ -38,10 +38,10 @@ REF ?=
 PERF_REPO ?= $(UNPOLAR_PERFORMANCE_REPO)
 REPORT_COMMIT ?= HEAD
 
-.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens visual-check check-release generate-project impact module-check changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts check-graph check-licenses check-security check-privacy check-memory-ledger check-budgets check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-visual-reports check-apple apple-test apple-smoke check-fast check check-all-portable check-all-macos check-all test
+.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens visual-check check-release generate-project impact module-check module-mutation check-formal-canary changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts check-graph check-licenses check-security check-privacy check-memory-ledger check-budgets check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-perf-reports check-ux-reports check-visual-reports check-apple apple-test apple-smoke check-fast check check-all-portable check-all-macos check-all test
 
 help:
-	@echo "Targets: bootstrap, sync-ts, sync-macos-tools, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, gen-arch-diagram, check-arch-diagram, gen-tokens, check-tokens, visual-check, check-release, generate-project, impact, module-check, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-privacy, check-memory-ledger, check-budgets, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-visual-reports, check-apple, apple-test, apple-smoke, check, check-all-portable, check-all-macos, check-all, test"
+	@echo "Targets: bootstrap, sync-ts, sync-macos-tools, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, gen-arch-diagram, check-arch-diagram, gen-tokens, check-tokens, visual-check, check-release, generate-project, impact, module-check, module-mutation, check-formal-canary, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-privacy, check-memory-ledger, check-budgets, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-perf-reports, check-ux-reports, check-visual-reports, check-apple, apple-test, apple-smoke, check, check-all-portable, check-all-macos, check-all, test"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -156,6 +156,19 @@ module-check:
 	if [ -n "$(PROP_BUDGET)" ]; then set -- "$$@" --prop-budget "$(PROP_BUDGET)"; fi; \
 	if [ "$(DRY_RUN)" = "1" ]; then set -- "$$@" --dry-run; fi; \
 	$(REPO_PY) "$$@"
+
+module-mutation:
+	@mod_lang="$(_EFFECTIVE_MODULE_LANG)"; \
+	if [ -z "$(MODULE)" ] || [ -z "$$mod_lang" ]; then \
+		echo "module-mutation: MODULE=<id> and LANG=<typescript|swift> are required" >&2; \
+		exit 1; \
+	fi; \
+	set -- tools/repo module-mutation --module "$(MODULE)" --lang "$$mod_lang"; \
+	if [ "$(DRY_RUN)" = "1" ]; then set -- "$$@" --dry-run; fi; \
+	$(REPO_PY) "$$@"
+
+check-formal-canary:
+	@$(REPO_PY) tools/repo check-formal-canary
 
 changed-files:
 	@set -- tools/repo affected --changed-files; \

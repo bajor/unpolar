@@ -1,0 +1,214 @@
+{
+  "schema_version": 1,
+  "task_id": "025",
+  "verified_date": "2026-12-27",
+  "release": "R1",
+  "pr_blocking_removed_per_adr_0064": true,
+  "training_language_mutation_excluded_in_r1": {
+    "tool": "mutmut",
+    "language": "python",
+    "installed": false,
+    "reason": "R1 is inference-only (ADR-0055); no training feature exists in R1."
+  },
+  "toolchain_pins": {
+    "stryker": {
+      "version": "10.2.0",
+      "packages": [
+        "@stryker-mutator/core",
+        "@stryker-mutator/vitest-runner",
+        "@stryker-mutator/typescript-checker"
+      ],
+      "license": "Apache-2.0",
+      "lockfile": "pnpm-lock.yaml",
+      "toolchain_key": "pinned_check_tools.stryker"
+    },
+    "muter": {
+      "version": "17",
+      "archive_sha256": "77d8fd147fadb25d838e8673cfc78747bf6f17c1b73727197b77c20e3ab54210",
+      "license": "MIT",
+      "lockfile": "tools/repo/toolchain.json",
+      "toolchain_key": "pinned_check_tools.muter"
+    },
+    "tla2tools": {
+      "version": "1.7.4",
+      "tlc_version": "2.19",
+      "jar_sha256": "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88",
+      "license": "MIT",
+      "lockfile": "tools/repo/toolchain.json",
+      "toolchain_key": "pinned_check_tools.tla2tools"
+    },
+    "temurin_jre": {
+      "version": "21.0.13.1+2",
+      "license": "GPL-2.0-only WITH Classpath-exception-2.0",
+      "lockfile": "tools/repo/toolchain.json",
+      "toolchain_key": "pinned_check_tools.temurin_jre"
+    }
+  },
+  "catalog_alignment": {
+    "MUT-01": {
+      "stage": "N",
+      "pr_blocking": false,
+      "nightly_jobs": [
+        "nightly-mutation-ts",
+        "nightly-mutation-swift"
+      ],
+      "commands": [
+        "make module-mutation MODULE=shared-contracts LANG=typescript",
+        "make module-mutation MODULE=shared-contracts LANG=swift",
+        "make module-mutation MODULE=consent LANG=swift"
+      ],
+      "tools": {
+        "typescript": "stryker",
+        "swift": "muter",
+        "python": "excluded_in_r1"
+      },
+      "policy": {
+        "compile_invalid_counted_as_killed": false,
+        "timeout_makes_validation_nonpassing": true,
+        "runtime_error_inflates_killed": false,
+        "zero_valid_mutants_fails": true,
+        "swift_continue_on_error": true
+      }
+    },
+    "FORM-01": {
+      "stage": "N",
+      "r1_scope": "nightly_tlc_toolchain_canary",
+      "full_model_management_activation": "R2 (card 077 / FV-04)",
+      "pr_blocking": false,
+      "nightly_jobs": [
+        "nightly-formal-canary"
+      ],
+      "commands": [
+        "make check-formal-canary"
+      ],
+      "tool": "tlc",
+      "pinned_flags": [
+        "-workers",
+        "1",
+        "-fp",
+        "0",
+        "-lncheck",
+        "final"
+      ],
+      "proof_bounds": {
+        "MaxRev": 2,
+        "timeout_seconds": 120
+      },
+      "policy": {
+        "zero_explored_states_fails": true,
+        "timeout_fails": true,
+        "counterexample_fails_model": true
+      }
+    }
+  },
+  "observed_qualifications": {
+    "typescript_stryker": {
+      "status": "qualified",
+      "target_module": "shared-contracts",
+      "target_files": [
+        "shared/contracts/ts/src/schemaVersion.ts"
+      ],
+      "command": "make module-mutation MODULE=shared-contracts LANG=typescript",
+      "replay_artifacts": [
+        "build/mutation/shared-contracts-typescript-stryker.json",
+        "build/mutation/shared-contracts-typescript-summary.json"
+      ],
+      "counts": {
+        "killed": 31,
+        "survived": 4,
+        "no_coverage": 1,
+        "invalid_compile_error": 23,
+        "timeout": 0,
+        "runtime_error": 0,
+        "valid_executed": 36,
+        "effective_kill_rate_pct": 86.11
+      },
+      "probe_timeout_behavior": {
+        "raw_stryker_exit_on_timeout_mutant": 0,
+        "evaluator_marks_nonpassing": true,
+        "observed_counts": {
+          "killed": 3,
+          "timeout": 2,
+          "invalid_compile_error": 1
+        }
+      },
+      "notes": "Requires explicit plugins array for pnpm strict isolation and ignorePatterns excluding .build/.venv/.git. @stryker-mutator/typescript-checker classifies type-invalid mutants as CompileError so they never count as killed."
+    },
+    "swift_muter": {
+      "status": "partially_qualified_advisory",
+      "swift_version": "6.3.3",
+      "test_framework": "Swift Testing (@Test)",
+      "nightly_continue_on_error": true,
+      "clean_canary": {
+        "target_module": "shared-contracts",
+        "target_files": [
+          "shared/contracts/swift/Sources/ContractSchemaVersion.swift"
+        ],
+        "command": "make module-mutation MODULE=shared-contracts LANG=swift",
+        "replay_artifacts": [
+          "build/mutation/shared-contracts-swift-muter.json",
+          "build/mutation/shared-contracts-swift-summary.json"
+        ],
+        "counts": {
+          "killed": 6,
+          "survived": 1,
+          "invalid_build_error": 0,
+          "timeout": 0,
+          "runtime_error": 0,
+          "valid_executed": 7,
+          "effective_kill_rate_pct": 85.71
+        }
+      },
+      "domain_qualification_limits": {
+        "target_module": "consent",
+        "target_files": [
+          "features/consent/swift/Domain/AgreementState.swift"
+        ],
+        "observed_raw_outcomes": {
+          "failed": 23,
+          "passed": 7,
+          "runtimeError": 2,
+          "timeout": 1
+        },
+        "muter_reported_killed_inflated_with_runtime_error": 25,
+        "evaluator_strict_killed": 23,
+        "evaluator_marks_nonpassing": true,
+        "compile_invalid_behavior": "Muter 17 injects mutant schemata before baseline build; any compile-invalid mutant aborts baseline compilation (exit 255, no JSON report) and is never counted as killed."
+      }
+    },
+    "formal_tlc_canary": {
+      "status": "qualified",
+      "command": "make check-formal-canary",
+      "replay_artifacts": [
+        "build/formal/formal-canary-summary.json"
+      ],
+      "statechart_skill_verified": true,
+      "fixtures": {
+        "bounded_pass": {
+          "spec": "tools/repo/formal/BoundedGateCanary.tla",
+          "config": "tools/repo/formal/BoundedGateCanary.cfg",
+          "status": "pass",
+          "states_generated": 5,
+          "distinct_states": 3,
+          "search_depth": 3
+        },
+        "invariant_violation": {
+          "spec": "tools/repo/formal/BoundedGateViolationCanary.tla",
+          "config": "tools/repo/formal/BoundedGateViolationCanary.cfg",
+          "status": "counterexample",
+          "returncode": 12,
+          "violated_invariant": "AuthRequiresActive",
+          "counterexample_trace_length": 3
+        },
+        "zero_states": {
+          "spec": "tools/repo/formal/ZeroStatesCanary.tla",
+          "config": "tools/repo/formal/ZeroStatesCanary.cfg",
+          "raw_tlc_exit_code": 0,
+          "distinct_states": 0,
+          "evaluator_status": "zero_states",
+          "evaluator_marks_nonpassing": true
+        }
+      }
+    }
+  }
+}

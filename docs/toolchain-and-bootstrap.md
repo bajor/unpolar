@@ -28,6 +28,9 @@ parser (`PyYAML`, `yaml.safe_load`, section 5.3).
 | `esbuild` + `postcss` | `0.28.2` / `8.5.35` (`pnpm-lock.yaml`, MIT) | Exact pinned (`019`) | Deterministic Safari Web Extension bundling (`PERF-04` metafile) and maintained CSS AST parsing for `P11` `make visual-check` |
 | `actionlint` | `1.7.12` (SHA-256 verified) | `1.7.12` | Workflow validation (`make check-workflows`) |
 | `bajor/github-workflows` | `v1.0.0` (`c8900ca9b264b6e2b0e16f14fa84e06e940b85b1`) | `v1.0.0` | Shared `HYG-01` hygiene and secrets checks (`make check-hygiene`) |
+| `@stryker-mutator/{core,vitest-runner,typescript-checker}` | `10.2.0` (`pnpm-lock.yaml` + `toolchain.json`, Apache-2.0) | `10.2.0` (`025`) | Nightly TypeScript `MUT-01` mutation testing (`make module-mutation`) |
+| `muter` | `17` (macOS universal, SHA-256 verified in `toolchain.json`, MIT) | `17` (`025`) | Nightly advisory Swift `MUT-01` mutation testing (`make module-mutation`) |
+| `tla2tools.jar` + Eclipse Temurin JRE | `1.7.4` (`TLC 2.19`, MIT) + `21.0.13.1+2` (SHA-256 verified in `toolchain.json`) | `1.7.4` / `21.0.13.1+2` (`025`) | Nightly `FORM-01` TLC bounded state-machine canary (`make check-formal-canary`) |
 
 ### Apple-Only Toolchain (Required on macOS; Marked Unavailable on Linux)
 
@@ -126,4 +129,7 @@ equivalent is listed below, or the GitHub Actions-only `policy-gate` /
 | `check-all-portable` (`.github/workflows/nightly.yml`) | Scheduled nightly `make check-all-portable` (`0 2 * * *` UTC) | `make check-all-portable` | Portable |
 | `check-arch-diagram` (`.github/workflows/nightly.yml`) | Scheduled nightly advisory `make check-arch-diagram` (`DIAG-01`, `0 2 * * *` UTC) | `make check-arch-diagram` (and `make gen-arch-diagram`) | Portable |
 | `check-visual` (`.github/workflows/nightly.yml`) | Scheduled nightly advisory `make visual-check` and `make check-visual-reports` (`STYLE-01`, `0 2 * * *` UTC, uploading `visual-verification-reports`) | `make visual-check`, `make check-visual-reports`, and `make check-tokens` | Apple (`macos-26`) |
+| `nightly-formal-canary` (`.github/workflows/nightly.yml`) | Scheduled nightly `make check-formal-canary` (`FORM-01`, `0 2 * * *` UTC, uploading `formal-canary-<sha>`) | `make check-formal-canary` | Portable (`ubuntu-latest`) |
+| `nightly-mutation-ts` (`.github/workflows/nightly.yml`) | Scheduled nightly `make module-mutation MODULE=shared-contracts LANG=typescript` (`MUT-01`, `0 2 * * *` UTC, uploading `mutation-ts-<sha>`) | `make module-mutation MODULE=shared-contracts LANG=typescript` | Portable (`ubuntu-latest`) |
+| `nightly-mutation-swift` (`.github/workflows/nightly.yml`) | Scheduled nightly advisory (`continue-on-error: true`) `make module-mutation MODULE=shared-contracts LANG=swift` and `MODULE=consent LANG=swift` (`MUT-01`, `0 2 * * *` UTC) | `make module-mutation MODULE=shared-contracts LANG=swift` | Apple (`macos-26`) |
 | `check-all-macos` (`.github/workflows/nightly.yml`) | `make sync-macos-tools` + `make check-all-macos PROP_BUDGET=nightly` + `make apple-smoke COMMIT=...` (R1 `workflow_dispatch` advisory per `CI-R2-01`; scheduled `0 2 * * *` UTC in R2) | `make sync-macos-tools`, `make check-all-macos PROP_BUDGET=nightly`, and `make apple-smoke` | Apple (`macos-26`) |

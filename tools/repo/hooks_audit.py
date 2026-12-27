@@ -45,6 +45,9 @@ ALLOWED_WORKFLOW_ENV_KEYS: frozenset[str] = frozenset(
 )
 VERIFICATION_HISTORY_PREFIX = "verification/history/"
 CI_WORKFLOW_REL = ".github/workflows/ci.yml"
+ADVISORY_CONTINUE_ON_ERROR_JOBS: dict[str, frozenset[str]] = {
+    ".github/workflows/nightly.yml": frozenset({"nightly-mutation-swift"}),
+}
 SHARED_HYGIENE_RE = re.compile(r"^bajor/github-workflows/\.github/workflows/hygiene\.yml@[0-9a-f]{40}$")
 FORBIDDEN_HOOK_TARGETS: frozenset[str] = frozenset({"check-r1-performance", "visual-check", "check-perf-reports"})
 HOOK_ALLOWED_BOILERPLATE: tuple[re.Pattern[str], ...] = (
@@ -167,8 +170,16 @@ def _check_env_mapping(rel_path: str, scope: str, env_map: Any) -> list[str]:
     return errors
 
 
-def _check_continue_on_error(rel_path: str, scope: str, value: Any) -> list[str]:
+def _check_continue_on_error(
+    rel_path: str,
+    scope: str,
+    value: Any,
+    *,
+    allow_advisory: bool = False,
+) -> list[str]:
     if value is None or value is False:
+        return []
+    if allow_advisory and value is True:
         return []
     return [f"GEN-01: {rel_path}: {scope} sets continue-on-error={value!r} on a blocking gate"]
 
@@ -490,7 +501,15 @@ def _audit_single_workflow(
     for job_id, job in jobs.items():
         if not isinstance(job, dict):
             continue
-        errors.extend(_check_continue_on_error(rel_path, f"job '{job_id}'", job.get("continue-on-error")))
+        allow_advisory = str(job_id) in ADVISORY_CONTINUE_ON_ERROR_JOBS.get(rel_path, frozenset())
+        errors.extend(
+            _check_continue_on_error(
+                rel_path,
+                f"job '{job_id}'",
+                job.get("continue-on-error"),
+                allow_advisory=allow_advisory,
+            )
+        )
         errors.extend(_check_env_mapping(rel_path, f"job '{job_id}'", job.get("env")))
         job_defaults = job.get("defaults")
         if isinstance(job_defaults, dict) and isinstance(job_defaults.get("run"), dict):

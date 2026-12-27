@@ -566,6 +566,146 @@ inputs:
       Copyright (c) 2021-Present VoidZero Inc. & Vitest contributors
       Licensed under the MIT License.
 
+  - id: stryker-mutator-core
+    package: "@stryker-mutator/core"
+    tool_key: stryker
+    kind: tool
+    scope: testing
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/stryker-mutator/stryker-js
+    version: "10.2.0"
+    license: Apache-2.0
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-27"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/stryker-mutator/stryker-js/blob/master/LICENSE
+      notes: Apache-2.0 license permits commercial nightly mutation testing with notice preserved; test-only devDependency never shipped in app bundles.
+    uses:
+      - Nightly TypeScript mutation testing runner (MUT-01, task 025)
+    notices:
+      - Apache-2.0 License (StrykerJS)
+    notice_text: |
+      Copyright (c) Stryker Mutator contributors
+      Licensed under the Apache License, Version 2.0.
+
+  - id: stryker-mutator-vitest-runner
+    package: "@stryker-mutator/vitest-runner"
+    kind: package
+    scope: testing
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/stryker-mutator/stryker-js
+    version: "10.2.0"
+    license: Apache-2.0
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-27"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/stryker-mutator/stryker-js/blob/master/LICENSE
+      notes: Apache-2.0 license permits commercial nightly Vitest mutation execution; test-only devDependency.
+    uses:
+      - StrykerJS Vitest runner integration for TypeScript MUT-01 (task 025)
+    notices:
+      - Apache-2.0 License (StrykerJS Vitest Runner)
+    notice_text: |
+      Copyright (c) Stryker Mutator contributors
+      Licensed under the Apache License, Version 2.0.
+
+  - id: stryker-mutator-typescript-checker
+    package: "@stryker-mutator/typescript-checker"
+    kind: package
+    scope: testing
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/stryker-mutator/stryker-js
+    version: "10.2.0"
+    license: Apache-2.0
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-27"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/stryker-mutator/stryker-js/blob/master/LICENSE
+      notes: Apache-2.0 license permits commercial TypeScript mutant compile-checking so type-invalid mutants are classified as CompileError and never counted as killed.
+    uses:
+      - StrykerJS TypeScript compile-error checker for MUT-01 (task 025)
+    notices:
+      - Apache-2.0 License (StrykerJS TypeScript Checker)
+    notice_text: |
+      Copyright (c) Stryker Mutator contributors
+      Licensed under the Apache License, Version 2.0.
+
+  - id: muter
+    tool_key: muter
+    kind: tool
+    scope: testing
+    lockfile: tools/repo/toolchain.json
+    source: https://github.com/muter-mutation-testing/muter
+    version: "17"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-27"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/muter-mutation-testing/muter/blob/17/LICENSE
+      notes: MIT license permits commercial Swift mutation testing with copyright notice preserved; macOS CI/dev binary verified by SHA-256 and never shipped.
+    uses:
+      - Nightly advisory Swift mutation testing runner (MUT-01, task 025)
+    notices:
+      - MIT License (Muter)
+    notice_text: |
+      Copyright (c) 2020 Muter
+      Licensed under the MIT License.
+
+  - id: tla2tools
+    tool_key: tla2tools
+    kind: tool
+    scope: ci
+    lockfile: tools/repo/toolchain.json
+    source: https://github.com/tlaplus/tlaplus
+    version: "1.7.4"
+    license: MIT
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-27"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/tlaplus/tlaplus/blob/v1.7.4/LICENSE
+      notes: MIT license permits commercial formal model checking with notice preserved; SHA-256-verified jar matching vendored statechart skill and never shipped.
+    uses:
+      - Nightly TLC TLA+ formal model checker canary (FORM-01, task 025)
+    notices:
+      - MIT License (TLA+ Tools and TLC)
+    notice_text: |
+      Copyright (c) 2003 Compaq Corporation. All rights reserved.
+      Portions Copyright (c) Microsoft Corporation.
+      Licensed under the MIT License.
+
+  - id: temurin-jre
+    tool_key: temurin_jre
+    kind: tool
+    scope: ci
+    lockfile: tools/repo/toolchain.json
+    source: https://github.com/adoptium/temurin21-binaries
+    version: "21.0.13.1+2"
+    license: GPL-2.0-only WITH Classpath-exception-2.0
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-27"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/openjdk/jdk21u/blob/master/LICENSE
+      notes: OpenJDK GPL-2.0 with Classpath Exception permits running unmodified Eclipse Temurin JRE solely as a CI/developer runtime for TLC without linking or shipping in product artifacts.
+    uses:
+      - Pinned JRE runtime executing SHA-256-verified tla2tools.jar for FORM-01 (task 025)
+    notices:
+      - GPL-2.0-only WITH Classpath-exception-2.0 (Eclipse Temurin OpenJDK 21 JRE)
+    notice_text: |
+      Eclipse Temurin OpenJDK 21 Runtime Environment.
+      Licensed under the GNU General Public License, version 2, with the Classpath Exception.
+
   - id: basal-2.0-mini
     kind: model
     scope: app

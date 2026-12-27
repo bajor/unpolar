@@ -17,6 +17,7 @@ from .device_lab import (
     generate_device_lab_jobs,
 )
 from .governance import GITHUB_WORKFLOWS_SHA, GITHUB_WORKFLOWS_TAG
+from .mutation import REGISTERED_MUTATION_TARGETS
 from .ownership import ModuleEntry, ModuleRegistry
 from .release_cut import is_module_in_target_release
 
@@ -677,7 +678,98 @@ def build_nightly_workflow_doc(
                 *_visual_report_steps(),
             ],
         },
+        "nightly-formal-canary": {
+            "name": "nightly formal TLC toolchain canary (FORM-01)",
+            "runs-on": "ubuntu-latest",
+            "timeout-minutes": 30,
+            "steps": [
+                *_uv_setup_steps(),
+                {
+                    "id": "formal-canary",
+                    "name": "Run pinned TLC bounded state-machine canary (FORM-01)",
+                    "run": "make check-formal-canary",
+                },
+                {
+                    "name": "Upload FORM-01 canary proof artifacts",
+                    "if": "${{ !cancelled() && (steps.formal-canary.outcome == 'success' || steps.formal-canary.outcome == 'failure') }}",
+                    "uses": UPLOAD_ARTIFACT_ACTION,
+                    "with": {
+                        "name": "formal-canary-${{ github.sha }}",
+                        "path": "build/formal/**/*",
+                        "if-no-files-found": "error",
+                    },
+                },
+            ],
+        },
     }
+    in_scope_by_id = {mod.id: mod for mod in in_scope}
+    ts_mutation_targets = [
+        target
+        for (mod_id, lang), target in REGISTERED_MUTATION_TARGETS.items()
+        if lang == "typescript" and mod_id in in_scope_by_id and "typescript" in in_scope_by_id[mod_id].languages
+    ]
+    if ts_mutation_targets:
+        ts_steps: list[dict[str, Any]] = [
+            *_uv_setup_steps(with_ts=True),
+            *(
+                {
+                    "id": f"mut-ts-{target.module_id}",
+                    "name": f"Run TypeScript mutation suite for {target.module_id} (MUT-01)",
+                    "run": f"make module-mutation MODULE={target.module_id} LANG=typescript",
+                }
+                for target in ts_mutation_targets
+            ),
+            {
+                "name": "Upload MUT-01 TypeScript mutation artifacts",
+                "if": "${{ !cancelled() }}",
+                "uses": UPLOAD_ARTIFACT_ACTION,
+                "with": {
+                    "name": "mutation-ts-${{ github.sha }}",
+                    "path": "build/mutation/**/*",
+                    "if-no-files-found": "error",
+                },
+            },
+        ]
+        jobs["nightly-mutation-ts"] = {
+            "name": "nightly TypeScript mutation suite (MUT-01)",
+            "runs-on": "ubuntu-latest",
+            "timeout-minutes": 60,
+            "steps": ts_steps,
+        }
+    swift_mutation_targets = [
+        target
+        for (mod_id, lang), target in REGISTERED_MUTATION_TARGETS.items()
+        if lang == "swift" and mod_id in in_scope_by_id and "swift" in in_scope_by_id[mod_id].languages
+    ]
+    if swift_mutation_targets:
+        swift_steps: list[dict[str, Any]] = [
+            *_uv_setup_steps(),
+            *(
+                {
+                    "id": f"mut-swift-{target.module_id}",
+                    "name": f"Run Swift mutation suite for {target.module_id} (MUT-01)",
+                    "run": f"make module-mutation MODULE={target.module_id} LANG=swift",
+                }
+                for target in swift_mutation_targets
+            ),
+            {
+                "name": "Upload MUT-01 Swift mutation artifacts",
+                "if": "${{ !cancelled() }}",
+                "uses": UPLOAD_ARTIFACT_ACTION,
+                "with": {
+                    "name": "mutation-swift-${{ github.sha }}",
+                    "path": "build/mutation/**/*",
+                    "if-no-files-found": "warn",
+                },
+            },
+        ]
+        jobs["nightly-mutation-swift"] = {
+            "name": "nightly Swift mutation suite (MUT-01; advisory muter qualification)",
+            "runs-on": "macos-26",
+            "timeout-minutes": 90,
+            "continue-on-error": True,
+            "steps": swift_steps,
+        }
     if has_swift:
         suffix = "; manual macos-26 advisory" if macos_ci_advisory else ""
         macos_job: dict[str, Any] = {
