@@ -36,29 +36,8 @@ from .perf_history import (
     metric_direction,
     select_device_baseline,
 )
-from .perf_profiles import sanitize_profile_text, write_sanitized_profile
 from .perf_validators import MIB_BYTES
 from .r1_performance import validate_budgets
-
-__all__ = [
-    "DeviceDescriptor",
-    "INERT_BRIDGE_WORKLOAD",
-    "LAUNCH_IDLE_WORKLOAD",
-    "PerfRunResult",
-    "SUPPORTED_WORKLOADS",
-    "acquire_device_lock",
-    "build_blocked_measurement_record",
-    "build_measurement_record",
-    "compute_bundle_digest",
-    "compute_samples_statistics",
-    "detect_floor_device",
-    "detect_tool_versions",
-    "extract_inert_extension_bridge_metrics",
-    "extract_launch_idle_metrics",
-    "run_physical_benchmark",
-    "sanitize_profile_text",
-    "write_sanitized_profile",
-]
 
 LOCK_DIR = Path("/tmp/unpolar-device-locks")
 LOCK_DIR_ENV = "UNPOLAR_DEVICE_LOCK_DIR"
@@ -719,7 +698,7 @@ def build_measurement_record(
     return record, not hard_cap_failed
 
 
-def _write_blocked_record_if_requested(
+def _write_blocked_record(
     root: Path,
     *,
     device: FloorDevice,
@@ -727,12 +706,11 @@ def _write_blocked_record_if_requested(
     reason: str,
     tool_versions: dict[str, str] | None,
     output_dir: Path | None,
-    write_blocked_record: bool,
 ) -> Path | None:
-    if not write_blocked_record:
-        return None
     measured_commit = run_git(root, ["rev-parse", "HEAD"]).stdout.decode("utf-8").strip()
     code_tree_hash, _ = compute_code_tree_hash(root, ref="HEAD", include_worktree=True)
+    if len(measured_commit) != 40 or code_tree_hash is None:
+        return None
     record = build_blocked_measurement_record(
         device_class=device.value,
         device_model=REQUIRED_MOBILE_PRODUCT_TYPE if device is FloorDevice.FLOOR_MOBILE else "Mac16,12",
@@ -743,8 +721,8 @@ def _write_blocked_record_if_requested(
         },
         tool_versions=tool_versions or {"xcode": "unavailable", "swift": "unavailable"},
         workload=workload,
-        measured_commit=measured_commit if len(measured_commit) == 40 else ("0" * 40),
-        code_tree_hash=code_tree_hash or ("sha256:" + "0" * 64),
+        measured_commit=measured_commit,
+        code_tree_hash=code_tree_hash,
         blocked_reason=reason,
     )
     target_dir = output_dir or (root / MEASUREMENTS_DIR_REL)
@@ -791,34 +769,29 @@ def run_physical_benchmark(
     if budget_errs or budgets is None:
         return PerfRunResult(1, "fail", "\n".join(budget_errs))
 
-    tool_versions, tool_err = detect_tool_versions(root)
-    if tool_err or tool_versions is None:
-        reason = tool_err or "PERF-09: BLOCKED — missing Xcode/Swift tools"
-        rec_path = _write_blocked_record_if_requested(
-            root,
-            device=device,
-            workload=workload,
-            reason=reason,
-            tool_versions=None,
-            output_dir=output_dir,
-            write_blocked_record=write_blocked_record,
-        )
-        return PerfRunResult(2, "blocked", reason, record_path=rec_path)
-
-    with acquire_device_lock(device.value):
-        descriptor, dev_err = detect_floor_device(root, device, devicectl_json=devicectl_json)
-        if dev_err or descriptor is None:
-            reason = dev_err or f"PERF-09: BLOCKED — {device.value} unavailable"
-            rec_path = _write_blocked_record_if_requested(
+    def blocked(reason: str, tools: dict[str, str] | None) -> PerfRunResult:
+        rec_path = (
+            _write_blocked_record(
                 root,
                 device=device,
                 workload=workload,
                 reason=reason,
-                tool_versions=tool_versions,
+                tool_versions=tools,
                 output_dir=output_dir,
-                write_blocked_record=write_blocked_record,
             )
-            return PerfRunResult(2, "blocked", reason, record_path=rec_path)
+            if write_blocked_record
+            else None
+        )
+        return PerfRunResult(2, "blocked", reason, record_path=rec_path)
+
+    tool_versions, tool_err = detect_tool_versions(root)
+    if tool_err or tool_versions is None:
+        return blocked(tool_err or "PERF-09: BLOCKED — missing Xcode/Swift tools", None)
+
+    with acquire_device_lock(device.value):
+        descriptor, dev_err = detect_floor_device(root, device, devicectl_json=devicectl_json)
+        if dev_err or descriptor is None:
+            return blocked(dev_err or f"PERF-09: BLOCKED — {device.value} unavailable", tool_versions)
 
         if doctor_only:
             return PerfRunResult(
@@ -834,20 +807,11 @@ def run_physical_benchmark(
 
         resolved_team = _resolve_development_team(team_id)
         if not resolved_team:
-            reason = (
+            return blocked(
                 "PERF-09: BLOCKED — unable to resolve Apple Development Team ID "
-                "(pass --team-id or set UNPOLAR_DEV_TEAM)"
+                "(pass --team-id or set UNPOLAR_DEV_TEAM)",
+                tool_versions,
             )
-            rec_path = _write_blocked_record_if_requested(
-                root,
-                device=device,
-                workload=workload,
-                reason=reason,
-                tool_versions=tool_versions,
-                output_dir=output_dir,
-                write_blocked_record=write_blocked_record,
-            )
-            return PerfRunResult(2, "blocked", reason, record_path=rec_path)
 
         measured_commit = run_git(root, ["rev-parse", "HEAD"]).stdout.decode("utf-8").strip()
         code_tree_hash, tree_err = compute_code_tree_hash(root, ref="HEAD", include_worktree=True)
