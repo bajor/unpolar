@@ -191,7 +191,8 @@ def _sha256_file(path: Path) -> str:
         return hashlib.file_digest(fh, "sha256").hexdigest()
 
 
-def _download_with_timeout(url: str, dest: Path) -> None:
+def download_with_timeout(url: str, dest: Path) -> None:
+    """Download a pinned tool archive with a bounded socket timeout."""
     with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT_SECONDS) as resp, dest.open("wb") as out_fh:
         shutil.copyfileobj(resp, out_fh)
 
@@ -219,7 +220,7 @@ def _resolve_tla2tools_jar(pins: FormalToolchainPins) -> tuple[Path | None, str 
         with tempfile.TemporaryDirectory(prefix="tla2tools-", dir=cache_dir) as tmp:
             tmp_jar = Path(tmp) / "tla2tools.jar"
             try:
-                _download_with_timeout(pins.tla2tools_url, tmp_jar)
+                download_with_timeout(pins.tla2tools_url, tmp_jar)
             except OSError as exc:
                 return None, f"FORM-01: failed to download tla2tools.jar ({exc})"
             actual = _sha256_file(tmp_jar)
@@ -263,7 +264,7 @@ def _resolve_java_binary(pins: FormalToolchainPins) -> tuple[Path | None, str | 
             tmp_path = Path(tmp)
             archive = tmp_path / "jre.tar.gz"
             try:
-                _download_with_timeout(spec["url"], archive)
+                download_with_timeout(spec["url"], archive)
             except OSError as exc:
                 return None, f"FORM-01: failed to download Temurin JRE ({exc})"
             actual = _sha256_file(archive)
@@ -285,7 +286,7 @@ def _resolve_java_binary(pins: FormalToolchainPins) -> tuple[Path | None, str | 
     return cached_java, None
 
 
-def _run_process_group(cmd: list[str], *, cwd: Path, timeout_seconds: int) -> tuple[int | None, str, str, bool]:
+def run_process_group(cmd: list[str], *, cwd: Path, timeout_seconds: int) -> tuple[int | None, str, str, bool]:
     """Run command in its own process group and kill the entire group on timeout."""
     proc = subprocess.Popen(
         cmd,
@@ -347,7 +348,7 @@ def run_tlc_model(
             str(config_path.resolve()),
             str(spec_path.resolve()),
         ]
-        returncode, stdout, stderr, timed_out = _run_process_group(cmd, cwd=tmp_path, timeout_seconds=timeout_seconds)
+        returncode, stdout, stderr, timed_out = run_process_group(cmd, cwd=tmp_path, timeout_seconds=timeout_seconds)
         return evaluate_tlc_output(stdout, stderr, returncode, timed_out=timed_out), []
 
 

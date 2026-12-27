@@ -3,20 +3,16 @@
 from __future__ import annotations
 
 import argparse
-import contextlib
 import fcntl
 import hashlib
 import json
 import os
 import platform
 import shutil
-import signal
 import stat
-import subprocess
 import sys
 import tarfile
 import tempfile
-import urllib.request
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -24,12 +20,12 @@ from typing import Any
 
 import yaml
 
+from .formal_check import download_with_timeout, run_process_group
 from .ownership import REGISTRY_FILENAME, load_module_registry
 from .toolchain import load_toolchain_config
 
 DEFAULT_MUTATION_OUTPUT_REL = Path("build/mutation")
 DEFAULT_MUTATION_TIMEOUT_SECONDS = 300
-DOWNLOAD_TIMEOUT_SECONDS = 60
 MUTER_BASELINE_COMPILE_ABORT_MARKER = (
     "muter could not establish a baseline because a file it had mutated failed to compile"
 )
@@ -272,32 +268,6 @@ def _mutation_summary(
     }
 
 
-def _download_with_timeout(url: str, dest: Path) -> None:
-    with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT_SECONDS) as resp, dest.open("wb") as out_fh:
-        shutil.copyfileobj(resp, out_fh)
-
-
-def _run_process_group(cmd: list[str], *, cwd: Path, timeout_seconds: int) -> tuple[int | None, str, str, bool]:
-    """Run command in its own process group and kill the entire group on timeout."""
-    proc = subprocess.Popen(
-        cmd,
-        cwd=cwd,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        start_new_session=True,
-    )
-    try:
-        stdout, stderr = proc.communicate(timeout=timeout_seconds)
-        return proc.returncode, stdout, stderr, False
-    except subprocess.TimeoutExpired:
-        with contextlib.suppress(ProcessLookupError):
-            os.killpg(proc.pid, signal.SIGKILL)
-        stdout, stderr = proc.communicate()
-        return None, stdout, stderr, True
-
-
 def resolve_muter_binary(pins: MutationToolchainPins) -> tuple[Path | None, str | None]:
     """Resolve or download SHA-256-verified muter binary on macOS."""
     if platform.system().lower() != "darwin":
@@ -323,7 +293,7 @@ def resolve_muter_binary(pins: MutationToolchainPins) -> tuple[Path | None, str 
             tmp_path = Path(tmp)
             tarball = tmp_path / "muter.tar.gz"
             try:
-                _download_with_timeout(pins.muter_url, tarball)
+                download_with_timeout(pins.muter_url, tarball)
             except OSError as exc:
                 return None, f"MUT-01: failed to download muter {pins.muter_version} ({exc})"
             with tarball.open("rb") as fh:
@@ -345,10 +315,6 @@ def resolve_mutation_target(
     *,
     module_id: str,
     language: str,
-    files_override: tuple[str, ...] = (),
-    tsconfig_override: str | None = None,
-    swift_filter_override: str | None = None,
-    work_dir: Path | None = None,
 ) -> tuple[RegisteredMutationTarget | None, list[str]]:
     """Validate module/language mutation registration and ensure nonempty source files."""
     cleaned_mod = module_id.strip()
@@ -360,19 +326,6 @@ def resolve_mutation_target(
         ]
     if cleaned_lang not in ("typescript", "swift"):
         return None, [f"MUT-01: unsupported language '{cleaned_lang}' (expected typescript or swift)"]
-
-    if files_override and work_dir is not None:
-        return (
-            RegisteredMutationTarget(
-                module_id=cleaned_mod,
-                language=cleaned_lang,
-                files=files_override,
-                advisory=cleaned_lang == "swift",
-                tsconfig=tsconfig_override,
-                swift_test_filter=swift_filter_override,
-            ),
-            [],
-        )
 
     registry, reg_errs = load_module_registry(root)
     if reg_errs or registry is None:
@@ -388,21 +341,10 @@ def resolve_mutation_target(
     if registered is None:
         return None, [f"MUT-01: no nonempty mutation target registered for '{cleaned_mod}/{cleaned_lang}'"]
 
-    files = files_override or registered.files
-    missing = [rel for rel in files if not (root / rel).is_file()]
+    missing = [rel for rel in registered.files if not (root / rel).is_file()]
     if missing:
         return None, [f"MUT-01: missing mutation target file(s): {', '.join(missing)}"]
-    return (
-        RegisteredMutationTarget(
-            module_id=registered.module_id,
-            language=registered.language,
-            files=files,
-            advisory=registered.advisory,
-            tsconfig=tsconfig_override or registered.tsconfig,
-            swift_test_filter=swift_filter_override or registered.swift_test_filter,
-        ),
-        [],
-    )
+    return registered, []
 
 
 def _run_stryker_target(
@@ -410,7 +352,6 @@ def _run_stryker_target(
     pins: MutationToolchainPins,
     target: RegisteredMutationTarget,
     *,
-    work_dir: Path,
     out_dir: Path,
     timeout_seconds: int,
     mutant_timeout_ms: int,
@@ -423,7 +364,7 @@ def _run_stryker_target(
     summary_path = out_dir / f"{target.module_id}-typescript-summary.json"
     raw_report.unlink(missing_ok=True)
     summary_path.unlink(missing_ok=True)
-    stryker_tmp = work_dir / f".stryker-tmp-{target.module_id}"
+    stryker_tmp = root / f".stryker-tmp-{target.module_id}"
     with tempfile.TemporaryDirectory(prefix="unpolar-stryker-") as tmp:
         tmp_path = Path(tmp)
         cfg_path = tmp_path / "stryker.config.json"
@@ -462,19 +403,27 @@ def _run_stryker_target(
         }
         cfg_path.write_text(json.dumps(stryker_cfg, indent=2) + "\n", encoding="utf-8")
         try:
-            returncode, stdout, stderr, timed_out = _run_process_group(
+            returncode, stdout, stderr, timed_out = run_process_group(
                 [str(stryker_bin), "run", str(cfg_path)],
-                cwd=work_dir,
+                cwd=root,
                 timeout_seconds=timeout_seconds,
             )
         finally:
             shutil.rmtree(stryker_tmp, ignore_errors=True)
 
     if timed_out:
-        return None, [f"MUT-01 (stryker): worker run timed out after {timeout_seconds}s"]
+        err = f"MUT-01 (stryker): worker run timed out after {timeout_seconds}s"
+        summary = _mutation_summary(
+            target, tool="stryker", tool_version=pins.stryker_version, errors=[err], timed_out=True
+        )
+        summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        return summary, [err]
     if not raw_report.is_file():
         detail = (stderr or stdout).strip()
-        return None, [f"MUT-01 (stryker): report missing (exit {returncode}): {detail[-400:]}"]
+        err = f"MUT-01 (stryker): report missing (exit {returncode}): {detail[-400:]}"
+        summary = _mutation_summary(target, tool="stryker", tool_version=pins.stryker_version, errors=[err])
+        summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        return summary, [err]
 
     report_data = json.loads(raw_report.read_text(encoding="utf-8"))
     evaluation = evaluate_stryker_report(report_data)
@@ -515,7 +464,6 @@ def _run_muter_target(
     pins: MutationToolchainPins,
     target: RegisteredMutationTarget,
     *,
-    work_dir: Path,
     out_dir: Path,
     timeout_seconds: int,
 ) -> tuple[dict[str, Any] | None, list[str]]:
@@ -531,7 +479,7 @@ def _run_muter_target(
     with tempfile.TemporaryDirectory(prefix="unpolar-muter-") as tmp:
         staged = Path(tmp) / "workspace"
         staged.mkdir()
-        _stage_swift_workspace(work_dir, staged, target.files)
+        _stage_swift_workspace(root, staged, target.files)
         muter_args = ["test"]
         if target.swift_test_filter:
             muter_args.extend(["--filter", target.swift_test_filter])
@@ -554,12 +502,15 @@ def _run_muter_target(
         for rel in target.files:
             cmd.extend(["--files-to-mutate", rel])
         try:
-            returncode, stdout, stderr, timed_out = _run_process_group(cmd, cwd=staged, timeout_seconds=timeout_seconds)
+            returncode, stdout, stderr, timed_out = run_process_group(cmd, cwd=staged, timeout_seconds=timeout_seconds)
         finally:
             shutil.rmtree(Path(f"{staged}_mutated"), ignore_errors=True)
 
     if timed_out:
-        return None, [f"MUT-01 (muter): worker run timed out after {timeout_seconds}s"]
+        err = f"MUT-01 (muter): worker run timed out after {timeout_seconds}s"
+        summary = _mutation_summary(target, tool="muter", tool_version=pins.muter_version, errors=[err], timed_out=True)
+        summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        return summary, [err]
     combined = "\n".join(part for part in (stdout.strip(), stderr.strip()) if part)
     if not raw_report.is_file():
         baseline_compile_abort = MUTER_BASELINE_COMPILE_ABORT_MARKER in combined.lower()
@@ -568,16 +519,15 @@ def _run_muter_target(
             if baseline_compile_abort
             else f"MUT-01 (muter): report missing (exit {returncode}): {combined[-400:]}"
         )
-        return (
-            _mutation_summary(
-                target,
-                tool="muter",
-                tool_version=pins.muter_version,
-                errors=[err],
-                baseline_compile_abort=baseline_compile_abort,
-            ),
-            [err],
+        summary = _mutation_summary(
+            target,
+            tool="muter",
+            tool_version=pins.muter_version,
+            errors=[err],
+            baseline_compile_abort=baseline_compile_abort,
         )
+        summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        return summary, [err]
 
     report_data = json.loads(raw_report.read_text(encoding="utf-8"))
     evaluation = evaluate_muter_report(report_data)
@@ -600,10 +550,6 @@ def run_module_mutation(
     *,
     module_id: str,
     language: str,
-    files_override: tuple[str, ...] = (),
-    tsconfig_override: str | None = None,
-    swift_filter_override: str | None = None,
-    work_dir: Path | None = None,
     output_dir: Path | None = None,
     timeout_seconds: int = DEFAULT_MUTATION_TIMEOUT_SECONDS,
     mutant_timeout_ms: int = 5000,
@@ -617,10 +563,6 @@ def run_module_mutation(
         root,
         module_id=module_id,
         language=language,
-        files_override=files_override,
-        tsconfig_override=tsconfig_override,
-        swift_filter_override=swift_filter_override,
-        work_dir=work_dir,
     )
     if target_errs or target is None:
         return None, target_errs
@@ -639,13 +581,11 @@ def run_module_mutation(
 
     out_root = output_dir if output_dir is not None else (root / DEFAULT_MUTATION_OUTPUT_REL)
     out_root.mkdir(parents=True, exist_ok=True)
-    effective_work = work_dir if work_dir is not None else root
     if target.language == "typescript":
         return _run_stryker_target(
             root,
             pins,
             target,
-            work_dir=effective_work,
             out_dir=out_root,
             timeout_seconds=timeout_seconds,
             mutant_timeout_ms=mutant_timeout_ms,
@@ -654,7 +594,6 @@ def run_module_mutation(
         root,
         pins,
         target,
-        work_dir=effective_work,
         out_dir=out_root,
         timeout_seconds=timeout_seconds,
     )
