@@ -522,10 +522,29 @@ class Task026aPrepublicationPerformanceTests(unittest.TestCase):
             self.assertTrue(payload["blocked_reason"])
             self.assertEqual(payload["values"], [])
 
-            # A blocked record must still fail check-r1-performance (never pass).
+            # A blocked record must fail check-r1-performance strictly for being blocked, never as a non-floor simulator row.
             chk_blocked = _run_cli(repo, "check-r1-performance", "--records", str(out_dir), "--device", "floor-mobile")
             self.assertNotEqual(chk_blocked.returncode, 0)
             self.assertIn("blocked", chk_blocked.stderr.lower())
+            self.assertNotIn("is not an admitted physical", chk_blocked.stderr)
+
+            # Append-only history with an earlier blocked ('unavailable') record followed by a newer pass record must pass.
+            earlier_blocked = {**payload, "recorded_at_utc": "2026-12-27T01:00:00Z"}
+            _write_record(repo, "2026-12-27-010000Z-floor-mobile-inert_extension_bridge-blocked.json", earlier_blocked)
+            _write_record(
+                repo,
+                "2026-12-27-020000Z-floor-mobile-inert_extension_bridge-pass.json",
+                _make_inert_bridge_record(
+                    device_class="floor-mobile",
+                    measured_commit=base_sha,
+                    code_tree_hash=base_tree,
+                    recorded_at_utc="2026-12-27T02:00:00Z",
+                ),
+            )
+            _git(repo, "add", "performance/measurements")
+            _git(repo, "commit", "-m", "perf: blocked then pass append-only history")
+            hist_ok = check_r1_performance(repo, check_committed_history=True, base=base_sha, include_worktree=False)
+            self.assertEqual(hist_ok.errors, (), f"unexpected errors: {hist_ok.errors}")
 
             # A fake zero-cost blocked record (value=0, outcome='pass') is explicitly rejected.
             fake_zero = build_blocked_measurement_record(

@@ -141,10 +141,6 @@ def is_release_tag_ref(ref_name: str) -> bool:
     return bool(RELEASE_TAG_RE.fullmatch(stripped))
 
 
-def _is_release_tag_ref(ref_name: str) -> bool:
-    return is_release_tag_ref(ref_name)
-
-
 def is_docs_only_change(changed_files: list[str], registry: ModuleRegistry) -> bool:
     """Return True when tools/repo/affected classifies changed_files as docs-only."""
     selection, errors = select_affected(changed_files, registry)
@@ -198,7 +194,7 @@ def _surface_eligibility(
         if event_name in ("schedule", "workflow_dispatch"):
             return True, f"nightly surface allows event='{event_name}'"
         return False, f"nightly surface excludes event='{event_name}'"
-    if event_name == "workflow_dispatch" or (event_name == "push" and _is_release_tag_ref(ref_name)):
+    if event_name == "workflow_dispatch" or (event_name == "push" and is_release_tag_ref(ref_name)):
         return True, f"release surface allows event='{event_name}' ref='{ref_name}'"
     return False, f"release surface excludes event='{event_name}' ref='{ref_name}'"
 
