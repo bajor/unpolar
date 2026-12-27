@@ -15,6 +15,8 @@ platform/apple/shared/legal/ACKNOWLEDGEMENTS.md linguist-generated
 shared/tokens/swift/Sources/UnpolarTokens.swift linguist-generated
 shared/tokens/css/tokens.css linguist-generated
 shared/contracts/sites/catalog.json linguist-generated
+.opencode/plugins/entire.ts linguist-generated
+.pi/extensions/entire/index.ts linguist-generated
 
 # Vendored third-party data and license notices (ADR-0045, LIC-01)
 shared/contracts/sites/public_suffix_list.dat linguist-vendored

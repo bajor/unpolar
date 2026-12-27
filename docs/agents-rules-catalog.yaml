@@ -908,3 +908,9 @@ rules:
   gate: STYLE-01
   command: make visual-check
   stage: N
+- id: root-entire-01
+  file: AGENTS.md
+  section: Commands
+  rule: "<!-- entire-agent:begin --> Read .entire/agent-guide.md for this repository's workflow, source inspection, and verification guidance. @.entire/agent-guide.md <!-- entire-agent:end -->"
+  classification: judgment
+  skill: entire
