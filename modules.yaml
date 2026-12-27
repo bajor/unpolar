@@ -22,6 +22,8 @@ root_set:
   - .codex/**
   - .agents/**
   - .entire/**
+  - .opencode/**
+  - .pi/**
   - project.yml
   - "*.xcodeproj/**"
   - Makefile
