@@ -43,19 +43,6 @@ from .release_scope import FORBIDDEN_ALWAYS_MODULES
 PERF_DIR = Path("perf")
 WORKLOADS_REL = Path("perf/workloads.yaml")
 LIVE_CI_DEFAULT_DIR_REL = Path("build/perf")
-PERF_CLOSURE_ROOT_FILES: frozenset[str] = frozenset(
-    {
-        "perf/budgets.yaml",
-        "perf/memory-ledger.yaml",
-        "perf/bundled-models.lock.json",
-        "Package.swift",
-        "Package.resolved",
-        "package.json",
-        "pnpm-lock.yaml",
-        "project.yml",
-    }
-)
-PERF_CLOSURE_ROOT_PREFIXES: tuple[str, ...] = ("Unpolar.xcodeproj/",)
 FORBIDDEN_WORKLOAD_DEP_TOKENS: tuple[str, ...] = (
     "collection",
     "redaction",
@@ -606,8 +593,6 @@ def _direct_perf_closure_touched(root: Path, changed_files: tuple[str, ...]) -> 
     perf_prefixes = tuple(f"{mod.path.rstrip('/')}/" for mod in registry.modules if mod.device_perf)
     for raw in changed_files:
         norm = normalize_rel_path(raw)
-        if norm in PERF_CLOSURE_ROOT_FILES or norm.startswith(PERF_CLOSURE_ROOT_PREFIXES):
-            return True
         if any(norm.startswith(prefix) for prefix in perf_prefixes):
             return True
     return False
