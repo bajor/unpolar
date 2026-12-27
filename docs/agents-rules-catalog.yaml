@@ -179,9 +179,10 @@ rules:
   file: AGENTS.md
   section: While you work
   rule: Bundled site plugins (`x` and `instagram`, `ADR-0062`) live in `github.com/bajor/unpolar-sites` (`ADR-0038`, `ADR-0068`) and arrive as an immutable HTTPS release tarball from `github.com/bajor/unpolar-sites` pinned in `package.json` and `pnpm-lock.yaml` (`PIN-01`, `OSS-01`, never `entire://` and never locally under `features/content-filtering/sites/`). Register bundled plugins through `sites` in `modules.yaml`; `tools/repo gen-sites` generates `shared/contracts/sites/catalog.json` and manifest entries from the installed package's `plugin.json` (`GEN-01`). Pin bumps remain protected and blocked for a maintainer (`POL-01`, `PKG-01`, `ADR-0052`). The host keeps every plugin inert until the background says its site is on, and turning a site off reveals what it dimmed (`SITE-01`). Never add `<all_urls>`, `optional_host_permissions` in R1, a host outside the site catalog, or a second list of sites.
-  classification: later_task
-  task: '037'
+  classification: automated
   gate: SITE-01
+  command: make check-fast
+  stage: C P B
 - id: root-work-13
   file: AGENTS.md
   section: While you work
@@ -799,9 +800,10 @@ rules:
   file: platform/web-extension/AGENTS.md
   section: Local red lines
   rule: Manifest content-script entries are generated from `modules.yaml` and pinned `@unpolar/sites` (`GEN-01`); never hand-edit generated entries.
-  classification: later_task
-  task: '037'
+  classification: automated
   gate: GEN-01
+  command: make check-fast
+  stage: C P B
 - id: shared-contracts-01
   file: shared/contracts/AGENTS.md
   section: Layers & dependencies
@@ -829,9 +831,10 @@ rules:
   file: shared/contracts/AGENTS.md
   section: Local red lines
   rule: Never hand-edit generated `sites/catalog.json` (`GEN-01`), and never add real user content to golden fixtures.
-  classification: later_task
-  task: '037'
+  classification: automated
   gate: GEN-01
+  command: make check-fast
+  stage: C P B
 - id: shared-contracts-05
   file: shared/contracts/AGENTS.md
   section: Local red lines

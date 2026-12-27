@@ -706,6 +706,46 @@ inputs:
       Eclipse Temurin OpenJDK 21 Runtime Environment.
       Licensed under the GNU General Public License, version 2, with the Classpath Exception.
 
+  - id: unpolar-sites
+    package: "@unpolar/sites"
+    kind: package
+    scope: app
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/bajor/unpolar-sites
+    version: "1.0.0"
+    tag: v1.0.0
+    revision: 45cbc5d7eb556f43cc59ef44a7bd3834319fc88e
+    license: Apache-2.0
+    shipped: true
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-27"
+      basis: first_party_apache_2_0
+      source_document: https://github.com/bajor/unpolar-sites/blob/v1.0.0/LICENSE
+      notes: First-party Apache-2.0 SitePlugin contract and bundled site plugins repository pinned over immutable HTTPS GitHub Releases (ADR-0068, ADR-0070).
+    uses:
+      - Pinned SitePlugin contract and bundled R1 site plugin manifests for site catalog and extension manifest generation (PIN-01, GEN-01, SITE-01, task 037)
+    notices:
+      - LICENSE
+
+  - id: public-suffix-list
+    kind: asset
+    scope: app
+    source: https://github.com/publicsuffix/list
+    revision: a41d76414645d0089818616ea680f45238f35c83
+    license: MPL-2.0
+    shipped: true
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-11-29"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/publicsuffix/list/blob/a41d76414645d0089818616ea680f45238f35c83/LICENSE
+      notes: MPL-2.0 permits commercial distribution; unpolar bundles public_suffix_list.dat unmodified with the MPL-2.0 license text (docs/architecture/14-licensing-strategy.md, ADR-0045). Upstream tests/test_psl.txt is dedicated to the public domain (CC0-1.0).
+    uses:
+      - Pinned Public Suffix List snapshot (private section included) resolving RegistrableDomain for site catalog generation and domain filters (ADR-0045, FILTER-02, task 037)
+    notices:
+      - platform/apple/shared/legal/MPL-2.0.txt
+
   - id: basal-2.0-mini
     kind: model
     scope: app

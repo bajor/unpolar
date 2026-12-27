@@ -369,13 +369,13 @@ def _audit_catalog_json_for_fixture_leaks(raw_bytes: bytes, label: str) -> list[
     for site in catalog.get("sites") or ():
         if not isinstance(site, dict):
             continue
-        site_id = str(site.get("id") or "")
+        site_id = str(site.get("siteId") or site.get("id") or "")
         if "fixture" in site_id.lower() or site.get("testOnly") is True:
             errors.append(
                 f"REL-01/SITE-01: {label}: leaked fixture site '{site_id or 'unknown'}' in production catalog"
             )
         for pat in site.get("matches") or ():
-            pat_str = str(pat)
+            pat_str = str(pat.get("pattern") if isinstance(pat, dict) else pat)
             if pat_str == "<all_urls>" or FIXTURE_LEAK_HOST_RE.search(pat_str):
                 errors.append(f"REL-01/SITE-01: {label}: leaked fixture host '{pat_str}' in production catalog")
     return errors

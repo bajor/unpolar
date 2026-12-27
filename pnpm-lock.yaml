@@ -7,6 +7,10 @@ settings:
 importers:
 
   .:
+    dependencies:
+      '@unpolar/sites':
+        specifier: https://github.com/bajor/unpolar-sites/releases/download/v1.0.0/unpolar-sites-v1.0.0.tgz
+        version: https://github.com/bajor/unpolar-sites/releases/download/v1.0.0/unpolar-sites-v1.0.0.tgz
     devDependencies:
       '@eslint/js':
         specifier: 10.0.1
@@ -872,6 +876,10 @@ packages:
   '@typescript-eslint/visitor-keys@8.76.0':
     resolution: {integrity: sha512-6UpwGN+GRJHab+ultfBzfKzUMZL4yaRAWvcpZt/l8ZavFItPL25s+c+NmhkodlvngWmvVcrWMG6/g+aRClQmjg==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+
+  '@unpolar/sites@https://github.com/bajor/unpolar-sites/releases/download/v1.0.0/unpolar-sites-v1.0.0.tgz':
+    resolution: {integrity: sha512-eoud2j8GguoXgeYur5/UCIRmZuFAATcBL1X4ndeXERRAtQ+W3hrPhXBkR9RQ9TORnYrw1ECbTKEH3xibjhuyJg==, tarball: https://github.com/bajor/unpolar-sites/releases/download/v1.0.0/unpolar-sites-v1.0.0.tgz}
+    version: 1.0.0
 
   '@vitest/mocker@5.1.2':
     resolution: {integrity: sha512-UGc97wUIy0Ji2+9GxzHEJiOhiwkaukgE7VYcUNnjpX3sWnwQ8XogmNXX4WyOukxYgKb8Nh2XFa7KId0ZjpmVhQ==}
@@ -2566,6 +2574,8 @@ snapshots:
     dependencies:
       '@typescript-eslint/types': 8.76.0
       eslint-visitor-keys: 5.0.1
+
+  '@unpolar/sites@https://github.com/bajor/unpolar-sites/releases/download/v1.0.0/unpolar-sites-v1.0.0.tgz': {}
 
   '@vitest/mocker@5.1.2(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2))':
     dependencies:

@@ -184,7 +184,7 @@ def compute_applicable_stage_b_gates(
     if any(mod.kind == "platform" and "swift" in mod.languages for mod in in_scope):
         applicable.update({"APL-01", "SMK-01", "DEV-01"})
     if any("typescript" in mod.languages for mod in in_scope):
-        applicable.add("PERF-04")
+        applicable.update({"PERF-04", "PIN-01", "SITE-01"})
     for spec in module_jobs:
         applicable.update(spec.gates)
     if catalog_stage_b:
