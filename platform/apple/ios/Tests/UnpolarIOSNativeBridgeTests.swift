@@ -415,7 +415,12 @@ struct UnpolarIOSConsentBridgeTests {
 
         _ = try appAuth.accept(recordedAtUtc: "2026-12-27T01:00:00Z", appVersion: "0.1.0").get()
         let b2Reply = handler.handleSafariMessageObject(Self.statusRequest("req-032-b2"), sender: Self.sender)
-        #expect(b2Reply["consentStatus"] as? String == "current" && effectCalls.withLock { $0 } == 1)
+        let b2MarkSeen = handler.handleSafariMessageObject(
+            Self.markSeenRequest("req-032-b2-mark"), sender: Self.sender)
+        #expect(b2Reply["consentStatus"] as? String == "current")
+        #expect(
+            b2MarkSeen["bridgeOutcome"] as? String == "rejected"
+                && b2MarkSeen["field"] as? String == "markSeen" && effectCalls.withLock { $0 } == 2)
 
         let outdatedAuth = UnpolarAppComposition.makeConsentAuthority(
             currentDocuments: try Self.makeDocs(digestDigit: "2"), appGroupOverride: tempDir)
