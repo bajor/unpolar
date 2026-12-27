@@ -16,6 +16,7 @@ import yaml
 
 from .git_ops import list_index_files, read_staged_blobs_batch
 from .governance import list_locked_packages, normalize_package_name
+from .psl import BUNDLED_PSL_REL
 
 LICENSES_FILENAME = "licenses.yaml"
 DEFAULT_ACKNOWLEDGEMENTS_REL = "platform/apple/shared/legal/ACKNOWLEDGEMENTS.md"
@@ -24,7 +25,6 @@ SKILLS_LOCK_REL = "skills.lock.json"
 PACKAGE_RESOLVED_REL = "Package.resolved"
 PACKAGE_JSON_REL = "package.json"
 BUNDLED_MODELS_LOCK_REL = "perf/bundled-models.lock.json"
-BUNDLED_PSL_SNAPSHOT_REL = "shared/contracts/sites/public_suffix_list.dat"
 ADOPTED_APPLE_TOOLCHAIN_KEYS: tuple[str, ...] = ("swift_format", "swiftlint", "xcodegen")
 HTTPS_URL_RE = re.compile(r"^https://[^\s]+$")
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -552,10 +552,11 @@ def _discover_optional_lock_inputs(
                         )
                     )
 
-    if _file_exists(root, BUNDLED_PSL_SNAPSHOT_REL, staged=staged, index_files=index_files):
+    psl_rel = BUNDLED_PSL_REL.as_posix()
+    if _file_exists(root, psl_rel, staged=staged, index_files=index_files):
         discovered.append(
             AdoptedInput(
-                origin=BUNDLED_PSL_SNAPSHOT_REL,
+                origin=psl_rel,
                 identifier="public-suffix-list",
                 lookup_keys=("public-suffix-list", "https://github.com/publicsuffix/list"),
             )

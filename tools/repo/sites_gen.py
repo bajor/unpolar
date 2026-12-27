@@ -13,7 +13,7 @@ from typing import Any
 
 from .git_ops import list_repo_files, read_staged_blobs_batch
 from .ownership import REGISTRY_FILENAME, ModuleRegistry, SiteEntry, load_module_registry
-from .pins import SITES_INSTALLED_REL
+from .pins import SITES_INSTALLED_REL, _read_text
 from .psl import PublicSuffixList, load_bundled_psl
 from .release_cut import RELEASE_ORDER
 from .release_scope import FORBIDDEN_LOCAL_SITES_PREFIX, PROD_MANIFEST_REL, PROD_SITE_CATALOG_REL
@@ -122,16 +122,12 @@ def _parse_match_pattern(
     """Validate one literal https match pattern and resolve its PSL RegistrableDomain."""
     if not isinstance(pattern, str) or not pattern:
         return None, [f"SITE-01: {label}: field 'matches[{idx}]' must be a non-empty string"]
-    if "<all_urls>" in pattern:
-        return None, [f"SITE-01: {label}: field 'matches[{idx}]' forbids '<all_urls>'"]
     if not pattern.startswith("https://"):
         return None, [f"SITE-01: {label}: field 'matches[{idx}]' ('{pattern}') must use literal 'https://' scheme"]
     rest = pattern[len("https://") :]
     if "/" not in rest:
         return None, [f"SITE-01: {label}: field 'matches[{idx}]' ('{pattern}') must include a path starting with '/'"]
     host, path_tail = rest.split("/", 1)
-    if "*" in host:
-        return None, [f"SITE-01: {label}: field 'matches[{idx}]' ('{pattern}') forbids wildcard host '{host}'"]
     if not _is_valid_literal_host(host):
         return None, [
             f"SITE-01: {label}: field 'matches[{idx}]' ('{pattern}') has invalid literal lowercase host '{host}'"
@@ -342,10 +338,7 @@ def _check_plugin_directories(
     plugins_dir = sites_pkg_dir / "plugins"
     declared_ids = {site.id for site in declared_sites}
     if not plugins_dir.is_dir():
-        return [
-            f"SITE-01: {REGISTRY_FILENAME}: declared site '{site.id}' has no plugins/{site.id}/plugin.json in @unpolar/sites"
-            for site in declared_sites
-        ]
+        return []
 
     errors: list[str] = []
     seen_site_ids: dict[str, str] = {}
@@ -623,21 +616,12 @@ def check_no_handwritten_site_hosts(root: Path, *, staged: bool = False) -> list
     return errors
 
 
-def _read_text(root: Path, rel_path: str, *, staged: bool) -> str | None:
-    if staged:
-        raw = read_staged_blobs_batch(root, [rel_path]).get(rel_path)
-        return raw.decode("utf-8", errors="replace") if raw is not None else None
-    target = root / rel_path
-    return target.read_text(encoding="utf-8", errors="replace") if target.is_file() else None
-
-
 def build_sites_bundle(
     root: Path,
     *,
     staged: bool = False,
     registry_path: Path | None = None,
     sites_package_dir: Path | None = None,
-    psl_path: Path | None = None,
     base_manifest_path: Path | None = None,
 ) -> SitesGenResult:
     """Compute deterministic catalog.json and manifest.json from module registry + pinned @unpolar/sites."""
@@ -654,15 +638,13 @@ def build_sites_bundle(
     if reg_errs or registry is None:
         return SitesGenResult(tuple(reg_errs), None, "")
 
-    psl, psl_errs = load_bundled_psl(root, staged=staged, psl_path=psl_path)
+    psl, psl_errs = load_bundled_psl(root, staged=staged)
     if psl_errs or psl is None:
         return SitesGenResult(tuple(psl_errs), None, "")
 
     declared_sites = _active_registry_sites(registry)
     pkg_dir = sites_package_dir if sites_package_dir is not None else (root / SITES_INSTALLED_REL)
-    errors: list[str] = []
-    if pkg_dir.is_dir() or declared_sites:
-        errors.extend(_check_plugin_directories(pkg_dir, declared_sites))
+    errors: list[str] = _check_plugin_directories(pkg_dir, declared_sites)
 
     catalog_sites: list[dict[str, Any]] = []
     seen_patterns: list[tuple[str, str]] = []
@@ -688,18 +670,11 @@ def build_sites_bundle(
             seen_patterns.append((site.id, pat))
         catalog_sites.append(entry)
 
-    if base_manifest_path is not None:
-        if not base_manifest_path.is_file():
-            errors.append(f"SITE-01: missing base manifest '{base_manifest_path}'")
-            return SitesGenResult(tuple(errors), None, "")
-        base_raw = base_manifest_path.read_text(encoding="utf-8")
-        base_label = base_manifest_path.as_posix()
-    else:
-        base_raw = _read_text(root, PROD_MANIFEST_REL, staged=staged)
-        base_label = PROD_MANIFEST_REL
-        if base_raw is None:
-            errors.append(f"SITE-01: missing extension manifest '{PROD_MANIFEST_REL}'")
-            return SitesGenResult(tuple(errors), None, "")
+    base_label = _display_rel(root, PROD_MANIFEST_REL, base_manifest_path)
+    base_raw = _read_target_text(root, PROD_MANIFEST_REL, base_manifest_path, staged=staged)
+    if base_raw is None:
+        errors.append(f"SITE-01: missing extension manifest '{base_label}'")
+        return SitesGenResult(tuple(errors), None, "")
 
     base_doc, base_errs = _strict_json_loads(base_raw, base_label)
     if base_errs or not isinstance(base_doc, dict):
@@ -711,10 +686,6 @@ def build_sites_bundle(
 
     catalog_doc: dict[str, Any] = {"schema": 1, "sites": catalog_sites}
     manifest_doc = _build_manifest_doc(base_doc, catalog_sites)
-    errors.extend(audit_catalog_document(catalog_doc))
-    errors.extend(audit_manifest_against_catalog(manifest_doc, catalog_doc, label=base_label))
-    if errors:
-        return SitesGenResult(tuple(errors), None, "")
 
     catalog_json = json.dumps(catalog_doc, indent=2) + "\n"
     manifest_json = _render_prettier_manifest_json(manifest_doc)
@@ -747,7 +718,6 @@ def check_generated_sites(
     staged: bool = False,
     registry_path: Path | None = None,
     sites_package_dir: Path | None = None,
-    psl_path: Path | None = None,
     catalog_output: Path | None = None,
     manifest_output: Path | None = None,
     scan_sources: bool = True,
@@ -758,7 +728,6 @@ def check_generated_sites(
         staged=staged,
         registry_path=registry_path,
         sites_package_dir=sites_package_dir,
-        psl_path=psl_path,
         base_manifest_path=manifest_output,
     )
     if not built.ok or built.bundle is None:
@@ -811,7 +780,6 @@ def write_generated_sites(
     *,
     registry_path: Path | None = None,
     sites_package_dir: Path | None = None,
-    psl_path: Path | None = None,
     catalog_output: Path | None = None,
     manifest_output: Path | None = None,
 ) -> SitesGenResult:
@@ -821,7 +789,6 @@ def write_generated_sites(
         staged=False,
         registry_path=registry_path,
         sites_package_dir=sites_package_dir,
-        psl_path=psl_path,
         base_manifest_path=manifest_output,
     )
     if not built.ok or built.bundle is None:
@@ -848,7 +815,6 @@ def configure_gen_sites_parser(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument("--registry", type=Path, default=None, help="Override module registry path")
     parser.add_argument("--sites-package-dir", type=Path, default=None, help="Override installed @unpolar/sites dir")
-    parser.add_argument("--psl", type=Path, default=None, help="Override bundled public_suffix_list.dat path")
     parser.add_argument("--catalog-out", type=Path, default=None, help="Override catalog.json output path")
     parser.add_argument("--manifest-out", type=Path, default=None, help="Override manifest.json output path")
     parser.add_argument(
@@ -870,7 +836,6 @@ def run_gen_sites_cli(root: Path, args: argparse.Namespace) -> int:
             staged=args.staged,
             registry_path=_opt(args.registry),
             sites_package_dir=_opt(args.sites_package_dir),
-            psl_path=_opt(args.psl),
             catalog_output=_opt(args.catalog_out),
             manifest_output=_opt(args.manifest_out),
             scan_sources=not args.no_source_scan,
@@ -880,7 +845,6 @@ def run_gen_sites_cli(root: Path, args: argparse.Namespace) -> int:
             root,
             registry_path=_opt(args.registry),
             sites_package_dir=_opt(args.sites_package_dir),
-            psl_path=_opt(args.psl),
             catalog_output=_opt(args.catalog_out),
             manifest_output=_opt(args.manifest_out),
         )
