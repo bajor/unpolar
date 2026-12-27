@@ -4,6 +4,10 @@
   "verified_date": "2026-12-27",
   "release": "R1",
   "pr_blocking_removed_per_adr_0064": true,
+  "pr_vs_nightly_execution_boundary": {
+    "pr_check_fast_portable": "Runs offline deterministic evaluator, contract, pin-parity, GEN-01 nightly-drift, and disposable-copy seeded-deviation tests in tools/repo/tests/test_025_mutation_and_formal_tooling.py with zero network downloads and zero live Stryker/Muter/TLC subprocesses so PRs stay unblocked per ADR-0064.",
+    "nightly_workflow": "Runs live pinned TLC (make check-formal-canary on ubuntu-latest), live pinned Stryker (make module-mutation on ubuntu-latest), and live pinned Muter (make module-mutation on macos-26 with continue-on-error: true; Swift muter never runs as a stub on Linux)."
+  },
   "training_language_mutation_excluded_in_r1": {
     "tool": "mutmut",
     "language": "python",
@@ -41,7 +45,13 @@
       "version": "21.0.13.1+2",
       "license": "GPL-2.0-only WITH Classpath-exception-2.0",
       "lockfile": "tools/repo/toolchain.json",
-      "toolchain_key": "pinned_check_tools.temurin_jre"
+      "toolchain_key": "pinned_check_tools.temurin_jre",
+      "platform_sha256": {
+        "linux/x86_64": "18f44fab9065217f3ba61d0eef8a7b5f3c3713aa7293001b0d4ac10ede3850f0",
+        "linux/aarch64": "52bc58323d9266538a6361a3cf8365fc1186dd9510d7f33f623681c4aabb7e72",
+        "darwin/arm64": "848feb1906c7de79de4f8391636042193fbd46eff86e26299506c4656f62c260",
+        "darwin/x86_64": "10cee6ba4cd83fd4613a3f0bb3ef9dddd68c68d5f3ccfcc7e456707c9e1eafe0"
+      }
     }
   },
   "catalog_alignment": {
@@ -54,13 +64,14 @@
       ],
       "commands": [
         "make module-mutation MODULE=shared-contracts LANG=typescript",
+        "make module-mutation MODULE=platform-web-extension LANG=typescript",
         "make module-mutation MODULE=shared-contracts LANG=swift",
         "make module-mutation MODULE=consent LANG=swift"
       ],
       "tools": {
         "typescript": "stryker",
         "swift": "muter",
-        "python": "excluded_in_r1"
+        "python": "mutmut (excluded_in_r1)"
       },
       "policy": {
         "compile_invalid_counted_as_killed": false,
@@ -104,25 +115,50 @@
   "observed_qualifications": {
     "typescript_stryker": {
       "status": "qualified",
-      "target_module": "shared-contracts",
-      "target_files": [
-        "shared/contracts/ts/src/schemaVersion.ts"
+      "targets": [
+        {
+          "target_module": "shared-contracts",
+          "target_files": [
+            "shared/contracts/ts/src/schemaVersion.ts"
+          ],
+          "command": "make module-mutation MODULE=shared-contracts LANG=typescript",
+          "replay_artifacts": [
+            "build/mutation/shared-contracts-typescript-stryker.json",
+            "build/mutation/shared-contracts-typescript-summary.json"
+          ],
+          "counts": {
+            "killed": 31,
+            "survived": 4,
+            "no_coverage": 1,
+            "invalid_compile_error": 23,
+            "timeout": 0,
+            "runtime_error": 0,
+            "valid_executed": 36,
+            "effective_kill_rate_pct": 86.11
+          }
+        },
+        {
+          "target_module": "platform-web-extension",
+          "target_files": [
+            "platform/web-extension/src/background/revealLru.ts"
+          ],
+          "command": "make module-mutation MODULE=platform-web-extension LANG=typescript",
+          "replay_artifacts": [
+            "build/mutation/platform-web-extension-typescript-stryker.json",
+            "build/mutation/platform-web-extension-typescript-summary.json"
+          ],
+          "counts": {
+            "killed": 18,
+            "survived": 11,
+            "no_coverage": 3,
+            "invalid_compile_error": 23,
+            "timeout": 0,
+            "runtime_error": 0,
+            "valid_executed": 32,
+            "effective_kill_rate_pct": 56.25
+          }
+        }
       ],
-      "command": "make module-mutation MODULE=shared-contracts LANG=typescript",
-      "replay_artifacts": [
-        "build/mutation/shared-contracts-typescript-stryker.json",
-        "build/mutation/shared-contracts-typescript-summary.json"
-      ],
-      "counts": {
-        "killed": 31,
-        "survived": 4,
-        "no_coverage": 1,
-        "invalid_compile_error": 23,
-        "timeout": 0,
-        "runtime_error": 0,
-        "valid_executed": 36,
-        "effective_kill_rate_pct": 86.11
-      },
       "probe_timeout_behavior": {
         "raw_stryker_exit_on_timeout_mutant": 0,
         "evaluator_marks_nonpassing": true,
@@ -139,31 +175,51 @@
       "swift_version": "6.3.3",
       "test_framework": "Swift Testing (@Test)",
       "nightly_continue_on_error": true,
-      "clean_canary": {
-        "target_module": "shared-contracts",
-        "target_files": [
-          "shared/contracts/swift/Sources/ContractSchemaVersion.swift"
-        ],
-        "command": "make module-mutation MODULE=shared-contracts LANG=swift",
-        "replay_artifacts": [
-          "build/mutation/shared-contracts-swift-muter.json",
-          "build/mutation/shared-contracts-swift-summary.json"
-        ],
-        "counts": {
-          "killed": 6,
-          "survived": 1,
-          "invalid_build_error": 0,
-          "timeout": 0,
-          "runtime_error": 0,
-          "valid_executed": 7,
-          "effective_kill_rate_pct": 85.71
+      "linux_execution_note": "Muter is macOS-only; live Swift mutation runs on macos-26 in nightly-mutation-swift and locally on macOS, never as a stub on Linux.",
+      "clean_canaries": [
+        {
+          "target_module": "shared-contracts",
+          "target_files": [
+            "shared/contracts/swift/Sources/ContractSchemaVersion.swift"
+          ],
+          "command": "make module-mutation MODULE=shared-contracts LANG=swift",
+          "replay_artifacts": [
+            "build/mutation/shared-contracts-swift-muter.json",
+            "build/mutation/shared-contracts-swift-summary.json"
+          ],
+          "counts": {
+            "killed": 6,
+            "survived": 1,
+            "invalid_build_error": 0,
+            "timeout": 0,
+            "runtime_error": 0,
+            "valid_executed": 7,
+            "effective_kill_rate_pct": 85.71
+          }
+        },
+        {
+          "target_module": "consent",
+          "target_files": [
+            "features/consent/swift/Domain/ConsentRecord.swift"
+          ],
+          "command": "make module-mutation MODULE=consent LANG=swift",
+          "replay_artifacts": [
+            "build/mutation/consent-swift-muter.json",
+            "build/mutation/consent-swift-summary.json"
+          ],
+          "counts": {
+            "killed": 7,
+            "survived": 1,
+            "invalid_build_error": 0,
+            "timeout": 0,
+            "runtime_error": 0,
+            "valid_executed": 8,
+            "effective_kill_rate_pct": 87.5
+          }
         }
-      },
+      ],
       "domain_qualification_limits": {
-        "target_module": "consent",
-        "target_files": [
-          "features/consent/swift/Domain/AgreementState.swift"
-        ],
+        "probe_file": "features/consent/swift/Domain/AgreementState.swift",
         "observed_raw_outcomes": {
           "failed": 23,
           "passed": 7,

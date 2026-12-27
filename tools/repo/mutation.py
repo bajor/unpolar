@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import hashlib
 import json
 import os
 import platform
 import shutil
+import signal
 import stat
 import subprocess
 import sys
@@ -27,6 +29,10 @@ from .toolchain import load_toolchain_config
 
 DEFAULT_MUTATION_OUTPUT_REL = Path("build/mutation")
 DEFAULT_MUTATION_TIMEOUT_SECONDS = 300
+DOWNLOAD_TIMEOUT_SECONDS = 60
+MUTER_BASELINE_COMPILE_ABORT_MARKER = (
+    "muter could not establish a baseline because a file it had mutated failed to compile"
+)
 STRYKER_PLUGINS: tuple[str, ...] = (
     "@stryker-mutator/vitest-runner",
     "@stryker-mutator/typescript-checker",
@@ -53,6 +59,13 @@ REGISTERED_MUTATION_TARGETS: dict[tuple[str, str], RegisteredMutationTarget] = {
         advisory=False,
         tsconfig="shared/contracts/ts/tsconfig.json",
     ),
+    ("platform-web-extension", "typescript"): RegisteredMutationTarget(
+        module_id="platform-web-extension",
+        language="typescript",
+        files=("platform/web-extension/src/background/revealLru.ts",),
+        advisory=False,
+        tsconfig="platform/web-extension/tsconfig.json",
+    ),
     ("shared-contracts", "swift"): RegisteredMutationTarget(
         module_id="shared-contracts",
         language="swift",
@@ -63,7 +76,7 @@ REGISTERED_MUTATION_TARGETS: dict[tuple[str, str], RegisteredMutationTarget] = {
     ("consent", "swift"): RegisteredMutationTarget(
         module_id="consent",
         language="swift",
-        files=("features/consent/swift/Domain/AgreementState.swift",),
+        files=("features/consent/swift/Domain/ConsentRecord.swift",),
         advisory=True,
         swift_test_filter=r"^ConsentTests\.",
     ),
@@ -166,11 +179,7 @@ def _finalize_evaluation(
     )
 
 
-def evaluate_stryker_report(
-    report: dict[str, Any],
-    *,
-    count_compile_error_as_killed: bool = False,
-) -> MutationEvaluation:
+def evaluate_stryker_report(report: dict[str, Any]) -> MutationEvaluation:
     """Evaluate a Stryker JSON report strictly under section 27.4 rules."""
     killed = survived = no_coverage = invalid = timeout = runtime_error = other = 0
     files_map = report.get("files") if isinstance(report, dict) else None
@@ -186,10 +195,7 @@ def evaluate_stryker_report(
                 elif status == "NoCoverage":
                     no_coverage += 1
                 elif status == "CompileError":
-                    if count_compile_error_as_killed:
-                        killed += 1
-                    else:
-                        invalid += 1
+                    invalid += 1
                 elif status == "Timeout":
                     timeout += 1
                 elif status == "RuntimeError":
@@ -208,11 +214,7 @@ def evaluate_stryker_report(
     )
 
 
-def evaluate_muter_report(
-    report: dict[str, Any],
-    *,
-    count_build_error_as_killed: bool = False,
-) -> MutationEvaluation:
+def evaluate_muter_report(report: dict[str, Any]) -> MutationEvaluation:
     """Evaluate a Muter JSON report strictly under section 27.4 rules (ignoring runtimeError kill inflation)."""
     killed = survived = no_coverage = invalid = timeout = runtime_error = other = 0
     file_reports = report.get("fileReports") if isinstance(report, dict) else None
@@ -228,10 +230,7 @@ def evaluate_muter_report(
                 elif outcome == "noCoverage":
                     no_coverage += 1
                 elif outcome == "buildError":
-                    if count_build_error_as_killed:
-                        killed += 1
-                    else:
-                        invalid += 1
+                    invalid += 1
                 elif outcome == "timeout":
                     timeout += 1
                 elif outcome == "runtimeError":
@@ -273,6 +272,32 @@ def _mutation_summary(
     }
 
 
+def _download_with_timeout(url: str, dest: Path) -> None:
+    with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT_SECONDS) as resp, dest.open("wb") as out_fh:
+        shutil.copyfileobj(resp, out_fh)
+
+
+def _run_process_group(cmd: list[str], *, cwd: Path, timeout_seconds: int) -> tuple[int | None, str, str, bool]:
+    """Run command in its own process group and kill the entire group on timeout."""
+    proc = subprocess.Popen(
+        cmd,
+        cwd=cwd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=True,
+    )
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout_seconds)
+        return proc.returncode, stdout, stderr, False
+    except subprocess.TimeoutExpired:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(proc.pid, signal.SIGKILL)
+        stdout, stderr = proc.communicate()
+        return None, stdout, stderr, True
+
+
 def resolve_muter_binary(pins: MutationToolchainPins) -> tuple[Path | None, str | None]:
     """Resolve or download SHA-256-verified muter binary on macOS."""
     if platform.system().lower() != "darwin":
@@ -298,7 +323,7 @@ def resolve_muter_binary(pins: MutationToolchainPins) -> tuple[Path | None, str 
             tmp_path = Path(tmp)
             tarball = tmp_path / "muter.tar.gz"
             try:
-                urllib.request.urlretrieve(pins.muter_url, tarball)
+                _download_with_timeout(pins.muter_url, tarball)
             except OSError as exc:
                 return None, f"MUT-01: failed to download muter {pins.muter_version} ({exc})"
             with tarball.open("rb") as fh:
@@ -395,6 +420,9 @@ def _run_stryker_target(
         return None, ["MUT-01: locked Stryker executable missing at node_modules/.bin/stryker; run 'make sync-ts'"]
 
     raw_report = out_dir / f"{target.module_id}-typescript-stryker.json"
+    summary_path = out_dir / f"{target.module_id}-typescript-summary.json"
+    raw_report.unlink(missing_ok=True)
+    summary_path.unlink(missing_ok=True)
     stryker_tmp = work_dir / f".stryker-tmp-{target.module_id}"
     with tempfile.TemporaryDirectory(prefix="unpolar-stryker-") as tmp:
         tmp_path = Path(tmp)
@@ -434,29 +462,25 @@ def _run_stryker_target(
         }
         cfg_path.write_text(json.dumps(stryker_cfg, indent=2) + "\n", encoding="utf-8")
         try:
-            proc = subprocess.run(
+            returncode, stdout, stderr, timed_out = _run_process_group(
                 [str(stryker_bin), "run", str(cfg_path)],
                 cwd=work_dir,
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                timeout=timeout_seconds,
-                check=False,
+                timeout_seconds=timeout_seconds,
             )
-        except subprocess.TimeoutExpired:
-            return None, [f"MUT-01 (stryker): worker run timed out after {timeout_seconds}s"]
         finally:
             shutil.rmtree(stryker_tmp, ignore_errors=True)
 
+    if timed_out:
+        return None, [f"MUT-01 (stryker): worker run timed out after {timeout_seconds}s"]
     if not raw_report.is_file():
-        detail = (proc.stderr or proc.stdout).strip()
-        return None, [f"MUT-01 (stryker): report missing (exit {proc.returncode}): {detail[-400:]}"]
+        detail = (stderr or stdout).strip()
+        return None, [f"MUT-01 (stryker): report missing (exit {returncode}): {detail[-400:]}"]
 
     report_data = json.loads(raw_report.read_text(encoding="utf-8"))
     evaluation = evaluate_stryker_report(report_data)
     errors = list(evaluation.errors)
-    if proc.returncode != 0 and not errors:
-        errors.append(f"MUT-01 (stryker): exited {proc.returncode}")
+    if returncode != 0 and not errors:
+        errors.append(f"MUT-01 (stryker): exited {returncode}")
     summary = _mutation_summary(
         target,
         tool="stryker",
@@ -464,9 +488,7 @@ def _run_stryker_target(
         errors=errors,
         evaluation=evaluation.to_dict(),
     )
-    (out_dir / f"{target.module_id}-typescript-summary.json").write_text(
-        json.dumps(summary, indent=2) + "\n", encoding="utf-8"
-    )
+    summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary, errors
 
 
@@ -502,6 +524,9 @@ def _run_muter_target(
         return None, [bin_err or "MUT-01: failed to resolve muter binary"]
     swift_bin = shutil.which("swift") or "/usr/bin/swift"
     raw_report = out_dir / f"{target.module_id}-swift-muter.json"
+    summary_path = out_dir / f"{target.module_id}-swift-summary.json"
+    raw_report.unlink(missing_ok=True)
+    summary_path.unlink(missing_ok=True)
 
     with tempfile.TemporaryDirectory(prefix="unpolar-muter-") as tmp:
         staged = Path(tmp) / "workspace"
@@ -529,27 +554,19 @@ def _run_muter_target(
         for rel in target.files:
             cmd.extend(["--files-to-mutate", rel])
         try:
-            proc = subprocess.run(
-                cmd,
-                cwd=staged,
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                timeout=timeout_seconds,
-                check=False,
-            )
-        except subprocess.TimeoutExpired:
-            return None, [f"MUT-01 (muter): worker run timed out after {timeout_seconds}s"]
+            returncode, stdout, stderr, timed_out = _run_process_group(cmd, cwd=staged, timeout_seconds=timeout_seconds)
         finally:
             shutil.rmtree(Path(f"{staged}_mutated"), ignore_errors=True)
 
-    combined = "\n".join(part for part in (proc.stdout.strip(), proc.stderr.strip()) if part)
+    if timed_out:
+        return None, [f"MUT-01 (muter): worker run timed out after {timeout_seconds}s"]
+    combined = "\n".join(part for part in (stdout.strip(), stderr.strip()) if part)
     if not raw_report.is_file():
-        baseline_compile_abort = "failed to compile" in combined.lower()
+        baseline_compile_abort = MUTER_BASELINE_COMPILE_ABORT_MARKER in combined.lower()
         err = (
-            f"MUT-01 (muter): baseline aborted on compile-invalid mutant (exit {proc.returncode}; not counted as killed)"
+            f"MUT-01 (muter): baseline aborted on compile-invalid mutant (exit {returncode}; not counted as killed)"
             if baseline_compile_abort
-            else f"MUT-01 (muter): report missing (exit {proc.returncode}): {combined[-400:]}"
+            else f"MUT-01 (muter): report missing (exit {returncode}): {combined[-400:]}"
         )
         return (
             _mutation_summary(
@@ -565,8 +582,8 @@ def _run_muter_target(
     report_data = json.loads(raw_report.read_text(encoding="utf-8"))
     evaluation = evaluate_muter_report(report_data)
     errors = list(evaluation.errors)
-    if proc.returncode != 0 and not errors:
-        errors.append(f"MUT-01 (muter): exited {proc.returncode}")
+    if returncode != 0 and not errors:
+        errors.append(f"MUT-01 (muter): exited {returncode}")
     summary = _mutation_summary(
         target,
         tool="muter",
@@ -574,9 +591,7 @@ def _run_muter_target(
         errors=errors,
         evaluation=evaluation.to_dict(),
     )
-    (out_dir / f"{target.module_id}-swift-summary.json").write_text(
-        json.dumps(summary, indent=2) + "\n", encoding="utf-8"
-    )
+    summary_path.write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary, errors
 
 
