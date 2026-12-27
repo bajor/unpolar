@@ -544,6 +544,9 @@ def check_simulator_rejection(rec: dict[str, Any], rel_path: str, device_class: 
                 "simulator records are rejected as a device row"
             ]
     model = str(rec.get("device_model") or "").strip()
+    is_blocked_unavailable = str(rec.get("outcome") or "").strip().lower() == "blocked" and model == "unavailable"
+    if is_blocked_unavailable:
+        return []
     if device_class == FloorDevice.FLOOR_MOBILE.value and model and model not in PHYSICAL_MOBILE_MODELS:
         return [
             f"PERF-09: '{rel_path}' device_model '{model}' is not an admitted physical floor-mobile model "
