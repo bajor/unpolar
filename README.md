@@ -2,6 +2,8 @@
 
 Privacy-preserving Safari extension and Apple app for local, user-defined content filtering.
 
+[Project website](https://unpolar.app/)
+
 This repository (`github.com/bajor/unpolar`) is the product monorepo. Architecture specifications and cross-repository delivery orchestration stay live in `github.com/bajor/unpolar-architecture` (ADR-0067); this repository pins its exact commit SHA in `architecture.lock.json` and syncs a read-only reference snapshot into `docs/architecture/`.
 
 ## Foundation Status (Task P01)
