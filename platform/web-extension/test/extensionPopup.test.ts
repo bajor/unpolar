@@ -925,4 +925,43 @@ describe("039 Extension popup behavioral and architecture suite @task-039", () =
       "This page is not supported by unpolar.",
     );
   });
+
+  it("040 parity: popupRenderer clones native checkbox switch templates when present in popup.html @task-040 @REQ-SITE-CHOICE @entry-platform-web-extension-20261228-01", async () => {
+    const h = makeHarness({ tabUrl: "https://alpha.example/feed" });
+    const attachTemplate = (templateId: string, controlAttr: string): void => {
+      const tpl = h.doc.createElement("template") as unknown as {
+        id: string;
+        content: { firstElementChild: { cloneNode: (deep: boolean) => unknown } };
+      };
+      tpl.id = templateId;
+      const proto = h.doc.createElement("input");
+      proto.type = "checkbox";
+      proto.className = "popup-switch";
+      proto.setAttribute("role", "switch");
+      proto.setAttribute("data-control", controlAttr);
+      tpl.content = {
+        firstElementChild: {
+          cloneNode: () => {
+            const copy = h.doc.createElement("input");
+            copy.type = proto.type;
+            copy.className = proto.className;
+            copy.setAttribute("role", "switch");
+            copy.setAttribute("data-control", controlAttr);
+            return copy;
+          },
+        },
+      };
+      h.doc.root.appendChild(tpl as unknown as typeof proto);
+    };
+    attachTemplate("popup-site-switch-template", "site-switch");
+    attachTemplate("popup-global-filtering-template", "global-filtering");
+
+    await h.openPopup();
+    expect(h.doc.getElementById("switch-site-alpha-feed")?.getAttribute("data-control")).toBe(
+      "site-switch",
+    );
+    expect(h.doc.getElementById("switch-global-filtering")?.getAttribute("data-control")).toBe(
+      "global-filtering",
+    );
+  });
 });

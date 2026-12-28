@@ -6,9 +6,11 @@ import Tokens
 /// Dynamic Type and system text size, with zero account, purchase, or network prompts.
 public struct UnpolarInertStatusView: View {
     public let snapshot: UnpolarAppSnapshot
+    public let onOpenSettings: (() -> Void)?
 
-    public init(snapshot: UnpolarAppSnapshot) {
+    public init(snapshot: UnpolarAppSnapshot, onOpenSettings: (() -> Void)? = nil) {
         self.snapshot = snapshot
+        self.onOpenSettings = onOpenSettings
     }
 
     public var body: some View {
@@ -34,6 +36,11 @@ public struct UnpolarInertStatusView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("unpolar.inert.privacy")
+            if let onOpenSettings {
+                Button("settings.open", action: onOpenSettings)
+                    .unpolarFont(.text)
+                    .accessibilityIdentifier("unpolar.settings.open")
+            }
         }
         .padding(24)
         .accessibilityElement(children: .contain)

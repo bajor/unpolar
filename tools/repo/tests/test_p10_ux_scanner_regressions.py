@@ -24,7 +24,7 @@ class P10UXScannerRegressionTests(unittest.TestCase):
     def test_scanner_edge_cases_urls_multi_controls_app_parity_and_focus_variants(self) -> None:
         """@task-P10 @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 Regression: URL string literals, multi-control views, generic/MainActor/extension views, app-side parity scoping, contextMenu discoverability, and onDelete/deleteFilter focus handling."""
         with tempfile.TemporaryDirectory() as tmp:
-            fixture = _copy_ux_fixture(Path(tmp), "edge-cases")
+            fixture = _copy_ux_fixture(Path(tmp), "edge-cases", blank_r1_screens=True)
             (fixture / "platform/apple/ios/App/AgreementAndMultiControl.swift").write_text(
                 "import SwiftUI\n"
                 "@MainActor struct AgreementView<C: View>: View {\n"
@@ -151,7 +151,7 @@ class P10UXScannerRegressionTests(unittest.TestCase):
     def test_scanner_interpolation_hover_focus_discoverability_and_sanitizer_regressions(self) -> None:
         """@task-P10 @entry-platform-apple-ios-20261217-02 @entry-platform-apple-macos-20261217-02 Regression: Swift interpolation lexer, visual-only hover, multi-control parity, withAnimation/filter/store focus, destructive label and cross-modifier discoverability, TapGesture, and JSON/Team ID sanitization."""
         with tempfile.TemporaryDirectory() as tmp2:
-            fixture2 = _copy_ux_fixture(Path(tmp2), "edge-r4")
+            fixture2 = _copy_ux_fixture(Path(tmp2), "edge-r4", blank_r1_screens=True)
             (fixture2 / "platform/apple/ios/App/Round4Views.swift").write_text(
                 "import SwiftUI\n"
                 "struct InterpCustomView: View {\n"

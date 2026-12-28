@@ -1,70 +1,474 @@
 {
-  "sourceLanguage" : "en",
-  "strings" : {
-    "app.skeleton.consent" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Agreement not accepted yet; filtering stays off."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Umowa nie została jeszcze zaakceptowana; filtrowanie pozostaje wyłączone."
-          }
-        }
+  "sourceLanguage": "en",
+  "strings": {
+    "app.skeleton.consent": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Agreement not accepted yet; filtering stays off."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Umowa nie została jeszcze zaakceptowana; filtrowanie pozostaje wyłączone."}}
       }
     },
-    "app.skeleton.privacy" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No account, purchase, or external network requests."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bez konta, zakupu i zewnętrznych połączeń sieciowych."
-          }
-        }
+    "app.skeleton.privacy": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "No account, purchase, or external network requests."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Bez konta, zakupu i zewnętrznych połączeń sieciowych."}}
       }
     },
-    "app.skeleton.status" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Local on-device filtering is inactive in this skeleton build."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lokalne filtrowanie na urządzeniu jest nieaktywne w tym szkielecie."
-          }
-        }
+    "app.skeleton.status": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Local on-device filtering is inactive in this skeleton build."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Lokalne filtrowanie na urządzeniu jest nieaktywne w tym szkielecie."}}
       }
     },
-    "app.title" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "unpolar"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "unpolar"
-          }
-        }
+    "app.title": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "unpolar"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "unpolar"}}
+      }
+    },
+    "settings.all_filtering.label": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "All filtering"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Całe filtrowanie"}}
+      }
+    },
+    "settings.conflict.agreement_missing": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Could not save change: accept the agreement in the unpolar app."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Nie udało się zapisać zmiany: zaakceptuj umowę w aplikacji unpolar."}}
+      }
+    },
+    "settings.conflict.stale_revision": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Settings changed elsewhere. Showing the latest committed state (revision %lld)."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Ustawienia zostały zmienione gdzie indziej. Pokazuję ostatni zapisany stan (wersja %lld)."}}
+      }
+    },
+    "settings.conflict.storage_error": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Could not save change: unpolar settings could not be read or written."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Nie udało się zapisać zmiany: nie udało się odczytać ani zapisać ustawień unpolar."}}
+      }
+    },
+    "settings.conflict.unknown_site": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Could not save change: this site is not recognized by unpolar."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Nie udało się zapisać zmiany: ta strona nie jest rozpoznawana przez unpolar."}}
+      }
+    },
+    "settings.decision_wait.cache.field_label": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Cache entries"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Wpisy pamięci podręcznej"}}
+      }
+    },
+    "settings.decision_wait.cache.info_body": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Before running inference, unpolar checks this least-recently-used result cache. You can set 100 to 10,000 entries (default 2,000), and the cache also never exceeds its 2.0 MiB memory bound, whichever is lower. Reused entries move to the front; when full, the oldest entries are evicted from the back, and lowering the limit evicts extra entries immediately."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Przed uruchomieniem inferencji unpolar sprawdza pamięć podręczną wyników LRU. Możesz ustawić od 100 do 10 000 wpisów (domyślnie 2000), a pamięć nigdy nie przekracza limitu 2,0 MiB — obowiązuje niższy z tych limitów. Ponownie użyte wpisy przechodzą na początek; po zapełnieniu najstarsze są usuwane z końca, a zmniejszenie limitu od razu usuwa nadmiarowe wpisy."}}
+      }
+    },
+    "settings.decision_wait.cache.info_help": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Explains the result cache entry limit, 2.0 MiB memory bound, and least-recently-used eviction."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Wyjaśnia limit wpisów pamięci podręcznej wyników, limit 2,0 MiB i usuwanie najdawniej użytych wpisów."}}
+      }
+    },
+    "settings.decision_wait.cache.info_title": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "About result cache size"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "O rozmiarze pamięci podręcznej wyników"}}
+      }
+    },
+    "settings.decision_wait.cache.label": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Result cache size (entries)"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Rozmiar pamięci podręcznej wyników (wpisy)"}}
+      }
+    },
+    "settings.decision_wait.cache.range": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Default: 2,000 entries. Range: 100 to 10,000 entries (max 2.0 MiB)."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Domyślnie: 2000 wpisów. Zakres: od 100 do 10 000 wpisów (maks. 2,0 MiB)."}}
+      }
+    },
+    "settings.decision_wait.cache.stepper_label": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Adjust result cache size"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Zmień rozmiar pamięci podręcznej wyników"}}
+      }
+    },
+    "settings.decision_wait.device_only_footer": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "These settings stay on this device and are never synced."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Te ustawienia pozostają na tym urządzeniu i nigdy nie są synchronizowane."}}
+      }
+    },
+    "settings.decision_wait.error.cache_range": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Refused: result cache size must be between %d and %d entries. Stored setting unchanged."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Odrzucono: rozmiar pamięci podręcznej musi wynosić od %d do %d wpisów. Zapisane ustawienie nie zmieniło się."}}
+      }
+    },
+    "settings.decision_wait.error.invalid_number": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Refused: enter whole numbers for timeout, window, and cache size. Stored settings unchanged."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Odrzucono: wpisz liczby całkowite dla limitu czasu, okna i pamięci podręcznej. Zapisane ustawienia nie zmieniły się."}}
+      }
+    },
+    "settings.decision_wait.error.stale_revision": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Device settings changed elsewhere (revision %lld). Showing the latest committed values."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Ustawienia urządzenia zostały zmienione gdzie indziej (wersja %lld). Pokazuję ostatnie zapisane wartości."}}
+      }
+    },
+    "settings.decision_wait.error.storage_error": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Could not save device settings: unpolar storage could not be updated."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Nie udało się zapisać ustawień urządzenia: nie można zaktualizować magazynu unpolar."}}
+      }
+    },
+    "settings.decision_wait.error.timeout_range": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Refused: timeout must be between %d and %d s in %d s steps. Stored setting unchanged."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Odrzucono: limit czasu musi wynosić od %d do %d s co %d s. Zapisane ustawienie nie zmieniło się."}}
+      }
+    },
+    "settings.decision_wait.error.window_range": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Refused: posts below screen must be between %d and %d. Stored setting unchanged."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Odrzucono: liczba wpisów poniżej ekranu musi wynosić od %d do %d. Zapisane ustawienie nie zmieniło się."}}
+      }
+    },
+    "settings.decision_wait.revision_format": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Device settings revision %lld"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Wersja ustawień urządzenia %lld"}}
+      }
+    },
+    "settings.decision_wait.save": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Save device settings"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Zapisz ustawienia urządzenia"}}
+      }
+    },
+    "settings.decision_wait.section_title": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Per-post wait and cache (this device)"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Czas decyzji i pamięć podręczna (to urządzenie)"}}
+      }
+    },
+    "settings.decision_wait.timeout.field_label": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Timeout in seconds"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Limit czasu w sekundach"}}
+      }
+    },
+    "settings.decision_wait.timeout.info_body": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Sets the admission timeout for starting work on each seen post (3 to 30 s in 1 s steps, default 5 s). Expired work is skipped so the post stays visible without waiting. Any late result that finishes after the timeout still enters the cache for a future revisit and never dims a post that remained visible past its timeout."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Określa limit czasu rozpoczęcia oceny każdego zobaczonego wpisu (od 3 do 30 s co 1 s, domyślnie 5 s). Przeterminowana praca jest pomijana, więc wpis pozostaje widoczny bez czekania. Spóźniony wynik ukończony po limicie trafia do pamięci podręcznej na przyszłe wyświetlenie i nie przyciemnia wpisu już widocznego po upływie limitu."}}
+      }
+    },
+    "settings.decision_wait.timeout.info_help": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Explains the admission timeout, expired work, and how late results are handled."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Wyjaśnia limit czasu przyjęcia pracy, wygasanie i obsługę spóźnionych wyników."}}
+      }
+    },
+    "settings.decision_wait.timeout.info_title": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "About admission timeout"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "O limicie czasu decyzji"}}
+      }
+    },
+    "settings.decision_wait.timeout.label": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Admission timeout (seconds)"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Limit czasu decyzji (sekundy)"}}
+      }
+    },
+    "settings.decision_wait.timeout.range": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Default: 5 s. Range: 3 to 30 s (1 s steps)."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Domyślnie: 5 s. Zakres: od 3 do 30 s (co 1 s)."}}
+      }
+    },
+    "settings.decision_wait.timeout.stepper_label": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Adjust admission timeout"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Zmień limit czasu decyzji"}}
+      }
+    },
+    "settings.decision_wait.window.field_label": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Posts below screen"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Wpisy poniżej ekranu"}}
+      }
+    },
+    "settings.decision_wait.window.info_body": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Visible posts always go first. Right after visible posts, unpolar evaluates the nearest 3 posts below the screen (the lookahead, or fewer if the window is smaller) so posts scroll into view already decided. Remaining posts below the screen up to this window (1 to 10 posts, default 10) use idle prefetch only when no visible or lookahead work is waiting."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Widoczne wpisy zawsze idą jako pierwsze. Zaraz po nich unpolar ocenia 3 najbliższe wpisy poniżej ekranu (wyprzedzenie lub mniej, jeśli okno jest mniejsze), aby pojawiały się przy przewijaniu już ocenione. Kolejne wpisy poniżej ekranu aż do rozmiaru okna (od 1 do 10 wpisów, domyślnie 10) są wstępnie pobierane tylko w bezczynności silnika."}}
+      }
+    },
+    "settings.decision_wait.window.info_help": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Explains visible-first order, the 3-post lookahead below the screen, and idle prefetch up to the window."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Wyjaśnia pierwszeństwo widocznych wpisów, wyprzedzenie 3 wpisów poniżej ekranu i wstępne pobieranie w bezczynności."}}
+      }
+    },
+    "settings.decision_wait.window.info_title": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "About posts below screen"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "O oknie wpisów poniżej ekranu"}}
+      }
+    },
+    "settings.decision_wait.window.label": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Window of posts below screen"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Okno wpisów poniżej ekranu"}}
+      }
+    },
+    "settings.decision_wait.window.range": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Default: 10 posts. Range: 1 to 10 posts (3-post lookahead)."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Domyślnie: 10 wpisów. Zakres: od 1 do 10 wpisów (wyprzedzenie 3 wpisów)."}}
+      }
+    },
+    "settings.decision_wait.window.stepper_label": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Adjust posts below screen"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Zmień liczbę wpisów poniżej ekranu"}}
+      }
+    },
+    "settings.info.done": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Done"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Gotowe"}}
+      }
+    },
+    "settings.open": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Settings"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Ustawienia"}}
+      }
+    },
+    "settings.reason.invalid_artifact": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "invalid artifact"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "nieprawidłowy artefakt"}}
+      }
+    },
+    "settings.reason.low_power_mode": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "low power mode"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "tryb niskiego zużycia energii"}}
+      }
+    },
+    "settings.reason.memory": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "memory"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "pamięć"}}
+      }
+    },
+    "settings.reason.memory_pressure": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "memory pressure"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "obciążenie pamięci"}}
+      }
+    },
+    "settings.reason.no_metal": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "no Metal"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "brak Metal"}}
+      }
+    },
+    "settings.reason.repeated_crashes": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "repeated crashes"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "powtarzające się awarie"}}
+      }
+    },
+    "settings.reason.slow_device": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "slow device"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "wolne urządzenie"}}
+      }
+    },
+    "settings.reason.slow_device_pause": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "slow device"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "wolne urządzenie"}}
+      }
+    },
+    "settings.reason.thermal": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "thermal"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "temperatura"}}
+      }
+    },
+    "settings.refresh": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Refresh"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Odśwież"}}
+      }
+    },
+    "settings.revision_format": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Revision %lld"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Wersja %lld"}}
+      }
+    },
+    "settings.safari_access.guidance": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Allow unpolar in Safari Settings (macOS: Safari > Settings > Extensions; iPhone/iPad: Settings > Apps > Safari > Extensions > unpolar)."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Zezwól unpolar w ustawieniach Safari (macOS: Safari > Ustawienia > Rozszerzenia; iPhone/iPad: Ustawienia > Aplikacje > Safari > Rozszerzenia > unpolar)."}}
+      }
+    },
+    "settings.safari_access.open_macos": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Open Safari Settings"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Otwórz ustawienia Safari"}}
+      }
+    },
+    "settings.safari_access.open_macos_failed": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Could not open Safari Settings automatically. Open Safari > Settings > Extensions and allow unpolar."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Nie udało się automatycznie otworzyć ustawień Safari. Otwórz Safari > Ustawienia > Rozszerzenia i zezwól unpolar."}}
+      }
+    },
+    "settings.site.new_badge": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "New"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Nowe"}}
+      }
+    },
+    "settings.site.reads_format": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Reads: %@"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Czyta: %@"}}
+      }
+    },
+    "settings.site.switch_label": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Filter %@"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Filtruj %@"}}
+      }
+    },
+    "settings.sites.activation_note": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Changes save on this device and take effect the next time Safari checks the page."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Zmiany zapisują się na tym urządzeniu i zadziałają przy następnym sprawdzeniu strony przez Safari."}}
+      }
+    },
+    "settings.sites.empty": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "No sites are configured in this build."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "W tej kompilacji nie skonfigurowano żadnych stron."}}
+      }
+    },
+    "settings.sites.section_title": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Supported sites"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Obsługiwane strony"}}
+      }
+    },
+    "settings.status.degraded.extraction_broken": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "On, but unpolar cannot read this page. Nothing is dimmed."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Włączone, ale unpolar nie może odczytać tej strony. Nic nie jest przyciemniane."}}
+      }
+    },
+    "settings.status.degraded.reduced_rate": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "On (reduced rate: %@). Visible posts are still filtered."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Włączone (ograniczone tempo: %@). Widoczne wpisy są nadal filtrowane."}}
+      }
+    },
+    "settings.status.model_unavailable": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Paused: on-device model unavailable (%@). Nothing is dimmed."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Wstrzymane: model na urządzeniu jest niedostępny (%@). Nic nie jest przyciemniane."}}
+      }
+    },
+    "settings.status.needs_safari_access": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "On, but Safari has not allowed unpolar here. Allow it in Safari to start."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Włączone, ale Safari nie zezwoliło tu na działanie unpolar. Zezwól w Safari, aby uruchomić."}}
+      }
+    },
+    "settings.status.off": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Off. unpolar reads nothing here."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Wyłączone. unpolar nic tu nie czyta."}}
+      }
+    },
+    "settings.status.on.active_questions": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "On. Questions active: %d."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Włączone. Aktywne pytania: %d."}}
+      }
+    },
+    "settings.status.on.no_filters": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "On. No active filters for this site, so nothing is dimmed."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Włączone. Brak aktywnych filtrów dla tej strony, więc nic nie jest przyciemniane."}}
+      }
+    },
+    "settings.status.on.safari_unknown": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "On where Safari allows unpolar."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Włączone tam, gdzie Safari zezwala unpolar."}}
+      }
+    },
+    "settings.status.paused.agreement_missing": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Paused: accept the agreement in the unpolar app."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Wstrzymane: zaakceptuj umowę w aplikacji unpolar."}}
+      }
+    },
+    "settings.status.paused.filtering_off": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Paused: all filtering is off."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Wstrzymane: całe filtrowanie jest wyłączone."}}
+      }
+    },
+    "settings.status.paused.locked": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Paused while device is locked. Nothing is dimmed."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Wstrzymane, gdy urządzenie jest zablokowane. Nic nie jest przyciemniane."}}
+      }
+    },
+    "settings.status.paused.needs_preparation": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Paused: open the unpolar app to prepare the on-device model."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Wstrzymane: otwórz aplikację unpolar, aby przygotować model na urządzeniu."}}
+      }
+    },
+    "settings.status.paused.settings_pending": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Paused while unpolar updates this site's settings."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Wstrzymane na czas aktualizacji ustawień tej strony przez unpolar."}}
+      }
+    },
+    "settings.status.paused.storage_error": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Paused: unpolar settings could not be read. Open the unpolar app to reset or update."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Wstrzymane: nie można odczytać ustawień unpolar. Otwórz aplikację unpolar, aby zresetować lub zaktualizować."}}
+      }
+    },
+    "settings.status.paused.warming_up": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Warming up on-device model..."}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Przygotowywanie modelu na urządzeniu..."}}
+      }
+    },
+    "settings.title": {
+      "localizations": {
+        "en": {"stringUnit": {"state": "translated", "value": "Settings"}},
+        "pl": {"stringUnit": {"state": "translated", "value": "Ustawienia"}}
       }
     }
   },
-  "version" : "1.0"
+  "version": "1.0"
 }

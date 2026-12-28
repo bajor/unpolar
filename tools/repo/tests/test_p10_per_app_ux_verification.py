@@ -215,7 +215,12 @@ SEEDED_MATCHING_POPUP_HTML = """\
 """
 
 
-def _copy_ux_fixture(tmp_dir: Path, name: str = "unpolar-ux-fixture") -> Path:
+def _copy_ux_fixture(
+    tmp_dir: Path,
+    name: str = "unpolar-ux-fixture",
+    *,
+    blank_r1_screens: bool = False,
+) -> Path:
     """Create a disposable copy of the app shells, shared UI, skills, and ux_verify library."""
     fixture = tmp_dir / name
     fixture.mkdir(parents=True, exist_ok=True)
@@ -225,6 +230,13 @@ def _copy_ux_fixture(tmp_dir: Path, name: str = "unpolar-ux-fixture") -> Path:
         fixture / "platform/web-extension",
         ignore=shutil.ignore_patterns("dist", "node_modules"),
     )
+    if blank_r1_screens:
+        settings_view = fixture / "platform/apple/shared/UI/UnpolarSettingsView.swift"
+        if settings_view.exists():
+            settings_view.unlink()
+        shared_popup = fixture / "platform/web-extension/static/popup.html"
+        if shared_popup.exists():
+            shared_popup.write_text("<!DOCTYPE html><html lang='en'><body></body></html>\n", encoding="utf-8")
     for app in ("ios", "macos"):
         (fixture / f"platform/apple/{app}/Extension/Resources").mkdir(parents=True, exist_ok=True)
     shutil.copytree(
@@ -318,11 +330,15 @@ def _assert_b1_fails_custom_toggle(
     tc.assertEqual(len(matching), 1, report["checks"])
 
 
+BUILT_R1_INFERENCE_NEEDS: frozenset[str] = frozenset({"site-switches", "decision-wait-settings"})
+
+
 def _assert_b5_unbuilt_needs_not_present(tc: unittest.TestCase, report: dict[str, Any]) -> None:
     need_checks = {c["id"]: c for c in report["checks"] if c["rule"] == "r1-screen-presence"}
     tc.assertEqual(len(need_checks), len(R1_INFERENCE_NEEDS))
     for need_id, _, _ in R1_INFERENCE_NEEDS:
-        tc.assertEqual(need_checks[f"r1-need-{need_id}"]["status"], "not_present")
+        expected = "pass" if need_id in BUILT_R1_INFERENCE_NEEDS else "not_present"
+        tc.assertEqual(need_checks[f"r1-need-{need_id}"]["status"], expected, need_checks[f"r1-need-{need_id}"])
 
 
 class P10PerAppUXVerificationTests(unittest.TestCase):
@@ -523,7 +539,7 @@ class P10PerAppUXVerificationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for app in ("ios", "macos"):
                 other = "macos" if app == "ios" else "ios"
-                fixture = _copy_ux_fixture(Path(tmp), f"b3-{app}")
+                fixture = _copy_ux_fixture(Path(tmp), f"b3-{app}", blank_r1_screens=True)
                 (fixture / f"platform/apple/{app}/App/SiteSwitchesView.swift").write_text(
                     SEEDED_APP_SITE_SWITCH_SWIFT,
                     encoding="utf-8",

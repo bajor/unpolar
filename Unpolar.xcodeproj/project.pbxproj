@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		01231ED87D2DA25098C3D37C /* UnpolarBundledModeliOS.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5C6BF770DEFC792D304E2776 /* UnpolarBundledModeliOS.framework */; };
 		064F3190DFF8B82AA39DB110 /* UnpolarIOSSafariExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 56C79AC5722263123F891F78 /* UnpolarIOSSafariExtension.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		0792C67B9DCBF01C3C866DA0 /* SiteSettingsJourneyRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF6F282564D7839D35F53639 /* SiteSettingsJourneyRunner.swift */; };
 		0AEBB0280DF1CB933E65FB64 /* UnpolarIOSSmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B723F8ABC26114BED7CA57E /* UnpolarIOSSmokeTests.swift */; };
 		0CB160DA1B08444ED6EA9445 /* Tokens in Frameworks */ = {isa = PBXBuildFile; productRef = 80ADB45D346828E54A0355E8 /* Tokens */; };
 		0CDD0FC9EBFDC1C378E3CE9E /* UnpolarBundledModeliOS.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5C6BF770DEFC792D304E2776 /* UnpolarBundledModeliOS.framework */; };
@@ -17,6 +18,7 @@
 		11052D6764868960779119E3 /* UnpolarBundledModelmacOS.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0544FF39151EA85A78CE4779 /* UnpolarBundledModelmacOS.framework */; };
 		11719AE90E0CFF33F0E4C101 /* UnpolarMacOSUXAccessibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38D5246074B9914454A58073 /* UnpolarMacOSUXAccessibilityTests.swift */; };
 		11B0C88FD86C16E44E91D08E /* UnpolarIOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 956B3313449C2A2BD0541A58 /* UnpolarIOSApp.swift */; };
+		196BA38F24036A1C0B6B1D37 /* UnpolarIOSSiteSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB6F0BD841036AF6A4BCB704 /* UnpolarIOSSiteSettingsTests.swift */; };
 		1DF35ED2BC59DB673764A262 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 6E7B2DE1A7555AB1E1173BD8 /* PrivacyInfo.xcprivacy */; };
 		1E6B3F33312ED32ADC65EF45 /* UnpolarIOSSkeletonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DEF6A7F4FA8AC0C2FD2CFD5 /* UnpolarIOSSkeletonTests.swift */; };
 		1FB2950A148430A375D10553 /* ProtectedStorageRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B7E77F5AE70C1D0A854D00D /* ProtectedStorageRunner.swift */; };
@@ -33,6 +35,7 @@
 		38069D3B566C434A2C689E09 /* UnpolarInertStatusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1AC1684A05096BB7CC89750 /* UnpolarInertStatusView.swift */; };
 		3B6FF8C8664995E748D8621E /* SafariLifecycleCanaryRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1285503037A018919F9811D3 /* SafariLifecycleCanaryRunner.swift */; };
 		3BBD8A6B2781EE618AA6D03F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 977A9B5A33EE3FC1AAF5E69C /* Assets.xcassets */; };
+		3CE20C913C32B58D829CA741 /* UnpolarSettingsLocalization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0247AAF1BA6031FC8306F665 /* UnpolarSettingsLocalization.swift */; };
 		3F55B27B17D8B0CC52F93B3B /* StoreQualificationRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D9FDF3A913DC7FDFBA302A /* StoreQualificationRunner.swift */; };
 		3F688248328EA18E291596B1 /* AppGroupStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6AC119A1B02F5E8A35D14CB /* AppGroupStore.swift */; };
 		47564C143DBF860B208B15B2 /* LifecycleCanaryDebugPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7093C3D92C449A67C8042C30 /* LifecycleCanaryDebugPanel.swift */; };
@@ -58,8 +61,11 @@
 		71D6DF2AFA97AD4773228961 /* LifecycleCanaryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 867F988C764DBF0BA4B30BB4 /* LifecycleCanaryStore.swift */; };
 		742A4F386A11FDACBA4B2B6F /* UnpolarMacOSTypographyScalingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07F02665DDEB309FEB6083A5 /* UnpolarMacOSTypographyScalingTests.swift */; };
 		7494FD22B8C7FF33AE669452 /* UnpolarIOSSafariLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBED8F6888F6A5CDF2C10D54 /* UnpolarIOSSafariLifecycleTests.swift */; };
+		78CD3077206188CA9769FED6 /* UnpolarIOSSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3CFFE69584670C317205D20 /* UnpolarIOSSettingsTests.swift */; };
 		7A2EEEC630FAA62AFA0C4C7E /* UnpolarMacOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 991E25029F65492A4C5B6983 /* UnpolarMacOSApp.swift */; };
+		7AC9B42DA6A27801ACFE7BAA /* UnpolarMacOSSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F2603816C8930CE2CD9D3CC /* UnpolarMacOSSettingsTests.swift */; };
 		7B4478AF38E5D1055E8414AF /* LifecycleCanaryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 867F988C764DBF0BA4B30BB4 /* LifecycleCanaryStore.swift */; };
+		7CD076D36F3DE991E4AFFAC5 /* SiteSettingsJourneyRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF6F282564D7839D35F53639 /* SiteSettingsJourneyRunner.swift */; };
 		7DD03520F386C4E649E91D0F /* UnpolarIOSSafariFixtureRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF716A07EDDEF7CF9762DC04 /* UnpolarIOSSafariFixtureRouteTests.swift */; };
 		7F62FE0BE533017FE4D2A053 /* UnpolarIOSNativeBridgeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDAF831BC2723C813A02867F /* UnpolarIOSNativeBridgeTests.swift */; };
 		80B1E615621F1BBBC55D6786 /* ModelManagementComposition in Frameworks */ = {isa = PBXBuildFile; productRef = 3DD5785556862F49C3E042C5 /* ModelManagementComposition */; };
@@ -75,9 +81,12 @@
 		8F6344995D0A2D2F272AB6F8 /* StoreQualificationRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D9FDF3A913DC7FDFBA302A /* StoreQualificationRunner.swift */; };
 		90038E7F7A35E2E55713EC92 /* FilterSettingsComposition in Frameworks */ = {isa = PBXBuildFile; productRef = CDA2B4CBF0678D222DE62B8B /* FilterSettingsComposition */; };
 		93B4ACDC5B8BC76D82FF231D /* AppGroupContainerResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = E21A71E4F5E90EE8C0655457 /* AppGroupContainerResolver.swift */; };
+		950BD56287B557570C418D51 /* UnpolarSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19272158174A87B250A6E5EC /* UnpolarSettingsView.swift */; };
+		956AEA534763B2939C44182D /* AppSiteSettingsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F676D4E6277411E9A206DF38 /* AppSiteSettingsController.swift */; };
 		9755D90F81B6E6999939C1AE /* SharedContracts in Frameworks */ = {isa = PBXBuildFile; productRef = 7BB2B54CAEB9F3938EA19380 /* SharedContracts */; };
 		975B5054F00A2F7700545FDE /* AppGroupContainerResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = E21A71E4F5E90EE8C0655457 /* AppGroupContainerResolver.swift */; };
 		97AA7A8D646986BAF207DDBF /* UnpolarAppComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3828FBDCF43258DA6ABC5784 /* UnpolarAppComposition.swift */; };
+		9956F23139E3A33E991D0221 /* UnpolarSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19272158174A87B250A6E5EC /* UnpolarSettingsView.swift */; };
 		9C6D33BCA7A26023E631A63D /* UnpolarMacOSSafariLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F2A956E80BF55E9F3247DAB /* UnpolarMacOSSafariLifecycleTests.swift */; };
 		9CB3AB9F8A6FFC4CF34733C2 /* AppGroupStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6AC119A1B02F5E8A35D14CB /* AppGroupStore.swift */; };
 		9D39990EB38A20067E8478BA /* UnpolarIOSProtectedStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 341F3C001E0128358ABA4254 /* UnpolarIOSProtectedStorageTests.swift */; };
@@ -96,6 +105,7 @@
 		B1452547A98207ED6C312241 /* StoreQualificationDebugPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 997A06FEC71FF85909E8E4B8 /* StoreQualificationDebugPanel.swift */; };
 		B6ED57B3565EA345E6564A19 /* ConsentComposition in Frameworks */ = {isa = PBXBuildFile; productRef = 12E78D62CA9B8C297E69F33F /* ConsentComposition */; };
 		B89A5C791C867BFA570AD5FC /* StoreQualificationCanary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5015D8B102D2D899767554E9 /* StoreQualificationCanary.swift */; };
+		B8FDBB713A6D60A6E6ACFEBE /* UnpolarSettingsLocalization.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0247AAF1BA6031FC8306F665 /* UnpolarSettingsLocalization.swift */; };
 		BD219E430281D29A151DA614 /* UnpolarMacOSProtectedStorageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C4025A05D2E94E3804F96A5 /* UnpolarMacOSProtectedStorageTests.swift */; };
 		C06D90FA49ECF1287AF66EA8 /* FilterSettingsComposition in Frameworks */ = {isa = PBXBuildFile; productRef = 3C5AE09224A03EA6D0AA1A92 /* FilterSettingsComposition */; };
 		C355C53C1D641F1D19880915 /* UnpolarMacOSSafariFixtureRouteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACD79AAE0876AB0726EF7A12 /* UnpolarMacOSSafariFixtureRouteTests.swift */; };
@@ -114,6 +124,7 @@
 		D5244336C6270CF12146474B /* LifecycleCanaryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 867F988C764DBF0BA4B30BB4 /* LifecycleCanaryStore.swift */; };
 		D78B54D3A00D80D55899C311 /* UnpolarBundledModelmacOS.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0544FF39151EA85A78CE4779 /* UnpolarBundledModelmacOS.framework */; };
 		D82EF45B5A9CCA9092CE7A0D /* UnpolarAppComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3828FBDCF43258DA6ABC5784 /* UnpolarAppComposition.swift */; };
+		DB12ABEF810E6A50A88BDB68 /* AppSiteSettingsController.swift in Sources */ = {isa = PBXBuildFile; fileRef = F676D4E6277411E9A206DF38 /* AppSiteSettingsController.swift */; };
 		DD6EED1B95E5A99C3B129C3A /* NativeBridgeAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D460C7DD18407A124C00189 /* NativeBridgeAdapter.swift */; };
 		DE42009B7FE6789C0B5EFD16 /* InferenceXPCService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F104AF09CFCBC79DD5EED1AC /* InferenceXPCService.swift */; };
 		E3A45A63184B03072F18E121 /* UnpolarIOSStoreQualificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F03AE877DFA4CE23D3BA774 /* UnpolarIOSStoreQualificationTests.swift */; };
@@ -124,6 +135,7 @@
 		EA7CE94C2E7D191C69C01AEC /* FilterSettingsComposition in Frameworks */ = {isa = PBXBuildFile; productRef = 2D7849A83251D5C3F1C29098 /* FilterSettingsComposition */; };
 		EACE7B9731BAAB43A9DB9995 /* InertExtensionBridgeBenchmarks.swift in Sources */ = {isa = PBXBuildFile; fileRef = A153208992C79CC874476913 /* InertExtensionBridgeBenchmarks.swift */; };
 		EBF7C62A007BA93DFCEE71BF /* Tokens in Frameworks */ = {isa = PBXBuildFile; productRef = 21B806991DED0799C53F2A35 /* Tokens */; };
+		EC482CA1F59FB7364C9872EB /* UnpolarMacOSSiteSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B5BFEC3B23C6A0C9A0967C1 /* UnpolarMacOSSiteSettingsTests.swift */; };
 		EF866B76D1940F0DCF0FAE18 /* SharedContracts in Frameworks */ = {isa = PBXBuildFile; productRef = 42F3793E7376FAFAD2682368 /* SharedContracts */; };
 		F190A0A0BF0C9D8AB2E9DF17 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 2A2CE7D28086550CF06AEBE6 /* PrivacyInfo.xcprivacy */; };
 		F1D197CD95D056A9AB4276D4 /* NativeBridgeTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06150F407071AC37ACDB792C /* NativeBridgeTypes.swift */; };
@@ -291,6 +303,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		0247AAF1BA6031FC8306F665 /* UnpolarSettingsLocalization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarSettingsLocalization.swift; sourceTree = "<group>"; };
 		0544FF39151EA85A78CE4779 /* UnpolarBundledModelmacOS.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = UnpolarBundledModelmacOS.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		06150F407071AC37ACDB792C /* NativeBridgeTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeBridgeTypes.swift; sourceTree = "<group>"; };
 		07F02665DDEB309FEB6083A5 /* UnpolarMacOSTypographyScalingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarMacOSTypographyScalingTests.swift; sourceTree = "<group>"; };
@@ -299,6 +312,7 @@
 		0F2A956E80BF55E9F3247DAB /* UnpolarMacOSSafariLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarMacOSSafariLifecycleTests.swift; sourceTree = "<group>"; };
 		1285503037A018919F9811D3 /* SafariLifecycleCanaryRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariLifecycleCanaryRunner.swift; sourceTree = "<group>"; };
 		14069E66B2E8AAC5E945BA8F /* UnpolarMacOSInferenceXPC.xpc */ = {isa = PBXFileReference; explicitFileType = "wrapper.xpc-service"; includeInIndex = 0; path = UnpolarMacOSInferenceXPC.xpc; sourceTree = BUILT_PRODUCTS_DIR; };
+		19272158174A87B250A6E5EC /* UnpolarSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarSettingsView.swift; sourceTree = "<group>"; };
 		2810C42FA44939B45A6F9290 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		2A2CE7D28086550CF06AEBE6 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		2AB60B3D6D18A47FB000A62E /* UnpolarIOSVisualCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarIOSVisualCaptureTests.swift; sourceTree = "<group>"; };
@@ -311,6 +325,7 @@
 		3D0C68059DF6C8AB8CCDC694 /* UnpolarIOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = UnpolarIOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		43ED71E34D3174FA35E68980 /* LaunchIdleSmokeBenchmarks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchIdleSmokeBenchmarks.swift; sourceTree = "<group>"; };
 		43F88F57394C30753C537694 /* UnpolarMacOSSkeletonTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarMacOSSkeletonTests.swift; sourceTree = "<group>"; };
+		4B5BFEC3B23C6A0C9A0967C1 /* UnpolarMacOSSiteSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarMacOSSiteSettingsTests.swift; sourceTree = "<group>"; };
 		5015D8B102D2D899767554E9 /* StoreQualificationCanary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreQualificationCanary.swift; sourceTree = "<group>"; };
 		522E2FDE6CDFB2BD5830098C /* UnpolarIOSTypographyScalingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarIOSTypographyScalingTests.swift; sourceTree = "<group>"; };
 		56C79AC5722263123F891F78 /* UnpolarIOSSafariExtension.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = UnpolarIOSSafariExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -318,6 +333,7 @@
 		5F24FA7AD6ED95D0DB6AC9B0 /* UnpolarMacOS.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = UnpolarMacOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		6D01F7A727D38BE602D824D5 /* UnpolarMacOSStoreQualificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarMacOSStoreQualificationTests.swift; sourceTree = "<group>"; };
 		6E7B2DE1A7555AB1E1173BD8 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		6F2603816C8930CE2CD9D3CC /* UnpolarMacOSSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarMacOSSettingsTests.swift; sourceTree = "<group>"; };
 		708476F7506BDF45BCF786ED /* UnpolarMacOSSmokeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarMacOSSmokeTests.swift; sourceTree = "<group>"; };
 		7093C3D92C449A67C8042C30 /* LifecycleCanaryDebugPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LifecycleCanaryDebugPanel.swift; sourceTree = "<group>"; };
 		71292C8E5D991F1EB474FC5C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
@@ -344,6 +360,7 @@
 		B41D8605C682A7CB99A3DB57 /* SafariWebExtensionHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWebExtensionHandler.swift; sourceTree = "<group>"; };
 		B7D9FDF3A913DC7FDFBA302A /* StoreQualificationRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreQualificationRunner.swift; sourceTree = "<group>"; };
 		BB769F2F788D591C89334B70 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C3CFFE69584670C317205D20 /* UnpolarIOSSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarIOSSettingsTests.swift; sourceTree = "<group>"; };
 		C6AC119A1B02F5E8A35D14CB /* AppGroupStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroupStore.swift; sourceTree = "<group>"; };
 		CEEE3C2ED71B35AF50572745 /* unpolar */ = {isa = PBXFileReference; lastKnownFileType = folder; name = unpolar; path = .; sourceTree = SOURCE_ROOT; };
 		CFB238060E5E8C573A078AD8 /* UnpolarIOSTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = UnpolarIOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -353,10 +370,13 @@
 		EB38AD6E8B0A30339D090DEA /* UnpolarMacOSVisualCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarMacOSVisualCaptureTests.swift; sourceTree = "<group>"; };
 		EDAF831BC2723C813A02867F /* UnpolarIOSNativeBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarIOSNativeBridgeTests.swift; sourceTree = "<group>"; };
 		EF19BBBA34636F4049F53BEE /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		EF6F282564D7839D35F53639 /* SiteSettingsJourneyRunner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SiteSettingsJourneyRunner.swift; sourceTree = "<group>"; };
 		EF716A07EDDEF7CF9762DC04 /* UnpolarIOSSafariFixtureRouteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarIOSSafariFixtureRouteTests.swift; sourceTree = "<group>"; };
 		F104AF09CFCBC79DD5EED1AC /* InferenceXPCService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InferenceXPCService.swift; sourceTree = "<group>"; };
 		F1B309AB5F48486B596637A7 /* UnpolarIOSUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = UnpolarIOSUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F2181A73E6E4AEDB197DFCA6 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		F676D4E6277411E9A206DF38 /* AppSiteSettingsController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSiteSettingsController.swift; sourceTree = "<group>"; };
+		FB6F0BD841036AF6A4BCB704 /* UnpolarIOSSiteSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarIOSSiteSettingsTests.swift; sourceTree = "<group>"; };
 		FBED8F6888F6A5CDF2C10D54 /* UnpolarIOSSafariLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarIOSSafariLifecycleTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -441,9 +461,12 @@
 		17FAF33A8E1E4B1B79F1CD7B /* UI */ = {
 			isa = PBXGroup;
 			children = (
+				F676D4E6277411E9A206DF38 /* AppSiteSettingsController.swift */,
 				7093C3D92C449A67C8042C30 /* LifecycleCanaryDebugPanel.swift */,
 				997A06FEC71FF85909E8E4B8 /* StoreQualificationDebugPanel.swift */,
 				E1AC1684A05096BB7CC89750 /* UnpolarInertStatusView.swift */,
+				0247AAF1BA6031FC8306F665 /* UnpolarSettingsLocalization.swift */,
+				19272158174A87B250A6E5EC /* UnpolarSettingsView.swift */,
 			);
 			path = UI;
 			sourceTree = "<group>";
@@ -515,6 +538,7 @@
 			isa = PBXGroup;
 			children = (
 				98A0C0BDDC5AAF90B8EE0D93 /* UnpolarMacOSNativeBridgeTests.swift */,
+				6F2603816C8930CE2CD9D3CC /* UnpolarMacOSSettingsTests.swift */,
 				43F88F57394C30753C537694 /* UnpolarMacOSSkeletonTests.swift */,
 				A1DA25130F2345CEC5BD1960 /* UnpolarMacOSSmokeBridgeTests.swift */,
 			);
@@ -535,6 +559,7 @@
 			children = (
 				EDAF831BC2723C813A02867F /* UnpolarIOSNativeBridgeTests.swift */,
 				3BB7566C45EE74756386D64C /* UnpolarIOSPopupVisualTests.swift */,
+				C3CFFE69584670C317205D20 /* UnpolarIOSSettingsTests.swift */,
 				7DEF6A7F4FA8AC0C2FD2CFD5 /* UnpolarIOSSkeletonTests.swift */,
 				B3C9ACC038AAF367FB60F43B /* UnpolarIOSSmokeBridgeTests.swift */,
 			);
@@ -591,6 +616,7 @@
 				3B7E77F5AE70C1D0A854D00D /* ProtectedStorageRunner.swift */,
 				807F1A35FF1F109C87E8BD95 /* SafariFixtureHost.swift */,
 				1285503037A018919F9811D3 /* SafariLifecycleCanaryRunner.swift */,
+				EF6F282564D7839D35F53639 /* SiteSettingsJourneyRunner.swift */,
 				B7D9FDF3A913DC7FDFBA302A /* StoreQualificationRunner.swift */,
 			);
 			path = UITests;
@@ -619,6 +645,7 @@
 				0C4025A05D2E94E3804F96A5 /* UnpolarMacOSProtectedStorageTests.swift */,
 				ACD79AAE0876AB0726EF7A12 /* UnpolarMacOSSafariFixtureRouteTests.swift */,
 				0F2A956E80BF55E9F3247DAB /* UnpolarMacOSSafariLifecycleTests.swift */,
+				4B5BFEC3B23C6A0C9A0967C1 /* UnpolarMacOSSiteSettingsTests.swift */,
 				708476F7506BDF45BCF786ED /* UnpolarMacOSSmokeTests.swift */,
 				6D01F7A727D38BE602D824D5 /* UnpolarMacOSStoreQualificationTests.swift */,
 				07F02665DDEB309FEB6083A5 /* UnpolarMacOSTypographyScalingTests.swift */,
@@ -688,6 +715,7 @@
 				341F3C001E0128358ABA4254 /* UnpolarIOSProtectedStorageTests.swift */,
 				EF716A07EDDEF7CF9762DC04 /* UnpolarIOSSafariFixtureRouteTests.swift */,
 				FBED8F6888F6A5CDF2C10D54 /* UnpolarIOSSafariLifecycleTests.swift */,
+				FB6F0BD841036AF6A4BCB704 /* UnpolarIOSSiteSettingsTests.swift */,
 				7B723F8ABC26114BED7CA57E /* UnpolarIOSSmokeTests.swift */,
 				9F03AE877DFA4CE23D3BA774 /* UnpolarIOSStoreQualificationTests.swift */,
 				522E2FDE6CDFB2BD5830098C /* UnpolarIOSTypographyScalingTests.swift */,
@@ -1194,6 +1222,7 @@
 			files = (
 				106839C49DFF7477B9066403 /* AppGroupContainerResolver.swift in Sources */,
 				9CB3AB9F8A6FFC4CF34733C2 /* AppGroupStore.swift in Sources */,
+				DB12ABEF810E6A50A88BDB68 /* AppSiteSettingsController.swift in Sources */,
 				47564C143DBF860B208B15B2 /* LifecycleCanaryDebugPanel.swift in Sources */,
 				59E60A3235361E609C7E89D2 /* LifecycleCanaryStore.swift in Sources */,
 				5F9125FE1BF348A708DB489C /* NativeBridgeAdapter.swift in Sources */,
@@ -1204,6 +1233,8 @@
 				CEFB4028A58799AC02B1178D /* UnpolarAppComposition.swift in Sources */,
 				CB43DF32BE3B39AEE5C233E1 /* UnpolarInertStatusView.swift in Sources */,
 				7A2EEEC630FAA62AFA0C4C7E /* UnpolarMacOSApp.swift in Sources */,
+				B8FDBB713A6D60A6E6ACFEBE /* UnpolarSettingsLocalization.swift in Sources */,
+				950BD56287B557570C418D51 /* UnpolarSettingsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1256,10 +1287,12 @@
 				1FB2950A148430A375D10553 /* ProtectedStorageRunner.swift in Sources */,
 				D0292FF369D37C68CA434D75 /* SafariFixtureHost.swift in Sources */,
 				AFB4DCB293ED267DB30B6689 /* SafariLifecycleCanaryRunner.swift in Sources */,
+				7CD076D36F3DE991E4AFFAC5 /* SiteSettingsJourneyRunner.swift in Sources */,
 				3F55B27B17D8B0CC52F93B3B /* StoreQualificationRunner.swift in Sources */,
 				9D39990EB38A20067E8478BA /* UnpolarIOSProtectedStorageTests.swift in Sources */,
 				7DD03520F386C4E649E91D0F /* UnpolarIOSSafariFixtureRouteTests.swift in Sources */,
 				7494FD22B8C7FF33AE669452 /* UnpolarIOSSafariLifecycleTests.swift in Sources */,
+				196BA38F24036A1C0B6B1D37 /* UnpolarIOSSiteSettingsTests.swift in Sources */,
 				0AEBB0280DF1CB933E65FB64 /* UnpolarIOSSmokeTests.swift in Sources */,
 				E3A45A63184B03072F18E121 /* UnpolarIOSStoreQualificationTests.swift in Sources */,
 				629ED0061A915D710C242AAC /* UnpolarIOSTypographyScalingTests.swift in Sources */,
@@ -1284,6 +1317,7 @@
 			files = (
 				7F62FE0BE533017FE4D2A053 /* UnpolarIOSNativeBridgeTests.swift in Sources */,
 				CA93A37D617FE8DDB1E6D238 /* UnpolarIOSPopupVisualTests.swift in Sources */,
+				78CD3077206188CA9769FED6 /* UnpolarIOSSettingsTests.swift in Sources */,
 				1E6B3F33312ED32ADC65EF45 /* UnpolarIOSSkeletonTests.swift in Sources */,
 				0EBB35C9ECBF82447BBEE099 /* UnpolarIOSSmokeBridgeTests.swift in Sources */,
 			);
@@ -1294,6 +1328,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				511AE924905D83365FDB982C /* UnpolarMacOSNativeBridgeTests.swift in Sources */,
+				7AC9B42DA6A27801ACFE7BAA /* UnpolarMacOSSettingsTests.swift in Sources */,
 				F6DBDC6081C22220DFD16E00 /* UnpolarMacOSSkeletonTests.swift in Sources */,
 				C9EB0F3D666073A8C446972E /* UnpolarMacOSSmokeBridgeTests.swift in Sources */,
 			);
@@ -1313,6 +1348,7 @@
 			files = (
 				C7B40B6AFBA601EBD296DB66 /* AppGroupContainerResolver.swift in Sources */,
 				5E9C706C9D07CC279B75252F /* AppGroupStore.swift in Sources */,
+				956AEA534763B2939C44182D /* AppSiteSettingsController.swift in Sources */,
 				54DF8856A789FA6CA30807C3 /* LifecycleCanaryDebugPanel.swift in Sources */,
 				D5244336C6270CF12146474B /* LifecycleCanaryStore.swift in Sources */,
 				2C3F9525A3800174715FFC6C /* NativeBridgeAdapter.swift in Sources */,
@@ -1323,6 +1359,8 @@
 				97AA7A8D646986BAF207DDBF /* UnpolarAppComposition.swift in Sources */,
 				11B0C88FD86C16E44E91D08E /* UnpolarIOSApp.swift in Sources */,
 				38069D3B566C434A2C689E09 /* UnpolarInertStatusView.swift in Sources */,
+				3CE20C913C32B58D829CA741 /* UnpolarSettingsLocalization.swift in Sources */,
+				9956F23139E3A33E991D0221 /* UnpolarSettingsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1335,10 +1373,12 @@
 				35FB58F4437651F8FF939407 /* ProtectedStorageRunner.swift in Sources */,
 				AAF1140DEB704A9FE8CF9FD9 /* SafariFixtureHost.swift in Sources */,
 				3B6FF8C8664995E748D8621E /* SafariLifecycleCanaryRunner.swift in Sources */,
+				0792C67B9DCBF01C3C866DA0 /* SiteSettingsJourneyRunner.swift in Sources */,
 				8F6344995D0A2D2F272AB6F8 /* StoreQualificationRunner.swift in Sources */,
 				BD219E430281D29A151DA614 /* UnpolarMacOSProtectedStorageTests.swift in Sources */,
 				C355C53C1D641F1D19880915 /* UnpolarMacOSSafariFixtureRouteTests.swift in Sources */,
 				9C6D33BCA7A26023E631A63D /* UnpolarMacOSSafariLifecycleTests.swift in Sources */,
+				EC482CA1F59FB7364C9872EB /* UnpolarMacOSSiteSettingsTests.swift in Sources */,
 				9EB8BF3016D4E8396A40FC20 /* UnpolarMacOSSmokeTests.swift in Sources */,
 				CC9CE217956AC5677C193B07 /* UnpolarMacOSStoreQualificationTests.swift in Sources */,
 				742A4F386A11FDACBA4B2B6F /* UnpolarMacOSTypographyScalingTests.swift in Sources */,

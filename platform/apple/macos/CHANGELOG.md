@@ -5,6 +5,7 @@ Format: [Component changelogs and versions](../../../docs/architecture/11-versio
 ## Unreleased
 
 ### Added
+- [platform-apple-macos-20261228-01] (app-site-settings) Wire native `UnpolarSettingsSheetContainer` and macOS `Settings` scene (`Cmd+,`) into `UnpolarMacOSApp` via `platform-apple` only (`A3`, `DEP-01`) and add `@task-040` hosted unit/bridge tests (`UnpolarMacOSSettingsTests`) and native macOS accessibility-tree XCUITests (`UnpolarMacOSSiteSettingsTests`) verifying `B1`–`B6`, `A1`–`A2` (task 040).
 - [platform-apple-macos-20261227-02] (preference-revisions-and-status) Add `@task-038` `UnpolarMacOSNativeBridgeTests` coverage for `SiteStatusNativeBridgeEffectSink` verifying shared app/extension `SiteStatus` precedence, revisioned `SetFiltering`/`SetSiteFiltering` CAS conflicts, `activeQuestions`, and `MarkSeen` without `EffectiveStateRevision` bumps (task 038).
 - [platform-apple-macos-20261227-01] (consent-state-and-record) Add `@task-032` `UnpolarMacOSNativeBridgeTests` coverage for `ConsentGatedNativeBridgeEffectSink` across `B1`–`B6`, including `SiteStatus.paused(.agreementMissing)`, `.paused(.storageError)`, and pre-effect revalidation refusal after withdrawal (task 032).
 - [platform-apple-macos-20261226-02] (protected-app-group-storage) Add `UnpolarMacOSSkeletonTests` `AppGroupStore` macOS layout/backup-exclusion/reset/private-container audit coverage (verified signed on `floor-mac` without claiming iOS protection classes) and `UnpolarMacOSProtectedStorageTests` cross-process harness (task 031).

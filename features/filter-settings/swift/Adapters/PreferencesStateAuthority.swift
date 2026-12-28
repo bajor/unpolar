@@ -16,6 +16,13 @@ public enum MarkSeenCommandResult: Equatable, Sendable {
     case storageFailure(FilterSettingsStoreError)
 }
 
+/// Result of persisting a device-local `DecisionSettingsCommand` from the containing app (`040`, `B6`).
+public enum DecisionSettingsCommandResult: Equatable, Sendable {
+    case committed(revision: Int64, waitSettings: DecisionWaitSettingsDTO, changed: Bool)
+    case rejected(DecisionSettingsRejection, currentRevision: Int64)
+    case storageFailure(FilterSettingsStoreError)
+}
+
 /// Authoritative native site status paired with the durable 5-component `EffectiveStateRevision` (`038`).
 public struct AuthoritativeSiteStatus: Equatable, Sendable {
     public let effectiveRevision: EffectiveStateRevision
@@ -225,6 +232,13 @@ public struct PreferencesStateAuthority: Sendable {
         return 0
     }
 
+    private func latestDecisionSettingsRevisionFallback() -> Int64 {
+        if case .success(.present(let latest)) = decisionSettingsStore.read() {
+            return latest.decisionSettingsRevision
+        }
+        return 0
+    }
+
     private func readState<Record: Equatable & Sendable>(
         _ result: Result<FilterSettingsReadResult<Record>, FilterSettingsStoreError>
     ) -> (record: Record?, health: SensitiveStoreHealth) {
@@ -247,5 +261,71 @@ public struct PreferencesStateAuthority: Sendable {
             lookaheadItems: 3,
             cacheEntries: 2000
         )
+    }
+}
+
+extension PreferencesStateAuthority {
+    /// Commits device-local `DecisionSettings` exclusively from the containing app (`040`, `B6`).
+    /// Rejects non-app writers, out-of-range values, and stale `expectedRevision` conflicts without writing.
+    public func apply(
+        _ command: DecisionSettingsCommand,
+        role: FilterSettingsWriteRole
+    ) -> DecisionSettingsCommandResult {
+        switch decisionSettingsStore.read() {
+        case .failure(let error):
+            return .storageFailure(error)
+        case .success(let readResult):
+            let current: DecisionSettingsRecord? =
+                if case .present(let record) = readResult { record } else { nil }
+            return commitDecisionSettings(command, current: current, role: role)
+        }
+    }
+
+    private func commitDecisionSettings(
+        _ command: DecisionSettingsCommand,
+        current: DecisionSettingsRecord?,
+        role: FilterSettingsWriteRole
+    ) -> DecisionSettingsCommandResult {
+        let currentRevision = current?.decisionSettingsRevision ?? 0
+        guard role == .containingApp else {
+            return .rejected(.forbiddenRole, currentRevision: currentRevision)
+        }
+        switch DecisionSettingsTransition.apply(command: command, current: current) {
+        case .rejected(let rejection):
+            return .rejected(rejection, currentRevision: currentRevision)
+        case .unchanged(let waitSettings):
+            return .committed(revision: currentRevision, waitSettings: waitSettings, changed: false)
+        case .updated(let next):
+            return persistDecisionSettings(
+                next,
+                expectedRevision: currentRevision,
+                commandRevision: command.expectedRevision,
+                role: role
+            )
+        }
+    }
+
+    private func persistDecisionSettings(
+        _ next: DecisionSettingsRecord,
+        expectedRevision: Int64,
+        commandRevision: Int64,
+        role: FilterSettingsWriteRole
+    ) -> DecisionSettingsCommandResult {
+        switch decisionSettingsStore.write(next, expectedRevision: expectedRevision, role: role) {
+        case .success(let committed):
+            return .committed(
+                revision: committed.decisionSettingsRevision,
+                waitSettings: committed.waitSettings,
+                changed: true
+            )
+        case .failure(.revisionConflict(_, let actual)):
+            let actualRevision = actual >= 0 ? actual : latestDecisionSettingsRevisionFallback()
+            return .rejected(
+                .staleRevision(expected: commandRevision, actual: actualRevision),
+                currentRevision: actualRevision
+            )
+        case .failure(let error):
+            return .storageFailure(error)
+        }
     }
 }
