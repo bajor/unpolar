@@ -36,6 +36,15 @@ def _init_p08_fixture_repo(tmp_dir: Path, *, with_hooks: bool = False) -> tuple[
         lock_path.write_text(json.dumps(lock_data, indent=2) + "\n", encoding="utf-8")
         added.extend([SCENARIO_SKILL_REL, SKILLS_LOCK_FILENAME])
 
+    # _init_p07_fixture_repo replaces every module CHANGELOG.md with an empty stub; drop live
+    # platform/web-extension/*.test.ts specs (keeping test/fixtures/ required by SITE-01) so real
+    # @entry-platform-web-extension-* tags do not leak into isolated P08 fixtures.
+    web_ext_tests = repo / "platform/web-extension/test"
+    if web_ext_tests.is_dir():
+        for spec_file in sorted(web_ext_tests.glob("*.test.ts")):
+            spec_file.unlink()
+        _git(repo, "add", "-u", "platform/web-extension/test")
+
     (repo / "tools/repo/tests/test_fixture_ownership.py").write_text(
         "import unittest\n"
         "from pathlib import Path\n\n"

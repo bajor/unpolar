@@ -3,11 +3,15 @@ import SwiftUI
 @main
 struct UnpolarMacOSApp: App {
     private let snapshot = UnpolarAppComposition.makeInertSnapshot()
+    @StateObject private var settingsController = UnpolarAppComposition.makeSiteSettingsController()
+    @State private var showingSettings = false
 
     var body: some Scene {
         WindowGroup {
             VStack {
-                UnpolarInertStatusView(snapshot: snapshot)
+                UnpolarInertStatusView(snapshot: snapshot) {
+                    showingSettings = true
+                }
                 #if DEBUG
                     if LifecycleCanaryDebugPanel.isEnabledByLaunchArguments {
                         LifecycleCanaryDebugPanel()
@@ -17,7 +21,17 @@ struct UnpolarMacOSApp: App {
                     }
                 #endif
             }
-            .frame(minWidth: 360, minHeight: 220)
+            .frame(minWidth: 360, minHeight: 260)
+            .sheet(isPresented: $showingSettings) {
+                UnpolarSettingsSheetContainer(controller: settingsController) {
+                    showingSettings = false
+                }
+            }
+        }
+
+        Settings {
+            UnpolarSettingsView(controller: settingsController)
+                .frame(minWidth: 480, minHeight: 460)
         }
     }
 }

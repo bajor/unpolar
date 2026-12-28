@@ -67,9 +67,26 @@ function createTextElement(
   return el;
 }
 
+function cloneSwitchInput(doc: Document, templateId: string): HTMLInputElement {
+  const tpl = doc.getElementById(templateId);
+  if (tpl !== null && "content" in tpl) {
+    const first = (tpl as HTMLTemplateElement).content.firstElementChild;
+    const candidate = first?.cloneNode(true);
+    if (candidate !== undefined && "type" in candidate) {
+      return candidate as HTMLInputElement;
+    }
+  }
+  const input = doc.createElement("input");
+  input.type = "checkbox";
+  input.className = "popup-switch";
+  input.setAttribute("role", "switch");
+  return input;
+}
+
 function buildSwitchControl(
   doc: Document,
   id: string,
+  templateId: string,
   checked: boolean,
   disabled: boolean,
   controlBusy: boolean,
@@ -77,11 +94,8 @@ function buildSwitchControl(
   accessibleLabel: string,
   onToggle: (desired: boolean) => void,
 ): HTMLInputElement {
-  const input = doc.createElement("input");
-  input.type = "checkbox";
+  const input = cloneSwitchInput(doc, templateId);
   input.id = id;
-  input.className = "popup-switch";
-  input.setAttribute("role", "switch");
   input.setAttribute("aria-label", accessibleLabel);
   input.setAttribute("aria-checked", String(checked));
   input.checked = checked;
@@ -139,6 +153,7 @@ function buildSiteListItem(
   const input = buildSwitchControl(
     doc,
     switchId,
+    "popup-site-switch-template",
     isSiteSwitchChecked(site.status),
     isSiteSwitchDisabled(site.status),
     opts.pendingControlId === switchId,
@@ -210,6 +225,7 @@ function buildGlobalSection(doc: Document, opts: PopupRenderOptions): HTMLElemen
   const input = buildSwitchControl(
     doc,
     GLOBAL_SWITCH_ID,
+    "popup-global-filtering-template",
     opts.state.globalFilteringEnabled,
     isGlobalSwitchDisabled(opts.state),
     opts.pendingControlId === GLOBAL_SWITCH_ID,

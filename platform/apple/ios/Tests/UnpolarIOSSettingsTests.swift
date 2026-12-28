@@ -1,0 +1,193 @@
+import Foundation
+import Testing
+
+@testable import UnpolarIOS
+
+/// Behavioral and integration tests for task 040 on iOS/iPadOS (`040-bdd` B1–B6, A1–A3).
+/// Drives `AppSiteSettingsController` and `SiteStatusNativeBridgeEffectSink` against the same
+/// App Group `Sensitive/` directory and audits real private containers + `UserDefaults` (`M2`).
+/// @task-040 @REQ-SITE-CHOICE @REQ-EFFICIENCY @entry-platform-apple-20261228-01 @entry-platform-apple-ios-20261228-01
+@Suite("iOS App Site Settings @task-040")
+struct UnpolarIOSSettingsTests {
+    private static let sender = NativeBridgeSenderContext(
+        originSignal: .unavailableOnSafariNativeBoundary, declaredOrigin: nil, profileIdentifier: nil
+    )
+
+    private static func makeTempDir(_ suffix: String) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("unpolar-040-ios-\(suffix)-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private static func makeDocs() throws -> UnpolarAppComposition.ConsentDocumentSet {
+        try UnpolarAppComposition.ConsentDocumentSet(
+            agreementVersion: "r1-2026-12",
+            documents: [
+                try UnpolarAppComposition.ConsentDocument(
+                    documentId: "privacy",
+                    version: "1.0",
+                    sha256: try UnpolarAppComposition.Digest(String(repeating: "a", count: 64))
+                )
+            ]
+        )
+    }
+
+    private static func makeFixtureCatalog() throws -> UnpolarAppComposition.Catalog {
+        try UnpolarAppComposition.Catalog(sites: [
+            try UnpolarAppComposition.CatalogEntry(
+                siteId: try UnpolarAppComposition.SiteIdentifier("alpha"),
+                name: "Alpha",
+                matches: [
+                    try UnpolarAppComposition.CatalogMatch(
+                        pattern: "https://alpha.example/*",
+                        registrableDomain: try UnpolarAppComposition.Domain("alpha.example"),
+                        canonicalDomain: try UnpolarAppComposition.Domain("alpha.example")
+                    )
+                ],
+                reads: ["post text"]
+            ),
+            try UnpolarAppComposition.CatalogEntry(
+                siteId: try UnpolarAppComposition.SiteIdentifier("beta"),
+                name: "Beta",
+                matches: [
+                    try UnpolarAppComposition.CatalogMatch(
+                        pattern: "https://beta.example/*",
+                        registrableDomain: try UnpolarAppComposition.Domain("beta.example"),
+                        canonicalDomain: try UnpolarAppComposition.Domain("beta.example")
+                    )
+                ],
+                reads: ["post captions"]
+            ),
+        ])
+    }
+
+    private static func popupStatusReq(_ id: String) -> [String: Any] {
+        [
+            "schemaVersion": "1.0.0",
+            "requiredCapabilities": [],
+            "requestId": id,
+            "type": "GetSiteStatus",
+            "safariAccess": [
+                ["siteId": "alpha", "access": "granted"],
+                ["siteId": "beta", "access": "granted"],
+            ],
+            "pluginHealth": [
+                ["siteId": "alpha", "health": ["kind": "ok"]],
+                ["siteId": "beta", "health": ["kind": "ok"]],
+            ],
+        ]
+    }
+
+    private static func assertZeroPrivatePreferenceCopy(
+        excluding dir: URL,
+        defaultsKeysBefore: Set<String>
+    ) {
+        let privateDirs = [
+            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
+            FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
+            FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
+        ].compactMap(\.self)
+        #expect(AppGroupStore.auditPrivateContainer(directories: privateDirs, excluding: dir).isEmpty)
+        let addedDefaultKeys = Set(UserDefaults.standard.dictionaryRepresentation().keys)
+            .subtracting(defaultsKeysBefore)
+        let leakedKeys = addedDefaultKeys.filter { key in
+            let lowered = key.lowercased()
+            return lowered.contains("unpolar") || lowered.contains("site")
+        }
+        #expect(leakedKeys.isEmpty)
+    }
+
+    /// @task-040 @REQ-SITE-CHOICE @entry-platform-apple-20261228-01 @entry-platform-apple-ios-20261228-01
+    @MainActor
+    @Test("B1 B2 B3 A1: App and popup share Sensitive/ revisions and write no private copy")
+    func appAndPopupShareCommittedRevisionsConflictsAndZeroPrivateCopy() throws {
+        let dir = try Self.makeTempDir("b1-b3-a1")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let defaultsKeysBefore = Set(UserDefaults.standard.dictionaryRepresentation().keys)
+        let docs = try Self.makeDocs()
+        let catalog = try Self.makeFixtureCatalog()
+        let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: dir)
+        _ = try stores.consentAuthority(currentDocuments: docs)
+            .accept(recordedAtUtc: "2026-12-28T10:00:00Z", appVersion: "0.1.0").get()
+
+        let appController = UnpolarAppComposition.makeSiteSettingsController(
+            currentDocuments: docs, catalog: catalog, modelReadinessProvider: { .ready },
+            safariAccessProvider: { cat in cat.sites.map { .init(siteId: $0.siteId, access: .granted) } },
+            appGroupOverride: dir
+        )
+        let popupBridge = UnpolarAppComposition.makeSiteStatusBridgeHandler(
+            currentDocuments: docs, catalog: catalog, modelReadinessProvider: { .ready },
+            appGroupOverride: dir
+        )
+
+        let alphaId = try UnpolarAppComposition.SiteIdentifier("alpha")
+        let betaId = try UnpolarAppComposition.SiteIdentifier("beta")
+        appController.setSiteFiltering(siteId: alphaId, enabled: false)
+        let b1Popup = popupBridge.handleSafariMessageObject(
+            Self.popupStatusReq("req-040-b1"), sender: Self.sender)
+        #expect((b1Popup["effectiveRevision"] as? [String: Int])?["preferencesRevision"] == 1)
+        let b1Alpha = (b1Popup["sites"] as? [[String: Any]])?.first { $0["siteId"] as? String == "alpha" }
+        #expect((b1Alpha?["status"] as? [String: Any])?["kind"] as? String == "off")
+
+        let popupCommit = popupBridge.handleSafariMessageObject(
+            [
+                "schemaVersion": "1.0.0", "requiredCapabilities": [],
+                "requestId": "req-040-b3-popup", "type": "SetSiteFiltering",
+                "siteId": "beta", "enabled": false, "expectedRevision": 1,
+            ],
+            sender: Self.sender
+        )
+        #expect(popupCommit["committed"] as? Bool == true)
+
+        appController.setSiteFiltering(siteId: alphaId, enabled: true)
+        #expect(appController.preferencesAlert == .staleRevision(committedRevision: 2))
+        #expect(appController.snapshot.effectiveRevision.preferencesRevision == 2)
+        #expect(appController.snapshot.sites.first { $0.siteId == alphaId }?.status == .off)
+        #expect(appController.snapshot.sites.first { $0.siteId == betaId }?.status == .off)
+
+        let relaunched = UnpolarAppComposition.makeSiteSettingsController(
+            currentDocuments: docs, catalog: catalog, modelReadinessProvider: { .ready },
+            appGroupOverride: dir
+        )
+        #expect(relaunched.snapshot.effectiveRevision.preferencesRevision == 2)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["Sensitive"])
+        Self.assertZeroPrivatePreferenceCopy(excluding: dir, defaultsKeysBefore: defaultsKeysBefore)
+    }
+
+    /// @task-040 @REQ-EFFICIENCY @entry-platform-apple-20261228-01 @entry-platform-apple-ios-20261228-01
+    @MainActor
+    @Test("B6 H1: Controller refuses overflow timeout input without trapping and persists valid window=3")
+    func decisionSettingsOverflowRefusalAndCommit() throws {
+        let dir = try Self.makeTempDir("b6-h1")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let controller = UnpolarAppComposition.makeSiteSettingsController(
+            currentDocuments: try Self.makeDocs(),
+            catalog: try Self.makeFixtureCatalog(),
+            modelReadinessProvider: { .ready },
+            appGroupOverride: dir
+        )
+
+        // H1 regression: 9223372036854776 fits in Int64 but overflows * 1000; must refuse without trapping.
+        controller.timeoutSecondsInput = "9223372036854776"
+        controller.windowItemsInput = "10"
+        controller.cacheEntriesInput = "2000"
+        controller.saveDraftDecisionSettings()
+        #expect(
+            controller.decisionSettingsError
+                == .timeoutOutOfRange(minSeconds: 3, maxSeconds: 30, stepSeconds: 1)
+        )
+        #expect(controller.snapshot.effectiveRevision.decisionSettingsRevision == 0)
+
+        controller.timeoutSecondsInput = "5"
+        controller.windowItemsInput = "3"
+        controller.cacheEntriesInput = "2000"
+        controller.saveDraftDecisionSettings()
+        #expect(controller.decisionSettingsError == nil)
+        #expect(controller.snapshot.effectiveRevision.decisionSettingsRevision == 1)
+        #expect(controller.snapshot.waitSettings.windowItems == 3)
+        #expect(controller.snapshot.waitSettings.lookaheadItems == 3)
+    }
+}

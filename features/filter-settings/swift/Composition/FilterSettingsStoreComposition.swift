@@ -18,8 +18,16 @@ public enum FilterSettingsStoreComposition: Sendable {
     public typealias DecisionRecord = DecisionSettingsRecord
     public typealias SiteStateRecord = DeviceSiteStateRecord
     public typealias Command = PreferencesCommand
+    public typealias CommandResult = PreferencesCommandResult
+    public typealias DecisionRejection = DecisionSettingsRejection
+    public typealias DecisionBounds = DecisionWaitBounds
+    public typealias SitePresentation = SiteSettingsPresentation
+    public typealias SwitchPresentation = SiteSwitchPresentation
+    public typealias StatusWording = SiteStatusWording
     public typealias StoreHealth = SensitiveStoreHealth
     public typealias StateAuthority = PreferencesStateAuthority
+    public typealias AuthoritativeStatus = AuthoritativeSiteStatus
+    public static let containingAppRole: FilterSettingsWriteRole = .containingApp
     public static let extensionHandlerRole: FilterSettingsWriteRole = .extensionHandler
 
     public struct Stores: Sendable {

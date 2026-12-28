@@ -150,3 +150,62 @@ public struct SiteCatalog: Equatable, Hashable, Sendable {
         }
     }()
 }
+
+/// Pure strict RFC 8259 JSON decoder for `shared/contracts/sites/catalog.json` (`037`, `040`, `SITE-01`).
+/// Rejects unknown fields, forbidden activation/default keys, and invalid domains/patterns.
+public enum SiteCatalogCodec: Sendable {
+    private static let rootKeys: Set<String> = ["schema", "sites"]
+    private static let entryKeys: Set<String> = ["siteId", "name", "matches", "reads"]
+    private static let matchKeys: Set<String> = ["pattern", "registrableDomain", "canonicalDomain"]
+
+    public static func decode(utf8Bytes: [UInt8]) throws(ContractDecodeError) -> SiteCatalog {
+        let parsed = try PureJSON.parse(utf8Bytes: utf8Bytes)
+        let root = try ContractCodec.requireObject(parsed, field: "root")
+        try ContractCodec.requireExactKeys(root, allowed: rootKeys)
+        let schema = try ContractCodec.requireInt64(root, key: "schema")
+        guard schema == Int64(SiteCatalog.currentSchemaVersion) else {
+            throw ContractDecodeError(
+                code: .unsupportedVersion,
+                field: "schema",
+                detail: "Site catalog schema must be \(SiteCatalog.currentSchemaVersion)."
+            )
+        }
+        let rawSites = try ContractCodec.requireArray(root["sites"], field: "sites")
+        return try SiteCatalog(sites: rawSites.map(decodeEntry))
+    }
+
+    private static func decodeEntry(_ raw: PureJSONValue) throws(ContractDecodeError) -> SiteCatalogEntry {
+        let map = try ContractCodec.requireObject(raw, field: "sites")
+        try ContractCodec.requireExactKeys(map, allowed: entryKeys)
+        let rawMatches = try ContractCodec.requireArray(map["matches"], field: "matches")
+        let rawReads = try ContractCodec.requireArray(map["reads"], field: "reads")
+        let reads: [String] = try rawReads.map { readValue throws(ContractDecodeError) in
+            guard case .string(let text) = readValue else {
+                throw ContractDecodeError(
+                    code: .invalidType,
+                    field: "reads",
+                    detail: "Site catalog read description must be a string."
+                )
+            }
+            return text
+        }
+        return try SiteCatalogEntry(
+            siteId: try SiteId(try ContractCodec.requireString(map, key: "siteId")),
+            name: try ContractCodec.requireString(map, key: "name"),
+            matches: try rawMatches.map(decodeMatch),
+            reads: reads
+        )
+    }
+
+    private static func decodeMatch(_ raw: PureJSONValue) throws(ContractDecodeError) -> SiteCatalogMatch {
+        let map = try ContractCodec.requireObject(raw, field: "matches")
+        try ContractCodec.requireExactKeys(map, allowed: matchKeys)
+        return try SiteCatalogMatch(
+            pattern: try ContractCodec.requireString(map, key: "pattern"),
+            registrableDomain: try RegistrableDomain(
+                try ContractCodec.requireString(map, key: "registrableDomain")),
+            canonicalDomain: try RegistrableDomain(
+                try ContractCodec.requireString(map, key: "canonicalDomain"))
+        )
+    }
+}

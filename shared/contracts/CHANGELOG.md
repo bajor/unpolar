@@ -5,6 +5,7 @@ Format: [Component changelogs and versions](../../docs/architecture/11-versionin
 ## Unreleased
 
 ### Added
+- [shared-contracts-20261228-01] (app-site-settings) Add pure strict `SiteCatalogCodec.decode(utf8Bytes:)` in Swift `SharedContracts` rejecting unknown fields and activation-state keys so native app Settings decodes generated site catalogs without duplicating catalog schema rules (`SITE-01`, task 040).
 - [shared-contracts-20261227-03] (extension-popup) Add tree-shakable `decodeInboundExtensionMessageObject` (`src/inboundExtensionCodec.ts`) and `decodeControlNativeResponseObject` (`src/controlResponseCodec.ts`) sharing `CON-01` validators so `background.js` stays within its 32 KiB `PERF-04` budget, plus Swift/TypeScript `A3` parity tests decoding popup preference commands (`GetSiteStatus`, `SetSiteFiltering`, `SetFiltering`, `MarkSeen`, task 039).
 - [shared-contracts-20261227-02] (site-catalog-generation) Bundle pinned Public Suffix List snapshot (`public_suffix_list.dat`, `a41d764`, MPL-2.0) and `test_psl.txt`, generate empty scope-only `sites/catalog.json` via `tools/repo gen-sites`, and add pure Swift `SiteCatalog` value types and strict TypeScript `decodeSiteCatalogObject` decoder rejecting activation-state or unknown fields (`GEN-01`, `SITE-01`, `FILTER-02`, task 037).
 - [shared-contracts-20261227-01] (consent-state-and-record) Add `valid/get_site_status_consent_outdated.json` golden fixture and `@task-032` Swift/TypeScript `CON-01` parity tests proving agreement on `missing`, `current`, and `outdated` consent statuses (`A3`, task 032).
