@@ -1,0 +1,124 @@
+{
+  "schema": 1,
+  "record_id": "20261228T100411Z-floor-mobile-launch_idle-20b1950",
+  "recorded_at_utc": "2026-12-28T10:04:11Z",
+  "device_class": "floor-mobile",
+  "device_model": "iPad15,3",
+  "os_version": {
+    "name": "iPadOS",
+    "version": "27.2.1",
+    "build": "24B156"
+  },
+  "tool_versions": {
+    "xcode": "26.6 (17F113)",
+    "swift": "6.3.3"
+  },
+  "environment": {
+    "transport": "local_network",
+    "power_state": "wireless_unplugged_or_unknown",
+    "thermal_state": "unmeasured"
+  },
+  "fixture_identity": "unpolar-inert-app-launch-v1",
+  "workload": "launch_idle",
+  "measured_commit": "20b1950fb947a00d2272ca30c296e1fcc91a42ae",
+  "code_tree_hash": "sha256:dd29e9483b1dea91a170120903bd6508691800db7bce283d50a55a6551315751",
+  "build_digest": "sha256:322f190b8efb4ea004728035dff3ac607369cc62f94f36dfe71349f2b02556eb",
+  "baseline_record": "performance/measurements/2026-12-27-182708Z-floor-mobile-launch_idle-11b289f.json",
+  "baseline_reason": "matched_baseline",
+  "outcome": "pass",
+  "values": [
+    {
+      "metric": "app_idle_memory_mib",
+      "statistic": "median",
+      "unit": "MiB",
+      "value": 17.6111,
+      "raw_samples": [
+        17.6111,
+        17.6267,
+        17.6267,
+        17.4705,
+        17.4705
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 17.4705,
+        "median": 17.6111,
+        "mean": 17.5611,
+        "p95": 17.6267,
+        "max": 17.6267,
+        "stddev": 0.083,
+        "cv_pct": 0.47
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload launch_idle",
+      "budget_max": null,
+      "threshold_pct": 10.0,
+      "baseline_record": "performance/measurements/2026-12-27-182708Z-floor-mobile-launch_idle-11b289f.json",
+      "baseline_value": 17.4861,
+      "delta_pct": 0.71,
+      "verdict": "within threshold",
+      "outcome": "pass"
+    },
+    {
+      "metric": "app_launch_cold_ms",
+      "statistic": "median",
+      "unit": "ms",
+      "value": 2745.5343,
+      "raw_samples": [
+        2588.9515,
+        2928.3486,
+        2745.5343,
+        2508.5285,
+        2955.5076
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 2508.5285,
+        "median": 2745.5343,
+        "mean": 2745.3741,
+        "p95": 2955.5076,
+        "max": 2955.5076,
+        "stddev": 198.8716,
+        "cv_pct": 7.24
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload launch_idle",
+      "budget_max": null,
+      "threshold_pct": 15.0,
+      "baseline_record": "performance/measurements/2026-12-27-182708Z-floor-mobile-launch_idle-11b289f.json",
+      "baseline_value": 2518.7574,
+      "delta_pct": 9.0,
+      "verdict": "within threshold",
+      "outcome": "pass"
+    },
+    {
+      "metric": "app_launch_warm_ms",
+      "statistic": "median",
+      "unit": "ms",
+      "value": 2513.6832,
+      "raw_samples": [
+        2508.5194,
+        2513.6832,
+        2640.3085,
+        2508.3613,
+        2530.3814
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 2508.3613,
+        "median": 2513.6832,
+        "mean": 2540.2508,
+        "p95": 2640.3085,
+        "max": 2640.3085,
+        "stddev": 56.6538,
+        "cv_pct": 2.23
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload launch_idle",
+      "budget_max": null,
+      "threshold_pct": 15.0,
+      "baseline_record": "performance/measurements/2026-12-27-182708Z-floor-mobile-launch_idle-11b289f.json",
+      "baseline_value": 2525.9215,
+      "delta_pct": -0.48,
+      "verdict": "within threshold",
+      "outcome": "pass"
+    }
+  ]
+}
