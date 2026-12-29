@@ -3,7 +3,10 @@ id: "044"
 trail: F
 repository: github.com/bajor/unpolar
 depends_on: ["042"]
-status: Planned
+status: Done
+completed_at: 2026-12-29
+completed_commit: "c8f3ef50a89a207ceb0ad9cc5faa8cc7abe606f4"
+completed_ref: "https://entire.com/gh/bajor/-/trails/293/changes/unpolar/54"
 ---
 # 044. Implement bounded browser observation
 

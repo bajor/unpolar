@@ -1,8 +1,8 @@
 ---
 type: ADR
 status: Accepted
-amends: "0071 (BYOM-01 gates R3 BYOM/ANE/sites rather than R2 engine work), 0074 (R2 implements tok-bpe-bytelevel only and defers tok-unigram-spm and tok-wordpiece to R3/R4; adds pragmatic Rust type-level design in unpolar-core and unpolar-admission), 0075 (splits the former R2 into R2 engine-first before DSS June 2027 and R3 BYOM/ANE/sites after DSS or earlier if R2 finishes ahead of schedule; replaces binary ggml patch ban with POL-01-protected ggml.patches[]), 0076 (moves full windows-cuda and linux-cuda CI builds to R4 ENG-R4-01; extends PERF-13 with dual-baseline slow-creep guard, 4-phase breakdown, ru_majflt and cold_to_warm_ratio), 0080 (adds dual-threshold verify_plan 124/115 MiB + tightened allocator_slack_mib, closes C/C++ libmalloc blind spot alongside TrackingSystemAlloc, removes artificial CI time throttling in engine FORM-01/FORM-02, fixes section 4 CaptureSyncConsent.tla editorial leftover), 0081 (renumbers open model tuning from R3 to R4 so release identifiers are {R1, R2, R3, R4})"
-amended_by: "0085 (refines ENG-02a type-level design, replaces full Kani unwind with parametric small-N Kani + 30 min timeout + ASan/UBSan/TSan, replaces default-zone 16 KiB with backend-aware malloc_get_all_zones + iter 10..100..200 slope <= 0, updates PERF-13 cumulative_anchor + per-metric drift caps, and splits ENG-04b and ENG-05b)"
+amends: "0071 (BYOM-01 gates R3 BYOM/ANE/sites rather than R2 engine work), 0074 (R2 implements tok-bpe-bytelevel only and defers tok-unigram-spm and tok-wordpiece to R3/R4; adds pragmatic Rust type-level design in unpolar-core and unpolar-admission), 0075 (splits the former R2 into R2 engine-first before mid-2027 and R3 BYOM/ANE/sites after mid-2027 or earlier if R2 finishes ahead of schedule; replaces binary ggml patch ban with POL-01-protected ggml.patches[]), 0076 (moves full windows-cuda and linux-cuda CI builds to R4 ENG-R4-01; extends PERF-13 with dual-baseline slow-creep guard, 4-phase breakdown, ru_majflt and cold_to_warm_ratio), 0080 (adds dual-threshold verify_plan 124/115 MiB + tightened allocator_slack_mib, closes C/C++ libmalloc blind spot alongside TrackingSystemAlloc, removes artificial CI time throttling in engine FORM-01/FORM-02, fixes section 4 CaptureSyncConsent.tla editorial leftover), 0081 (renumbers open model tuning from R3 to R4 so release identifiers are {R1, R2, R3, R4})"
+amended_by: "0085 (refines ENG-02a type-level design, replaces full Kani unwind with parametric small-N Kani + 30 min timeout + ASan/UBSan/TSan, replaces default-zone 16 KiB with backend-aware malloc_get_all_zones + iter 10..100..200 slope <= 0, updates PERF-13 cumulative_anchor + per-metric drift caps, and splits ENG-04b and ENG-05b), 0087 (extends release identifiers to {R1, R2, R3, R4, R5} opening R5 after R4 for opt-in local pair collection, strictly local off-app AI pair-to-question labeling, and local personal fine-tuning with local-model evaluation and generalization guard), 0088 (extends release identifiers to {R1, R2, R3, R4, R5, R6} opening sketch Release R6 after R5 for optional one-time paid automation of the public R5 personalized training pipeline), 0089 (shifts all releases after R2 by +1 to {R1, R2, R3, R4, R5, R6, R7}, opening new Release R3 for desktop Chrome cross-platform limits research and native builds — Windows/macOS/Linux only, excluding Android, Edge, and Firefox — moving BYOM/ANE/imported sites to R4, open model tuning and ENG-R5-01 CUDA to R5, local opt-in pair collection to R6, and sketch paid automation to R7), 0091 (shifts releases after R3 by +1 to {R1, R2, R3, R4, R5, R6, R7, R8}: opens R4 for catalog-driven engine optimization, moves BYOM/ANE/imported sites to R5 and open model tuning/CUDA to R6), 0094 (adds R2 autonomous hill-climbing guardrail card OPT-GUARD-R2-01 and blocking gate OPT-GUARD-01 after PERF-R2-02 and FV-03, gating O12 and REL-R2-01), 0095 (adds RULESET-R2-01, DEV-REACH-R2-01, and blocking gate DEV-REACH-01 to R2 before REL-R2-01, and swaps R3 and R4 while keeping R5..R8 unchanged)"
 ---
 # ADR-0084: R2/R3/R4 engine-first split, Rust type-level design, dual-threshold `verify_plan`, C/C++ allocation guard, correctness-first engine CI, controlled `ggml.patches[]`, and enhanced `PERF-13` tracking
 
@@ -22,7 +22,7 @@ of the R2 engine architecture, verification stack, and performance tracking
 (on top of [ADR-0083](0083-withdraw-deterministic-inference.md)'s withdrawal of
 deterministic inference), the owner reviewed concrete architectural friction
 points and approved ten targeted changes to keep the R2 engine work fast,
-safe, and aligned with the June 2027 Data Science Summit AI Edition talk.
+safe, and aligned with the mid-2027 milestone.
 
 Facts:
 
@@ -72,8 +72,8 @@ Facts:
 1. **Split releases into four clean identifiers `{R1, R2, R3, R4}` (`R2`
    Engine-first, `R3` BYOM/ANE/imported sites, `R4` open model tuning and full
    CUDA builds), unblocking `ENG-01` from `BYOM-01`.**
-   - **R2 (Engine-first, before DSS June 2027):** starts immediately after R1
-     release (`065-bdd`) with R2 start gates (`PERF-R2-01`, `POL-R2-01`,
+   - **R2 (Engine-first, before mid-2027):** starts immediately after R1
+     release (`065`) and frozen 3-device baseline (`065a`) with R2 start gates (`PERF-R2-01`, `POL-R2-01`,
      `CI-R2-01`, `DEAD-R2-01`, `ARCH-SYNC-R2-01`, optional `BMB-R2-01`), then
      track `ENG` (`ENG-01`, `ENG-02`, `ENG-02a`, `ENG-03`, `ENG-04`, `ENG-05`,
      `ENG-06`), engine formal verification (`FV-01`..`FV-03`), `PERF-R2-02`,
@@ -83,8 +83,8 @@ Facts:
      into the R2 cards (`ENG-01`, `ENG-02`, `ENG-02a`, `FV-01`, `FV-02`),
      leaving six R3 BYOM-specific design questions in `BYOM-01`.
    - **R3 (BYOM, Core ML ANE, imported sites):** starts after `BYOM-01` closes
-     and `ENG-05` replaces `llama.cpp` — scheduled after DSS June 2027, **or
-     immediately before the talk if R2 finishes ahead of schedule** (owner
+     and `ENG-05` replaces `llama.cpp` — scheduled after mid-2027, **or
+     immediately before the mid-2027 milestone if R2 finishes ahead of schedule** (owner
      note: the team works efficiently). Covers `BYOM-01`..`BYOM-06`, `077`,
      `FV-04`, `ANE-01`, imported site documents (`080`..`082a`), and Bombadil
      Safari recheck (`BMB-R3-01`).
@@ -162,14 +162,14 @@ Facts:
    - Full `windows-cuda` and `linux-cuda` builds (`windows-latest` /
      `ubuntu-latest` CUDA Toolkit, `dumpbin`/`ldd`, RunPod `optional` CUDA
      matrix runs) move to **R4** card
-     [`ENG-R4-01`](../r2-delivery/tasks/ENG-R4-01-windows-and-linux-cuda-full-builds.md).
+     [`ENG-R4-01`](../r2-delivery/tasks/ENG-R6-01-windows-and-linux-cuda-full-builds.md).
 8. **Controlled `POL-01`-protected `ggml.patches[]` list in `BUILD-01` +
    editorial fix in `ADR-0080`.**
    - Replace the binary ban on patching `ggml` in `engine-build-config.yaml` /
      `BUILD-01` with an explicit, `POL-01`-protected `ggml.patches[]` list
      where each patch declares `path`, `sha256`, and an `upstream_pr` URL.
      Unlisted changes to the pinned `ggml` tree still fail `BUILD-01`, and
-     hand-written kernels from scratch remain forbidden ([ADR-0075](0075-r2-before-the-talk-and-one-rust-engine.md)).
+     hand-written kernels from scratch remain forbidden ([ADR-0075](0075-r2-rust-engine.md)).
    - Correct the editorial leftover in `ADR-0080` section 4 (`4 production
      state machines` / `CaptureSyncConsent.tla` -> 3 production state machines,
      noting `CaptureSyncConsent.tla` was withdrawn by `ADR-0081`).
@@ -180,7 +180,10 @@ Facts:
      last release / `ENG-05` anchor (hard alarm above `+5%` cumulative drift),
      and reports reference delta vs frozen R1 `B0` in every PR report and in
      `unpolar-performance`.
-   - **4-phase latency breakdown in every `HIST-01` / `perf-matrix` entry:**
+   - **4-phase latency breakdown in every `HIST-01` / `perf-matrix` entry**
+     *[amended by [ADR-0085](0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md):
+     superseded by 7-phase `PhaseTimingsUs` in `TelemetrySink` and
+     [`docs/specs/perf-matrix-record.schema.json`](../specs/perf-matrix-record.schema.json)]*:
      `tokenize_ms`, `rust_graph_and_bind_ms`, `ggml_compute_ms`, and
      `state_copy_and_readout_ms`.
    - **Page-fault and warm-up metrics:** add `ru_majflt` (major page faults)
@@ -218,7 +221,7 @@ Facts:
 
 ## Consequences and verification
 
-- R1 remains strictly untouched ([ADR-0055](0055-inference-only-until-dss-2027.md)).
+- R1 remains strictly untouched ([ADR-0055](0055-inference-only.md)).
 - New cards `ARCH-SYNC-R2-01` (R2 start), `ENG-02a` (R2 type-level design),
   and `ENG-R4-01` (R4 full CUDA builds); `BMB-R3-01` sits in R3 alongside
   imported sites (`080`..`082a`); new R2-only gate `ARCH-SYNC-01`

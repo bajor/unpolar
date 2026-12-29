@@ -5,11 +5,11 @@ repository: github.com/bajor/unpolar-sites
 depends_on: ["082"]
 verifies: "082"
 status: Deferred
-release: R3
+release: R5
 ---
 # 082-bdd. Gherkin scenarios for 082: The site-document engine
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): this card waits for R3 (gated by `BYOM-01`, after R2 and the owner's June 2027 talk, or earlier if R2 finishes ahead of schedule; [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)), and does not run in R1 or R2.
+**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only.md)): this card waits for R5 (after both `R4-08` and `BYOM-01` close; [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)), and does not run in R1, R2 or R3.
 
 **[user requirement, 2026-11-29 UTC]** Show with Gherkin scenarios that the
 merged task [082](082-site-document-engine.md) extracts items from any valid

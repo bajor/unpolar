@@ -3,7 +3,10 @@ id: "045"
 trail: F
 repository: github.com/bajor/unpolar-sites
 depends_on: ["036g", "026c"]
-status: Planned
+status: Done
+completed_at: 2026-12-27
+completed_commit: "5969b996fe2667011d73b4fd614e56bad573c145"
+completed_ref: "https://entire.com/gh/bajor/-/trails/238/changes/unpolar-sites/8"
 ---
 # 045. Implement X and Instagram text extraction and identity
 

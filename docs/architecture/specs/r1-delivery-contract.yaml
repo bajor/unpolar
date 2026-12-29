@@ -167,10 +167,10 @@ r1_group_i_obligations:
     acceptance_case: Sustained per-post p95 stays at or below 5000 ms (1 and 3 questions on floor-mobile; 1, 3, and 9 on floor-mac); peak footprint stays within 124 MiB iOS handler cap (< 115 MiB admitted >= 8 GB mobile floor real-load gate (ADR-0085) 078p) and 730 MiB macOS persistent XPC service cap (all binary MiB, ADR-0072); page work, active-tab scheduling, lookahead, window, cache, and governor stay within declared budgets.
     shipped_model_assets: [pico-t, basal-omni-pico-Q8_0]
     gates: [PERF-01, PERF-02, PERF-03, PERF-04, PERF-05, PERF-06, PERF-08, PERF-09, PERF-10, PERF-11, BUDGET-03, HIST-01, HIST-02]
-    tasks: [P09, "017b", "019", "026a", "044", "069p", "069", "069a", "073a", "076", "078", "078a", "078b", "078c", "079", "063"]
+    tasks: [P09, "017a", "019", "026a", "044", "069p", "069", "069a", "073a", "076", "078", "078a", "078b", "078c", "079", "063"]
 
-# The key name is historical: since ADR-0081 (2026-12-21) no release has
-# Premium, so this section holds only the R2, R3 and R4 portions, all free.
+# The historical key groups work excluded from R1. Later release labels
+# constrain eligibility without enabling those releases or a paid product tier.
 excluded_r2_and_premium_obligations:
   - req_id: REQ-NO-COLLECTION
     portion: no export or upload of user data in R2 and later releases, checked on their closures as on R1's (ADR-0081)
@@ -185,9 +185,9 @@ excluded_r2_and_premium_obligations:
   - req_id: REQ-OPEN-TRAINING
     portion: the project's open model tuning on public datasets, published with everything needed to repeat it
     category: training
-    release: R4
+    release: R6
     tier: Free
-    target_track: R4-open-tuning
+    target_track: R6-open-tuning
     governing_adrs: [ADR-0081, ADR-0084]
     r1_tasks: []
     r1_gates: []
@@ -195,63 +195,63 @@ excluded_r2_and_premium_obligations:
   - req_id: REQ-ONE-TRAINING
     portion: project training and trained-model derivation
     category: training
-    release: R4
+    release: R6
     tier: Free
-    target_track: R4-open-tuning
+    target_track: R6-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [MODEL-04, TOK-01, TOOL-01]
   - req_id: REQ-BASAL-MODELS
     portion: training
     category: training
-    release: R4
+    release: R6
     tier: Free
-    target_track: R4-open-tuning
+    target_track: R6-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [DEC-01, TOOL-01]
   - req_id: REQ-COMMERCIAL-USE
     portion: training inputs
     category: training
-    release: R4
+    release: R6
     tier: Free
-    target_track: R4-open-tuning
+    target_track: R6-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [LIC-01, DATA-01, RUN-01]
   - req_id: REQ-MODEL-CHOICE
     portion: import and choice of the project's dataset-tuned releases
     category: training
-    release: R4
+    release: R6
     tier: Free
-    target_track: R4-open-tuning
+    target_track: R6-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [MEAS-02, MODEL-09, RUN-01]
   - req_id: REQ-MEASURED-RELEASE
     portion: trained model measurement against original before release
     category: training
-    release: R4
+    release: R6
     tier: Free
-    target_track: R4-open-tuning
+    target_track: R6-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [MEAS-01, MEAS-02]
   - req_id: REQ-MODEL-COMPARISON
     portion: non-blocking comparison against the project's earlier releases
     category: training
-    release: R4
+    release: R6
     tier: Free
-    target_track: R4-open-tuning
+    target_track: R6-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [MEAS-02, MEAS-03]
   - req_id: REQ-PII-REDACTION
     portion: scrub of the project's training corpora before any run (the app stores nothing to redact)
     category: training
-    release: R4
+    release: R6
     tier: Free
-    target_track: R4-open-tuning
+    target_track: R6-open-tuning
     r1_tasks: []
     r1_gates: []
     future_gates: [PRIV-01, DATA-01]
@@ -269,39 +269,126 @@ excluded_r2_and_premium_obligations:
   - req_id: REQ-IMPORTED-SITES
     portion: user-pasted declarative site documents
     category: imported_sites
-    release: R3
+    release: R5
     tier: Free
-    target_track: R3-free-sites
+    target_track: R5-free-sites
     r1_tasks: []
     r1_gates: []
     future_gates: [SITE-02, SITE-01]
   - req_id: REQ-SITE-CHOICE
     portion: imported documents
     category: imported_sites
-    release: R3
+    release: R5
     tier: Free
-    target_track: R3-free-sites
+    target_track: R5-free-sites
     r1_tasks: []
     r1_gates: []
     future_gates: [SITE-01, SITE-02]
   - req_id: REQ-USER-MODELS
     portion: import
     category: model_import
-    release: R3
+    release: R5
     tier: Free
-    target_track: R3-free-models
+    target_track: R5-free-models
     r1_tasks: []
     r1_gates: []
     future_gates: [MODEL-06, MODEL-07]
   - req_id: REQ-FREE
-    portion: R3 free additions
+    portion: R5 free additions
     category: model_import
-    release: R3
+    release: R5
     tier: Free
-    target_track: R3-free-models
+    target_track: R5-free-models
     r1_tasks: []
     r1_gates: []
     future_gates: [FREE-01, REL-01]
+  - req_id: REQ-ENGINE-OPT-CATALOG
+    portion: Apple engine optimization catalog
+    category: optimization
+    release: R3
+    tier: Free
+    target_track: R3-optimization
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [REL-01]
+  - req_id: REQ-CROSS-PLATFORM-LIMITS
+    portion: cross-platform resource limits
+    category: platform
+    release: R4
+    tier: Free
+    target_track: R4-platform
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [REL-01]
+  - req_id: REQ-PLATFORM-FLOOR
+    portion: minimum supported device profiles
+    category: platform
+    release: R4
+    tier: Free
+    target_track: R4-platform
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [REL-01]
+  - req_id: REQ-MULTI-BROWSER-EXTENSION
+    portion: additional browser extensions
+    category: platform
+    release: R4
+    tier: Free
+    target_track: R4-platform
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [REL-01]
+  - req_id: REQ-LOCAL-PAIR-COLLECTION
+    portion: opt-in collection of local examples
+    category: local_pairs
+    release: R7
+    tier: Free
+    target_track: R7-local-pairs
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [REL-01]
+  - req_id: REQ-AI-PAIR-ATTRIBUTION
+    portion: local attribution of training examples
+    category: local_pairs
+    release: R7
+    tier: Free
+    target_track: R7-local-pairs
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [REL-01]
+  - req_id: REQ-GENERALIZATION-GUARD
+    portion: checks on personal model generalization
+    category: local_pairs
+    release: R7
+    tier: Free
+    target_track: R7-local-pairs
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [REL-01]
+  - req_id: REQ-PAID-AUTO-TRAINING
+    portion: optional one-time training service
+    category: optional_service
+    release: R8
+    target_track: R8-optional-service
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [REL-01]
+  - req_id: REQ-PAID-PARITY-OPEN-PIPELINE
+    portion: parity with the open training tools
+    category: optional_service
+    release: R8
+    target_track: R8-optional-service
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [REL-01]
+  - req_id: REQ-EPHEMERAL-TRAINING-TRANSFER
+    portion: consented transfer for a single training run
+    category: optional_service
+    release: R8
+    target_track: R8-optional-service
+    r1_tasks: []
+    r1_gates: []
+    future_gates: [REL-01]
 
 bootstrap_gate_introduction:
   - gate_id: OWN-01
@@ -456,9 +543,9 @@ bootstrap_gate_introduction:
     rationale: Requires real iOS and macOS app shells (041a) to run local-only pre-push npx e2e behavioral suites (ADR-0079; never in CI).
   - gate_id: PERF-09
     introducing_card: P09
-    consuming_cards: ["017b", "026a", "079", "063"]
+    consuming_cards: ["026a", "079", "063"]
     prerequisites: {kind: physical_canary, needs_real_target: true, needs_physical_canary: true}
-    rationale: Requires runnable app targets (018) plus verified local physical floor-mobile (iPad Air M3) and floor-mac devices (017a) for baseline comparisons.
+    rationale: Requires runnable app targets (018) plus verified local physical floor-mobile (iPad Air M3) and floor-mac devices (017a) enforced locally via device-perf skill and pre-push hook (ADR-0092).
   - gate_id: PRIV-03
     introducing_card: "031"
     consuming_cards: ["032", "038", "057", "063"]
@@ -570,7 +657,7 @@ bootstrap_gate_introduction:
     introducing_card: "078a"
     consuming_cards: ["078b", "072a", "063"]
     prerequisites: {kind: physical_canary, needs_real_target: true, needs_physical_canary: true}
-    rationale: Requires self-hosted GitHub Actions device-lab runners (017b) and inference metrics history (069a) to gate floor-device runs on main and releases.
+    rationale: Requires local physical floor devices (017a), local verification skills / pre-push hooks (ADR-0092), and inference metrics history (069a) to gate measured pushes and releases with portable CI evidence verification.
   - gate_id: HIST-02
     introducing_card: "078a"
     consuming_cards: ["078b", "072a", "063"]

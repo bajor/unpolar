@@ -259,7 +259,7 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             self.assertIn("symlink escapes owning module", res_sym_staged.stderr)
 
     def test_b3_forbidden_r1_edges_training_module_and_tier_rules_rel_01(self) -> None:
-        """@task-008 B3: collection/sync/export, training, CloudKit, and Premium fail REL-01 in every release; R2 Free admits valid R2 modules and modules.example.yaml (ADR-0081)."""
+        """@task-008 B3: collection/sync/export, training, CloudKit, and Premium fail REL-01 in every release; imported sites and user models require R5."""
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             fixture = _init_minimal_fixture(tmp_path)
@@ -307,20 +307,26 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             self.assertIn("REL-01", res_train.stderr)
             self.assertIn("local-training", res_train.stderr)
 
-            # 3. R3 Free admits valid R3 requirements (REQ-IMPORTED-SITES, REQ-USER-MODELS per ADR-0084)
-            #    and canonical modules.example.yaml, while rejecting unpolar-premium.
-            r3_free_base = MINIMAL_VALID_REGISTRY.replace("target_release: R1", "target_release: R3").replace(
+            # 3. R3 Free rejects local imports until R5 and still rejects Premium.
+            r3_free_base = MINIMAL_VALID_REGISTRY.replace("target_release: R1", "target_release: R3")
+            imports = r3_free_base.replace(
                 "requirements: [REQ-AGENCY]",
                 "requirements: [REQ-AGENCY, REQ-IMPORTED-SITES, REQ-USER-MODELS]",
             )
-            r3_free_reg = tmp_path / "r3-free-valid.yaml"
-            r3_free_reg.write_text(r3_free_base, encoding="utf-8")
-            res_r3_ok = _run_cli(fixture, "check-release", "--registry", str(r3_free_reg))
-            self.assertEqual(res_r3_ok.returncode, 0, res_r3_ok.stderr)
+            import_reg = tmp_path / "free-imports.yaml"
+            import_reg.write_text(imports, encoding="utf-8")
+            early = _run_cli(fixture, "check-release", "--registry", str(import_reg))
+            self.assertNotEqual(early.returncode, 0)
+            for requirement in ("REQ-IMPORTED-SITES", "REQ-USER-MODELS"):
+                self.assertIn(f"requirement '{requirement}' (R5)", early.stderr)
 
-            example_r3 = REPO_ROOT / "docs/architecture/specs/modules.example.yaml"
-            res_example_r3 = _run_cli(REPO_ROOT, "check-release", "--registry", str(example_r3))
-            self.assertEqual(res_example_r3.returncode, 0, res_example_r3.stderr)
+            import_reg.write_text(imports.replace("target_release: R3", "target_release: R5"), encoding="utf-8")
+            allowed = _run_cli(fixture, "check-release", "--registry", str(import_reg))
+            self.assertEqual(allowed.returncode, 0, allowed.stderr)
+
+            example = REPO_ROOT / "docs/architecture/specs/modules.example.yaml"
+            res_example = _run_cli(REPO_ROOT, "check-release", "--registry", str(example))
+            self.assertEqual(res_example.returncode, 0, res_example.stderr)
 
             r3_premium_reg = tmp_path / "r3-free-premium-mod.yaml"
             r3_premium_reg.write_text(
@@ -368,6 +374,32 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             self.assertNotEqual(res_proj.returncode, 0)
             self.assertIn("REL-01", res_proj.stderr)
             self.assertIn("project.yml", res_proj.stderr)
+
+    def test_release_registry_enforces_the_first_supported_release_of_each_requirement(self) -> None:
+        """@task-008 REL-01: requirements without a supported release stay unavailable."""
+        cases = (
+            ("REQ-ENGINE-OPT-CATALOG", "R3", True),
+            ("REQ-MULTI-BROWSER-EXTENSION", "R3", False),
+            ("REQ-MULTI-BROWSER-EXTENSION", "R4", True),
+            ("REQ-IMPORTED-SITES", "R4", False),
+            ("REQ-USER-MODELS", "R4", False),
+            ("REQ-LOCAL-PAIR-COLLECTION", "R6", False),
+            ("REQ-PAID-AUTO-TRAINING", "R6", False),
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            registry = Path(tmp) / "registry.yaml"
+            for requirement, release, allowed in cases:
+                with self.subTest(requirement=requirement, release=release):
+                    content = MINIMAL_VALID_REGISTRY.replace("target_release: R1", f"target_release: {release}")
+                    registry.write_text(content.replace("REQ-AGENCY", requirement), encoding="utf-8")
+                    result = _run_cli(REPO_ROOT, "check-release", "--registry", str(registry))
+                    if allowed:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn("REL-01", result.stderr)
+                        self.assertIn(requirement, result.stderr)
+                        self.assertIn("is not scheduled for", result.stderr)
 
     def test_b4_unknown_requirement_and_missing_dependency_fail_naming_id(self) -> None:
         """@task-008 B4: an unknown requirement ID and a dependency on a nonexistent module ID each fail naming the ID."""

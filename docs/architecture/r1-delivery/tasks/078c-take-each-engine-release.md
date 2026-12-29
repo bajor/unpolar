@@ -36,7 +36,7 @@ waits for a maintainer
    commit per release, pushes it and creates or updates the PR/trail change. The
    change description holds the `release-info` facts and links the release's
    chart index.
-2. Add `tools/repo check-pins --bump` (PIN-01) (keeping `PERF-07` `make perf-host-bench`
+2. Add `tools/repo check-pins --bump` (PIN-01) (omitting retired `PERF-07`, superseded in R2 by `PERF-13` + blocking `PERF-09`,
    advisory/R2+ per [section 20.3](../../20-enforcement.md#203-gate-catalog) and
    `tools/repo propose-artifact` deferred to R2 model proposals), and let `policy-gate`
    emit `needs_maintainer_approval=false` only for a diff it accepts: the diff

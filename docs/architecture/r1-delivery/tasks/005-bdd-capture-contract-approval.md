@@ -9,7 +9,7 @@ merged_into: "005"
 ---
 # 005-bdd. Behavioral spec for 005: Inference scope and architecture approval
 
-**[inline behavioral spec, 2026-12-10 UTC]** Merged into card `005` per [ADR-0064](../../adr/0064-architecture-review-hardening.md) (decision 16) and updated per [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md) and [ADR-0067](../../adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md). Implement these verification checks directly inside card `005` in `github.com/bajor/unpolar-architecture`.
+**[inline behavioral spec, 2026-12-10 UTC]** Merged into card `005` per [ADR-0064](../../adr/0064-architecture-review-hardening.md) (decision 16) and updated per [ADR-0055](../../adr/0055-inference-only.md) and [ADR-0067](../../adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md). Implement these verification checks directly inside card `005` in `github.com/bajor/unpolar-architecture`.
 
 **[user requirement, 2026-11-29 UTC; amended 2026-12-10]** Verify that
 [005](005-capture-contract-approval.md) separates decided R1 inference behavior

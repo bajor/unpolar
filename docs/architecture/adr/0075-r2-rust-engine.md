@@ -1,10 +1,10 @@
 ---
 type: ADR
-status: Proposed
-amends: "0055 (until the talk the project ships R1 and R2, and the talk's subject is the project's own engine), 0058 and 0059 (R2 ships before the talk), 0071 (R2 ships before the talk), 0072 (ANE-01 moves before the talk with R2), 0074 (R2 ships before the talk; llama.cpp is removed in R2; no kernel of the project's own, so backend-custom-pico is withdrawn), section 34.6 (Gate G1 is decided)"
-amended_by: "0080 (requires Static Arena + verify_plan + TrackingSystemAlloc and green FORM-01, FORM-02 and TCB-01 via FV-03 before ENG-05 removes llama.cpp), 0081 (the training loops move to R3; renumbered R4 by 0084), 0082 (dense models only; MoE refused at import), 0083 (withdraws deterministic inference and track DTI), 0084 (splits R2 into R2 engine-first before DSS June 2027 and R3 BYOM/ANE/sites after DSS or earlier if R2 finishes ahead of schedule, unblocks ENG-01 from BYOM-01, and replaces the binary ggml patch ban with POL-01-protected ggml.patches[]), 0085 (splits ENG-04b hybrid graph + sliced lm_head and ENG-05b product cutover; hardens FFI ABI, type-level design, formal verification, and PERF-13)"
+status: Accepted
+amends: "0055 (until the mid-2027 milestone the project ships R1 and R2, and R2 delivers the project's own engine), 0058 and 0059 (R2 ships before the mid-2027 milestone), 0071 (R2 ships before the mid-2027 milestone), 0072 (ANE-01 moves before the mid-2027 milestone with R2), 0074 (R2 ships before the mid-2027 milestone; llama.cpp is removed in R2; no kernel of the project's own, so backend-custom-pico is withdrawn), section 34.6 (Gate G1 is decided)"
+amended_by: "0080 (requires Static Arena + verify_plan + TrackingSystemAlloc and green FORM-01, FORM-02 and TCB-01 via FV-03 before ENG-05 removes llama.cpp), 0081 (the training loops move to R3; renumbered R4 by 0084), 0082 (dense models only; MoE refused at import), 0083 (withdraws deterministic inference and track DTI), 0084 (splits R2 into R2 engine-first before mid-2027 and R3 BYOM/ANE/sites after mid-2027 or earlier if R2 finishes ahead of schedule, unblocks ENG-01 from BYOM-01, and replaces the binary ggml patch ban with POL-01-protected ggml.patches[]), 0085 (splits ENG-04b hybrid graph + sliced lm_head and ENG-05b product cutover; hardens FFI ABI, type-level design, formal verification, and PERF-13)"
 ---
-# ADR-0075: R2 ships before the DSS 2027 talk, and the project's own Rust engine on existing kernels replaces llama.cpp
+# ADR-0075: R2 ships before the mid-2027 milestone, and the project's own Rust engine on existing kernels replaces llama.cpp
 
 **Amended on 2026-12-21 UTC by
 [ADR-0080](0080-r2-static-arena-tcb-accounting-and-pragmatic-formal-verification.md):**
@@ -15,22 +15,20 @@ devices.
 
 ## Context
 
-**[user requirement, 2026-12-17 and 2026-12-18 UTC]** On 2026-12-17 the
-owner asked that the project's own engine be done before the talk and be
-its main subject, and chose that the whole of R2, not only the engine,
-ships before the talk. The pull requests that recorded it with kernels of
+**[user requirement, 2026-12-17 and 2026-12-18 UTC]** The owner chose to ship all of R2,
+including the project's own engine, by the mid-2027 milestone. The pull requests that recorded it with kernels of
 the project's own (this repository's #33, `unpolar-inference` #5 and
 `unpolar-performance` #6) were closed unmerged on 2026-12-18; the owner
 preferred [ADR-0074](0074-r2-modular-rust-engine-pluggable-backends-and-tokenizer.md).
 The owner then asked for ADR-0074 as the base with these changes: from R2
 the project runs its own engine; in R2 llama.cpp is removed; the engine
 uses existing kernels and the project writes none; and the deadline moves,
-so all of it is done before the talk and is the talk's content.
+so all of it ships by the mid-2027 milestone.
 
 Facts:
 
-1. [ADR-0055](0055-inference-only-until-dss-2027.md) placed every R2 track
-   after the talk, and ADR-0074 kept that: "For R2 (after the talk and
+1. [ADR-0055](0055-inference-only.md) placed every R2 track
+   after the mid-2027 milestone, and ADR-0074 kept that: "For R2 (after the mid-2027 milestone and
    `BYOM-01`)" **[verified in this repository]**.
 2. ADR-0074 runs compute in backend adapters over ggml, the tensor library
    of llama.cpp (`backend-ggml-cpu`, `backend-ggml-metal`,
@@ -53,18 +51,18 @@ Facts:
 
 ## Decision
 
-1. **R1 and R2 both ship before the talk [user requirement, 2026-12-17;
+1. **R1 and R2 both ship before the mid-2027 milestone [user requirement, 2026-12-17;
    confirmed 2026-12-18].** R1 (llama.cpp `b12110`, ended by the TestFlight
    external beta of [ADR-0069](0069-r1-testflight-beta-and-website-invitations.md))
    and then R2 with its whole scope (ADR-0071 and ADR-0074: tracks ENG,
    BYOM, COL, DTI, ANE, D and PERF-R2, imported site documents and the
-   training repository) ship before the June 2027 talk. R2 still starts
+   training repository) ship before the mid-2027 milestone. R2 still starts
    only after R1's authorized release and the close of `BYOM-01`. R3
    Premium is unchanged: R3 or later.
-2. **The talk's subject is the project's own engine [user requirement].**
+2. **Evaluate the project's own engine [user requirement].**
    Section 34's program measures the Rust engine of track ENG. B0, measured
    on llama.cpp `b12110` by card O01, stays the start of the trajectory
-   that the talk shows.
+   documented in the evaluation.
 3. **An own engine on existing kernels [user requirement, 2026-12-18].**
    The engine is ADR-0074's Rust core, and it owns everything above the
    kernels: each architecture family's forward graph (for `pico-t`: the
@@ -101,19 +99,19 @@ Facts:
 
 Rejected:
 
-- **R2 after the talk** (ADR-0055; ADR-0074 as merged on 2026-12-18). The
-  owner moved it before the talk.
+- **R2 after the mid-2027 milestone** (ADR-0055; ADR-0074 as merged on 2026-12-18). The
+  owner moved it before the mid-2027 milestone.
 - **Kernels of the project's own, or kernel sources copied into the
   project's backends** (the closed proposal of 2026-12-17). The owner
   chose existing kernels, used as they are.
 - **llama.cpp kept under the Rust core** (ADR-0074 as merged). The owner
   removes it in R2; ggml stays as the library of kernels.
-- **Only the engine before the talk, the other R2 tracks after it.** The
+- **Only the engine before the mid-2027 milestone, the other R2 tracks after it.** The
   owner chose the whole of R2 on 2026-12-17.
 
 ## Consequences
 
-- Every document that placed R2 after the talk now places it before; the
+- Every document that placed R2 after the mid-2027 milestone now places it before; the
   earlier ADRs keep their text, and ADR-0055, ADR-0058, ADR-0059, ADR-0071,
   ADR-0072 and ADR-0074 list this ADR among their amendments.
 - Gates MODEL-05, PERF-08, TOK-01 and REL-01 state how they run once ENG-05
@@ -150,7 +148,7 @@ Rejected:
   core, so BYOM's admitted families are those the core implements
   (section 36.4).
 - [ANE-01](../r2-delivery/tasks/ANE-01-coreml-ane-mlstate-backend.md) moves
-  before the talk with R2.
+  before the mid-2027 milestone with R2.
 
 ## Verification
 

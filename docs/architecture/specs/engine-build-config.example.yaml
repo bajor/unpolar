@@ -1,6 +1,7 @@
 # Example declarative R2 engine build configurator manifest (ADR-0074, ADR-0084, ADR-0085).
-# Validated by `cargo xtask check-config` / `BUILD-01` before compilation and
-# verified against output binaries after linking (`nm`, `otool -L`, `dumpbin`, `ldd`).
+# Validated by `cargo xtask check-config` + `cargo xtask check-modularity`
+# (`BUILD-01`, `MOD-01`) before compilation and verified against output binaries
+# after linking (`nm`, `otool -L`, `dumpbin`, `ldd`).
 # Not used in R1 (ADR-0055).
 schema_version: 1
 release: R2
@@ -9,15 +10,20 @@ release: R2
 # builds from the `ggml/` subtree of pinned `ggml-org/llama.cpp` via ONE shared
 # `crates/ggml-sys` crate parameterized by Cargo features (avoiding duplicate
 # `ggml_*` symbols when profiles enable two ggml backends such as Metal + CPU or
-# CUDA + CPU). Controlled patches to upstream ggml (e.g. proven R1 optimizations
-# such as O07/O05) are allowed ONLY through the POL-01-protected `ggml.patches[]`
-# list below, where every patch pins `path`, `sha256`, and `upstream_pr`;
-# unlisted diffs against `upstream_tag` fail BUILD-01, and hand-written kernels
-# from scratch remain forbidden.
+# CUDA + CPU). Controlled patches to upstream ggml (e.g. Apple QoS
+# `pthread_set_qos_class_self_np`, `ggml-alloc.c` capacity retention, or proven
+# O07/O11 optimizations) are allowed ONLY through the POL-01-protected
+# `ggml.patches[]` list below, where every patch pins `path`, `sha256`,
+# `upstream_pr`, and a mandatory `verify_test` regression test (enforced by
+# `BUILD-01` with `max_active_patches: 5` — exceeding 5 requires an owner ADR so
+# we never silently fork `llama.cpp`); unlisted diffs against `upstream_tag`
+# fail BUILD-01, and hand-written kernels from scratch remain forbidden.
 # Linkage audit split (ADR-0085):
 # - `required_symbols` / `forbidden_symbols` (`nm`) inspect pre-strip static `.a`
-#   archives and unstripped test-linked images (exact C-API prefixes such as
-#   `_llama_model_`, never bare `llama` so Rust `LlamaBpe` does not false-positive).
+#   archives and unstripped test-linked images (defined + undefined symbols). All
+#   entries use unprefixed C API names (`llama_model_`, `ggml_backend_blas_init`);
+#   `cargo xtask verify-artifact` strips a leading `_` on Mach-O before matching
+#   (never bare `llama`, so Rust `LlamaBpe` does not false-positive).
 # - `required_links` / `forbidden_links` (`otool -L`, `dumpbin`, `ldd`) inspect
 #   linked Mach-O/PE/ELF images (CLI binaries, test-linked images, and final
 #   `.appex`/`.app`/XPC binaries; `LlamaRuntime` forbidden from >= ENG-05).
@@ -25,12 +31,27 @@ ggml:
   sys_crate: crates/ggml-sys
   upstream_repo: "https://github.com/ggml-org/llama.cpp"
   upstream_subdir: "ggml"
-  upstream_tag: "<pinned llama.cpp tag, e.g. b12110+>"
+  upstream_tag: "b12110"  # pinned strictly to b12110 through ENG-05 parity sign-off; later bumps require POL-01
   source_sha256: "<SHA-256 of the ggml/ source subtree>"
-  patches: []  # POL-01 protected list of {path, sha256, upstream_pr} (ADR-0084); empty by default
+  max_active_patches: 5  # ADR-0085: exceeding 5 active patches requires an explicit owner ADR (prevents silent llama.cpp fork)
+  required_patch_fields: [path, sha256, upstream_pr, verify_test]  # verify_test runs on BUILD-01 and after every ggml tag bump
+  patches: []  # POL-01 protected list of {path, sha256, upstream_pr, verify_test}; ENG-04 adds Apple QoS + ggml-alloc capacity patches here
 
-# PURE-01 enforcement for the Rust core (extended in verify_inference_contract.py
-# and tools/lib/source_checks.py in ENG-02) and flat C-ABI FFI safety contract.
+toolchain:
+  msrv: "1.82.0"
+  rust_edition: "2021"
+  cargo_resolver: "2"
+  release_panic: abort
+  test_panic: unwind  # keeps proptest panic catching and #[should_panic] working in dev/test
+  ios_deployment_target: "26.0"
+  macos_deployment_target: "26.0"
+  forbidden_release_features: [debug-tap, dev-telemetry]  # enforced by BUILD-01 (check-config / verify-artifact); DebugTap and PhaseTimingsUs clock telemetry allowed ONLY in local dev/test/bench/ENG-04c/PERF-13 — NEVER shipped to users (zero user tracking by construction)
+  global_tracking_alloc_rule: "non-default Cargo feature `global-tracking-alloc` enabled ONLY by the top-level FFI staticlib/cdylib or bench binary (never library crates, avoiding E0152, and never combined with ASan/TSan)"
+
+# PURE-01 and MOD-01 enforcement for the Rust workspace (enforced by
+# `cargo xtask check-modularity` and `verify_inference_contract.py` from ENG-02).
+# Guarantees every engine component can be optimized, tested, and formally
+# verified in complete isolation without leaking coupling across modules.
 rust_pure_core_policy:
   no_std_alloc_crates:
     - crates/unpolar-core
@@ -46,38 +67,102 @@ rust_pure_core_policy:
     - std::process
     - std::thread
 
+modularity_policy:
+  gate: MOD-01
+  checker_command: "cargo xtask check-modularity"
+  dev_check_command: "cargo xtask dev-check --module <crate>"  # < 30 s per-module unit + unpolar-testkit contract + Miri + micro-bench + MOD-01
+  enforce_independent_crate_compilation: true
+  forbid_spi_reexports: true  # backend-ggml-* and unpolar-ggml-runtime must never `pub use unpolar_ggml_spi::*` (unpolar-ffi uses closed enum dispatch, never dyn GgmlBackendProvider)
+  r5_deferred_runtime_splits: [unpolar-gguf, unpolar-graph-qwen35]  # owner decision 2026-12-26: R2 adds only unpolar-ggml-spi; split GGUF/graph in R5 for BYOM
+  dev_only_crates: [unpolar-testkit]  # shared contract suites; forbidden in all production [dependencies] and forbidden as dev-dep of unpolar-core (avoids Cargo duplicate-crate cycle)
+  dev_only_crate_dependencies:
+    unpolar-testkit:
+      default: [unpolar-core]  # ZERO ggml-sys/CMake so pure crates (unpolar-tokenizer, unpolar-arena) run Miri & dev-check in < 30 s
+      feature_ggml_spi: [unpolar-core, unpolar-ggml-spi]  # optional feature `ggml-spi` enabled ONLY by backend-ggml-* / unpolar-ggml-runtime dev-deps for assert_backend_provider_contract
+  allowed_crate_dependencies:
+    unpolar-core: []  # pure traits, newtypes, typestates, plan_validator (no dev-dep on unpolar-testkit)
+    unpolar-admission: [unpolar-core]  # pure static GGUF/profile/TCB admission
+    unpolar-tokenizer: [unpolar-core]  # zero ggml-sys / backend / ffi coupling
+    unpolar-arena: [unpolar-core]  # pure ArenaSlicer (no ggml-sys/CMake; Kani/Miri ready)
+    ggml-sys: []  # sole shared upstream ggml CMake build crate
+    unpolar-ggml-spi: [unpolar-core, ggml-sys]  # thin contract crate owning GgmlBackendProvider trait between backend-ggml-* and unpolar-ggml-runtime
+    backend-ggml-cpu: [unpolar-core, unpolar-ggml-spi, ggml-sys]  # zero cross-backend coupling
+    backend-ggml-metal: [unpolar-core, unpolar-ggml-spi, ggml-sys]  # zero cross-backend coupling
+    unpolar-ggml-runtime: [unpolar-core, unpolar-admission, unpolar-arena, unpolar-ggml-spi, ggml-sys]  # tokenizer-free! owns GraphProvider + optional #[cfg(feature = "debug-tap")] DebugTap + optional #[cfg(feature = "dev-telemetry")] ClockTelemetry (NoopTelemetry ZST in release)
+    unpolar-ffi: [unpolar-core, unpolar-admission, unpolar-tokenizer, unpolar-ggml-runtime, backend-ggml-cpu, backend-ggml-metal]  # forwards optional #[cfg(feature = "dev-telemetry")] only for local bench/PERF-13; in release builds timings_out != NULL fails closed with UNPOLAR_STATUS_INVALID_ARG
+  forbidden_cross_crate_edges:
+    - [unpolar-core, ggml-sys]
+    - [unpolar-core, unpolar-ggml-spi]
+    - [unpolar-core, unpolar-ggml-runtime]
+    - [unpolar-core, unpolar-tokenizer]
+    - [unpolar-core, unpolar-testkit]
+    - [unpolar-admission, ggml-sys]
+    - [unpolar-admission, unpolar-ggml-spi]
+    - [unpolar-tokenizer, ggml-sys]
+    - [unpolar-tokenizer, unpolar-ggml-spi]
+    - [unpolar-tokenizer, unpolar-ggml-runtime]
+    - [unpolar-arena, ggml-sys]
+    - [unpolar-arena, unpolar-ggml-spi]
+    - [unpolar-ggml-spi, unpolar-ggml-runtime]
+    - [unpolar-ggml-spi, backend-ggml-cpu]
+    - [unpolar-ggml-spi, backend-ggml-metal]
+    - [unpolar-ggml-runtime, unpolar-tokenizer]
+    - [unpolar-ggml-runtime, unpolar-ffi]
+    - [unpolar-ggml-runtime, backend-ggml-cpu]
+    - [unpolar-ggml-runtime, backend-ggml-metal]
+    - [backend-ggml-cpu, backend-ggml-metal]
+    - [backend-ggml-metal, backend-ggml-cpu]
+    - [unpolar-ffi, ggml-sys]
+    - [unpolar-ffi, unpolar-ggml-spi]
+  forbid_apple_product_concepts_in_rust: true  # zero Safari, XPC, AppGroup, PreparationStamp in crates/**
+
 ffi_contract:
+  spec: docs/specs/unpolar-ffi-abi.md
   abi: extern-c
   abi_version_fn: unpolar_abi_version
   capabilities_fn: unpolar_capabilities
-  struct_size_versioning: true  # caller sets sizeof(Struct); reject < BASE_SIZE with UNPOLAR_STATUS_ABI_MISMATCH
-  opaque_handles: [UnpolarTokenizer, UnpolarEngine, UnpolarSession]
-  status_codes: [OK, INVALID_ARG, OOM, BACKEND, CANCELLED, DIRTY_SESSION, ABI_MISMATCH, UNKNOWN]
+  runtime_info_fn: unpolar_engine_runtime_info  # PERF-08 runtime introspection
+  diagnostics_fn: unpolar_engine_diagnostics  # reads process-wide HOT_PATH_VIOLATIONS + thread TLS + per-engine realloc/warmup counters
+  warmup_fn: unpolar_engine_warmup  # atomic CAS(FREE->LEASED) Metal shader warm-up + O13 bounded prefetch; leaves arena Clean
+  struct_size_versioning: true  # caller sets sizeof(Struct) on all config/source/out structs
+  opaque_handles: [UnpolarTokenizer, UnpolarTokenizerScratch, UnpolarEngine, UnpolarSession]
+  session_lease_primitive: atomic-u8-3-state  # FREE=0, LEASED=1, DESTROYING=2 (AtomicBool forbidden: TOCTOU UAF)
+  status_prefix: UNPOLAR_STATUS_  # UNPOLAR_ERR_* is forbidden
+  status_codes: [OK, INVALID_ARG, OOM, BACKEND, CANCELLED, DIRTY_SESSION, ABI_MISMATCH, PROMPT_TOO_LONG, ADMISSION_REJECTED, VOCAB_MISMATCH, BUSY, BUFFER_TOO_SMALL, UNKNOWN]
   header_diff_gate: "cargo xtask check-ffi-header"
   compile_time_layout_asserts: true
   byte_source_variants: [PathUtf8, PosixFd, Win32Handle, MappedSlice]
-  caller_error_buffer_required: true  # shared static error buffers forbidden (ADR-0085)
-  cancel_flag_supported: true  # const uint8_t* read via AtomicU8::load(Acquire)
+  caller_error_buffer_required: true  # stack-only core::fmt::Write; shared static error buffers forbidden
+  cancel_flag_supported: true  # const uint8_t* read via AtomicU8::load(Acquire); held outside Swift actor
   cpp_try_catch_required: true
-  rust_panic_strategy: abort
-  fallible_alloc_required: true
+  objc_try_catch_required_on_metal: true  # .mm wrapper catching NSException in backend-ggml-metal
+  rust_panic_strategy: abort  # [profile.release] only; [profile.dev]/[profile.test] keep unwind
+  fallible_alloc_required: true  # Vec::try_reserve_exact(1) / clippy::disallowed_methods on Box::new/format! in FFI
   single_package_feature_isolation: true  # `cargo build -p <pkg> --no-default-features`
 
 uvocab_contract:
+  spec: docs/specs/uvocab-v1-format.md
+  supported_tokenizers_spec: docs/specs/supported-tokenizers.example.yaml
   format_version: 1
   header_bytes: 256
+  header_crc32_offset: 192
+  body_crc32_offset: 196
   header_includes_normalizer_and_flags: true
+  section_order: [token_offsets, token_bytes_blob, piece_hash_table, merges, special_tokens, reserved_section]
+  merges_layout: sorted-u32-tuples  # (left_id, right_id, rank, merged_id) for 0-alloc O(log M) binary search + 0-alloc SHA-256
   load_mode: mmap-binary
   forbid_json_dom_parse: true
-  streaming_compiler_algorithm: two-pass-mmap
+  streaming_compiler_algorithm: pass0-id-scan-two-pass-mmap
   streaming_compiler_max_ram_mib: 16
+  release_provisioning_mode: precompiled-in-inference-release  # unpolar-inference publishes verified .uvocab in release archive; fetch-artifact verifies uvocab_sha256 directly
   compile_locations:
+    - inference-release-packaging  # `decisions compile-uvocab` when publishing bundled model releases
     - decisions-qualify-cli
     - containing-app-model-preparation
 
-# Cross-platform embedded Rust profile (reusable for iOS and future Android mobile; ADR-0085).
+# Embedded Rust profile for constrained targets (iOS/iPadOS; ADR-0085).
 embedded_profile:
-  global_allocator: TrackingSystemAlloc  # feature-gated `global-tracking-alloc`; TLS per-thread; hard-fail in tests/TCB-01, true fail-open + diagnostic counter in prod (ADR-0085)
+  global_allocator: TrackingSystemAlloc  # non-default feature `global-tracking-alloc`; stable zero-alloc `thread_local! { static HOT_PATH_DEPTH: Cell<u32> = const { Cell::new(0) }; }` accessed via `.try_with()` ONLY (zero panic on thread teardown) + per-thread `HOT_PATH_VIOLATIONS_TLS` delta check; fail-open + atomic counter in prod
   opt_level: s
   lto: true
   codegen_units: 1
@@ -104,17 +189,19 @@ embedded_profile:
 static_arena_and_formal_policy:
   static_arena_required: true
   static_arena_domains: [steady_state_arena, frozen_compute_scratch]
+  compute_scratch_dry_run_before_verify: true  # dry-run ggml_backend_sched_reserve_size on dominant QuestionGraph before verify_plan
   plan_validator_fn: unpolar_core::plan_validator::verify_arena_layout
   profile_policy_fn: unpolar_admission::verify_profile_policy
-  type_level_design_required: true  # ENG-02a: AdmittedModel -> VerifiedPlan -> owning BoundArena, EngineSession<E, Idle|Prefilled|Dirty>, validated newtypes/ADTs (ADR-0084, ADR-0085)
+  type_level_design_required: true  # ENG-02a: AdmittedModel -> VerifiedPlan -> owning BoundArena, EngineSession<E, Idle|Prefilled|Dirty> via SessionInner (zero Option), validated newtypes/ADTs
   zero_alloc_hot_path: true
-  native_alloc_stability_check: true  # OS-scoped MemoryTelemetry adapter; Darwin: malloc_get_all_zones + linear slope iter 10..100..200 (ADR-0085)
-  correctness_first_ci: true  # parametric small-N Kani (30 min hang guard) + Miri + 250k cargo-fuzz + ASan/UBSan/TSan + TLA+ on PR Stage B (ADR-0084, ADR-0085)
-  hardware_tcb_manifest: contract/hardware-tcb.yaml  # sole home of profile_cap_mib (124.00) and real_load_gate_mib (115.00)
+  native_alloc_stability_check: true  # OS-scoped MemoryTelemetry adapter; Darwin: malloc_get_all_zones & phys_footprint checked separately via bounded iter 10->100->200 delta rule
+  correctness_first_ci: true  # split linux-kani / linux-miri / linux-fuzz-corpus / linux-tla / linux-asan-ubsan / linux-tsan + macos-26 CPU-only Swift sanitizers (docs/specs/inference-ci.example.yml)
+  hardware_tcb_manifest: formal/hardware-tcb.yaml  # outside contract/ so OS-patch recalibration is POL-01-protected without triggering MODEL-08 MAJOR DecisionKit release
   formal_gates:
-    - FORM-01  # TLA+ / TLC via /statechart (EngineSessionIsolation.tla)
-    - FORM-02  # parametric small-N Kani + Miri + ASan/UBSan/TSan + committed 250k cargo-fuzz + trybuild
-    - TCB-01   # blocking physical residual + backend-aware native alloc stability check against contract/hardware-tcb.yaml
+    - MOD-01   # strict crate/target DAG modularity & independent compilation boundary gate
+    - FORM-01  # TLA+ / TLC via /statechart (EngineSessionIsolation.tla on ubuntu-latest)
+    - FORM-02  # parametric small-N Kani + Miri + split ASan/UBSan/TSan + deterministic cargo-fuzz corpus + trybuild
+    - TCB-01   # blocking physical residual + backend-aware native alloc stability check against formal/hardware-tcb.yaml
 
 profiles:
   ios-decision:
@@ -124,23 +211,24 @@ profiles:
     ci_runner: macos-26
     artifact_kind: xcframework
     abi: c-abi
-    swift_wrapper: DecisionKit
+    swift_wrapper: UnpolarEngine  # canonical SwiftPM module wrapping private C module UnpolarEngineFFI
     packaging:
-      archive_merge_tool: "libtool -static"
+      archive_merge_tool: "libtool -static (with cargo static:-bundle for libggml*.a, preventing duplicate ggml_* symbols)"
       xcframework_assembler: "cargo xtask assemble-xcframework"
+      privacy_manifest_per_slice: true  # copies PrivacyInfo.xcprivacy into every .xcframework/<slice>/ and Swift wrapper resources
       swiftpm_linker_settings: ["c++", "Accelerate", "Foundation"]
-      symbol_hiding_during_coexistence: "ld -r -exported_symbol _unpolar_*"
+      coexistence_isolation: disjoint-macho-targets-only  # never link LlamaRuntime and UnpolarEngine in one Mach-O (ld -r forbidden)
     cpu_isa:
       baseline: "armv8.2-a+dotprod"
       ggml_native: false
-      runtime_dispatch: ["i8mm", "sme"]
+      runtime_dispatch: []  # static ggml@b12110 has no runtime dispatch without GGML_BACKEND_DL=ON; Accelerate AMX handles big MUL_MAT, optional i8mm/sme deferred to O07 patch
     backends:
       enabled:
         - name: backend-ggml-cpu
-          options: { blas: apple-accelerate }
+          options: { blas: apple-accelerate }  # required_links Accelerate + required_symbols ggml_backend_blas_init apply iff options.blas == apple-accelerate (O07-safe)
       optional_adapters:
         - name: backend-coreml-ane
-          activation_release: R3
+          activation_release: R5
       required_links:
         - Accelerate
       required_symbols:
@@ -154,14 +242,14 @@ profiles:
         - cuda
         - cublas
       forbidden_symbols:
-        - _llama_model_
-        - _llama_init_
-        - _llama_decode
-        - _llama_vocab_
-        - _ggml_backend_metal_
+        - llama_model_
+        - llama_init_
+        - llama_decode
+        - llama_vocab_
+        - ggml_backend_metal_
     tokenizers:
       engines:
-        - tok-bpe-bytelevel  # R2 implements tok-bpe-bytelevel only; tok-unigram-spm and tok-wordpiece defer to R3/R4 (ADR-0084)
+        - tok-bpe-bytelevel  # R2 implements tok-bpe-bytelevel only; tok-unigram-spm and tok-wordpiece defer to R5/R6 (ADR-0084)
       deferred_engines:
         - tok-unigram-spm
         - tok-wordpiece
@@ -173,12 +261,13 @@ profiles:
         - name: basal-format-2
           activation_release: R2
         - name: declarative-v2
-          activation_release: R3
+          activation_release: R5
       single_sequence_decode: true
+      allow_system_prefix_slot: false  # fail-closed default: ios-decision rejects SystemPrefix3Slot (PlanReject::SystemPrefixSlotNotAllowed)
     pinned_default_model_check:
       expected_arch: qwen35
       expected_tokenizer_engine: tok-bpe-bytelevel
-      expected_tokenizer_pre: qwen2
+      expected_tokenizer_pre: [qwen35, qwen2]  # real basal-omni-pico-Q8_0.gguf carries tokenizer.ggml.pre = "qwen35"
       expected_vocab_size: 40000
       expected_max_artifact_mib: 572
       verify_tiers:
@@ -186,7 +275,7 @@ profiles:
         - tier2-canonical-sha256
         - tier3-golden-and-probe
     ios_memory_gate:
-      # cap_mib (124.00) and real_load_gate_mib (115.00) live solely in contract/hardware-tcb.yaml (single home, ADR-0085).
+      # cap_mib (124.00) and real_load_gate_mib (115.00) live solely in formal/hardware-tcb.yaml (single home, ADR-0085).
       max_post_free_mib: 20
       spike_max_delta_mib: 2.0
 
@@ -196,19 +285,22 @@ profiles:
     ci_runner: macos-26
     artifact_kind: xcframework
     abi: c-abi
-    swift_wrapper: DecisionKit
+    swift_wrapper: UnpolarEngine
     packaging:
-      archive_merge_tool: "libtool -static"
+      archive_merge_tool: "libtool -static (with cargo static:-bundle for libggml*.a)"
       xcframework_assembler: "cargo xtask assemble-xcframework"
+      privacy_manifest_per_slice: true
       swiftpm_linker_settings: ["c++", "Accelerate", "Foundation", "Metal", "MetalKit"]
       ggml_metal_embed_library: true
+      plan_b_precompiled_metal_bytecode: configurable  # 069p fallback: newLibraryWithData: C byte array, 0 .metallib (recommended if sandboxed XPC shader cache exceeds budget)
+      gpu_time_fallback: mtl_command_buffer_timestamps  # 069p fallback requires explicit ggml.patches[] hook in ggml-metal
       ggml_metal_shader_debug: false
       autoreleasepool_eval_boundary: true
-      symbol_hiding_during_coexistence: "ld -r -exported_symbol _unpolar_*"
+      coexistence_isolation: disjoint-macho-targets-only  # never link LlamaRuntime and UnpolarEngine in one Mach-O
     cpu_isa:
       baseline: "armv8.2-a+dotprod"
       ggml_native: false
-      runtime_dispatch: ["i8mm", "sme"]
+      runtime_dispatch: []
     backends:
       enabled:
         - name: backend-ggml-metal
@@ -217,7 +309,7 @@ profiles:
           options: { blas: apple-accelerate }
       optional_adapters:
         - name: backend-coreml-ane
-          activation_release: R3
+          activation_release: R5
       required_links:
         - Accelerate
         - Metal
@@ -230,10 +322,10 @@ profiles:
         - cuda
         - cublas
       forbidden_symbols:
-        - _llama_model_
-        - _llama_init_
-        - _llama_decode
-        - _llama_vocab_
+        - llama_model_
+        - llama_init_
+        - llama_decode
+        - llama_vocab_
     tokenizers:
       engines:
         - tok-bpe-bytelevel
@@ -247,12 +339,13 @@ profiles:
         - name: basal-format-2
           activation_release: R2
         - name: declarative-v2
-          activation_release: R3
+          activation_release: R5
       single_sequence_decode: true
+      allow_system_prefix_slot: true  # macos-decision permits optional SystemPrefix3Slot (37-token system prefix, section 34.5 lead 7)
     pinned_default_model_check:
       expected_arch: qwen35
       expected_tokenizer_engine: tok-bpe-bytelevel
-      expected_tokenizer_pre: qwen2
+      expected_tokenizer_pre: [qwen35, qwen2]
       expected_vocab_size: 248320
       expected_max_artifact_mib: 858
       verify_tiers:
@@ -264,15 +357,18 @@ profiles:
     target_triples:
       - aarch64-apple-darwin
     ci_runner: macos-26
-    artifact_kind: staticlib-and-cli
+    artifact_kind: xcframework-and-cli  # UnpolarReference.xcframework (separate C module, GGML_METAL=OFF) for headless macos-26 CI decisions-reference + bench/
     abi: c-abi
     packaging:
-      archive_merge_tool: "libtool -static"
+      archive_merge_tool: "libtool -static (with cargo static:-bundle for libggml*.a)"
+      xcframework_assembler: "cargo xtask assemble-xcframework --profile macos-cpu-ref"
+      xcframework_name: UnpolarReference.xcframework
+      privacy_manifest_per_slice: true
       swiftpm_linker_settings: ["c++", "Accelerate", "Foundation"]
     cpu_isa:
       baseline: "armv8.2-a+dotprod"
       ggml_native: false
-      runtime_dispatch: ["i8mm", "sme"]
+      runtime_dispatch: []
     backends:
       enabled:
         - name: backend-ggml-cpu
@@ -288,11 +384,11 @@ profiles:
         - MetalKit
         - cuda
       forbidden_symbols:
-        - _llama_model_
-        - _llama_init_
-        - _llama_decode
-        - _llama_vocab_
-        - _ggml_backend_metal_
+        - llama_model_
+        - llama_init_
+        - llama_decode
+        - llama_vocab_
+        - ggml_backend_metal_
     tokenizers:
       engines:
         - tok-bpe-bytelevel
@@ -306,14 +402,14 @@ profiles:
         - name: basal-format-2
           activation_release: R2
         - name: declarative-v2
-          activation_release: R3
+          activation_release: R5
       single_sequence_decode: true
+      allow_system_prefix_slot: false
 
-  # Full Windows/Linux CUDA builds and CI CUDA runners move to R4 (card ENG-R4-01, ADR-0084).
-  # In R2 (ENG-04), Rust core portability is checked via `cargo check --target x86_64-unknown-linux-gnu`
-  # (and optionally `x86_64-pc-windows-msvc` without CUDA SDK).
+  # Full Windows/Linux CUDA builds and CI CUDA runners move to R6 (card ENG-R6-01, ADR-0084).
+  # In R2 (ENG-04), Rust core portability is checked via `cargo check --target x86_64-unknown-linux-gnu`.
   windows-cuda:
-    activation_release: R4  # ENG-R4-01 (ADR-0084)
+    activation_release: R6  # ENG-R6-01 (ADR-0084)
     target_triples:
       - x86_64-pc-windows-msvc
     ci_runner: windows-latest
@@ -341,12 +437,15 @@ profiles:
       required_symbols:
         - ggml_backend_cuda_init
       forbidden_links:
-        - libllama
+        - llama.dll
+        - llama.lib
         - Metal
         - MetalKit
       forbidden_symbols:
-        - _llama_model_
-        - _llama_decode
+        - llama_model_
+        - llama_init_
+        - llama_decode
+        - llama_vocab_
     tokenizers:
       engines:
         - tok-bpe-bytelevel
@@ -360,11 +459,12 @@ profiles:
         - name: basal-format-2
           activation_release: R2
         - name: declarative-v2
-          activation_release: R3
+          activation_release: R5
       single_sequence_decode: true
+      allow_system_prefix_slot: false  # fail-closed default until R6 ENG-R6-01 measures and explicitly opts in
 
   linux-cuda:
-    activation_release: R4  # ENG-R4-01 (ADR-0084)
+    activation_release: R6  # ENG-R6-01 (ADR-0084)
     target_triples:
       - x86_64-unknown-linux-gnu
     ci_runner: ubuntu-latest
@@ -396,8 +496,10 @@ profiles:
         - Metal
         - MetalKit
       forbidden_symbols:
-        - _llama_model_
-        - _llama_decode
+        - llama_model_
+        - llama_init_
+        - llama_decode
+        - llama_vocab_
     tokenizers:
       engines:
         - tok-bpe-bytelevel
@@ -411,5 +513,6 @@ profiles:
         - name: basal-format-2
           activation_release: R2
         - name: declarative-v2
-          activation_release: R3
+          activation_release: R5
       single_sequence_decode: true
+      allow_system_prefix_slot: false  # fail-closed default until R6 ENG-R6-01 measures and explicitly opts in

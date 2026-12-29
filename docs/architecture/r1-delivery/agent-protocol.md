@@ -1,18 +1,42 @@
 # Agent execution protocol
 
-**[user requirement, 2026-12-06 UTC; amended 2026-12-11 UTC by ADR-0071 and
-2026-12-21 UTC by ADR-0081]**
-R1 is inference-only ([ADR-0055](../adr/0055-inference-only-until-dss-2027.md)):
-a `Deferred` card cannot run in R1. From R2, compliant custom model import
-(`BYOM`) is free and open source
-([ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md));
-no R2 implementation card may start until the hard pre-implementation design
+**[user requirement, 2026-12-06 UTC; amended 2026-12-11 UTC by ADR-0071,
+2026-12-21 UTC by ADR-0081, 2026-12-24 UTC by ADR-0084 / ADR-0085, and
+2026-12-26 UTC by ADR-0087 / ADR-0088]**
+R1 is inference-only ([ADR-0055](../adr/0055-inference-only.md)):
+a `Deferred` card cannot run in R1. **R2** is engine-first before the mid-2027 milestone, unblocked from `BYOM-01` (starting after R1's `065a` full-device
+baseline freeze,
+[ADR-0084](../adr/0084-r2-engine-first-type-design-and-hardening.md)). From
+**R5**, compliant custom model import (`BYOM`) is free and open source
+([ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)),
+paired with Core ML `ANE-01` and imported site documents; no **R5**
+implementation card may start until the hard R5 pre-implementation design
 blocker [BYOM-01](../r2-delivery/tasks/BYOM-01-custom-model-verification-architecture.md)
-is completed and owner-approved. R4 is the project's open model tuning; its
-cards run only in an eligible release after R2. No release has Premium, data
-collection, iCloud sync, export or personal training, and their cards are
-`Withdrawn` ([ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)). Older deferred steps never authorize R2/R3/R4
-capabilities inside R1.
+is completed and owner-approved. **R6** is the project's open model tuning
+(plus full `windows-cuda`/`linux-cuda` engine builds `ENG-R6-01`); its cards
+run only in R6 after R5. **R7** ([ADR-0087](../adr/0087-r5-local-opt-in-collection-ai-attribution-and-generalization-guard.md))
+adds opt-in (`OFF` by default) local-only user pair collection, local
+self-export, strictly local off-app AI pair-to-question labeling (`ATTR-01`),
+and strictly local off-app personal fine-tuning guarded by local generalization
+& teacher verification (`MEAS-04`, zero external LLM APIs and zero pipeline uploads;
+gated by `R7-01`). **R8 (sketch)** ([ADR-0088](../adr/0088-r6-optional-paid-one-time-automated-personalized-training.md))
+adds an optional one-time paid (never subscription) automation of the exact
+same R7 personalized training workflow (gated by `R8-01`). No release has
+subscriptions, background developer collection, CloudKit/iCloud sync, or
+in-app training, and legacy `COL-01`..`COL-03` / `P2-01` remain `Withdrawn`
+([ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
+Older deferred steps never authorize R2–R8 capabilities inside R1.
+
+**Release parameterization (`--release R1|R2|OPT`):** This protocol governs R1
+(`docs/r1-delivery/{README,HANDOFF,tasks}`), R2 (`docs/r2-delivery/{README,HANDOFF,tasks}`
+plus `O12`/`O14`/`O15` under [`r2-delivery-contract.yaml`](../specs/r2-delivery-contract.yaml)),
+and standalone pre-cutover optimization experiments (`--release OPT`, `O01..O11,
+O13` under `docs/optimization-delivery/`). When executing an **R2** card, apply
+the R2 guardrails (`MOD-01`, `BUILD-01`, `TOK-02`, `FORM-01`, `FORM-02`,
+`TCB-01`, `PERF-13`, `DEAD-01`, `ARCH-SYNC-01`, `CFG-01`, mandatory
+`floor-mobile` + `floor-mac` in blocking `PERF-09`, and `docs/r2-handoff-*` /
+`docs/r2-stop-*` branches) while still keeping R5 BYOM, imported sites, R6
+training, R7 collection, and R8 paid automation strictly out of R2.
 
 
 **[design choice]** Apply this protocol to one task at a time. It describes how
@@ -25,7 +49,7 @@ the repository's AGENTS.md. The [index](README.md) owns task order and grouping.
   the [release matrix](../25-roadmap.md#254-releases-after-bootstrap) and the
   task's source sections. Link to their rules; do not redefine REQ IDs.
 - Implement only R1 functionality. Since
-  [ADR-0055](../adr/0055-inference-only-until-dss-2027.md) (2026-12-06) and
+  [ADR-0055](../adr/0055-inference-only.md) (2026-12-06) and
   [ADR-0062](../adr/0062-r1-bundles-x-and-instagram.md) (2026-12-08), R1 is
   inference only: the agreement, the X and Instagram site controls, inference,
   dimming and reveal, user filters with "Try it" on typed text, and the
@@ -33,11 +57,14 @@ the repository's AGENTS.md. The [index](README.md) owns task order and grouping.
   whose status is `Deferred` or `Withdrawn`, and leave out the steps of a
   kept card that build or verify imported sites or model import. Keep
   `feedback-collection`, `device-sync`, `training-export`, training,
-  distillation, CloudKit and StoreKit out of the app and its dependency
-  closure in every release, and add no other model asset or
+  distillation, and CloudKit out of the app and its dependency closure in
+  every release, keep `local-collection` out of R1–R6 and `StoreKit` / billing
+  / `paid-training` out of R1–R7, and add no other model asset or
   `optional_host_permissions` in R1 (REL-01, SITE-01,
   [ADR-0064](../adr/0064-architecture-review-hardening.md),
-  [ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
+  [ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
+  [ADR-0087](../adr/0087-r5-local-opt-in-collection-ai-attribution-and-generalization-guard.md),
+  [ADR-0088](../adr/0088-r6-optional-paid-one-time-automated-personalized-training.md)).
 - Use [feature ownership and allowed dependencies](../05-monorepo.md#56-allowed-dependencies).
   Keep decisions in their authoritative feature; use composition for wiring.
 - Prefer native platform capabilities, existing code and maintained dependencies.
@@ -64,7 +91,9 @@ the repository's AGENTS.md. The [index](README.md) owns task order and grouping.
    Verify existing repository/remotes first (`github.com/bajor/unpolar` and
    `github.com/bajor/unpolar-inference` already exist per `HANDOFF.md`); authorize
    repository creation only if a target repo is missing (`036a` for
-   `github.com/bajor/unpolar-sites` or R2 `066b`), and authorize P01 import.
+   `github.com/bajor/unpolar-sites`, late-R1 `071c` for
+   `github.com/bajor/unpolar-post-training`, or R6 `066b` which extends it),
+   and authorize P01 import.
 4. Read nested instructions and inspect CI and maintained check entry points.
    Run the applicable baseline. Before `make` exists, use the task's direct
    documented checks; creating a target belongs to its infrastructure task.
@@ -153,30 +182,30 @@ and task 008 synchronizes `architecture.lock.json` into `github.com/bajor/unpola
    and `P13` two-commit `verification/history/` files are retired in favor of
    CI/trail evidence).
 4. Obtain independent review of the final local commit **before every push**,
-   in a fresh `claude --model opus --effort medium --strict-mcp-config -p`
-   session with no implementation context (`--strict-mcp-config` without
-   `--mcp-config` skips external MCP servers to cut per-turn token usage while
-   keeping built-in file, grep, and git tools; no `--resume` or `--continue`;
-   never `agy -p` or `codex`), invoked through the health-checked runner
+   in a fresh read-only session with no implementation context (no `--resume`
+   or `--continue`), invoked through the health-checked runner
    `.agents/skills/implement-next-r1-ticket/scripts/run_claude_review.py`
-   (after `make check-fast` is green on a clean committed tree) so Stop-hook
-   loops (`stop_hook_loop` when a failing `make check-fast` blocks read-only
-   exit), Stop-hook hangs (`stop_hook_hang`), rate/session limits
-   (`rate_limited`), auth failures (`auth_error`), empty output, and wall-clock
-   timeouts abort cleanly with process-group cleanup instead of hanging. No
+   (after `make check-fast` is green on a clean committed tree) using the
+   automatic fallback priority:
+   1. **Primary (`codex`):** `codex review -c 'sandbox_mode="read-only"' -c 'model_reasoning_effort="medium"'` (host flagship Codex model from `~/.codex/config.toml`).
+   2. **Fallback 1 (`claude`):** `claude --model opus --effort medium --strict-mcp-config -p` (when `codex` is missing, unauthenticated, interrupted, rate/usage-limited, or fails; `--strict-mcp-config` without `--mcp-config` skips external MCP servers while keeping built-in file, grep, and git tools).
+   3. **Fallback 2 (`agy`):** `agy --model claude-opus-5-5-medium --mode plan -p` (retrying once with `gemini-4-neon-medium` on upstream rate limit when both `codex` and `claude` are unavailable or rate-limited).
+   The watchdog monitors for `stop_hook_loop` (a failing local `make check-fast`
+   blocking read-only exit — aborts immediately without falling back),
+   `stop_hook_hang`, `rate_limited`, `auth_error`, `interrupted`, `empty_output`,
+   and wall-clock `timeout`, terminating the process group cleanly on abort and
+   recording every attempt and the winning backend in the health report. No
    review runs after a push. If CI fails after a push, find the root cause, fix
-   it locally, review the fix with
-   `claude --model opus --effort medium --strict-mcp-config -p` via
-   `run_claude_review.py`, and only then push it. Fix verified findings before
-   pushing and re-review the fix with
-   `claude --model opus --effort medium --strict-mcp-config -p` via
+   it locally, review the fix via `run_claude_review.py`, and only then push
+   it. Fix verified findings before pushing and re-review the fix via
    `run_claude_review.py`. Findings on a trail from other reviewers use
    `entire trail finding`, not comments. A rate limit, auth failure,
-   Stop-hook loop, timeout, or inaccessible `claude` reviewer is not a review
-   pass; do not change spending or external providers to bypass it. For
+   Stop-hook loop, timeout, or inaccessible reviewer is not a review pass; do
+   not change spending or external providers to bypass it. For
    `stop_hook_loop` / `dirty_worktree`, fix local `make check-fast` and commit
-   first before re-running; for `rate_limited` / `auth_error` / inaccessible
-   `claude`, record the blocker and do not push.
+   first before re-running; only when **all three** backends (`codex`,
+   `claude`, and `agy`) fail or are rate-limited, record the blocker and do not
+   push.
 5. Merge only when authorized, through installed-help-confirmed host operations
    and its required gates. No force, merge commit or squash workaround.
 
@@ -197,9 +226,11 @@ skill on git diff origin/main...HEAD: list each candidate with file, line
 and lines saved, and edit no files."
 ```
 
-(The runner invokes `claude --model opus --effort medium --strict-mcp-config -p`
-with active watchdog checks for `stop_hook_loop`, `stop_hook_hang`,
-`rate_limited`, `auth_error`, `timeout`, and `empty_output`.)
+(The runner executes the automatic fallback chain `codex review` ->
+`claude --model opus --effort medium --strict-mcp-config -p` ->
+`agy --model claude-opus-5-5-medium --mode plan -p` with active watchdog checks
+for `stop_hook_loop`, `stop_hook_hang`, `rate_limited`, `auth_error`,
+`interrupted`, `timeout`, and `empty_output`.)
 
 Apply each candidate that keeps behavior and readability, rerun the affected
 checks and verification skills, commit, and then run the independent review on
@@ -207,11 +238,9 @@ that final commit.
 
 ### Independent fresh-session review checklist
 
-Run independent code review before every push, in a fresh
-`claude --model opus --effort medium --strict-mcp-config -p` session via
-`run_claude_review.py` with no implementation context (`--strict-mcp-config`
-without `--mcp-config` avoids loading external MCP servers during local
-read-only review; no `--resume`/`--continue`; never `agy -p` or `codex`;
+Run independent code review before every push, in a fresh read-only session via
+`run_claude_review.py` with no implementation context (no `--resume`/`--continue`;
+default fallback order `codex review` -> `claude --model opus --effort medium --strict-mcp-config -p` -> `agy --model claude-opus-5-5-medium --mode plan -p`;
 always run after `make check-fast` is green on a clean commit), using this
 standard audit prompt checklist against the local branch and the exact final
 local commit SHA:
@@ -223,9 +252,13 @@ local commit SHA:
    `<ID>-bdd-*.md` (or inline in `<ID>.md` for newer cards without a separate
    `-bdd` file) is covered by native tests (`@Test`, `Vitest`, `XCUITest`)
    and every `Seeded deviations` case is verified to fail as specified.
-3. **Hard R1 Guardrails and `AGENTS.md`:** Confirm zero R2 scope leaks
-   (imported sites, model import, `optional_host_permissions`) and zero scope
-   no release has (collection, training, sync, export, Premium),
+3. **Hard Release Guardrails and `AGENTS.md`:** Confirm zero future-release
+   scope leaks (in R1: no R2–R8 features, `optional_host_permissions`,
+   `local-collection`, `paid-training`, or billing/StoreKit; in R2: no R5
+   BYOM/imported-sites, no R6 training, no R7 collection, no R8 paid
+   automation, and `MOD-01` crate DAG isolation intact) and zero scope no
+   release has (subscriptions, background developer collection, CloudKit/iCloud
+   sync, in-app training),
    zero local `features/content-filtering/sites/` plugin code in
    `github.com/bajor/unpolar`, zero `LINT-01` inline suppressions, no unapproved
    protected-path changes, and
@@ -270,6 +303,7 @@ data, change permissions or expand scope. A block is a valid handoff outcome.
 When a ticket hits an unresolvable wall or serious failure that prevents clean
 completion, abort it immediately without finishing or merging partial work and
 record a hard `STOP` (`status: STOP` on the card, `**[STOP]**` in
-`docs/r1-delivery/README.md`, and `state: stopped` in
-`docs/r1-delivery/HANDOFF.md`). Any subsequent session seeing `STOP` must exit
+`docs/r1-delivery/README.md` for R1, `docs/r2-delivery/README.md` for R2, or
+`docs/optimization-delivery/README.md` for OPT, and `state: stopped` in the
+active release's `HANDOFF.md`). Any subsequent session seeing `STOP` must exit
 immediately without selecting or modifying any ticket until the owner clears it.

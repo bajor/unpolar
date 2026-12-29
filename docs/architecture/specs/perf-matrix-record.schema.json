@@ -1,0 +1,384 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/bajor/unpolar-architecture/blob/main/docs/specs/perf-matrix-record.schema.json",
+  "title": "Unpolar R2 Engine Performance Matrix Record (PERF-13 / HIST-01)",
+  "description": "Normative JSON Schema for per-(configuration x language) measurement records emitted by `cargo xtask perf-matrix run` (`record_stage: \"raw\"`) and evaluated by `cargo xtask perf-matrix compare` (`record_stage: \"scored\"`) under gates PERF-13, HIST-01, MOD-01, and TCB-01 (ADR-0076, ADR-0080, ADR-0084, ADR-0085).",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "phaseTimingsUs": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "All 7 zero-cost TelemetrySink sub-phase timings in microseconds (PhaseTimingsUs, ADR-0085), aggregated as per-item medians across the 3 fresh processes. Inside `UnpolarSession::eval_item`, `tokenize_us` is 0; the benchmark harness populates `tokenize_us` from the external `Tokenizer::encode` call.",
+      "required": [
+        "tokenize_us",
+        "graph_bind_us",
+        "prefill_compute_us",
+        "state_copy_us",
+        "question_compute_us",
+        "readout_us",
+        "sync_us"
+      ],
+      "properties": {
+        "tokenize_us": { "type": "integer", "minimum": 0 },
+        "graph_bind_us": { "type": "integer", "minimum": 0 },
+        "prefill_compute_us": { "type": "integer", "minimum": 0 },
+        "state_copy_us": { "type": "integer", "minimum": 0 },
+        "question_compute_us": { "type": "integer", "minimum": 0 },
+        "readout_us": { "type": "integer", "minimum": 0 },
+        "sync_us": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "backendOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "n_ctx",
+        "n_batch",
+        "n_ubatch",
+        "n_threads",
+        "threadpool_poll",
+        "threadpool_qos",
+        "mmap",
+        "repack",
+        "kv_cache_dtype",
+        "gdn_state_dtype"
+      ],
+      "properties": {
+        "n_ctx": { "type": "integer", "minimum": 1 },
+        "n_batch": { "type": "integer", "minimum": 1 },
+        "n_ubatch": { "type": "integer", "minimum": 1 },
+        "n_threads": { "type": "integer", "minimum": 1 },
+        "threadpool_poll": { "type": "integer", "minimum": 0 },
+        "threadpool_qos": { "type": "string", "minLength": 1 },
+        "mmap": { "type": "boolean" },
+        "repack": { "const": false },
+        "kv_cache_dtype": { "type": "string", "enum": ["F32", "F16", "Q8_0"] },
+        "gdn_state_dtype": { "type": "string", "enum": ["F32", "F16", "Q8_0"] },
+        "blas": { "type": ["string", "null"], "enum": ["apple-accelerate", "none", null] },
+        "residency_set_opt_out": { "type": ["boolean", "null"] },
+        "metal_gpu_execution_verified": { "type": ["boolean", "null"] },
+        "gpu_type": { "type": ["string", "null"] }
+      }
+    },
+    "benchmarkProtocol": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "warmup_iterations",
+        "measured_iterations",
+        "fresh_processes",
+        "inter_row_cooldown",
+        "canary_throughput_delta_pct",
+        "on_device_completion_utc",
+        "crash_log_checked"
+      ],
+      "properties": {
+        "warmup_iterations": { "type": "integer", "minimum": 3 },
+        "measured_iterations": { "type": "integer", "minimum": 20 },
+        "fresh_processes": { "type": "integer", "minimum": 3 },
+        "inter_row_cooldown": { "type": "boolean" },
+        "canary_throughput_delta_pct": { "type": "number" },
+        "on_device_completion_utc": { "type": "string", "format": "date-time" },
+        "crash_log_checked": { "type": "boolean" }
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model_load_cold_ms",
+        "model_load_warm_ms",
+        "cold_to_warm_ratio",
+        "state_prefill_p95_ms",
+        "item_latency_p95_ms",
+        "item_latency_p99_ms",
+        "worst_case_3x313_pl_p95_ms",
+        "worst_case_3x313_pl_p99_ms",
+        "engine_peak_mib",
+        "mtl_current_allocated_mib",
+        "wired_memory_delta_mib",
+        "certified_arena_mib",
+        "measured_residual_mib",
+        "tcb_headroom_mib",
+        "ru_majflt",
+        "post_tokens_at_storage_char_limit",
+        "prompt_fit_headroom_tokens",
+        "post_token_allowance_headroom_tokens",
+        "model05_max_abs_prob_diff",
+        "model05_max_abs_centered_option_logit_diff",
+        "phase_timings_us"
+      ],
+      "properties": {
+        "model_load_cold_ms": { "type": "number", "minimum": 0 },
+        "model_load_warm_ms": { "type": "number", "minimum": 0 },
+        "cold_to_warm_ratio": { "type": "number", "minimum": 0 },
+        "state_prefill_p95_ms": {
+          "type": "number",
+          "minimum": 0,
+          "description": "State prefill p95 latency in milliseconds (median across 3 fresh processes)."
+        },
+        "item_latency_p95_ms": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Per-item decision evaluation p95 latency in milliseconds (median across 3 fresh processes)."
+        },
+        "item_latency_p99_ms": { "type": "number", "minimum": 0 },
+        "worst_case_3x313_pl_p95_ms": { "type": "number", "minimum": 0 },
+        "worst_case_3x313_pl_p99_ms": { "type": "number", "minimum": 0 },
+        "engine_peak_mib": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Peak physical footprint (`ledger_phys_footprint_peak`) in binary MiB (max across 3 fresh processes)."
+        },
+        "mtl_current_allocated_mib": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "Metal MTLDevice.currentAllocatedSize peak in binary MiB; null on CPU-only profiles."
+        },
+        "wired_memory_delta_mib": {
+          "type": ["number", "null"],
+          "description": "Wired memory delta in binary MiB for macOS Metal residency-set audit; null on iOS or CPU-only profiles."
+        },
+        "certified_arena_mib": {
+          "type": ["number", "null"],
+          "minimum": 0,
+          "description": "steady_arena_mib + compute_arena_mib certified by verify_plan; required non-null on ios-decision and macos-decision, null allowed on non-TCB profiles (macos-cpu-ref, linux-cuda, windows-cuda)."
+        },
+        "measured_residual_mib": {
+          "type": ["number", "null"],
+          "description": "engine_peak_mib - certified_arena_mib measured on empty-cache bench/ run; required non-null on ios-decision and macos-decision, null allowed on non-TCB profiles."
+        },
+        "tcb_headroom_mib": {
+          "type": ["number", "null"],
+          "description": "total_tcb_mib - measured_residual_mib; required non-null on ios-decision and macos-decision where negative values fail blocking gate TCB-01; null allowed on non-TCB profiles."
+        },
+        "ru_majflt": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Post-warmup 20-iteration major page-fault delta (`ru_majflt_end - ru_majflt_after_warmup`), aggregated as max across 3 fresh processes."
+        },
+        "post_tokens_at_storage_char_limit": { "type": "integer", "minimum": 0 },
+        "prompt_fit_headroom_tokens": { "type": "integer" },
+        "post_token_allowance_headroom_tokens": { "type": "integer" },
+        "model05_max_abs_prob_diff": { "type": "number", "minimum": 0, "maximum": 1 },
+        "model05_max_abs_centered_option_logit_diff": { "type": "number", "minimum": 0 },
+        "phase_timings_us": { "$ref": "#/$defs/phaseTimingsUs" }
+      }
+    },
+    "nativeAllocStability": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Bounded-delta leak check over 200 iterations of one fixed worst-case prompt, verifying malloc_zones (`malloc_statistics_t.size_in_use`) and kernel `ledger_phys_footprint` separately after `ggml_backend_synchronize` + `@autoreleasepool` drain.",
+      "required": [
+        "adapter",
+        "iter_window",
+        "malloc_zones_delta_10_to_200_kib",
+        "malloc_zones_delta_100_to_200_kib",
+        "phys_footprint_delta_10_to_200_kib",
+        "phys_footprint_delta_100_to_200_kib",
+        "jitter_kib",
+        "hot_path_rust_alloc_violations",
+        "autoreleasepool_verified",
+        "passed"
+      ],
+      "properties": {
+        "adapter": { "type": "string", "minLength": 1 },
+        "iter_window": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "type": "integer", "minimum": 1 }
+        },
+        "malloc_zones_delta_10_to_200_kib": { "type": "number" },
+        "malloc_zones_delta_100_to_200_kib": { "type": "number" },
+        "phys_footprint_delta_10_to_200_kib": { "type": "number" },
+        "phys_footprint_delta_100_to_200_kib": { "type": "number" },
+        "jitter_kib": { "type": "number", "minimum": 0 },
+        "hot_path_rust_alloc_violations": { "type": "integer", "minimum": 0 },
+        "autoreleasepool_verified": { "type": ["boolean", "null"] },
+        "passed": { "type": "boolean" }
+      }
+    },
+    "dualBaselineVerdict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "cumulative_anchor",
+        "item_latency_p95_delta_pct",
+        "state_prefill_p95_delta_pct",
+        "engine_peak_delta_mib",
+        "model_load_warm_delta_ms"
+      ],
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["pass", "cumulative-drift", "skipped_pre_anchor", "missing-anchor"]
+        },
+        "cumulative_anchor": { "type": ["string", "null"] },
+        "item_latency_p95_delta_pct": { "type": ["number", "null"] },
+        "state_prefill_p95_delta_pct": { "type": ["number", "null"] },
+        "engine_peak_delta_mib": { "type": ["number", "null"] },
+        "model_load_warm_delta_ms": { "type": ["number", "null"] }
+      }
+    },
+    "referenceDeltaVsR1B0": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "required": [
+        "r1_b0_commit_sha",
+        "item_latency_p95_delta_pct",
+        "state_prefill_p95_delta_pct",
+        "engine_peak_delta_mib",
+        "model_load_warm_delta_ms"
+      ],
+      "properties": {
+        "r1_b0_commit_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+        "item_latency_p95_delta_pct": { "type": "number" },
+        "state_prefill_p95_delta_pct": { "type": "number" },
+        "engine_peak_delta_mib": { "type": "number" },
+        "model_load_warm_delta_ms": { "type": "number" }
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "record_stage",
+    "commit_sha",
+    "recorded_at_utc",
+    "configuration_id",
+    "profile",
+    "backend",
+    "backend_options",
+    "tokenizer",
+    "language",
+    "device_id",
+    "device_model",
+    "os_build",
+    "model_id",
+    "quant_recipe",
+    "ggml_tag",
+    "benchmark_protocol",
+    "metrics",
+    "native_alloc_stability",
+    "dual_baseline_verdict",
+    "reference_delta_vs_r1_b0",
+    "verdict"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "record_stage": {
+      "type": "string",
+      "enum": ["raw", "scored"],
+      "description": "`raw` is emitted by `cargo xtask perf-matrix run` on a device runner before baseline comparison; `scored` is emitted by `cargo xtask perf-matrix compare` and stored in `docs/measurements/history/`."
+    },
+    "commit_sha": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "recorded_at_utc": { "type": "string", "format": "date-time" },
+    "configuration_id": { "type": "string", "minLength": 1 },
+    "profile": {
+      "type": "string",
+      "enum": ["ios-decision", "macos-decision", "macos-cpu-ref", "linux-cuda", "windows-cuda"]
+    },
+    "backend": {
+      "type": "string",
+      "enum": [
+        "backend-ggml-cpu",
+        "backend-ggml-metal",
+        "backend-ggml-cuda",
+        "backend-coreml-ane"
+      ]
+    },
+    "backend_options": { "$ref": "#/$defs/backendOptions" },
+    "tokenizer": {
+      "type": "string",
+      "enum": ["tok-bpe-bytelevel", "tok-unigram-spm", "tok-wordpiece"]
+    },
+    "language": { "type": "string", "pattern": "^[a-z]{2}(-[A-Z]{2})?$" },
+    "device_id": { "type": "string", "minLength": 1 },
+    "device_model": { "type": "string", "minLength": 1 },
+    "os_build": { "type": "string", "minLength": 1 },
+    "model_id": { "type": "string", "minLength": 1 },
+    "quant_recipe": { "type": "string", "enum": ["Q8_0", "Q5_K_M", "Q4_K_M"] },
+    "ggml_tag": { "type": "string", "minLength": 1 },
+    "benchmark_protocol": { "$ref": "#/$defs/benchmarkProtocol" },
+    "metrics": { "$ref": "#/$defs/metrics" },
+    "native_alloc_stability": { "$ref": "#/$defs/nativeAllocStability" },
+    "dual_baseline_verdict": {
+      "oneOf": [
+        { "$ref": "#/$defs/dualBaselineVerdict" },
+        { "type": "null" }
+      ]
+    },
+    "reference_delta_vs_r1_b0": { "$ref": "#/$defs/referenceDeltaVsR1B0" },
+    "verdict": {
+      "type": ["string", "null"],
+      "enum": [
+        "pass",
+        "regressed",
+        "cumulative-drift",
+        "over-budget",
+        "tcb-exceeded",
+        "tail-cap-exceeded",
+        "parity-failed",
+        "missing",
+        "missing-anchor",
+        "no-baseline",
+        "no-tolerance",
+        "reported",
+        "not measured",
+        null
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "profile": { "enum": ["ios-decision", "macos-decision"] }
+        }
+      },
+      "then": {
+        "properties": {
+          "metrics": {
+            "properties": {
+              "certified_arena_mib": { "type": "number" },
+              "measured_residual_mib": { "type": "number" },
+              "tcb_headroom_mib": { "type": "number" }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "record_stage": { "const": "scored" }
+        }
+      },
+      "then": {
+        "properties": {
+          "dual_baseline_verdict": { "$ref": "#/$defs/dualBaselineVerdict" },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "regressed",
+              "cumulative-drift",
+              "over-budget",
+              "tcb-exceeded",
+              "tail-cap-exceeded",
+              "parity-failed",
+              "missing",
+              "missing-anchor",
+              "no-baseline",
+              "no-tolerance",
+              "reported",
+              "not measured"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

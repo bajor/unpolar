@@ -3,7 +3,10 @@ id: "045a"
 trail: F
 repository: github.com/bajor/unpolar
 depends_on: ["044", "045", "040"]
-status: Planned
+status: Done
+completed_at: 2026-12-29
+completed_commit: "c3ad058daefdc779276478310af79cc79484f024"
+completed_ref: "https://entire.com/gh/bajor/-/trails/301/changes/unpolar/55"
 ---
 # 045a. Bundle X and Instagram
 

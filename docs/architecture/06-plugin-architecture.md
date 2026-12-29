@@ -4,9 +4,13 @@ status: Proposed
 ---
 # 6. Site plugins and site choice
 
-**[user requirement, 2026-12-21 UTC]** The plugin contract exposes item
-extraction and presentation only. No release has a minus or undo control,
-an OK-sample pool or any collection path ([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
+**[user requirement, 2026-12-21 UTC; amended 2026-12-26 UTC by ADR-0087]**
+Across R1–R6 the plugin contract exposes item extraction and presentation only,
+with no minus/undo control, OK-sample pool, or collection path
+([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)); in
+R7+ only an explicit per-device opt-in (`OFF` by default) adds a subtle local
+dislike icon with undo (`R7-02`, `LCOL-01`,
+[ADR-0087](adr/0087-r5-local-opt-in-collection-ai-attribution-and-generalization-guard.md)).
 
 **[design choice]** unpolar acts on a website only through a site plugin for
 that website, and a plugin is one of two kinds.
@@ -51,20 +55,34 @@ In R1, `manifest.json` uses Manifest V3 with `"manifest_version": 3`,
 **[verified]** iOS backgrounds are nonpersistent; restart-safe listeners and
 storage are necessary. [Apple lifecycle guidance](https://developer.apple.com/documentation/safariservices/optimizing-your-web-extension-for-safari).
 
-**[design choice, 2026-12-24 UTC, [ADR-0085](adr/0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md)]**
-**Multi-browser transport boundary (`NativeTransport`):** R1 and R2 ship Safari
+**[design choice, 2026-12-24 UTC, amended 2026-12-26 UTC and 2026-12-27 UTC, [ADR-0085](adr/0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md), [ADR-0089](adr/0089-r3-cross-platform-browser-limits-and-builds-and-release-shift.md), [ADR-0093](adr/0093-r3-add-firefox-desktop-and-android-companion.md)]**
+**Cross-browser transport boundary (`NativeTransport`):** R1–R3 ship Safari
 only (`manifest.json` `"background": { "scripts": ["background.js"],
 "persistent": false }` + `browser.runtime.sendNativeMessage`), without altering
-frozen R1 `shared/contracts` names. To keep future Chrome, Firefox, and Edge
-support decoupled from the inference engine, `platform/web-extension` separates
-logical `requestId`-correlated messages from a thin `NativeTransport` port
-(Safari `sendNativeMessage` now; Chrome/Edge MV3 `"service_worker"` +
-persistent `runtime.connectNative` multiplexed 4-byte length-prefixed stdio
-with Chrome's `1 MiB` native-to-extension reply cap talking to a persistent
-local Unix-socket/Named-Pipe daemon later, because `sendNativeMessage` spawns
-and kills a child process per message on non-Safari browsers). Apple-specific
-`PreparationStamp`, App Group, and XPC concepts stay strictly inside Swift
-`DecisionKit` / `platform-apple`, never entering `unpolar-core` or
+frozen R1 `shared/contracts` names. To keep R4 desktop Google Chrome
+(`Windows 11 x64`, `macOS Apple Silicon`, `Linux x86_64`), desktop Mozilla
+Firefox (`Windows 11 x64`, `macOS Apple Silicon`, `Linux x86_64`), and Firefox
+for Android (`Android arm64`; `Android × Chrome`, `iOS/iPadOS × Firefox`, and
+`Edge` excluded per [section 37](37-cross-platform-and-browser-limits.md))
+decoupled from the inference engine, `platform/web-extension` separates logical
+`requestId`-correlated messages from a thin `NativeTransport` port:
+- Safari (R1–R3): `browser.runtime.sendNativeMessage`;
+- Desktop Chrome (R4): MV3 `"service_worker"` + persistent
+  `chrome.runtime.connectNative` multiplexed 4-byte length-prefixed stdio under
+  a conservative `<= 1,000,000`-byte host-to-extension cap (`allowed_origins`)
+  talking to local Rust `unpolar-host` wrapping `unpolar-ffi` (because
+  `sendNativeMessage` spawns and kills a child process per message on Chrome);
+- Desktop Firefox (R4): MV3 `"background": { "scripts": [...] }` (event page) +
+  fixed `browser_specific_settings.gecko.id` + `browser.runtime.connectNative`
+  to the same `unpolar-host` (`allowed_extensions`, with explicit ungranted
+  `host_permissions` handling);
+- Firefox for Android (R4, `R4-07`): MV3 `"background": { "scripts": [...] }`
+  (`gecko_android`) issuing background-only `fetch()` calls (never from content
+  scripts; zero WebSocket assumption) to the paired local Android companion app
+  on `127.0.0.1:<port>` with mutual HMAC authentication before transmitting any
+  post text.
+Apple-specific `PreparationStamp`, App Group, and XPC concepts stay strictly
+inside Swift `DecisionKit` / `platform-apple`, never entering `unpolar-core` or
 `unpolar-ffi`.
 
 **[verified, Apple documentation, 2026-11-13]** Safari asks the user for access
@@ -177,10 +195,9 @@ unpolar on the site ([Choosing sites](#choosing-sites)).
 
 ## The site document
 
-**Deferred to R3, 2026-12-06; renumbered by ADR-0084 ([ADR-0055](adr/0055-inference-only-until-dss-2027.md), [ADR-0084](adr/0084-r2-engine-first-type-design-and-hardening.md)).**
-Imported site documents and the site-document engine below wait for R3
-(gated by `BYOM-01`, after R2 and the June 2027 talk, or earlier if R2
-finishes ahead of schedule), and are not shipped in R1 or R2.
+**Deferred to R5, 2026-12-06; renumbered by ADR-0084 ([ADR-0055](adr/0055-inference-only.md), [ADR-0084](adr/0084-r2-engine-first-type-design-and-hardening.md)).**
+Imported site documents and the site-document engine below wait for R5.
+Both `R4-08` and `BYOM-01` must close first.
 
 **[design choice]** An imported plugin is one JSON document. The app decodes it
 strictly: an unknown key, a duplicate key, a wrong type, a missing field or any
@@ -243,30 +260,36 @@ the bundled plugin, and the document's own switch is disabled
 
 ## Importing a site
 
-**[user requirement, 2026-11-25, amended 2026-11-26]** The containing app
-imports; the extension never does. The app has no downloader: it shows a link
-to the published documents and the format guide in the sites repository on
-entire.com, and the user pastes the text
+**[user requirement, 2026-11-25, amended 2026-11-26 and 2026-12-26]** The
+containing app imports; the extension never does. The app has no downloader: it
+shows a link to the published documents and the format guide in
+`github.com/bajor/unpolar-sites` plus a local **"Copy AI instructions to create
+your own site"** button ([SITE-R5-01](r2-delivery/tasks/SITE-R5-01-sites-ui-copy-ai-instructions-and-url-check.md),
+[ADR-0086](adr/0086-in-app-ai-authoring-prompts-and-url-freshness.md), verified
+by `URL-01`), and the user pastes the text
 ([ADR-0035](adr/0035-imported-site-plugins.md),
-[ADR-0038](adr/0038-site-plugins-repository.md)).
+[ADR-0038](adr/0038-site-plugins-repository.md),
+[ADR-0070](adr/0070-github-hosting-and-github-actions-cicd.md)).
 
 ```text
 Legend: --> next step; [ ] what the user sees; ( ) what the app does
 
-[documents link] --> [paste box] --> (decode and validate)
-                                          |         |
-                         refused: the field         v
-                         and the limit that    [preview: name, patterns,
-                         failed                 selectors, digest, and that
-                                                the app checked only its
-                                                format]
-                                                    |
-                                                    v
-                                                [confirm] --> (save, site on)
-                                                                  |
-                                                                  v
-                                         [site listed On; reads nothing until
-                                          Safari allows its hosts]
+[documents link or Copy AI instructions]
+         |
+         v
+    [paste box] --> (decode and validate)
+                         |         |
+        refused: the     |         v
+        field and the    |    [preview: name, patterns,
+        limit that       |     selectors, digest, and that
+        failed           |     the app checked only its format]
+                                   |
+                                   v
+                               [confirm] --> (save, site on)
+                                                 |
+                                                 v
+                        [site listed On; reads nothing until
+                         Safari allows its hosts]
 ```
 
 1. **Validation refuses, it never repairs.** A document that fails any rule is
@@ -471,7 +494,7 @@ Legend: --> checked next, only when the previous condition holds
 | `Paused(warmingUp)` | "Warming up on-device model..." |
 | `Off` | "Off. unpolar reads nothing here." |
 | `ModelUnavailable(reason)` | "Paused: on-device model unavailable (reason). Nothing is dimmed." |
-| `NeedsSafariAccess` | "On, but Safari has not allowed unpolar here. Allow it in Safari to start." On macOS the app offers `SFSafariApplication.showPreferencesForExtension`; on iOS/iPadOS inline step-by-step Safari Settings instructions are shown (no private `App-Prefs:` URL link). (The popup `Allow` button for imported sites enters only in R3.) |
+| `NeedsSafariAccess` | "On, but Safari has not allowed unpolar here. Allow it in Safari to start." On macOS the app offers `SFSafariApplication.showPreferencesForExtension`; on iOS/iPadOS inline step-by-step Safari Settings instructions are shown (no private `App-Prefs:` URL link). (The popup `Allow` button for imported sites enters only in R5.) |
 | `Paused(filteringOff)` | "Paused: all filtering is off." |
 | `Paused(agreementMissing)` | "Paused: accept the agreement in the unpolar app." |
 | `Paused(settingsPending)` | "Paused while unpolar updates this site's settings." |
@@ -601,8 +624,8 @@ a supplementary non-qualifying `iPad Air 11-inch (M4)` Simulator run (`iOS 26.5`
 `18/18` unit/container tests; never substituting for physical Safari per
 `ADR-0078`): **4 verified**, **2 partial** (`missing` cases listed below), and
 **1 refuted** (activating the section 6 fallback). Product qualification record
-lands in the task `023` PR (`github.com/bajor/unpolar`
-`docs/safari-lifecycle-qualification.md`,
+is merged at `github.com/bajor/unpolar@9d8ed9bf77f31841e1d233692bcd99eb536b0e16`
+(`docs/safari-lifecycle-qualification.md`,
 [ADR-0065](adr/0065-single-mobile-floor-device.md),
 [state-freshness-contract.yaml](specs/state-freshness-contract.yaml)):
 
@@ -680,16 +703,16 @@ lands in the task `023` PR (`github.com/bajor/unpolar`
   replies bounding queued control-message delay during `ItemBatch` to at most
   one decode (queued native toggles still wait for an active `Warmup`).
 
-*(Deferred to R3 — out of scope for R1/R2 and task `023`:*
+*(Deferred to R5 — out of scope for R1/R2 and task `023`:*
 `optional_host_permissions` with `permissions.request` for imported site
 documents [forbidden in R1 by ADR-0064 decision 12; imported sites deferred to
-R3 by ADR-0084], and persistence of `scripting.registerContentScripts`
+R5 by ADR-0084], and persistence of `scripting.registerContentScripts`
 registrations across Safari restarts for imported sites.*)*
 
 ## SitePlugin contract
 
 Both kinds of plugin implement this contract, the bundled ones directly and
-every imported document (R3) through the engine. It is a versioned TypeScript
+every imported document (R5) through the engine. It is a versioned TypeScript
 package (`@unpolar/sites-contract` + `VERSION`) in `github.com/bajor/unpolar-sites`
 ([ADR-0038](adr/0038-site-plugins-repository.md),
 [ADR-0068](adr/0068-sites-repository-in-r1-and-github-releases.md)), pinned by

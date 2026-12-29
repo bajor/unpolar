@@ -12,8 +12,8 @@ backend adapters (`CPU/Accelerate`, `Metal`, `CUDA`, `Core ML/ANE`) and
 independent tokenizer engines with deterministic model-tokenizer verification
 and a declarative build configurator producing per-target libraries/binaries.
 
-R1 is unaffected ([ADR-0055](../adr/0055-inference-only-until-dss-2027.md)):
-until the June 2027 talk, R1 ships Swift 6 `DecisionKit` over `llama.cpp b12110`
+R1 is unaffected ([ADR-0055](../adr/0055-inference-only.md)):
+until the mid-2027 milestone, R1 ships Swift 6 `DecisionKit` over `llama.cpp b12110`
 XCFrameworks with bundled `basal` defaults only.
 
 ## 1. Decision summary

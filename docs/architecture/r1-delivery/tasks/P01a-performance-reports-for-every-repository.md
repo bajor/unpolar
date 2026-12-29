@@ -14,8 +14,8 @@ completed_ref: "https://github.com/bajor/unpolar-performance/pull/2"
 repositories land in the open repository `github.com/bajor/unpolar-performance`,
 under `reports/<repo>/`, and its site lists them at
 <https://bajor.github.io/unpolar-performance/raporty.html>, beside the pages
-that explain each limit. They replace the journey repository
-`github.com/bajor/unpolar-dss`, which the owner removed on 2026-12-05.
+that explain each limit. They replace the journey repository,
+which the owner removed on 2026-12-05.
 
 **[user requirement, 2026-12-03 UTC]** A report holds only performance: the
 path performance took, where it got worse and where it got better in

@@ -3,12 +3,16 @@ id: "036g"
 trail: E
 repository: github.com/bajor/unpolar-sites
 depends_on: ["036d", "036e", "036f"]
-owner_gate: true
-status: Planned
+owner_gate: false
+owner_approved_at: 2026-12-27
+status: Done
+completed_at: 2026-12-27
+completed_commit: "45cbc5d7eb556f43cc59ef44a7bd3834319fc88e"
+completed_ref: "https://entire.com/gh/bajor/-/trails/236/changes/unpolar-sites/7"
 ---
 # 036g. Publish immutable @unpolar/sites GitHub releases from every green main
 
-**[user requirement + design choice, 2026-12-10 UTC, [ADR-0038](../../adr/0038-site-plugins-repository.md), [ADR-0068](../../adr/0068-sites-repository-in-r1-and-github-releases.md)]**
+**[user requirement + design choice, 2026-12-10 UTC; owner approved 2026-12-27 UTC, [ADR-0038](../../adr/0038-site-plugins-repository.md), [ADR-0068](../../adr/0068-sites-repository-in-r1-and-github-releases.md)]**
 Every green merge to `main` in `github.com/bajor/unpolar-sites` that changes a shipped
 path publishes an immutable release tarball, checksum manifest, and `release.json`
 to `github.com/bajor/unpolar-sites` (`REL-02`), so `github.com/bajor/unpolar`
@@ -84,7 +88,7 @@ external Gherkin runner):
 ## Architecture checks
 
 - **A1.** Given `release-publish` pipeline scripts and `release.json`, when
-  scanned for consumer names (`unpolar`, `unpolar-inference`, `unpolar-training`),
+  scanned for consumer names (`unpolar`, `unpolar-inference`, `unpolar-post-training`, legacy `unpolar-training`),
   then zero consumer references appear (`ADR-0038`, `ADR-0052`).
 - **A2.** Given a pre-existing `vMAJOR.MINOR.0` tag on `github.com/bajor/unpolar-sites`
   or a tag outside `main`, when `REL-02` runs, then it fails refusing overwrite

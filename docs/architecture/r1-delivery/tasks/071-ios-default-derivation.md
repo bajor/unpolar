@@ -4,7 +4,10 @@ trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["072", "026c"]
 owner_gate: true
-status: Planned
+status: Done
+completed_at: 2026-12-29
+completed_commit: "7a145e84810fa65921a281226ec77c2e9530278f"
+completed_ref: "https://entire.com/gh/bajor/-/trails/297/changes/unpolar-inference/38"
 ---
 # 071. Produce the iOS default and report its divergence
 
@@ -25,7 +28,7 @@ status: Planned
    `decisions derive` wrapping versioned `trim_vocab.py` with typed
    `DerivationRecord` validated by `TYPE-01`, moved from the training
    repository on 2026-12-06 by
-   [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md) and defined in
+   [ADR-0055](../../adr/0055-inference-only.md) and defined in
    [section 8.10](../../08-ml-architecture.md#810-one-training-derived-ios-model)):
    keep all 256 byte tokens, 33 control tokens, 255 format-2 codes, Polish-diacritic
    tokens (`ąćęłńóśźżĄĆĘŁŃÓŚŹŻ`) restricted to tokens whose letters belong
@@ -46,7 +49,7 @@ status: Planned
    200–300 post Apache-2.0 PL+EN golden set and publishes the winning release
    variant; PyTorch/CPU FP32
    reference fixture generation for `O07` non-BLAS validation stays deferred to
-   post-R1 `O07` / `unpolar-training`, keeping PyTorch/safetensors out of R1
+   post-R1 `O07` / `unpolar-post-training`, keeping PyTorch/safetensors out of R1
    `unpolar-inference`; R1 `MODEL-05` verifies `pico-t` directly against GGUF
    `pico` / `basal-serve`). Stock R1
    `pico-t` carries its primary's stock calibration temperatures (no refit

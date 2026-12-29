@@ -24,10 +24,10 @@ was part of the configuration that iCloud syncs and keeps in a
 100-revision history, and since the amendment of
 [ADR-0045](0045-one-filter-per-domain.md) on 2026-12-05 a Mac filter could
 hold three questions, of which only the first synced and ran on iPhone and
-iPad. [ADR-0055](0055-inference-only-until-dss-2027.md) deferred iCloud sync
-until after the talk, so R1 already keeps each device's filters on that
+iPad. [ADR-0055](0055-inference-only.md) deferred iCloud sync
+until after the mid-2027 milestone, so R1 already keeps each device's filters on that
 device; the synced filter stayed the recorded intent for the release after
-the talk.
+the mid-2027 milestone.
 
 Facts that decide it:
 
@@ -55,7 +55,7 @@ not sync filters through iCloud. Add it as an ADR.)
 
 1. **Filters never leave their device through iCloud [user requirement,
    2026-12-06].** Each device keeps its own filters in its App Group. Sync,
-   when it ships after the talk, carries no filter, no question and no
+   when it ships after the mid-2027 milestone, carries no filter, no question and no
    threshold, and the iCloud configuration history keeps none. The user
    writes and tries each device's filters on that device, against the model
    that device runs.
@@ -77,7 +77,7 @@ not sync filters through iCloud. Add it as an ADR.)
 4. **What stays the same.** One filter per registrable domain, the replace,
    the answers, hiding answers, thresholds and their limits (ADR-0042,
    ADR-0045 decisions 1 to 5, ADR-0053) hold on each device. The export of
-   the release after the talk still sends the filters of the device it runs
+   the release after the mid-2027 milestone still sends the filters of the device it runs
    on, after the user's preview
    ([section 32.3](../32-secure-training-model-delivery.md#323-version-1-dataset-and-provider-protocol)).
    Filters stay sensitive data on the device
@@ -106,8 +106,8 @@ Rejected:
 - Cards 073 and 074 and their follow-ups change now. The deferred cards of
   the configuration sync (084, 085 and their follow-ups) and the sections of
   the configuration flow ([section 10](../10-critical-data-flows.md#configuration-sync-and-restore))
-  drop their filter steps when the release after the talk schedules them,
-  as [ADR-0055](0055-inference-only-until-dss-2027.md) decision 4.5 does for
+  drop their filter steps when the release after the mid-2027 milestone schedules them,
+  as [ADR-0055](0055-inference-only.md) decision 4.5 does for
   deferred behavior.
 - The configuration history shrinks to switches and documents, so the
   history size risk of [section 18](../18-risks-and-unknowns.md) no longer
@@ -119,7 +119,7 @@ Gates in [section 20](../20-enforcement.md#203-gate-catalog):
 
 - FILTER-02: a Mac filter with a fourth question, and an iPhone or iPad
   filter with a second, cannot be constructed.
-- CFG-01 (after the talk): no sync record, history entry or merge input holds
+- CFG-01 (after the mid-2027 milestone): no sync record, history entry or merge input holds
   a filter, question or threshold.
 - SEC-01: a journey that edits a filter with sync on observes no CloudKit
-  write of it (after the talk).
+  write of it (after the mid-2027 milestone).

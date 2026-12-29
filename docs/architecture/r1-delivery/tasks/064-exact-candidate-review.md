@@ -36,7 +36,7 @@ Verify missing/outdated consent, onboarding/Safari setup, local reset,
 on-by-default and explicitly-off sites (`x` and `instagram`), app-not-running
 behavior, and the R1 inference scope with the prebuilt defaults active
 ([ADR-0034](../../adr/0034-inference-ships-in-r1.md),
-[ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
+[ADR-0055](../../adr/0055-inference-only.md),
 [ADR-0064](../../adr/0064-architecture-review-hardening.md),
 [ADR-0066](../../adr/0066-three-ios-nine-macos-questions.md)): filters (up to
 3 questions on iOS/iPadOS, up to 9 on macOS), "Try it" on typed text, dim and

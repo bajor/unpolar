@@ -5,14 +5,16 @@ trail: BYOM
 repository: github.com/bajor/unpolar
 depends_on: ["BYOM-03", "077"]
 status: Deferred
-release: R3
+release: R5
 ---
 # BYOM-04. Custom model import UX, provenance disclosure, filter fit check and atomic rollback
 
 **[user requirement, 2026-12-11 UTC]** Integrates `StaticAdmissionValidator`
-(`BYOM-02`) and `OnDeviceQualificationProbe` (`BYOM-03`) into the `unpolar`
-iOS, iPadOS and macOS apps on top of card
-[077](../../r1-delivery/tasks/077-model-import-and-rollback.md).
+(`BYOM-02`) and `OnDeviceQualificationProbe` (`BYOM-03`) into `unpolar`
+across iOS/iPadOS, macOS, and every non-Apple host shipped in R4
+(`unpolar-host` on Windows/Linux, and the Android companion app when Android
+is admitted by `R4-01`, preserving the explicit Android deferral rule) on top
+of card [077](../../r1-delivery/tasks/077-model-import-and-rollback.md).
 
 ## Read first
 
@@ -41,12 +43,11 @@ iOS, iPadOS and macOS apps on top of card
    - Run `PromptFitPort` against existing saved domain filters on that device
      and apply the `BYOM-01` compatibility flow before activating.
 3. Enforce atomic `ModelTuple` activation (`REQ-MODEL-ATOMIC`), per-platform
-   independent selection (Mac vs iPhone/iPad) among the bundled default,
-   imported project releases and imported external models
-   (`REQ-MODEL-CHOICE`), one-tap rollback to the previous tuple or bundled
-   default, and automatic fail-open + rollback prompt if an
-   imported model causes repeated runtime Jetsam kills or governor pauses in
-   Safari.
+   independent selection (Mac, iPhone/iPad, and each R4-shipped desktop/Android
+   profile) among the bundled default, imported project releases and imported
+   external models (`REQ-MODEL-CHOICE`), one-tap rollback to the previous tuple
+   or bundled default, and automatic fail-open + rollback prompt if an
+   imported model causes repeated runtime Jetsam/LMK kills or governor pauses.
 
 ## Verification and acceptance
 

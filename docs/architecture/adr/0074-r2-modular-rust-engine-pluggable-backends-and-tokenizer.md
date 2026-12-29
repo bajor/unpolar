@@ -1,14 +1,14 @@
 ---
 type: ADR
-status: Proposed
-amends: "ADR-0037 (R2 modular Rust core, pluggable backend adapters, independent tokenizer with Single Vocab Ownership and declarative build configurator behind DecisionEngine; R1 unchanged), ADR-0055 (reframes the DSS AI Edition June 2027 talk narrative around the modular on-device inference engine and scopes unpolar-performance to track R1 optimizations and R2 modular configurations while keeping R1 inference-only), ADR-0071 (extends R2 BYOM-01 engine architecture with pluggable backend adapters, 3-tier deterministic tokenizer verification and declarative target builds)"
-amended_by: "0075 (R2 ships before the talk; llama.cpp is removed in R2 by ENG-05; no kernel of the project's own, so backend-custom-pico is withdrawn), 0076 (records why the engine is modular: native builds for other platforms and device classes; per-configuration performance matrix and gate PERF-13), 0080 (adds Static Arena + verify_plan + TrackingSystemAlloc zero-alloc hot path, contract/hardware-tcb.yaml with blocking gate TCB-01, and FORM-02 Kani/Miri/cargo-fuzz over unsafe/FFI/tokenizer boundaries), 0082 (dense models only; MoE refused at import), 0083 (withdraws deterministic inference DEC-03), 0084 (R2 implements tok-bpe-bytelevel only and defers tok-unigram-spm/tok-wordpiece to R3/R4; adds mandatory Rust type-level design ENG-02a; moves full CUDA builds to R4 ENG-R4-01), 0085 (adds two-level ModelExecutor + unpolar-ggml-runtime, versioned C ABI + UnpolarByteSource, 256 B .uvocab v1 + encode_ordinary, PrefillGraph/QuestionGraph sliced lm_head, and ENG-04b/ENG-05b)"
+status: Accepted
+amends: "ADR-0037 (R2 modular Rust core, pluggable backend adapters, independent tokenizer with Single Vocab Ownership and declarative build configurator behind DecisionEngine; R1 unchanged), ADR-0055 (reframes the engine evaluation around the modular on-device inference engine and scopes unpolar-performance to track R1 optimizations and R2 modular configurations while keeping R1 inference-only), ADR-0071 (extends R2 BYOM-01 engine architecture with pluggable backend adapters, 3-tier deterministic tokenizer verification and declarative target builds)"
+amended_by: "0075 (R2 ships before the mid-2027 milestone; llama.cpp is removed in R2 by ENG-05; no kernel of the project's own, so backend-custom-pico is withdrawn), 0076 (records why the engine is modular: native builds for other platforms and device classes; per-configuration performance matrix and gate PERF-13), 0080 (adds Static Arena + verify_plan + TrackingSystemAlloc zero-alloc hot path, contract/hardware-tcb.yaml with blocking gate TCB-01, and FORM-02 Kani/Miri/cargo-fuzz over unsafe/FFI/tokenizer boundaries), 0082 (dense models only; MoE refused at import), 0083 (withdraws deterministic inference DEC-03), 0084 (R2 implements tok-bpe-bytelevel only and defers tok-unigram-spm/tok-wordpiece to R3/R4; adds mandatory Rust type-level design ENG-02a; moves full CUDA builds to R4 ENG-R4-01), 0085 (adds two-level ModelExecutor + unpolar-ggml-runtime, versioned C ABI + UnpolarByteSource, 256 B .uvocab v1 + encode_ordinary, PrefillGraph/QuestionGraph sliced lm_head, and ENG-04b/ENG-05b)"
 ---
 # ADR-0074: R2 modular Rust inference core, pluggable backend adapters, single-ownership tokenizer, and declarative build configurator
 
 **Amended on 2026-12-18 UTC by
-[ADR-0075](0075-r2-before-the-talk-and-one-rust-engine.md):** R2 ships
-before the June 2027 talk, and this engine is the talk's subject. The Rust
+[ADR-0075](0075-r2-rust-engine.md):** R2 ships
+before the mid-2027 milestone, with the project's own engine. The Rust
 core is the project's own engine on existing kernels: it links ggml's
 backends, not llama.cpp's model layer, and card ENG-05 removes llama.cpp and
 `BasalRuntime` in R2. The project writes no kernel, so `backend-custom-pico`
@@ -37,12 +37,11 @@ and anti-drift skills (`FV-01`..`FV-04`).
 **[user requirement, 2026-12-18 UTC; design choice where marked]**
 R1 ships `DecisionKit` in Swift 6 over source-built `llama.cpp b12110` XCFrameworks
 for iOS/iPadOS (`GGML_METAL=OFF` + Accelerate BLAS) and macOS (`GGML_METAL=ON` in
-the persistent XPC service), strictly for bundled `basal` defaults until the
-June 2027 talk ([ADR-0037](0037-inference-repository.md),
-[ADR-0055](0055-inference-only-until-dss-2027.md),
+the persistent XPC service), strictly for bundled `basal` defaults until the mid-2027 milestone ([ADR-0037](0037-inference-repository.md),
+[ADR-0055](0055-inference-only.md),
 [ADR-0072](0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)).
 
-For R2 (after the talk and `BYOM-01`), three pressures converge:
+For R2 (after the mid-2027 milestone and `BYOM-01`), three pressures converge:
 
 1. **Multi-model BYOM and multi-backend execution:**
    [ADR-0071](0071-r2-custom-model-import-and-free-local-collection-export.md)
@@ -69,7 +68,7 @@ For R2 (after the talk and `BYOM-01`), three pressures converge:
      headroom if it duplicated `llama.cpp`'s vocabulary in RAM, parsed JSON DOMs
      with large transient peaks, or pulled in `rayon`/`tokio`/`jemalloc`.
 
-**R1 is strictly unchanged.** Per [ADR-0055](0055-inference-only-until-dss-2027.md),
+**R1 is strictly unchanged.** Per [ADR-0055](0055-inference-only.md),
 this ADR adds zero R1 cards, zero R1 gates, and zero changes to the R1 Swift
 `DecisionKit` or `llama.cpp b12110` build.
 
@@ -99,7 +98,7 @@ this ADR adds zero R1 cards, zero R1 gates, and zero changes to the R1 Swift
      - `backend-ggml-metal` (`macos-decision` XPC service; strictly forbidden on iOS `.appex`),
      - `backend-ggml-cuda` (`windows-cuda` and `linux-cuda` targets),
      - `backend-coreml-ane` (R2 `ANE-01` Core ML / ANE `MLState` adapter; zero dependency on `ggml-sys`),
-     - optional `backend-custom-pico` *(withdrawn by [ADR-0075](0075-r2-before-the-talk-and-one-rust-engine.md): the project writes no kernel)*.
+     - optional `backend-custom-pico` *(withdrawn by [ADR-0075](0075-r2-rust-engine.md): the project writes no kernel)*.
    - **Rust `PURE-01` enforcement (`#![no_std]` + `alloc`) and SwiftPM contract alignment:**
      `crates/unpolar-core` and `crates/unpolar-admission` MUST compile as
      `#![no_std]` with `extern crate alloc` (zero `std::fs`, `std::net`,
@@ -123,7 +122,12 @@ this ADR adds zero R1 cards, zero R1 gates, and zero changes to the R1 Swift
      clippy::panic)]`, validates all pointer/length arguments before
      dereferencing, uses `try_reserve` returning `UNPOLAR_ERR_OOM` on
      allocation failure, and writes error detail into a caller-provided or
-     fixed static buffer without heap allocation on OOM.
+     fixed static buffer without heap allocation on OOM. *(Amended by
+     [ADR-0085](0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md):
+     closed `UNPOLAR_STATUS_*` codes replace `UNPOLAR_ERR_*`, static error
+     buffers are forbidden in favor of mandatory caller-owned error buffers,
+     and the normative C ABI lives in
+     [`docs/specs/unpolar-ffi-abi.md`](../specs/unpolar-ffi-abi.md).)*
    Writing custom GPU/CPU kernels from scratch for general BYOM models is
    explicitly rejected for R2.
 
@@ -152,6 +156,12 @@ this ADR adds zero R1 cards, zero R1 gates, and zero changes to the R1 Swift
        `token_utf8_blob`, open-addressed static `piece_hash_table` for zero-alloc
        piece lookup, `merges_u32_pairs` or `unigram_f32_scores`, and
        `special_token_ids` + flags).
+     *(Amended by
+     [ADR-0085](0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md):
+     the 64-byte header is superseded by the normative 256-byte `.uvocab` v1
+     format with `normalizer_id`, section directory, sorted `merges`,
+     `header_crc32`, and unified `canonical_vocab_sha256` in
+     [`docs/specs/uvocab-v1-format.md`](../specs/uvocab-v1-format.md).)*
    - **Bounded-RAM streaming `.uvocab` compiler (`unpolar-tokenizer`):**
      runs offline in `decisions qualify` and on-device inside containing-app
      `ModelPreparation` during BYOM import (before `OnDeviceQualificationProbe`,
@@ -217,8 +227,8 @@ this ADR adds zero R1 cards, zero R1 gates, and zero changes to the R1 Swift
    - If `ENG-01` fails the memory gate on physical hardware, iOS keeps the Swift
      shell while adopting only the parts proven within budget (owner decision).
 
-6. **DSS AI Edition June 2027 talk narrative & `unpolar-performance` regression-support role [user requirement, 2026-12-18 UTC].**
-   - The owner's June 2027 talk at Data Science Summit AI Edition focuses on the
+6. **engine evaluation & `unpolar-performance` regression-support role [user requirement, 2026-12-18 UTC].**
+   - The evaluation focuses on the
      **modular on-device inference engine**: how physical device limits (`180 MiB`
      Jetsam / `124 MiB` cap, `70.6–72.5 MiB` Metal linkage charge, `14.02 MiB`
      vocabulary, `25.6 MiB` BLAS scratch) motivate compile-time modularity,

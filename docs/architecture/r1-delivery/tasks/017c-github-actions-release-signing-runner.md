@@ -4,9 +4,18 @@ trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["017b", "P16"]
 owner_gate: true
-status: Planned
+status: Withdrawn
+withdrawn_by: "ADR-0092"
 ---
-# 017c. Provision isolated GitHub Actions `release-signing` runner
+# 017c. Provision isolated GitHub Actions `release-signing` runner [Withdrawn]
+
+**[Withdrawn, 2026-12-27 UTC, [ADR-0092](../../adr/0092-local-only-device-testing-and-withdraw-self-hosted-runners.md)]**
+Withdrawn by owner decision alongside `017b`: signing keys and release builds
+stay 100% local on the owner's Mac (`P17` / `063` local release scripts and
+verification skill) with zero self-hosted GitHub Actions runners. `P17` rewired
+directly to `017a` + `P16` + `019`.
+
+---
 
 **[design choice, [ADR-0067](../../adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md), [ADR-0070](../../adr/0070-github-hosting-and-github-actions-cicd.md)]**
 Keep release signing credentials on an isolated self-hosted GitHub Actions

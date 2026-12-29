@@ -28,10 +28,19 @@ distribution:
   macos_architectures: [arm64]
   deployment_target: {ios: "26.0", ipados: "26.0", macos: "26.0"}
 engine_benchmark:
-  warmup_iterations: 2       # [design choice] pre-R1 test parameter (verified in 078/079)
-  measured_iterations: 10    # [design choice] pre-R1 test parameter (verified in 078/079)
+  warmup_iterations: 3       # aligned with ADR-0085 / engine-perf-matrix.example.yaml (upgraded from pre-R1 N=10 before PERF-R2-01 blocks merges)
+  measured_iterations: 20    # prevents single-outlier p95 noise from N=10
   fresh_process_per_case: true
+  fresh_processes: 3
   consecutive_completions_required: 3
+  aggregation:
+    latency: median_of_3_processes
+    memory_and_faults: max_of_3_processes
+  thermal_readiness_gate:
+    inter_row_cooldown: true
+    canary_throughput_band_pct: 5.0  # 1-item canary within +/-5% of cold-nominal reference
+  noise_band_formula: "max(3.0, ceil(300.0 * IQR / median)) in percentage points over >= 5 unchanged runs across reboots"
+  r2_engine_cutover_protocol: "PERF-R2-01 + ENG-05b (POL-01 owner-gated): hard caps (<= 124 MiB, < 115 MiB 078p, <= 730 MiB, p95 <= 5,000 ms) block unconditionally; delta vs R1 B0-R1-065a llama.cpp uses an owner-approved cutover envelope (<= +15% prior to O12/O14 or controlled cutover re-baseline preserving 065a reference reporting)"
   peak_source: ledger_phys_footprint_peak
   corpus: perf/fixtures/engine-corpus-v1.jsonl
 scroll_session:

@@ -48,7 +48,7 @@ release manifest and combine their changelog entries into the release notes.
    tarball SHA-256 (`github.com/bajor/unpolar-sites`), and the source of each
    bundled model artifact: the inference-repository tag that produced R1
    `pico-t` (card 071,
-   [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)), or the
+   [ADR-0055](../../adr/0055-inference-only.md)), or the
    upstream repository, revision and digest of stock pico
    ([ADR-0037](../../adr/0037-inference-repository.md),
    [ADR-0064](../../adr/0064-architecture-review-hardening.md)).

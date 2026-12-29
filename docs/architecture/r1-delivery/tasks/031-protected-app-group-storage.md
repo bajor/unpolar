@@ -3,7 +3,10 @@ id: "031"
 trail: D
 repository: github.com/bajor/unpolar
 depends_on: ["030", "020a"]
-status: Planned
+status: Done
+completed_at: 2026-12-26
+completed_commit: "1b7979022b4c9c9f1de942d7dcc2240dbeba290a"
+completed_ref: "https://entire.com/gh/bajor/-/trails/225/changes/unpolar/42"
 ---
 # 031. Implement protected App Group storage
 

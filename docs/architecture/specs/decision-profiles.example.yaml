@@ -46,6 +46,8 @@ profiles:
       n_ubatch: {value: null, cites: null}
       n_outputs_max: {value: null, cites: null, design_target: 2, must_be_at_least: n_seq_max}
       n_threads: {value: null, cites: null}
+      threadpool_poll: {value: null, cites: null, design_target: 0, note: "R2 ENG-04 explicit poll tuning (never ggml battery-draining default 50); ggml_threadpool_pause required between .appex calls"}
+      threadpool_qos: user_initiated  # R2 ENG-04 Apple Silicon worker QoS (QOS_CLASS_USER_INITIATED)
       state_reuse: {value: null, cites: null, candidates: [sequence_copy, saved_sequence_state, none]}
       # Shapes from the feasibility tier (section 30.10): the floor iPad in an
       # app process. They choose the candidate and may not become values.
@@ -192,6 +194,8 @@ profiles:
       n_batch: {value: null, cites: null, design_target: 512}
       n_ubatch: {value: null, cites: null, design_target: 128, candidates: [64, 128, 512]}
       n_threads: {value: null, cites: null, design_target: 4}
+      threadpool_poll: {value: null, cites: null, design_target: 0, note: "R2 ENG-04 explicit poll tuning (never ggml default 50); ggml_threadpool_pause required between idle XPC calls"}
+      threadpool_qos: user_initiated  # R2 ENG-04 Apple Silicon worker QoS (QOS_CLASS_USER_INITIATED)
       state_reuse: {value: null, cites: null, candidates: [sequence_copy, saved_sequence_state, none]}
       contract: basal-format-2
       option_orders: from_calibration_file

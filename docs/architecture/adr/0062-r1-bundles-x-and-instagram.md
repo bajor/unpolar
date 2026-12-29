@@ -21,8 +21,8 @@ permalinks and separates `EmptyText` (skip without `Degraded`) from
 
 **[user requirement, 2026-12-08 UTC]** The owner asked to ship an Instagram
 plugin in R1 alongside x.com. [ADR-0044](0044-r1-bundles-only-x.md) had
-limited R1 to X. R1 remains inference only until the June 2027 talk
-([ADR-0055](0055-inference-only-until-dss-2027.md)); imported sites,
+limited R1 to X. R1 remains inference only until the mid-2027 milestone
+([ADR-0055](0055-inference-only.md)); imported sites,
 collection and training keep their later release boundaries.
 
 ## Decision

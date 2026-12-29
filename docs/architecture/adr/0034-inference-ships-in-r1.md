@@ -2,7 +2,7 @@
 type: ADR
 status: Proposed
 amends: "0025, 0029, 0032 (release timing only, not their design decisions)"
-amended_by: "0043 (iCloud sync ships in R1), 0049 (export and training ship in R2), 0055 (R1 inference-only until DSS 2027), 0063 (no iCloud sync in R1), 0064 (macOS-only fallback if pico-t fails qualification, replacing consequence 3)"
+amended_by: "0043 (iCloud sync ships in R1), 0049 (export and training ship in R2), 0055 (R1 inference-only until mid-2027), 0063 (no iCloud sync in R1), 0064 (macOS-only fallback if pico-t fails qualification, replacing consequence 3)"
 ---
 # ADR-0034: Inference, user filters and model management ship in R1
 

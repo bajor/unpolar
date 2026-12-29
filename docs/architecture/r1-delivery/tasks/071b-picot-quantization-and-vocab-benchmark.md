@@ -4,7 +4,10 @@ trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["071"]
 owner_gate: true
-status: Planned
+status: Done
+completed_at: 2026-12-29
+completed_commit: "b516d552157f7f1cc7dab420c40be731fe468769"
+completed_ref: "https://entire.com/gh/bajor/-/trails/304/changes/unpolar-inference/39"
 ---
 # 071b. Add `pico-t` quantization and Polish vocabulary benchmark harness (`Q8_0` vs `Q5_K_M` vs `Q4_K_M`) and publish winning release
 

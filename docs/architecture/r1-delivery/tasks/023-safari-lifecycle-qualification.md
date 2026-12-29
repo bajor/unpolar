@@ -3,7 +3,10 @@ id: "023"
 trail: C
 repository: github.com/bajor/unpolar
 depends_on: ["022"]
-status: Planned
+status: Done
+completed_at: 2026-12-25
+completed_commit: "9d8ed9bf77f31841e1d233692bcd99eb536b0e16"
+completed_ref: "https://github.com/bajor/unpolar/pull/39"
 ---
 # 023. Qualify Safari lifecycle assumptions on devices
 

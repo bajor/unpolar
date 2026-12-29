@@ -2,7 +2,7 @@
 type: ADR
 status: Superseded
 amends: "ADR-0027 (paid scope and timing), ADR-0036 (framework is not a free product workflow), ADR-0049 (R2 scope), ADR-0051 (Premium eligibility), ADR-0055 (deferred scope allocation)"
-amended_by: "0059 (deferred sync scope), 0064 (two-language Premium seam, offline StoreKit 2 JWS), and 0071 (opt-in collection, private iCloud capture sync and local self-export move to R2 Free; all Premium features move to R3), 0075 (R2 ships before the talk; R3 unchanged)"
+amended_by: "0059 (deferred sync scope), 0064 (two-language Premium seam, offline StoreKit 2 JWS), and 0071 (opt-in collection, private iCloud capture sync and local self-export move to R2 Free; all Premium features move to R3), 0075 (R2 ships before the mid-2027 milestone; R3 unchanged)"
 superseded_by: "0081 (no Premium and no collection in any release)"
 ---
 # ADR-0058: Collection and training belong to Premium, in R2 or later
@@ -13,8 +13,8 @@ superseded_by: "0081 (no Premium and no collection in any release)"
 and fine-tuning feature to Premium and to R2 or later, including the minus
 controls on posts. Until this decision the free product promised collection,
 export and self-hosted training in R2, with Premium managed training only
-after R2. [ADR-0055](0055-inference-only-until-dss-2027.md) already keeps all
-of them out of R1 until the owner's talk in June 2027.
+after R2. [ADR-0055](0055-inference-only.md) already keeps all
+of them out of R1 until the mid-2027 milestone.
 
 ## Decision
 
@@ -24,7 +24,7 @@ of them out of R1 until the owner's talk in June 2027.
    statistics, collected-data screens, capture sync, preview/export/upload,
    clustering, personal and dataset fine-tuning, trained-model derivation,
    measurement, suggestions, retraining and delivered-model history.
-   R2 is the earliest eligible release, after the talk; it is not a promise
+   R2 is the earliest eligible release, after the mid-2027 milestone; it is not a promise
    that all these features ship in R2. Premium no longer waits for all of R2.
 2. **Free filtering remains complete [user requirement; design choice for
    the boundary].** The free app keeps local inference, the user's filters,

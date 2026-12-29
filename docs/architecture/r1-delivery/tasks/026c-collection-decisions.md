@@ -66,7 +66,7 @@ owner decision before advancing to `078`.
 
 **[2026-12-06, amended 2026-12-09 by ADR-0064, 2026-12-10 by ADR-0067, and 2026-12-11 by ADR-0071]**
 R2 Free opt-in redaction belongs to deferred tasks `027`–`029`
-([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
+([ADR-0055](../../adr/0055-inference-only.md),
 [ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)); in R1 this
 card confirms or tunes the locked model-independent state/storage window
 (`storage_char_limit: 1200`, `item_text_byte_cap: 2400`) and filter/starter

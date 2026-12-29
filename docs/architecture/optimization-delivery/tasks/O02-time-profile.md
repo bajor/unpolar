@@ -41,4 +41,4 @@ A profile run's numbers never replace M1: profiling slows the decode.
 ## Acceptance
 
 A record with the shares from both methods and the prediction beside them;
-the figure is ready for the talk.
+the figure is ready for the mid-2027 milestone.

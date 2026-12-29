@@ -39,7 +39,7 @@ focus preservation, discoverability and shared interactions for related needs.
 2. Native first: for each R1 inference need that has a screen (agreement,
    site switches, filter editor, starter library, Try it on typed text,
    decision-wait settings and dim/reveal controls;
-   [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
+   [ADR-0055](../../adr/0055-inference-only.md),
    [ADR-0064](../../adr/0064-architecture-review-hardening.md)), the skill
    checks that a native component or API is used where one meets the need.
 3. Each custom replacement has an entry in the app's `UX-DECISIONS.md`: the

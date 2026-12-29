@@ -121,7 +121,7 @@ Facts this decision rests on:
    needs a forward graph in the Rust core (ADR-0075), and the R3 pipeline
    trains LoRA adapters on the linear layers of a dense decoder (section 8).
    MoE adds a router, expert dispatch, load-balancing losses and per-expert
-   adapters to both, for no gain R2 or the talk needs.
+   adapters to both, for no gain R2 or the mid-2027 milestone needs.
 
 ## Consequences
 

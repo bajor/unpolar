@@ -3,7 +3,10 @@ id: "040"
 trail: E
 repository: github.com/bajor/unpolar
 depends_on: ["039"]
-status: Planned
+status: Done
+completed_at: 2026-12-29
+completed_commit: "79e5340859f3883061159980de1c5431be01e23a"
+completed_ref: "https://entire.com/gh/bajor/-/trails/277/changes/unpolar/51"
 ---
 # 040. Implement app-side site settings
 
@@ -26,8 +29,11 @@ status: Planned
    accessibility help text in `Localizable.xcstrings` (`en`, `pl`); do not
    create an app-private preference copy or promise immediate app-to-page push
    unsupported by task 023.
-4. Add no collection switch: unpolar collects nothing in any release
-   ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
+4. Add no collection switch in R1: R1–R6 collect nothing, and no release has
+   background developer collection
+   ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
+   [ADR-0087](../../adr/0087-r5-local-opt-in-collection-ai-attribution-and-generalization-guard.md),
+   [ADR-0088](../../adr/0088-r6-optional-paid-one-time-automated-personalized-training.md)).
 5. **[user requirement, 2026-12-06]** Show this device's `DecisionSettings`
    in Settings: the timeout, the window of posts below the screen and the result
    cache size, each with its default, its range from `perf/budgets.yaml`

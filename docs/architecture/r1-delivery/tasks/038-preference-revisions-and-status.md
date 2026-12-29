@@ -3,7 +3,10 @@ id: "038"
 trail: E
 repository: github.com/bajor/unpolar
 depends_on: ["032", "037", "023"]
-status: Planned
+status: Done
+completed_at: 2026-12-27
+completed_commit: "8e62b0e67f1ad580c5fe9af5ce6e992917ef2123"
+completed_ref: "https://entire.com/gh/bajor/-/trails/251/changes/unpolar/47"
 ---
 # 038. Implement preference revisions and site status
 

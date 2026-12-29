@@ -28,8 +28,9 @@ declined, outdated or withdrawn authorization, under the [inline test protocol](
 Every behavioral check carries `@task-041` and `@REQ-INFORMED-CONSENT`, B8 also
 `@REQ-SITE-CHOICE`, and B10 `@REQ-SENSITIVE-BY-DEFAULT`, `@REQ-NO-COLLECTION`
 and `@REQ-FREE`. (Earlier B11 to B13 collection-choice and collected-row
-deletion scenarios are withdrawn: unpolar collects nothing in any release,
-[ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md).) Journeys drive the app through the accessibility
+deletion scenarios are withdrawn for R1–R6: R1–R6 store no browsed or marked
+content, [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
+[ADR-0087](../../adr/0087-r5-local-opt-in-collection-ai-attribution-and-generalization-guard.md).) Journeys drive the app through the accessibility
 tree and read authorization from the extension's native handler.
 
 - **B1.** Given a fresh install, when the app opens, then it shows exactly
@@ -66,12 +67,13 @@ tree and read authorization from the extension's native handler.
 - **B10.** Given the packaged English and Polish legal texts (`Privacy Policy`,
   `Terms of Use`, `AI Notice`, plain-language summary) under
   `platform/apple/shared/legal/`, when each is read, then each states that
-  unpolar collects no user data and has no paid features, account or
-  subscription in any release, and that sites, filters and every other
-  setting stay on the device where they were set and never sync; none
-  describes collection, redaction, exports, iCloud sync or Premium as a
-  present or coming feature ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
-  [ADR-0064](../../adr/0064-architecture-review-hardening.md)).
+  this R1 release collects no user data and has no paid features, account, or
+  subscription, and that sites, filters and every other setting stay on the
+  device where they were set and never sync through iCloud; none describes
+  collection, redaction, exports, iCloud sync or paid features as present in
+  R1 ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
+  [ADR-0064](../../adr/0064-architecture-review-hardening.md),
+  [ADR-0088](../../adr/0088-r6-optional-paid-one-time-automated-personalized-training.md)).
 
 ## Architecture checks
 
@@ -94,9 +96,9 @@ On disposable branches:
 - Erase local filters silently on withdrawal: B5 fails.
 - Keep the onboarding's off on screen without committing it: B8 fails.
 - Package a summary whose sites bullet says every site starts off: B9 fails.
-- Package a summary that omits the statement that unpolar collects nothing
-  and has no paid features, or that offers iCloud sync, collection or a paid
-  tier now or later: B10 fails.
+- Package a summary that omits the statement that this R1 release collects
+  nothing and has no paid features, or that offers iCloud sync, collection or
+  a paid feature in R1: B10 fails.
 
 ## Acceptance
 

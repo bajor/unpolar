@@ -132,6 +132,18 @@
         }
       ]
     },
+    "create-formal-verification-skill": {
+      "source_path": "skills/create-formal-verification-skill",
+      "catalog_sha256": "ac37-4f21-de2e-a831-366f-ccdc-114a-9d55-afa8-8fa8-6c69-80f0-69d5-4a38-1d2a-aacf",
+      "tree_sha256": "439becef7b853cbfadc294d09941362ab8c112ca2b431d5f1482936e38eda2ec",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "30ef0ac27612ecd16fdc081112113221d673053cef3f8603db11932193861211",
+          "mode": "100644"
+        }
+      ]
+    },
     "create-verification-skill": {
       "source_path": "skills/create-verification-skill",
       "catalog_sha256": "3ed2-0edb-a215-f423-92aa-14cf-aff1-9a40-f083-0f0f-1abe-1b1b-6e62-b7cf-cfbf-e1cd",
@@ -155,6 +167,18 @@
         {
           "path": "references/feature-map-example/search.md",
           "sha256": "6e87b9e7f2791a7776ba1bb83f371cd285c306c67f19d245cc4dd6ca3015c823",
+          "mode": "100644"
+        }
+      ]
+    },
+    "maintain-formal-verification-skill": {
+      "source_path": "skills/maintain-formal-verification-skill",
+      "catalog_sha256": "935e-55c6-161e-3b79-88e3-e49e-cf4f-1724-8e12-4f59-5cc7-d626-b398-5773-17a6-a8ed",
+      "tree_sha256": "f42cffbca3877e8ced9c28bed393f32f8d8bbceaff2620d8bee468aea3113a29",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "sha256": "0c96f54293542d3818b68754562b338073958781a9684454611dca37592e2d2c",
           "mode": "100644"
         }
       ]
