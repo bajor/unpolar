@@ -525,6 +525,87 @@ describe("Task 042 inert page activation and state refresh (042-bdd)", () => {
     ctrl.dispose();
   });
 
+  it("@task-042 @REQ-SITE-CHOICE B1 regression: SiteStateChanged(on) arriving during an in-flight GetPageState supersedes it with a fresh handshake", async () => {
+    const native = new SyntheticNativeAuthority({
+      status: { kind: "off" },
+      activeQuestions: 2,
+      revision: makeRevision(1),
+    });
+    const env = createSyntheticExtensionEnv(native);
+    const pendingReplies: Array<() => void> = [];
+    const sentSessionIds: string[] = [];
+    const baseHandle = env.bridge.handleContentMessage.bind(env.bridge);
+    const delayedApi: SafariExtensionApi = {
+      runtime: {
+        sendMessage: (msg: unknown) => {
+          const rec = msg as { readonly pageSessionId?: string };
+          if (typeof rec.pageSessionId === "string") sentSessionIds.push(rec.pageSessionId);
+          const snap = { ...native.state };
+          return new Promise<unknown>((resolve) => {
+            pendingReplies.push(() => {
+              const saved = native.state;
+              native.state = snap;
+              void baseHandle(msg, {
+                id: "unpolar-ext-test",
+                url: `${FIXTURE_ORIGIN}/feed`,
+                origin: FIXTURE_ORIGIN,
+                tab: { id: 83, url: `${FIXTURE_ORIGIN}/feed` },
+              }).then((r) => {
+                native.state = saved;
+                resolve(r);
+              });
+            });
+          });
+        },
+        onMessage: { addListener: () => undefined, removeListener: () => undefined },
+      },
+    };
+    let observations = 0;
+    const ctrl = createPageActivationController({
+      siteId: FIXTURE_SITE_ID,
+      origin: FIXTURE_ORIGIN,
+      pageSessionId: "sess-f1-race",
+      api: delayedApi,
+      host: {
+        startObservation: () => {
+          observations += 1;
+          return { stopAndTeardown: () => undefined };
+        },
+      },
+    });
+
+    const p1 = ctrl.start();
+    // Broadcast arrives BEFORE initial GetPageState settles; site is now enabled at rev=2.
+    native.state = { ...native.state, status: { kind: "on" }, revision: makeRevision(2) };
+    ctrl.handleRuntimeMessage({
+      schemaVersion: SCHEMA_VERSION,
+      requiredCapabilities: [],
+      requestId: "req-f1-race-bcast",
+      type: "SiteStateChanged",
+      siteId: FIXTURE_SITE_ID,
+      status: { kind: "on" },
+      activeQuestions: 2,
+      effectiveRevision: makeRevision(2),
+      waitSettings: DEFAULT_WAIT,
+      transition: "reClassify",
+      reSubmitVisibleItems: true,
+    });
+    expect(ctrl.getState().mode).toBe("inert");
+    expect(observations).toBe(0);
+    expect(pendingReplies.length).toBe(2);
+    expect(sentSessionIds[1]).not.toBe("sess-f1-race");
+
+    // Stale initial "off" reply resolves first and must be ignored; fresh rev=2 reply activates.
+    pendingReplies.shift()?.();
+    await p1;
+    expect(ctrl.getState().mode).toBe("inert");
+    pendingReplies.shift()?.();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(ctrl.getState().mode).toBe("active");
+    expect(observations).toBe(1);
+    ctrl.dispose();
+  });
+
   it("@task-042 @REQ-SITE-CHOICE B3 regression: pagehide invalidates in-flight GetPageState so bfcache pageshow issues a fresh check", async () => {
     const native = new SyntheticNativeAuthority({
       status: { kind: "on" },

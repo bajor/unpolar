@@ -141,8 +141,10 @@ export function createPageActivationController(
       return teardown();
     }
     if (m.type === "SiteStateChanged" && state.mode !== "active") {
-      // Turning a site on while inert requires a fresh GetPageState handshake and new page session.
+      // Turning a site on while inert supersedes any in-flight handshake with a fresh page session.
       sessionEpoch += 1;
+      epoch += 1;
+      inFlight = null;
       void refresh();
       return state;
     }
@@ -214,7 +216,11 @@ export function createPageActivationController(
     void refresh();
   };
   const onShow = (e?: { readonly persisted?: boolean }): void => {
-    if (e?.persisted === true) void refresh();
+    if (e?.persisted === true) {
+      epoch += 1;
+      inFlight = null;
+      void refresh();
+    }
   };
   const onHide = (): void => {
     epoch += 1;
