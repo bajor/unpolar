@@ -9,12 +9,11 @@ import {
   contractErr,
   contractOk,
 } from "./errorsAndLimits.js";
-import { decodePageStateResponseFields } from "./contentCodec.js";
-import { decodeInboundExtensionMessageBody } from "./inboundExtensionCodec.js";
 import type { ExtensionMessage } from "./messages.js";
 import { PRESENTATION_ACTIONS, SITE_STATE_TRANSITIONS, validateIdentifier } from "./primitives.js";
 import {
   type JsonObject,
+  decodePluginHealth,
   decodePresentationTarget,
   decodeRevision,
   decodeSiteStatus,
@@ -43,25 +42,100 @@ export function decodeExtensionMessageBody(
   const header = { schemaVersion, requiredCapabilities, requestId: reqId.value };
 
   switch (msgType) {
-    case "GetPageState":
-    case "ReportPluginHealth":
-    case "RevealItem":
-    case "GetRevealedItems":
-      return decodeInboundExtensionMessageBody(
-        msgType,
-        obj,
-        schemaVersion,
-        requiredCapabilities,
-        reqId.value,
+    case "GetPageState": {
+      const siteId = requireSlugField(obj, "siteId");
+      if (!siteId.ok) return siteId;
+      const origin = requireOriginField(obj);
+      if (!origin.ok) return origin;
+      const pageSessionId = requireIdField(obj, "pageSessionId");
+      return pageSessionId.ok
+        ? contractOk({
+            ...header,
+            type: "GetPageState",
+            siteId: siteId.value,
+            origin: origin.value,
+            pageSessionId: pageSessionId.value,
+          })
+        : pageSessionId;
+    }
+    case "ReportPluginHealth": {
+      const siteId = requireSlugField(obj, "siteId");
+      if (!siteId.ok) return siteId;
+      const pageSessionId = requireIdField(obj, "pageSessionId");
+      if (!pageSessionId.ok) return pageSessionId;
+      const health = decodePluginHealth(obj["health"], "health");
+      return health.ok
+        ? contractOk({
+            ...header,
+            type: "ReportPluginHealth",
+            siteId: siteId.value,
+            pageSessionId: pageSessionId.value,
+            health: health.value,
+          })
+        : health;
+    }
+    case "RevealItem": {
+      const siteId = requireSlugField(obj, "siteId");
+      if (!siteId.ok) return siteId;
+      const itemId = requireIdField(obj, "itemId");
+      if (!itemId.ok) return itemId;
+      const origin = requireOriginField(obj);
+      if (!origin.ok) return origin;
+      const pageSessionId = requireIdField(obj, "pageSessionId");
+      return pageSessionId.ok
+        ? contractOk({
+            ...header,
+            type: "RevealItem",
+            siteId: siteId.value,
+            itemId: itemId.value,
+            origin: origin.value,
+            pageSessionId: pageSessionId.value,
+          })
+        : pageSessionId;
+    }
+    case "GetRevealedItems": {
+      const siteId = requireSlugField(obj, "siteId");
+      if (!siteId.ok) return siteId;
+      const origin = requireOriginField(obj);
+      return origin.ok
+        ? contractOk({
+            ...header,
+            type: "GetRevealedItems",
+            siteId: siteId.value,
+            origin: origin.value,
+          })
+        : origin;
+    }
+    case "PageStateResponse": {
+      const siteId = requireSlugField(obj, "siteId");
+      if (!siteId.ok) return siteId;
+      const pageSessionId = requireIdField(obj, "pageSessionId");
+      if (!pageSessionId.ok) return pageSessionId;
+      const status = decodeSiteStatus(obj["status"], "status");
+      if (!status.ok) return status;
+      const aq = requireIntRange(obj, "activeQuestions", 0, limits.questionsMaxMacOS);
+      if (!aq.ok) return aq;
+      const rev = decodeRevision(obj["effectiveRevision"], "effectiveRevision");
+      if (!rev.ok) return rev;
+      const wait = decodeWaitSettings(obj["waitSettings"], "waitSettings", limits);
+      if (!wait.ok) return wait;
+      const tokRes = requireNullable(obj, "activationToken", (v) =>
+        decodeToken(v, "activationToken"),
       );
-    case "PageStateResponse":
-      return decodePageStateResponseFields(
-        obj,
-        schemaVersion,
-        requiredCapabilities,
-        reqId.value,
-        limits,
-      );
+      return tokRes.ok
+        ? contractOk({
+            ...header,
+            type: "PageStateResponse",
+            siteId: siteId.value,
+            pageSessionId: pageSessionId.value,
+            status: status.value,
+            activeQuestions: aq.value,
+            effectiveRevision: rev.value,
+            waitSettings: wait.value,
+            activationToken: tokRes.value,
+          })
+        : tokRes;
+    }
     case "Activated": {
       const token = decodeToken(obj["token"], "token");
       if (!token.ok) return token;

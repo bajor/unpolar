@@ -408,4 +408,58 @@ struct UnpolarMacOSPreferencesBridgeTests {
         #expect(stale["committed"] as? Bool == false)
         #expect(stale["conflictReason"] as? String == "staleRevision")
     }
+
+    /// @task-042 @REQ-SITE-CHOICE @entry-platform-web-extension-20261229-01
+    /// @entry-platform-apple-20261229-01 @entry-platform-apple-macos-20261229-01
+    @Test("042 B4 B5 B7: Native site status reports activeQuestions=0 and monotonic off transition")
+    func nativeStatusReportsZeroActiveQuestionsAndMonotonicOffTransition() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "unpolar-042-mac-\(UUID().uuidString)", isDirectory: true
+        )
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let docs = try Self.makeDocs()
+        let catalog = try Self.makeFixtureCatalog()
+        let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: dir)
+        let consentAuth = stores.consentAuthority(currentDocuments: docs)
+        let prefsAuth = stores.preferencesAuthority(catalog: catalog)
+        _ = try consentAuth.accept(recordedAtUtc: "2026-12-28T12:00:00Z", appVersion: "0.1.0").get()
+        let handler = UnpolarAppComposition.makeSiteStatusBridgeHandler(
+            currentDocuments: docs,
+            catalog: catalog,
+            modelReadinessProvider: { .ready },
+            appGroupOverride: dir
+        )
+
+        let alphaId = try UnpolarAppComposition.SiteIdentifier("alpha")
+        let enableAlpha = prefsAuth.apply(
+            .setSiteFiltering(siteId: alphaId, enabled: true, expectedRevision: 0),
+            role: .containingApp
+        )
+        #expect(enableAlpha == .committed(revision: 1, changed: true))
+        let makeReq: (String) -> [String: Any] = { reqId in
+            [
+                "schemaVersion": "1.0.0", "requiredCapabilities": [],
+                "requestId": reqId, "type": "GetSiteStatus",
+                "safariAccess": [["siteId": "alpha", "access": "granted"]],
+                "pluginHealth": [["siteId": "alpha", "health": ["kind": "ok"]]],
+            ]
+        }
+        let reply1 = handler.handleSafariMessageObject(makeReq("req-042-mac-1"), sender: Self.sender)
+        let alpha1 = (reply1["sites"] as? [[String: Any]])?.first { $0["siteId"] as? String == "alpha" }
+        #expect((alpha1?["status"] as? [String: Any])?["kind"] as? String == "on")
+        #expect(alpha1?["activeQuestions"] as? Int == 0)
+
+        let disableAlpha = prefsAuth.apply(
+            .setSiteFiltering(siteId: alphaId, enabled: false, expectedRevision: 1),
+            role: .containingApp
+        )
+        #expect(disableAlpha == .committed(revision: 2, changed: true))
+        let reply2 = handler.handleSafariMessageObject(makeReq("req-042-mac-2"), sender: Self.sender)
+        let rev2 = reply2["effectiveRevision"] as? [String: Any]
+        let alpha2 = (reply2["sites"] as? [[String: Any]])?.first { $0["siteId"] as? String == "alpha" }
+        #expect(rev2?["preferencesRevision"] as? Int == 2)
+        #expect((alpha2?["status"] as? [String: Any])?["kind"] as? String == "off")
+    }
 }

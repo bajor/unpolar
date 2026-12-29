@@ -17,7 +17,10 @@ import {
   type SafariExtensionApi,
 } from "../browserApi.js";
 import { isPopupRequest } from "../popupProtocol.js";
-import { createSafariNativeTransport } from "./batching/nativeTransport.js";
+import {
+  createSafariNativeTransport,
+  type SafariNativeTransportOptions,
+} from "./batching/nativeTransport.js";
 import { createBackgroundBridgeAdapter, extractTrustedSenderOrigin } from "./bridgeAdapter.js";
 import {
   createLifecycleFreshnessCoordinator,
@@ -81,6 +84,7 @@ function parseQueryParam(search: string | undefined, key: string, fallback: stri
 /** Register Debug fixture background listeners combining Task 021 bridge and Task 023 lifecycle canary. */
 export function initializeFixtureLifecycleBackground(
   api: SafariExtensionApi | undefined = getSafariExtensionApi(),
+  transportOptions: SafariNativeTransportOptions = {},
 ): FixtureBackgroundStatus {
   const status: FixtureBackgroundStatus = Object.freeze({
     mode: "inert",
@@ -88,11 +92,12 @@ export function initializeFixtureLifecycleBackground(
     revealLruCapacity: DEFAULT_REVEAL_LRU_CAPACITY,
   });
   const instanceId = `bg-${String(Date.now())}-${String(Math.floor(Math.random() * 10000))}`;
-  const transport = createSafariNativeTransport(api);
+  const transport = createSafariNativeTransport(api, transportOptions);
   const bridge = createBackgroundBridgeAdapter({
     transport,
     instanceId,
     expectedExtensionId: api?.runtime?.id,
+    api,
   });
   const lifecycle = createLifecycleFreshnessCoordinator({
     transport,
@@ -117,6 +122,7 @@ export function initializeFixtureLifecycleBackground(
   try {
     api?.windows?.onFocusChanged?.addListener((windowId) => {
       void lifecycle.handleLifecycleTrigger("windows.onFocusChanged", { windowId });
+      void bridge.refreshTrackedTabs("focus", { windowId });
     });
   } catch {
     // Recorded via permissionsBadge probe if unsupported on a platform.
@@ -128,9 +134,11 @@ export function initializeFixtureLifecycleBackground(
         tabId: activeInfo.tabId,
         windowId: activeInfo.windowId,
       });
+      void bridge.refreshTrackedTabs("tabActivated", { tabId: activeInfo.tabId });
     });
     api?.tabs?.onRemoved?.addListener((tabId) => {
       lifecycle.removeTab(tabId);
+      bridge.clearTabHealth(tabId);
     });
   } catch {
     // Recorded via permissionsBadge probe if unsupported on a platform.
@@ -219,6 +227,8 @@ async function dispatchCanaryCommand(
   api: SafariExtensionApi | undefined,
 ): Promise<unknown> {
   switch (cmd.action) {
+    case "bgId":
+      return { bg: lifecycle.instanceId };
     case "pageLoad":
       return handleCanaryPageLoad(lifecycle, cmd.search, sender?.tab?.id, api);
     case "trigger": {

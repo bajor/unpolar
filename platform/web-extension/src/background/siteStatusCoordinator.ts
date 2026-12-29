@@ -14,7 +14,6 @@ import {
   type EffectiveStateRevision,
   type NativeRequestMessage,
   type NativeResponseMessage,
-  type PausedReason,
   type PluginHealth,
   type SiteSafariAccess,
   type SiteStatus,
@@ -74,29 +73,20 @@ const DEFAULT_WAIT_SETTINGS: DecisionWaitSettingsDTO = {
   cacheEntries: 2000,
 };
 
-const HIGHER_PAUSED_REASONS: ReadonlySet<PausedReason> = new Set([
-  "locked",
-  "storageError",
-  "agreementMissing",
-  "filteringOff",
-  "settingsPending",
-  "needsPreparation",
-]);
-
 function resolveWarmingUpSiteStatus(
   cachedStatus: SiteStatus | undefined,
   lastResponse: SiteStatusReply,
 ): SiteStatus {
-  if (cachedStatus?.kind === "paused" && HIGHER_PAUSED_REASONS.has(cachedStatus.reason)) {
+  if (cachedStatus?.kind === "paused" && cachedStatus.reason !== "warmingUp") {
     return cachedStatus;
   }
   if (lastResponse.consentStatus !== "current") {
     return { kind: "paused", reason: "agreementMissing" };
   }
-  if (!lastResponse.globalFilteringEnabled) {
-    return { kind: "paused", reason: "filteringOff" };
-  }
-  return { kind: "paused", reason: "warmingUp" };
+  return {
+    kind: "paused",
+    reason: lastResponse.globalFilteringEnabled ? "warmingUp" : "filteringOff",
+  };
 }
 
 /** Create a thin popup/control coordinator forwarding `GetSiteStatus` and `MarkSeen` to native. */
@@ -109,44 +99,27 @@ export function createSiteStatusCoordinator(
   let lastResponse: SiteStatusReply | null = null;
 
   function buildWarmingUpFallback(query: PopupSiteStatusQuery): SiteStatusReply {
-    if (lastResponse === null) {
-      return {
-        schemaVersion,
-        requiredCapabilities: [],
-        requestId: query.requestId,
-        type: "GetSiteStatusResponse",
-        effectiveRevision: ZERO_REVISION,
-        consentStatus: "missing",
-        globalFilteringEnabled: false,
-        modelReadiness: { kind: "warmingUp" },
-        waitSettings: DEFAULT_WAIT_SETTINGS,
-        sites: query.safariAccess.map((entry) => ({
-          siteId: entry.siteId,
-          status: { kind: "paused", reason: "agreementMissing" },
-          activeQuestions: 0,
-          isNew: false,
-        })),
-      };
-    }
-
-    const snapshot = lastResponse;
+    const snap = lastResponse;
     return {
       schemaVersion,
       requiredCapabilities: [],
       requestId: query.requestId,
       type: "GetSiteStatusResponse",
-      effectiveRevision: snapshot.effectiveRevision,
-      consentStatus: snapshot.consentStatus,
-      globalFilteringEnabled: snapshot.globalFilteringEnabled,
+      effectiveRevision: snap?.effectiveRevision ?? ZERO_REVISION,
+      consentStatus: snap?.consentStatus ?? "missing",
+      globalFilteringEnabled: snap?.globalFilteringEnabled ?? false,
       modelReadiness: { kind: "warmingUp" },
-      waitSettings: snapshot.waitSettings,
-      sites: query.safariAccess.map((entry) => {
-        const previous = snapshot.sites.find((item) => item.siteId === entry.siteId);
+      waitSettings: snap?.waitSettings ?? DEFAULT_WAIT_SETTINGS,
+      sites: query.safariAccess.map(({ siteId }) => {
+        const prev = snap?.sites.find((item) => item.siteId === siteId);
         return {
-          siteId: entry.siteId,
-          status: resolveWarmingUpSiteStatus(previous?.status, snapshot),
-          activeQuestions: previous?.activeQuestions ?? 0,
-          isNew: previous?.isNew ?? false,
+          siteId,
+          status:
+            snap === null
+              ? { kind: "paused", reason: "agreementMissing" }
+              : resolveWarmingUpSiteStatus(prev?.status, snap),
+          activeQuestions: prev?.activeQuestions ?? 0,
+          isNew: prev?.isNew ?? false,
         };
       }),
     };

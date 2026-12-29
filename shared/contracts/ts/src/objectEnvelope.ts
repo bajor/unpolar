@@ -33,6 +33,21 @@ interface NodeCounter {
 
 type Step = ContractResult<{ readonly v: PureJsonValue; readonly c: NodeCounter }>;
 
+function foldValues<A, B>(
+  items: readonly A[],
+  c0: NodeCounter,
+  fn: (item: A, c: NodeCounter) => ContractResult<{ readonly v: B; readonly c: NodeCounter }>,
+): ContractResult<{ readonly xs: readonly B[]; readonly c: NodeCounter }> {
+  return items.reduce<ContractResult<{ readonly xs: readonly B[]; readonly c: NodeCounter }>>(
+    (acc, el) => {
+      if (!acc.ok) return acc;
+      const step = fn(el, acc.value.c);
+      return step.ok ? contractOk({ xs: [...acc.value.xs, step.value.v], c: step.value.c }) : step;
+    },
+    contractOk({ xs: [], c: c0 }),
+  );
+}
+
 function convert(val: unknown, depth: number, c: NodeCounter): Step {
   const n = c.n + 1;
   if (depth > MAX_DEPTH || n > MAX_NODES) return contractErr("malformed_json", "root", "bound");
@@ -43,11 +58,9 @@ function convert(val: unknown, depth: number, c: NodeCounter): Step {
   }
   if (t === "string") {
     const s = val as string;
-    if (hasUnpairedSurrogate(s)) return contractErr("invalid_utf8", "root", "surrogate");
-    return contractOk({
-      v: { kind: "string", value: s },
-      c: { n, b: c.b + utf8ByteLength(s) + 2 },
-    });
+    return hasUnpairedSurrogate(s)
+      ? contractErr("invalid_utf8", "root", "surrogate")
+      : contractOk({ v: { kind: "string", value: s }, c: { n, b: c.b + utf8ByteLength(s) + 2 } });
   }
   if (t === "number") {
     const num = val as number;
@@ -59,55 +72,35 @@ function convert(val: unknown, depth: number, c: NodeCounter): Step {
     });
   }
   if (Array.isArray(val)) {
-    const res = val.reduce<
-      ContractResult<{ readonly xs: readonly PureJsonValue[]; readonly c: NodeCounter }>
-    >(
-      (acc, el) => {
-        if (!acc.ok) return acc;
-        const item = convert(el, depth + 1, acc.value.c);
-        return item.ok
-          ? contractOk({
-              xs: [...acc.value.xs, item.value.v],
-              c: { n: item.value.c.n, b: item.value.c.b + 1 },
-            })
-          : item;
-      },
-      contractOk({ xs: [] as readonly PureJsonValue[], c: { n, b: c.b + 2 } }),
-    );
+    const res = foldValues(val, { n, b: c.b + 2 }, (el, nc) => {
+      const it = convert(el, depth + 1, nc);
+      return it.ok
+        ? contractOk({ v: it.value.v, c: { n: it.value.c.n, b: it.value.c.b + 1 } })
+        : it;
+    });
     return res.ok ? contractOk({ v: { kind: "array", value: res.value.xs }, c: res.value.c }) : res;
   }
-  if (t === "object") {
-    const proto: unknown = Object.getPrototypeOf(val);
-    if (proto !== Object.prototype && proto !== null) {
-      return contractErr("invalid_type", "root", "proto");
-    }
-    const res = Object.entries(val as Readonly<Record<string, unknown>>).reduce<
-      ContractResult<{
-        readonly ps: readonly (readonly [string, PureJsonValue])[];
-        readonly c: NodeCounter;
-      }>
-    >(
-      (acc, [k, el]) => {
-        if (!acc.ok) return acc;
-        if (hasUnpairedSurrogate(k)) return contractErr("invalid_utf8", "root", "surrogate");
-        const item = convert(el, depth + 1, acc.value.c);
-        return item.ok
-          ? contractOk({
-              ps: [...acc.value.ps, [k, item.value.v] as const],
-              c: { n: item.value.c.n, b: item.value.c.b + utf8ByteLength(k) + 4 },
-            })
-          : item;
-      },
-      contractOk({ ps: [] as readonly (readonly [string, PureJsonValue])[], c: { n, b: c.b + 2 } }),
-    );
-    return res.ok
-      ? contractOk({
-          v: { kind: "object", value: Object.fromEntries(res.value.ps) },
-          c: res.value.c,
-        })
-      : res;
-  }
-  return contractErr("invalid_type", "root", "type");
+  if (t !== "object") return contractErr("invalid_type", "root", "type");
+  const proto: unknown = Object.getPrototypeOf(val);
+  if (proto !== Object.prototype && proto !== null)
+    return contractErr("invalid_type", "root", "proto");
+  const res = foldValues(
+    Object.entries(val as Readonly<Record<string, unknown>>),
+    { n, b: c.b + 2 },
+    ([k, el], nc) => {
+      if (hasUnpairedSurrogate(k)) return contractErr("invalid_utf8", "root", "surrogate");
+      const it = convert(el, depth + 1, nc);
+      return it.ok
+        ? contractOk({
+            v: [k, it.value.v] as const,
+            c: { n: it.value.c.n, b: it.value.c.b + utf8ByteLength(k) + 4 },
+          })
+        : it;
+    },
+  );
+  return res.ok
+    ? contractOk({ v: { kind: "object", value: Object.fromEntries(res.value.xs) }, c: res.value.c })
+    : res;
 }
 
 export interface ParsedEnvelopeHeader {

@@ -98,10 +98,8 @@ export async function syncToolbarBadge(
 }
 
 function patternMatchesUrl(pattern: string, parsedUrl: URL): boolean {
-  if (parsedUrl.protocol !== "https:") return false;
-  const sep = pattern.indexOf(":");
-  if (sep <= 0 || pattern.slice(0, sep) !== "https") return false;
-  const rest = pattern.slice(sep + 3);
+  if (parsedUrl.protocol !== "https:" || !pattern.startsWith("https://")) return false;
+  const rest = pattern.slice(8);
   const slash = rest.indexOf("/");
   if (slash <= 0 || parsedUrl.hostname.toLowerCase() !== rest.slice(0, slash).toLowerCase()) {
     return false;

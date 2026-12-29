@@ -7,18 +7,19 @@ import {
   CURRENT_CONTRACT_SCHEMA_VERSION,
   type ExtensionMessage,
   decodePageStateResponseObject,
-  encodeContractMessageObject,
   formatContractSchemaVersion,
 } from "@unpolar/shared-contracts";
 
 import {
+  type BridgeErrorCode,
   type BridgeOutcome,
+  type FailedBridgeKind,
   createBridgeError,
   failedOutcome,
   mapContractDecodeError,
   parseBridgeRejectionWire,
 } from "../bridgeTypes.js";
-import { getSafariExtensionApi, type SafariExtensionApi } from "../browserApi.js";
+import { getSafariExtensionApi } from "../browserApi.js";
 
 export type PageStateReply = Extract<ExtensionMessage, { readonly type: "PageStateResponse" }>;
 
@@ -43,12 +44,17 @@ export interface ContentBridgeClient {
   requestPageState(params: PageStateRequestParams): Promise<BridgeOutcome<PageStateReply>>;
 }
 
-function defaultRuntimeSender(
-  api: SafariExtensionApi | undefined,
-): ((message: unknown) => Promise<unknown>) | undefined {
-  const runtime = api?.runtime;
-  if (runtime?.sendMessage === undefined) return undefined;
-  return (message: unknown) => runtime.sendMessage?.(message) ?? Promise.resolve(undefined);
+const REJ: FailedBridgeKind = "rejected";
+
+function fail(
+  kind: FailedBridgeKind,
+  code: BridgeErrorCode,
+  field: string | null,
+  reqId: string,
+  attempts: number,
+  retryable = false,
+): BridgeOutcome<PageStateReply> {
+  return failedOutcome(kind, createBridgeError(code, field, reqId, retryable), attempts);
 }
 
 function validatePageStateReply(
@@ -57,26 +63,20 @@ function validatePageStateReply(
   sessionId: string,
 ): BridgeOutcome<PageStateReply> {
   if (rawReply === undefined || rawReply === null) {
-    return failedOutcome("rejected", createBridgeError("transport_unavailable", null, reqId), 1);
+    return fail(REJ, "transport_unavailable", null, reqId, 1);
   }
   const rejection = parseBridgeRejectionWire(rawReply);
   if (rejection !== null) {
     return failedOutcome(
-      rejection.code === "background_restarted" ? "restarted" : "rejected",
+      rejection.code === "background_restarted" ? "restarted" : REJ,
       rejection,
       1,
     );
   }
   const decoded = decodePageStateResponseObject(rawReply);
-  if (!decoded.ok) {
-    return failedOutcome("rejected", mapContractDecodeError(decoded.error, reqId), 1);
-  }
+  if (!decoded.ok) return failedOutcome(REJ, mapContractDecodeError(decoded.error, reqId), 1);
   if (decoded.value.requestId !== reqId || decoded.value.pageSessionId !== sessionId) {
-    return failedOutcome(
-      "rejected",
-      createBridgeError("correlation_mismatch", "requestId", reqId),
-      1,
-    );
+    return fail(REJ, "correlation_mismatch", "requestId", reqId, 1);
   }
   return { kind: "ok", value: decoded.value, attempts: 1 };
 }
@@ -85,29 +85,24 @@ function validatePageStateReply(
 export function createContentBridgeClient(
   options: ContentBridgeClientOptions = {},
 ): ContentBridgeClient {
-  const maxRestartRetries = options.maxRestartRetries ?? 1;
-  const sender = options.sendRuntimeMessage ?? defaultRuntimeSender(getSafariExtensionApi());
+  const maxAttempts = (options.maxRestartRetries ?? 1) + 1;
+  const rtSend = getSafariExtensionApi()?.runtime?.sendMessage;
+  const sender =
+    options.sendRuntimeMessage ?? (rtSend !== undefined ? (m: unknown) => rtSend(m) : undefined);
+  const schemaVersion = formatContractSchemaVersion(CURRENT_CONTRACT_SCHEMA_VERSION);
 
   function sendOnce(
-    wireMessage: Readonly<Record<string, unknown>>,
+    wire: ExtensionMessage,
     reqId: string,
     sessionId: string,
     timeoutMs: number,
     signal: AbortSignal | undefined,
   ): Promise<BridgeOutcome<PageStateReply>> {
     if (sender === undefined) {
-      return Promise.resolve(
-        failedOutcome("rejected", createBridgeError("transport_unavailable", null, reqId), 0),
-      );
+      return Promise.resolve(fail(REJ, "transport_unavailable", null, reqId, 0));
     }
     return new Promise<BridgeOutcome<PageStateReply>>((resolve) => {
       let settled = false;
-      const onAbort = (): void => {
-        finish(failedOutcome("cancelled", createBridgeError("cancelled", null, reqId), 1));
-      };
-      const timerId = setTimeout(() => {
-        finish(failedOutcome("timed_out", createBridgeError("timeout", "deadline", reqId), 1));
-      }, timeoutMs);
       const finish = (outcome: BridgeOutcome<PageStateReply>): void => {
         if (settled) return;
         settled = true;
@@ -115,90 +110,55 @@ export function createContentBridgeClient(
         signal?.removeEventListener("abort", onAbort);
         resolve(outcome);
       };
-      signal?.addEventListener("abort", onAbort, { once: true });
-
-      const onRestartError = (): void => {
-        if (settled) return;
-        finish(
-          failedOutcome(
-            "restarted",
-            createBridgeError("background_restarted", null, reqId, true),
-            1,
-          ),
-        );
+      const onAbort = (): void => {
+        finish(fail("cancelled", "cancelled", null, reqId, 1));
       };
-
-      let pending: Promise<unknown>;
+      const onRestart = (): void => {
+        finish(fail("restarted", "background_restarted", null, reqId, 1, true));
+      };
+      const timerId = setTimeout(() => {
+        finish(fail("timed_out", "timeout", "deadline", reqId, 1));
+      }, timeoutMs);
+      signal?.addEventListener("abort", onAbort, { once: true });
       try {
-        pending = sender(wireMessage);
+        sender(wire).then((raw) => {
+          finish(validatePageStateReply(raw, reqId, sessionId));
+        }, onRestart);
       } catch {
-        onRestartError();
-        return;
+        onRestart();
       }
-
-      pending.then((rawReply) => {
-        if (settled) return;
-        finish(validatePageStateReply(rawReply, reqId, sessionId));
-      }, onRestartError);
     });
   }
 
-  async function requestPageState(
-    params: PageStateRequestParams,
-  ): Promise<BridgeOutcome<PageStateReply>> {
-    const maxAttempts = maxRestartRetries + 1;
-    const baseTimeout = params.timeoutMs ?? DEFAULT_CONTENT_TIMEOUT_MS;
-
-    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      if (params.signal?.aborted === true) {
-        return failedOutcome(
-          "cancelled",
-          createBridgeError("cancelled", null, params.requestId),
-          attempt - 1,
-        );
+  return {
+    async requestPageState(p: PageStateRequestParams): Promise<BridgeOutcome<PageStateReply>> {
+      const baseTimeout = p.timeoutMs ?? DEFAULT_CONTENT_TIMEOUT_MS;
+      for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+        if (p.signal?.aborted === true)
+          return fail("cancelled", "cancelled", null, p.requestId, attempt - 1);
+        const timeoutMs =
+          p.deadlineEpochMs !== undefined
+            ? Math.min(baseTimeout, p.deadlineEpochMs - Date.now())
+            : baseTimeout;
+        if (timeoutMs <= 0)
+          return fail("rejected", "deadline_expired", "deadline", p.requestId, attempt - 1);
+        const attemptId = attempt === 1 ? p.requestId : `${p.requestId}-r${String(attempt - 1)}`;
+        const wire: ExtensionMessage = {
+          schemaVersion,
+          requiredCapabilities: [],
+          requestId: attemptId,
+          type: "GetPageState",
+          siteId: p.siteId,
+          origin: p.origin,
+          pageSessionId: p.pageSessionId,
+        };
+        const out = await sendOnce(wire, attemptId, p.pageSessionId, timeoutMs, p.signal);
+        if (out.kind === "ok") return { kind: "ok", value: out.value, attempts: attempt };
+        if (out.kind !== "restarted" || attempt >= maxAttempts) {
+          return failedOutcome(out.kind, out.error, attempt);
+        }
       }
-      const timeoutMs =
-        params.deadlineEpochMs !== undefined
-          ? Math.min(baseTimeout, params.deadlineEpochMs - Date.now())
-          : baseTimeout;
-      if (timeoutMs <= 0) {
-        return failedOutcome(
-          "rejected",
-          createBridgeError("deadline_expired", "deadline", params.requestId),
-          attempt - 1,
-        );
-      }
-
-      const attemptId =
-        attempt === 1 ? params.requestId : `${params.requestId}-r${String(attempt - 1)}`;
-      const msg: ExtensionMessage = {
-        schemaVersion: formatContractSchemaVersion(CURRENT_CONTRACT_SCHEMA_VERSION),
-        requiredCapabilities: [],
-        requestId: attemptId,
-        type: "GetPageState",
-        siteId: params.siteId,
-        origin: params.origin,
-        pageSessionId: params.pageSessionId,
-      };
-
-      const outcome = await sendOnce(
-        encodeContractMessageObject(msg),
-        attemptId,
-        params.pageSessionId,
-        timeoutMs,
-        params.signal,
-      );
-      if (outcome.kind === "ok") return { kind: "ok", value: outcome.value, attempts: attempt };
-      if (outcome.kind === "restarted" && attempt < maxAttempts) continue;
-      return failedOutcome(outcome.kind, outcome.error, attempt);
-    }
-
-    return failedOutcome(
-      "rejected",
-      createBridgeError("retry_budget_exhausted", null, params.requestId),
-      maxAttempts,
-    );
-  }
-
-  return { requestPageState };
+      return fail("rejected", "retry_budget_exhausted", null, p.requestId, maxAttempts);
+    },
+  };
 }

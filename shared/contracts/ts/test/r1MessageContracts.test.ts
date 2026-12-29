@@ -23,16 +23,19 @@ import {
   decodeNativeResponseObject,
   decodePageStateResponseObject,
   decodePreviewQuestionDTO,
+  decodeSiteStateChangedObject,
   encodeCanonicalJsonString,
   encodeContractMessage,
   encodeContractMessageObject,
   encodeModelTuple,
   encodePreviewQuestionDTO,
   encodeStrictUtf8,
+  isOlderRevision,
   nativeRequestBypassesSerialExecutor,
   nextEffectiveStateRevisionAfterReset,
   parseStrictJsonUtf8,
   resolveContractLimits,
+  revisionsEqual,
   siteStatusPrecedenceRank,
   validateOrigin,
   validateThreshold,
@@ -432,6 +435,15 @@ describe("020 R1 message contracts CON-01 @task-020", () => {
         const polluted = { ...(wireObj as Record<string, unknown>), unexpectedExtraKey: 1 };
         expect(decodeControlNativeResponseObject(polluted).ok).toBe(false);
       }
+      if (byteDecoded.value.type === "SiteStateChanged") {
+        const scRes = decodeSiteStateChangedObject(wireObj);
+        expect(scRes.ok).toBe(true);
+        if (scRes.ok) {
+          expect(encodeContractMessage(scRes.value)).toEqual(rawBytes);
+        }
+        const polluted = { ...(wireObj as Record<string, unknown>), unexpectedExtraKey: 1 };
+        expect(decodeSiteStateChangedObject(polluted).ok).toBe(false);
+      }
       if (
         byteDecoded.value.type === "GetPageState" ||
         byteDecoded.value.type === "ReportPluginHealth" ||
@@ -462,5 +474,41 @@ describe("020 R1 message contracts CON-01 @task-020", () => {
       }
       expect(encodeContractMessage(decoded.value)).toEqual(rawBytes);
     }
+  });
+
+  // @entry-shared-contracts-20261229-01
+  it("CON-01 decodeSiteStateChangedObject enforces invariants and 5-field revision ordering @task-042 @REQ-SITE-CHOICE", () => {
+    for (const fixturePath of [
+      "valid/site_state_changed_stop.json",
+      "valid/site_state_changed_reevaluate.json",
+    ]) {
+      const rawBytes = readFixtureBytes(fixturePath);
+      const wire = JSON.parse(new TextDecoder().decode(rawBytes)) as Record<string, unknown>;
+      const decoded = decodeSiteStateChangedObject(wire);
+      expect(decoded.ok).toBe(true);
+      if (decoded.ok) {
+        expect(encodeContractMessage(decoded.value)).toEqual(rawBytes);
+      }
+      const polluted = { ...wire, unexpectedExtraKey: 1 };
+      expect(decodeSiteStateChangedObject(polluted).ok).toBe(false);
+    }
+
+    const stopRaw = readFixtureBytes("valid/site_state_changed_stop.json");
+    const stopWire = JSON.parse(new TextDecoder().decode(stopRaw)) as Record<string, unknown>;
+    const badInvariant = { ...stopWire, reSubmitVisibleItems: true };
+    expect(decodeSiteStateChangedObject(badInvariant).ok).toBe(false);
+
+    const rev1 = {
+      preferencesRevision: 1,
+      consentRevision: 1,
+      filterRevision: 1,
+      decisionSettingsRevision: 1,
+      modelGeneration: 1,
+    };
+    const rev2 = { ...rev1, preferencesRevision: 2 };
+    expect(revisionsEqual(rev1, { ...rev1 })).toBe(true);
+    expect(revisionsEqual(rev1, rev2)).toBe(false);
+    expect(isOlderRevision(rev1, rev2)).toBe(true);
+    expect(isOlderRevision(rev2, rev1)).toBe(false);
   });
 });

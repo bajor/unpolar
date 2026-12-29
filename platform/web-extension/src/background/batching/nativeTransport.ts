@@ -74,6 +74,17 @@ export interface SafariNativeTransportOptions {
   readonly invokeNative?: RawNativeInvoker;
 }
 
+function failSend(
+  kind: "rejected" | "timed_out" | "cancelled",
+  code: "transport_unavailable" | "cancelled" | "deadline_expired" | "timeout",
+  field: string | null,
+  requestId: string,
+  attempts: number,
+  retryable = false,
+): BridgeOutcome<NativeResponseMessage> {
+  return failedOutcome(kind, createBridgeError(code, field, requestId, retryable), attempts);
+}
+
 /** Create the Safari `browser.runtime.sendNativeMessage` transport using a caller-supplied CON-01 response decoder. */
 export function createSafariNativeTransportWithDecoder(
   decodeResponse: (raw: unknown) => ContractResult<NativeResponseMessage>,
@@ -85,6 +96,7 @@ export function createSafariNativeTransportWithDecoder(
       request: NativeRequestMessage,
       sendOpts: NativeSendOptions,
     ): Promise<BridgeOutcome<NativeResponseMessage>> {
+      const reqId = request.requestId;
       const nativeRuntime = api?.runtime as SafariNativeRuntimeApi | undefined;
       const sendNative: RawNativeInvoker | undefined =
         options.invokeNative ??
@@ -92,36 +104,20 @@ export function createSafariNativeTransportWithDecoder(
           ? (app, msg) => nativeRuntime.sendNativeMessage?.(app, msg) ?? Promise.resolve(undefined)
           : undefined);
       if (sendNative === undefined) {
-        return Promise.resolve(
-          failedOutcome(
-            "rejected",
-            createBridgeError("transport_unavailable", null, request.requestId),
-            0,
-          ),
-        );
+        return Promise.resolve(failSend("rejected", "transport_unavailable", null, reqId, 0));
       }
       if (sendOpts.signal?.aborted === true) {
-        return Promise.resolve(
-          failedOutcome("cancelled", createBridgeError("cancelled", null, request.requestId), 0),
-        );
+        return Promise.resolve(failSend("cancelled", "cancelled", null, reqId, 0));
       }
       if (!Number.isFinite(sendOpts.timeoutMs) || sendOpts.timeoutMs <= 0) {
-        return Promise.resolve(
-          failedOutcome(
-            "rejected",
-            createBridgeError("deadline_expired", "timeoutMs", request.requestId),
-            0,
-          ),
-        );
+        return Promise.resolve(failSend("rejected", "deadline_expired", "timeoutMs", reqId, 0));
       }
 
       const wireRequest = encodeContractMessageObject(request);
       return new Promise<BridgeOutcome<NativeResponseMessage>>((resolve) => {
         let settled = false;
         const onAbort = (): void => {
-          finish(
-            failedOutcome("cancelled", createBridgeError("cancelled", null, request.requestId), 1),
-          );
+          finish(failSend("cancelled", "cancelled", null, reqId, 1));
         };
         const timerId = setTimeout(() => {
           finish(
@@ -145,36 +141,24 @@ export function createSafariNativeTransportWithDecoder(
         try {
           pending = sendNative(DEFAULT_NATIVE_APPLICATION_ID, wireRequest);
         } catch {
-          finish(
-            failedOutcome(
-              "rejected",
-              createBridgeError("transport_unavailable", null, request.requestId, true),
-              1,
-            ),
-          );
+          finish(failSend("rejected", "transport_unavailable", null, reqId, 1, true));
           return;
         }
 
         pending.then(
           (rawReply) => {
             if (settled) {
-              sendOpts.onLateReply?.(request.requestId);
+              sendOpts.onLateReply?.(reqId);
               return;
             }
-            finish(validateNativeReply(rawReply, request.requestId, decodeResponse));
+            finish(validateNativeReply(rawReply, reqId, decodeResponse));
           },
           () => {
             if (settled) {
-              sendOpts.onLateReply?.(request.requestId);
+              sendOpts.onLateReply?.(reqId);
               return;
             }
-            finish(
-              failedOutcome(
-                "rejected",
-                createBridgeError("transport_unavailable", null, request.requestId, true),
-                1,
-              ),
-            );
+            finish(failSend("rejected", "transport_unavailable", null, reqId, 1, true));
           },
         );
       });

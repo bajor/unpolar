@@ -623,3 +623,99 @@ extension SafariLifecycleCanaryRunner {
         attachText(text, name: name, to: testCase)
     }
 }
+
+extension SafariLifecycleCanaryRunner {
+    @MainActor static func run042B4SideBySideMacOS(
+        in testCase: XCTestCase,
+        config: PlatformConfig
+    ) async throws {
+        let runId = makeRunId()
+        let app = launchSeededCanaryApp(runId: runId)
+        let (host, urls) = try await startHostOrCleanup(
+            app: app,
+            paths: ["/page-activation-canary?scenario=b4&run=\(runId)"]
+        )
+
+        let safari = XCUIApplication(bundleIdentifier: config.safariBundleIdentifier)
+        openInSafari(safari, url: urls[0], activate: config.activateAfterOpen)
+        let initial = await waitForText(
+            in: safari.webViews,
+            prefix: "unpolar-042-state:active:rev=1:reads=1:obs=1:ctrl=1:post=0:",
+            timeout: 20
+        )
+
+        var refreshed: String?
+        if initial != nil {
+            app.activate()
+            tapButton(app, identifier: "unpolar.023.canary.site-off")
+            assertAppStatus(app, contains: "unpolar-023-app:wrote:rev=2:siteOn=false")
+            safari.activate()
+            refreshed = await waitForText(
+                in: safari.webViews,
+                prefix: "unpolar-042-state:inert:rev=2:reads=1:obs=0:ctrl=0:post=0:",
+                timeout: 15
+            )
+        }
+        let requests = await host.recordedRequests()
+        await host.stop()
+        cleanupAndAssertZeroLeftovers(app)
+
+        attachText(initial ?? "missing", name: "\(config.platformLabel)-042-b4-initial.txt", to: testCase)
+        attachText(refreshed ?? "missing", name: "\(config.platformLabel)-042-b4-refreshed.txt", to: testCase)
+        XCTAssertNotNil(initial, "042 B4 fixture page must activate at rev=1 with 1 read and 1 control")
+        XCTAssertNotNil(refreshed, "042 B4 Safari page must drop to inert rev=2 with 0 post-refresh reads")
+        assertLoopbackSyntheticOnly(requests)
+    }
+
+    @MainActor static func run042B5CachedBackgroundNewTab(
+        in testCase: XCTestCase,
+        config: PlatformConfig
+    ) async throws {
+        let runId = makeRunId()
+        let app = launchSeededCanaryApp(runId: runId)
+        let (host, urls) = try await startHostOrCleanup(
+            app: app,
+            paths: [
+                "/page-activation-canary?scenario=b5-t1&run=\(runId)",
+                "/page-activation-canary?scenario=b5-t2&run=\(runId)",
+            ]
+        )
+
+        let safari = XCUIApplication(bundleIdentifier: config.safariBundleIdentifier)
+        if config.terminateSafariBeforeOpen {
+            safari.terminate()
+        }
+        openInSafari(safari, url: urls[0], activate: config.activateAfterOpen)
+        let tab1State = await waitForText(
+            in: safari.webViews,
+            prefix: "unpolar-042-state:active:rev=1:reads=1:obs=1:ctrl=1:post=0:",
+            timeout: 20
+        )
+
+        var tab2State: String?
+        if tab1State != nil {
+            app.activate()
+            tapButton(app, identifier: "unpolar.023.canary.site-off")
+            assertAppStatus(app, contains: "unpolar-023-app:wrote:rev=2:siteOn=false")
+            openInSafari(safari, url: urls[1], activate: config.activateAfterOpen)
+            tab2State = await waitForText(
+                in: safari.webViews,
+                prefix: "unpolar-042-state:inert:rev=2:reads=0:obs=0:ctrl=0:post=0:",
+                timeout: 20
+            )
+        }
+        let requests = await host.recordedRequests()
+        await host.stop()
+        cleanupAndAssertZeroLeftovers(app)
+
+        attachText(tab1State ?? "missing", name: "\(config.platformLabel)-042-b5-tab1.txt", to: testCase)
+        attachText(tab2State ?? "missing", name: "\(config.platformLabel)-042-b5-tab2.txt", to: testCase)
+        let tab1Text = try XCTUnwrap(tab1State, "042 B5 Tab 1 must activate at rev=1")
+        let tab2Text = try XCTUnwrap(tab2State, "042 B5 Tab 2 must stay inert at rev=2 with 0 reads")
+        let bg1 = extractField(from: tab1Text, key: "bg")
+        let bg2 = extractField(from: tab2Text, key: "bg")
+        XCTAssertNotNil(bg1, "042 B5 Tab 1 must report a live background instance ID")
+        XCTAssertEqual(bg1, bg2, "042 B5 requires the same cached live background across Tab 1 and Tab 2")
+        assertLoopbackSyntheticOnly(requests)
+    }
+}

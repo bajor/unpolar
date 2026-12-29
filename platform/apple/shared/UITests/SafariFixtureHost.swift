@@ -332,7 +332,7 @@ private enum SafariFixtureHTTP {
         guard
             request.path == "/" || request.path == "/feed"
                 || request.path == "/bridge-probe" || request.path == "/bridge-origin-mismatch"
-                || request.path == "/lifecycle-canary"
+                || request.path == "/lifecycle-canary" || request.path == "/page-activation-canary"
         else {
             return BuiltResponse(
                 statusCode: 404,
