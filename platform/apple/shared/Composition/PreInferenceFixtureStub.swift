@@ -104,6 +104,55 @@
             )
         }
 
+        /// Routes non-023 Debug requests: preserves `fixture-loopback` probes on the synthetic sink,
+        /// routes armed `045a` fixture requests through `PreInferenceFixtureBridgeStub`, and otherwise
+        /// delegates to the live consent/preferences sink.
+        public static func routeNonCanaryRequest(
+            _ request: NativeRequest,
+            catalog: SiteCatalog,
+            appGroupOverride: URL?,
+            profileIdentifier: UUID?,
+            liveSink: SiteStatusNativeBridgeEffectSink
+        ) -> NativeBridgeOutcome {
+            if isFixtureLoopbackProbe(request) {
+                return SyntheticNativeBridgeEffectSink().execute(
+                    request, profileIdentifier: profileIdentifier)
+            }
+            if let armed = executeIfArmed(
+                request,
+                catalog: catalog,
+                appGroupOverride: appGroupOverride,
+                profileIdentifier: profileIdentifier
+            ) {
+                return armed
+            }
+            return liveSink.execute(request, profileIdentifier: profileIdentifier)
+        }
+
+        /// Executes `request` via the Debug-only pre-inference stub when armed in the App Group,
+        /// returning `nil` otherwise so `LifecycleCanaryNativeBridgeEffectSink` continues normal routing.
+        public static func executeIfArmed(
+            _ request: NativeRequest,
+            catalog: SiteCatalog,
+            appGroupOverride: URL?,
+            profileIdentifier: UUID?
+        ) -> NativeBridgeOutcome? {
+            guard isEnabledInAppGroup(appGroupOverride: appGroupOverride),
+                let sink = try? makeEffectSink(
+                    currentDocuments: UnpolarAppComposition.defaultR1AgreementDocuments(),
+                    catalog: catalog,
+                    appGroupOverride: appGroupOverride
+                )
+            else { return nil }
+            return sink.execute(request, profileIdentifier: profileIdentifier)
+        }
+
+        /// Returns whether a Debug request is an isolated `020a`/`026a` `fixture-loopback` bridge probe.
+        public static func isFixtureLoopbackProbe(_ request: NativeRequest) -> Bool {
+            guard case .getSiteStatus(let statusReq) = request else { return false }
+            return statusReq.safariAccess.contains { $0.siteId.rawValue == "fixture-loopback" }
+        }
+
         /// Builds a real `NativeBridgeHandler` wired to `SiteStatusNativeBridgeEffectSink` with
         /// fixture `ModelReadiness = .ready`, accepted consent, and synthetic active filters (`#if DEBUG`).
         public static func makeBridgeHandler(

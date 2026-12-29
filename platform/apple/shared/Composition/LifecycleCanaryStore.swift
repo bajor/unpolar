@@ -205,17 +205,6 @@
             self.appGroupOverride = appGroupOverride
         }
 
-        private func resolvePreInferenceStubSink() -> SiteStatusNativeBridgeEffectSink? {
-            guard PreInferenceFixtureBridgeStub.isEnabledInAppGroup(appGroupOverride: appGroupOverride) else {
-                return nil
-            }
-            return try? PreInferenceFixtureBridgeStub.makeEffectSink(
-                currentDocuments: UnpolarAppComposition.defaultR1AgreementDocuments(),
-                catalog: catalog,
-                appGroupOverride: appGroupOverride
-            )
-        }
-
         public func execute(
             _ request: NativeRequest,
             profileIdentifier: UUID?
@@ -237,13 +226,13 @@
                     return storeOutcome
                 }
             }
-            if let stubSink = resolvePreInferenceStubSink() {
-                return stubSink.execute(request, profileIdentifier: profileIdentifier)
-            }
             let state = LifecycleCanaryStore.readState(appGroupOverride: appGroupOverride)
             let isCanaryRequest = reqId.hasPrefix("req-023-")
             guard isCanaryRequest || state != nil else {
-                return liveSink.execute(request, profileIdentifier: profileIdentifier)
+                return PreInferenceFixtureBridgeStub.routeNonCanaryRequest(
+                    request, catalog: catalog, appGroupOverride: appGroupOverride,
+                    profileIdentifier: profileIdentifier, liveSink: liveSink
+                )
             }
 
             let enterMs = Int64(DispatchTime.now().uptimeNanoseconds / 1_000_000)
