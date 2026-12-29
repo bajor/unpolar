@@ -136,28 +136,19 @@ export function isPopupRequest(raw: unknown): raw is PopupRequest {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return false;
   const rec = raw as Readonly<Record<string, unknown>>;
   if (typeof rec["requestId"] !== "string" || rec["requestId"].length === 0) return false;
-  switch (rec["type"]) {
-    case "PopupGetState":
-      return isOptionalTabFields(rec);
-    case "PopupSetSiteFiltering":
-      return (
-        typeof rec["siteId"] === "string" &&
-        rec["siteId"].length > 0 &&
-        typeof rec["enabled"] === "boolean" &&
-        isNonNegativeInt(rec["expectedRevision"]) &&
-        isOptionalTabFields(rec)
-      );
-    case "PopupSetFiltering":
-      return (
-        typeof rec["enabled"] === "boolean" &&
-        isNonNegativeInt(rec["expectedRevision"]) &&
-        isOptionalTabFields(rec)
-      );
-    case "PopupMarkSeen":
-      return (
-        Array.isArray(rec["siteIds"]) && rec["siteIds"].every((item) => typeof item === "string")
-      );
-    default:
-      return false;
+  const t = rec["type"];
+  if (t === "PopupGetState") return isOptionalTabFields(rec);
+  if (t === "PopupMarkSeen") {
+    return Array.isArray(rec["siteIds"]) && rec["siteIds"].every((s) => typeof s === "string");
   }
+  if (t === "PopupSetSiteFiltering" || t === "PopupSetFiltering") {
+    return (
+      (t === "PopupSetFiltering" ||
+        (typeof rec["siteId"] === "string" && rec["siteId"].length > 0)) &&
+      typeof rec["enabled"] === "boolean" &&
+      isNonNegativeInt(rec["expectedRevision"]) &&
+      isOptionalTabFields(rec)
+    );
+  }
+  return false;
 }

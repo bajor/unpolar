@@ -67,36 +67,41 @@ export function requireExactKeys(
   return unknown !== undefined ? contractErr("unknown_field", unknown, unknown) : contractOk(true);
 }
 
+function requireKind<K extends PureJsonValue["kind"]>(
+  value: PureJsonValue | undefined,
+  field: string,
+  kind: K,
+): ContractResult<Extract<PureJsonValue, { readonly kind: K }>> {
+  if (value === undefined) return contractErr("missing_field", field, field);
+  return value.kind === kind
+    ? contractOk(value as Extract<PureJsonValue, { readonly kind: K }>)
+    : contractErr("invalid_type", field, field);
+}
+
 export function requireObject(
   value: PureJsonValue | undefined,
   field: string,
 ): ContractResult<JsonObject> {
-  if (value === undefined) return contractErr("missing_field", field, field);
-  if (value.kind !== "object") return contractErr("invalid_type", field, field);
-  return contractOk(value.value);
+  const res = requireKind(value, field, "object");
+  return res.ok ? contractOk(res.value.value) : res;
 }
 
 export function requireArray(
   value: PureJsonValue | undefined,
   field: string,
 ): ContractResult<readonly PureJsonValue[]> {
-  if (value === undefined) return contractErr("missing_field", field, field);
-  if (value.kind !== "array") return contractErr("invalid_type", field, field);
-  return contractOk(value.value);
+  const res = requireKind(value, field, "array");
+  return res.ok ? contractOk(res.value.value) : res;
 }
 
 export function requireString(obj: JsonObject, key: string): ContractResult<string> {
-  const raw = obj[key];
-  if (raw === undefined) return contractErr("missing_field", key, key);
-  if (raw.kind !== "string") return contractErr("invalid_type", key, key);
-  return contractOk(raw.value);
+  const res = requireKind(obj[key], key, "string");
+  return res.ok ? contractOk(res.value.value) : res;
 }
 
 export function requireBool(obj: JsonObject, key: string): ContractResult<boolean> {
-  const raw = obj[key];
-  if (raw === undefined) return contractErr("missing_field", key, key);
-  if (raw.kind !== "bool") return contractErr("invalid_type", key, key);
-  return contractOk(raw.value);
+  const res = requireKind(obj[key], key, "bool");
+  return res.ok ? contractOk(res.value.value) : res;
 }
 
 export function requireInt(obj: JsonObject, key: string): ContractResult<number> {
@@ -240,22 +245,21 @@ export function decodeRevision(
 ): ContractResult<EffectiveStateRevision> {
   const obj = requireObjectWithKeys(value, field, REVISION_KEYS);
   if (!obj.ok) return obj;
-  const pref = requireInt(obj.value, "preferencesRevision");
-  if (!pref.ok) return pref;
-  const consent = requireInt(obj.value, "consentRevision");
-  if (!consent.ok) return consent;
-  const filter = requireInt(obj.value, "filterRevision");
-  if (!filter.ok) return filter;
-  const dec = requireInt(obj.value, "decisionSettingsRevision");
-  if (!dec.ok) return dec;
-  const model = requireInt(obj.value, "modelGeneration");
-  if (!model.ok) return model;
+  const nums = mapResults(REVISION_KEYS, (k) => requireInt(obj.value, k));
+  if (!nums.ok) return nums;
+  const [
+    consentRevision,
+    decisionSettingsRevision,
+    filterRevision,
+    modelGeneration,
+    preferencesRevision,
+  ] = nums.value as readonly [number, number, number, number, number];
   return createEffectiveStateRevision({
-    preferencesRevision: pref.value,
-    consentRevision: consent.value,
-    filterRevision: filter.value,
-    decisionSettingsRevision: dec.value,
-    modelGeneration: model.value,
+    preferencesRevision,
+    consentRevision,
+    filterRevision,
+    decisionSettingsRevision,
+    modelGeneration,
   });
 }
 
@@ -266,21 +270,16 @@ export function decodeWaitSettings(
 ): ContractResult<DecisionWaitSettingsDTO> {
   const obj = requireObjectWithKeys(value, field, WAIT_KEYS);
   if (!obj.ok) return obj;
-  const timeoutMs = requireInt(obj.value, "timeoutMs");
-  if (!timeoutMs.ok) return timeoutMs;
-  const windowItems = requireInt(obj.value, "windowItems");
-  if (!windowItems.ok) return windowItems;
-  const lookaheadItems = requireInt(obj.value, "lookaheadItems");
-  if (!lookaheadItems.ok) return lookaheadItems;
-  const cacheEntries = requireInt(obj.value, "cacheEntries");
-  if (!cacheEntries.ok) return cacheEntries;
+  const nums = mapResults(WAIT_KEYS, (k) => requireInt(obj.value, k));
+  if (!nums.ok) return nums;
+  const [cacheEntries, lookaheadItems, timeoutMs, windowItems] = nums.value as readonly [
+    number,
+    number,
+    number,
+    number,
+  ];
   return createDecisionWaitSettingsDTO(
-    {
-      timeoutMs: timeoutMs.value,
-      windowItems: windowItems.value,
-      lookaheadItems: lookaheadItems.value,
-      cacheEntries: cacheEntries.value,
-    },
+    { timeoutMs, windowItems, lookaheadItems, cacheEntries },
     limits,
   );
 }
@@ -312,20 +311,14 @@ export function decodeSiteStatus(
   if (!objRes.ok) return objRes;
   const kind = requireString(objRes.value, "kind");
   if (!kind.ok) return kind;
-  switch (kind.value) {
-    case "paused":
-      return decodeTaggedReason(objRes.value, "paused", PAUSED_REASONS);
-    case "off":
-    case "needsSafariAccess":
-    case "on":
-      return decodeTaggedUnit(objRes.value, kind.value);
-    case "modelUnavailable":
-      return decodeTaggedReason(objRes.value, "modelUnavailable", MODEL_UNAVAILABLE_REASONS);
-    case "degraded":
-      return decodeTaggedReason(objRes.value, "degraded", DEGRADED_REASONS);
-    default:
-      return contractErr("invalid_enum", "kind", "kind");
-  }
+  const k = kind.value;
+  if (k === "off" || k === "needsSafariAccess" || k === "on")
+    return decodeTaggedUnit(objRes.value, k);
+  if (k === "paused") return decodeTaggedReason(objRes.value, k, PAUSED_REASONS);
+  if (k === "modelUnavailable")
+    return decodeTaggedReason(objRes.value, k, MODEL_UNAVAILABLE_REASONS);
+  if (k === "degraded") return decodeTaggedReason(objRes.value, k, DEGRADED_REASONS);
+  return contractErr("invalid_enum", "kind", "kind");
 }
 
 export function decodePluginHealth(
@@ -337,9 +330,8 @@ export function decodePluginHealth(
   const kind = requireString(objRes.value, "kind");
   if (!kind.ok) return kind;
   if (kind.value === "ok") return decodeTaggedUnit(objRes.value, "ok");
-  if (kind.value === "degraded") {
+  if (kind.value === "degraded")
     return decodeTaggedReason(objRes.value, "degraded", DEGRADED_REASONS);
-  }
   return contractErr("invalid_enum", "kind", "kind");
 }
 

@@ -1,17 +1,17 @@
 /**
- * Isolated Debug-only Safari fixture loopback bridge and lifecycle canary probe (Tasks 021 & 023).
+ * Isolated Debug-only Safari fixture loopback bridge and lifecycle canary probe (Tasks 021, 023 & 042).
  * Bundled exclusively into `build/web-extension-fixture/content.js` for Debug/Test builds;
  * never imported by production Release `platform/web-extension/dist/content.js`.
  */
 
 import { getSafariExtensionApi, type SafariExtensionApi } from "../browserApi.js";
 import { createContentBridgeClient } from "./bridgeClient.js";
-import { INERT_CONTENT_STATE } from "./index.js";
+import { createPageActivationController } from "./pageActivation.js";
 
-export { INERT_CONTENT_STATE };
 export const BRIDGE_PROBE_MARKER_ID = "unpolar-bridge-probe-status";
 export const LIFECYCLE_MARKER_ID = "u023-s";
 export const LIFECYCLE_TRACE_ID = "u023-t";
+export const ACTIVATION_MARKER_ID = "u042-s";
 
 const PROBE_RUN_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const CANARY_CMD = "Canary023";
@@ -29,6 +29,7 @@ interface ProbeElementLike {
   textContent?: string | null;
   setAttribute(name: string, value: string): void;
   appendChild(node: unknown): unknown;
+  remove?(): void;
 }
 
 interface ProbeDocumentLike {
@@ -36,130 +37,175 @@ interface ProbeDocumentLike {
   readonly documentElement: ProbeElementLike | null;
   readonly visibilityState?: string;
   getElementById?(id: string): ProbeElementLike | null;
+  querySelectorAll?(selector: string): { readonly length: number };
   createElement(tagName: string): ProbeElementLike;
   createTextNode(data: string): unknown;
   addEventListener?(type: string, listener: () => void): void;
+  removeEventListener?(type: string, listener: () => void): void;
 }
 
 function upsertMarker(doc: ProbeDocumentLike, id: string, text: string, tag = "p"): void {
-  const existing = doc.getElementById?.(id) ?? null;
-  if (existing !== null) {
-    existing.textContent = text;
+  const ex = doc.getElementById?.(id);
+  if (ex) {
+    ex.textContent = text;
     return;
   }
-  const container = doc.body ?? doc.documentElement;
-  if (container === null) return;
+  const c = doc.body ?? doc.documentElement;
+  if (!c) return;
   const el = doc.createElement(tag);
   el.setAttribute("id", id);
   el.setAttribute("role", "status");
   el.appendChild(doc.createTextNode(text));
-  container.appendChild(el);
+  c.appendChild(el);
+}
+
+function qParam(search: string | undefined, key: string, fb: string): string {
+  const v = typeof search === "string" ? new URLSearchParams(search).get(key) : null;
+  return v !== null && PROBE_RUN_RE.test(v) ? v : fb;
+}
+
+type CanaryCmd = (action: string, extra?: Readonly<Record<string, unknown>>) => Promise<unknown>;
+
+async function runPageActivationCanary(
+  loc: ProbeLocationLike,
+  doc: ProbeDocumentLike,
+  api: SafariExtensionApi,
+  cmd: CanaryCmd,
+): Promise<string> {
+  const bg = ((await cmd("bgId")) as { readonly bg?: string } | null)?.bg ?? "unknown";
+  let reads = 0;
+  let post = 0;
+  let obs = 0;
+  let ctrl = 0;
+  let tore = false;
+  const ctrlId = "u042-ctrl";
+  const show = (st: ReturnType<ReturnType<typeof createPageActivationController>["getState"]>) => {
+    const rev =
+      (st.mode === "active" ? st.effectiveRevision : st.lastRevision)?.preferencesRevision ?? -1;
+    const t = `unpolar-042-state:${st.mode}:rev=${String(rev)}:reads=${String(reads)}:obs=${String(obs)}:ctrl=${String(ctrl)}:post=${String(post)}:bg=${bg}`;
+    upsertMarker(doc, ACTIVATION_MARKER_ID, t);
+    return t;
+  };
+  const c = createPageActivationController({
+    siteId: "fixture-loopback",
+    origin: loc.origin,
+    pageSessionId: `sess-042-${qParam(loc.search, "scenario", "b4")}-${qParam(loc.search, "run", "1")}`,
+    api,
+    doc: doc.addEventListener
+      ? (doc as Required<Pick<ProbeDocumentLike, "addEventListener">> & ProbeDocumentLike)
+      : undefined,
+    win: typeof window !== "undefined" ? window : undefined,
+    host: {
+      startObservation: () => {
+        obs = ctrl = 1;
+        doc.querySelectorAll?.("article");
+        reads += 1;
+        if (tore) post += 1;
+        upsertMarker(doc, ctrlId, "unpolar-042-control");
+        return {
+          stopAndTeardown: () => {
+            obs = ctrl = 0;
+            tore = true;
+            doc.getElementById?.(ctrlId)?.remove?.();
+          },
+        };
+      },
+    },
+    onStateChange: show,
+  });
+  return show(await c.start());
 }
 
 async function runLifecycleCanary(
-  location: ProbeLocationLike,
+  loc: ProbeLocationLike,
   doc: ProbeDocumentLike,
-  api: SafariExtensionApi | undefined,
-): Promise<string | null> {
-  const runtime = api?.runtime;
-  if (runtime?.sendMessage === undefined) return null;
-  const send = (msg: unknown): Promise<unknown> =>
-    runtime.sendMessage?.(msg) ?? Promise.resolve(undefined);
-  runtime.onMessage?.addListener((raw) => {
+  api: SafariExtensionApi,
+  cmd: CanaryCmd,
+): Promise<string> {
+  const mark = (text: string, id = LIFECYCLE_MARKER_ID, tag = "p"): void => {
+    upsertMarker(doc, id, text, tag);
+  };
+  api.runtime?.onMessage?.addListener((raw) => {
     const m = raw as {
       readonly type?: string;
       readonly transition?: string;
-      readonly status?: { readonly kind?: string; readonly reason?: string };
+      readonly status?: { readonly kind?: string };
       readonly effectiveRevision?: { readonly preferencesRevision?: number };
     } | null;
     if (m?.type === "SiteStateChanged") {
       const k = m.status?.kind ?? "unknown";
-      upsertMarker(
-        doc,
-        LIFECYCLE_MARKER_ID,
+      mark(
         `unpolar-023-state:${k === "on" ? "active" : "inert"}:rev=${String(m.effectiveRevision?.preferencesRevision ?? -1)}:${k}:${m.transition ?? "none"}`,
       );
     }
     return undefined;
   });
   let busy = false;
-  const onEvent = (t: "window.focus" | "visibilitychange"): void => {
+  const fire = (trigger: "window.focus" | "visibilitychange"): void => {
     if (busy) return;
     busy = true;
-    void send({ type: CANARY_CMD, action: "trigger", trigger: t })
+    void cmd("trigger", { trigger })
       .then((r) => {
         const txt = (r as { readonly marker?: string } | null)?.marker;
-        if (txt) upsertMarker(doc, LIFECYCLE_MARKER_ID, txt);
+        if (txt) mark(txt);
       })
       .finally(() => {
         busy = false;
       });
   };
-  if (typeof window !== "undefined")
+  if (typeof window !== "undefined") {
     window.addEventListener("focus", () => {
-      onEvent("window.focus");
+      fire("window.focus");
     });
+  }
   doc.addEventListener?.("visibilitychange", () => {
-    if (doc.visibilityState === "visible") onEvent("visibilitychange");
+    if (doc.visibilityState === "visible") fire("visibilitychange");
   });
-  const reply = (await send({
-    type: CANARY_CMD,
-    action: "pageLoad",
-    search: location.search ?? "",
-  })) as {
+  const reply = (await cmd("pageLoad", { search: loc.search ?? "" })) as {
     readonly marker?: string;
     readonly trace?: string;
   } | null;
   const marker = reply?.marker ?? `unpolar-023-err:${JSON.stringify(reply ?? null)}`;
-  upsertMarker(doc, LIFECYCLE_MARKER_ID, marker);
-  if (reply?.trace) upsertMarker(doc, LIFECYCLE_TRACE_ID, reply.trace, "pre");
+  mark(marker);
+  if (reply?.trace) mark(reply.trace, LIFECYCLE_TRACE_ID, "pre");
   return marker;
 }
 
 /** Exercise the real Safari bridge and lifecycle canary on isolated Debug loopback paths only. */
 export async function runFixtureBridgeProbeIfApplicable(
-  location: ProbeLocationLike,
+  loc: ProbeLocationLike,
   doc: ProbeDocumentLike,
   api: SafariExtensionApi | undefined = getSafariExtensionApi(),
 ): Promise<string | null> {
-  if (
-    location.protocol !== "http:" ||
-    location.hostname !== "127.0.0.1" ||
-    location.port !== "41973"
-  ) {
-    return null;
+  if (loc.protocol !== "http:" || loc.hostname !== "127.0.0.1" || loc.port !== "41973") return null;
+  const p = loc.pathname;
+  const sendFn = api?.runtime?.sendMessage;
+  const isAct = p === "/page-activation-canary";
+  if (isAct || p === "/lifecycle-canary") {
+    if (api === undefined || sendFn === undefined) return null;
+    const cmd: CanaryCmd = (action, extra) => sendFn({ type: CANARY_CMD, action, ...extra });
+    return isAct
+      ? runPageActivationCanary(loc, doc, api, cmd)
+      : runLifecycleCanary(loc, doc, api, cmd);
   }
-  if (location.pathname === "/lifecycle-canary") return runLifecycleCanary(location, doc, api);
-  if (location.pathname !== "/bridge-probe" && location.pathname !== "/bridge-origin-mismatch") {
-    return null;
-  }
-
-  const isMismatch = location.pathname === "/bridge-origin-mismatch";
-  const rawRun =
-    typeof location.search === "string"
-      ? new URLSearchParams(location.search).get("probeRun")
-      : null;
-  const runSuffix = rawRun !== null && PROBE_RUN_RE.test(rawRun) ? rawRun : "1";
-  const requestId = `req-safari-${isMismatch ? "b2" : "b1"}-${runSuffix}`;
-  const outcome = await createContentBridgeClient({
-    sendRuntimeMessage:
-      api?.runtime?.sendMessage !== undefined
-        ? (msg) => api.runtime?.sendMessage?.(msg) ?? Promise.resolve(undefined)
-        : undefined,
+  const mis = p === "/bridge-origin-mismatch";
+  if (!mis && p !== "/bridge-probe") return null;
+  const requestId = `req-safari-${mis ? "b2" : "b1"}-${qParam(loc.search, "probeRun", "1")}`;
+  const out = await createContentBridgeClient({
+    sendRuntimeMessage: sendFn !== undefined ? (m) => sendFn(m) : undefined,
     maxRestartRetries: 0,
   }).requestPageState({
     requestId,
     siteId: "fixture-loopback",
-    origin: isMismatch ? ["https:", "", "x.com"].join("/") : location.origin,
+    origin: mis ? ["https:", "", "x.com"].join("/") : loc.origin,
     pageSessionId: "sess-safari-probe-1",
   });
-
-  const markerText =
-    outcome.kind === "ok"
-      ? `unpolar-bridge-ok:${outcome.value.requestId}:${outcome.value.status.kind}${"reason" in outcome.value.status ? `.${outcome.value.status.reason}` : ""}`
-      : `unpolar-bridge-rejected:${requestId}:${outcome.error.code}`;
-  upsertMarker(doc, BRIDGE_PROBE_MARKER_ID, markerText);
-  return markerText;
+  const text =
+    out.kind === "ok"
+      ? `unpolar-bridge-ok:${out.value.requestId}:${out.value.status.kind}${"reason" in out.value.status ? `.${out.value.status.reason}` : ""}`
+      : `unpolar-bridge-rejected:${requestId}:${out.error.code}`;
+  upsertMarker(doc, BRIDGE_PROBE_MARKER_ID, text);
+  return text;
 }
 
 if (typeof window !== "undefined" && typeof document !== "undefined") {

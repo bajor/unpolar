@@ -50,6 +50,11 @@ export interface PopupBackgroundControllerOptions extends BackgroundBridgeOption
   readonly getTabPluginHealth: (tabId: number | undefined, siteId: string) => PluginHealth;
   readonly hasTabPluginReport?:
     ((tabId: number | undefined, siteId: string) => boolean) | undefined;
+  readonly onSiteStatusResponse?:
+    | ((
+        response: Extract<NativeResponseMessage, { readonly type: "GetSiteStatusResponse" }>,
+      ) => Promise<number> | Promise<undefined> | undefined)
+    | undefined;
   readonly resolveSafariAccess?:
     | ((site: SiteCatalogEntry, api: SafariExtensionApi | undefined) => Promise<SafariAccessState>)
     | undefined;
@@ -98,12 +103,11 @@ async function resolveActiveTab(
   if (req.tabId !== undefined || req.tabUrl !== undefined) {
     return { tabId: req.tabId, tabUrl: req.tabUrl };
   }
-  if (typeof api?.tabs?.query !== "function") return { tabId: undefined, tabUrl: undefined };
+  const query = api?.tabs?.query;
+  if (typeof query !== "function") return { tabId: undefined, tabUrl: undefined };
   try {
-    let tabs = await api.tabs.query({ active: true, lastFocusedWindow: true });
-    if (tabs.length === 0) {
-      tabs = await api.tabs.query({ active: true, currentWindow: true });
-    }
+    let tabs = await query({ active: true, lastFocusedWindow: true });
+    if (tabs.length === 0) tabs = await query({ active: true, currentWindow: true });
     const first = tabs.find((t) => t.active === true) ?? tabs[0];
     return { tabId: first?.id, tabUrl: first?.url };
   } catch {
@@ -220,7 +224,11 @@ export function createPopupBackgroundController(
     if (outcome.value.type !== "GetSiteStatusResponse") {
       return { ok: false, errorCode: "malformed_payload" };
     }
-    await syncToolbarBadge(config.api, computeToolbarBadgeText(outcome.value));
+    if (config.onSiteStatusResponse !== undefined) {
+      await config.onSiteStatusResponse(outcome.value);
+    } else {
+      await syncToolbarBadge(config.api, computeToolbarBadgeText(outcome.value));
+    }
     return {
       ok: true,
       payload: buildPopupPayload(
@@ -240,86 +248,74 @@ export function createPopupBackgroundController(
     req: Extract<PopupRequest, { readonly type: "PopupSetSiteFiltering" | "PopupSetFiltering" }>,
     options?: BridgeCallOptions,
   ): Promise<PopupCommandReply> {
-    const header = {
+    const base = {
       schemaVersion,
       requiredCapabilities: [...CONTROL_CAPABILITIES],
       requestId: req.requestId,
+      enabled: req.enabled,
+      expectedRevision: req.expectedRevision,
     };
     const nativeReq: NativeRequestMessage =
       req.type === "PopupSetSiteFiltering"
-        ? {
-            ...header,
-            type: "SetSiteFiltering",
-            siteId: req.siteId,
-            enabled: req.enabled,
-            expectedRevision: req.expectedRevision,
-          }
-        : {
-            ...header,
-            type: "SetFiltering",
-            enabled: req.enabled,
-            expectedRevision: req.expectedRevision,
-          };
+        ? { ...base, type: "SetSiteFiltering", siteId: req.siteId }
+        : { ...base, type: "SetFiltering" };
 
-    const cmdOutcome = await coordinator.sendControlRequest(nativeReq, options);
-    if (cmdOutcome.kind !== "ok") {
-      return failReply("PopupCommandReply", req.requestId, cmdOutcome.error.code);
-    }
-    if (cmdOutcome.value.type !== "SetFilteringResponse") {
+    const out = await coordinator.sendControlRequest(nativeReq, options);
+    if (out.kind !== "ok") return failReply("PopupCommandReply", req.requestId, out.error.code);
+    if (out.value.type !== "SetFilteringResponse") {
       return failReply("PopupCommandReply", req.requestId, "malformed_payload");
     }
-    const reply = cmdOutcome.value;
+    const reply = out.value;
     const refreshed = await fetchState(`${req.requestId.slice(0, 120)}-sync`, req, options);
-    const committedRevision = reply.effectiveRevision.preferencesRevision;
+    const rev = reply.effectiveRevision.preferencesRevision;
     return {
       type: "PopupCommandReply",
       ok: true,
       requestId: req.requestId,
       committed: reply.committed,
-      committedRevision,
+      committedRevision: rev,
       conflictReason: reply.conflictReason,
       conflictMessage:
         !reply.committed && reply.conflictReason !== null
-          ? formatConflictMessage(reply.conflictReason, committedRevision, config.api)
+          ? formatConflictMessage(reply.conflictReason, rev, config.api)
           : null,
       state: refreshed.ok ? refreshed.payload : null,
     };
   }
 
   async function handlePopupMessage(
-    request: PopupRequest,
+    req: PopupRequest,
     sender: ExtensionMessageSender | undefined,
     options?: BridgeCallOptions,
   ): Promise<PopupResponse> {
     if (!isTrustedPopupSender(sender, config.expectedExtensionId)) {
-      const type =
-        request.type === "PopupGetState"
+      const replyType =
+        req.type === "PopupGetState"
           ? "PopupStateReply"
-          : request.type === "PopupMarkSeen"
+          : req.type === "PopupMarkSeen"
             ? "PopupMarkSeenReply"
             : "PopupCommandReply";
-      return failReply(type, request.requestId, "untrusted_sender");
+      return failReply(replyType, req.requestId, "untrusted_sender");
     }
-    if (request.type === "PopupGetState") {
-      const res = await fetchState(request.requestId, request, options);
+    if (req.type === "PopupGetState") {
+      const res = await fetchState(req.requestId, req, options);
       return res.ok
-        ? { type: "PopupStateReply", ok: true, requestId: request.requestId, state: res.payload }
-        : failReply("PopupStateReply", request.requestId, res.errorCode);
+        ? { type: "PopupStateReply", ok: true, requestId: req.requestId, state: res.payload }
+        : failReply("PopupStateReply", req.requestId, res.errorCode);
     }
-    if (request.type === "PopupMarkSeen") {
-      const res = await coordinator.markSeen(request.requestId, request.siteIds, options);
-      if (res.kind !== "ok")
-        return failReply("PopupMarkSeenReply", request.requestId, res.error.code);
+    if (req.type === "PopupMarkSeen") {
+      const res = await coordinator.markSeen(req.requestId, req.siteIds, options);
+      if (res.kind !== "ok") return failReply("PopupMarkSeenReply", req.requestId, res.error.code);
       return res.value.type === "MarkSeenAck"
         ? {
             type: "PopupMarkSeenReply",
             ok: true,
-            requestId: request.requestId,
+            requestId: req.requestId,
             markedSiteIds: res.value.markedSiteIds,
           }
-        : failReply("PopupMarkSeenReply", request.requestId, "malformed_payload");
+        : failReply("PopupMarkSeenReply", req.requestId, "malformed_payload");
     }
-    return handleMutation(request, options);
+    return handleMutation(req, options);
   }
 
   return {

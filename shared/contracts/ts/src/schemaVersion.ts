@@ -29,35 +29,23 @@ export function createContractSchemaVersion(
   minor: number,
   patch: number,
 ): ContractSchemaVersionResult {
-  if (
-    !Number.isSafeInteger(major) ||
-    !Number.isSafeInteger(minor) ||
-    !Number.isSafeInteger(patch)
-  ) {
-    return Object.freeze({ ok: false, error: "invalidFormat" });
-  }
-  if (major < 1) {
-    return Object.freeze({ ok: false, error: "nonPositiveMajor" });
-  }
-  if (minor < 0 || patch < 0) {
-    return Object.freeze({ ok: false, error: "negativeComponent" });
-  }
-  return Object.freeze({
-    ok: true,
-    value: Object.freeze({ major, minor, patch }),
-  });
+  if (![major, minor, patch].every(Number.isSafeInteger))
+    return { ok: false, error: "invalidFormat" };
+  if (major < 1) return { ok: false, error: "nonPositiveMajor" };
+  return minor < 0 || patch < 0
+    ? { ok: false, error: "negativeComponent" }
+    : { ok: true, value: { major, minor, patch } };
 }
 
 /** Format a ContractSchemaVersion as canonical `major.minor.patch`. */
-export function formatContractSchemaVersion(version: ContractSchemaVersion): string {
-  return `${String(version.major)}.${String(version.minor)}.${String(version.patch)}`;
+export function formatContractSchemaVersion(v: ContractSchemaVersion): string {
+  return `${String(v.major)}.${String(v.minor)}.${String(v.patch)}`;
 }
 
 /** Parse a canonical `major.minor.patch` string with no leading zeroes or whitespace. */
 export function parseContractSchemaVersion(raw: string): ContractSchemaVersionResult {
-  const match = SEMVER_RE.exec(raw);
-  if (match === null) {
-    return Object.freeze({ ok: false, error: "invalidFormat" });
-  }
-  return createContractSchemaVersion(Number(match[1]), Number(match[2]), Number(match[3]));
+  const m = SEMVER_RE.exec(raw);
+  return m === null
+    ? { ok: false, error: "invalidFormat" }
+    : createContractSchemaVersion(Number(m[1]), Number(m[2]), Number(m[3]));
 }

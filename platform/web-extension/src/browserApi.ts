@@ -31,6 +31,7 @@ export interface ExtensionRuntimeApi {
   };
   readonly onMessage?: {
     readonly addListener: (listener: RuntimeMessageListener) => void;
+    readonly removeListener?: (listener: RuntimeMessageListener) => void;
   };
   readonly sendMessage?: (message: unknown) => Promise<unknown>;
 }

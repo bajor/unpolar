@@ -453,4 +453,24 @@ struct R1ContractBoundaryHardeningTests {
         }
         #expect(decodedTypes == ["SetSiteFiltering", "SetFiltering", "GetSiteStatus", "MarkSeen"])
     }
+
+    /// @task-042 @REQ-SITE-CHOICE @entry-shared-contracts-20261229-01
+    @Test("CON-01 SiteStateChanged transitions and invariants decode symmetrically in Swift @task-042")
+    func siteStateChangedTransitionsDecodeInSwift() throws {
+        let fixtures = [
+            ("valid/site_state_changed_stop.json", SiteStateTransition.stopAndReveal, false),
+            ("valid/site_state_changed_reevaluate.json", SiteStateTransition.reEvaluateCached, true),
+        ]
+        for (relPath, expectedTransition, expectedResubmit) in fixtures {
+            let raw = Array(try Data(contentsOf: sharedFixturesDir().appendingPathComponent(relPath)))
+            let decoded = try ContractCodec.decodeMessage(utf8Bytes: raw)
+            #expect(ContractCodec.encodeMessage(decoded) == raw)
+            guard case .extensionMessage(.siteStateChanged(let msg)) = decoded.body else {
+                Issue.record("Expected SiteStateChanged for \(relPath)")
+                continue
+            }
+            #expect(msg.transition == expectedTransition)
+            #expect(msg.reSubmitVisibleItems == expectedResubmit)
+        }
+    }
 }

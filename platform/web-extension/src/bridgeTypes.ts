@@ -55,7 +55,7 @@ export function createBridgeError(
   requestId: string | null = null,
   retryable = false,
 ): BridgeError {
-  return Object.freeze({ code, field, requestId, retryable });
+  return { code, field, requestId, retryable };
 }
 
 export function failedOutcome<T>(
@@ -63,21 +63,16 @@ export function failedOutcome<T>(
   error: BridgeError,
   attempts: number,
 ): BridgeOutcome<T> {
-  return Object.freeze({ kind, error, attempts, saved: false as const });
+  return { kind, error, attempts, saved: false };
 }
 
 /** Format a bridge error without ever incorporating message payload text (B5). */
 export function formatBridgeError(error: BridgeError): string {
-  const field = error.field ?? "none";
-  return `bridge_error(code=${error.code},field=${field},retryable=${String(error.retryable)})`;
+  return `bridge_error(code=${error.code},field=${error.field ?? "none"},retryable=${String(error.retryable)})`;
 }
 
 export function toBridgeRejectionWire(error: BridgeError): BridgeRejectionWire {
-  return Object.freeze({ bridgeOutcome: "rejected", ...error });
-}
-
-function isBridgeErrorCode(value: unknown): value is BridgeErrorCode {
-  return typeof value === "string" && (BRIDGE_ERROR_CODES as readonly string[]).includes(value);
+  return { bridgeOutcome: "rejected", ...error };
 }
 
 /** Parse a privacy-safe wire rejection dictionary if present; returns null otherwise. */
@@ -85,40 +80,40 @@ export function parseBridgeRejectionWire(raw: unknown): BridgeError | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const rec = raw as Readonly<Record<string, unknown>>;
   if (rec["bridgeOutcome"] !== "rejected") return null;
-  const code = isBridgeErrorCode(rec["code"]) ? rec["code"] : "malformed_payload";
+  const rawCode = rec["code"];
+  const code: BridgeErrorCode =
+    typeof rawCode === "string" && (BRIDGE_ERROR_CODES as readonly string[]).includes(rawCode)
+      ? (rawCode as BridgeErrorCode)
+      : "malformed_payload";
   const field = typeof rec["field"] === "string" && rec["field"].length <= 64 ? rec["field"] : null;
-  const requestId =
+  const reqId =
     typeof rec["requestId"] === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(rec["requestId"])
       ? rec["requestId"]
       : null;
-  const retryable = rec["retryable"] === true;
-  return createBridgeError(code, field, requestId, retryable);
+  return createBridgeError(code, field, reqId, rec["retryable"] === true);
 }
+
+const ROOT_ONLY_ERRORS = new Set([
+  "unknown_field",
+  "invalid_utf8",
+  "generic_envelope_forbidden",
+  "forbidden_r2_field",
+]);
 
 /** Map a `ContractDecodeError` to a privacy-safe `BridgeError` without echoing `detail` or input keys (B5). */
 export function mapContractDecodeError(
   error: ContractDecodeError,
   requestId: string | null = null,
 ): BridgeError {
-  let code: BridgeErrorCode = "malformed_payload";
-  if (error.code === "generic_envelope_forbidden") {
-    code = "forbidden_envelope";
-  } else if (error.code === "invalid_enum" && error.field === "type") {
-    code = "unsupported_operation";
-  } else if (
-    error.code === "utf8_byte_bound_exceeded" ||
-    error.code === "char_bound_exceeded" ||
-    error.code === "collection_bound_exceeded"
-  ) {
-    code = "bound_exceeded";
-  }
-  const safeField =
-    error.code === "unknown_field" ||
-    error.code === "invalid_utf8" ||
-    error.code === "generic_envelope_forbidden" ||
-    error.code === "forbidden_r2_field"
-      ? "root"
-      : error.field;
+  const code: BridgeErrorCode =
+    error.code === "generic_envelope_forbidden"
+      ? "forbidden_envelope"
+      : error.code === "invalid_enum" && error.field === "type"
+        ? "unsupported_operation"
+        : error.code.endsWith("_bound_exceeded")
+          ? "bound_exceeded"
+          : "malformed_payload";
+  const safeField = ROOT_ONLY_ERRORS.has(error.code) ? "root" : error.field;
   return createBridgeError(code, safeField, requestId, false);
 }
 

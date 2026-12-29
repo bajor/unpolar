@@ -1,6 +1,6 @@
 /**
- * Non-persistent MV3 background entry point wiring the typed native bridge and popup controller
- * (Tasks 019, 021, 038 & 039).
+ * Non-persistent MV3 background entry point wiring the typed native bridge, authoritative
+ * focus/tab-activation refresh broadcasts, and popup controller (Tasks 019, 021, 038, 039 & 042).
  * Keeps zero domain decisions, zero browser preference storage, and native messaging strictly in `batching/`.
  */
 
@@ -38,7 +38,7 @@ export function createNoSiteBackgroundStatus(): InertBackgroundStatus {
   });
 }
 
-/** Register non-persistent MV3 lifecycle hooks, typed bridge relay, and popup command controller. */
+/** Register non-persistent MV3 lifecycle hooks, typed bridge relay, refresh listeners, and popup controller. */
 export function initializeInertBackground(
   api: SafariExtensionApi | undefined = getSafariExtensionApi(),
   catalog: SiteCatalog = LIVE_EMPTY_CATALOG,
@@ -52,6 +52,7 @@ export function initializeInertBackground(
     transport,
     instanceId,
     expectedExtensionId: api?.runtime?.id,
+    api,
   });
   const popup = createPopupBackgroundController({
     transport,
@@ -59,18 +60,25 @@ export function initializeInertBackground(
     expectedExtensionId: api?.runtime?.id,
     api,
     catalog,
+    runner: bridge.runner,
     getTabPluginHealth: (tabId, siteId) => bridge.getTabPluginHealth(tabId, siteId),
     hasTabPluginReport: (tabId, siteId) => bridge.hasTabPluginReport(tabId, siteId),
+    onSiteStatusResponse: (resp) => bridge.applyAuthoritativeStatus(resp),
   });
 
   api?.runtime?.onInstalled?.addListener(() => {
     // Inert bootstrap shell: no background storage writes or site activation yet.
   });
-  api?.runtime?.onMessage?.addListener((message, sender) => {
-    if (isPopupRequest(message)) {
-      return popup.handlePopupMessage(message, sender);
-    }
-    return bridge.handleContentMessage(message, sender);
+  api?.runtime?.onMessage?.addListener((message, sender) =>
+    isPopupRequest(message)
+      ? popup.handlePopupMessage(message, sender)
+      : bridge.handleContentMessage(message, sender),
+  );
+  api?.windows?.onFocusChanged?.addListener((windowId) => {
+    void bridge.refreshTrackedTabs("focus", { windowId });
+  });
+  api?.tabs?.onActivated?.addListener(({ tabId }) => {
+    void bridge.refreshTrackedTabs("tabActivated", { tabId });
   });
   api?.tabs?.onRemoved?.addListener((tabId) => {
     bridge.clearTabHealth(tabId);

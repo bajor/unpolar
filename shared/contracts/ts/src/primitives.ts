@@ -20,10 +20,7 @@ const PRINTABLE_ASCII_RE = /^[\x21-\x7e]+$/;
 export function utf8ByteLength(text: string): number {
   return Array.from(text).reduce((acc, ch) => {
     const cp = ch.codePointAt(0) ?? 0;
-    if (cp <= 0x7f) return acc + 1;
-    if (cp <= 0x7ff) return acc + 2;
-    if (cp <= 0xffff) return acc + 3;
-    return acc + 4;
+    return acc + (cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4);
   }, 0);
 }
 
@@ -62,50 +59,24 @@ export function validateRegistrableDomain(raw: string): ContractResult<string> {
   return contractOk(raw);
 }
 
-const PORT_RE = /^[1-9][0-9]{0,4}$/;
-
-function parseOriginAuthority(authority: string): ContractResult<string> {
-  if (
-    authority.length === 0 ||
-    authority.includes("/") ||
-    authority.includes("?") ||
-    authority.includes("#") ||
-    authority.includes("@")
-  ) {
-    return contractErr("invalid_identifier", "origin", "origin");
-  }
-  const colonIdx = authority.indexOf(":");
-  if (colonIdx === -1) return contractOk(authority);
-  if (authority.indexOf(":", colonIdx + 1) !== -1) {
-    return contractErr("invalid_identifier", "origin", "origin");
-  }
-  const host = authority.slice(0, colonIdx);
-  const portText = authority.slice(colonIdx + 1);
-  if (!PORT_RE.test(portText) || Number(portText) > 65535) {
-    return contractErr("invalid_identifier", "origin", "origin");
-  }
-  return contractOk(host);
-}
+const AUTHORITY_RE = /^([a-z0-9.-]+)(?::([1-9][0-9]{0,4}))?$/;
 
 export function validateOrigin(raw: string): ContractResult<string> {
+  const err = (): ContractResult<never> => contractErr("invalid_identifier", "origin", "origin");
   const bytes = utf8ByteLength(raw);
-  if (bytes === 0 || bytes > 256 || !PRINTABLE_ASCII_RE.test(raw)) {
-    return contractErr("invalid_identifier", "origin", "origin");
-  }
-  if (raw.startsWith("https://")) {
-    const hostRes = parseOriginAuthority(raw.slice(8));
-    if (!hostRes.ok) return hostRes;
-    const domainRes = validateRegistrableDomain(hostRes.value);
-    return domainRes.ok ? contractOk(raw) : contractErr("invalid_identifier", "origin", "origin");
-  }
-  if (raw.startsWith("http://")) {
-    const hostRes = parseOriginAuthority(raw.slice(7));
-    if (!hostRes.ok) return hostRes;
-    return hostRes.value === "127.0.0.1"
+  if (bytes === 0 || bytes > 256 || !PRINTABLE_ASCII_RE.test(raw)) return err();
+  const isHttps = raw.startsWith("https://");
+  if (!isHttps && !raw.startsWith("http://")) return err();
+  const m = AUTHORITY_RE.exec(raw.slice(isHttps ? 8 : 7));
+  if (m === null || (m[2] !== undefined && Number(m[2]) > 65535)) return err();
+  const host = m[1] ?? "";
+  return isHttps
+    ? validateRegistrableDomain(host).ok
       ? contractOk(raw)
-      : contractErr("invalid_identifier", "origin", "origin");
-  }
-  return contractErr("invalid_identifier", "origin", "origin");
+      : err()
+    : host === "127.0.0.1"
+      ? contractOk(raw)
+      : err();
 }
 
 export function validateBoundedText(
@@ -184,21 +155,34 @@ export interface EffectiveStateRevision {
   readonly modelGeneration: number;
 }
 
+export const EFFECTIVE_REVISION_KEYS = [
+  "consentRevision",
+  "decisionSettingsRevision",
+  "filterRevision",
+  "modelGeneration",
+  "preferencesRevision",
+] as const;
+
+export function revisionsEqual(a: EffectiveStateRevision, b: EffectiveStateRevision): boolean {
+  return EFFECTIVE_REVISION_KEYS.every((k) => a[k] === b[k]);
+}
+
+export function isOlderRevision(
+  candidate: EffectiveStateRevision,
+  current: EffectiveStateRevision,
+): boolean {
+  return EFFECTIVE_REVISION_KEYS.some((k) => candidate[k] < current[k]);
+}
+
 export function createEffectiveStateRevision(
   input: EffectiveStateRevision,
 ): ContractResult<EffectiveStateRevision> {
-  const checks: readonly (readonly [string, number])[] = [
-    ["preferencesRevision", input.preferencesRevision],
-    ["consentRevision", input.consentRevision],
-    ["filterRevision", input.filterRevision],
-    ["decisionSettingsRevision", input.decisionSettingsRevision],
-    ["modelGeneration", input.modelGeneration],
-  ];
-  const bad = checks.find(([, v]) => !Number.isSafeInteger(v) || v < 0);
-  if (bad !== undefined) {
-    return contractErr("invalid_number", bad[0], `${bad[0]} must be a non-negative integer.`);
-  }
-  return contractOk(Object.freeze({ ...input }));
+  const bad = Object.entries(input).find(
+    ([, v]) => typeof v !== "number" || !Number.isSafeInteger(v) || v < 0,
+  );
+  return bad !== undefined
+    ? contractErr("invalid_number", bad[0], bad[0])
+    : contractOk(Object.freeze({ ...input }));
 }
 
 export function nextEffectiveStateRevisionAfterReset(
@@ -433,40 +417,47 @@ export interface DecisionWaitSettingsDTO {
   readonly cacheEntries: number;
 }
 
+function inIntRange(v: number, min: number, max: number): boolean {
+  return Number.isSafeInteger(v) && v >= min && v <= max;
+}
+
+export interface WaitLimits {
+  readonly timeoutMsMin: number;
+  readonly timeoutMsMax: number;
+  readonly timeoutMsStep: number;
+  readonly windowMaxBelowItems: number;
+  readonly cacheEntriesMin: number;
+  readonly cacheEntriesMax: number;
+}
+
+export const DEFAULT_WAIT_LIMITS: WaitLimits = {
+  timeoutMsMin: 3000,
+  timeoutMsMax: 30000,
+  timeoutMsStep: 1000,
+  windowMaxBelowItems: 10,
+  cacheEntriesMin: 100,
+  cacheEntriesMax: 10000,
+};
+
 export function createDecisionWaitSettingsDTO(
   input: DecisionWaitSettingsDTO,
-  limits: ResolvedContractLimits = FIXTURE_CONTRACT_LIMITS,
+  limits: WaitLimits = DEFAULT_WAIT_LIMITS,
 ): ContractResult<DecisionWaitSettingsDTO> {
-  if (
-    !Number.isSafeInteger(input.timeoutMs) ||
-    input.timeoutMs < limits.timeoutMsMin ||
-    input.timeoutMs > limits.timeoutMsMax ||
-    (input.timeoutMs - limits.timeoutMsMin) % limits.timeoutMsStep !== 0
-  ) {
-    return contractErr("invalid_number", "timeoutMs", "Invalid timeoutMs.");
-  }
-  if (
-    !Number.isSafeInteger(input.windowItems) ||
-    input.windowItems < 1 ||
-    input.windowItems > limits.windowMaxBelowItems
-  ) {
-    return contractErr("invalid_number", "windowItems", "Invalid windowItems.");
-  }
-  if (
-    !Number.isSafeInteger(input.lookaheadItems) ||
-    input.lookaheadItems < 1 ||
-    input.lookaheadItems > input.windowItems
-  ) {
-    return contractErr("invalid_number", "lookaheadItems", "Invalid lookaheadItems.");
-  }
-  if (
-    !Number.isSafeInteger(input.cacheEntries) ||
-    input.cacheEntries < limits.cacheEntriesMin ||
-    input.cacheEntries > limits.cacheEntriesMax
-  ) {
-    return contractErr("invalid_number", "cacheEntries", "Invalid cacheEntries.");
-  }
-  return contractOk(Object.freeze({ ...input }));
+  const { timeoutMs, windowItems, lookaheadItems, cacheEntries } = input;
+  const bad =
+    !inIntRange(timeoutMs, limits.timeoutMsMin, limits.timeoutMsMax) ||
+    (timeoutMs - limits.timeoutMsMin) % limits.timeoutMsStep !== 0
+      ? "timeoutMs"
+      : !inIntRange(windowItems, 1, limits.windowMaxBelowItems)
+        ? "windowItems"
+        : !inIntRange(lookaheadItems, 1, windowItems)
+          ? "lookaheadItems"
+          : !inIntRange(cacheEntries, limits.cacheEntriesMin, limits.cacheEntriesMax)
+            ? "cacheEntries"
+            : null;
+  return bad !== null
+    ? contractErr("invalid_number", bad, bad)
+    : contractOk(Object.freeze({ ...input }));
 }
 
 export const OBSERVATION_UNAVAILABLE_REASONS = [
