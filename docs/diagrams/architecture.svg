@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="1012" viewBox="0 0 1140 1012" role="img" aria-label="unpolar architecture diagram">
+<svg xmlns="http://www.w3.org/2000/svg" width="1140" height="1200" viewBox="0 0 1140 1200" role="img" aria-label="unpolar architecture diagram">
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
@@ -8,7 +8,7 @@
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; }
   </style>
-  <rect x="0" y="0" width="1140" height="1012" fill="#ffffff" />
+  <rect x="0" y="0" width="1140" height="1200" fill="#ffffff" />
   <text x="40" y="34" font-size="18" font-weight="700" fill="#0f172a">unpolar — Module &amp; Manifest Architecture (R1)</text>
   <text x="40" y="54" font-size="12" fill="#475569">Generated from modules.yaml, Package.swift, TypeScript, and Python manifests (DIAG-01; do not hand-edit)</text>
   <g id="layer-platform" data-layer="platform">
@@ -48,11 +48,11 @@
       <text x="180" y="340" text-anchor="middle" font-size="10.5" fill="#475569">swift</text>
       <text x="180" y="356" text-anchor="middle" font-size="9.5" fill="#64748b">swiftpm:ConsentAdapters, swiftp...</text>
     </g>
-    <g class="module" id="module-content-filtering" data-module="content-filtering" data-layer="feature" data-languages="" data-manifests="">
+    <g class="module" id="module-content-filtering" data-module="content-filtering" data-layer="feature" data-languages="typescript" data-manifests="ts:@unpolar/content-filtering">
       <rect x="328" y="298" width="224" height="72" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" />
       <text x="440" y="322" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">content-filtering</text>
-      <text x="440" y="340" text-anchor="middle" font-size="10.5" fill="#475569">feature</text>
-      <text x="440" y="356" text-anchor="middle" font-size="9.5" fill="#64748b">declared module</text>
+      <text x="440" y="340" text-anchor="middle" font-size="10.5" fill="#475569">typescript</text>
+      <text x="440" y="356" text-anchor="middle" font-size="9.5" fill="#64748b">ts:@unpolar/content-filtering</text>
     </g>
     <g class="module" id="module-filter-settings" data-module="filter-settings" data-layer="feature" data-languages="swift" data-manifests="swiftpm:FilterSettingsAdapters,swiftpm:FilterSettingsComposition,swiftpm:FilterSettingsDomain,swiftpm:FilterSettingsTests">
       <rect x="588" y="298" width="224" height="72" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.6" />
@@ -109,19 +109,32 @@
       <text x="700" y="920" text-anchor="middle" font-size="9.5" fill="#64748b">declared module</text>
     </g>
   </g>
+  <g id="layer-external" data-layer="external">
+    <rect x="40" y="1012" width="1060" height="132" rx="12" fill="#fffbeb" stroke="#b45309" stroke-width="1.8" />
+    <text x="56" y="1036" font-size="13" font-weight="700" fill="#b45309">External Dependencies</text>
+    <g class="module" id="module-@unpolar/sites" data-module="@unpolar/sites" data-layer="external" data-languages="" data-manifests="">
+      <rect x="458" y="1050" width="224" height="72" rx="8" fill="#ffffff" stroke="#d97706" stroke-width="1.6" />
+      <text x="570" y="1074" text-anchor="middle" font-size="13" font-weight="600" fill="#0f172a">@unpolar/sites</text>
+      <text x="570" y="1092" text-anchor="middle" font-size="10.5" fill="#475569">external</text>
+      <text x="570" y="1108" text-anchor="middle" font-size="9.5" fill="#64748b">declared module</text>
+    </g>
+  </g>
   <g id="edges" fill="none" stroke="#475569" stroke-width="1.6">
-    <path class="edge" data-from="consent" data-to="shared-contracts" data-sources="modules.yaml,swiftpm" d="M 180 370 C 180 428, 365 428, 365 486" marker-end="url(#arrow)" />
-    <path class="edge" data-from="filter-settings" data-to="shared-contracts" data-sources="modules.yaml,swiftpm" d="M 700 370 C 700 428, 402 428, 402 486" marker-end="url(#arrow)" />
-    <path class="edge" data-from="model-management" data-to="shared-contracts" data-sources="modules.yaml,swiftpm" d="M 960 370 C 960 428, 440 428, 440 486" marker-end="url(#arrow)" />
+    <path class="edge" data-from="consent" data-to="shared-contracts" data-sources="modules.yaml,swiftpm" d="M 180 370 C 180 428, 360 428, 360 486" marker-end="url(#arrow)" />
+    <path class="edge" data-from="content-filtering" data-to="@unpolar/sites" data-sources="typescript" d="M 402 370 C 402 710, 570 710, 570 1050" marker-end="url(#arrow)" />
+    <path class="edge" data-from="content-filtering" data-to="shared-contracts" data-sources="modules.yaml,typescript" d="M 477 370 C 477 428, 392 428, 392 486" marker-end="url(#arrow)" />
+    <path class="edge" data-from="filter-settings" data-to="shared-contracts" data-sources="modules.yaml,swiftpm" d="M 700 370 C 700 428, 424 428, 424 486" marker-end="url(#arrow)" />
+    <path class="edge" data-from="model-management" data-to="shared-contracts" data-sources="modules.yaml,swiftpm" d="M 960 370 C 960 428, 456 428, 456 486" marker-end="url(#arrow)" />
     <path class="edge" data-from="platform-apple" data-to="consent" data-sources="modules.yaml" d="M 105 182 C 105 240, 180 240, 180 298" marker-end="url(#arrow)" />
     <path class="edge" data-from="platform-apple" data-to="filter-settings" data-sources="modules.yaml" d="M 142 182 C 142 240, 700 240, 700 298" marker-end="url(#arrow)" />
     <path class="edge" data-from="platform-apple" data-to="model-management" data-sources="modules.yaml" d="M 180 182 C 180 240, 960 240, 960 298" marker-end="url(#arrow)" />
-    <path class="edge" data-from="platform-apple" data-to="shared-contracts" data-sources="modules.yaml" d="M 217 182 C 217 334, 477 334, 477 486" marker-end="url(#arrow)" />
+    <path class="edge" data-from="platform-apple" data-to="shared-contracts" data-sources="modules.yaml" d="M 217 182 C 217 334, 488 334, 488 486" marker-end="url(#arrow)" />
     <path class="edge" data-from="platform-apple" data-to="tokens" data-sources="modules.yaml" d="M 254 182 C 254 334, 662 334, 662 486" marker-end="url(#arrow)" />
     <path class="edge" data-from="platform-apple-ios" data-to="platform-apple" data-sources="modules.yaml" d="M 328 146 L 292 146" marker-end="url(#arrow)" />
     <path class="edge" data-from="platform-apple-macos" data-to="platform-apple" data-sources="modules.yaml" d="M 700 182 C 700 200, 217 200, 217 182" marker-end="url(#arrow)" />
-    <path class="edge" data-from="platform-web-extension" data-to="shared-contracts" data-sources="modules.yaml,typescript" d="M 922 182 C 922 334, 514 334, 514 486" marker-end="url(#arrow)" />
-    <path class="edge" data-from="platform-web-extension" data-to="tokens" data-sources="modules.yaml" d="M 997 182 C 997 334, 737 334, 737 486" marker-end="url(#arrow)" />
+    <path class="edge" data-from="platform-web-extension" data-to="content-filtering" data-sources="modules.yaml,typescript" d="M 904 182 C 904 240, 440 240, 440 298" marker-end="url(#arrow)" />
+    <path class="edge" data-from="platform-web-extension" data-to="shared-contracts" data-sources="modules.yaml,typescript" d="M 960 182 C 960 334, 520 334, 520 486" marker-end="url(#arrow)" />
+    <path class="edge" data-from="platform-web-extension" data-to="tokens" data-sources="modules.yaml" d="M 1016 182 C 1016 334, 737 334, 737 486" marker-end="url(#arrow)" />
   </g>
-  <text x="40" y="994" font-size="11" fill="#64748b">Legend: Arrow A -&gt; B means A depends on B (union of modules.yaml, SwiftPM, TypeScript, and Python manifests).</text>
+  <text x="40" y="1182" font-size="11" fill="#64748b">Legend: Arrow A -&gt; B means A depends on B (union of modules.yaml, SwiftPM, TypeScript, and Python manifests).</text>
 </svg>

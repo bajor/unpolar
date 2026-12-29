@@ -1,5 +1,6 @@
 packages:
   - "shared/contracts/ts"
+  - "features/content-filtering/ts"
   - "platform/web-extension"
 
 allowBuilds:

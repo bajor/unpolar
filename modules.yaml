@@ -69,8 +69,8 @@ modules:
   - id: content-filtering
     path: features/content-filtering
     kind: feature
-    languages: []
-    depends_on: []
+    languages: [typescript]
+    depends_on: [shared-contracts]
     requirements: []
     release: R1
     device_perf: true
@@ -110,7 +110,7 @@ modules:
     path: platform/web-extension
     kind: platform
     languages: [typescript]
-    depends_on: [shared-contracts, tokens]
+    depends_on: [shared-contracts, tokens, content-filtering]
     requirements: []
     release: R1
     device_perf: true

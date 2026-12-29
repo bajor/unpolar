@@ -40,6 +40,7 @@ jobs:
       run_perf_evidence: ${{ steps.scope.outputs.run_perf_evidence }}
       run_consent: ${{ steps.scope.outputs.run_consent }}
       run_filter_settings: ${{ steps.scope.outputs.run_filter_settings }}
+      run_content_filtering: ${{ steps.scope.outputs.run_content_filtering }}
       run_model_management: ${{ steps.scope.outputs.run_model_management }}
       run_platform_apple: ${{ steps.scope.outputs.run_platform_apple }}
       run_platform_apple_ios: ${{ steps.scope.outputs.run_platform_apple_ios }}
@@ -352,6 +353,39 @@ jobs:
         with:
           name: results-filter-settings-swift-${{ github.sha }}
           path: build/results/filter-settings/**/*
+          if-no-files-found: error
+  content-filtering-ts:
+    name: 'content-filtering: typescript module-check (TYPE-01 TEST-01 PERF-06 SITE-01)'
+    needs:
+      - plan
+      - check-fast-portable
+      - hygiene
+    if: needs.plan.outputs.run_content_filtering == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.11.7
+          python-version: '3.12'
+          enable-cache: true
+      - name: Sync tooling environment
+        run: uv sync --frozen --no-install-project
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Sync TypeScript workspace dependencies
+        run: make sync-ts
+      - name: Run content-filtering (typescript) module check
+        run: make module-check MODULE=content-filtering LANG=typescript
+      - name: Upload content-filtering (typescript) test results
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-content-filtering-ts-${{ github.sha }}
+          path: build/results/content-filtering/**/*
           if-no-files-found: error
   model-management-swift:
     name: 'model-management: swift module-check (TYPE-01 TEST-01 MODEL-03 MODEL-04 PERF-08 DEC-01 DEC-02 PROP-01; manual macos-26 advisory)'
@@ -719,6 +753,7 @@ jobs:
       - hygiene
       - consent-swift
       - filter-settings-swift
+      - content-filtering-ts
       - model-management-swift
       - platform-apple-swift
       - platform-apple-ios-swift
@@ -806,6 +841,7 @@ jobs:
       - check-fast-swift
       - consent-swift
       - filter-settings-swift
+      - content-filtering-ts
       - model-management-swift
       - platform-apple-swift
       - platform-apple-ios-swift
