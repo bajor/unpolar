@@ -32,7 +32,7 @@ capture and GitHub-backed Entire Trails under `--project gh/bajor`).
      - `github.com/bajor/unpolar` (public) — product monorepo (freed by
        renaming the project website repository below).
      - `github.com/bajor/unpolar-website` (public) — public project website,
-       served by GitHub Pages at <https://bajor.github.io/unpolar-website/>
+       served by GitHub Pages at <https://unpolar.app/>
        (renamed from `github.com/bajor/unpolar`, amending
        [ADR-0069](0069-r1-testflight-beta-and-website-invitations.md) URL
        references only; the TestFlight external beta scope is unchanged).

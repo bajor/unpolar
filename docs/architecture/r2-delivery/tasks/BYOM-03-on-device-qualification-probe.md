@@ -5,7 +5,7 @@ trail: BYOM
 repository: github.com/bajor/unpolar-inference
 depends_on: ["BYOM-02"]
 status: Deferred
-release: R3
+release: R5
 ---
 # BYOM-03. Isolated crash-safe on-device qualification probe
 
@@ -26,9 +26,14 @@ before atomic activation, without risking the working active model.
 1. Implement `OnDeviceQualificationProbe` in `DecisionKit` with atomic
    `probe_in_progress` marker persistence:
    - Writes the candidate digest marker before loading weights and clears it
-     only after clean unload; if the OS kills the process via Jetsam mid-probe,
-     the next launch detects the marker, permanently rejects that candidate
-     digest for exceeding memory and preserves the previously active tuple.
+     only after clean unload; if the OS kills the process via Jetsam (or the
+     user force-quits) mid-probe, the next launch detects the marker, records
+     `InterruptedProbe` and **refuses automatic resume** (`NoAutoResumeCrashLoop`,
+     matching [FV-04](FV-04-product-tla-jetsam-probe-activation-sync-and-skill.md))
+     while preserving the previously active tuple. An explicit user-initiated
+     retry remains allowed only after a clear warning explaining that the
+     previous qualification attempt was terminated for memory/crash pressure;
+     never auto-resume a crashed candidate.
    - Measures real `ledger_phys_footprint_peak` during `mmap` load, context
      allocation and fixture decode against the profile cap (`<= 124 MiB` iOS /
      `<= 730 MiB` macOS XPC service, `ADR-0072`, accounting for the approved BYOM-01 app-vs-handler
@@ -51,5 +56,8 @@ before atomic activation, without risking the working active model.
 
 - Automated unit and device-lab tests confirm: a valid non-basal candidate
   returns `Admitted` with recorded peak memory and latency; a seeded memory
-  overflow, `NaN` logit, slow timeout failure, or simulated mid-probe Jetsam
-  termination returns `Rejected` and never modifies the active `ModelTuple`.
+  overflow, `NaN` logit, or slow timeout failure returns `Rejected` and never
+  modifies the active `ModelTuple`; a simulated mid-probe Jetsam termination
+  yields `InterruptedProbe` on next launch, refuses automatic resume
+  (`NoAutoResumeCrashLoop`), preserves the previously active `ModelTuple`, and
+  permits retry only on explicit user action after warning.

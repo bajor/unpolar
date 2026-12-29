@@ -39,12 +39,12 @@ inputs:
     notices: [Apache-2.0 NOTICE, Qwen attribution]
   - id: llama-cpp
     kind: runtime
-    scope: inference
+    scope: inference-and-training
     source: https://github.com/ggml-org/llama.cpp
     tag: b12110
     license: MIT
     status: approved
-    uses: [on-device inference engine in DecisionKit]
+    uses: [R1 on-device inference engine in DecisionKit, late-R1 071c/071d off-device BF16 conversion and Q4 quantization (ADR-0077), R6+ off-device Python GGUF converter in unpolar-post-training (ADR-0090)]
     notices: [MIT LICENSE]
   - id: basal-engine
     kind: tool
@@ -54,7 +54,49 @@ inputs:
     tag: v2.8.1
     license: Apache-2.0
     status: approved
-    uses: [format-2 vector request bodies, basal-selfcheck reference, basal-finetune, basal-fuse-adapter, basal-export-gguf, basal-calibrate, basal-serve]
+    uses: [R1 format-2 vector request bodies, R1 basal-selfcheck reference, R1 basal-serve reference, R1/optional basal-fuse-adapter and basal-export-gguf compatibility (decoupled from R2+ engine and R6+ training per ADR-0090)]
+    notices: [Apache-2.0 NOTICE]
+  # Approved in docs/14 register. Late-R1 071c's initial unpolar-post-training
+  # licenses.yaml explicitly lists Remek/basal-omni-pico, -GGUF, and llama.cpp
+  # b12110 (with Python post-training environment in uv.lock / pod image;
+  # [assumption] torch/transformers are expected in that runtime for BF16
+  # conversion); R6 adds explicit pytorch/hf-transformers/hf-peft/hf-trl
+  # entries to licenses.yaml when local-training activates (ADR-0055, ADR-0090).
+  - id: pytorch
+    kind: tool
+    scope: training-only
+    source: https://github.com/pytorch/pytorch
+    tag: pinned-in-unpolar-post-training-lockfile
+    license: BSD-3-Clause
+    status: approved
+    uses: [R6+ off-device open LoRA fine-tuning and derivation in unpolar-post-training (ADR-0090)]
+    notices: [BSD-3-Clause LICENSE]
+  - id: hf-transformers
+    kind: tool
+    scope: training-only
+    source: https://github.com/huggingface/transformers
+    tag: pinned-in-unpolar-post-training-lockfile
+    license: Apache-2.0
+    status: approved
+    uses: [R6+ off-device model loading, fine-tuning, and derivation in unpolar-post-training (ADR-0090)]
+    notices: [Apache-2.0 NOTICE]
+  - id: hf-peft
+    kind: tool
+    scope: training-only
+    source: https://github.com/huggingface/peft
+    tag: pinned-in-unpolar-post-training-lockfile
+    license: Apache-2.0
+    status: approved
+    uses: [R6+ off-device open LoRA fine-tuning and adapter merge in unpolar-post-training (ADR-0090)]
+    notices: [Apache-2.0 NOTICE]
+  - id: hf-trl
+    kind: tool
+    scope: training-only
+    source: https://github.com/huggingface/trl
+    tag: pinned-in-unpolar-post-training-lockfile
+    license: Apache-2.0
+    status: approved
+    uses: [R6+ off-device open LoRA fine-tuning orchestration in unpolar-post-training (ADR-0090)]
     notices: [Apache-2.0 NOTICE]
   # Bundled in the app: filter-settings derives each site pattern's
   # registrable domain from it (ADR-0045). Its test cases are CC0 fixtures.

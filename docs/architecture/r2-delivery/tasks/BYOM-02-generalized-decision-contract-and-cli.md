@@ -3,9 +3,9 @@ type: Issue
 id: "BYOM-02"
 trail: BYOM
 repository: github.com/bajor/unpolar-inference
-depends_on: ["BYOM-01", "ENG-03", "ENG-05", "065-bdd"]
+depends_on: ["BYOM-01", "ENG-03", "ENG-05", "065a", "R4-08"]
 status: Deferred
-release: R3
+release: R5
 ---
 # BYOM-02. Generalized non-basal decision contract, static validator and `decisions qualify` CLI
 
@@ -19,8 +19,10 @@ and [ENG-03](ENG-03-independent-tokenizer-and-deterministic-checks.md).
 
 ## Read first
 
-- [ENG-05](ENG-05-replace-llama-cpp-with-the-rust-engine.md): BYOM qualifies on
-  the Rust engine, not llama.cpp
+- [ENG-05](ENG-05-replace-llama-cpp-with-the-rust-engine.md),
+  [ENG-05b](ENG-05b-unpolar-rust-engine-cutover-and-uvocab.md), and
+  [REL-R2-01](REL-R2-01-r2-release-signoff-and-cutover-closure.md): BYOM
+  qualifies on the shipped R2 Rust engine, not llama.cpp
   ([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md))
 - [Task BYOM-01](BYOM-01-custom-model-verification-architecture.md) and its
   approved specs in [section 36](../../36-custom-model-verification-and-import.md)
@@ -41,7 +43,14 @@ and [ENG-03](ENG-03-independent-tokenizer-and-deterministic-checks.md).
    `basal-format-2` and the approved generalized declarative decision adapters
    for non-basal models across the configured pluggable backend adapters,
    enforcing the engine-determined GGUF architecture, GGML operator and
-   quantization allowlist with zero executable code in model bundles.
+   quantization allowlist with zero executable code in model bundles. Implement
+   the `BYOM-01`-specified `declarative-v2` reference renderer and commit the
+   frozen synthetic Apache-2.0 golden conformance fixtures under
+   `contract/declarative-v2/` (keyed by `(decision_contract,
+   canonical_vocab_sha256, render_config_sha256)` per
+   [`uvocab-v1-format.md` §3.1](../../specs/uvocab-v1-format.md#31-render_config_sha256-framing-dec-01--tool-01-golden-fixture-key))
+   consumed by R5+ `DEC-02` and R6+ `TOOL-01` train/serve prompt-parity checks
+   ([ADR-0090](../../adr/0090-decouple-from-basal-from-r2-onward.md)).
 2. Implement `StaticAdmissionValidator` in `unpolar-admission` (exposed through
    `DecisionKit`) checking all static criteria without allocating model weights:
    SHA-256 digests, archive bounds (no path traversal, zip-bomb or executable
@@ -68,5 +77,11 @@ and [ENG-03](ENG-03-independent-tokenizer-and-deterministic-checks.md).
   criterion class (over-cap file, executable entry, missing single-token option
   code, `n_ctx` overflow, a ggml `CPU_REPACK` buffer, bad digest, invalid
   calibration).
+- `contract/declarative-v2/` contains the `BYOM-01`-specified frozen synthetic
+  Apache-2.0 golden conformance fixtures (keyed by `(decision_contract,
+  canonical_vocab_sha256, render_config_sha256)` per
+  [`uvocab-v1-format.md` §3.1](../../specs/uvocab-v1-format.md#31-render_config_sha256-framing-dec-01--tool-01-golden-fixture-key)),
+  and `DEC-02` tests confirm `unpolar-core` reproduces them byte- and
+  token-exactly.
 - `REQ-USER-MODELS` and `REQ-MODEL-ATOMIC` tests stay tagged for `TRACE-01`.
 - Existing R1 `basal` bundled defaults keep passing without regression.

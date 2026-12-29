@@ -55,10 +55,12 @@ resource framework supply the exact platform default to both processes.
    binary stub (never a resource-only pseudobundle): configure `Embed & Sign` on
    the containing `.app` **only** (`Frameworks/` on iOS/iPadOS,
    `Contents/Frameworks/` on macOS), and configure `Do Not Embed` on
-   `SafariExtension.appex` with `@rpath` (`LD_RUNPATH_SEARCH_PATHS` including
-   `@executable_path/../../Frameworks` on iOS/iPadOS and
-   `@executable_path/../../../../Frameworks` on macOS, preventing Apple
-   submission rejection `ITMS-90206`), using cross-volume-safe APFS clonefile
+   `SafariExtension.appex` and on the macOS XPC service
+   (`Contents/XPCServices/app.unpolar.macos.inference-xpc.xpc`) with `@rpath`
+   (`LD_RUNPATH_SEARCH_PATHS` including `@executable_path/../../Frameworks` on
+   iOS/iPadOS and `@executable_path/../../../../Frameworks` on macOS for both
+   `.appex` and `.xpc`, preventing Apple submission rejection `ITMS-90206` and
+   duplicate weight copies), using cross-volume-safe APFS clonefile
    (`cp -c "$SRC" "$DST" 2>/dev/null || cp "$SRC" "$DST"`, avoiding `EXDEV` on
    external `DerivedData`) with explicit input/output file lists in the bundle
    copy phase (and skipping the 812 MB GGUF weights during `swift test`),
@@ -73,10 +75,12 @@ resource framework supply the exact platform default to both processes.
    the generated packaged Acknowledgements.
 4. Implement `make model-size-built` (`MODEL-02`) and add it to the GitHub Actions
    PR steps (while `063` wires/enforces `make model-size-built` in `P17`'s
-   `release` pipelines once they exist): inspect the built `.app` and `.appex`
+   `release` pipelines once they exist): inspect the built `.app`, `.appex`,
+   and macOS `.xpc` (`Contents/XPCServices/app.unpolar.macos.inference-xpc.xpc`)
    archives, fail if any target embeds the wrong platform's model, duplicates
-   weights, nests a framework inside `.appex/Frameworks` (`ITMS-90206` guard),
-   or exceeds the profile cap (`572 MiB` iOS, `858 MiB` macOS).
+   weights, nests a framework inside `.appex/Frameworks` or
+   `.xpc/Contents/Frameworks` (`ITMS-90206` guard), or exceeds the profile cap
+   (`572 MiB` iOS, `858 MiB` macOS).
 
 ## Verification and evidence
 

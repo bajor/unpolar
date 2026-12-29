@@ -1,6 +1,6 @@
 ---
 type: ADR
-status: Proposed
+status: Accepted
 amends: "0055 (until the talk the project ships R1 and R2, and the talk's subject is the project's own engine), 0058 and 0059 (R2 ships before the talk), 0071 (R2 ships before the talk), 0072 (ANE-01 moves before the talk with R2), 0074 (R2 ships before the talk; llama.cpp is removed in R2; no kernel of the project's own, so backend-custom-pico is withdrawn), section 34.6 (Gate G1 is decided)"
 amended_by: "0080 (requires Static Arena + verify_plan + TrackingSystemAlloc and green FORM-01, FORM-02 and TCB-01 via FV-03 before ENG-05 removes llama.cpp), 0081 (the training loops move to R3; renumbered R4 by 0084), 0082 (dense models only; MoE refused at import), 0083 (withdraws deterministic inference and track DTI), 0084 (splits R2 into R2 engine-first before DSS June 2027 and R3 BYOM/ANE/sites after DSS or earlier if R2 finishes ahead of schedule, unblocks ENG-01 from BYOM-01, and replaces the binary ggml patch ban with POL-01-protected ggml.patches[]), 0085 (splits ENG-04b hybrid graph + sliced lm_head and ENG-05b product cutover; hardens FFI ABI, type-level design, formal verification, and PERF-13)"
 ---

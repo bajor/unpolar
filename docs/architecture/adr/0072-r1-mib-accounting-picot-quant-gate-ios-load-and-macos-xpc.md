@@ -2,7 +2,7 @@
 type: ADR
 status: Accepted
 amends: "ADR-0022 (macos-decision runtime runs in a persistent XPC service rather than inside the ephemeral SafariWebExtensionHandler process), ADR-0023 (standardizes all memory caps, ledgers, and headroom formulas on binary MiB), ADR-0064 (aligns MiB unit consistency, adds pico-t quantization/vocabulary benchmark gate, and adds iOS real-load Jetsam/mmap thrashing qualification gate), ADR-0065 (retains iPad Air M3 as automated CI floor-mobile while adding a mandatory 6 GB RAM iPhone real-load Safari pressure release gate for iOS R1)"
-amended_by: "0075 (R2, with ANE-01, ships before the talk), 0077 (adds late-R1 BF16->Q4_K_M quantization on RunPod in unpolar-post-training, 4-bit iOS qualification, and R1 Hugging Face publication track 071c–071g), 0085 (aligns 078p real-load gate hardware target with REQ-DEVICE-FLOOR: tightest admitted >= 8 GB mobile floor device rather than an excluded 6 GB iPhone)"
+amended_by: "0075 (R2, with ANE-01, ships before the talk), 0077 (adds late-R1 BF16->Q4_K_M quantization on RunPod in unpolar-post-training, 4-bit iOS qualification, and R1 Hugging Face publication track 071c–071g), 0083 (withdraws deterministic inference DEC-03 and DTI-01..DTI-03), 0084 (splits R2 engine-first before the talk and moves Core ML ANE-01 to R3), 0085 (aligns 078p real-load gate hardware target with REQ-DEVICE-FLOOR: tightest admitted >= 8 GB mobile floor device rather than an excluded 6 GB iPhone)"
 ---
 # ADR-0072: R1 MiB memory standardization, `pico-t` quantization/vocab benchmark gate, iOS real-load Jetsam/`mmap` gate, and persistent macOS XPC inference service
 
@@ -22,9 +22,14 @@ trim on `runpod.com`, 4-bit iOS qualification under the `071b` and `078p`
 gates, and public Hugging Face publication of qualified `pico-t` from the Mac.
 
 **Amended on 2026-12-18 UTC by
-[ADR-0075](0075-r2-before-the-talk-and-one-rust-engine.md):** R2, with
-ANE-01, ships after R1 and before the June 2027 talk; where the text below
-says "post-June 2027", ADR-0075 moves it before the talk.
+[ADR-0075](0075-r2-before-the-talk-and-one-rust-engine.md)** *(and subsequently
+amended on 2026-12-23/24 UTC by
+[ADR-0083](0083-withdraw-deterministic-inference.md) and
+[ADR-0084](0084-r2-engine-first-type-design-and-hardening.md))*: R2 ships
+engine-first after R1 and before the June 2027 talk; Deterministic Inference
+(`DEC-03` / `DTI`) is withdrawn by `ADR-0083`, and Core ML `ANE-01` moves to
+**R3** (after the talk, or earlier if R2 finishes ahead of schedule) per
+`ADR-0084`.
 
 ## Context
 
@@ -71,7 +76,9 @@ R1 remains strictly inference-only (`ADR-0055`), with **Deterministic
 Inference qualification** ([section 35](../35-deterministic-inference.md),
 [ADR-0061](0061-deterministic-inference-in-r2.md)) and **Core ML / ANE
 (`MLState`) fallback backend** ([ANE-01](../r2-delivery/tasks/ANE-01-coreml-ane-mlstate-backend.md))
-explicitly scoped to **R2** (post-June 2027).
+explicitly scoped to **R2** (post-June 2027) *[amended by ADR-0083/0084:
+Deterministic Inference (`DEC-03`/`DTI`) is withdrawn by ADR-0083; Core ML
+`ANE-01` moves to **R3** per ADR-0084]*.
 
 ## Decision
 
@@ -215,7 +222,9 @@ explicitly scoped to **R2** (post-June 2027).
   (`MLState`) fallback backend**
   ([ANE-01](../r2-delivery/tasks/ANE-01-coreml-ane-mlstate-backend.md)) remain
   explicitly scoped to **R2** (post-June 2027) as future `InferencePort` /
-  `DecisionEngine` milestones.
+  `DecisionEngine` milestones *[amended by ADR-0083/0084: Deterministic
+  Inference (`DEC-03`/`DTI-01`..`DTI-03`) is withdrawn by ADR-0083; Core ML
+  `ANE-01` is scoped to **R3** per ADR-0084]*.
 
 ## Consequences and verification
 

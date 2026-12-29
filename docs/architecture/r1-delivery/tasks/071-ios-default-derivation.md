@@ -46,7 +46,7 @@ status: Planned
    200–300 post Apache-2.0 PL+EN golden set and publishes the winning release
    variant; PyTorch/CPU FP32
    reference fixture generation for `O07` non-BLAS validation stays deferred to
-   post-R1 `O07` / `unpolar-training`, keeping PyTorch/safetensors out of R1
+   post-R1 `O07` / `unpolar-post-training`, keeping PyTorch/safetensors out of R1
    `unpolar-inference`; R1 `MODEL-05` verifies `pico-t` directly against GGUF
    `pico` / `basal-serve`). Stock R1
    `pico-t` carries its primary's stock calibration temperatures (no refit

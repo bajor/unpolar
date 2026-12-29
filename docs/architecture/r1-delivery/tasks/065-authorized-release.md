@@ -42,7 +42,7 @@ external beta release rather than App Store submission
    + `/beta/` and in Polish on `/pl/` + `/pl/beta/`, using plain hyperlinks with
    zero `<form>`, `<script>`, or email collection, passing `WEB-01` and
    `verify-website-sync`) to `github.com/bajor/unpolar-website`
-   (<https://bajor.github.io/unpolar-website/>). Record release identity, actual Apple
+   (<https://unpolar.app/>). Record release identity, actual Apple
    Beta App Review and TestFlight invitation state, active invitation URLs,
    supported configuration and follow-up ownership. Provide the user the real
    outcome and URLs.
@@ -52,7 +52,7 @@ external beta release rather than App Store submission
 Match published identifiers/digests to task 064, confirm the authorized
 TestFlight external beta and Beta App Review state using the authoritative App
 Store Connect / TestFlight workflow, verify the live website invitation links on
-`https://bajor.github.io/unpolar-website/` (`/beta/` and `/pl/beta/`), and verify the
+`https://unpolar.app/` (`/beta/` and `/pl/beta/`), and verify the
 released TestFlight install on `floor-mobile` + `floor-mac` when available. Keep
 private credentials and review access details outside public records.
 

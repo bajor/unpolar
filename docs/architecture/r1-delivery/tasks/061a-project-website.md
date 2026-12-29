@@ -74,7 +74,7 @@ already holds for the release, so it cannot state something the app does not.
    ([GitHub Pages documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/about-github-pages#data-collection)).
 4. **[user requirement, 2026-12-01 UTC]** The live host target is GitHub Pages:
    the public repository `github.com/bajor/unpolar-website`, served at
-   <https://bajor.github.io/unpolar-website/> ([section 5.1](../../05-monorepo.md#51-repository-set)).
+   <https://unpolar.app/> ([section 5.1](../../05-monorepo.md#51-repository-set)).
    In this task, keep the built site inside `github.com/bajor/unpolar` (`tools/repo
    website` and `make check-website`, `WEB-01`), leaving legacy JS/Playwright
    cleanup and sync-guard installation on `github.com/bajor/unpolar-website` to `061c`,

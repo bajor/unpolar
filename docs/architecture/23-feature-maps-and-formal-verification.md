@@ -49,14 +49,14 @@ verifies the pinned JRE/TLC toolchain against a minimal canary specification on
 
 | Model (R2+) | Owner / card | Invariants |
 |---|---|---|
-| `EngineSessionIsolation.tla` (`unpolar-inference`) | `FV-03` / `ENG-04` | Interleavings of `prefill`, `seq_copy`, `eval_question`, `cancel`, `evict`, and `handler_restart` never leak KV/GDN state across items (`A, B, A` state isolation) and never let a canceled generation write results |
-| `ByomJetsamProbe.tla` (`unpolar`) | `FV-04` / `BYOM-03` | Non-deterministic `JetsamSigkill` at any step of `OnDeviceQualificationProbe` never corrupts the active `ModelTuple` (`REQ-MODEL-ATOMIC`) and permanently rejects a killed candidate on next launch (zero crash loop) |
+| `EngineSessionIsolation.tla` (`unpolar-inference`) | `FV-03` / `ENG-04b` | Interleavings of the 9 `ADR-0085` actions (`PrefillChunk`, `EvalChunk`, `seq_copy`, `LangSwitchReprefill`, `AbortToDirty`, `SupersedeTimeout`, `Reset`, `Evict`, `Reload`) enforce the 4 invariants `NoEvalOnDirtyArena`, `Seq0MatchesActiveItemAndLang`, `MonotonicGenerationNoStaleWrite`, and `CleanAfterResetOrEvict` (zero cross-item KV/GDN state leak and no stale generation writing results) |
+| `ByomJetsamProbe.tla` (`unpolar`) | `FV-04` / `BYOM-03` | Non-deterministic `JetsamSigkill` at any step of `OnDeviceQualificationProbe` never corrupts the active `ModelTuple` (`REQ-MODEL-ATOMIC`) and enforces `NoAutoResumeCrashLoop` (refuses automatic resume on next launch so zero crash loop can occur, while allowing an explicit user-initiated retry after warning) |
 | `ModelActivationRollback.tla` (`model-management`) | `FV-04` / `077`, `BYOM-04` | Never activate an unvalidated or mismatched tuple, including one whose context cannot hold the saved filters' longest prompt; at most one active generation; an interrupted swap leaves the previous tuple usable |
 
 Each model is TLA+, checked with the `statechart` skill's checker at a pinned
 version, and stored in the owning feature/repository directory. A model run
 records its bounds and fails on timeout, zero explored states, or a stale
-`sync_commit`. Each invariant also has a property test against the real
+`covered_tree_sha256`. Each invariant also has a property test against the real
 Swift/Rust transition (`PROP-01`): the model checks the interleavings, the
 property test checks the code.
 
@@ -73,11 +73,11 @@ property test checks the code.
    code, plus `ASan`/`UBSan`/`TSan` over the compiled `ggml` C/C++ boundary.
    Optimizing strictly for correctness ([ADR-0084](adr/0084-r2-engine-first-type-design-and-hardening.md),
    [ADR-0085](adr/0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md)),
-   `cargo xtask check-formal` runs parametric small-`N` Kani harnesses (`N <= 16`
-   buffers / `N <= 8` hash slots, `30 min` hard wall-clock timeout to catch
-   hung CBMC solvers), Miri, `trybuild`, sanitizers, and the committed
-   `cargo-fuzz` corpus on PR Stage `B`, Nightly, and release without artificial
-   `<= 3 min` / `<= 20 min` CI time throttling.
+   `cargo xtask check-formal` runs parametric small-`N` Kani harnesses (`N <= 8`
+   tensor intervals / `capacity <= 8` hash slots, `30 min` hard wall-clock
+   timeout to catch hung CBMC solvers), Miri, `trybuild`, sanitizers, and the
+   committed `cargo-fuzz` corpus on PR Stage `B`, Nightly, and release without
+   artificial `<= 3 min` / `<= 20 min` CI time throttling.
    Every `kani::assume(...)` must cite an explicit contract invariant (`LINT-01`,
    `POL-01`).
 
@@ -86,19 +86,46 @@ property test checks the code.
    runs (`result_cache_bytes = 0`) by checking
    `measured_residual_mib = engine_peak_mib - certified_arena_mib <= total_tcb_mib`,
    `0 B` Rust hot-path allocations (TLS fail-open `TrackingSystemAlloc`),
-   backend-aware `malloc_get_all_zones` across all Darwin zones (`@autoreleasepool`
-   on Metal), and non-positive `ledger_phys_footprint` monotonic slope (`<= 0`)
-   across `eval_item` iterations `10..100..200` ([ADR-0085](adr/0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md))
-   against protected [`contract/hardware-tcb.yaml`](specs/hardware-tcb.example.yaml)
+   backend-aware `malloc_get_all_zones` (`malloc_statistics_t.size_in_use`,
+   with `vm_deallocate` and `@autoreleasepool` on Metal) and bounded-delta
+   stability (`delta(10->200) <= max_jitter_kib && delta(100->200) <= max_jitter_kib`)
+   on `malloc_zones` and `ledger_phys_footprint` separately across `eval_item`
+   iterations `10..100..200` ([ADR-0085](adr/0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md))
+   against `POL-01`-protected [`formal/hardware-tcb.yaml`](specs/hardware-tcb.example.yaml)
    on every `floor-mobile` and `floor-mac` run in `PERF-11` and `PERF-13`.
 
+4. **`CLASS-01` (blocking same-model engine classification parity verification, card `CLASS-R2-01`, R2 and R3+, [ADR-0096](adr/0096-r2-r3-formal-engine-classification-parity-verification.md)):**
+   bridges memory/session safety (`FORM-01`/`FORM-02`/`TCB-01`) to end-to-end
+   real-model classification correctness on the exact same R1 bundled models
+   (`basal-omni-pico` and `pico-t`), comparing every post-engine R2, R3, and R4
+   build directly against immutable `llama.cpp b12110` references frozen in
+   `CLASS-R2-01` (`perf/parity-ref-b12110-{floor-mac,floor-mobile,linux-x86_64}.jsonl`,
+   never chaining across steps) under `POL-01`-protected
+   [`formal/engine-classification-parity.yaml`](specs/engine-classification-parity.example.yaml):
+   `100%` exact post-NFC `.uvocab` v1 `token_ids`/`state_end`/`code_ids`,
+   non-degenerate finite probabilities and `100%` accuracy on reference-admitted
+   EN+PL probes (`bench/fixtures/class-probes-pl-en.jsonl`), per-model and
+   per-language (`overall`, `en`, `pl`) `0` `FilterGate.covers` flips outside
+   the `0.01` threshold band at `0.5`/`0.7`/`0.85` plus ground-truth
+   non-inferiority (`min_labeled_items_per_slice >= 50`, `0` additional
+   outside-band errors, `Delta Accuracy >= -0.01`, `Delta F1 >= -0.01`,
+   `Delta Brier <= +0.005`, `Delta ECE <= 0.005`), centered option-logit
+   `<= 1e-2`, 1/3/9-question `seq_copy` and sequential order-invariance (zero
+   cross-post bleed), automatic `DebugTap` localization on frozen probes &
+   `DEC-01` prompts on failure, `code_tree_hash`-bound append-only reports
+   under `docs/measurements/classification-parity/`, and 7 deterministic seeded
+   negative proofs (`SEED-CLASS-01`..`SEED-CLASS-07`).
+
 **Anti-drift upkeep:** repo-local skills `verify-engine-formal`
-(`unpolar-inference`) and `verify-product-formal` (`unpolar`) are generated
+(`unpolar-inference`), `verify-engine-classification` (`unpolar-inference`,
+card `CLASS-R2-01`), and `verify-product-formal` (`unpolar`) are generated
 with `create-formal-verification-skill` and kept synchronized via
-`maintain-formal-verification-skill` (`sync_commit` tracking and mandatory
-seeded-break checks whenever a harness or model is added or edited).
+`maintain-formal-verification-skill` (rebase-invariant `covered_tree_sha256` /
+`module_tree_sha256` tracking and mandatory seeded-break checks whenever a
+harness, parity contract, or model is added or edited).
 
 **Acceptance:** an untested REQ ID, an unknown REQ tag, a removed guard in the
 activation or probe-marker transition, a removed bounds check in `.uvocab` v1
-or `BoundedArenaBackend`, an allocation in `eval_item`, and a residual exceeding
-`contract/hardware-tcb.yaml` each fail their respective gate.
+or `BoundedArenaBackend`, an allocation in `eval_item`, a residual exceeding
+`formal/hardware-tcb.yaml`, and any seeded classification parity defect
+(`SEED-CLASS-01`..`SEED-CLASS-07`) each fail their respective gate.

@@ -36,7 +36,7 @@ testing invitations ([ADR-0069](../adr/0069-r1-testflight-beta-and-website-invit
   local `features/content-filtering/sites/` directory and no
   `optional_host_permissions` enter R1.
 - **R1 inference and shipped model assets (Group I):** listed apart from the
-  R2, R3 and R4 obligations in
+  R2–R8 obligations in
   [r1-delivery-contract.yaml](../specs/r1-delivery-contract.yaml) under
   `r1_group_i_obligations`. R1 ships strictly the two scheduled prebuilt
   defaults: `pico-t` (`ios-decision`, derived once from `basal-omni-pico` in
@@ -56,7 +56,7 @@ testing invitations ([ADR-0069](../adr/0069-r1-testflight-beta-and-website-invit
   ([ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)). R1 stays as scoped
   ([ADR-0055](../adr/0055-inference-only-until-dss-2027.md)); `REL-01`,
   `CFG-01` and `FREE-01` keep these out of every later release closure too.
-- **Excluded R4 scope:** the project's open model tuning
+- **Excluded R6 scope:** the project's open model tuning
   (`REQ-OPEN-TRAINING`, `OPEN-01`), its training, measurement and
   publication gates, and the import of its releases map to zero R1 tasks
   and zero R1 gate cases ([ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
@@ -76,7 +76,7 @@ model import, imported sites or training:
 |---|---:|---|---|
 | `r1_core_obligations` | 10 | Core R1 product, sites, floor, privacy, consent, free/OSS, licensing, and no-sync portions from section 25.4 | Bundled `x` and `instagram`; zero CloudKit/iCloud |
 | `r1_group_i_obligations` | 9 | R1 Group I inference, reveal precedence, EN/PL filters, prepared defaults, basal format-2, runtime prompts, and efficiency portions | Strictly `pico-t` and `basal-omni-pico-Q8_0` |
-| `excluded_r2_and_premium_obligations` (historical key name; no Premium exists) | 14 | Every R2 addition (`imported_sites`, `model_import`), the R4 open model tuning (`training`, including the corpus scrub), and the R2+ no-export and no-sync checks (`export`, `sync`) | `r1_tasks: []`, `r1_gates: []`; no-sync -> `CFG-01` on every later closure; R4 -> `OPEN-01` |
+| `excluded_r2_and_premium_obligations` (historical key name; no Premium exists) | 14 | Every R2 addition (`imported_sites`, `model_import`), the R6 open model tuning (`training`, including the corpus scrub), and the R2+ no-export and no-sync checks (`export`, `sync`) | `r1_tasks: []`, `r1_gates: []`; no-sync -> `CFG-01` on every later closure; R6 -> `OPEN-01` |
 
 Every R1 obligation names one owning module from
 [section 5.4](../05-monorepo.md#54-module-registry), one observable acceptance
@@ -121,7 +121,7 @@ into three prerequisite tiers:
    enforcement), and `PERF-02` (`079`).
 
 Superseded gate `CMT-01` (replaced by `LINT-01` per ADR-0064), deferred nightly
-gate `PERF-07` (R2 host benchmarks), and manual/weekly advisory reporting
+retired gate `PERF-07` (superseded in R2 by `PERF-13` + blocking `PERF-09`), and manual/weekly advisory reporting
 check `PERF-12` (stage `—` in section 20.3, delivered by `P01a`/`P03c`/`066g`)
 are outside the blocking R1 gate set.
 
@@ -184,14 +184,14 @@ Final R1 release build (063 / release.yml)
    `feedback-collection`, `device-sync`, `training-export`, `CloudKit`, iCloud
    entitlement or `StoreKit` (forbidden in every release, ADR-0081), and on
    any `optional_host_permissions`, local `features/content-filtering/sites/`
-   path, `unpolar-training`, or `R4` label in the R1 closure.
+   path, `unpolar-training`, or `R6` label in the R1 closure.
 4. **No override escape:** environment variables such as `UNPOLAR_RELEASE`
    cannot lower protected `target_release` or `target_tier`; any change to the
    protected policy requires `POL-01` maintainer unblock.
 
 ## R1-only UI states, defaults, performance cases, and legal wording
 
-**[design choice]** Full-V1, R2, R3 and R4 architecture examples (such as
+**[design choice]** Full-V1 and R2–R8 architecture examples (such as
 [modules.example.yaml](../specs/modules.example.yaml) for R2 or the model
 flows in section 2) must never pull import or training into R1; no release
 has collection, redaction of stored content, sync or export.
@@ -229,7 +229,7 @@ has collection, redaction of stored content, sync or export.
     `floor-mac` (`MacBook Air M4`), exercising `x` and `instagram` separately
     against the `5,000 ms` p95 target, `130 MB` iOS / `730 MB` macOS handler
     caps, and `600 MB` iOS / `900 MB` macOS model caps.
-  - Excluded until R2: `PERF-07` (host benchmarks) and imported-site document
+  - Retired / excluded from R1: `PERF-07` (retired in R2, superseded by `PERF-13` + blocking `PERF-09`) and imported-site document
     engine benchmarks.
 - **R1-only legal and beta wording:**
   - The mandatory R1 agreement (`LEGAL-01`) and project website (`WEB-01`)

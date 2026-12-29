@@ -19,9 +19,11 @@ complete, repeatable speed, latency, memory, page-fault, scroll-session, and
 energy/thermal benchmark suite of the shipped R1 release (`065`, `llama.cpp` +
 `BasalRuntime`) on **all three physical Apple devices** — **macOS**
 (`floor-mac`), **iPadOS** (`floor-ipad`), and **iOS** (`floor-iphone`) — freeze
-the raw records as the canonical R1 reference baseline, and publish the results
-on a dedicated page in `github.com/bajor/unpolar-performance` (committed and
-pushed to `main`) so every R2 engine milestone can be compared 1:1 against the
+the raw records as the canonical shipped-R1 reference baseline **`B0-R1-065a`**
+(distinct from `B0-078`, which starts the R1 optimization trajectory in `O01`),
+and publish the results on a dedicated page in
+`github.com/bajor/unpolar-performance` (committed and pushed to `main`) so
+every R2 engine milestone (`PERF-13`, `O15`) can be compared 1:1 against the
 shipped R1 baseline.
 
 > **Why all three devices are mandatory here:** Daily R1 CI/PR gates require
@@ -61,8 +63,21 @@ shipped R1 baseline.
 | iPadOS | `floor-ipad` | iPad Air M3 (`iPad15,3`) | `ios-decision` (real `SafariWebExtensionHandler` `.appex`) | `en`, `pl` |
 | iOS | `floor-iphone` | iPhone Air (`iPhone18,4`) | `ios-decision` (real `SafariWebExtensionHandler` `.appex`) | `en`, `pl` |
 
-All three rows are **required**. Never substitute a simulator, and never omit
-iPhone because iPad passed (or vice versa).
+All three rows are **required** by default. Never substitute a simulator, and
+never silently omit iPhone because iPad passed (or vice versa).
+
+**Contingency clauses (`SG-12`):**
+- **(a) macOS-only R1 release:** if R1 ships macOS-only per
+  [section 25](../../25-roadmap.md) /
+  [section 18](../../18-risks-and-unknowns.md), `065a` records `floor-mac` and
+  explicitly marks the iOS/iPadOS rows as `deferred-until-iOS-qualification`
+  (never as passing or simulated) so R2 macOS work can proceed cleanly.
+- **(b) Unpaired physical `iPhone Air` (`floor-iphone`) at R1 close:** if
+  physical `iPhone Air` (`floor-iphone`) is not yet paired in the lab when R1
+  closes, the owner may record an explicit signed `POL-01` exception moving
+  `floor-iphone` to `optional` until paired (recording `floor-iphone` as
+  `not measured` rather than deadlocking R2 start, and backfilling it as soon
+  as the device joins the lab).
 
 ## Deliver
 
@@ -71,7 +86,8 @@ iPhone because iPad passed (or vice versa).
    `065` across `github.com/bajor/unpolar`, `github.com/bajor/unpolar-inference`
    (`DecisionKit` tag), and `github.com/bajor/unpolar-sites` (`@unpolar/sites`
    tag), together with the exact bundled model identifiers and SHA-256 digests
-   (`basal-omni-pico` on macOS, qualified 4-bit `pico-t` on iPadOS and iOS),
+   (`basal-omni-pico` on macOS, winning R1 qualified `pico-t` (`Q4_K_M`,
+   `Q5_K_M`, or `Q8_0` per `071e`) on iPadOS and iOS),
    plus `device_model`, `os_version`, `os_build`, and Xcode build version on
    each of the three physical devices. Include zero device UDIDs, personal
    names, signing identities, credentials, or local machine paths.
@@ -100,9 +116,13 @@ iPhone because iPad passed (or vice versa).
      `ledger_phys_footprint_peak` during load and inference,
      `cap_headroom_mib` (against `124 MiB` on iOS/iPadOS `.appex` and `730 MiB`
      on macOS XPC), `jetsam_headroom_mib` (against `180 MiB` on iPhone and
-     iPad), post-unload footprint (verifying `<= 20 MiB`), `ru_majflt` major
-     page faults under real load, and on macOS Metal `wired_memory_delta_mib`
-     plus verified GPU execution.
+     iPad), **`product_overhead_mib`** (end-to-end app/extension
+     `phys_footprint` minus standalone engine peak, isolating product wrapper
+     overhead), post-unload footprint (verifying `<= 20 MiB`), `ru_majflt`
+     major page faults under real load, and on macOS Metal
+     `wired_memory_delta_mib`, **`xpc_ipc_overhead_ms`** (`NSXPCConnection`
+     round-trip delta between `SafariWebExtensionHandler` and
+     `app.unpolar.macos.inference-xpc`), plus verified GPU execution.
    - **End-to-end scroll sessions and sustained energy/thermal behavior (`PERF-02`):**
      300 s battery scroll sessions separately on `fixture_pages.x` and
      `fixture_pages.instagram` on Mac, iPad, and iPhone recording item coverage,
@@ -121,8 +141,8 @@ iPhone because iPad passed (or vice versa).
    - `github.com/bajor/unpolar/performance/measurements/` (product end-to-end
      and scroll-session R1 baseline for `PERF-R2-01` and R1-vs-R2 comparisons),
    - `github.com/bajor/unpolar-inference/docs/measurements/` (engine-level R1
-     reference `B0` baseline per `(profile x device x language)` for
-     `ENG-01`..`ENG-06` and `PERF-R2-02`),
+     reference **`B0-R1-065a`** baseline per `(profile x device x language)`
+     for `ENG-01`..`ENG-06`, `PERF-R2-02`, and `O15`),
    and push both verified `main` commits before publishing the summary page.
 4. **Publish the R1 device baseline on a dedicated page in `github.com/bajor/unpolar-performance` (commit to `main` and push).**
    In `github.com/bajor/unpolar-performance`:
@@ -142,7 +162,8 @@ iPhone because iPad passed (or vice versa).
        latency p50/p95/p99 for 1/3/9 questions, typical vs worst-case 313-token
        PL, throughput),
      - memory & paging headroom (`ledger_phys_footprint_peak` in binary `MiB`,
-       cap and Jetsam headroom, post-unload footprint, `ru_majflt`),
+       `product_overhead_mib`, cap and Jetsam headroom, post-unload footprint,
+       `ru_majflt`, and macOS `xpc_ipc_overhead_ms`),
      - 300 s X and Instagram scroll-session, thermal, and energy summary,
      - exact reproduction commands and frozen R1 commit/model provenance, plus
        an explicit R1-vs-R2 comparison template column ready to receive R2 Rust
@@ -173,21 +194,24 @@ iPhone because iPad passed (or vice versa).
 
 ## Stop conditions
 
-Missing physical hardware (any of Mac, iPad, or iPhone unavailable), incomplete
-`en`/`pl` rows, simulator substitution, unmeasured energy/thermal sign-off,
-broken `make check` in `unpolar-performance`, unpushed commits, or missing
-owner sign-off blocks completion and **blocks starting any R2 card**. Never
-fabricate, extrapolate, or copy iPad numbers onto iPhone (or vice versa), and
-never start R2 engine implementation (`PERF-R2-01` / `ENG-01`+) until this
-baseline is frozen and published on `main`.
+Missing physical hardware outside the explicit `Contingency clauses (SG-12)`
+above, incomplete `en`/`pl` rows, simulator substitution, unmeasured
+energy/thermal sign-off, broken `make check` in `unpolar-performance`,
+unpushed commits, or missing owner sign-off blocks completion and **blocks
+starting any R2 card**. Never fabricate, extrapolate, or copy iPad numbers
+onto iPhone (or vice versa), and never start R2 engine implementation
+(`PERF-R2-01` / `ENG-01`+) until `B0-R1-065a` is frozen and published on
+`main`.
 
 ## Acceptance
 
 Accept this task (unblocking R2) only when:
-1. Full R1 physical speed, latency, memory, `mmap`, scroll-session, and
-   energy/thermal benchmarks are completed and recorded on **macOS (MacBook
-   Air M4)**, **iPadOS (iPad Air M3)**, and **iOS (iPhone Air)** for both
-   `en` and `pl`.
+1. Full R1 physical speed, latency, memory (including `product_overhead_mib`
+   and macOS `xpc_ipc_overhead_ms`), `mmap`, scroll-session, and
+   energy/thermal benchmarks (`B0-R1-065a`) are completed and recorded on
+   **macOS (MacBook Air M4)**, **iPadOS (iPad Air M3)**, and **iOS (iPhone
+   Air)** for both `en` and `pl` (unless an explicit contingency clause (a) or
+   signed `POL-01` exception (b) above is recorded).
 2. Immutable source baseline records are committed and pushed to `main` in
    `github.com/bajor/unpolar` and `github.com/bajor/unpolar-inference`.
 3. The dedicated baseline page (`src/baseline-r1.html`) is published,

@@ -5,9 +5,14 @@ trail: FV
 repository: github.com/bajor/unpolar
 depends_on: ["BYOM-04"]
 status: Deferred
-release: R3
+release: R5
 ---
 # FV-04. Product TLA+ state machines (`ByomJetsamProbe`, `ModelActivationRollback`) and `verify-product-formal` skill
+
+*(Note: this file retains its historical `-sync-` filename slug for link
+stability; sync and collection were withdrawn by
+[ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
+`FV-A14`.)*
 
 **Amended, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): no release collects or syncs data, so the capture and sync model and its dependency on the withdrawn card COL-02 are removed.
 
@@ -31,7 +36,7 @@ generates the local anti-drift `verify-product-formal` skill
    and `statechart` from pinned `github.com/bajor/skills` into
    `unpolar/skills.lock.json` (`SKL-01`).
 2. Author and check two compact TLA+ models in `github.com/bajor/unpolar`
-   using pinned JRE/TLC and `/statechart` (Nightly and R3 release `FORM-01`):
+   using pinned JRE/TLC and `/statechart` (Nightly and R5 release `FORM-01`):
    - `ByomJetsamProbe.tla` (`BYOM-03` / `BYOM-04`): models `WriteMarker`,
      `LoadCandidate`, `RunFixture`, `Unload`, `ClearMarker`, non-deterministic
      `JetsamSigkill` (and user force-quit) at every step, and
@@ -47,7 +52,7 @@ generates the local anti-drift `verify-product-formal` skill
    Swift transitions (`ActivationTransition`, `ProbeRecovery`).
 4. Generate `.agents/skills/verify-product-formal/SKILL.md` with
    `create-formal-verification-skill` (recording covered Swift files and
-   `sync_commit`) and verify the upkeep loop with
+   rebase-invariant `covered_tree_sha256`) and verify the upkeep loop with
    `maintain-formal-verification-skill`.
 
 ## Verification and acceptance
@@ -57,7 +62,8 @@ generates the local anti-drift `verify-product-formal` skill
 - Seeded breaks produce plain-language `/statechart` counterexamples that replay
   against real Swift code:
   - writing `probe_in_progress` after `LoadCandidate` breaks `MarkerBeforeAnyWeight`
-    and `NoCrashLoopOnRejected`;
+    and `NoAutoResumeCrashLoop` (explicit user-initiated retry after warning
+    remains allowed, while automatic resume on launch is never allowed);
   - removing the `PromptFitPort` guard breaks `ModelActivationRollback`;
 - `verify-product-formal` detects a scratch edit to a covered Swift file past
-  `sync_commit`.
+  `covered_tree_sha256`.

@@ -1,6 +1,6 @@
 ---
 type: ADR
-status: Proposed
+status: Accepted
 amends: "ADR-0037 (R2 modular Rust core, pluggable backend adapters, independent tokenizer with Single Vocab Ownership and declarative build configurator behind DecisionEngine; R1 unchanged), ADR-0055 (reframes the DSS AI Edition June 2027 talk narrative around the modular on-device inference engine and scopes unpolar-performance to track R1 optimizations and R2 modular configurations while keeping R1 inference-only), ADR-0071 (extends R2 BYOM-01 engine architecture with pluggable backend adapters, 3-tier deterministic tokenizer verification and declarative target builds)"
 amended_by: "0075 (R2 ships before the talk; llama.cpp is removed in R2 by ENG-05; no kernel of the project's own, so backend-custom-pico is withdrawn), 0076 (records why the engine is modular: native builds for other platforms and device classes; per-configuration performance matrix and gate PERF-13), 0080 (adds Static Arena + verify_plan + TrackingSystemAlloc zero-alloc hot path, contract/hardware-tcb.yaml with blocking gate TCB-01, and FORM-02 Kani/Miri/cargo-fuzz over unsafe/FFI/tokenizer boundaries), 0082 (dense models only; MoE refused at import), 0083 (withdraws deterministic inference DEC-03), 0084 (R2 implements tok-bpe-bytelevel only and defers tok-unigram-spm/tok-wordpiece to R3/R4; adds mandatory Rust type-level design ENG-02a; moves full CUDA builds to R4 ENG-R4-01), 0085 (adds two-level ModelExecutor + unpolar-ggml-runtime, versioned C ABI + UnpolarByteSource, 256 B .uvocab v1 + encode_ordinary, PrefillGraph/QuestionGraph sliced lm_head, and ENG-04b/ENG-05b)"
 ---
@@ -123,7 +123,12 @@ this ADR adds zero R1 cards, zero R1 gates, and zero changes to the R1 Swift
      clippy::panic)]`, validates all pointer/length arguments before
      dereferencing, uses `try_reserve` returning `UNPOLAR_ERR_OOM` on
      allocation failure, and writes error detail into a caller-provided or
-     fixed static buffer without heap allocation on OOM.
+     fixed static buffer without heap allocation on OOM. *(Amended by
+     [ADR-0085](0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md):
+     closed `UNPOLAR_STATUS_*` codes replace `UNPOLAR_ERR_*`, static error
+     buffers are forbidden in favor of mandatory caller-owned error buffers,
+     and the normative C ABI lives in
+     [`docs/specs/unpolar-ffi-abi.md`](../specs/unpolar-ffi-abi.md).)*
    Writing custom GPU/CPU kernels from scratch for general BYOM models is
    explicitly rejected for R2.
 
@@ -152,6 +157,12 @@ this ADR adds zero R1 cards, zero R1 gates, and zero changes to the R1 Swift
        `token_utf8_blob`, open-addressed static `piece_hash_table` for zero-alloc
        piece lookup, `merges_u32_pairs` or `unigram_f32_scores`, and
        `special_token_ids` + flags).
+     *(Amended by
+     [ADR-0085](0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md):
+     the 64-byte header is superseded by the normative 256-byte `.uvocab` v1
+     format with `normalizer_id`, section directory, sorted `merges`,
+     `header_crc32`, and unified `canonical_vocab_sha256` in
+     [`docs/specs/uvocab-v1-format.md`](../specs/uvocab-v1-format.md).)*
    - **Bounded-RAM streaming `.uvocab` compiler (`unpolar-tokenizer`):**
      runs offline in `decisions qualify` and on-device inside containing-app
      `ModelPreparation` during BYOM import (before `OnDeviceQualificationProbe`,

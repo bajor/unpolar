@@ -2,7 +2,7 @@
 type: ADR
 status: Proposed
 supersedes: "0022, 0023, 0025, 0031; the derived-encoder profile and Mac screen of 0022 and 0025"
-amended_by: "0034, 0037, 0071 (R2 user-imported models open beyond basal for any model passing section 36 criteria)"
+amended_by: "0034, 0037, 0071 (R2 user-imported models open beyond basal for any model passing section 36 criteria), 0090 (scopes basal lineage to R1-R4 project bundled defaults and basal CLI tools to R1 plus optional starting-model compatibility; decouples R2+ engine, R4+ user imports/decision contracts, and R5+ project releases/open/personal training from basal)"
 ---
 # ADR-0032: Only basal decision models, asked at run time, on every device
 
