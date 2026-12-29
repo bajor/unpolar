@@ -441,7 +441,7 @@ function createSiteRuntimeHarness(config: NativeFixtureConfig = {}) {
   const catalog = config.catalog ?? BUNDLED_SITE_CATALOG;
   const storedChoices = new Map<string, boolean>(Object.entries(config.storedChoices ?? {}));
   const defaultSiteOn = config.defaultSiteOn ?? true;
-  let prefRev = storedChoices.size > 0 ? 1 : 0;
+  const prefRev = storedChoices.size > 0 ? 1 : 0;
 
   const evaluateSiteStatus = (
     siteId: string,
@@ -505,36 +505,6 @@ function createSiteRuntimeHarness(config: NativeFixtureConfig = {}) {
             },
             waitSettings: DEFAULT_WAIT,
             sites,
-          };
-          return Promise.resolve(encodeContractMessageObject(resp));
-        }
-        if (req.type === "MarkSeen") {
-          const resp: NativeResponseMessage = {
-            schemaVersion: "1.0.0",
-            requiredCapabilities: [],
-            requestId: req.requestId,
-            type: "MarkSeenAck",
-            markedSiteIds: req.siteIds,
-          };
-          return Promise.resolve(encodeContractMessageObject(resp));
-        }
-        if (req.type === "SetSiteFiltering") {
-          storedChoices.set(req.siteId, req.enabled);
-          prefRev += 1;
-          const resp: NativeResponseMessage = {
-            schemaVersion: "1.0.0",
-            requiredCapabilities: [],
-            requestId: req.requestId,
-            type: "SetFilteringResponse",
-            committed: true,
-            effectiveRevision: {
-              preferencesRevision: prefRev,
-              consentRevision: 1,
-              filterRevision: 1,
-              decisionSettingsRevision: 1,
-              modelGeneration: 1,
-            },
-            conflictReason: null,
           };
           return Promise.resolve(encodeContractMessageObject(resp));
         }

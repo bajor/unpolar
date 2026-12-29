@@ -12,12 +12,7 @@ import {
   type ContentObservationHostOptions,
   createContentObservationHost,
 } from "./observationHost.js";
-import {
-  type PageActivationController,
-  type PageLifecycleDocument,
-  type PageLifecycleWindow,
-  createPageActivationController,
-} from "./pageActivation.js";
+import { type PageActivationController, createPageActivationController } from "./pageActivation.js";
 
 function isSitePlugin(value: unknown): value is SitePlugin {
   if (typeof value !== "object" || value === null) return false;
@@ -80,14 +75,8 @@ export interface BundledSiteBootstrapOptions {
   readonly api?: SafariExtensionApi | undefined;
   readonly document?: Document | undefined;
   readonly url?: URL | undefined;
-  readonly domain?: string | undefined;
-  readonly pageSessionId?: string | undefined;
-  readonly lifecycleDocument?: PageLifecycleDocument | undefined;
-  readonly lifecycleWindow?: PageLifecycleWindow | undefined;
   readonly observerFactories?: ContentObservationHostOptions["observerFactories"] | undefined;
   readonly sendItemBatch?: ContentObservationHostOptions["sendItemBatch"] | undefined;
-  readonly sendRuntimeMessage?: ContentObservationHostOptions["sendRuntimeMessage"] | undefined;
-  readonly nowMs?: (() => number) | undefined;
   readonly autoStart?: boolean | undefined;
 }
 
@@ -116,10 +105,8 @@ export function bootstrapBundledSiteContentScript(
 
   const plugin = resolveSitePluginFromModule(siteModule);
   const api = options.api ?? getSafariExtensionApi();
-  const domain = options.domain ?? resolveCanonicalDomainForPlugin(plugin, resolvedUrl.hostname);
-  const pageSessionId =
-    options.pageSessionId ??
-    `sess-${plugin.manifest.siteId}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const domain = resolveCanonicalDomainForPlugin(plugin, resolvedUrl.hostname);
+  const pageSessionId = `sess-${plugin.manifest.siteId}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
   const host = createContentObservationHost({
     plugin,
@@ -129,8 +116,6 @@ export function bootstrapBundledSiteContentScript(
     api,
     observerFactories: options.observerFactories,
     sendItemBatch: options.sendItemBatch,
-    sendRuntimeMessage: options.sendRuntimeMessage,
-    nowMs: options.nowMs,
   });
 
   const controller = createPageActivationController({
@@ -139,8 +124,8 @@ export function bootstrapBundledSiteContentScript(
     pageSessionId,
     host,
     api,
-    doc: options.lifecycleDocument ?? doc,
-    win: options.lifecycleWindow ?? (typeof window !== "undefined" ? window : undefined),
+    doc,
+    win: typeof window !== "undefined" ? window : undefined,
   });
 
   if (options.autoStart !== false && api?.runtime?.sendMessage !== undefined) {

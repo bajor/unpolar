@@ -156,9 +156,6 @@ function createVirtualSiteEntryPlugin(rootAbs) {
       }));
       build.onLoad({ filter: /.*/, namespace: "unpolar-site-entry" }, (args) => {
         const siteId = args.path;
-        if (!SITE_ID_RE.test(siteId)) {
-          throw new Error(`SITE-01: invalid virtual site entry '${siteId}'`);
-        }
         return {
           resolveDir: rootAbs,
           loader: "ts",

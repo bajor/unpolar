@@ -134,19 +134,6 @@ def _load_catalog_doc(root: Path, *, staged: bool = False) -> tuple[dict[str, An
     return parsed, []
 
 
-def _catalog_site_ids(catalog_doc: dict[str, Any] | None) -> tuple[str, ...]:
-    if not isinstance(catalog_doc, dict):
-        return ()
-    sites = catalog_doc.get("sites")
-    if not isinstance(sites, list):
-        return ()
-    return tuple(
-        str(site["siteId"]).strip()
-        for site in sites
-        if isinstance(site, dict) and isinstance(site.get("siteId"), str) and str(site["siteId"]).strip()
-    )
-
-
 def load_perf_04_caps(
     root: Path,
     *,
@@ -607,25 +594,21 @@ def audit_built_extension_dir(
         else:
             errors.append(f"SITE-01: {label}: undeclared file(s) present in extension bundle: ['{rel}']")
 
+    allowed_patterns = [str(h) for h in (manifest.get("host_permissions") or ()) if str(h).startswith("https://")]
+    allowed_patterns.extend(
+        m["pattern"]
+        for site in (catalog_doc or {}).get("sites") or ()
+        if isinstance(site, dict)
+        for m in site.get("matches") or ()
+        if isinstance(m, dict) and isinstance(m.get("pattern"), str) and m["pattern"].startswith("https://")
+    )
     allowed_bundle_urls: set[str] = set()
-    for host in manifest.get("host_permissions") or ():
-        host_str = str(host)
-        if host_str.startswith("https://"):
-            allowed_bundle_urls.add(host_str)
-            allowed_bundle_urls.add(host_str.rstrip("*"))
-            origin_part = host_str.split("/", 3)[:3]
-            if len(origin_part) == 3:
-                allowed_bundle_urls.add("/".join(origin_part))
-    for site in (catalog_doc or {}).get("sites") or ():
-        if isinstance(site, dict):
-            for match_obj in site.get("matches") or ():
-                if isinstance(match_obj, dict) and isinstance(match_obj.get("pattern"), str):
-                    pat = match_obj["pattern"]
-                    allowed_bundle_urls.add(pat)
-                    allowed_bundle_urls.add(pat.rstrip("*"))
-                    origin_part = pat.split("/", 3)[:3]
-                    if len(origin_part) == 3:
-                        allowed_bundle_urls.add("/".join(origin_part))
+    for pat in allowed_patterns:
+        allowed_bundle_urls.add(pat)
+        allowed_bundle_urls.add(pat.rstrip("*"))
+        origin_part = pat.split("/", 3)[:3]
+        if len(origin_part) == 3:
+            allowed_bundle_urls.add("/".join(origin_part))
 
     for rel in sorted(actual_files):
         if not rel.endswith((".js", ".html", ".css", ".json")):
@@ -673,12 +656,11 @@ def audit_apple_appex_web_extension(
     platform: str,
     label: str,
     mode: FixtureRouteMode = FixtureRouteMode.RELEASE,
-    catalog_doc: dict[str, Any] | dict[str, object] | None = None,
     app_bundle: Path | None = None,
 ) -> list[str]:
     """Audit built web-extension resources embedded inside a signed iOS or macOS .appex bundle."""
     errors: list[str] = []
-    effective_catalog = catalog_doc
+    effective_catalog: dict[str, Any] | None = None
     if app_bundle is not None:
         cat_file = (
             app_bundle / "Contents" / "Resources" / "catalog.json"
@@ -687,7 +669,7 @@ def audit_apple_appex_web_extension(
         )
         if not cat_file.is_file():
             errors.append(f"APPLE-01: missing bundled site catalog.json in {platform} Unpolar.app")
-        elif effective_catalog is None and mode is FixtureRouteMode.RELEASE:
+        elif mode is FixtureRouteMode.RELEASE:
             try:
                 loaded_cat = json.loads(cat_file.read_text(encoding="utf-8"))
                 if isinstance(loaded_cat, dict):
@@ -768,7 +750,15 @@ def build_and_check_web_extension(
     errors.extend(audit_fixture_catalog(root, staged=staged))
     catalog_doc, cat_errs = _load_catalog_doc(root, staged=staged)
     errors.extend(cat_errs)
-    site_ids = _catalog_site_ids(catalog_doc)
+    site_ids = (
+        tuple(
+            str(s["siteId"]).strip()
+            for s in catalog_doc["sites"]
+            if isinstance(s, dict) and isinstance(s.get("siteId"), str) and str(s["siteId"]).strip()
+        )
+        if catalog_doc is not None
+        else ()
+    )
     caps, cap_errs = load_perf_04_caps(root, staged=staged, site_ids=site_ids)
     errors.extend(cap_errs)
     if errors or caps is None:
