@@ -41,11 +41,24 @@ if [ "${CONFIGURATION:-Release}" = "Debug" ] && [ "${UNPOLAR_SAFARI_FIXTURE_ROUT
     cp -f "${FIXTURE_DIR}/popup.js" "${DST_DIR}/popup.js"
     cp -f "${FIXTURE_DIR}/content.js" "${DST_DIR}/content.js"
     cp -f "${FIXTURE_DIR}/fixture-canary.js" "${DST_DIR}/fixture-canary.js"
+    rm -f "${DST_DIR}/content-x.js" "${DST_DIR}/content-instagram.js"
+    for stamp_out in "${UNPOLAR_WEB_EXT_SITE_X_OUTPUT:-}" "${UNPOLAR_WEB_EXT_SITE_INSTAGRAM_OUTPUT:-}"; do
+        if [ -n "${stamp_out}" ]; then
+            mkdir -p "$(dirname "${stamp_out}")"
+            : > "${stamp_out}"
+        fi
+    done
 else
     cp -f "${SRC_DIR}/manifest.json" "${DST_DIR}/manifest.json"
     cp -f "${SRC_DIR}/background.js" "${DST_DIR}/background.js"
     cp -f "${SRC_DIR}/popup.js" "${DST_DIR}/popup.js"
     cp -f "${SRC_DIR}/content.js" "${DST_DIR}/content.js"
+    if [ -n "${UNPOLAR_WEB_EXT_SITE_X_INPUT:-}" ] && [ -n "${UNPOLAR_WEB_EXT_SITE_X_OUTPUT:-}" ]; then
+        cp -f "${UNPOLAR_WEB_EXT_SITE_X_INPUT}" "${UNPOLAR_WEB_EXT_SITE_X_OUTPUT}"
+    fi
+    if [ -n "${UNPOLAR_WEB_EXT_SITE_INSTAGRAM_INPUT:-}" ] && [ -n "${UNPOLAR_WEB_EXT_SITE_INSTAGRAM_OUTPUT:-}" ]; then
+        cp -f "${UNPOLAR_WEB_EXT_SITE_INSTAGRAM_INPUT}" "${UNPOLAR_WEB_EXT_SITE_INSTAGRAM_OUTPUT}"
+    fi
     rm -f "${DST_DIR}/fixture-canary.js" "${DST_DIR}/fixture-catalog.json"
     if [ -n "${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT:-}" ] && [ "${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT}" != "${DST_DIR}/fixture-canary.js" ]; then
         mkdir -p "$(dirname "${UNPOLAR_WEB_EXT_FIXTURE_OUTPUT}")"

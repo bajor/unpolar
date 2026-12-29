@@ -52,19 +52,29 @@ function createFakeSessionStorage(): ExtensionSessionStorageArea & {
 describe("Web extension inert bootstrap adapters @task-019", () => {
   it("keeps background, popup, and content entry points explicit about the empty site catalog @task-019 @REQ-SITE-CHOICE", () => {
     let listenerRegistered = false;
-    const bgStatus = initializeInertBackground({
-      runtime: {
-        onInstalled: {
-          addListener: () => {
-            listenerRegistered = true;
+    const bgStatus = initializeInertBackground(
+      {
+        runtime: {
+          onInstalled: {
+            addListener: () => {
+              listenerRegistered = true;
+            },
           },
         },
       },
-    });
+      { schema: 1, sites: [] },
+    );
     expect(listenerRegistered).toBe(true);
     expect(bgStatus.mode).toBe("inert");
     expect(bgStatus.siteCatalog.kind).toBe("empty");
     expect(bgStatus.siteCatalog.sites).toHaveLength(0);
+
+    const configuredBg = initializeInertBackground({
+      runtime: { onInstalled: { addListener: () => undefined } },
+    });
+    expect(configuredBg.mode).toBe("inert");
+    expect(configuredBg.siteCatalog.kind).toBe("configured");
+    expect(configuredBg.siteCatalog.sites).toEqual(["x", "instagram"]);
 
     const popupPl = buildNoSitePopupViewModel({
       i18n: {

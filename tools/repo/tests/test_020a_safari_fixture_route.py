@@ -153,9 +153,9 @@ class Task020aSafariFixtureRouteTests(unittest.TestCase):
     def test_b3_release_manifest_and_catalog_exclude_fixture_site_host_and_route_plus_seeded_deviation(self) -> None:
         """@task-020a @REQ-SITE-CHOICE @entry-platform-web-extension-20261224-02 B3: Release manifest and production catalog list no fixture site, host, or route; adding a fixture site to live catalog fails."""
         prod_manifest = json.loads((self._dist_dir / "manifest.json").read_text(encoding="utf-8"))
-        self.assertNotIn("host_permissions", prod_manifest)
         self.assertNotIn("optional_host_permissions", prod_manifest)
-        self.assertNotIn("content_scripts", prod_manifest)
+        self.assertNotIn("<all_urls>", json.dumps(prod_manifest))
+        self.assertNotIn("127.0.0.1", json.dumps(prod_manifest))
         self.assertFalse((self._dist_dir / FIXTURE_CANARY_SCRIPT).exists())
         self.assertEqual(audit_release_candidate_for_fixture_leaks(self._dist_dir, label="prod-dist"), [])
 
@@ -163,7 +163,7 @@ class Task020aSafariFixtureRouteTests(unittest.TestCase):
         self.assertEqual(reg_errs, [])
         assert registry is not None
         live_sites = [site.id for mod in registry.modules for site in mod.sites]
-        self.assertEqual(live_sites, [])
+        self.assertTrue(all("fixture" not in sid.lower() for sid in live_sites), live_sites)
 
         # Seeded deviation #2: adding a fixture site to live modules.yaml or production catalog.json fails B3.
         with tempfile.TemporaryDirectory() as tmp:

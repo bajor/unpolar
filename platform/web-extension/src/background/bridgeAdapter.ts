@@ -11,6 +11,7 @@ import {
   type NativeRequestMessage,
   type NativeResponseMessage,
   type PluginHealth,
+  type SiteCatalog,
   type SiteStateTransition,
   type SiteStatus,
   type SiteStatusEntry,
@@ -35,7 +36,11 @@ import {
 } from "../bridgeTypes.js";
 import type { ExtensionMessageSender, SafariExtensionApi } from "../browserApi.js";
 import type { NativeTransport } from "./batching/nativeTransport.js";
-import { computeToolbarBadgeText, syncToolbarBadge } from "./statusPresentation.js";
+import {
+  computeToolbarBadgeText,
+  matchTabUrlToSiteId,
+  syncToolbarBadge,
+} from "./statusPresentation.js";
 
 export const DEFAULT_BRIDGE_TIMEOUT_MS = 5000;
 export const BACKGROUND_MAX_IDEMPOTENT_RETRIES = 1;
@@ -93,8 +98,21 @@ export function extractTrustedSenderOrigin(
   };
 }
 
-function siteIdMatchesTrustedHost(siteId: string, host: string): boolean {
-  if (host === "127.0.0.1") return siteId === "fixture-loopback";
+function siteIdMatchesTrustedHost(
+  siteId: string,
+  host: string,
+  senderUrl: string,
+  catalog: SiteCatalog | undefined,
+): boolean {
+  if (host === "127.0.0.1") {
+    return (
+      siteId === "fixture-loopback" ||
+      (catalog !== undefined && catalog.sites.some((entry) => entry.siteId === siteId))
+    );
+  }
+  if (catalog !== undefined && catalog.sites.length > 0) {
+    return matchTabUrlToSiteId(senderUrl, catalog) === siteId;
+  }
   return host === siteId || host.startsWith(`${siteId}.`);
 }
 
@@ -104,6 +122,7 @@ export interface BackgroundBridgeOptions {
   readonly transport: NativeTransport;
   readonly instanceId: string;
   readonly expectedExtensionId?: string | undefined;
+  readonly catalog?: SiteCatalog | undefined;
   readonly api?: SafariExtensionApi | undefined;
   readonly runner?: NativeRequestRunner | undefined;
   readonly nowMs?: (() => number) | undefined;
@@ -383,14 +402,35 @@ export function createBackgroundBridgeAdapter(
     return sent;
   }
 
+  async function resolveSiteAccess(siteId: string): Promise<"granted" | "notGranted" | "unknown"> {
+    const site = config.catalog?.sites.find((s) => s.siteId === siteId);
+    if (site === undefined || typeof config.api?.permissions?.contains !== "function") {
+      return "unknown";
+    }
+    try {
+      const ok = await config.api.permissions.contains({
+        origins: site.matches.map((m) => m.pattern),
+      });
+      return ok ? "granted" : "notGranted";
+    } catch {
+      return "unknown";
+    }
+  }
+
   async function queryCoalescedStatus(
     siteQueries: readonly { readonly siteId: string; readonly health: PluginHealth }[],
     requestId: string,
     options?: BridgeCallOptions,
   ): Promise<BridgeOutcome<NativeResponseMessage>> {
     const sorted = [...siteQueries].sort((a, b) => a.siteId.localeCompare(b.siteId));
+    const safariAccess = await Promise.all(
+      sorted.map(async (q) => ({ siteId: q.siteId, access: await resolveSiteAccess(q.siteId) })),
+    );
     const coalesceKey = sorted
-      .map((q) => `${q.siteId}:${q.health.kind === "ok" ? "ok" : q.health.reason}`)
+      .map(
+        (q, idx) =>
+          `${q.siteId}:${safariAccess[idx]?.access ?? "unknown"}:${q.health.kind === "ok" ? "ok" : q.health.reason}`,
+      )
       .join(",");
     const existing = inFlightStatus.get(coalesceKey);
     if (existing !== undefined) return existing;
@@ -398,8 +438,7 @@ export function createBackgroundBridgeAdapter(
     const nativeReq: NativeRequestMessage = {
       ...msgHeader(requestId),
       type: "GetSiteStatus",
-      // ponytail: Task 043 wires real browser.permissions.contains into safariAccess.
-      safariAccess: sorted.map((q) => ({ siteId: q.siteId, access: "unknown" as const })),
+      safariAccess,
       pluginHealth: sorted.map((q) => ({ siteId: q.siteId, health: q.health })),
     };
     const pending = runner.sendWithRetry(nativeReq, options);
@@ -480,7 +519,8 @@ export function createBackgroundBridgeAdapter(
     if (message.type !== "ReportPluginHealth" && message.type !== "GetPageState") {
       return rej("unsupported_operation", "type", message.requestId);
     }
-    if (!siteIdMatchesTrustedHost(message.siteId, senderRes.host)) {
+    const senderUrl = sender?.url ?? sender?.tab?.url ?? senderRes.origin;
+    if (!siteIdMatchesTrustedHost(message.siteId, senderRes.host, senderUrl, config.catalog)) {
       return rej("origin_mismatch", "siteId", message.requestId);
     }
     const tabId = sender?.tab?.id;

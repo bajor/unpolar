@@ -125,6 +125,55 @@ function validateExtensionCss(cssPath) {
   }
 }
 
+const SITE_CATALOG_REL = "shared/contracts/sites/catalog.json";
+const VIRTUAL_SITE_PREFIX = "unpolar-site-entry:";
+const SITE_ID_RE = /^[a-z][a-z0-9-]{0,31}$/;
+
+function loadCatalogSiteIds(rootAbs) {
+  const catalogPath = path.join(rootAbs, SITE_CATALOG_REL);
+  if (!fs.existsSync(catalogPath)) return [];
+  const doc = JSON.parse(fs.readFileSync(catalogPath, "utf8"));
+  if (doc === null || typeof doc !== "object" || !Array.isArray(doc.sites)) return [];
+  const ids = [];
+  for (const entry of doc.sites) {
+    if (entry !== null && typeof entry === "object" && typeof entry.siteId === "string") {
+      if (!SITE_ID_RE.test(entry.siteId)) {
+        throw new Error(`SITE-01: invalid siteId '${entry.siteId}' in ${SITE_CATALOG_REL}`);
+      }
+      ids.push(entry.siteId);
+    }
+  }
+  return ids;
+}
+
+function createVirtualSiteEntryPlugin(rootAbs) {
+  return {
+    name: "unpolar-site-entry",
+    setup(build) {
+      build.onResolve({ filter: /^unpolar-site-entry:/ }, (args) => ({
+        path: args.path.slice(VIRTUAL_SITE_PREFIX.length),
+        namespace: "unpolar-site-entry",
+      }));
+      build.onLoad({ filter: /.*/, namespace: "unpolar-site-entry" }, (args) => {
+        const siteId = args.path;
+        if (!SITE_ID_RE.test(siteId)) {
+          throw new Error(`SITE-01: invalid virtual site entry '${siteId}'`);
+        }
+        return {
+          resolveDir: rootAbs,
+          loader: "ts",
+          contents: [
+            `import * as siteModule from "@unpolar/sites/plugins/${siteId}";`,
+            `import { bootstrapBundledSiteContentScript } from "./platform/web-extension/src/content/siteEntry.ts";`,
+            `bootstrapBundledSiteContentScript(siteModule);`,
+            "",
+          ].join("\n"),
+        };
+      });
+    },
+  };
+}
+
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const rootAbs = path.resolve(opts.root);
@@ -135,9 +184,20 @@ async function main() {
   fs.mkdirSync(outDirAbs, { recursive: true });
   fs.mkdirSync(reportDirAbs, { recursive: true });
 
+  const catalogSiteIds = loadCatalogSiteIds(rootAbs);
+  const siteEntrySpecs = catalogSiteIds.map((siteId) => ({
+    name: `content-${siteId}.js`,
+    source: `${VIRTUAL_SITE_PREFIX}${siteId}`,
+    reportSource: `@unpolar/sites/plugins/${siteId}`,
+  }));
+  const allEntrySpecs = [
+    ...ENTRY_SPECS.map((spec) => ({ ...spec, reportSource: spec.source })),
+    ...siteEntrySpecs,
+  ];
+
   const result = await esbuild.build({
     absWorkingDir: rootAbs,
-    entryPoints: ENTRY_SPECS.map((spec) => ({
+    entryPoints: allEntrySpecs.map((spec) => ({
       in: spec.source,
       out: spec.name.replace(/\.js$/, ""),
     })),
@@ -151,6 +211,7 @@ async function main() {
     legalComments: "none",
     sourcemap: false,
     metafile: true,
+    plugins: [createVirtualSiteEntryPlugin(rootAbs)],
     alias: {
       "@unpolar/content-filtering/Composition": path.join(
         rootAbs,
@@ -176,14 +237,14 @@ async function main() {
   const entrySizes = {};
   let totalScriptBytes = 0;
   const capErrors = [];
-  for (const spec of ENTRY_SPECS) {
+  for (const spec of allEntrySpecs) {
     const bytes = normalizedMeta.outputs[spec.name].bytes;
     totalScriptBytes += bytes;
     const capBytes = caps !== null && typeof caps[spec.name] === "number" ? caps[spec.name] : null;
     entrySizes[spec.name] = {
       bytes,
       cap_bytes: capBytes,
-      entry_point: spec.source,
+      entry_point: spec.reportSource,
     };
     if (capBytes !== null && bytes > capBytes) {
       capErrors.push(
@@ -201,7 +262,8 @@ async function main() {
     schema: 1,
     bundler: `esbuild@${esbuild.version}`,
     css_parser: "postcss",
-    site_catalog_state: "empty",
+    site_catalog_state: catalogSiteIds.length === 0 ? "empty" : "configured",
+    catalog_sites: catalogSiteIds,
     entries: entrySizes,
     total_script_bytes: totalScriptBytes,
     resources,
@@ -220,9 +282,11 @@ async function main() {
 
   if (opts.fixtureOutDir !== null) {
     const fixtureOutDirAbs = path.resolve(rootAbs, opts.fixtureOutDir);
+    const siteScriptNames = new Set(siteEntrySpecs.map((spec) => spec.name));
     fs.rmSync(fixtureOutDirAbs, { recursive: true, force: true });
     fs.mkdirSync(fixtureOutDirAbs, { recursive: true });
     for (const rel of resources) {
+      if (siteScriptNames.has(rel)) continue;
       const srcAbs = path.join(outDirAbs, rel);
       const dstAbs = path.join(fixtureOutDirAbs, rel);
       fs.mkdirSync(path.dirname(dstAbs), { recursive: true });

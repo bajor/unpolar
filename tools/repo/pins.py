@@ -316,19 +316,24 @@ def _validate_installed_sites_package(
             if not isinstance(entry, dict):
                 errors.append(f"PIN-01: '{label}/release.json' contains malformed plugin entry")
                 continue
-            pid = str(entry.get("id") or entry.get("siteId") or "").strip()
-            expected_sha = str(entry.get("plugin_json_sha256") or "").strip()
-            manifest_file = sites_pkg_dir / "plugins" / pid / "plugin.json"
-            if not pid or not manifest_file.is_file():
+            pid = str(entry.get("site_id") or entry.get("id") or entry.get("siteId") or "").strip()
+            expected_sha = str(entry.get("manifest_sha256") or entry.get("plugin_json_sha256") or "").strip()
+            manifest_rel = str(entry.get("manifest_path") or f"plugins/{pid}/plugin.json").strip()
+            expected_rel = f"plugins/{pid}/plugin.json"
+            if not pid or manifest_rel != expected_rel:
                 errors.append(
-                    f"PIN-01: '{label}/release.json' references missing plugin manifest 'plugins/{pid}/plugin.json'"
+                    f"PIN-01: '{label}/release.json' has invalid plugin manifest path '{manifest_rel}' for '{pid}'"
                 )
+                continue
+            manifest_file = sites_pkg_dir / expected_rel
+            if not manifest_file.is_file():
+                errors.append(f"PIN-01: '{label}/release.json' references missing plugin manifest '{expected_rel}'")
                 continue
             if expected_sha:
                 actual_sha = hashlib.sha256(manifest_file.read_bytes()).hexdigest()
                 if actual_sha != expected_sha:
                     errors.append(
-                        f"PIN-01: '{label}/plugins/{pid}/plugin.json' SHA-256 '{actual_sha}' differs from release.json '{expected_sha}'"
+                        f"PIN-01: '{label}/{expected_rel}' SHA-256 '{actual_sha}' differs from release.json '{expected_sha}'"
                     )
     return (commit_sha if SHA40_RE.match(commit_sha) else None), contract_ver, errors
 

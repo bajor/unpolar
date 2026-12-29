@@ -120,3 +120,130 @@ struct UnpolarMacOSSettingsTests {
         #expect(leakedKeys.isEmpty)
     }
 }
+
+/// @task-045a @REQ-SITE-CHOICE @entry-platform-apple-20261229-03 @entry-platform-apple-macos-20261229-03
+@Suite("macOS Bundled X and Instagram @task-045a")
+struct UnpolarMacOSBundledSitesTests {
+    private static let sender = NativeBridgeSenderContext(
+        originSignal: .unavailableOnSafariNativeBoundary, declaredOrigin: nil, profileIdentifier: nil
+    )
+
+    private static func makeTempDir(_ suffix: String) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("unpolar-045a-mac-\(suffix)-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private static func makeDocs() throws -> UnpolarAppComposition.ConsentDocumentSet {
+        try UnpolarAppComposition.ConsentDocumentSet(
+            agreementVersion: "r1-2026-12",
+            documents: [
+                try UnpolarAppComposition.ConsentDocument(
+                    documentId: "privacy",
+                    version: "1.0",
+                    sha256: try UnpolarAppComposition.Digest(String(repeating: "b", count: 64))
+                )
+            ]
+        )
+    }
+
+    private static func loadBundledCatalog() throws -> UnpolarAppComposition.Catalog {
+        let url = try #require(Bundle.main.url(forResource: "catalog", withExtension: "json"))
+        let data = try Data(contentsOf: url)
+        return try UnpolarAppComposition.CatalogCodec.decode(utf8Bytes: Array(data))
+    }
+
+    private static func statusReq(
+        _ id: String,
+        xAccess: String = "granted",
+        igAccess: String = "granted",
+        xHealth: [String: Any] = ["kind": "ok"],
+        igHealth: [String: Any] = ["kind": "ok"]
+    ) -> [String: Any] {
+        [
+            "schemaVersion": "1.0.0",
+            "requiredCapabilities": [],
+            "requestId": id,
+            "type": "GetSiteStatus",
+            "safariAccess": [
+                ["siteId": "x", "access": xAccess],
+                ["siteId": "instagram", "access": igAccess],
+            ],
+            "pluginHealth": [
+                ["siteId": "x", "health": xHealth],
+                ["siteId": "instagram", "health": igHealth],
+            ],
+        ]
+    }
+
+    /// @task-045a @REQ-SITE-CHOICE @entry-platform-apple-20261229-03 @entry-platform-apple-macos-20261229-03
+    @MainActor
+    @Test("045a B1 B3 B4: macOS bundled X and Instagram default on and isolate Degraded")
+    func macOSBundledSitesDefaultOnAndIsolateDegraded() throws {
+        let dir = try Self.makeTempDir("b1-b3-b4")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let docs = try Self.makeDocs()
+        let catalog = try Self.loadBundledCatalog()
+        #expect(catalog.sites.map(\.siteId.rawValue) == ["x", "instagram"])
+
+        let stubBridge = try PreInferenceFixtureBridgeStub.makeBridgeHandler(
+            currentDocuments: docs, catalog: catalog, acceptConsentIfMissing: true, appGroupOverride: dir
+        )
+        let appController = UnpolarAppComposition.makeSiteSettingsController(
+            currentDocuments: docs,
+            modelReadinessProvider: { .ready },
+            safariAccessProvider: { cat in cat.sites.map { .init(siteId: $0.siteId, access: .granted) } },
+            appGroupOverride: dir
+        )
+        #expect(appController.snapshot.sites.map(\.siteId.rawValue) == ["x", "instagram"])
+        #expect(
+            appController.snapshot.sites.allSatisfy {
+                $0.switchPresentation.isChecked && $0.status == .active
+            })
+
+        let healthReply = stubBridge.handleSafariMessageObject(
+            Self.statusReq(
+                "req-045a-mac-b3-b4", igHealth: ["kind": "degraded", "reason": "extractionBroken"]),
+            sender: Self.sender
+        )
+        let sites = try #require(healthReply["sites"] as? [[String: Any]])
+        let xSite = try #require(sites.first { $0["siteId"] as? String == "x" })
+        let igSite = try #require(sites.first { $0["siteId"] as? String == "instagram" })
+        #expect((xSite["status"] as? [String: Any])?["kind"] as? String == "on")
+        #expect((igSite["status"] as? [String: Any])?["kind"] as? String == "degraded")
+    }
+
+    /// @task-045a @REQ-SITE-CHOICE @entry-platform-apple-20261229-03 @entry-platform-apple-macos-20261229-03
+    @MainActor
+    @Test("045a B5 B6: macOS denied Safari access shows NeedsSafariAccess and stored off persists")
+    func macOSDeniedAccessAndStoredOffPersist() throws {
+        let dir = try Self.makeTempDir("b5-b6")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let docs = try Self.makeDocs()
+        let catalog = try Self.loadBundledCatalog()
+        let stubBridge = try PreInferenceFixtureBridgeStub.makeBridgeHandler(
+            currentDocuments: docs, catalog: catalog, acceptConsentIfMissing: true, appGroupOverride: dir
+        )
+        let appController = UnpolarAppComposition.makeSiteSettingsController(
+            currentDocuments: docs,
+            modelReadinessProvider: { .ready },
+            safariAccessProvider: { cat in cat.sites.map { .init(siteId: $0.siteId, access: .granted) } },
+            appGroupOverride: dir
+        )
+        let igId = try UnpolarAppComposition.SiteIdentifier("instagram")
+        appController.setSiteFiltering(siteId: igId, enabled: false)
+
+        let b5b6Reply = stubBridge.handleSafariMessageObject(
+            Self.statusReq("req-045a-mac-b5-b6", xAccess: "notGranted"),
+            sender: Self.sender
+        )
+        let sites = try #require(b5b6Reply["sites"] as? [[String: Any]])
+        let xSite = try #require(sites.first { $0["siteId"] as? String == "x" })
+        let igSite = try #require(sites.first { $0["siteId"] as? String == "instagram" })
+        #expect((xSite["status"] as? [String: Any])?["kind"] as? String == "needsSafariAccess")
+        #expect((igSite["status"] as? [String: Any])?["kind"] as? String == "off")
+    }
+}

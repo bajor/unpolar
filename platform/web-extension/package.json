@@ -6,7 +6,8 @@
   "type": "module",
   "dependencies": {
     "@unpolar/content-filtering": "workspace:*",
-    "@unpolar/shared-contracts": "workspace:*"
+    "@unpolar/shared-contracts": "workspace:*",
+    "@unpolar/sites": "https://github.com/bajor/unpolar-sites/releases/download/v1.1.0/unpolar-sites-v1.1.0.tgz"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

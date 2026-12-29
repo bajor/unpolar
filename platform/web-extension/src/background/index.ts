@@ -1,6 +1,7 @@
 /**
  * Non-persistent MV3 background entry point wiring the typed native bridge, authoritative
- * focus/tab-activation refresh broadcasts, and popup controller (Tasks 019, 021, 038, 039 & 042).
+ * focus/tab-activation refresh broadcasts, bundled site catalog, and popup controller
+ * (Tasks 019, 021, 038, 039, 042 & 045a).
  * Keeps zero domain decisions, zero browser preference storage, and native messaging strictly in `batching/`.
  */
 
@@ -15,6 +16,7 @@ import { getSafariExtensionApi, type SafariExtensionApi } from "../browserApi.js
 import { isPopupRequest } from "../popupProtocol.js";
 import { createSafariNativeTransportWithDecoder } from "./batching/nativeTransport.js";
 import { createBackgroundBridgeAdapter } from "./bridgeAdapter.js";
+import { BUNDLED_SITE_CATALOG, siteCatalogStateFrom } from "./bundledCatalog.js";
 import { createPopupBackgroundController } from "./popupController.js";
 import { DEFAULT_REVEAL_LRU_CAPACITY } from "./revealLru.js";
 
@@ -24,12 +26,7 @@ export interface InertBackgroundStatus {
   readonly revealLruCapacity: number;
 }
 
-const LIVE_EMPTY_CATALOG: SiteCatalog = Object.freeze({
-  schema: 1,
-  sites: Object.freeze([]),
-});
-
-/** Return the explicit inert background state for the empty R1 bootstrap site catalog. */
+/** Return the explicit inert background state for the empty site catalog case. */
 export function createNoSiteBackgroundStatus(): InertBackgroundStatus {
   return Object.freeze({
     mode: "inert",
@@ -41,9 +38,13 @@ export function createNoSiteBackgroundStatus(): InertBackgroundStatus {
 /** Register non-persistent MV3 lifecycle hooks, typed bridge relay, refresh listeners, and popup controller. */
 export function initializeInertBackground(
   api: SafariExtensionApi | undefined = getSafariExtensionApi(),
-  catalog: SiteCatalog = LIVE_EMPTY_CATALOG,
+  catalog: SiteCatalog = BUNDLED_SITE_CATALOG,
 ): InertBackgroundStatus {
-  const status = createNoSiteBackgroundStatus();
+  const status: InertBackgroundStatus = Object.freeze({
+    mode: "inert",
+    siteCatalog: siteCatalogStateFrom(catalog),
+    revealLruCapacity: DEFAULT_REVEAL_LRU_CAPACITY,
+  });
   const instanceId = `bg-${String(Date.now())}`;
   // ponytail: Uses decodeControlNativeResponseObject while R1 background sends only control/status
   // commands; switch to full or item-batch decoder when ItemBatch wiring lands.
@@ -52,6 +53,7 @@ export function initializeInertBackground(
     transport,
     instanceId,
     expectedExtensionId: api?.runtime?.id,
+    catalog,
     api,
   });
   const popup = createPopupBackgroundController({
