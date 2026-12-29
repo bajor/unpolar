@@ -222,4 +222,42 @@ struct UnpolarMacOSBundledSitesTests {
         #expect((xSite["status"] as? [String: Any])?["kind"] as? String == "needsSafariAccess")
         #expect((igSite["status"] as? [String: Any])?["kind"] as? String == "off")
     }
+
+    /// @task-045a @REQ-SITE-CHOICE @entry-platform-apple-20261229-03 @entry-platform-apple-macos-20261229-03
+    @Test("045a macOS live extension bridge commits preferences and Debug canary arms pre-inference stub")
+    func macOSLiveExtensionBridgeAndDebugPreInferenceRouting() throws {
+        let dir = try UnpolarMacOSSettingsTests.makeTempDir("045a-mac-live-ext")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let docs = UnpolarAppComposition.defaultR1AgreementDocuments()
+        let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: dir)
+        _ = try stores.consentAuthority(currentDocuments: docs)
+            .accept(recordedAtUtc: "2026-12-29T12:00:00Z", appVersion: "0.1.0").get()
+        let liveHandler = UnpolarAppComposition.makeLiveExtensionBridgeHandler(appGroupOverride: dir)
+        let commitReply = liveHandler.handleSafariMessageObject(
+            [
+                "schemaVersion": "1.0.0", "requiredCapabilities": [],
+                "requestId": "req-045a-mac-set", "type": "SetSiteFiltering",
+                "siteId": "instagram", "enabled": false, "expectedRevision": 0,
+            ],
+            sender: UnpolarMacOSSettingsTests.sender
+        )
+        #expect(commitReply["committed"] as? Bool == true)
+
+        try PreInferenceFixtureBridgeStub.enableInAppGroup(appGroupOverride: dir)
+        defer { PreInferenceFixtureBridgeStub.disableInAppGroup(appGroupOverride: dir) }
+        let debugHandler = NativeBridgeHandler(
+            effectSink: LifecycleCanaryNativeBridgeEffectSink(appGroupOverride: dir),
+            originPolicy: .safariNativeExtensionBoundary
+        )
+        let armed = debugHandler.handleSafariMessageObject(
+            Self.statusReq("req-045a-mac-armed"), sender: UnpolarMacOSSettingsTests.sender
+        )
+        #expect((armed["modelReadiness"] as? [String: Any])?["kind"] as? String == "ready")
+        let armedSites = try #require(armed["sites"] as? [[String: Any]])
+        let xArmed = try #require(armedSites.first { $0["siteId"] as? String == "x" })
+        let igArmed = try #require(armedSites.first { $0["siteId"] as? String == "instagram" })
+        #expect((xArmed["status"] as? [String: Any])?["kind"] as? String == "on")
+        #expect((igArmed["status"] as? [String: Any])?["kind"] as? String == "off")
+    }
 }

@@ -146,9 +146,15 @@ function loadCatalogSiteIds(rootAbs) {
   return ids;
 }
 
-function createVirtualSiteEntryPlugin(rootAbs) {
+function createVirtualSiteEntryPlugin(rootAbs, mode = "production") {
+  const entryHelper =
+    mode === "fixture"
+      ? "./platform/web-extension/src/content/fixtureSiteEntry.ts"
+      : "./platform/web-extension/src/content/siteEntry.ts";
+  const bootstrapFn =
+    mode === "fixture" ? "bootstrapFixtureSiteContentScript" : "bootstrapBundledSiteContentScript";
   return {
-    name: "unpolar-site-entry",
+    name: `unpolar-site-entry-${mode}`,
     setup(build) {
       build.onResolve({ filter: /^unpolar-site-entry:/ }, (args) => ({
         path: args.path.slice(VIRTUAL_SITE_PREFIX.length),
@@ -161,8 +167,8 @@ function createVirtualSiteEntryPlugin(rootAbs) {
           loader: "ts",
           contents: [
             `import * as siteModule from "@unpolar/sites/plugins/${siteId}";`,
-            `import { bootstrapBundledSiteContentScript } from "./platform/web-extension/src/content/siteEntry.ts";`,
-            `bootstrapBundledSiteContentScript(siteModule);`,
+            `import { ${bootstrapFn} } from "${entryHelper}";`,
+            `${bootstrapFn}(siteModule);`,
             "",
           ].join("\n"),
         };
@@ -293,9 +299,15 @@ async function main() {
     const fixtureOverlay = JSON.parse(
       fs.readFileSync(path.join(rootAbs, FIXTURE_MANIFEST_SRC), "utf8"),
     );
+    const fixtureSiteScripts = catalogSiteIds.map((siteId) => ({
+      matches: [`http://127.0.0.1/fixture-045a/${siteId}/*`],
+      js: [`content-${siteId}.js`],
+      run_at: "document_idle",
+    }));
     const mergedFixtureManifest = {
       ...prodManifest,
       ...fixtureOverlay,
+      content_scripts: [...(fixtureOverlay.content_scripts ?? []), ...fixtureSiteScripts],
     };
     fs.writeFileSync(
       path.join(fixtureOutDirAbs, "manifest.json"),
@@ -317,6 +329,10 @@ async function main() {
           in: "platform/web-extension/src/popup/fixtureLifecyclePopup.ts",
           out: "popup",
         },
+        ...siteEntrySpecs.map((spec) => ({
+          in: spec.source,
+          out: spec.name.replace(/\.js$/, ""),
+        })),
       ],
       outdir: fixtureOutDirAbs,
       bundle: true,
@@ -328,8 +344,13 @@ async function main() {
       legalComments: "none",
       sourcemap: false,
       metafile: true,
+      plugins: [createVirtualSiteEntryPlugin(rootAbs, "fixture")],
       alias: {
         "@unpolar/shared-contracts": path.join(rootAbs, "shared/contracts/ts/src/index.ts"),
+        "@unpolar/content-filtering/Composition": path.join(
+          rootAbs,
+          "features/content-filtering/ts/src/Composition/index.ts",
+        ),
       },
     });
     const fixtureContentMeta = normalizeMetafilePaths(

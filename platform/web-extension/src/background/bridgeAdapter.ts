@@ -39,6 +39,7 @@ import type { NativeTransport } from "./batching/nativeTransport.js";
 import {
   computeToolbarBadgeText,
   matchTabUrlToSiteId,
+  resolveSafariAccessForSite,
   syncToolbarBadge,
 } from "./statusPresentation.js";
 
@@ -129,6 +130,12 @@ export interface BackgroundBridgeOptions {
   readonly onLateReply?: ((requestId: string) => void) | undefined;
   readonly onBroadcastToTab?:
     ((tabId: number, message: Readonly<Record<string, unknown>>) => Promise<void>) | undefined;
+  readonly resolveSiteAccess?:
+    | ((
+        siteId: string,
+        pageUrl: string | undefined,
+      ) => Promise<"granted" | "notGranted" | "unknown">)
+    | undefined;
 }
 
 export interface BridgeCallOptions {
@@ -244,6 +251,11 @@ type SiteStatusReply = Extract<NativeResponseMessage, { readonly type: "GetSiteS
 
 export type BackgroundRefreshTrigger = "focus" | "tabActivated";
 
+export interface ApplyStatusOptions {
+  readonly excludeTabId?: number | undefined;
+  readonly sourceTabId?: number | undefined;
+}
+
 export interface BackgroundBridgeAdapter {
   readonly instanceId: string;
   readonly runner: NativeRequestRunner;
@@ -252,7 +264,10 @@ export interface BackgroundBridgeAdapter {
     sender: ExtensionMessageSender | undefined,
     options?: BridgeCallOptions,
   ): Promise<BridgeRejectionWire | Readonly<Record<string, unknown>>>;
-  applyAuthoritativeStatus(response: SiteStatusReply, excludeTabId?: number): Promise<number>;
+  applyAuthoritativeStatus(
+    response: SiteStatusReply,
+    excludeOrOptions?: number | ApplyStatusOptions,
+  ): Promise<number>;
   refreshTrackedTabs(
     trigger: BackgroundRefreshTrigger,
     details?: { readonly windowId?: number | undefined; readonly tabId?: number | undefined },
@@ -312,33 +327,74 @@ export function createBackgroundBridgeAdapter(
   const nowMs = config.nowMs ?? (() => Date.now());
   const requestRing = createBoundedRequestRing();
   const runner = config.runner ?? createNativeRequestRunner(config);
-  const tabHealth = new Map<string, PluginHealth>();
+  interface RecordedTabHealth {
+    readonly pageSessionId: string;
+    readonly health: PluginHealth;
+  }
+  const tabHealth = new Map<string, RecordedTabHealth>();
+  const tabActiveSession = new Map<string, string>();
   const trackedTabs = new Map<number, string>();
+  const trackedTabUrls = new Map<number, string>();
   const lastSiteSignature = new Map<string, string>();
   const inFlightStatus = new Map<string, Promise<BridgeOutcome<NativeResponseMessage>>>();
   let lastRevision: EffectiveStateRevision | null = null;
   let seq = 0;
   let activationCounter = 0;
 
-  function recordTabHealth(tabId: number | undefined, siteId: string, health: PluginHealth): void {
-    if (tabId !== undefined) setBounded(tabHealth, `${String(tabId)}:${siteId}`, health);
+  function tabSiteKey(tabId: number, siteId: string): string {
+    return `${String(tabId)}:${siteId}`;
+  }
+
+  function recordTabHealth(
+    tabId: number | undefined,
+    siteId: string,
+    pageSessionId: string,
+    health: PluginHealth,
+  ): void {
+    if (tabId === undefined) return;
+    const key = tabSiteKey(tabId, siteId);
+    const activeSession = tabActiveSession.get(key);
+    if (activeSession !== undefined && activeSession !== pageSessionId) return;
+    setBounded(tabHealth, key, { pageSessionId, health });
+  }
+
+  function resetStaleTabHealthForSession(
+    tabId: number | undefined,
+    siteId: string,
+    pageSessionId: string,
+  ): void {
+    if (tabId === undefined) return;
+    const key = tabSiteKey(tabId, siteId);
+    const prevSession = tabActiveSession.get(key);
+    setBounded(tabActiveSession, key, pageSessionId);
+    const existing = tabHealth.get(key);
+    if (
+      (prevSession !== undefined && prevSession !== pageSessionId) ||
+      (existing !== undefined && existing.pageSessionId !== pageSessionId)
+    ) {
+      tabHealth.delete(key);
+    }
   }
 
   function getTabPluginHealth(tabId: number | undefined, siteId: string): PluginHealth {
     return tabId === undefined
       ? { kind: "ok" }
-      : (tabHealth.get(`${String(tabId)}:${siteId}`) ?? { kind: "ok" });
+      : (tabHealth.get(tabSiteKey(tabId, siteId))?.health ?? { kind: "ok" });
   }
 
   function hasTabPluginReport(tabId: number | undefined, siteId: string): boolean {
-    return tabId !== undefined && tabHealth.has(`${String(tabId)}:${siteId}`);
+    return tabId !== undefined && tabHealth.has(tabSiteKey(tabId, siteId));
   }
 
   function clearTabHealth(tabId: number): void {
     trackedTabs.delete(tabId);
+    trackedTabUrls.delete(tabId);
     const prefix = `${String(tabId)}:`;
     for (const key of [...tabHealth.keys()]) {
       if (key.startsWith(prefix)) tabHealth.delete(key);
+    }
+    for (const key of [...tabActiveSession.keys()]) {
+      if (key.startsWith(prefix)) tabActiveSession.delete(key);
     }
   }
 
@@ -380,11 +436,13 @@ export function createBackgroundBridgeAdapter(
 
   async function applyAuthoritativeStatus(
     response: SiteStatusReply,
-    excludeTabId?: number,
+    excludeOrOptions?: number | ApplyStatusOptions,
   ): Promise<number> {
     if (lastRevision !== null && isOlderRevision(response.effectiveRevision, lastRevision)) {
       return 0;
     }
+    const excludeTabId =
+      typeof excludeOrOptions === "number" ? excludeOrOptions : excludeOrOptions?.excludeTabId;
     const prevRev = lastRevision;
     const revChanged = prevRev !== null && !revisionsEqual(prevRev, response.effectiveRevision);
     lastRevision = response.effectiveRevision;
@@ -392,6 +450,10 @@ export function createBackgroundBridgeAdapter(
 
     let sent = 0;
     for (const entry of response.sites) {
+      // Page-local extraction degradation applies only to the reporting tab, never healthy sibling tabs.
+      if (entry.status.kind === "degraded" && entry.status.reason === "extractionBroken") {
+        continue;
+      }
       const nextSig = statusSignature(entry.status, entry.activeQuestions);
       const prevSig = lastSiteSignature.get(entry.siteId);
       setBounded(lastSiteSignature, entry.siteId, nextSig);
@@ -402,29 +464,31 @@ export function createBackgroundBridgeAdapter(
     return sent;
   }
 
-  async function resolveSiteAccess(siteId: string): Promise<"granted" | "notGranted" | "unknown"> {
+  async function resolveSiteAccess(
+    siteId: string,
+    pageUrl?: string,
+  ): Promise<"granted" | "notGranted" | "unknown"> {
+    if (config.resolveSiteAccess !== undefined) return config.resolveSiteAccess(siteId, pageUrl);
     const site = config.catalog?.sites.find((s) => s.siteId === siteId);
-    if (site === undefined || typeof config.api?.permissions?.contains !== "function") {
-      return "unknown";
-    }
-    try {
-      const ok = await config.api.permissions.contains({
-        origins: site.matches.map((m) => m.pattern),
-      });
-      return ok ? "granted" : "notGranted";
-    } catch {
-      return "unknown";
-    }
+    if (site === undefined) return "unknown";
+    return resolveSafariAccessForSite(site, config.api, pageUrl);
   }
 
   async function queryCoalescedStatus(
-    siteQueries: readonly { readonly siteId: string; readonly health: PluginHealth }[],
+    siteQueries: readonly {
+      readonly siteId: string;
+      readonly health: PluginHealth;
+      readonly pageUrl?: string | undefined;
+    }[],
     requestId: string,
     options?: BridgeCallOptions,
   ): Promise<BridgeOutcome<NativeResponseMessage>> {
     const sorted = [...siteQueries].sort((a, b) => a.siteId.localeCompare(b.siteId));
     const safariAccess = await Promise.all(
-      sorted.map(async (q) => ({ siteId: q.siteId, access: await resolveSiteAccess(q.siteId) })),
+      sorted.map(async (q) => ({
+        siteId: q.siteId,
+        access: await resolveSiteAccess(q.siteId, q.pageUrl),
+      })),
     );
     const coalesceKey = sorted
       .map(
@@ -478,6 +542,10 @@ export function createBackgroundBridgeAdapter(
         trigger === "tabActivated"
           ? getTabPluginHealth(details?.tabId, siteId)
           : ({ kind: "ok" } as const),
+      pageUrl:
+        trigger === "tabActivated" && details?.tabId !== undefined
+          ? trackedTabUrls.get(details.tabId)
+          : undefined,
     }));
     const outcome = await queryCoalescedStatus(
       queries,
@@ -525,13 +593,23 @@ export function createBackgroundBridgeAdapter(
     }
     const tabId = sender?.tab?.id;
     if (message.type === "ReportPluginHealth") {
-      recordTabHealth(tabId, message.siteId, message.health);
+      recordTabHealth(tabId, message.siteId, message.pageSessionId, message.health);
       return { ok: true, requestId: message.requestId };
     }
-    if (tabId !== undefined) setBounded(trackedTabs, tabId, message.siteId);
+    resetStaleTabHealthForSession(tabId, message.siteId, message.pageSessionId);
+    if (tabId !== undefined) {
+      setBounded(trackedTabs, tabId, message.siteId);
+      setBounded(trackedTabUrls, tabId, senderUrl);
+    }
 
     const nativeOutcome = await queryCoalescedStatus(
-      [{ siteId: message.siteId, health: getTabPluginHealth(tabId, message.siteId) }],
+      [
+        {
+          siteId: message.siteId,
+          health: getTabPluginHealth(tabId, message.siteId),
+          pageUrl: senderUrl,
+        },
+      ],
       message.requestId,
       options,
     );

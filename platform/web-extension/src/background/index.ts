@@ -65,7 +65,8 @@ export function initializeInertBackground(
     runner: bridge.runner,
     getTabPluginHealth: (tabId, siteId) => bridge.getTabPluginHealth(tabId, siteId),
     hasTabPluginReport: (tabId, siteId) => bridge.hasTabPluginReport(tabId, siteId),
-    onSiteStatusResponse: (resp) => bridge.applyAuthoritativeStatus(resp),
+    onSiteStatusResponse: (resp, tabId) =>
+      bridge.applyAuthoritativeStatus(resp, { excludeTabId: tabId, sourceTabId: tabId }),
   });
 
   api?.runtime?.onInstalled?.addListener(() => {

@@ -9,11 +9,15 @@ public final class SafariWebExtensionHandler: NSObject, NSExtensionRequestHandli
     // ponytail: In-memory process ledger for Task 021 (zero persistence); cross-process dedup follows Task 033.
     #if DEBUG
         private static let sharedBridge = NativeBridgeHandler(
-            effectSink: LifecycleCanaryNativeBridgeEffectSink(),
+            effectSink: LifecycleCanaryNativeBridgeEffectSink(
+                bundle: Bundle(for: SafariWebExtensionHandler.self)
+            ),
             originPolicy: .safariNativeExtensionBoundary
         )
     #else
-        private static let sharedBridge = NativeBridgeHandler(originPolicy: .safariNativeExtensionBoundary)
+        private static let sharedBridge = UnpolarAppComposition.makeLiveExtensionBridgeHandler(
+            bundle: Bundle(for: SafariWebExtensionHandler.self)
+        )
     #endif
 
     public override init() {

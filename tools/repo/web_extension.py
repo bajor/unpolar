@@ -376,8 +376,8 @@ def _validate_fixture_hosts_and_scripts(
         allowed_hosts.append(host_str)
 
     raw_scripts = manifest.get("content_scripts")
-    if not isinstance(raw_scripts, list) or len(raw_scripts) != 1 or not isinstance(raw_scripts[0], dict):
-        errors.append(f"SITE-01: {label}: fixture test manifest must declare exactly one fixture content_scripts entry")
+    if not isinstance(raw_scripts, list) or not raw_scripts or not isinstance(raw_scripts[0], dict):
+        errors.append(f"SITE-01: {label}: fixture test manifest must declare a fixture content_scripts entry")
         return errors
     cs_entry = raw_scripts[0]
     cs_matches = cs_entry.get("matches")
@@ -394,6 +394,35 @@ def _validate_fixture_hosts_and_scripts(
         )
     else:
         declared.add(FIXTURE_CANARY_SCRIPT)
+    for extra in raw_scripts[1:]:
+        if not isinstance(extra, dict):
+            errors.append(f"SITE-01: {label}: malformed extra fixture content_scripts entry")
+            continue
+        ex_matches = extra.get("matches")
+        ex_js = extra.get("js")
+        if (
+            not isinstance(ex_matches, list)
+            or len(ex_matches) != 1
+            or not isinstance(ex_js, list)
+            or len(ex_js) != 1
+            or not isinstance(ex_matches[0], str)
+            or not isinstance(ex_js[0], str)
+        ):
+            errors.append(f"SITE-01: {label}: invalid extra fixture content_scripts entry {extra!r}")
+            continue
+        script_name = ex_js[0]
+        if not (script_name.startswith("content-") and script_name.endswith(".js")):
+            errors.append(f"SITE-01: {label}: unexpected fixture script '{script_name}'")
+            continue
+        site_id = script_name[len("content-") : -len(".js")]
+        expected_match = f"http://{FIXTURE_LOOPBACK_HOST}/fixture-045a/{site_id}/*"
+        if ex_matches[0] != expected_match:
+            errors.append(
+                f"SITE-01: {label}: fixture site script '{script_name}' must match '{expected_match}' "
+                f"(got {ex_matches[0]!r})"
+            )
+        else:
+            declared.add(script_name)
     return errors
 
 
@@ -594,10 +623,21 @@ def audit_built_extension_dir(
         else:
             errors.append(f"SITE-01: {label}: undeclared file(s) present in extension bundle: ['{rel}']")
 
+    effective_catalog_doc = catalog_doc
+    if effective_catalog_doc is None and mode is FixtureRouteMode.FIXTURE_TEST:
+        default_cat = Path(__file__).resolve().parents[2] / "shared/contracts/sites/catalog.json"
+        if default_cat.is_file():
+            try:
+                loaded_default = json.loads(default_cat.read_text(encoding="utf-8"))
+                if isinstance(loaded_default, dict):
+                    effective_catalog_doc = loaded_default
+            except (OSError, json.JSONDecodeError):
+                pass
+
     allowed_patterns = [str(h) for h in (manifest.get("host_permissions") or ()) if str(h).startswith("https://")]
     allowed_patterns.extend(
         m["pattern"]
-        for site in (catalog_doc or {}).get("sites") or ()
+        for site in (effective_catalog_doc or {}).get("sites") or ()
         if isinstance(site, dict)
         for m in site.get("matches") or ()
         if isinstance(m, dict) and isinstance(m.get("pattern"), str) and m["pattern"].startswith("https://")
@@ -669,7 +709,7 @@ def audit_apple_appex_web_extension(
         )
         if not cat_file.is_file():
             errors.append(f"APPLE-01: missing bundled site catalog.json in {platform} Unpolar.app")
-        elif mode is FixtureRouteMode.RELEASE:
+        else:
             try:
                 loaded_cat = json.loads(cat_file.read_text(encoding="utf-8"))
                 if isinstance(loaded_cat, dict):

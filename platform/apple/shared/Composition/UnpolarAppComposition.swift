@@ -132,8 +132,80 @@ public enum UnpolarAppComposition {
             .preferencesAuthority(catalog: catalog)
     }
 
-    // ponytail: SafariWebExtensionHandler keeps the inert bootstrap sink until task 041 ships the
-    // canonical R1 AgreementDocumentSet and task 039 wires the popup/settings UIs through this factory.
+    public static func loadBundledSiteCatalog(bundle: Bundle = .main) -> SiteCatalog {
+        let candidates: [URL] = [
+            bundle.url(forResource: "catalog", withExtension: "json"),
+            bundle.bundleURL
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("catalog.json"),
+            bundle.bundleURL
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent("Resources/catalog.json"),
+        ].compactMap(\.self)
+        for url in candidates {
+            guard let data = try? Data(contentsOf: url),
+                let decoded = try? SiteCatalogCodec.decode(utf8Bytes: Array(data))
+            else { continue }
+            return decoded
+        }
+        return .empty
+    }
+
+    // ponytail: Replace the placeholder document digest when task 041 ships the canonical R1 agreement bundle.
+    public static func defaultR1AgreementDocuments() -> ConsentStoreComposition.DocumentSet {
+        do {
+            return try ConsentStoreComposition.DocumentSet(
+                agreementVersion: "r1-2026-12",
+                documents: [
+                    try ConsentStoreComposition.Document(
+                        documentId: "privacy",
+                        version: "1.0",
+                        sha256: try SHA256Digest(String(repeating: "0", count: 64))
+                    )
+                ]
+            )
+        } catch {
+            preconditionFailure("Default R1 agreement document placeholder must always construct.")
+        }
+    }
+
+    public static func makeLiveExtensionEffectSink(
+        bundle: Bundle = .main,
+        currentDocuments: ConsentStoreComposition.DocumentSet? = nil,
+        catalog: SiteCatalog? = nil,
+        appGroupOverride: URL? = nil,
+        arguments: [String] = ProcessInfo.processInfo.arguments
+    ) -> SiteStatusNativeBridgeEffectSink {
+        let stores = makeR1Stores(appGroupOverride: appGroupOverride, arguments: arguments)
+        let resolvedDocs = currentDocuments ?? defaultR1AgreementDocuments()
+        let resolvedCatalog = catalog ?? loadBundledSiteCatalog(bundle: bundle)
+        return SiteStatusNativeBridgeEffectSink(
+            consentAuthority: stores.consentAuthority(currentDocuments: resolvedDocs),
+            preferencesAuthority: stores.preferencesAuthority(catalog: resolvedCatalog),
+            modelReadinessProvider: { .needsPreparation },
+            modelGenerationProvider: { 0 }
+        )
+    }
+
+    public static func makeLiveExtensionBridgeHandler(
+        bundle: Bundle = .main,
+        currentDocuments: ConsentStoreComposition.DocumentSet? = nil,
+        catalog: SiteCatalog? = nil,
+        appGroupOverride: URL? = nil,
+        arguments: [String] = ProcessInfo.processInfo.arguments
+    ) -> NativeBridgeHandler {
+        let sink = makeLiveExtensionEffectSink(
+            bundle: bundle,
+            currentDocuments: currentDocuments,
+            catalog: catalog,
+            appGroupOverride: appGroupOverride,
+            arguments: arguments
+        )
+        return NativeBridgeHandler(effectSink: sink, originPolicy: .safariNativeExtensionBoundary)
+    }
+
     public static func makeSiteStatusBridgeHandler(
         currentDocuments: ConsentStoreComposition.DocumentSet,
         catalog: SiteCatalog,

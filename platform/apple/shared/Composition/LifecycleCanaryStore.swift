@@ -185,15 +185,35 @@
         }
     }
 
-    /// Debug-only `NativeBridgeEffectSink` wrapper driving Task 023 Safari lifecycle qualification.
-    /// Delegates unchanged to `SyntheticNativeBridgeEffectSink` when no canary state or `req-023-` ID is active.
+    /// Debug-only `NativeBridgeEffectSink` wrapper driving Task 023 Safari lifecycle qualification
+    /// and Task 045a pre-inference fixture routing while delegating ordinary requests to the real
+    /// consent/preferences authority (`UnpolarAppComposition.makeLiveExtensionEffectSink`).
     public final class LifecycleCanaryNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable {
-        private let fallback = SyntheticNativeBridgeEffectSink()
+        private let liveSink: SiteStatusNativeBridgeEffectSink
+        private let catalog: SiteCatalog
         private let seqLock = OSAllocatedUnfairLock(initialState: 0)
         private let appGroupOverride: URL?
 
-        public init(appGroupOverride: URL? = nil) {
+        public init(bundle: Bundle = .main, appGroupOverride: URL? = nil) {
+            let resolvedCatalog = UnpolarAppComposition.loadBundledSiteCatalog(bundle: bundle)
+            self.catalog = resolvedCatalog
+            self.liveSink = UnpolarAppComposition.makeLiveExtensionEffectSink(
+                bundle: bundle,
+                catalog: resolvedCatalog,
+                appGroupOverride: appGroupOverride
+            )
             self.appGroupOverride = appGroupOverride
+        }
+
+        private func resolvePreInferenceStubSink() -> SiteStatusNativeBridgeEffectSink? {
+            guard PreInferenceFixtureBridgeStub.isEnabledInAppGroup(appGroupOverride: appGroupOverride) else {
+                return nil
+            }
+            return try? PreInferenceFixtureBridgeStub.makeEffectSink(
+                currentDocuments: UnpolarAppComposition.defaultR1AgreementDocuments(),
+                catalog: catalog,
+                appGroupOverride: appGroupOverride
+            )
         }
 
         public func execute(
@@ -217,10 +237,13 @@
                     return storeOutcome
                 }
             }
+            if let stubSink = resolvePreInferenceStubSink() {
+                return stubSink.execute(request, profileIdentifier: profileIdentifier)
+            }
             let state = LifecycleCanaryStore.readState(appGroupOverride: appGroupOverride)
             let isCanaryRequest = reqId.hasPrefix("req-023-")
             guard isCanaryRequest || state != nil else {
-                return fallback.execute(request, profileIdentifier: profileIdentifier)
+                return liveSink.execute(request, profileIdentifier: profileIdentifier)
             }
 
             let enterMs = Int64(DispatchTime.now().uptimeNanoseconds / 1_000_000)
