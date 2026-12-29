@@ -2,12 +2,20 @@
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "@unpolar/shared-contracts": ["./shared/contracts/ts/src/index.ts"],
+      "@unpolar/content-filtering/Composition": [
+        "./features/content-filtering/ts/src/Composition/index.ts"
+      ]
+    }
   },
   "include": [
     "vitest.config.ts",
     "shared/contracts/ts/src/**/*.ts",
     "shared/contracts/ts/test/**/*.ts",
+    "features/content-filtering/ts/src/**/*.ts",
+    "features/content-filtering/ts/test/**/*.ts",
     "platform/web-extension/src/**/*.ts",
     "platform/web-extension/test/**/*.ts"
   ],

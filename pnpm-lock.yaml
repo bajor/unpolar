@@ -55,8 +55,20 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2))
 
+  features/content-filtering/ts:
+    dependencies:
+      '@unpolar/shared-contracts':
+        specifier: workspace:*
+        version: link:../../../shared/contracts/ts
+      '@unpolar/sites':
+        specifier: https://github.com/bajor/unpolar-sites/releases/download/v1.0.0/unpolar-sites-v1.0.0.tgz
+        version: https://github.com/bajor/unpolar-sites/releases/download/v1.0.0/unpolar-sites-v1.0.0.tgz
+
   platform/web-extension:
     dependencies:
+      '@unpolar/content-filtering':
+        specifier: workspace:*
+        version: link:../../features/content-filtering/ts
       '@unpolar/shared-contracts':
         specifier: workspace:*
         version: link:../../shared/contracts/ts

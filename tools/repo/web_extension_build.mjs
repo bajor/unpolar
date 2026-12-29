@@ -152,6 +152,10 @@ async function main() {
     sourcemap: false,
     metafile: true,
     alias: {
+      "@unpolar/content-filtering/Composition": path.join(
+        rootAbs,
+        "features/content-filtering/ts/src/Composition/index.ts",
+      ),
       "@unpolar/shared-contracts": path.join(rootAbs, "shared/contracts/ts/src/index.ts"),
     },
   });

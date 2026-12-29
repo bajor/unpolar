@@ -276,6 +276,12 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
     shutil.copy2(REPO_ROOT / "perf/budgets.yaml", repo / "perf/budgets.yaml")
     shutil.copy2(REPO_ROOT / "perf/memory-ledger.yaml", repo / "perf/memory-ledger.yaml")
     shutil.copytree(REPO_ROOT / "shared/contracts/ts", repo / "shared/contracts/ts")
+    shutil.copytree(
+        REPO_ROOT / "features/content-filtering/ts",
+        repo / "features/content-filtering/ts",
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns("node_modules", "dist"),
+    )
     shutil.copytree(REPO_ROOT / "shared/contracts/fixtures", repo / "shared/contracts/fixtures")
     shutil.copytree(REPO_ROOT / "shared/contracts/sites", repo / "shared/contracts/sites")
     shutil.copytree(
@@ -288,7 +294,7 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
         REPO_ROOT / "platform/web-extension",
         repo / "platform/web-extension",
         dirs_exist_ok=True,
-        ignore=shutil.ignore_patterns("dist"),
+        ignore=shutil.ignore_patterns("node_modules", "dist"),
     )
 
     _seed_minimal_skills_lock(repo)
@@ -319,10 +325,15 @@ class P02ComponentLayoutTests(unittest.TestCase):
         expected_populated: dict[str, tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]] = {
             "consent": (("shared-contracts",), (), ("swift",)),
             "filter-settings": (("shared-contracts",), (), ("swift",)),
+            "content-filtering": (("shared-contracts",), (), ("typescript",)),
             "model-management": (("shared-contracts",), (), ("swift",)),
             "shared-contracts": ((), (), ("swift", "typescript")),
             "tokens": ((), (), ("swift",)),
-            "platform-web-extension": (("shared-contracts", "tokens"), (), ("typescript",)),
+            "platform-web-extension": (
+                ("shared-contracts", "tokens", "content-filtering"),
+                (),
+                ("typescript",),
+            ),
             "platform-apple": (
                 ("shared-contracts", "tokens", "consent", "filter-settings", "model-management"),
                 (),

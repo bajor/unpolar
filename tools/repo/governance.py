@@ -375,11 +375,29 @@ def check_open_source(root: Path, *, staged: bool = False) -> list[str]:
     return errors
 
 
+def _clean_git_env() -> dict[str, str]:
+    return {
+        k: v
+        for k, v in os.environ.items()
+        if k
+        not in (
+            "GIT_DIR",
+            "GIT_WORK_TREE",
+            "GIT_INDEX_FILE",
+            "GIT_COMMON_DIR",
+            "GIT_OBJECT_DIRECTORY",
+            "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+            "GIT_PREFIX",
+        )
+    }
+
+
 def _git_head_sha(repo_dir: Path) -> str | None:
     proc = subprocess.run(
         ["git", "-C", str(repo_dir), "rev-parse", "HEAD"],
         capture_output=True,
         text=True,
+        env=_clean_git_env(),
         check=False,
     )
     if proc.returncode != 0:
@@ -405,6 +423,7 @@ def _clone_pinned_workflows(cache_root: Path, target_dir: Path) -> None:
             check=True,
             capture_output=True,
             text=True,
+            env=_clean_git_env(),
         )
         actual_sha = _git_head_sha(tmp_dir)
         if actual_sha != GITHUB_WORKFLOWS_SHA:
