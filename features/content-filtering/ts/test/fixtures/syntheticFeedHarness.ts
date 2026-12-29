@@ -104,6 +104,7 @@ export function createSyntheticFeedHarness(): SyntheticFeedHarness {
     readonly lane: "visible" | "below";
     readonly callback: (entries: readonly ObservationIntersectionEntryLike[]) => void;
     readonly targets: Set<SyntheticFeedElement>;
+    readonly lastIntersecting: Map<SyntheticFeedElement, boolean>;
     connected: boolean;
   }
 
@@ -198,6 +199,7 @@ export function createSyntheticFeedHarness(): SyntheticFeedHarness {
         lane,
         callback,
         targets: new Set<SyntheticFeedElement>(),
+        lastIntersecting: new Map<SyntheticFeedElement, boolean>(),
         connected: true,
       };
       intersectionObservers.add(state);
@@ -206,17 +208,21 @@ export function createSyntheticFeedHarness(): SyntheticFeedHarness {
           if (!state.connected) return;
           const synthetic = target as unknown as SyntheticFeedElement;
           state.targets.add(synthetic);
+          // Per W3C IntersectionObserver spec, observe() schedules an initial observation entry.
+          state.lastIntersecting.delete(synthetic);
           observerEvents.push({ observer: lane, action: "observe", nodeId: synthetic.nodeId });
         },
         unobserve(target: Element): void {
           const synthetic = target as unknown as SyntheticFeedElement;
           state.targets.delete(synthetic);
+          state.lastIntersecting.delete(synthetic);
           observerEvents.push({ observer: lane, action: "unobserve", nodeId: synthetic.nodeId });
         },
         disconnect(): void {
           if (state.connected) {
             state.connected = false;
             state.targets.clear();
+            state.lastIntersecting.clear();
             intersectionObservers.delete(state);
           }
           observerEvents.push({ observer: lane, action: "disconnect" });
@@ -294,8 +300,9 @@ export function createSyntheticFeedHarness(): SyntheticFeedHarness {
 
     for (const obs of [...intersectionObservers]) {
       if (!obs.connected || obs.targets.size === 0) continue;
-      // Per W3C IntersectionObserver spec, `entry.rootBounds` already incorporates `rootMargin`:
-      // `visible` ("0px") has bottom = viewportHeight; `below` ("0px 0px 100% 0px") has bottom = 2 * viewportHeight.
+      // Per W3C IntersectionObserver spec, `entry.rootBounds` already incorporates `rootMargin`,
+      // and entries are emitted only on initial observation after observe() or when `isIntersecting`
+      // transitions (threshold: 0).
       const rootBounds = {
         top: 0,
         left: 0,
@@ -310,6 +317,11 @@ export function createSyntheticFeedHarness(): SyntheticFeedHarness {
           obs.lane === "visible"
             ? relBottom > 0 && relTop < viewportHeight
             : el.top + el.height > viewportTop && el.top < lookaheadBottom;
+        const prevIntersecting = obs.lastIntersecting.get(el);
+        if (prevIntersecting !== undefined && prevIntersecting === isIntersecting) {
+          continue;
+        }
+        obs.lastIntersecting.set(el, isIntersecting);
         entries.push({
           target: el as unknown as Element,
           isIntersecting,

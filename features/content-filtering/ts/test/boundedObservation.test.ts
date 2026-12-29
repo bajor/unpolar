@@ -674,7 +674,7 @@ describe("Task 044 bounded browser observation (044-bdd)", () => {
     session.stopAndTeardown();
   });
 
-  it("@task-044 @REQ-EFFICIENCY @entry-content-filtering-20261229-01 PERF-06 regression: spec-compliant expanded rootBounds captures below-viewport prefetch items and reports windowSnapshot.below", () => {
+  it("@task-044 @REQ-EFFICIENCY @entry-content-filtering-20261229-01 PERF-06 regression: spec-compliant W3C transition-only IntersectionObserver captures below-viewport items both initially and when scrolling back up", () => {
     const feed = createSyntheticFeedHarness();
     const batches: ItemBatchRequestMessage[] = [];
     const session = createBoundedObservationAdapter({
@@ -693,7 +693,7 @@ describe("Task 044 bounded browser observation (044-bdd)", () => {
     });
 
     session.start();
-    // 2 visible items (top 0..200) and 4 below-viewport items (top 650..1050) within 100% lookahead (600..1200).
+    // 2 visible items (top 0..200) and 4 below-viewport items (top 650..1040) within 100% lookahead (600..1200).
     feed.insertItem("vis-1", "Visible synthetic item 1", 0, "rev-1");
     feed.insertItem("vis-2", "Visible synthetic item 2", 120, "rev-1");
     feed.insertItem("below-1", "Below synthetic item 1", 650, "rev-1");
@@ -701,6 +701,7 @@ describe("Task 044 bounded browser observation (044-bdd)", () => {
     feed.insertItem("below-3", "Below synthetic item 3", 910, "rev-1");
     feed.insertItem("below-4", "Below synthetic item 4", 1040, "rev-1");
     feed.notifyMutations();
+    // Single initial W3C delivery dispatches visible batch and below-viewport prefetch with windowSnapshot.below.
     feed.scrollToViewport(0, 600);
 
     const belowRetained = session.getRetainedSnapshots().filter((s) => !s.isVisible);
@@ -710,10 +711,26 @@ describe("Task 044 bounded browser observation (044-bdd)", () => {
       "below-3",
       "below-4",
     ]);
-    // Second scroll tick with visible items already sent dispatches one below-viewport prefetch item.
-    feed.scrollToViewport(0, 600);
     expect(batches.some((b) => b.windowSnapshot.below.length > 0)).toBe(true);
     expect(batches.some((b) => b.items.some((it) => it.itemId === "below-1"))).toBe(true);
+
+    // Scroll down so below-1..below-4 become visible, then scroll back up to viewportTop=0:
+    // below-1..below-4 exit the bottom of the visible viewport while staying continuously inside
+    // belowObserver's [0, 2H] zone (zero belowObserver transitions), and must transition to below.
+    feed.scrollToViewport(600, 600);
+    expect(
+      session
+        .getRetainedSnapshots()
+        .filter((s) => s.isVisible)
+        .map((s) => s.itemId),
+    ).toEqual(["below-1", "below-2", "below-3", "below-4"]);
+
+    feed.scrollToViewport(0, 600);
+    const belowAfterScrollUp = session
+      .getRetainedSnapshots()
+      .filter((s) => !s.isVisible)
+      .map((s) => s.itemId);
+    expect(belowAfterScrollUp).toEqual(["below-1", "below-2", "below-3", "below-4"]);
 
     session.stopAndTeardown();
   });
