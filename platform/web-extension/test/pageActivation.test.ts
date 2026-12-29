@@ -783,7 +783,7 @@ describe("Task 042 inert page activation and state refresh (042-bdd)", () => {
     expect(lastSiteCount).toBe(2);
   });
 
-  it("preserves runtime this-receiver on browser.runtime.sendMessage (Safari WebKit binding)", async () => {
+  it("@task-042 @REQ-SITE-CHOICE regression: preserves Safari WebKit this-receiver on runtime.sendMessage and tabs.query", async () => {
     const rev1 = makeRevision(1);
     const strictRuntime = {
       id: "unpolar-ext-test",
@@ -833,5 +833,38 @@ describe("Task 042 inert page activation and state refresh (042-bdd)", () => {
     expect(active).toBe(1);
     ctrl.dispose();
     expect(active).toBe(0);
+
+    const authority = new SyntheticNativeAuthority();
+    const strictTabs = {
+      query(
+        this: unknown,
+      ): Promise<
+        readonly { readonly id: number; readonly url: string; readonly active: boolean }[]
+      > {
+        if (this !== strictTabs) {
+          throw new TypeError("Can only call Tabs.query on instances of Tabs");
+        }
+        return Promise.resolve([{ id: 77, url: "https://fixture.example/feed", active: true }]);
+      },
+    };
+    const popupApi: SafariExtensionApi = {
+      runtime: { id: "unpolar-ext-test" },
+      tabs: strictTabs,
+    };
+    const popup = createPopupBackgroundController({
+      transport: createSafariNativeTransport(popupApi, { invokeNative: authority.invokeNative }),
+      instanceId: "bg-strict-tabs",
+      expectedExtensionId: "unpolar-ext-test",
+      api: popupApi,
+      catalog: FIXTURE_CATALOG,
+      getTabPluginHealth: () => ({ kind: "ok" }),
+      hasTabPluginReport: () => false,
+    });
+    const reply = (await popup.handlePopupMessage(
+      { type: "PopupGetState", requestId: "req-popup-strict-tabs" },
+      { id: "unpolar-ext-test", url: "safari-web-extension://unpolar-ext-test/popup.html" },
+    )) as { readonly type?: string; readonly state?: { readonly currentSiteId?: string | null } };
+    expect(reply.type).toBe("PopupStateReply");
+    expect(reply.state?.currentSiteId).toBe(FIXTURE_SITE_ID);
   });
 });
