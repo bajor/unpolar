@@ -52,7 +52,7 @@ export type ObservationBatchSink = (batch: ItemBatchRequestMessage) => void | Pr
 export type ObservationHealthSink = (health: PluginHealth) => void;
 export type ObservationDimStripper = (element: Element, previous: TrackedContainerRecord) => void;
 
-export type ObservationSitePlugin = SitePlugin;
+export type { SitePlugin };
 
 /** Return default browser observer factories backed by native `MutationObserver` and `IntersectionObserver`. */
 export function createBrowserObserverFactories(): ObservationObserverFactories {

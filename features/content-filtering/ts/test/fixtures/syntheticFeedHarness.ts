@@ -291,10 +291,16 @@ export function createSyntheticFeedHarness(): SyntheticFeedHarness {
   const scrollToViewport = (viewportTop: number, viewportHeight = 600): void => {
     const viewportBottom = viewportTop + viewportHeight;
     const lookaheadBottom = viewportBottom + viewportHeight;
-    const rootBounds = { top: 0, left: 0, bottom: viewportHeight };
 
     for (const obs of [...intersectionObservers]) {
       if (!obs.connected || obs.targets.size === 0) continue;
+      // Per W3C IntersectionObserver spec, `entry.rootBounds` already incorporates `rootMargin`:
+      // `visible` ("0px") has bottom = viewportHeight; `below` ("0px 0px 100% 0px") has bottom = 2 * viewportHeight.
+      const rootBounds = {
+        top: 0,
+        left: 0,
+        bottom: obs.lane === "visible" ? viewportHeight : viewportHeight * 2,
+      };
       const entries: ObservationIntersectionEntryLike[] = [];
       for (const el of obs.targets) {
         if (!el.isConnected) continue;

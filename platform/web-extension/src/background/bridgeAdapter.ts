@@ -299,6 +299,7 @@ export function createBackgroundBridgeAdapter(
   const inFlightStatus = new Map<string, Promise<BridgeOutcome<NativeResponseMessage>>>();
   let lastRevision: EffectiveStateRevision | null = null;
   let seq = 0;
+  let activationCounter = 0;
 
   function recordTabHealth(tabId: number | undefined, siteId: string, health: PluginHealth): void {
     if (tabId !== undefined) setBounded(tabHealth, `${String(tabId)}:${siteId}`, health);
@@ -504,6 +505,11 @@ export function createBackgroundBridgeAdapter(
     // Do not block the requesting tab's PageStateResponse on sibling tab broadcasts or badge updates.
     void applyAuthoritativeStatus(nativeOutcome.value, tabId);
 
+    const activationToken =
+      entry.status.kind === "on" && entry.activeQuestions > 0
+        ? { instanceId: config.instanceId, counter: ++activationCounter }
+        : null;
+
     return encodeContractMessageObject({
       ...msgHeader(message.requestId, nativeOutcome.value.schemaVersion),
       type: "PageStateResponse",
@@ -513,7 +519,7 @@ export function createBackgroundBridgeAdapter(
       activeQuestions: entry.activeQuestions,
       effectiveRevision: nativeOutcome.value.effectiveRevision,
       waitSettings: nativeOutcome.value.waitSettings,
-      activationToken: null,
+      activationToken,
     });
   }
 
