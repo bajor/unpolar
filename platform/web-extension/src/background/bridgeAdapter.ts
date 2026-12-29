@@ -273,6 +273,7 @@ function resolveTransition(
     EFFECTIVE_REVISION_KEYS.every((k) =>
       k === "decisionSettingsRevision" ? prevRev[k] !== nextRev[k] : prevRev[k] === nextRev[k],
     );
+  // ponytail: Conservative reClassify on filterRevision changes until task 075 adds cached reEvaluateCached.
   return onlyWaitChanged ? "updateWaitSettings" : "reClassify";
 }
 
@@ -344,21 +345,17 @@ export function createBackgroundBridgeAdapter(
       waitSettings: resp.waitSettings,
       reSubmitVisibleItems: transition === "reEvaluateCached" || transition === "reClassify",
     });
-    let sent = 0;
+    const deliveries: Promise<unknown>[] = [];
     for (const [tabId, tabSite] of [...trackedTabs.entries()]) {
       if (tabSite !== entry.siteId || tabId === excludeTabId) continue;
-      sent += 1;
-      try {
-        if (config.onBroadcastToTab !== undefined) {
-          await config.onBroadcastToTab(tabId, wire);
-        } else if (config.api?.tabs?.sendMessage !== undefined) {
-          await config.api.tabs.sendMessage(tabId, wire);
-        }
-      } catch {
-        trackedTabs.delete(tabId);
+      if (config.onBroadcastToTab !== undefined) {
+        deliveries.push(config.onBroadcastToTab(tabId, wire));
+      } else if (config.api?.tabs?.sendMessage !== undefined) {
+        deliveries.push(config.api.tabs.sendMessage(tabId, wire));
       }
     }
-    return sent;
+    if (deliveries.length > 0) await Promise.allSettled(deliveries);
+    return deliveries.length;
   }
 
   async function applyAuthoritativeStatus(
@@ -386,13 +383,14 @@ export function createBackgroundBridgeAdapter(
   }
 
   async function queryCoalescedStatus(
-    siteId: string,
+    siteQueries: readonly { readonly siteId: string; readonly health: PluginHealth }[],
     requestId: string,
-    health: PluginHealth,
     options?: BridgeCallOptions,
   ): Promise<BridgeOutcome<NativeResponseMessage>> {
-    const healthKey = health.kind === "ok" ? "ok" : health.reason;
-    const coalesceKey = `${siteId}:${healthKey}`;
+    const sorted = [...siteQueries].sort((a, b) => a.siteId.localeCompare(b.siteId));
+    const coalesceKey = sorted
+      .map((q) => `${q.siteId}:${q.health.kind === "ok" ? "ok" : q.health.reason}`)
+      .join(",");
     const existing = inFlightStatus.get(coalesceKey);
     if (existing !== undefined) return existing;
 
@@ -400,8 +398,8 @@ export function createBackgroundBridgeAdapter(
       ...msgHeader(requestId),
       type: "GetSiteStatus",
       // ponytail: Task 043 wires real browser.permissions.contains into safariAccess.
-      safariAccess: [{ siteId, access: "unknown" }],
-      pluginHealth: [{ siteId, health }],
+      safariAccess: sorted.map((q) => ({ siteId: q.siteId, access: "unknown" as const })),
+      pluginHealth: sorted.map((q) => ({ siteId: q.siteId, health: q.health })),
     };
     const pending = runner.sendWithRetry(nativeReq, options);
     inFlightStatus.set(coalesceKey, pending);
@@ -425,30 +423,30 @@ export function createBackgroundBridgeAdapter(
     ) {
       return 0;
     }
-    const sites =
+    const siteIds =
       trigger === "tabActivated"
         ? details?.tabId !== undefined && trackedTabs.has(details.tabId)
           ? [trackedTabs.get(details.tabId) as string]
           : []
         : [...new Set(trackedTabs.values())];
-    let sent = 0;
-    for (const siteId of sites) {
-      seq += 1;
-      const health =
+    if (siteIds.length === 0) return 0;
+
+    seq += 1;
+    const queries = siteIds.map((siteId) => ({
+      siteId,
+      health:
         trigger === "tabActivated"
           ? getTabPluginHealth(details?.tabId, siteId)
-          : { kind: "ok" as const };
-      const outcome = await queryCoalescedStatus(
-        siteId,
-        `req-bg-${trigger}-${String(seq)}`,
-        health,
-        options,
-      );
-      if (outcome.kind === "ok" && outcome.value.type === "GetSiteStatusResponse") {
-        sent += await applyAuthoritativeStatus(outcome.value);
-      }
-    }
-    return sent;
+          : ({ kind: "ok" } as const),
+    }));
+    const outcome = await queryCoalescedStatus(
+      queries,
+      `req-bg-${trigger}-${String(seq)}`,
+      options,
+    );
+    return outcome.kind === "ok" && outcome.value.type === "GetSiteStatusResponse"
+      ? applyAuthoritativeStatus(outcome.value)
+      : 0;
   }
 
   async function handleContentMessage(
@@ -472,46 +470,45 @@ export function createBackgroundBridgeAdapter(
     ) {
       return rej("origin_mismatch", "origin", message.requestId);
     }
-    const msg = message;
     if (options?.deadlineEpochMs !== undefined && nowMs() >= options.deadlineEpochMs) {
-      return rej("deadline_expired", "deadline", msg.requestId);
+      return rej("deadline_expired", "deadline", message.requestId);
     }
-    if (!requestRing.recordIfNew(msg.requestId)) {
-      return rej("duplicate_request", "requestId", msg.requestId);
+    if (!requestRing.recordIfNew(message.requestId)) {
+      return rej("duplicate_request", "requestId", message.requestId);
     }
-    if (msg.type !== "ReportPluginHealth" && msg.type !== "GetPageState") {
-      return rej("unsupported_operation", "type", msg.requestId);
+    if (message.type !== "ReportPluginHealth" && message.type !== "GetPageState") {
+      return rej("unsupported_operation", "type", message.requestId);
     }
-    if (!siteIdMatchesTrustedHost(msg.siteId, senderRes.host)) {
-      return rej("origin_mismatch", "siteId", msg.requestId);
+    if (!siteIdMatchesTrustedHost(message.siteId, senderRes.host)) {
+      return rej("origin_mismatch", "siteId", message.requestId);
     }
     const tabId = sender?.tab?.id;
-    if (msg.type === "ReportPluginHealth") {
-      recordTabHealth(tabId, msg.siteId, msg.health);
-      return { ok: true, requestId: msg.requestId };
+    if (message.type === "ReportPluginHealth") {
+      recordTabHealth(tabId, message.siteId, message.health);
+      return { ok: true, requestId: message.requestId };
     }
-    if (tabId !== undefined) setBounded(trackedTabs, tabId, msg.siteId);
+    if (tabId !== undefined) setBounded(trackedTabs, tabId, message.siteId);
 
     const nativeOutcome = await queryCoalescedStatus(
-      msg.siteId,
-      msg.requestId,
-      getTabPluginHealth(tabId, msg.siteId),
+      [{ siteId: message.siteId, health: getTabPluginHealth(tabId, message.siteId) }],
+      message.requestId,
       options,
     );
     if (nativeOutcome.kind !== "ok") return toBridgeRejectionWire(nativeOutcome.error);
     if (nativeOutcome.value.type !== "GetSiteStatusResponse") {
-      return rej("malformed_payload", "type", msg.requestId);
+      return rej("malformed_payload", "type", message.requestId);
     }
 
-    const entry = nativeOutcome.value.sites.find((s) => s.siteId === msg.siteId);
-    if (entry === undefined) return rej("malformed_payload", "sites", msg.requestId);
-    await applyAuthoritativeStatus(nativeOutcome.value, tabId);
+    const entry = nativeOutcome.value.sites.find((s) => s.siteId === message.siteId);
+    if (entry === undefined) return rej("malformed_payload", "sites", message.requestId);
+    // Do not block the requesting tab's PageStateResponse on sibling tab broadcasts or badge updates.
+    void applyAuthoritativeStatus(nativeOutcome.value, tabId);
 
     return encodeContractMessageObject({
-      ...msgHeader(msg.requestId, nativeOutcome.value.schemaVersion),
+      ...msgHeader(message.requestId, nativeOutcome.value.schemaVersion),
       type: "PageStateResponse",
-      siteId: msg.siteId,
-      pageSessionId: msg.pageSessionId,
+      siteId: message.siteId,
+      pageSessionId: message.pageSessionId,
       status: entry.status,
       activeQuestions: entry.activeQuestions,
       effectiveRevision: nativeOutcome.value.effectiveRevision,

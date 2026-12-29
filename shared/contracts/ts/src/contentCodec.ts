@@ -37,7 +37,7 @@ export type SiteStateChangedMessage = Extract<
 
 export type ContentCodecLimits = WaitLimits & { readonly questionsMaxMacOS: number };
 
-const DEFAULT_CONTENT_LIMITS: ContentCodecLimits = {
+export const DEFAULT_CONTENT_LIMITS: ContentCodecLimits = {
   ...DEFAULT_WAIT_LIMITS,
   questionsMaxMacOS: 9,
 };
@@ -74,12 +74,25 @@ function decodeContentObj<T extends PageStateResponseMessage | SiteStateChangedM
   const env = parsePlainEnvelope(raw, { [expectedType]: allowed });
   if (!env.ok) return env;
   const { obj, schemaVersion, requiredCapabilities, requestId } = env.value;
+  // Match codecExtensionMessages.ts field validation order for CON-01 parity.
+  const siteId = isPage
+    ? reqPlainSlug(obj, F_SITE)
+    : reqPlainNullable(obj, F_SITE, (v) =>
+        typeof v === "string"
+          ? validateIdentifier(v, F_SITE, 64, true)
+          : contractErr("invalid_type", F_SITE, F_SITE),
+      );
+  if (!siteId.ok) return siteId;
+  const pageSessionId = isPage ? reqPlainId(obj, F_SESS) : null;
+  if (pageSessionId !== null && !pageSessionId.ok) return pageSessionId;
   const status = decPlainStatus(obj[F_STATUS], F_STATUS);
   if (!status.ok) return status;
   const aq = reqPlainIntRange(obj, F_ACTIVE_Q, 0, limits.questionsMaxMacOS);
   if (!aq.ok) return aq;
   const rev = decPlainRevision(obj[F_EFF_REV], F_EFF_REV);
   if (!rev.ok) return rev;
+  const tr = isPage ? null : reqPlainEnum(obj, F_TR, SITE_STATE_TRANSITIONS);
+  if (tr !== null && !tr.ok) return tr;
   const wait = decPlainWait(obj[F_WAIT], F_WAIT, limits);
   if (!wait.ok) return wait;
   const base = {
@@ -87,45 +100,29 @@ function decodeContentObj<T extends PageStateResponseMessage | SiteStateChangedM
     requiredCapabilities,
     requestId,
     type: expectedType,
+    siteId: siteId.value,
     status: status.value,
     activeQuestions: aq.value,
     effectiveRevision: rev.value,
     waitSettings: wait.value,
   };
   if (isPage) {
-    const siteId = reqPlainSlug(obj, F_SITE);
-    if (!siteId.ok) return siteId;
-    const pageSessionId = reqPlainId(obj, F_SESS);
-    if (!pageSessionId.ok) return pageSessionId;
     const tok = reqPlainNullable(obj, F_TOK, (v) => decPlainToken(v, F_TOK));
     return tok.ok
       ? contractOk({
           ...base,
-          siteId: siteId.value,
-          pageSessionId: pageSessionId.value,
+          pageSessionId: pageSessionId !== null ? pageSessionId.value : "",
           activationToken: tok.value,
         } as T)
       : tok;
   }
-  const siteId = reqPlainNullable(obj, F_SITE, (v) =>
-    typeof v === "string"
-      ? validateIdentifier(v, F_SITE, 64, true)
-      : contractErr("invalid_type", F_SITE, F_SITE),
-  );
-  if (!siteId.ok) return siteId;
-  const tr = reqPlainEnum(obj, F_TR, SITE_STATE_TRANSITIONS);
-  if (!tr.ok) return tr;
   const rs = reqPlainBool(obj, F_RESUB);
   if (!rs.ok) return rs;
-  const expectRs = tr.value === "reEvaluateCached" || tr.value === "reClassify";
+  const trVal = tr !== null ? tr.value : "stopAndReveal";
+  const expectRs = trVal === "reEvaluateCached" || trVal === "reClassify";
   return rs.value !== expectRs
     ? contractErr("invariant_violation", F_RESUB, F_RESUB)
-    : contractOk({
-        ...base,
-        siteId: siteId.value,
-        transition: tr.value,
-        reSubmitVisibleItems: rs.value,
-      } as T);
+    : contractOk({ ...base, transition: trVal, reSubmitVisibleItems: rs.value } as T);
 }
 
 /** Strictly decode a plain JS object into a `PageStateResponse` (`CON-01`, `PERF-04`). */

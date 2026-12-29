@@ -7,15 +7,10 @@
 
 import { describe, expect, it } from "vitest";
 import {
-  CURRENT_CONTRACT_SCHEMA_VERSION,
-  type EffectiveStateRevision,
-  type NativeRequestMessage,
   type NativeResponseMessage,
-  type SiteCatalog,
   type SiteStatus,
   decodeNativeRequestObject,
   encodeContractMessageObject,
-  formatContractSchemaVersion,
 } from "@unpolar/shared-contracts";
 
 import type {
@@ -24,391 +19,28 @@ import type {
   SafariExtensionApi,
 } from "../src/browserApi.js";
 import { createSafariNativeTransport } from "../src/background/batching/nativeTransport.js";
-import {
-  type BackgroundBridgeAdapter,
-  createBackgroundBridgeAdapter,
-} from "../src/background/bridgeAdapter.js";
+import { createBackgroundBridgeAdapter } from "../src/background/bridgeAdapter.js";
 import { initializeFixtureLifecycleBackground } from "../src/background/fixtureLifecycleBackground.js";
 import { createPopupBackgroundController } from "../src/background/popupController.js";
 import {
-  type ActivePageContext,
-  type PageActivationController,
-  type PageLifecycleDocument,
   type PageLifecycleWindow,
-  type PageWorkHost,
   createPageActivationController,
 } from "../src/content/pageActivation.js";
 import {
   ACTIVATION_MARKER_ID,
   runFixtureBridgeProbeIfApplicable,
 } from "../src/content/fixtureBridgeProbe.js";
-
-const SCHEMA_VERSION = formatContractSchemaVersion(CURRENT_CONTRACT_SCHEMA_VERSION);
-const FIXTURE_ORIGIN = "http://127.0.0.1:41973";
-const FIXTURE_SITE_ID = "fixture-loopback";
-const DEFAULT_WAIT = {
-  timeoutMs: 5000,
-  windowItems: 10,
-  lookaheadItems: 5,
-  cacheEntries: 2000,
-} as const;
-
-const FIXTURE_CATALOG: SiteCatalog = {
-  schema: 1,
-  sites: [
-    {
-      siteId: FIXTURE_SITE_ID,
-      name: "Fixture Loopback",
-      matches: [
-        {
-          pattern: "https://fixture.example/*",
-          registrableDomain: "fixture.example",
-          canonicalDomain: "fixture.example",
-        },
-      ],
-      reads: ["Posts"],
-    },
-  ],
-};
-
-function makeRevision(preferencesRevision: number): EffectiveStateRevision {
-  return {
-    preferencesRevision,
-    consentRevision: 1,
-    filterRevision: 1,
-    decisionSettingsRevision: 1,
-    modelGeneration: 1,
-  };
-}
-
-interface SyntheticNativeState {
-  status: SiteStatus;
-  activeQuestions: number;
-  globalFilteringEnabled: boolean;
-  revision: EffectiveStateRevision;
-}
-
-class SyntheticNativeAuthority {
-  readonly requests: NativeRequestMessage[] = [];
-  state: SyntheticNativeState;
-
-  constructor(initial: Partial<SyntheticNativeState> = {}) {
-    this.state = {
-      status: initial.status ?? { kind: "on" },
-      activeQuestions: initial.activeQuestions ?? 2,
-      globalFilteringEnabled: initial.globalFilteringEnabled ?? true,
-      revision: initial.revision ?? makeRevision(1),
-    };
-  }
-
-  get getSiteStatusCount(): number {
-    return this.requests.filter((r) => r.type === "GetSiteStatus").length;
-  }
-
-  readonly invokeNative = (_applicationId: string, rawMessage: unknown): Promise<unknown> => {
-    const decoded = decodeNativeRequestObject(rawMessage);
-    if (!decoded.ok) {
-      return Promise.reject(new Error(`Invalid native request: ${decoded.error.code}`));
-    }
-    const req = decoded.value;
-    this.requests.push(req);
-
-    if (req.type === "GetSiteStatus") {
-      const response: NativeResponseMessage = {
-        schemaVersion: SCHEMA_VERSION,
-        requiredCapabilities: [],
-        requestId: req.requestId,
-        type: "GetSiteStatusResponse",
-        consentStatus:
-          this.state.status.kind === "paused" && this.state.status.reason === "agreementMissing"
-            ? "missing"
-            : "current",
-        globalFilteringEnabled: this.state.globalFilteringEnabled,
-        modelReadiness: { kind: "ready" },
-        effectiveRevision: this.state.revision,
-        waitSettings: DEFAULT_WAIT,
-        sites: [
-          {
-            siteId: FIXTURE_SITE_ID,
-            status: this.state.status,
-            activeQuestions: this.state.activeQuestions,
-            isNew: false,
-          },
-        ],
-      };
-      return Promise.resolve(encodeContractMessageObject(response));
-    }
-
-    if (req.type === "SetSiteFiltering") {
-      this.state = {
-        ...this.state,
-        status: req.enabled ? { kind: "on" } : { kind: "off" },
-        revision: makeRevision(this.state.revision.preferencesRevision + 1),
-      };
-      const response: NativeResponseMessage = {
-        schemaVersion: SCHEMA_VERSION,
-        requiredCapabilities: [],
-        requestId: req.requestId,
-        type: "SetFilteringResponse",
-        committed: true,
-        conflictReason: null,
-        effectiveRevision: this.state.revision,
-      };
-      return Promise.resolve(encodeContractMessageObject(response));
-    }
-
-    return Promise.reject(new Error(`Unexpected native request type: ${req.type}`));
-  };
-}
-
-interface SyntheticExtensionEnv {
-  readonly api: SafariExtensionApi;
-  readonly bridge: BackgroundBridgeAdapter;
-  readonly tabMessageListeners: Map<number, Set<RuntimeMessageListener>>;
-  readonly sentPageMessages: unknown[];
-  replaceBackground(): BackgroundBridgeAdapter;
-}
-
-function createSyntheticExtensionEnv(native: SyntheticNativeAuthority): SyntheticExtensionEnv {
-  const tabMessageListeners = new Map<number, Set<RuntimeMessageListener>>();
-  const sentPageMessages: unknown[] = [];
-  let bgCounter = 0;
-
-  const api: SafariExtensionApi = {
-    runtime: {
-      id: "unpolar-ext-test",
-    },
-    tabs: {
-      sendMessage: (tabId: number, message: unknown): Promise<unknown> => {
-        sentPageMessages.push(message);
-        const listeners = tabMessageListeners.get(tabId);
-        if (listeners !== undefined) {
-          for (const listener of listeners) {
-            void listener(message, { id: "unpolar-ext-test" });
-          }
-        }
-        return Promise.resolve(undefined);
-      },
-      onActivated: { addListener: () => undefined },
-      onRemoved: { addListener: () => undefined },
-    },
-    windows: {
-      onFocusChanged: { addListener: () => undefined },
-    },
-  };
-
-  const makeBridge = (): BackgroundBridgeAdapter => {
-    bgCounter += 1;
-    return createBackgroundBridgeAdapter({
-      transport: createSafariNativeTransport(api, { invokeNative: native.invokeNative }),
-      instanceId: `bg-test-${String(bgCounter)}`,
-      expectedExtensionId: "unpolar-ext-test",
-      api,
-    });
-  };
-
-  let activeBridge = makeBridge();
-
-  return {
-    api,
-    get bridge() {
-      return activeBridge;
-    },
-    tabMessageListeners,
-    sentPageMessages,
-    replaceBackground(): BackgroundBridgeAdapter {
-      activeBridge.shutdownForRestart();
-      activeBridge = makeBridge();
-      return activeBridge;
-    },
-  };
-}
-
-interface SyntheticPageHarness {
-  readonly controller: PageActivationController;
-  readonly doc: PageLifecycleDocument & {
-    visibilityState: string;
-    readonly registeredEvents: string[];
-    dispatch(type: string): void;
-  };
-  readonly win: PageLifecycleWindow & {
-    readonly registeredEvents: string[];
-    dispatch(type: string, event?: { readonly persisted?: boolean }): void;
-  };
-  readonly metrics: {
-    domReads: number;
-    postTeardownDomReads: number;
-    observersCreated: number;
-    activeObservers: number;
-    controlsMounted: number;
-    transientEntries: number;
-    classificationRequests: number;
-    runtimeHandshakesSent: number;
-    processFeedItems(count: number): number;
-  };
-}
-
-function createSyntheticPageHarness(
-  env: SyntheticExtensionEnv,
-  tabId: number,
-  pageSessionId: string,
-): SyntheticPageHarness {
-  const docListeners = new Map<string, Set<() => void>>();
-  const winListeners = new Map<string, Set<(e?: { readonly persisted?: boolean }) => void>>();
-  const docRegisteredEvents: string[] = [];
-  const winRegisteredEvents: string[] = [];
-  const runtimeListeners = new Set<RuntimeMessageListener>();
-  env.tabMessageListeners.set(tabId, runtimeListeners);
-
-  let tornDownOnce = false;
-  let activeSessionContext: ActivePageContext | null = null;
-  let domReads = 0;
-  let postTeardownDomReads = 0;
-  let observersCreated = 0;
-  let activeObservers = 0;
-  let controlsMounted = 0;
-  let transientEntries = 0;
-  let classificationRequests = 0;
-  let runtimeHandshakesSent = 0;
-
-  const doc = {
-    visibilityState: "visible",
-    registeredEvents: docRegisteredEvents,
-    addEventListener(type: string, listener: () => void): void {
-      docRegisteredEvents.push(type);
-      const set = docListeners.get(type) ?? new Set();
-      set.add(listener);
-      docListeners.set(type, set);
-    },
-    removeEventListener(type: string, listener: () => void): void {
-      docListeners.get(type)?.delete(listener);
-    },
-    dispatch(type: string): void {
-      for (const listener of docListeners.get(type) ?? []) {
-        listener();
-      }
-    },
-  };
-
-  const win = {
-    registeredEvents: winRegisteredEvents,
-    addEventListener(
-      type: string,
-      listener: (event?: { readonly persisted?: boolean }) => void,
-    ): void {
-      winRegisteredEvents.push(type);
-      const set = winListeners.get(type) ?? new Set();
-      set.add(listener);
-      winListeners.set(type, set);
-    },
-    removeEventListener(
-      type: string,
-      listener: (event?: { readonly persisted?: boolean }) => void,
-    ): void {
-      winListeners.get(type)?.delete(listener);
-    },
-    dispatch(type: string, event?: { readonly persisted?: boolean }): void {
-      for (const listener of winListeners.get(type) ?? []) {
-        listener(event);
-      }
-    },
-  };
-
-  const sender: ExtensionMessageSender = {
-    id: "unpolar-ext-test",
-    url: `${FIXTURE_ORIGIN}/feed`,
-    origin: FIXTURE_ORIGIN,
-    tab: { id: tabId, url: `${FIXTURE_ORIGIN}/feed` },
-  };
-
-  const pageApi: SafariExtensionApi = {
-    runtime: {
-      sendMessage: (message: unknown): Promise<unknown> => {
-        runtimeHandshakesSent += 1;
-        return env.bridge.handleContentMessage(message, sender);
-      },
-      onMessage: {
-        addListener: (listener) => {
-          runtimeListeners.add(listener);
-        },
-        removeListener: (listener) => {
-          runtimeListeners.delete(listener);
-        },
-      },
-    },
-  };
-
-  const host: PageWorkHost = {
-    startObservation: (context) => {
-      activeSessionContext = context;
-      observersCreated += 1;
-      activeObservers += 1;
-      domReads += 1;
-      if (tornDownOnce) {
-        postTeardownDomReads += 1;
-      }
-      controlsMounted += 1;
-      transientEntries += 4;
-      return {
-        stopAndTeardown: () => {
-          activeSessionContext = null;
-          activeObservers = 0;
-          controlsMounted = 0;
-          transientEntries = 0;
-          tornDownOnce = true;
-        },
-      };
-    },
-  };
-
-  const controller = createPageActivationController({
-    siteId: FIXTURE_SITE_ID,
-    origin: FIXTURE_ORIGIN,
-    pageSessionId,
-    host,
-    api: pageApi,
-    doc,
-    win,
-  });
-
-  return {
-    controller,
-    doc,
-    win,
-    metrics: {
-      get domReads() {
-        return domReads;
-      },
-      get postTeardownDomReads() {
-        return postTeardownDomReads;
-      },
-      get observersCreated() {
-        return observersCreated;
-      },
-      get activeObservers() {
-        return activeObservers;
-      },
-      get controlsMounted() {
-        return controlsMounted;
-      },
-      get transientEntries() {
-        return transientEntries;
-      },
-      get classificationRequests() {
-        return classificationRequests;
-      },
-      get runtimeHandshakesSent() {
-        return runtimeHandshakesSent;
-      },
-      processFeedItems(count: number): number {
-        if (activeSessionContext === null || activeObservers === 0) return 0;
-        transientEntries += count;
-        classificationRequests += count;
-        return count;
-      },
-    },
-  };
-}
+import {
+  DEFAULT_WAIT,
+  FIXTURE_CATALOG,
+  FIXTURE_ORIGIN,
+  FIXTURE_SITE_ID,
+  SCHEMA_VERSION,
+  SyntheticNativeAuthority,
+  createSyntheticExtensionEnv,
+  createSyntheticPageHarness,
+  makeRevision,
+} from "./fixtures/pageActivationHarness.js";
 
 describe("Task 042 inert page activation and state refresh (042-bdd)", () => {
   it("@task-042 @REQ-SITE-CHOICE B1: unauthorized pages perform only the GetPageState handshake with zero DOM reads, observers, or controls", async () => {
@@ -494,7 +126,7 @@ describe("Task 042 inert page activation and state refresh (042-bdd)", () => {
 
     expect((await page.controller.start()).mode).toBe("active");
     native.state = { ...native.state, status: { kind: "off" }, revision: makeRevision(2) };
-    expect((await page.controller.refresh("focus")).mode).toBe("inert");
+    expect((await page.controller.refresh()).mode).toBe("inert");
 
     const staleAccepted = page.controller.handleRuntimeMessage({
       schemaVersion: SCHEMA_VERSION,
@@ -537,7 +169,7 @@ describe("Task 042 inert page activation and state refresh (042-bdd)", () => {
     page.doc.visibilityState = "visible";
     page.doc.dispatch("visibilitychange");
     page.win.dispatch("focus");
-    await page.controller.refresh("visibilitychange");
+    await page.controller.refresh();
 
     expect(native.getSiteStatusCount).toBe(2);
     expect(page.controller.getState().mode).toBe("inert");
@@ -559,7 +191,7 @@ describe("Task 042 inert page activation and state refresh (042-bdd)", () => {
     expect((await page.controller.start()).mode).toBe("inert");
     native.state = { ...native.state, status: { kind: "on" }, revision: makeRevision(2) };
     page.win.dispatch("pageshow", { persisted: true });
-    await page.controller.refresh("pageshow");
+    await page.controller.refresh();
     expect(page.controller.getState().mode).toBe("active");
     expect(page.metrics.activeObservers).toBe(1);
 
@@ -581,7 +213,7 @@ describe("Task 042 inert page activation and state refresh (042-bdd)", () => {
 
     expect((await page.controller.start()).mode).toBe("active");
     env.replaceBackground();
-    const afterRestartSameState = await page.controller.refresh("focus");
+    const afterRestartSameState = await page.controller.refresh();
     expect(afterRestartSameState.mode).toBe("active");
     expect(
       afterRestartSameState.mode === "active"
@@ -591,7 +223,7 @@ describe("Task 042 inert page activation and state refresh (042-bdd)", () => {
 
     env.replaceBackground();
     native.state = { ...native.state, status: { kind: "off" }, revision: makeRevision(2) };
-    const afterRestartOff = await page.controller.refresh("focus");
+    const afterRestartOff = await page.controller.refresh();
     expect(afterRestartOff.mode).toBe("inert");
     expect(page.metrics.activeObservers).toBe(0);
     expect(page.metrics.controlsMounted).toBe(0);
@@ -815,5 +447,258 @@ describe("Task 042 inert page activation and state refresh (042-bdd)", () => {
     expect(t2Initial).toBe(
       `unpolar-042-state:inert:rev=2:reads=0:obs=0:ctrl=0:post=0:bg=${bg1 ?? ""}`,
     );
+  });
+
+  it("@task-042 @REQ-SITE-CHOICE B1 regression: SiteStateChanged(on) while inert never starts observation before a fresh GetPageState handshake", async () => {
+    const native = new SyntheticNativeAuthority({
+      status: { kind: "off" },
+      activeQuestions: 2,
+      revision: makeRevision(1),
+    });
+    const env = createSyntheticExtensionEnv(native);
+    const pendingReplies: Array<() => void> = [];
+    let sentSessionIds: string[] = [];
+    const baseHandle = env.bridge.handleContentMessage.bind(env.bridge);
+    const delayedApi: SafariExtensionApi = {
+      runtime: {
+        sendMessage: (msg: unknown) => {
+          const rec = msg as { readonly pageSessionId?: string };
+          if (typeof rec.pageSessionId === "string")
+            sentSessionIds = [...sentSessionIds, rec.pageSessionId];
+          return new Promise<unknown>((resolve) => {
+            pendingReplies.push(() => {
+              void baseHandle(msg, {
+                id: "unpolar-ext-test",
+                url: `${FIXTURE_ORIGIN}/feed`,
+                origin: FIXTURE_ORIGIN,
+                tab: { id: 81, url: `${FIXTURE_ORIGIN}/feed` },
+              }).then(resolve);
+            });
+          });
+        },
+        onMessage: { addListener: () => undefined, removeListener: () => undefined },
+      },
+    };
+    let observations = 0;
+    const ctrl = createPageActivationController({
+      siteId: FIXTURE_SITE_ID,
+      origin: FIXTURE_ORIGIN,
+      pageSessionId: "sess-f1-init",
+      api: delayedApi,
+      host: {
+        startObservation: () => {
+          observations += 1;
+          return { stopAndTeardown: () => undefined };
+        },
+      },
+    });
+    const startPromise = ctrl.start();
+    pendingReplies.shift()?.();
+    expect((await startPromise).mode).toBe("inert");
+    expect(observations).toBe(0);
+
+    // Site turns on and background broadcasts SiteStateChanged while page is inert.
+    native.state = { ...native.state, status: { kind: "on" }, revision: makeRevision(2) };
+    ctrl.handleRuntimeMessage({
+      schemaVersion: SCHEMA_VERSION,
+      requiredCapabilities: [],
+      requestId: "req-f1-bcast",
+      type: "SiteStateChanged",
+      siteId: FIXTURE_SITE_ID,
+      status: { kind: "on" },
+      activeQuestions: 2,
+      effectiveRevision: makeRevision(2),
+      waitSettings: DEFAULT_WAIT,
+      transition: "reClassify",
+      reSubmitVisibleItems: true,
+    });
+    // Must remain strictly inert with zero DOM observation until the fresh GetPageState handshake answers.
+    expect(ctrl.getState().mode).toBe("inert");
+    expect(observations).toBe(0);
+    expect(pendingReplies.length).toBe(1);
+    expect(sentSessionIds[1]).not.toBe("sess-f1-init");
+
+    pendingReplies.shift()?.();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(ctrl.getState().mode).toBe("active");
+    expect(observations).toBe(1);
+    ctrl.dispose();
+  });
+
+  it("@task-042 @REQ-SITE-CHOICE B3 regression: pagehide invalidates in-flight GetPageState so bfcache pageshow issues a fresh check", async () => {
+    const native = new SyntheticNativeAuthority({
+      status: { kind: "on" },
+      activeQuestions: 2,
+      revision: makeRevision(1),
+    });
+    const env = createSyntheticExtensionEnv(native);
+    const pending: Array<() => void> = [];
+    const baseHandle = env.bridge.handleContentMessage.bind(env.bridge);
+    const winListeners = new Map<string, Set<(e?: { readonly persisted?: boolean }) => void>>();
+    const win: PageLifecycleWindow & {
+      dispatch(type: string, e?: { readonly persisted?: boolean }): void;
+    } = {
+      addEventListener: (t, l) => {
+        const s = winListeners.get(t) ?? new Set();
+        s.add(l);
+        winListeners.set(t, s);
+      },
+      removeEventListener: (t, l) => {
+        winListeners.get(t)?.delete(l);
+      },
+      dispatch: (t, e) => {
+        for (const l of winListeners.get(t) ?? []) l(e);
+      },
+    };
+    const delayedApi: SafariExtensionApi = {
+      runtime: {
+        sendMessage: (msg: unknown) =>
+          new Promise<unknown>((resolve) => {
+            const snapshot = { ...native.state };
+            pending.push(() => {
+              const saved = native.state;
+              native.state = snapshot;
+              void baseHandle(msg, {
+                id: "unpolar-ext-test",
+                url: `${FIXTURE_ORIGIN}/feed`,
+                origin: FIXTURE_ORIGIN,
+                tab: { id: 82, url: `${FIXTURE_ORIGIN}/feed` },
+              }).then((r) => {
+                native.state = saved;
+                resolve(r);
+              });
+            });
+          }),
+        onMessage: { addListener: () => undefined, removeListener: () => undefined },
+      },
+    };
+    let observations = 0;
+    const ctrl = createPageActivationController({
+      siteId: FIXTURE_SITE_ID,
+      origin: FIXTURE_ORIGIN,
+      pageSessionId: "sess-f2-bfcache",
+      api: delayedApi,
+      win,
+      host: {
+        startObservation: () => {
+          observations += 1;
+          return { stopAndTeardown: () => undefined };
+        },
+      },
+    });
+
+    const p1 = ctrl.start();
+    // Freeze into bfcache before pre-freeze GetPageState resolves; site turns off while frozen.
+    win.dispatch("pagehide");
+    native.state = { ...native.state, status: { kind: "off" }, revision: makeRevision(2) };
+    win.dispatch("pageshow", { persisted: true });
+
+    // Must have sent a brand-new post-bfcache GetPageState instead of reusing p1.
+    expect(pending.length).toBe(2);
+    // Even if the stale pre-bfcache "on" reply settles first, controller stays inert.
+    pending.shift()?.();
+    await p1;
+    expect(ctrl.getState().mode).toBe("inert");
+    expect(observations).toBe(0);
+
+    // Post-bfcache "off" reply settles -> still inert with zero reads.
+    pending.shift()?.();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(ctrl.getState().mode).toBe("inert");
+    expect(observations).toBe(0);
+    ctrl.dispose();
+  });
+
+  it("@task-042 @REQ-SITE-CHOICE @REQ-EFFICIENCY A1 regression: hung sibling tab never delays GetPageState and focus refresh sends at most 1 GetSiteStatus across multiple sites", async () => {
+    let statusCalls = 0;
+    let lastSiteCount = 0;
+    const invokeNative = (_app: string, raw: unknown): Promise<unknown> => {
+      const dec = decodeNativeRequestObject(raw);
+      if (!dec.ok || dec.value.type !== "GetSiteStatus") {
+        return Promise.reject(new Error("unexpected native request"));
+      }
+      statusCalls += 1;
+      lastSiteCount = dec.value.safariAccess.length;
+      const resp: NativeResponseMessage = {
+        schemaVersion: SCHEMA_VERSION,
+        requiredCapabilities: [],
+        requestId: dec.value.requestId,
+        type: "GetSiteStatusResponse",
+        consentStatus: "current",
+        globalFilteringEnabled: true,
+        modelReadiness: { kind: "ready" },
+        effectiveRevision: makeRevision(statusCalls),
+        waitSettings: DEFAULT_WAIT,
+        sites: [
+          {
+            siteId: FIXTURE_SITE_ID,
+            status: { kind: "on" },
+            activeQuestions: 1,
+            isNew: false,
+          },
+          {
+            siteId: "alpha",
+            status: { kind: "on" },
+            activeQuestions: 1,
+            isNew: false,
+          },
+        ],
+      };
+      return Promise.resolve(encodeContractMessageObject(resp));
+    };
+
+    const api: SafariExtensionApi = {
+      runtime: { id: "unpolar-ext-test" },
+      tabs: {
+        // Hung tab 91 never resolves tabs.sendMessage.
+        sendMessage: (tabId) =>
+          tabId === 91 ? new Promise<unknown>(() => undefined) : Promise.resolve(undefined),
+      },
+    };
+    const bridge = createBackgroundBridgeAdapter({
+      transport: createSafariNativeTransport(api, { invokeNative }),
+      instanceId: "bg-f3-f4",
+      expectedExtensionId: "unpolar-ext-test",
+      api,
+    });
+
+    const mkReq = (requestId: string, siteId: string, origin: string) => ({
+      schemaVersion: SCHEMA_VERSION,
+      requiredCapabilities: [],
+      requestId,
+      type: "GetPageState",
+      siteId,
+      origin,
+      pageSessionId: `sess-${requestId}`,
+    });
+
+    // Track tab 91 on fixture-loopback, then tab 92 on https://alpha (while tab 91 hangs on broadcast).
+    const r1 = await bridge.handleContentMessage(
+      mkReq("req-f3-1", FIXTURE_SITE_ID, FIXTURE_ORIGIN),
+      {
+        id: "unpolar-ext-test",
+        origin: FIXTURE_ORIGIN,
+        tab: { id: 91, url: `${FIXTURE_ORIGIN}/` },
+      },
+    );
+    expect((r1 as { readonly type?: string }).type).toBe("PageStateResponse");
+
+    // Must resolve immediately even though tab 91's broadcast promise never settles.
+    const r2 = await bridge.handleContentMessage(
+      mkReq("req-f3-2", "alpha", "https://alpha.example"),
+      {
+        id: "unpolar-ext-test",
+        origin: "https://alpha.example",
+        tab: { id: 92, url: "https://alpha.example/" },
+      },
+    );
+    expect((r2 as { readonly type?: string }).type).toBe("PageStateResponse");
+
+    // Focus refresh across 2 tracked sites must send exactly ONE native GetSiteStatus covering both sites.
+    const beforeFocus = statusCalls;
+    void bridge.refreshTrackedTabs("focus", { windowId: 1 });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(statusCalls).toBe(beforeFocus + 1);
+    expect(lastSiteCount).toBe(2);
   });
 });
