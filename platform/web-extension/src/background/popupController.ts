@@ -103,11 +103,11 @@ async function resolveActiveTab(
   if (req.tabId !== undefined || req.tabUrl !== undefined) {
     return { tabId: req.tabId, tabUrl: req.tabUrl };
   }
-  const query = api?.tabs?.query;
-  if (typeof query !== "function") return { tabId: undefined, tabUrl: undefined };
+  const tabsApi = api?.tabs;
+  if (typeof tabsApi?.query !== "function") return { tabId: undefined, tabUrl: undefined };
   try {
-    let tabs = await query({ active: true, lastFocusedWindow: true });
-    if (tabs.length === 0) tabs = await query({ active: true, currentWindow: true });
+    let tabs = await tabsApi.query({ active: true, lastFocusedWindow: true });
+    if (tabs.length === 0) tabs = await tabsApi.query({ active: true, currentWindow: true });
     const first = tabs.find((t) => t.active === true) ?? tabs[0];
     return { tabId: first?.id, tabUrl: first?.url };
   } catch {
