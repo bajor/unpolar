@@ -4,33 +4,15 @@
     import Foundation
     import SharedContracts
 
-    /// Test-only pre-inference `020a` fixture configuration for task `045a` (before tasks `072a`/`073`
-    /// ship real `ModelPreparation` and user filters). Strictly compiled out of Release builds under
-    /// `SITE-01`/`REL-01` (`#if DEBUG` only).
-    public struct PreInferenceFixtureStubConfiguration: Equatable, Sendable {
-        public let modelReadiness: ModelReadiness
-        public let hasActiveFilter: Bool
-        public let modelGeneration: Int64
-
-        public init(
-            modelReadiness: ModelReadiness = .ready,
-            hasActiveFilter: Bool = true,
-            modelGeneration: Int64 = 1
-        ) {
-            self.modelReadiness = modelReadiness
-            self.hasActiveFilter = hasActiveFilter
-            self.modelGeneration = modelGeneration
-        }
-    }
-
     /// Test-only pre-inference `020a` native bridge/status stub (`045a` Deliver 3, `045a-bdd` B3/B4).
     /// Drives the real `ConsentAuthority`, `PreferencesStateAuthority`, and `SiteStatusEvaluator`
     /// against the isolated App Group `Sensitive/` directory while injecting fixture
     /// `ModelReadiness = .ready` and `hasActiveFilter = true` so pre-inference bundled-plugin health
     /// (`On` vs `Degraded` vs `NeedsSafariAccess` vs `Off`) is verified end to end.
+    /// Strictly compiled out of Release builds under `SITE-01`/`REL-01` (`#if DEBUG` only).
     public enum PreInferenceFixtureBridgeStub {
         /// Seeds a synthetic active filter for each unique canonical domain in `catalog` when
-        /// `hasActiveFilter == true` and no `FilterRevision` exists yet in `stores`.
+        /// no `FilterRevision` exists yet in `stores`.
         @discardableResult
         public static func seedSyntheticActiveFiltersIfNeeded(
             in stores: UnpolarR1Stores,
@@ -68,36 +50,26 @@
         }
 
         /// Builds a real `NativeBridgeHandler` wired to `SiteStatusNativeBridgeEffectSink` with
-        /// injected pre-inference `ModelReadiness` and optional synthetic active filters (`#if DEBUG`).
+        /// fixture `ModelReadiness = .ready`, accepted consent, and synthetic active filters (`#if DEBUG`).
         public static func makeBridgeHandler(
             currentDocuments: ConsentStoreComposition.DocumentSet,
             catalog: SiteCatalog,
-            configuration: PreInferenceFixtureStubConfiguration = PreInferenceFixtureStubConfiguration(),
-            acceptConsentIfMissing: Bool = false,
-            appGroupOverride: URL? = nil,
-            arguments: [String] = ProcessInfo.processInfo.arguments
+            appGroupOverride: URL? = nil
         ) throws -> NativeBridgeHandler {
-            let stores = UnpolarAppComposition.makeR1Stores(
-                appGroupOverride: appGroupOverride,
-                arguments: arguments
-            )
+            let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: appGroupOverride)
             let consentAuthority = stores.consentAuthority(currentDocuments: currentDocuments)
-            if acceptConsentIfMissing, case .denied = consentAuthority.currentAuthorization() {
+            if case .denied = consentAuthority.currentAuthorization() {
                 _ = try consentAuthority.accept(
                     recordedAtUtc: "2026-12-29T12:00:00Z",
                     appVersion: "0.1.0"
                 ).get()
             }
-            if configuration.hasActiveFilter {
-                _ = try seedSyntheticActiveFiltersIfNeeded(in: stores, catalog: catalog)
-            }
-            let readiness = configuration.modelReadiness
-            let modelGen = configuration.modelGeneration
+            _ = try seedSyntheticActiveFiltersIfNeeded(in: stores, catalog: catalog)
             let sink = SiteStatusNativeBridgeEffectSink(
                 consentAuthority: consentAuthority,
                 preferencesAuthority: stores.preferencesAuthority(catalog: catalog),
-                modelReadinessProvider: { readiness },
-                modelGenerationProvider: { modelGen }
+                modelReadinessProvider: { .ready },
+                modelGenerationProvider: { 1 }
             )
             return NativeBridgeHandler(effectSink: sink, originPolicy: .safariNativeExtensionBoundary)
         }

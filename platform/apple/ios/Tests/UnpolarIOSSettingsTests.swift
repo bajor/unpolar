@@ -9,18 +9,18 @@ import Testing
 /// @task-040 @REQ-SITE-CHOICE @REQ-EFFICIENCY @entry-platform-apple-20261228-01 @entry-platform-apple-ios-20261228-01
 @Suite("iOS App Site Settings @task-040")
 struct UnpolarIOSSettingsTests {
-    private static let sender = NativeBridgeSenderContext(
+    fileprivate static let sender = NativeBridgeSenderContext(
         originSignal: .unavailableOnSafariNativeBoundary, declaredOrigin: nil, profileIdentifier: nil
     )
 
-    private static func makeTempDir(_ suffix: String) throws -> URL {
+    fileprivate static func makeTempDir(_ suffix: String) throws -> URL {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("unpolar-040-ios-\(suffix)-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
 
-    private static func makeDocs() throws -> UnpolarAppComposition.ConsentDocumentSet {
+    fileprivate static func makeDocs() throws -> UnpolarAppComposition.ConsentDocumentSet {
         try UnpolarAppComposition.ConsentDocumentSet(
             agreementVersion: "r1-2026-12",
             documents: [
@@ -195,30 +195,6 @@ struct UnpolarIOSSettingsTests {
 /// @task-045a @REQ-SITE-CHOICE @entry-platform-apple-20261229-03 @entry-platform-apple-ios-20261229-02
 @Suite("iOS Bundled X and Instagram @task-045a")
 struct UnpolarIOSBundledSitesTests {
-    private static let sender = NativeBridgeSenderContext(
-        originSignal: .unavailableOnSafariNativeBoundary, declaredOrigin: nil, profileIdentifier: nil
-    )
-
-    private static func makeTempDir(_ suffix: String) throws -> URL {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("unpolar-045a-ios-\(suffix)-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
-    }
-
-    private static func makeDocs() throws -> UnpolarAppComposition.ConsentDocumentSet {
-        try UnpolarAppComposition.ConsentDocumentSet(
-            agreementVersion: "r1-2026-12",
-            documents: [
-                try UnpolarAppComposition.ConsentDocument(
-                    documentId: "privacy",
-                    version: "1.0",
-                    sha256: try UnpolarAppComposition.Digest(String(repeating: "a", count: 64))
-                )
-            ]
-        )
-    }
-
     private static func loadBundledCatalog() throws -> UnpolarAppComposition.Catalog {
         let url = try #require(Bundle.main.url(forResource: "catalog", withExtension: "json"))
         let data = try Data(contentsOf: url)
@@ -252,15 +228,15 @@ struct UnpolarIOSBundledSitesTests {
     @MainActor
     @Test("045a B1 B3 B4: Bundled X and Instagram default on and isolate Degraded per site")
     func bundledSitesDefaultOnAndIsolateDegraded() throws {
-        let dir = try Self.makeTempDir("b1-b3-b4")
+        let dir = try UnpolarIOSSettingsTests.makeTempDir("045a-b1-b3-b4")
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        let docs = try Self.makeDocs()
+        let docs = try UnpolarIOSSettingsTests.makeDocs()
         let catalog = try Self.loadBundledCatalog()
         #expect(catalog.sites.map(\.siteId.rawValue) == ["x", "instagram"])
 
         let stubBridge = try PreInferenceFixtureBridgeStub.makeBridgeHandler(
-            currentDocuments: docs, catalog: catalog, acceptConsentIfMissing: true, appGroupOverride: dir
+            currentDocuments: docs, catalog: catalog, appGroupOverride: dir
         )
         let appController = UnpolarAppComposition.makeSiteSettingsController(
             currentDocuments: docs,
@@ -276,7 +252,7 @@ struct UnpolarIOSBundledSitesTests {
 
         let degradedReply = stubBridge.handleSafariMessageObject(
             Self.statusReq("req-045a-b3-b4", xHealth: ["kind": "degraded", "reason": "extractionBroken"]),
-            sender: Self.sender
+            sender: UnpolarIOSSettingsTests.sender
         )
         let sites = try #require(degradedReply["sites"] as? [[String: Any]])
         let xEntry = try #require(sites.first { $0["siteId"] as? String == "x" })
@@ -291,16 +267,16 @@ struct UnpolarIOSBundledSitesTests {
     @MainActor
     @Test("045a B5 B6: Denied Safari access shows NeedsSafariAccess and stored off persists across updates")
     func deniedSafariAccessAndStoredOffPersistAcrossCatalogUpdate() throws {
-        let dir = try Self.makeTempDir("b5-b6")
+        let dir = try UnpolarIOSSettingsTests.makeTempDir("045a-b5-b6")
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        let docs = try Self.makeDocs()
+        let docs = try UnpolarIOSSettingsTests.makeDocs()
         let catalog = try Self.loadBundledCatalog()
         let stubBridge = try PreInferenceFixtureBridgeStub.makeBridgeHandler(
-            currentDocuments: docs, catalog: catalog, acceptConsentIfMissing: true, appGroupOverride: dir
+            currentDocuments: docs, catalog: catalog, appGroupOverride: dir
         )
         let deniedReply = stubBridge.handleSafariMessageObject(
-            Self.statusReq("req-045a-b5", igAccess: "notGranted"), sender: Self.sender
+            Self.statusReq("req-045a-b5", igAccess: "notGranted"), sender: UnpolarIOSSettingsTests.sender
         )
         let sites = try #require(deniedReply["sites"] as? [[String: Any]])
         let xB5 = try #require(sites.first { $0["siteId"] as? String == "x" })
