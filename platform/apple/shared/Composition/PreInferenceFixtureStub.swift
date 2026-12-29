@@ -42,6 +42,19 @@
             return FileManager.default.fileExists(atPath: marker.path)
         }
 
+        /// Applies Debug-only launch arguments (`--unpolar-045a-arm-stub`, `--unpolar-045a-disarm-stub`)
+        /// so isolated `020a` Safari XCUITests can arm and disarm the pre-inference bridge cleanly.
+        public static func applyLaunchArguments(
+            _ arguments: [String] = ProcessInfo.processInfo.arguments,
+            appGroupOverride: URL? = nil
+        ) {
+            if arguments.contains("--unpolar-045a-disarm-stub") {
+                disableInAppGroup(appGroupOverride: appGroupOverride)
+            } else if arguments.contains("--unpolar-045a-arm-stub") {
+                try? enableInAppGroup(appGroupOverride: appGroupOverride)
+            }
+        }
+
         /// Seeds a synthetic active filter for each unique canonical domain in `catalog` when
         /// no `FilterRevision` exists yet in `stores`.
         @discardableResult

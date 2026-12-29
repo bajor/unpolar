@@ -126,6 +126,7 @@ DEVICE_ONLY_IOS_TESTS: tuple[str, ...] = (
     "UnpolarIOSSafariLifecycleTests/testB4CachedBackgroundNewTabOnIPadOS",
     "UnpolarIOSSafariLifecycleTests/testB5ReturnToSafariFromAppOnIPadOS",
     "UnpolarIOSSafariLifecycleTests/testB6CanaryBehaviorWithContainingAppClosedOnIPadOS",
+    "UnpolarIOSSafariLifecycleTests/test045aBundledXAndInstagramOnIPadOS",
     "UnpolarIOSStoreQualificationTests/testB1ConcurrentWritesAndReadsAcrossAppAndExtensionOnIPadOS",
     "UnpolarIOSStoreQualificationTests/testB2InterruptedCommitKillAndReopenOnIPadOS",
     "UnpolarIOSStoreQualificationTests/testB3B4B5RestartUnavailableAndBoundedReadsOnIPadOS",

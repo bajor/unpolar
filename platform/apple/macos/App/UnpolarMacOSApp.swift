@@ -2,9 +2,17 @@ import SwiftUI
 
 @main
 struct UnpolarMacOSApp: App {
-    private let snapshot = UnpolarAppComposition.makeInertSnapshot()
-    @StateObject private var settingsController = UnpolarAppComposition.makeSiteSettingsController()
+    private let snapshot: UnpolarAppSnapshot
+    @StateObject private var settingsController: AppSiteSettingsController
     @State private var showingSettings = false
+
+    init() {
+        #if DEBUG
+            PreInferenceFixtureBridgeStub.applyLaunchArguments()
+        #endif
+        self.snapshot = UnpolarAppComposition.makeInertSnapshot()
+        _settingsController = StateObject(wrappedValue: UnpolarAppComposition.makeSiteSettingsController())
+    }
 
     var body: some Scene {
         WindowGroup {

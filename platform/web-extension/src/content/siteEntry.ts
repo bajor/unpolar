@@ -15,6 +15,7 @@ import {
 import {
   type ActivePageContext,
   type PageActivationController,
+  type PageLifecycleWindow,
   type PageWorkSession,
   createPageActivationController,
 } from "./pageActivation.js";
@@ -76,14 +77,25 @@ export function resolveCanonicalDomainForPlugin(plugin: SitePlugin, hostname: st
   return lowerHost;
 }
 
+export interface RouteNavigationTarget {
+  addEventListener(type: string, listener: () => void): void;
+  removeEventListener?(type: string, listener: () => void): void;
+}
+
+export interface SiteRouteWindow extends PageLifecycleWindow {
+  readonly navigation?: RouteNavigationTarget | undefined;
+}
+
 export interface BundledSiteBootstrapOptions {
   readonly api?: SafariExtensionApi | undefined;
   readonly document?: Document | undefined;
+  readonly window?: SiteRouteWindow | undefined;
   readonly url?: URL | undefined;
   readonly getUrl?: (() => URL) | undefined;
   readonly originOverride?: string | undefined;
   readonly observerFactories?: ContentObservationHostOptions["observerFactories"] | undefined;
   readonly sendItemBatch?: ContentObservationHostOptions["sendItemBatch"] | undefined;
+  readonly sendRuntimeMessage?: ContentObservationHostOptions["sendRuntimeMessage"] | undefined;
   readonly autoStart?: boolean | undefined;
 }
 
@@ -120,27 +132,34 @@ export function bootstrapBundledSiteContentScript(
   const domain = resolveCanonicalDomainForPlugin(plugin, initialUrl.hostname);
   const pageSessionId = `sess-${plugin.manifest.siteId}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
+  let activeContext: ActivePageContext | null = null;
+  let activeSession: PageWorkSession | null = null;
+  let lastObservedHref = currentUrl.href;
+
   const innerHost = createContentObservationHost({
     plugin,
     document: doc,
     url: initialUrl,
-    getUrl: () => currentUrl,
+    getUrl: () => {
+      const live = readLiveUrl() ?? currentUrl;
+      currentUrl = live;
+      lastObservedHref = live.href;
+      return live;
+    },
     domain,
     api,
     observerFactories: options.observerFactories,
     sendItemBatch: options.sendItemBatch,
+    sendRuntimeMessage: options.sendRuntimeMessage,
   });
-
-  let activeContext: ActivePageContext | null = null;
-  let activeSession: PageWorkSession | null = null;
-  let lastObservedHref = currentUrl.href;
 
   const recheckRoute = (nextUrl?: URL): void => {
     const resolved = nextUrl ?? readLiveUrl();
     if (resolved === undefined) return;
     const prevHref = lastObservedHref;
+    const sessionInactive = innerHost.innerHost.getActiveSession()?.getStats().active !== true;
     currentUrl = resolved;
-    if (resolved.href === prevHref) return;
+    if (resolved.href === prevHref && !sessionInactive) return;
     lastObservedHref = resolved.href;
     if (activeContext === null) return;
     activeSession?.stopAndTeardown();
@@ -155,7 +174,8 @@ export function bootstrapBundledSiteContentScript(
       recheckRoute();
     });
   };
-  const win = typeof window !== "undefined" ? window : undefined;
+  const win: SiteRouteWindow | undefined =
+    options.window ?? (typeof window !== "undefined" ? window : undefined);
   let routeListenersAttached = false;
 
   const attachRouteListeners = (): void => {
@@ -163,14 +183,16 @@ export function bootstrapBundledSiteContentScript(
     routeListenersAttached = true;
     win.addEventListener("popstate", onRouteEvent);
     win.addEventListener("hashchange", onRouteEvent);
-    win.addEventListener("click", onPassiveClick, { passive: true });
+    win.addEventListener("click", onPassiveClick);
+    win.navigation?.addEventListener("navigatesuccess", onRouteEvent);
   };
   const detachRouteListeners = (): void => {
     if (!routeListenersAttached || win === undefined) return;
     routeListenersAttached = false;
-    win.removeEventListener("popstate", onRouteEvent);
-    win.removeEventListener("hashchange", onRouteEvent);
-    win.removeEventListener("click", onPassiveClick);
+    win.removeEventListener?.("popstate", onRouteEvent);
+    win.removeEventListener?.("hashchange", onRouteEvent);
+    win.removeEventListener?.("click", onPassiveClick);
+    win.navigation?.removeEventListener?.("navigatesuccess", onRouteEvent);
   };
 
   const routeAwareHost: ContentObservationHost = {

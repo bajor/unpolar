@@ -450,8 +450,11 @@ export function createBackgroundBridgeAdapter(
 
     let sent = 0;
     for (const entry of response.sites) {
-      // Page-local extraction degradation applies only to the reporting tab, never healthy sibling tabs.
-      if (entry.status.kind === "degraded" && entry.status.reason === "extractionBroken") {
+      // Page-local extraction degradation and host-specific Safari access apply only to the checked tab/host.
+      if (
+        (entry.status.kind === "degraded" && entry.status.reason === "extractionBroken") ||
+        entry.status.kind === "needsSafariAccess"
+      ) {
         continue;
       }
       const nextSig = statusSignature(entry.status, entry.activeQuestions);

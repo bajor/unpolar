@@ -280,6 +280,7 @@ private enum SafariFixtureHTTP {
     struct ParsedRequest {
         let method: String
         let path: String
+        let query: String
         let hostHeader: String
         let isLoopbackHost: Bool
         let hasBody: Bool
@@ -298,7 +299,9 @@ private enum SafariFixtureHTTP {
         let requestLineParts = (lines.first ?? "").split(separator: " ")
         let method = requestLineParts.first.map(String.init) ?? "INVALID"
         let rawTarget = requestLineParts.count > 1 ? String(requestLineParts[1]) : "/"
-        let path = rawTarget.split(separator: "?", maxSplits: 1).first.map(String.init) ?? "/"
+        let targetParts = rawTarget.split(separator: "?", maxSplits: 1)
+        let path = targetParts.first.map(String.init) ?? "/"
+        let query = targetParts.count > 1 ? String(targetParts[1]) : ""
 
         var hostHeader = ""
         for line in lines.dropFirst() {
@@ -312,10 +315,48 @@ private enum SafariFixtureHTTP {
         return ParsedRequest(
             method: method,
             path: path,
+            query: query,
             hostHeader: hostHeader,
             isLoopbackHost: allowedHosts.contains(hostHeader),
             hasBody: !bodyText.isEmpty
         )
+    }
+
+    private static func wrapFixtureHTML(title: String, body: String) -> String {
+        "<!doctype html><html><head><meta charset=\"utf-8\"><title>\(title)</title></head>"
+            + "<body>\(body)</body></html>\n"
+    }
+
+    private static func bundledSiteFixtureHTML(path: String, query: String) -> String? {
+        let isBroken = query.contains("mode=broken")
+        switch path {
+        case "/fixture-045a/x/home":
+            let inner =
+                isBroken
+                ? "<main data-testid=\"primaryColumn\"><div>Unrecognized synthetic X markup</div></main>"
+                : "<main data-testid=\"primaryColumn\"><article data-testid=\"tweet\">"
+                    + "<a href=\"/synthetic/status/100001\">"
+                    + "<time datetime=\"2026-12-29T10:00:00Z\"></time></a>"
+                    + "<div data-testid=\"tweetText\">Synthetic civic budget transit update.</div>"
+                    + "</article></main>"
+            return wrapFixtureHTML(title: "X Fixture", body: inner)
+        case "/fixture-045a/instagram", "/fixture-045a/instagram/":
+            let inner =
+                isBroken
+                ? "<main><section>Unrecognized synthetic Instagram feed markup</section></main>"
+                : "<main><article><header><a href=\"/synthetic_author/\">synthetic_author</a></header>"
+                    + "<a href=\"/p/SYNTH101/\"><time datetime=\"2026-12-29T10:00:00Z\"></time></a>"
+                    + "<img alt=\"Synthetic photo\"><div dir=\"auto\">Synthetic park cleanup caption.</div>"
+                    + "</article></main>"
+            return wrapFixtureHTML(title: "Instagram Fixture", body: inner)
+        case "/fixture-045a/instagram/explore", "/fixture-045a/instagram/explore/":
+            return wrapFixtureHTML(
+                title: "Instagram Explore Fixture",
+                body: "<main><section>Synthetic Explore Grid</section></main>"
+            )
+        default:
+            return nil
+        }
     }
 
     static func buildResponse(for request: ParsedRequest, syntheticHTML: String) -> BuiltResponse {
@@ -326,6 +367,17 @@ private enum SafariFixtureHTTP {
                     status: "405 Method Not Allowed",
                     contentType: "text/plain",
                     body: "Method Not Allowed\n"
+                )
+            )
+        }
+        if let fixture045aHTML = bundledSiteFixtureHTML(path: request.path, query: request.query) {
+            let body = request.method == "HEAD" ? "" : fixture045aHTML
+            return BuiltResponse(
+                statusCode: 200,
+                wireData: formatWireResponse(
+                    status: "200 OK",
+                    contentType: "text/html; charset=utf-8",
+                    body: body
                 )
             )
         }

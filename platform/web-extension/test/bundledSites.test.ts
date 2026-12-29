@@ -10,11 +10,7 @@
  * and `initializeExtensionPopup` with real generated `BUNDLED_SITE_CATALOG`.
  */
 
-import type {
-  ItemBatchRequestMessage,
-  ObservationIntersectionEntryLike,
-  ObservationObserverFactories,
-} from "@unpolar/content-filtering/Composition";
+import type { ItemBatchRequestMessage } from "@unpolar/content-filtering/Composition";
 import {
   type NativeRequestMessage,
   type NativeResponseMessage,
@@ -50,6 +46,13 @@ import {
 } from "../src/content/siteEntry.js";
 import { initializeExtensionPopup } from "../src/popup/index.js";
 import { isPopupRequest } from "../src/popupProtocol.js";
+import {
+  buildBrokenInstagramDom,
+  buildBrokenXDom,
+  buildEmptyCaptionInstagramDom,
+  buildSupportedInstagramDom,
+  buildSupportedXDom,
+} from "./fixtures/bundledSitesDomHarness.js";
 import { TestDocument, loadLocaleI18n } from "./fixtures/popupTestHarness.js";
 
 const DEFAULT_WAIT = {
@@ -58,382 +61,6 @@ const DEFAULT_WAIT = {
   lookaheadItems: 3,
   cacheEntries: 2000,
 } as const;
-
-interface MinimalNode {
-  readonly nodeType: number;
-  readonly nodeValue?: string;
-  readonly tagName?: string;
-  readonly childNodes: MinimalNode[];
-  parentElement: MinimalElement | null;
-}
-
-class MinimalText implements MinimalNode {
-  readonly nodeType = 3;
-  readonly childNodes: MinimalNode[] = [];
-  parentElement: MinimalElement | null = null;
-  private readonly onRead: () => void;
-  private readonly rawValue: string;
-
-  constructor(value: string, onRead: () => void) {
-    this.rawValue = value;
-    this.onRead = onRead;
-  }
-
-  get nodeValue(): string {
-    this.onRead();
-    return this.rawValue;
-  }
-
-  get textContent(): string {
-    this.onRead();
-    return this.rawValue;
-  }
-}
-
-class MinimalElement implements MinimalNode {
-  readonly nodeType = 1;
-  readonly tagName: string;
-  readonly childNodes: MinimalNode[] = [];
-  readonly attributes = new Map<string, string>();
-  parentElement: MinimalElement | null = null;
-  isConnected = true;
-
-  constructor(tagName: string, attrs: Readonly<Record<string, string>> = {}) {
-    this.tagName = tagName.toUpperCase();
-    for (const [k, v] of Object.entries(attrs)) {
-      this.attributes.set(k.toLowerCase(), v);
-    }
-  }
-
-  append(...nodes: MinimalNode[]): this {
-    for (const n of nodes) {
-      n.parentElement = this;
-      this.childNodes.push(n);
-    }
-    return this;
-  }
-
-  getAttribute(name: string): string | null {
-    return this.attributes.get(name.toLowerCase()) ?? null;
-  }
-
-  setAttribute(name: string, value: string): void {
-    this.attributes.set(name.toLowerCase(), value);
-  }
-
-  removeAttribute(name: string): void {
-    this.attributes.delete(name.toLowerCase());
-  }
-
-  hasAttribute(name: string): boolean {
-    return this.attributes.has(name.toLowerCase());
-  }
-
-  get textContent(): string {
-    return this.childNodes
-      .map((child) =>
-        child instanceof MinimalText || child instanceof MinimalElement ? child.textContent : "",
-      )
-      .join("");
-  }
-
-  matches(selectorList: string): boolean {
-    return selectorList
-      .split(",")
-      .map((part) => part.trim())
-      .filter((part) => part.length > 0)
-      .some((sel) => this.matchesCompound(sel));
-  }
-
-  private matchesCompound(selector: string): boolean {
-    const parts = selector.split(/\s+/).filter(Boolean);
-    const last = parts[parts.length - 1];
-    if (last === undefined || !this.matchesSimple(last)) return false;
-    if (parts.length === 1) return true;
-    let cursor = this.parentElement;
-    let idx = parts.length - 2;
-    while (cursor !== null && idx >= 0) {
-      const targetPart = parts[idx];
-      if (targetPart !== undefined && cursor.matchesSimple(targetPart)) {
-        idx -= 1;
-      }
-      cursor = cursor.parentElement;
-    }
-    return idx < 0;
-  }
-
-  private matchesSimple(simple: string): boolean {
-    let rest = simple;
-    const tagMatch = /^[a-z][a-z0-9]*/i.exec(rest);
-    if (tagMatch !== null) {
-      if (this.tagName !== tagMatch[0].toUpperCase()) return false;
-      rest = rest.slice(tagMatch[0].length);
-    }
-    const attrRe = /\[([a-zA-Z0-9_-]+)(?:(\*?=)"([^"]*)")?\]/g;
-    let attrMatch: RegExpExecArray | null;
-    while ((attrMatch = attrRe.exec(rest)) !== null) {
-      const attrName = attrMatch[1];
-      const op = attrMatch[2];
-      const expected = attrMatch[3];
-      if (attrName === undefined) continue;
-      const actual = this.getAttribute(attrName);
-      if (actual === null) return false;
-      if (op === "=" && actual !== expected) return false;
-      if (op === "*=" && (expected === undefined || !actual.includes(expected))) return false;
-    }
-    return true;
-  }
-
-  closest(selector: string): MinimalElement | null {
-    if (this.matches(selector)) return this;
-    let cur: MinimalElement | null = this.parentElement;
-    while (cur !== null) {
-      if (cur.matches(selector)) return cur;
-      cur = cur.parentElement;
-    }
-    return null;
-  }
-
-  contains(other: MinimalNode | null): boolean {
-    if (other === null) return false;
-    if (other === this) return true;
-    for (const child of this.childNodes) {
-      if (child === other) return true;
-      if (child instanceof MinimalElement && child.contains(other)) return true;
-    }
-    return false;
-  }
-
-  querySelectorAll(selector: string): MinimalElement[] {
-    const out: MinimalElement[] = [];
-    const visit = (node: MinimalElement): void => {
-      for (const child of node.childNodes) {
-        if (child instanceof MinimalElement) {
-          if (child.matches(selector)) out.push(child);
-          visit(child);
-        }
-      }
-    };
-    visit(this);
-    return out;
-  }
-
-  querySelector(selector: string): MinimalElement | null {
-    return this.querySelectorAll(selector)[0] ?? null;
-  }
-}
-
-interface FixtureDom {
-  readonly document: Document;
-  readonly observerFactories: ObservationObserverFactories;
-  readonly triggerVisible: () => void;
-  readonly metrics: {
-    readonly textReads: number;
-    readonly activeObservers: number;
-    readonly addedControls: number;
-  };
-}
-
-function buildFixtureDom(
-  rootBuilder: (
-    el: (
-      tag: string,
-      attrs?: Readonly<Record<string, string>>,
-      ...children: MinimalNode[]
-    ) => MinimalElement,
-    txt: (value: string) => MinimalText,
-  ) => MinimalElement,
-): FixtureDom {
-  let textReads = 0;
-  let addedControls = 0;
-  const mutObservers = new Set<() => void>();
-  const intObservers = new Set<{
-    readonly lane: "visible" | "below";
-    readonly cb: (entries: readonly ObservationIntersectionEntryLike[]) => void;
-    readonly targets: Set<MinimalElement>;
-  }>();
-
-  const el = (
-    tag: string,
-    attrs: Readonly<Record<string, string>> = {},
-    ...children: MinimalNode[]
-  ): MinimalElement => new MinimalElement(tag, attrs).append(...children);
-  const txt = (value: string): MinimalText =>
-    new MinimalText(value, () => {
-      textReads += 1;
-    });
-
-  const body = rootBuilder(el, txt);
-  const html = el("html", {}, body);
-  const doc = {
-    body,
-    documentElement: html,
-    visibilityState: "visible",
-    defaultView: { innerHeight: 800 },
-    querySelector: (sel: string) => html.querySelector(sel),
-    querySelectorAll: (sel: string) => html.querySelectorAll(sel),
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
-    createElement: (tag: string) => {
-      addedControls += 1;
-      return new MinimalElement(tag);
-    },
-  } as unknown as Document;
-
-  const observerFactories: ObservationObserverFactories = {
-    createMutationObserver(cb) {
-      const fn = () => {
-        cb([{ type: "childList" }]);
-      };
-      return {
-        observe: () => {
-          mutObservers.add(fn);
-        },
-        disconnect: () => {
-          mutObservers.delete(fn);
-        },
-      };
-    },
-    createIntersectionObserver(cb, opts) {
-      const entry = {
-        lane:
-          opts?.rootMargin && opts.rootMargin !== "0px" ? ("below" as const) : ("visible" as const),
-        cb,
-        targets: new Set<MinimalElement>(),
-      };
-      intObservers.add(entry);
-      return {
-        observe: (t) => {
-          entry.targets.add(t as unknown as MinimalElement);
-        },
-        unobserve: (t) => {
-          entry.targets.delete(t as unknown as MinimalElement);
-        },
-        disconnect: () => {
-          entry.targets.clear();
-          intObservers.delete(entry);
-        },
-      };
-    },
-  };
-
-  return {
-    document: doc,
-    observerFactories,
-    triggerVisible() {
-      for (const obs of [...intObservers]) {
-        if (obs.lane !== "visible") continue;
-        let idx = 0;
-        const entries: ObservationIntersectionEntryLike[] = [...obs.targets].map((target) => {
-          const top = idx * 120;
-          idx += 1;
-          return {
-            target: target as unknown as Element,
-            isIntersecting: true,
-            boundingClientRect: { top, left: 0, bottom: top + 100 },
-            rootBounds: { top: 0, left: 0, bottom: 800 },
-          };
-        });
-        if (entries.length > 0) obs.cb(entries);
-      }
-    },
-    metrics: {
-      get textReads() {
-        return textReads;
-      },
-      get activeObservers() {
-        return mutObservers.size + intObservers.size;
-      },
-      get addedControls() {
-        return addedControls;
-      },
-    },
-  };
-}
-
-function buildSupportedXDom(): FixtureDom {
-  return buildFixtureDom((el, txt) =>
-    el(
-      "body",
-      {},
-      el(
-        "main",
-        { "data-testid": "primaryColumn" },
-        el(
-          "article",
-          { "data-testid": "tweet" },
-          el(
-            "a",
-            { href: "/synthetic/status/100001" },
-            el("time", { datetime: "2026-12-29T10:00:00Z" }),
-          ),
-          el(
-            "div",
-            { "data-testid": "tweetText" },
-            txt("Synthetic civic budget transit update on X."),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-function buildBrokenXDom(): FixtureDom {
-  return buildFixtureDom((el, txt) =>
-    el(
-      "body",
-      {},
-      el("main", { "data-testid": "primaryColumn" }, el("div", {}, txt("Unrecognized markup"))),
-    ),
-  );
-}
-
-function buildSupportedInstagramDom(): FixtureDom {
-  return buildFixtureDom((el, txt) =>
-    el(
-      "body",
-      {},
-      el(
-        "main",
-        {},
-        el(
-          "article",
-          {},
-          el("header", {}, el("a", { href: "/synthetic_author/" }, txt("synthetic_author"))),
-          el("a", { href: "/p/SYNTH101/" }, el("time", { datetime: "2026-12-29T10:00:00Z" })),
-          el("img", { alt: "Synthetic photo" }),
-          el("div", { dir: "auto" }, txt("Synthetic neighborhood park cleanup caption.")),
-        ),
-      ),
-    ),
-  );
-}
-
-function buildEmptyCaptionInstagramDom(): FixtureDom {
-  return buildFixtureDom((el, txt) =>
-    el(
-      "body",
-      {},
-      el(
-        "main",
-        {},
-        el(
-          "article",
-          {},
-          el("header", {}, el("a", { href: "/photo_only/" }, txt("photo_only"))),
-          el("a", { href: "/p/SYNTHPHOTO1/" }, el("time", { datetime: "2026-12-29T10:00:00Z" })),
-          el("img", { alt: "Photo only without caption" }),
-        ),
-      ),
-    ),
-  );
-}
-
-function buildBrokenInstagramDom(): FixtureDom {
-  return buildFixtureDom((el, txt) =>
-    el("body", {}, el("main", {}, el("section", {}, txt("Broken feed markup with no articles")))),
-  );
-}
 
 interface NativeFixtureConfig {
   readonly storedChoices?: Readonly<Record<string, boolean>> | undefined;
@@ -446,7 +73,7 @@ interface NativeFixtureConfig {
 function createSiteRuntimeHarness(config: NativeFixtureConfig = {}) {
   const catalog = config.catalog ?? BUNDLED_SITE_CATALOG;
   const storedChoices = new Map<string, boolean>(Object.entries(config.storedChoices ?? {}));
-  const prefRev = storedChoices.size > 0 ? 1 : 0;
+  let prefRev = storedChoices.size > 0 ? 1 : 0;
   const broadcastsByTab = new Map<number, Readonly<Record<string, unknown>>[]>();
 
   const evaluateSiteStatus = (
@@ -502,6 +129,26 @@ function createSiteRuntimeHarness(config: NativeFixtureConfig = {}) {
             },
             waitSettings: DEFAULT_WAIT,
             sites,
+          };
+          return Promise.resolve(encodeContractMessageObject(resp));
+        }
+        if (req.type === "SetSiteFiltering") {
+          storedChoices.set(req.siteId, req.enabled);
+          prefRev += 1;
+          const resp: NativeResponseMessage = {
+            schemaVersion: "1.0.0",
+            requiredCapabilities: [],
+            requestId: req.requestId,
+            type: "SetFilteringResponse",
+            committed: true,
+            effectiveRevision: {
+              preferencesRevision: prefRev,
+              consentRevision: 1,
+              filterRevision: 1,
+              decisionSettingsRevision: 1,
+              modelGeneration: 1,
+            },
+            conflictReason: null,
           };
           return Promise.resolve(encodeContractMessageObject(resp));
         }
@@ -567,8 +214,7 @@ function createSiteRuntimeHarness(config: NativeFixtureConfig = {}) {
       config.fixtureLoopbackMode === true ? matchFixtureTabUrlToSiteId : undefined,
     resolveSafariAccess:
       config.fixtureLoopbackMode === true ? resolveFixtureSafariAccess : undefined,
-    onSiteStatusResponse: (resp, tabId) =>
-      bridge.applyAuthoritativeStatus(resp, { excludeTabId: tabId, sourceTabId: tabId }),
+    onSiteStatusResponse: (resp) => bridge.applyAuthoritativeStatus(resp),
   });
 
   const makePageApi = (tabId: number, pageUrl: string): SafariExtensionApi => {
@@ -858,7 +504,7 @@ describe("Task 045a: Bundle X and Instagram (045a-bdd B1-B6)", () => {
   });
 
   it("@task-045a @REQ-SITE-CHOICE @entry-platform-web-extension-20261229-03 @entry-content-filtering-20261229-02 Review regressions: per-host Safari access, reload health reset, sibling tab isolation, Instagram SPA route recheck, and 020a loopback fixture route", async () => {
-    // 1. Per-host Safari access: granting x.com alone activates x.com without requiring twitter.com alias.
+    // 1. Per-host Safari access + host-local isolation + popup off broadcast to active tab.
     const perHost = createSiteRuntimeHarness({ grantedOrigins: new Set(["https://x.com/*"]) });
     const xDom = buildSupportedXDom();
     const xRuntime = bootstrapBundledSiteContentScript(xSiteModule, {
@@ -871,6 +517,28 @@ describe("Task 045a: Bundle X and Instagram (045a-bdd B1-B6)", () => {
     expect((await xRuntime?.controller.start())?.mode).toBe("active");
     const { state: xPopup } = await perHost.openPopup(70, "https://x.com/home");
     expect(xPopup?.sites.find((s) => s.siteId === "x")?.status).toEqual({ kind: "on" });
+    // Opening popup on ungranted twitter.com alias must NOT broadcast needsSafariAccess to x.com tab 70.
+    const { state: twPopup } = await perHost.openPopup(79, "https://twitter.com/home");
+    expect(twPopup?.sites.find((s) => s.siteId === "x")?.status).toEqual({
+      kind: "needsSafariAccess",
+    });
+    expect(perHost.broadcastsByTab.get(70) ?? []).toHaveLength(0);
+    // Turning filtering OFF in popup MUST broadcast stopAndReveal to active tab 70.
+    await perHost.popupController.handlePopupMessage(
+      {
+        type: "PopupSetSiteFiltering",
+        requestId: "req-pop-off-70",
+        siteId: "x",
+        enabled: false,
+        expectedRevision: 0,
+        tabId: 70,
+        tabUrl: "https://x.com/home",
+      },
+      { id: "unpolar-ext-045a" },
+    );
+    expect(perHost.broadcastsByTab.get(70)?.some((m) => m["transition"] === "stopAndReveal")).toBe(
+      true,
+    );
     xRuntime?.controller.dispose();
 
     // 2. Same-tab reload resets stale Degraded health; sibling tab stays unaffected when degraded tab opens popup.
@@ -912,29 +580,43 @@ describe("Task 045a: Bundle X and Instagram (045a-bdd B1-B6)", () => {
     reloaded?.controller.dispose();
     healthySibling?.controller.dispose();
 
-    // 3. Instagram same-document SPA navigation: Home -> Explore goes idle (0 observers, On) -> Home re-activates.
+    // 3. Instagram SPA navigation via browser-facing mutation + popstate (no direct recheckRoute call).
     const spa = createSiteRuntimeHarness();
     let liveHref = "https://www.instagram.com/";
+    const winListeners = new Map<string, Set<() => void>>();
+    const fakeWin = {
+      addEventListener: (type: string, fn: () => void) => {
+        const set = winListeners.get(type) ?? new Set<() => void>();
+        set.add(fn);
+        winListeners.set(type, set);
+      },
+      removeEventListener: (type: string, fn: () => void) => {
+        winListeners.get(type)?.delete(fn);
+      },
+    };
     const spaDom = buildSupportedInstagramDom();
     const spaRuntime = bootstrapBundledSiteContentScript(instagramSiteModule, {
       api: spa.makePageApi(73, liveHref),
       document: spaDom.document,
+      window: fakeWin,
       getUrl: () => new URL(liveHref),
       observerFactories: spaDom.observerFactories,
       autoStart: false,
     });
     expect((await spaRuntime?.controller.start())?.mode).toBe("active");
     expect(spaDom.metrics.activeObservers).toBeGreaterThan(0);
+    // Async pushState to /explore/ + DOM mutation (no popstate): mutation scan reads live URL -> Idle.
     liveHref = "https://www.instagram.com/explore/";
-    spaRuntime?.recheckRoute();
+    spaDom.triggerMutation();
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(spaDom.metrics.activeObservers).toBe(0);
     const { state: explorePopup } = await spa.openPopup(73, liveHref);
     expect(explorePopup?.sites.find((s) => s.siteId === "instagram")?.status).toEqual({
       kind: "on",
     });
+    // Browser popstate back to Home re-activates observation.
     liveHref = "https://www.instagram.com/";
-    spaRuntime?.recheckRoute();
+    for (const fn of winListeners.get("popstate") ?? []) fn();
     expect(spaDom.metrics.activeObservers).toBeGreaterThan(0);
     spaRuntime?.controller.dispose();
 

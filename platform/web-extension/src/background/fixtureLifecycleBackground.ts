@@ -167,8 +167,7 @@ export function initializeFixtureLifecycleBackground(
     hasTabPluginReport: (tabId, siteId) => bridge.hasTabPluginReport(tabId, siteId),
     resolveCurrentSiteId: matchFixtureTabUrlToSiteId,
     resolveSafariAccess: resolveFixtureSafariAccess,
-    onSiteStatusResponse: (resp, tabId) =>
-      bridge.applyAuthoritativeStatus(resp, { excludeTabId: tabId, sourceTabId: tabId }),
+    onSiteStatusResponse: (resp) => bridge.applyAuthoritativeStatus(resp),
   });
 
   api?.runtime?.onInstalled?.addListener(() => {
