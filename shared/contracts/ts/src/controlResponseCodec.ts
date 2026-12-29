@@ -4,14 +4,9 @@
  */
 
 import { type ContractResult, contractErr, contractOk } from "./contractCore.js";
-import type { ContentCodecLimits } from "./contentCodec.js";
+import { type ContentCodecLimits, DEFAULT_CONTENT_LIMITS } from "./contentCodec.js";
 import type { NativeResponseMessage } from "./messages.js";
-import {
-  CONSENT_STATUSES,
-  DEFAULT_WAIT_LIMITS,
-  REVISION_CONFLICT_REASONS,
-  type SiteStatusEntry,
-} from "./primitives.js";
+import { CONSENT_STATUSES, REVISION_CONFLICT_REASONS, type SiteStatusEntry } from "./primitives.js";
 import {
   decPlainReadiness,
   decPlainRevision,
@@ -50,15 +45,10 @@ export const CONTROL_NATIVE_RESPONSE_FIELD_REGISTRY: Readonly<Record<string, rea
   MarkSeenAck: [...ENVELOPE, "markedSiteIds"],
 };
 
-const DEFAULT_CONTROL_LIMITS: ContentCodecLimits = {
-  ...DEFAULT_WAIT_LIMITS,
-  questionsMaxMacOS: 9,
-};
-
 /** Strictly decode a plain JS object into a control-plane `NativeResponseMessage` (`CON-01`, `PERF-04`). */
 export function decodeControlNativeResponseObject(
   raw: unknown,
-  limits: ContentCodecLimits = DEFAULT_CONTROL_LIMITS,
+  limits: ContentCodecLimits = DEFAULT_CONTENT_LIMITS,
 ): ContractResult<ControlNativeResponseMessage> {
   const env = parsePlainEnvelope(raw, CONTROL_NATIVE_RESPONSE_FIELD_REGISTRY);
   if (!env.ok) return env;

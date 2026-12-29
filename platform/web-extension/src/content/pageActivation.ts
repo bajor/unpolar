@@ -1,9 +1,9 @@
 /**
- * Inert-start content-script page activation and bounded state refresh controller (Task 042).
- * Performs only the approved JS<->JS `GetPageState(siteId, origin)` handshake before any DOM
- * reading or observer exists, stays inert when unauthorized or when `activeQuestions === 0`
- * (ADR-0081), and stops observation, drops transient state, and removes controls on denial or
- * stale generations without polling timers or scroll listeners (SITE-01, PERF-05, PERF-06).
+ * Inert-start content-script activation and qualified state-refresh controller (Task 042).
+ * Performs only the approved `GetPageState(siteId, origin)` handshake before any DOM reading
+ * or observer exists (`B1`), stays inert when `activeQuestions === 0` (`B7`), refreshes on
+ * qualified lifecycle events (`B2`, `B3`, `B4`, `B5`), invalidates in-flight handshakes across
+ * `pagehide`/bfcache transitions, and tears down fail-open on denial, error, or stale revision.
  */
 
 import {
@@ -18,13 +18,11 @@ import {
 } from "@unpolar/shared-contracts";
 
 import {
-  getSafariExtensionApi,
   type RuntimeMessageListener,
   type SafariExtensionApi,
+  getSafariExtensionApi,
 } from "../browserApi.js";
-import { createContentBridgeClient, type ContentBridgeClient } from "./bridgeClient.js";
-
-export type PageRefreshTrigger = "initial" | "visibilitychange" | "focus" | "pageshow";
+import { type ContentBridgeClient, createContentBridgeClient } from "./bridgeClient.js";
 
 export interface ActivePageContext {
   readonly siteId: string;
@@ -38,14 +36,10 @@ export interface ActivePageContext {
 
 export type PageActivationState =
   | { readonly mode: "inert"; readonly lastRevision: EffectiveStateRevision | null }
-  | ({ readonly mode: "active"; readonly refreshPending: boolean } & ActivePageContext);
+  | (ActivePageContext & { readonly mode: "active" });
 
 export interface PageWorkSession {
   stopAndTeardown(): void;
-  setRefreshPending?(pending: boolean): void;
-  updateWaitSettings?(waitSettings: DecisionWaitSettingsDTO): void;
-  reEvaluateCached?(effectiveRevision: EffectiveStateRevision): void;
-  reClassify?(effectiveRevision: EffectiveStateRevision): void;
 }
 
 export interface PageWorkHost {
@@ -85,7 +79,7 @@ export interface PageActivationOptions {
 
 export interface PageActivationController {
   start(): Promise<PageActivationState>;
-  refresh(trigger: PageRefreshTrigger): Promise<PageActivationState>;
+  refresh(): Promise<PageActivationState>;
   handleRuntimeMessage(rawMessage: unknown): boolean;
   getState(): PageActivationState;
   dispose(): void;
@@ -110,8 +104,13 @@ export function createPageActivationController(
   let lastRev: EffectiveStateRevision | null = null;
   let inFlight: Promise<PageActivationState> | null = null;
   let seq = 0;
+  let sessionEpoch = 0;
+  let epoch = 0;
   let started = false;
   let disposed = false;
+
+  const currentSessionId = (): string =>
+    sessionEpoch === 0 ? pageSessionId : `${pageSessionId.slice(0, 118)}-s${String(sessionEpoch)}`;
 
   const set = (next: PageActivationState): PageActivationState => {
     state = next;
@@ -130,25 +129,28 @@ export function createPageActivationController(
       : set({ mode: "inert", lastRevision: lastRev });
   };
 
-  const setPending = (pending: boolean): PageActivationState => {
-    if (state.mode !== "active") return state;
-    session?.setRefreshPending?.(pending);
-    return set({ ...state, refreshPending: pending });
-  };
-
   const apply = (m: PageStateResponseMessage | SiteStateChangedMessage): PageActivationState => {
     const rev = m.effectiveRevision;
-    if (lastRev !== null && isOlderRevision(rev, lastRev)) {
-      return state.mode === "active" && state.refreshPending ? setPending(false) : state;
+    if (lastRev !== null && isOlderRevision(rev, lastRev)) return state;
+    const denied =
+      (m.type === "SiteStateChanged" && m.transition === "stopAndReveal") ||
+      m.status.kind !== "on" ||
+      m.activeQuestions <= 0;
+    if (denied) {
+      lastRev = rev;
+      return teardown();
+    }
+    if (m.type === "SiteStateChanged" && state.mode !== "active") {
+      // Turning a site on while inert requires a fresh GetPageState handshake and new page session.
+      sessionEpoch += 1;
+      void refresh();
+      return state;
     }
     lastRev = rev;
-    const tr = m.type === "SiteStateChanged" ? m.transition : undefined;
-    if (tr === "stopAndReveal" || m.status.kind !== "on" || m.activeQuestions <= 0)
-      return teardown();
     const ctx: ActivePageContext = {
       siteId,
       origin,
-      pageSessionId,
+      pageSessionId: m.type === "PageStateResponse" ? m.pageSessionId : currentSessionId(),
       effectiveRevision: rev,
       waitSettings: m.waitSettings,
       activeQuestions: m.activeQuestions,
@@ -159,18 +161,13 @@ export function createPageActivationController(
             ? state.activationToken
             : null,
     };
-    if (session === null || state.mode !== "active") session = host.startObservation(ctx);
-    else if (tr === "updateWaitSettings") session.updateWaitSettings?.(m.waitSettings);
-    else if (tr === "reEvaluateCached") session.reEvaluateCached?.(rev);
-    else if (!revisionsEqual(state.effectiveRevision, rev) || tr === "reClassify") {
-      if (session.reClassify !== undefined) session.reClassify(rev);
-      else {
-        session.stopAndTeardown();
-        session = host.startObservation(ctx);
-      }
+    if (session === null || state.mode !== "active") {
+      session = host.startObservation(ctx);
+    } else if (!revisionsEqual(state.effectiveRevision, rev)) {
+      session.stopAndTeardown();
+      session = host.startObservation(ctx);
     }
-    session.setRefreshPending?.(false);
-    return set({ mode: "active", refreshPending: false, ...ctx });
+    return set({ mode: "active", ...ctx });
   };
 
   const handleRuntimeMessage = (raw: unknown): boolean => {
@@ -185,20 +182,20 @@ export function createPageActivationController(
   const refresh = (): Promise<PageActivationState> => {
     if (disposed) return Promise.resolve(state);
     if (inFlight !== null) return inFlight;
-    setPending(true);
+    const reqEpoch = epoch;
+    const activeSessId = currentSessionId();
     seq += 1;
     const p = client
       .requestPageState({
-        requestId: `${pageSessionId.slice(0, 112)}-${String(seq)}`,
+        requestId: `${activeSessId.slice(0, 112)}-${String(seq)}`,
         siteId,
         origin,
-        pageSessionId,
+        pageSessionId: activeSessId,
       })
-      .then((out) =>
-        disposed || out.kind !== "ok" || out.value.siteId !== siteId
-          ? teardown()
-          : apply(out.value),
-      )
+      .then((out) => {
+        if (disposed || reqEpoch !== epoch) return state;
+        return out.kind !== "ok" || out.value.siteId !== siteId ? teardown() : apply(out.value);
+      })
       .finally(() => {
         if (inFlight === p) inFlight = null;
       });
@@ -219,6 +216,11 @@ export function createPageActivationController(
   const onShow = (e?: { readonly persisted?: boolean }): void => {
     if (e?.persisted === true) void refresh();
   };
+  const onHide = (): void => {
+    epoch += 1;
+    inFlight = null;
+    teardown();
+  };
 
   const bind = (add: boolean): void => {
     const rt = api?.runtime?.onMessage;
@@ -228,7 +230,7 @@ export function createPageActivationController(
     doc?.[fn]?.("visibilitychange", onVis);
     win?.[fn]?.("focus", onFocus);
     win?.[fn]?.("pageshow", onShow);
-    win?.[fn]?.("pagehide", teardown);
+    win?.[fn]?.("pagehide", onHide);
   };
 
   return {
@@ -246,6 +248,8 @@ export function createPageActivationController(
     dispose: () => {
       if (disposed) return;
       disposed = true;
+      epoch += 1;
+      inFlight = null;
       if (started) bind(false);
       teardown();
     },

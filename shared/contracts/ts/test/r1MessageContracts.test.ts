@@ -498,6 +498,26 @@ describe("020 R1 message contracts CON-01 @task-020", () => {
     const badInvariant = { ...stopWire, reSubmitVisibleItems: true };
     expect(decodeSiteStateChangedObject(badInvariant).ok).toBe(false);
 
+    // Multi-error parity: plain-object and byte-level decoders report identical first error code & field.
+    const multiBadSite = { ...stopWire, siteId: "INVALID SITE!", status: { kind: "bogus" } };
+    const plainSiteErr = decodeSiteStateChangedObject(multiBadSite);
+    const byteSiteErr = decodeContractMessage(encodeStrictUtf8(JSON.stringify(multiBadSite)));
+    expect(plainSiteErr.ok).toBe(false);
+    expect(byteSiteErr.ok).toBe(false);
+    if (!plainSiteErr.ok && !byteSiteErr.ok) {
+      expect(plainSiteErr.error.code).toBe(byteSiteErr.error.code);
+      expect(plainSiteErr.error.field).toBe(byteSiteErr.error.field);
+    }
+    const multiBadOrder = { ...stopWire, transition: "bogus", waitSettings: { bad: 1 } };
+    const plainOrderErr = decodeSiteStateChangedObject(multiBadOrder);
+    const byteOrderErr = decodeContractMessage(encodeStrictUtf8(JSON.stringify(multiBadOrder)));
+    expect(plainOrderErr.ok).toBe(false);
+    expect(byteOrderErr.ok).toBe(false);
+    if (!plainOrderErr.ok && !byteOrderErr.ok) {
+      expect(plainOrderErr.error.code).toBe(byteOrderErr.error.code);
+      expect(plainOrderErr.error.field).toBe(byteOrderErr.error.field);
+    }
+
     const rev1 = {
       preferencesRevision: 1,
       consentRevision: 1,
