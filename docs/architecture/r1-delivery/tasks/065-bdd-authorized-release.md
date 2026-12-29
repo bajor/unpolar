@@ -56,7 +56,7 @@ release itself, so they carry `@release` ([runs](../bdd-follow-ups.md#runs)).
 - **B5.** Given a Beta App Review rejection, requested changes or a changed
   payload, when the release record is checked, then it reports the release
   incomplete and names verification as the next step.
-- **B6.** Given the published project website (`https://bajor.github.io/unpolar-website/`
+- **B6.** Given the published project website (`https://unpolar.app/`
   — EN `/` and `/beta/` plus PL `/pl/` and `/pl/beta/`), when scanned, then
   active `https://testflight.apple.com/join/...` invitation links match the
   release manifest with zero `<form>`, zero `<script>`, and passing `WEB-01` /

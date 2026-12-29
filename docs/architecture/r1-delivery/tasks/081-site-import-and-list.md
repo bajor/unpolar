@@ -4,11 +4,11 @@ trail: J
 repository: github.com/bajor/unpolar
 depends_on: ["080a-bdd"]
 status: Deferred
-release: R3
+release: R5
 ---
 # 081. Paste, preview and manage imported sites in the app
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): this card waits for R3 (gated by `BYOM-01`, after R2 and the owner's June 2027 talk, or earlier if R2 finishes ahead of schedule; [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)), and does not run in R1 or R2.
+**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): this card waits for R5 (gated by `BYOM-01`, after R2 and the owner's June 2027 talk, or earlier if R2 finishes ahead of schedule; [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)), and does not run in R1, R2 or R3.
 
 **[design choice]** The user sees exactly what the document says before it is saved, and the app never renames it or fetches it; a confirmed import is on, like every site.
 
@@ -23,11 +23,15 @@ release: R3
 ## Deliver
 
 1. Build the import screen in the containing app: the link to the published
-   documents and the format guide in the sites repository on entire.com, the
-   paste box, the refusal with its field and limit, and the preview that shows
+   documents and the format guide in `github.com/bajor/unpolar-sites`
+   (extended in [SITE-R5-01](../../r2-delivery/tasks/SITE-R5-01-sites-ui-copy-ai-instructions-and-url-check.md)
+   with a local "Copy AI instructions to create your own site" button and
+   `URL-01` freshness check), the paste box, the refusal with its field and
+   limit, and the preview that shows
    the name, every pattern, every selector and the digest with the statement
    that the app checked the document's format and not where it came from, then
-   the confirmation ([ADR-0038](../../adr/0038-site-plugins-repository.md)).
+   the confirmation ([ADR-0038](../../adr/0038-site-plugins-repository.md),
+   [ADR-0070](../../adr/0070-github-hosting-and-github-actions-cicd.md)).
 2. Persist the imported-site revision in the App Group store under PRIV-03's
    protection class and backup exclusion, and list imported sites in the app's
    Settings and in the popup beside the bundled ones, each with its switch,

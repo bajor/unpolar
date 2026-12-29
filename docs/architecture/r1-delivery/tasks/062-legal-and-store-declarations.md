@@ -48,11 +48,14 @@ status: Planned
 4. Describe R1's local classification, user filters and bundled sites
    ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)). State in
    the Privacy Policy, Terms, summary and store description, in English and
-   Polish, that unpolar collects no user data, syncs nothing through iCloud
-   and has no paid features, account or subscription, in this and every later
-   release (REQ-NO-COLLECTION, REQ-CONFIG-SYNC, REQ-FREE,
-   [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)); describe no collection, export,
-   training on user data or paid tier as coming.
+   Polish, that this R1 release collects no user data and has no paid
+   features, account, or subscription, and that unpolar never syncs through
+   iCloud or runs subscriptions or background developer collection
+   (REQ-NO-COLLECTION, REQ-CONFIG-SYNC, REQ-FREE,
+   [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
+   [ADR-0088](../../adr/0088-r6-optional-paid-one-time-automated-personalized-training.md));
+   describe no collection, export, training on user data, or paid feature as
+   shipped in R1.
    Declare `"Data Not Collected"` in `platform/apple/shared/legal/app-privacy.yaml`
    matching [section 31.1](../../31-privacy-consent-and-legal-notices.md#311-what-the-developer-receives)
    (with on-device-only settings/filters and Privacy Manifest disclosures in

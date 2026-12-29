@@ -1,0 +1,292 @@
+# Machine-readable cross-host physical device reachability contract (DEV-REACH-01, R2+).
+# Verifies BEFORE dispatching a ticket or starting any device-requiring run that every
+# required physical device is available locally or reachable via an authorized host bridge
+# across all (executing_host -> target_device) combinations (ADR-0095).
+# Privacy invariant (A1): zero device UDIDs, IP addresses, hostnames with secrets,
+# signing identities, credentials, or machine-local paths.
+schema_version: 1
+gate: DEV-REACH-01
+activation_release: R2
+introduced_by_card: DEV-REACH-R2-01
+architecture_checker: ".agents/skills/verify-unpolar-architecture/scripts/device_reachability_check.py"
+inference_checker_command: "cargo xtask opt-trial --check-reachability"
+runner_policy: "local-only physical devices and local SSH/Rex bridges (ADR-0092: zero self-hosted GH runners)"
+forbid_simulator_or_emulator_substitution: true
+
+status_codes:
+  - code: reachable_local
+    dispatch_allowed: true
+    description: "Target is the executing host itself (model/ISA verified) or directly attached via USB/LAN devicectl or adb with developer/unlock probes passing."
+  - code: reachable_via_bridge
+    dispatch_allowed: true
+    format: "reachable_via_bridge:<bridge_host_id>"
+    description: "Executing host reaches <bridge_host_id> via non-interactive SSH/Rex transport AND <bridge_host_id> reports reachable_local for the target device."
+  - code: locked_busy
+    dispatch_allowed: false
+    retryable: true
+    description: "Target is reachable, but its exclusive OS lock (tools/device-lock or tools/bench-lock) is currently held by another run."
+  - code: unreachable_offline
+    dispatch_allowed: false
+    retryable: false
+    description: "Target device or required bridge host is offline, unpaired, locked, Developer Mode disabled, or probe timed out."
+  - code: wrong_execution_host
+    dispatch_allowed: false
+    retryable: false
+    description: "Ticket declares an explicit execution_host (e.g. floor-mac for Metal/iPad verification or linux-opt-host for Linux N=3 screening) that does not match the current host and bridge delegation is not permitted for this ticket."
+  - code: host_cannot_drive_target
+    dispatch_allowed: false
+    retryable: false
+    description: "Executing host lacks native toolchain/transport for target AND has no configured bridge to a host that can drive target."
+
+# Known executing hosts and target physical devices (aligned with device-lab-readiness.yaml,
+# engine-perf-matrix.example.yaml, opt-trial-guard.example.yaml, and section 37).
+devices:
+  floor-mac:
+    os: macos
+    arch: arm64
+    role: authoritative_apple_host_and_apple_mobile_bridge
+    can_execute_agents: true
+    lock_name: "floor-mac"
+    local_probe:
+      - "uname -s == Darwin && uname -m == arm64"
+      - "sysctl -n hw.model matches Mac*"
+      - "launchctl managername == Aqua (when GUI/Safari/Metal session required)"
+  floor-mobile:
+    os: ipados
+    arch: arm64
+    device_class: floor-ipad
+    marketing_name: "iPad Air M3"
+    role: authoritative_ios_floor
+    can_execute_agents: false
+    lock_name: "floor-mobile"
+    native_driver_hosts: ["floor-mac"]
+    local_probe_from_driver_host:
+      - "xcrun devicectl list devices --json-output (pairingState=paired, developerModeStatus=enabled, unlockedSinceBoot=true, isSimulator=false)"
+      - "DDI usable=true and contentIsCompatible=true"
+  floor-mobile-second:
+    os: ios
+    arch: arm64
+    device_class: floor-iphone
+    marketing_name: "iPhone 17"
+    role: optional_ios_second_device
+    can_execute_agents: false
+    optional_unless_pol01_waiver: true
+    lock_name: "floor-mobile-second"
+    native_driver_hosts: ["floor-mac"]
+    local_probe_from_driver_host:
+      - "xcrun devicectl list devices --json-output (pairingState=paired, developerModeStatus=enabled, unlockedSinceBoot=true, isSimulator=false)"
+  linux-opt-host:
+    os: linux
+    arch: x86_64
+    role: screening_host_never_deciding
+    can_execute_agents: true
+    lock_name: "bench-lock"
+    local_probe:
+      - "uname -s == Linux && uname -m == x86_64"
+      - "verify /sys/devices/system/cpu/cpu*/topology/thread_siblings_list readable"
+      - "verify vulkaninfo reports Vulkan 1.3 device when vulkan_required=true"
+  floor-linux:
+    os: linux
+    arch: x86_64
+    role: authoritative_linux_nodgpu_floor_r4
+    can_execute_agents: true
+    lock_name: "floor-linux"
+    local_probe:
+      - "uname -s == Linux && uname -m == x86_64"
+      - "verify non-dGPU floor profile matches R4-01 registered floor-linux"
+  floor-windows:
+    os: windows
+    arch: x86_64
+    role: authoritative_windows11_nodgpu_floor_r4
+    can_execute_agents: true
+    lock_name: "floor-windows"
+    local_probe:
+      - "Windows 11 x64 build >= 22000 verified (Windows 10 rejected)"
+      - "verify non-dGPU floor profile matches R4-01 registered floor-windows"
+  floor-android:
+    os: android
+    arch: arm64
+    role: authoritative_android_arm64_floor_r4
+    can_execute_agents: false
+    optional_if_r4_01_deferred: true
+    lock_name: "floor-android"
+    native_driver_hosts: ["floor-mac", "linux-opt-host", "floor-linux", "floor-windows"]
+    local_probe_from_driver_host:
+      - "adb devices -l shows authorized physical device (rejects emulator-*)"
+      - "adb shell getprop ro.product.cpu.abi == arm64-v8a"
+
+# Complete (executing_host -> target_device) reachability matrix covering every combination.
+# Bridge transports are configured via local env/config outside git (zero secrets or IPs in repo).
+reachability_matrix:
+  floor-mac:
+    floor-mac:
+      mode: local_self
+      requires_bridge: null
+    floor-mobile:
+      mode: direct_attached
+      transport: "usb_or_localNetwork_devicectl"
+      requires_bridge: null
+    floor-mobile-second:
+      mode: direct_attached
+      transport: "usb_or_localNetwork_devicectl"
+      requires_bridge: null
+    linux-opt-host:
+      mode: remote_bridge
+      transport: "ssh_or_rex"
+      requires_bridge: "linux-opt-host"
+    floor-linux:
+      mode: remote_bridge
+      transport: "ssh_or_rex"
+      requires_bridge: "floor-linux"
+    floor-windows:
+      mode: remote_bridge
+      transport: "ssh_or_rex"
+      requires_bridge: "floor-windows"
+    floor-android:
+      mode: direct_attached_or_bridge
+      transport: "adb_usb_or_ssh_bridge"
+      requires_bridge: null
+      fallback_bridges: ["linux-opt-host", "floor-linux", "floor-windows"]
+
+  linux-opt-host:
+    floor-mac:
+      mode: remote_bridge
+      transport: "ssh_or_rex"
+      requires_bridge: "floor-mac"
+    floor-mobile:
+      mode: remote_bridge_chained
+      transport: "ssh_or_rex_to_floor-mac_then_devicectl"
+      requires_bridge: "floor-mac"
+    floor-mobile-second:
+      mode: remote_bridge_chained
+      transport: "ssh_or_rex_to_floor-mac_then_devicectl"
+      requires_bridge: "floor-mac"
+    linux-opt-host:
+      mode: local_self
+      requires_bridge: null
+    floor-linux:
+      mode: remote_bridge
+      transport: "ssh_or_rex"
+      requires_bridge: "floor-linux"
+    floor-windows:
+      mode: remote_bridge
+      transport: "ssh_or_rex"
+      requires_bridge: "floor-windows"
+    floor-android:
+      mode: direct_attached_or_bridge
+      transport: "adb_usb_or_ssh_bridge"
+      requires_bridge: null
+      fallback_bridges: ["floor-mac", "floor-linux", "floor-windows"]
+
+  floor-linux:
+    floor-mac:
+      mode: remote_bridge
+      transport: "ssh_or_rex"
+      requires_bridge: "floor-mac"
+    floor-mobile:
+      mode: remote_bridge_chained
+      transport: "ssh_or_rex_to_floor-mac_then_devicectl"
+      requires_bridge: "floor-mac"
+    floor-mobile-second:
+      mode: remote_bridge_chained
+      transport: "ssh_or_rex_to_floor-mac_then_devicectl"
+      requires_bridge: "floor-mac"
+    linux-opt-host:
+      mode: remote_bridge
+      transport: "ssh_or_rex"
+      requires_bridge: "linux-opt-host"
+    floor-linux:
+      mode: local_self
+      requires_bridge: null
+    floor-windows:
+      mode: remote_bridge
+      transport: "ssh_or_rex"
+      requires_bridge: "floor-windows"
+    floor-android:
+      mode: direct_attached_or_bridge
+      transport: "adb_usb_or_ssh_bridge"
+      requires_bridge: null
+      fallback_bridges: ["floor-mac", "linux-opt-host", "floor-windows"]
+
+  floor-windows:
+    floor-mac:
+      mode: remote_bridge
+      transport: "ssh_or_rex"
+      requires_bridge: "floor-mac"
+    floor-mobile:
+      mode: remote_bridge_chained
+      transport: "ssh_or_rex_to_floor-mac_then_devicectl"
+      requires_bridge: "floor-mac"
+    floor-mobile-second:
+      mode: remote_bridge_chained
+      transport: "ssh_or_rex_to_floor-mac_then_devicectl"
+      requires_bridge: "floor-mac"
+    linux-opt-host:
+      mode: remote_bridge
+      transport: "ssh_or_rex"
+      requires_bridge: "linux-opt-host"
+    floor-linux:
+      mode: remote_bridge
+      transport: "ssh_or_rex"
+      requires_bridge: "floor-linux"
+    floor-windows:
+      mode: local_self
+      requires_bridge: null
+    floor-android:
+      mode: direct_attached_or_bridge
+      transport: "adb_usb_or_ssh_bridge"
+      requires_bridge: null
+      fallback_bridges: ["floor-mac", "linux-opt-host", "floor-linux"]
+
+# Allowed values for card frontmatter `execution_host` verified by DEV-REACH-01:
+execution_host_modes:
+  exact_host_id:
+    description: "Any device_id with `can_execute_agents: true` (`floor-mac`, `linux-opt-host`, `floor-linux`, `floor-windows`). Requires exact match with the current executing host (fails closed with `wrong_execution_host` otherwise)."
+  any_with_bridge:
+    description: "Permits execution from any host with `can_execute_agents: true` provided EVERY device in `required_devices` resolves to `reachable_local` or `reachable_via_bridge:<host>`."
+
+# Ticket declaration contract: any delivery card requiring physical hardware lists
+# `execution_host` and `required_devices` (or inherits from its release stage). Preflight
+# resolves every entry against `reachability_matrix[executing_host][device]` and fails
+# closed if any required device is not reachable_local or reachable_via_bridge:<host>.
+# Android deferral consistency (ADR-0095): when R4-01 records an owner-approved Android
+# deferral, R4-01 removes `floor-android` from R4-05/R4-08 `required_devices` AND the
+# checker honors `optional_if_r4_01_deferred: true` against R4-01's recorded deferral.
+ticket_preflight_policy:
+  fail_closed_before_agent_dispatch: true
+  verify_execution_host_match: true  # explicitly checks whether ticket runs on Mac (floor-mac) vs Linux (linux-opt-host) before starting optimization/verification work
+  honor_r4_01_android_deferral_flag: true
+  allow_partial_device_run: false
+  emit_structured_json_report: true
+  required_report_fields:
+    - executing_host
+    - expected_execution_host
+    - ticket_id
+    - overall_status  # ready | blocked | busy
+    - checked_at_utc
+    - devices  # list of {device_id, required, status, bridge_host, lock_state, next_owner_actions}
+  example_ticket_device_profiles:
+    r2_class_parity_qualification:
+      execution_host: "floor-mac"
+      required_devices: ["floor-mac", "floor-mobile"]
+    r2_apple_perf_and_release:
+      execution_host: "floor-mac"
+      required_devices: ["floor-mac", "floor-mobile"]
+    r3_linux_screening_trial:
+      execution_host: "linux-opt-host"
+      required_devices: ["linux-opt-host"]
+    r3_metal_trial:
+      execution_host: "floor-mac"
+      required_devices: ["floor-mac"]
+    r3_authoritative_apple_promotion:
+      execution_host: "floor-mac"
+      required_devices: ["floor-mac", "floor-mobile"]
+    r4_desktop_windows_linux_qualification:
+      execution_host: "any_with_bridge"
+      required_devices: ["floor-windows", "floor-linux", "floor-mac"]
+    r4_android_qualification:
+      execution_host: "any_with_bridge"
+      required_devices: ["floor-android"]
+    r4_multi_os_release_closure:
+      execution_host: "any_with_bridge"
+      required_devices: ["floor-mac", "floor-mobile", "floor-linux", "floor-windows", "floor-android"]

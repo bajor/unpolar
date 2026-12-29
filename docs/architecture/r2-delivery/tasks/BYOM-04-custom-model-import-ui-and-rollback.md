@@ -5,7 +5,7 @@ trail: BYOM
 repository: github.com/bajor/unpolar
 depends_on: ["BYOM-03", "077"]
 status: Deferred
-release: R3
+release: R5
 ---
 # BYOM-04. Custom model import UX, provenance disclosure, filter fit check and atomic rollback
 

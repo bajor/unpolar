@@ -226,9 +226,14 @@ explains that simulator GPU behavior differs from hardware.
 3. **Legal (LEGAL-01).** The archive holds the current legal documents, the
    generated Acknowledgements and the privacy manifests
    ([section 31.6](31-privacy-consent-and-legal-notices.md#316-documents-and-store-declarations)).
-4. **Release scope.** REL-01 proves no release has a training, collection,
-   export or CloudKit dependency or an iCloud entitlement
-   ([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
+4. **Release scope.** REL-01 proves no release has an in-app training,
+   CloudKit, iCloud entitlement, subscription billing, or legacy
+   `feedback-collection`/`device-sync`/`training-export` dependency, that
+   `local-collection` ships only in R7+, and that optional one-time
+   `paid-training` ships only in R8
+   ([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
+   [ADR-0087](adr/0087-r5-local-opt-in-collection-ai-attribution-and-generalization-guard.md),
+   [ADR-0088](adr/0088-r6-optional-paid-one-time-automated-personalized-training.md)).
    R1 also validates its bundled models with MODEL-02 and the applicable model
    gates ([ADR-0034](adr/0034-inference-ships-in-r1.md)).
 5. **One payload.** Device measurements, model checks and the upload all use

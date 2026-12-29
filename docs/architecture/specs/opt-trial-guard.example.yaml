@@ -1,0 +1,233 @@
+# Machine-readable autonomous optimization hill-climbing guardrail (OPT-GUARD-01, R2+)
+# and R3/R4 Linux multi-track optimization host contract (ADR-0094, ADR-0095).
+# Copy and pin into github.com/bajor/unpolar-inference as `perf/opt-trial-guard.yaml`
+# under POL-01 protection in R2 card OPT-GUARD-R2-01 (rulesets operationalized in RULESET-R2-01).
+schema_version: 1
+gate: OPT-GUARD-01
+activation_release: R2
+canonical_path_in_inference: perf/opt-trial-guard.yaml
+trial_runner_command: "cargo xtask opt-trial"
+skill_path: ".agents/skills/opt-hillclimb/SKILL.md"
+frontier_branch: "opt/linux-frontier"
+rejected_archive_branch: "opt/rejected-trials"
+promotion_branch_pattern: "promote/r<3|4>-<YYYY-MM-DD>"  # outside opt/* so R3-07b / R4-05 POL-01 profile-scoping flags work cleanly
+authoritative_branch: "main"
+
+# Anti-tamper policy enforced strictly on `opt/*` branches (never interfering with
+# existing `perf/*` device-lab/baseline-refresh branches of ADR-0064/0076).
+# CRITICAL (trusted-base execution): pre-commit, pre-push, and CI verify-opt-trial-guard
+# ALWAYS checkout/build and execute `xtask` + `perf/opt-trial-guard.yaml` from a detached
+# trusted worktree at `git merge-base origin/<base> HEAD`, NEVER from the candidate tree.
+# GitHub Branch Ruleset on `main` MUST require `verify-opt-trial-guard` by exact name
+# (alongside `ci-gate`, `policy-approval` on `protected-paths`, and workflow pinned to
+# trusted `main` where supported) so candidate branches cannot delete or rewrite the job;
+# the Branch Ruleset on `opt/**` enforces non-force-push AND restrict branch deletions
+# (without blocking manifest pushes prior to Tier 4).
+anti_tamper:
+  branch_prefixes:
+    - "opt/"
+  promotion_branch_prefixes:
+    - "promote/r3-"  # R3-07b Apple Mac+iPad promotion with POL-01 allowlist strictly for engine-build-config.yaml
+    - "promote/r4-"  # R4-05 multi-OS Vulkan/Android promotion with POL-01 allowlist strictly for engine-build-config.yaml
+  integration_and_archive_branches:
+    - "opt/linux-frontier"
+    - "opt/rejected-trials"
+  execute_checker_from_trusted_base: true
+  execute_checker_working_dir_is_trusted_worktree: true  # cd into detached merge-base worktree so candidate .cargo/config.toml & rust-toolchain* are never read
+  require_ci_job_in_main_branch_ruleset: "verify-opt-trial-guard"
+  pin_guard_workflow_to_trusted_main_in_ruleset: true
+  forbid_force_push_on_opt_branches_in_ruleset: true
+  forbid_branch_deletion_on_opt_branches_in_ruleset: true
+  restrict_promote_branches_to_owner_in_ruleset: true
+  forbid_force_push_and_deletion_on_promote_branches_in_ruleset: true
+  promotion_branch_regex: "^promote/r[34]-[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+  forbidden_paths_on_opt_branches:
+    - "xtask/**"
+    - "tools/**"
+    - ".agents/skills/**"
+    - ".cargo/**"
+    - "rust-toolchain*"
+    - "engine-build-config.yaml"
+    - "engine-perf-matrix.yaml"
+    - "perf/perf-matrix-baselines/**"
+    - "perf/parity-ref-*.jsonl"
+    - "perf/debug-tap-ref-*.jsonl"
+    - "perf/opt-trial-guard.yaml"
+    - "formal/hardware-tcb.yaml"
+    - "formal/engine-classification-parity.yaml"
+    - "formal/kani/**"
+    - "formal/tla/**"
+    - "contract/**"
+    - "bench/fixtures/**"
+    - "clippy.toml"
+    - "deny.toml"
+    - ".githooks/**"
+    - ".github/**"
+  forbid_workspace_lints_edit_in_cargo_toml: true
+  append_only_paths_on_opt_branches:
+    - "perf/trials/**"
+    - "docs/measurements/**"
+  forbid_test_count_decrease: true  # TINV-01 enforced locally and in CI
+  forbid_existing_test_assertion_edits: true  # new tests allowed; editing/deleting existing tests blocked on opt/*
+  forbid_inline_suppressions: true  # LINT-01: no new #[allow(...)] / swiftlint:disable
+  require_pre_run_prediction_manifest: true
+  push_prediction_manifest_before_tier4: true  # external git-history witness under non-force-push ruleset
+  bind_prediction_manifest_sha256_in_raw_record: true  # must match earliest pushed manifest blob
+  trial_manifest_dir: "perf/trials"
+
+# Deterministic `code_tree_hash` algorithm (immune to evidence-only commits):
+# SHA-256 of sorted `git ls-tree -r --full-tree HEAD` lines excluding `docs/measurements/` and `perf/trials/`.
+code_tree_hash_algorithm: "sha256(sorted(git ls-tree -r --full-tree HEAD) excluding docs/measurements/ and perf/trials/)"
+
+# Mandatory fields in `perf/trials/<trial-id>.yaml` committed and pushed BEFORE Tier 4 measurement.
+# NOTE: `code_tree_hash` is intentionally NOT in the pre-implementation manifest; it is emitted
+# into the raw record / verdict after implementation and measurement (`trial_verdict_required_fields`).
+trial_manifest_required_fields:
+  - trial_id
+  - catalog_source  # e.g. "open-source-inference-engines@<40-char-sha>:<engine>:T<n>" (R4) or "O12:<lead>" (R2)
+  - hypothesis
+  - target_metric  # one of: M1_latency, M2_memory, M5_energy
+  - predicted_delta
+  - refutation_criterion
+  - touched_crates
+  - base_commit
+
+# Mandatory fields emitted by `cargo xtask opt-trial` into the post-run raw record / verdict.
+trial_verdict_required_fields:
+  - trial_id
+  - prediction_manifest_sha256  # SHA-256 of pushed pre-run manifest blob (must equal earliest pushed blob)
+  - code_tree_hash  # computed by `code_tree_hash_algorithm` on the measured candidate tree
+  - verdict  # adopted | rejected
+
+# Four-tier fail-fast verification pipeline executed inside an isolated git worktree.
+# Strict lock acquisition order (deadlock-free):
+#   frontier-merge-lock -> formal-lock -> bench-lock (or Apple tools/device-lock) -> vulkan-lock
+lock_acquisition_order:
+  - frontier-merge-lock
+  - formal-lock
+  - bench-lock
+  - device-lock
+  - vulkan-lock
+
+verification_tiers:
+  tier1_fast_structural:
+    warm_cache_target_seconds: 30
+    gates: [FMT-01, LINT-01, PURE-01, MOD-01, BUILD-01, TINV-01, OPT-GUARD-01]
+  tier2_functional_and_parity:
+    warm_cache_target_seconds: 180
+    gates: [TEST-01, TOK-02, DEC-01, DEAD-01, MODEL-05, CLASS-01]
+    # Single source of truth for CLASS-01 / MODEL-05 parity bounds (no duplicated numbers):
+    class01_contract: "formal/engine-classification-parity.yaml"
+    class01_command_tier2_fast: "cargo xtask verify-classification --mode fast-canary"
+    require_zero_rust_hot_path_alloc: true  # strict-alloc-audit
+  tier3_formal_and_sanitizers:
+    semaphore_slots: 2  # formal-lock prevents CBMC/TSan OOM on 32 GiB RAM
+    slot_cgroup_memory_max_gib: 10.0  # hard MemoryMax per formal slot (2 x 10 GiB <= 20 GiB)
+    require_avail_ram_gib_before_acquire: 10.0  # proactive admission check before starting CBMC/TSan
+    gates: [FORM-01, FORM-02]
+    run_when_paths_changed:
+      - "crates/unpolar-core/**"
+      - "crates/unpolar-admission/**"
+      - "crates/unpolar-arena/**"
+      - "crates/unpolar-tokenizer/**"
+      - "crates/unpolar-ffi/**"
+      - "crates/unpolar-ggml-runtime/**"
+      - "crates/ggml-sys/**"
+      - "crates/backend-ggml-*/**"
+  tier4_serialized_benchmark:
+    concurrency: 1  # exclusive bench-lock (Linux) / tools/device-lock (Apple)
+    gates: [PERF-13, TCB-01, CLASS-01, DEV-REACH-01]
+    class01_command_linux_full: "cargo xtask verify-classification --mode linux-screening"
+    class01_command_apple_full: "cargo xtask verify-classification --mode full-models --device <floor-mac|floor-mobile>"
+    r3_additional_gates: [OPT-01]  # activated strictly when UNPOLAR_RELEASE >= R3 (swapped from R4 by ADR-0095)
+    pareto_acceptance_rule:
+      require_targeted_improvement_beyond_noise_band: true
+      allow_any_required_row_regression: false
+      allow_language_regression: false  # en and pl both non-regressing
+      allow_cumulative_anchor_breach: false
+      archive_rejected_record_always: true
+      rejected_record_archive_path: "docs/measurements/rejected/"  # committed append-only on opt/rejected-trials (R2/R3/R4) or opt/linux-frontier (R3/R4) before worktree cleanup
+
+# Dedicated Linux optimization server sizing (ADR-0094, ADR-0095, R3-00a).
+# Distinct from no-dGPU `floor-linux` laptop (section 37): screening only, never sole merge authority.
+linux_opt_host:
+  host_id: "linux-opt-host"
+  role: "screening_host_never_deciding"
+  hardware:
+    cpu: "AMD Ryzen 5 2600X (6 cores / 12 threads, Zen+, 2 x 3-core CCX, AVX2/FMA)"
+    motherboard: "MSI B450 Tomahawk (MS-7C02)"
+    ram_gib: 32
+    ram_speed_mts: 2666
+    gpu: "NVIDIA RTX 2060 (6 GiB VRAM, Turing TU106, Vulkan 1.3 coopmat1)"
+    storage: "Crucial P3 Plus 4 TB NVMe (PCIe 3.0 x4)"
+  shared_caches:
+    sccache_enabled: true
+    shared_cargo_home: true
+    per_worktree_target_dir: true
+  phase_concurrency:
+    osie_analysis_r3_00b:
+      max_parallel_tracks: 4
+      git_merge_lock_slots: 1
+      estimated_ram_per_track_gib: 1.5
+    opt_implementation_r3_r4:
+      default_parallel_tracks: 3
+      ram_guarded_fallback_tracks: 2
+      fallback_trigger_avail_ram_gib_lt: 8.0
+      fallback_trigger_swap_used_gib_gt: 1.0
+      cargo_build_jobs_per_track: 3
+      cargo_build_jobs_when_formal_active: 2
+      formal_lock_slots: 2
+      bench_lock_slots: 1
+      vulkan_lock_slots: 1
+      vulkan_vram_cap_gib: 4.5
+      frontier_merge_lock_slots: 1
+      sibling_quiescence_mode: "cooperative_pause_new_launches_and_compile_jobs_only_never_sigstop_active_kani_or_tsan"
+      cpu_bench_affinity_discovery: "physical_cores_from_sysfs_thread_siblings_list_and_single_ccx_option"
+      thermal_canary_band_pct: 5.0
+
+# Two-stage promotion and mandatory 3-repo documentation closure (ADR-0094, ADR-0095).
+promotion_and_documentation:
+  stage1_linux_frontier_auto_merge:
+    target_branch: "opt/linux-frontier"
+    execution_host: "linux-opt-host"  # verified via DEV-REACH-01 (Mac-only Metal/iPad tickets never run here)
+    require_rebase_and_reverify_on_move: true
+    sync_linear_and_push: true
+    metal_r3_06_path: "opt/metal-* branches run locally on floor-mac under DEV-REACH-01 + tools/device-lock and join promotion directly in R3-07b"
+  stage2_r3_apple_authoritative_promotion:
+    promotion_branch: "promote/r3-<YYYY-MM-DD>"  # outside opt/* so POL-01 owner-approved engine-build-config.yaml scoping flags work
+    target_branch: "main"
+    execution_host: "floor-mac"  # verified via DEV-REACH-01 (Mac + iPad only in R3; zero Windows/Android variants tested in R3)
+    execution_hosts:
+      - "floor-mobile (iPad Air M3, iOS/iPadOS ARM64 CPU + iOS-only 078p < 115 MiB)"
+      - "floor-mac (Mac16,12, macOS Metal + macos-cpu-ref)"
+    runner_policy: "local-only physical devices (ADR-0092: zero self-hosted GH runners)"
+    required_gates: [PERF-13, TCB-01, MODEL-05, CLASS-01, MOD-01, BUILD-01, FORM-01, FORM-02, OPT-01, DEV-REACH-01]
+    ios_only_real_load_gate: "078p"  # applies to ios-decision (floor-mobile): < 115 MiB peak phys_footprint, 0 Jetsam kills
+    auto_bisect_on_any_apple_regression: true
+  stage2_r4_multi_os_authoritative_promotion:
+    promotion_branch: "promote/r4-<YYYY-MM-DD>"  # R4-05 Vulkan/Android optimization pass
+    target_branch: "main"
+    execution_hosts:
+      - "floor-mobile (iPad Air M3, iOS/iPadOS ARM64 CPU + iOS-only 078p < 115 MiB)"
+      - "floor-mac (Mac16,12, macOS Metal + macos-cpu-ref)"
+      - "floor-linux (no-dGPU Linux x86_64 laptop, distinct from RTX 2060 screening server)"
+      - "floor-windows (no-dGPU Windows 11 x64 laptop)"
+      - "floor-android (Android arm64 CPU 16 KiB pages, when admitted by R4-01)"
+    runner_policy: "local-only physical devices (ADR-0092: zero self-hosted GH runners)"
+    required_gates: [PERF-13, TCB-01, MODEL-05, CLASS-01, MOD-01, BUILD-01, FORM-01, FORM-02, OPT-01, PLAT-01, DEV-REACH-01]
+    auto_bisect_on_any_os_regression: true
+  required_three_repo_documentation_on_merge:
+    - repository: "github.com/bajor/unpolar-inference"
+      artifacts:
+        - "docs/measurements/<YYYY-MM-DD>-<trial-id>.md"
+        - "docs/measurements/history/ (HIST-01)"
+        - "docs/measurements/charts/ (HIST-02)"
+        - "verify-engine-arch-sync when topology/kernels change (ARCH-SYNC-01)"
+    - repository: "github.com/bajor/unpolar-architecture"
+      artifacts:
+        - "docs/38-r4-engine-optimization.md adopted/rejected ledger entry"
+        - "ADR/budget update if any envelope or patch cap changed"
+    - repository: "github.com/bajor/unpolar-performance"
+      artifacts:
+        - "refresh-limits + bro-visual-review (raporty.html, postep.html, silnik-r2.html)"
+        - "make build && make check && push main"

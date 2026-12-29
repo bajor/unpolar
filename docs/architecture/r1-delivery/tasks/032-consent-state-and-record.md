@@ -3,7 +3,10 @@ id: "032"
 trail: D
 repository: github.com/bajor/unpolar
 depends_on: ["031", "020"]
-status: Planned
+status: Done
+completed_at: 2026-12-27
+completed_commit: "919c2f0fa93f2238d053caf4df5572c44c8305a5"
+completed_ref: "https://entire.com/gh/bajor/-/trails/227/changes/unpolar/43"
 ---
 # 032. Implement consent state and its local record
 

@@ -61,7 +61,7 @@ architecture, so later tasks can give each one its own checks and changelog.
    [ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md), amended by
    [ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)),
    so `feedback-collection`, `device-sync` and local `training-export` stay
-   deferred until R2 Free (and managed cloud Premium moves to R3+), and
+   deferred until R2 Free (and managed cloud Premium moves to R5+), and
    `local-training` lives in `github.com/bajor/unpolar-training` from R2. The one-time R1 iOS vocabulary trim
    (`pico-t`) and the decision engine live in `github.com/bajor/unpolar-inference`
    ([ADR-0037](../../adr/0037-inference-repository.md), card 071). Bundled R1

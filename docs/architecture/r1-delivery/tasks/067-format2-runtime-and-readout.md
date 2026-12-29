@@ -3,7 +3,10 @@ id: "067"
 trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["069"]
-status: Planned
+status: Done
+completed_at: 2026-12-27
+completed_commit: "6b00a9b7dd4f9c7f47f30b8a7085965c9722988e"
+completed_ref: "https://entire.com/gh/bajor/-/trails/249/changes/unpolar-inference/32"
 ---
 # 067. Implement the format-2 runtime and its readout
 

@@ -2,7 +2,8 @@
 id: "O09"
 trail: O
 repository: github.com/bajor/unpolar-inference
-depends_on: ["O05", "O07", "O08"]
+depends_on: ["O07"]
+optional_inputs: ["O05", "O08"]  # skippable after 2027-03-01 calendar cutoff (ADR-0085)
 status: Planned
 week: "T13, 2027-03-01"
 ---
@@ -28,14 +29,16 @@ the Rust core can save it without writing a kernel?
 
 ## Deliver
 
-1. Re-profile the **adopted post-O05/O07/O08** state (matching section
-   34.6 and ADR-0064) and compute the share of item time outside the
-   matrix products and the recurrence (condition 1).
+1. Re-profile the **adopted post-O07 state** (including `O05`/`O08` if completed
+   before the `2027-03-01` calendar cutoff, matching section 34.6 and ADR-0064)
+   and compute the share of item time outside the matrix products and the
+   recurrence (condition 1).
 2. For each operation group above the kernels (graph build, scheduling,
    thread start and barriers, copies), the predicted M1 gain,
    `Σ share × (1 − 1 / speedup)`, with each speedup's source: a
-   measurement, a reference engine or an assumption (condition 3). This is
-   the ranked list O12 works through.
+   measurement, a reference engine or an assumption (condition 3). When
+   recorded before `ENG-05`, this feeds `O12` as an optional ranked input
+   alongside `ENG-05` `PhaseTimingsUs` profiles (never deadlocking `O12`).
 3. The record states ADR-0075's decision and these inputs on the adopted
    profile.
 

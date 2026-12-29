@@ -1,6 +1,6 @@
 ---
 type: ADR
-status: Proposed
+status: Accepted
 amends: "0074 (adds Static Arena + verify_plan + TrackingSystemAlloc zero-alloc hot path and FORM-02 Kani/Miri/cargo-fuzz over unsafe/FFI/tokenizer boundaries; R1 unchanged), 0075 (requires FORM-01, FORM-02 and TCB-01 green via FV-03 before ENG-05 removes llama.cpp), 0076 (extends engine-perf-matrix and PERF-13 with blocking TCB-01 residual validation against contract/hardware-tcb.yaml)"
 amended_by: "0081 (the capture and sync TLA+ model is withdrawn), 0083 (withdraws deterministic inference DEC-03; EngineSessionIsolation.tla remains for cross-item state isolation and cancel safety), 0084 (adds dual-threshold verify_plan 124/115 MiB + tightened allocator_slack_mib, closes C/C++ libmalloc blind spot, removes artificial CI time throttling in engine FORM-01/FORM-02, adds mandatory Rust type-level design ENG-02a, and corrects section 4 state-machine count), 0085 (moves two-domain Static Arena binding to crates/unpolar-ggml-runtime, switches TrackingSystemAlloc to TLS fail-open counter without null_mut() SIGABRT, replaces default-zone 16 KiB with backend-aware malloc_get_all_zones + iter 10..100..200 slope <= 0, and sets parametric small-N Kani + 30 min wall-clock timeout + ASan/UBSan/TSan)"
 ---
@@ -58,7 +58,7 @@ memory creep, or decision drift:
    read-only `mmap` parsing, GGUF `MODEL-06` integer bounds) or the new R2/R3
    concurrent/crash protocols (`OnDeviceQualificationProbe` Jetsam `SIGKILL`
    recovery in `BYOM-03`, and KV/GDN session state isolation under `cancel` in
-   `DTI-02`).
+   `DTI-02` *[amended by ADR-0083: `DTI-02` withdrawn; `EngineSessionIsolation.tla` remains for cross-item state isolation and cancel safety]*).
 
 **R1 is strictly unchanged.** Per [ADR-0055](0055-inference-only-until-dss-2027.md),
 this ADR adds zero R1 cards, zero R1 gates, and zero changes to R1 Swift
@@ -86,7 +86,9 @@ this ADR adds zero R1 cards, zero R1 gates, and zero changes to R1 Swift
      `artifact_bytes <= profile.artifact_cap_bytes`, backend/ISA admissibility
      (no forbidden backends, no `CPU_REPACK`, `MMAP` only, `sequences_per_decode = 1`),
      and `PromptFit` / `vocab_size <= embed_rows`.
-   - `BoundedArenaBackend` (implemented in `crates/unpolar-ffi/src/arena_bind.rs`)
+   - `BoundedArenaBackend` (implemented in `crates/unpolar-ffi/src/arena_bind.rs`
+     *[amended by ADR-0085: moved to `crates/unpolar-ggml-runtime` with
+     two-domain `SteadyStateArena` + frozen `ggml_backend_sched_reserve`]*)
      passes the single pre-allocated contiguous slab to `ggml`
      (`ggml_backend_cpu_buffer_from_ptr` on CPU profiles, and an explicit
      pre-eval ceiling check `backend_alloc_bytes <= plan.compute_arena_bytes` on
@@ -96,14 +98,20 @@ this ADR adds zero R1 cards, zero R1 gates, and zero changes to R1 Swift
      with two `Atomic` counters (`IN_DECODE_HOT_PATH`, `HOT_PATH_VIOLATIONS`,
      zero extra heap overhead). During `eval_item`, any unexpected Rust heap
      allocation fails deterministically in tests and returns `null_mut()` ->
-     `UNPOLAR_ERR_OOM` (fail-open) in production, guaranteeing `0 B` Rust heap
+     `UNPOLAR_ERR_OOM` (fail-open) in production *[amended by ADR-0085: TLS
+     hot-path depth counter fails open in production by incrementing
+     `HOT_PATH_VIOLATIONS` without returning `null_mut()` `SIGABRT`; closed
+     `UNPOLAR_STATUS_*` codes replace `UNPOLAR_ERR_*`]*, guaranteeing `0 B` Rust heap
      growth and zero heap fragmentation drift across arbitrarily many posts.
      Because `TrackingSystemAlloc` does not observe direct C/C++ `malloc` /
      `std::async` calls inside `ggml` or Apple Accelerate (`libmalloc`), tests
      and `bench/` additionally enforce a `malloc_zone_statistics` gate on the
      default `libmalloc` zone plus a `ledger_phys_footprint` stability check
      between iteration 10 and iteration 100 of `eval_item` (`delta <= 16 KiB`,
-     [ADR-0084](0084-r2-engine-first-type-design-and-hardening.md)).
+     [ADR-0084](0084-r2-engine-first-type-design-and-hardening.md)) *[amended
+     by ADR-0085: replaced by backend-aware `malloc_get_all_zones` +
+     `@autoreleasepool` on Metal + monotonic slope `<= 0` across iter
+     `10..100..200`]*.
 
 2. **Explicit TCB residual contract (`contract/hardware-tcb.yaml`) and blocking gate `TCB-01`.**
    Every memory charge outside deterministic Rust Static Arenas (OS handler
@@ -145,7 +153,9 @@ this ADR adds zero R1 cards, zero R1 gates, and zero changes to R1 Swift
    - **Correctness-first CI policy and anti-cheating rules (amended by [ADR-0084](0084-r2-engine-first-type-design-and-hardening.md)):**
      engine verification optimizes strictly for correctness without artificial
      PR CI time caps (`<= 3 min` / `<= 20 min` throttling removed): `cargo xtask
-     check-formal` runs full `Kani` unwind bounds, `Miri`, and the committed
+     check-formal` runs full `Kani` unwind bounds *[amended by ADR-0085:
+     replaced by parametric small-`N` Kani + `30 min` CI timeout +
+     `ASan`/`UBSan`/`TSan`]*, `Miri`, and the committed
      deterministic `cargo-fuzz` corpus (up to 250k vocabularies) on PR Stage
      `B` as well as Nightly (`N`) and release (`R`). Under `LINT-01` and
      `POL-01`, every `kani::assume(...)` must cite a documented contract
@@ -159,7 +169,9 @@ this ADR adds zero R1 cards, zero R1 gates, and zero changes to R1 Swift
    was withdrawn by `ADR-0081` when collection and sync were removed):
    - `EngineSessionIsolation.tla` (`unpolar-inference`, `FV-03` / `ENG-04`):
      interleavings of `prefill`, `seq_copy`, `eval_question`, `cancel`,
-     `evict`, and `handler_restart`, proving zero cross-item KV/GDN state leak
+     `evict`, and `handler_restart` *[amended by ADR-0085: extended with
+     `PrefillChunk`, `EvalChunk`, `AbortToDirty`, `LangSwitchReprefill`,
+     `SupersedeTimeout`, and `Reload`]*, proving zero cross-item KV/GDN state leak
      (`A, B, A` isolation) and no stale generation applying results; runs on
      PR (`Stage B`), Nightly, and release per [ADR-0084](0084-r2-engine-first-type-design-and-hardening.md).
    - `ByomJetsamProbe.tla` (`unpolar`, `FV-04` / `BYOM-03`): `probe_in_progress`

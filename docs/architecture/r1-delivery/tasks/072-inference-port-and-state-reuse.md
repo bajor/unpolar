@@ -3,7 +3,10 @@ id: "072"
 trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["070"]
-status: Planned
+status: Done
+completed_at: 2026-12-27
+completed_commit: "613a9b3c586af61c67d513c8b66eb16a7cbc8282"
+completed_ref: "https://entire.com/gh/bajor/-/trails/262/changes/unpolar-inference/36"
 ---
 # 072. Decide items through the engine and reuse the state
 

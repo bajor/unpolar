@@ -5,13 +5,13 @@ trail: BYOM
 repository: github.com/bajor/unpolar
 depends_on: ["BYOM-04", "BYOM-06"]
 status: Deferred
-release: R3
+release: R5
 ---
 # BYOM-05. Floor-device qualification of reference non-basal custom models and negative suites
 
 **[design choice]** Proves end-to-end on physical floor devices
 (`floor-mobile` + `floor-mac`, [ADR-0065](../../adr/0065-single-mobile-floor-device.md))
-that the R3 BYOM system admits compliant non-basal models cleanly inside all
+that the R5 BYOM system admits compliant non-basal models cleanly inside all
 budgets and rejects non-compliant models without harming Safari filtering.
 
 ## Read first

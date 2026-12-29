@@ -390,7 +390,7 @@ rules:
 - id: root-done-04
   file: AGENTS.md
   section: Before you say you are done
-  rule: Obtain an independent code review against `<ID>-bdd` scenarios and stop conditions before merging, and report what you did not verify. Never use `--no-verify`.
+  rule: 'Obtain an independent code review via a fresh read-only session using `../unpolar-architecture/.agents/skills/implement-next-r1-ticket/scripts/run_claude_review.py` (automatic fallback chain: `codex review -c ''sandbox_mode="read-only"'' -c ''model_reasoning_effort="medium"''` -> `claude --model opus --effort medium --strict-mcp-config -p` -> `agy --model claude-opus-5-5-medium --mode plan -p`; no prior implementation context, no `--resume`/`--continue`; never after a push) against `<ID>-bdd` scenarios and stop conditions before merging, and report what you did not verify. Never use `--no-verify`.'
   classification: automated
   gate: GEN-01
   command: make check-harness-safeguards

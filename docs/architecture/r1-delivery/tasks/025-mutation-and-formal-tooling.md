@@ -3,7 +3,10 @@ id: "025"
 trail: C
 repository: github.com/bajor/unpolar
 depends_on: ["022"]
-status: Planned
+status: Done
+completed_at: 2026-12-27
+completed_commit: "d38458e9fd23284f0ce039d04ee9425d0ba8e5ca"
+completed_ref: "https://entire.com/gh/bajor/-/trails/229/changes/unpolar/44"
 ---
 # 025. Qualify mutation and formal-check tooling
 

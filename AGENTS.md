@@ -250,9 +250,14 @@ REL-01; never import later-release modules to implement an earlier milestone.
      and confirm `.xcresult` evidence matches the exact commit.
 3. You ran the behavior you changed using native Swift Testing (`@Test`),
    Vitest, or XCUITest acceptance tests (never skipping `@task-*`/`REQ-*` tags).
-4. Obtain an independent code review against `<ID>-bdd` scenarios and stop
-   conditions before merging, and report what you did not verify. Never use
-   `--no-verify`.
+4. Obtain an independent code review via a fresh read-only session using
+   `../unpolar-architecture/.agents/skills/implement-next-r1-ticket/scripts/run_claude_review.py`
+   (automatic fallback chain: `codex review -c 'sandbox_mode="read-only"' -c 'model_reasoning_effort="medium"'` ->
+   `claude --model opus --effort medium --strict-mcp-config -p` ->
+   `agy --model claude-opus-5-5-medium --mode plan -p`; no prior implementation
+   context, no `--resume`/`--continue`; never after a push) against `<ID>-bdd`
+   scenarios and stop conditions before merging, and report what you did not
+   verify. Never use `--no-verify`.
 
 ## Commands
 

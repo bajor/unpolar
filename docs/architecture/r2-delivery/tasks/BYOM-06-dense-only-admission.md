@@ -5,11 +5,11 @@ trail: BYOM
 repository: github.com/bajor/unpolar-inference
 depends_on: ["BYOM-02"]
 status: Deferred
-release: R3
+release: R5
 ---
 # BYOM-06. Dense-only admission: refuse mixture-of-experts (MoE) models
 
-**[user requirement, 2026-12-24 UTC]** From R3 (BYOM) the engine imports and runs
+**[user requirement, 2026-12-24 UTC]** From R5 (BYOM) the engine imports and runs
 only dense models
 ([ADR-0082](../../adr/0082-dense-models-only-no-moe.md), criterion class 8
 of [section 36.2](../../36-custom-model-verification-and-import.md#362-hard-qualification-criteria-unpolar-performance-unpolar-inference-unpolar)).
@@ -69,6 +69,6 @@ Static Arena or the device probe.
 
 ## Stop conditions
 
-Stop and report if a family the R3 allowlist needs mixes dense and expert
+Stop and report if a family the R5 allowlist needs mixes dense and expert
 layers in a way these signals cannot tell apart; that needs an owner
 decision, not a widened rule.
