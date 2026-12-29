@@ -24,7 +24,6 @@ import {
   type ObservedItemSnapshot,
   type TrackedContainerRecord,
   createObservedItemSnapshot,
-  hasContainerIdentityChanged,
   parseContentRevisionNumber,
 } from "../Domain/snapshot.js";
 import {
@@ -35,13 +34,13 @@ import {
   type ObservationIntersectionObserverLike,
   type ObservationMutationObserverLike,
   type ObservationObserverFactories,
-  type ObservationSitePlugin,
+  type SitePlugin,
   createBrowserObserverFactories,
 } from "./domTypes.js";
 
 const DIMMED_ATTRIBUTE = "data-unpolar-dimmed";
 const BELOW_VIEWPORT_ROOT_MARGIN = "0px 0px 100% 0px";
-const MAX_MOUNTED_TRACKED = 256;
+const MAX_MOUNTED_TRACKED = 2048;
 
 export interface BoundedObservationOptions {
   readonly siteId: string;
@@ -52,7 +51,7 @@ export interface BoundedObservationOptions {
   readonly activationToken: ActivationToken;
   readonly waitSettings?: DecisionWaitSettingsDTO | undefined;
   readonly boundsOverride?: Partial<ObservationBounds> | undefined;
-  readonly plugin: ObservationSitePlugin;
+  readonly plugin: SitePlugin;
   readonly document: Document;
   readonly rootNode?: ParentNode | undefined;
   readonly observerFactories?: ObservationObserverFactories | undefined;
@@ -127,6 +126,24 @@ export function createBoundedObservationAdapter(
   let recycledCount = 0;
   let dimStripsCount = 0;
   let lastHealthKind: "ok" | "degraded" | null = null;
+  let lastVisibleViewportBottom: number | null = null;
+
+  const resolveViewportBottom = (entry: ObservationIntersectionEntryLike): number | undefined => {
+    if (lastVisibleViewportBottom !== null) return lastVisibleViewportBottom;
+    const innerHeight = (
+      options.document as { readonly defaultView?: { readonly innerHeight?: number } | null }
+    ).defaultView?.innerHeight;
+    if (typeof innerHeight === "number" && Number.isFinite(innerHeight) && innerHeight > 0) {
+      return innerHeight;
+    }
+    const rb = entry.rootBounds;
+    if (rb !== undefined && rb !== null && rb.bottom !== undefined) {
+      // `belowObserver` applies `rootMargin: "0px 0px 100% 0px"`, so spec-compliant `rootBounds`
+      // spans 2x viewport height (`top` .. `top + 2 * viewportHeight`).
+      return rb.top + (rb.bottom - rb.top) / 2;
+    }
+    return undefined;
+  };
 
   const reportHealth = (kind: "ok" | "degraded"): void => {
     if (lastHealthKind === kind) return;
@@ -152,10 +169,8 @@ export function createBoundedObservationAdapter(
     dimmedContainers.delete(container);
     const anchors = options.plugin.presentationAnchors(container);
     const dimTarget = anchors.kind === "Anchors" ? anchors.anchors.dimTarget : container;
-    if (typeof dimTarget.removeAttribute === "function") {
-      dimTarget.removeAttribute(DIMMED_ATTRIBUTE);
-    }
-    if (dimTarget !== container && typeof container.removeAttribute === "function") {
+    dimTarget.removeAttribute(DIMMED_ATTRIBUTE);
+    if (dimTarget !== container) {
       container.removeAttribute(DIMMED_ATTRIBUTE);
     }
     dimStripsCount += 1;
@@ -227,10 +242,9 @@ export function createBoundedObservationAdapter(
     const { itemId, contentRevision } = idResult.identity;
     const prev = containerMap.get(container);
     if (prev === undefined) {
-      if (mountedContainers.size >= MAX_MOUNTED_TRACKED) {
-        const oldest = mountedContainers.values().next().value;
-        if (oldest !== undefined) detachContainer(oldest);
-      }
+      // Non-evicting safety ceiling: never evict already-tracked containers during a scan,
+      // preventing FIFO thrashing on non-virtualized feeds with >256 mounted items.
+      if (mountedContainers.size >= MAX_MOUNTED_TRACKED) return null;
       const record: TrackedContainerRecord = Object.freeze({
         itemId,
         contentRevision,
@@ -245,7 +259,7 @@ export function createBoundedObservationAdapter(
       return record;
     }
 
-    if (hasContainerIdentityChanged(prev, itemId, contentRevision)) {
+    if (prev.itemId !== itemId || prev.contentRevision !== contentRevision) {
       return handleRecycledContainer(container, prev, itemId, contentRevision);
     }
 
@@ -392,6 +406,9 @@ export function createBoundedObservationAdapter(
       }
 
       if (lane === "visible") {
+        if (entry.rootBounds?.bottom !== undefined) {
+          lastVisibleViewportBottom = entry.rootBounds.bottom;
+        }
         if (entry.isIntersecting) {
           visibleContainers.add(container);
           belowContainers.delete(container);
@@ -404,11 +421,11 @@ export function createBoundedObservationAdapter(
           }
         }
       } else {
-        const rootBottom = entry.rootBounds?.bottom;
+        const viewportBottom = resolveViewportBottom(entry);
         const isBelowViewport =
           entry.isIntersecting &&
           !visibleContainers.has(container) &&
-          (rootBottom === undefined || entry.boundingClientRect.top >= rootBottom);
+          (viewportBottom === undefined || entry.boundingClientRect.top >= viewportBottom);
         if (isBelowViewport) {
           belowContainers.add(container);
           captureSnapshotForEntry(container, reconciled, entry, false);
@@ -516,12 +533,10 @@ export function createBoundedObservationAdapter(
       if (prev === undefined) return false;
       const next = Object.freeze({ ...prev, state: "dimmed" as const });
       containerMap.set(container, next);
-      addBoundedSetEntry(dimmedContainers, container, MAX_MOUNTED_TRACKED);
+      dimmedContainers.add(container);
       const anchors = options.plugin.presentationAnchors(container);
       const dimTarget = anchors.kind === "Anchors" ? anchors.anchors.dimTarget : container;
-      if (typeof dimTarget.setAttribute === "function") {
-        dimTarget.setAttribute(DIMMED_ATTRIBUTE, "true");
-      }
+      dimTarget.setAttribute(DIMMED_ATTRIBUTE, "true");
       return true;
     },
     getSnapshot: (domBindingId: string) => retainedSnapshots.get(domBindingId),

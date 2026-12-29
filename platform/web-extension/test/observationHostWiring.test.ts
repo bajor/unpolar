@@ -10,7 +10,7 @@
 import {
   type ObservationIntersectionEntryLike,
   type ObservationObserverFactories,
-  type ObservationSitePlugin,
+  type SitePlugin,
 } from "@unpolar/content-filtering/Composition";
 import {
   type NativeRequestMessage,
@@ -48,6 +48,8 @@ function createLocalSyntheticFeed() {
     text: string;
     top: number;
     isConnected: boolean;
+    setAttribute(name: string, value: string): void;
+    removeAttribute(name: string): void;
   }
   const nodes: LocalNode[] = [];
   let bodyWholeReads = 0;
@@ -106,15 +108,13 @@ function createLocalSyntheticFeed() {
     },
   };
 
-  const plugin: ObservationSitePlugin = {
+  const plugin: SitePlugin = {
     contractVersion: 1,
     manifest: {
       schema: 1,
-      siteId: FIXTURE_SITE_ID as ObservationSitePlugin["manifest"]["siteId"],
+      siteId: FIXTURE_SITE_ID as SitePlugin["manifest"]["siteId"],
       name: "Fixture Feed",
-      matches: [
-        "https://fixture.example/*" as ObservationSitePlugin["manifest"]["matches"][number],
-      ],
+      matches: ["https://fixture.example/*" as SitePlugin["manifest"]["matches"][number]],
       reads: ["Posts"],
     },
     matchesPage: () => ({ kind: "Supported", view: "home" }),
@@ -174,13 +174,25 @@ function createLocalSyntheticFeed() {
       },
     },
     insertItem(itemId: string, text: string, top: number) {
-      nodes.push({ itemId, text, top, isConnected: true });
+      nodes.push({
+        itemId,
+        text,
+        top,
+        isConnected: true,
+        setAttribute: () => undefined,
+        removeAttribute: () => undefined,
+      });
     },
     notifyMutations() {
       for (const fn of [...mutObservers]) fn();
     },
     scrollToViewport(viewportTop: number, viewportHeight = 600) {
       for (const obs of [...intObservers]) {
+        const rootBounds = {
+          top: 0,
+          left: 0,
+          bottom: obs.lane === "visible" ? viewportHeight : viewportHeight * 2,
+        };
         const entries: ObservationIntersectionEntryLike[] = [...obs.targets].map((n) => {
           const relTop = n.top - viewportTop;
           const relBottom = relTop + 100;
@@ -192,7 +204,7 @@ function createLocalSyntheticFeed() {
             target: n as unknown as Element,
             isIntersecting,
             boundingClientRect: { top: relTop, left: 0, bottom: relBottom },
-            rootBounds: { top: 0, left: 0, bottom: viewportHeight },
+            rootBounds,
           };
         });
         if (entries.length > 0) obs.cb(entries);
@@ -484,6 +496,19 @@ describe("Task 044 web-extension observation host wiring (044-bdd)", () => {
     expect(feed.metrics.bodyWholeReads).toBe(0);
     expect(host.innerHost.getActiveSession()).toBeNull();
     expect(env.nativeRequests.filter((r) => r.type === "ItemBatch")).toHaveLength(0);
+
+    // Null activationToken fails closed without attaching observers or sending ItemBatch.
+    host.startObservation({
+      siteId: FIXTURE_SITE_ID,
+      origin: FIXTURE_ORIGIN,
+      pageSessionId: "sess-044-wire-notok",
+      effectiveRevision: makeRevision(1),
+      waitSettings: DEFAULT_WAIT,
+      activeQuestions: 1,
+      activationToken: null,
+    });
+    expect(feed.metrics.activeObservers).toBe(0);
+    expect(host.innerHost.getActiveSession()).toBeNull();
 
     controller.dispose();
   });

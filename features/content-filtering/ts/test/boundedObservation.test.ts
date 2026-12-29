@@ -16,15 +16,18 @@ import {
 } from "@unpolar/shared-contracts";
 import { describe, expect, it } from "vitest";
 
+import { createBoundedObservationAdapter } from "../src/Adapters/boundedObserver.js";
 import {
   DEFAULT_OBSERVATION_BOUNDS,
   type ItemBatchRequestMessage,
+  createBoundedObservationHost,
+} from "../src/Composition/index.js";
+import {
   buildOutboundItemBatches,
-  createBoundedObservationAdapter,
   measureItemBatchWireBytes,
   rankObservedSnapshots,
-  sha256Hex,
-} from "../src/Composition/index.js";
+} from "../src/Domain/outboundWindow.js";
+import { sha256Hex } from "../src/Domain/sha256.js";
 import { createSyntheticFeedHarness } from "./fixtures/syntheticFeedHarness.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -545,10 +548,12 @@ describe("Task 044 bounded browser observation (044-bdd)", () => {
         .readFileSync(filePath, "utf8")
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/\/\/[^\n]*/g, "");
-      // A1: PERF-05 invariants — no scroll listeners, no timers, no direct sendNativeMessage.
+      // A1: PERF-05 invariants — no scroll listeners, no timers/rAF, no direct sendNativeMessage.
       expect(source).not.toMatch(/addEventListener\s*\(\s*["'`]scroll["'`]/);
       expect(source).not.toMatch(/\bonscroll\s*=/);
       expect(source).not.toMatch(/\bsetInterval\s*\(/);
+      expect(source).not.toMatch(/\bsetTimeout\s*\(/);
+      expect(source).not.toMatch(/\brequestAnimationFrame\s*\(/);
       expect(source).not.toMatch(/\bnew\s+Timer\b/);
       expect(source).not.toMatch(/\bsendNativeMessage\b/);
       // A2: DEP-01/STORAGE-01 — zero storage API imports or accesses.
@@ -613,5 +618,142 @@ describe("Task 044 bounded browser observation (044-bdd)", () => {
 
     const joined = capturedOutput.join("\n");
     expect(joined).not.toContain(sentinelText);
+  });
+
+  it("@task-044 @REQ-EFFICIENCY @entry-content-filtering-20261229-01 B1 regression: 300 mounted containers never FIFO-thrash visible top items or strip their dimming on subsequent mutations", () => {
+    const feed = createSyntheticFeedHarness();
+    const batches: ItemBatchRequestMessage[] = [];
+    const session = createBoundedObservationAdapter({
+      siteId: "fixture-loopback",
+      domain: "fixture.example",
+      url: TEST_URL,
+      pageSessionId: "sess-044-300",
+      effectiveRevision: TEST_REVISION,
+      activationToken: TEST_TOKEN,
+      plugin: feed.plugin,
+      document: feed.document,
+      observerFactories: feed.observerFactories,
+      dispatchBatch: (b) => {
+        batches.push(b);
+      },
+    });
+
+    session.start();
+    const elements = Array.from({ length: 300 }, (_, i) =>
+      feed.insertItem(`post-${String(i)}`, `Synthetic item ${String(i)}`, i * 100, "rev-1"),
+    );
+    feed.notifyMutations();
+    feed.scrollToViewport(0, 600);
+
+    const firstEl = elements[0] as unknown as Element;
+    expect(session.getTrackedContainerState(firstEl)?.itemId).toBe("post-0");
+    expect(batches.some((b) => b.items.some((it) => it.itemId === "post-0"))).toBe(true);
+    expect(session.markContainerDimmed(firstEl)).toBe(true);
+
+    const observeCountBefore = feed.observerEvents.filter((e) => e.action === "observe").length;
+    const stripsBefore = session.getStats().dimStripsCount;
+
+    // Repeated DOM mutations on the 300-item feed must cause zero re-observations, zero re-sends of visible items, and zero dim stripping.
+    feed.notifyMutations();
+    feed.notifyMutations();
+    feed.scrollToViewport(0, 600);
+
+    expect(feed.observerEvents.filter((e) => e.action === "observe").length).toBe(
+      observeCountBefore,
+    );
+    expect(batches.flatMap((b) => b.items).filter((it) => it.itemId === "post-0")).toHaveLength(1);
+    expect(batches.flatMap((b) => b.items).length).toBeLessThanOrEqual(
+      DEFAULT_OBSERVATION_BOUNDS.maxRetainedSnapshots,
+    );
+    expect(session.getStats().dimStripsCount).toBe(stripsBefore);
+    expect(session.getTrackedContainerState(firstEl)?.state).toBe("dimmed");
+    expect(session.getStats().retainedSnapshotCount).toBeLessThanOrEqual(
+      DEFAULT_OBSERVATION_BOUNDS.maxRetainedSnapshots,
+    );
+
+    session.stopAndTeardown();
+  });
+
+  it("@task-044 @REQ-EFFICIENCY @entry-content-filtering-20261229-01 PERF-06 regression: spec-compliant expanded rootBounds captures below-viewport prefetch items and reports windowSnapshot.below", () => {
+    const feed = createSyntheticFeedHarness();
+    const batches: ItemBatchRequestMessage[] = [];
+    const session = createBoundedObservationAdapter({
+      siteId: "fixture-loopback",
+      domain: "fixture.example",
+      url: TEST_URL,
+      pageSessionId: "sess-044-below",
+      effectiveRevision: TEST_REVISION,
+      activationToken: TEST_TOKEN,
+      plugin: feed.plugin,
+      document: feed.document,
+      observerFactories: feed.observerFactories,
+      dispatchBatch: (b) => {
+        batches.push(b);
+      },
+    });
+
+    session.start();
+    // 2 visible items (top 0..200) and 4 below-viewport items (top 650..1050) within 100% lookahead (600..1200).
+    feed.insertItem("vis-1", "Visible synthetic item 1", 0, "rev-1");
+    feed.insertItem("vis-2", "Visible synthetic item 2", 120, "rev-1");
+    feed.insertItem("below-1", "Below synthetic item 1", 650, "rev-1");
+    feed.insertItem("below-2", "Below synthetic item 2", 780, "rev-1");
+    feed.insertItem("below-3", "Below synthetic item 3", 910, "rev-1");
+    feed.insertItem("below-4", "Below synthetic item 4", 1040, "rev-1");
+    feed.notifyMutations();
+    feed.scrollToViewport(0, 600);
+
+    const belowRetained = session.getRetainedSnapshots().filter((s) => !s.isVisible);
+    expect(belowRetained.map((s) => s.itemId)).toEqual([
+      "below-1",
+      "below-2",
+      "below-3",
+      "below-4",
+    ]);
+    // Second scroll tick with visible items already sent dispatches one below-viewport prefetch item.
+    feed.scrollToViewport(0, 600);
+    expect(batches.some((b) => b.windowSnapshot.below.length > 0)).toBe(true);
+    expect(batches.some((b) => b.items.some((it) => it.itemId === "below-1"))).toBe(true);
+
+    session.stopAndTeardown();
+  });
+
+  it("@task-044 @REQ-SITE-CHOICE @entry-content-filtering-20261229-01 Composition fails closed with zero observers and zero batches when activationToken is null", () => {
+    const feed = createSyntheticFeedHarness();
+    const batches: ItemBatchRequestMessage[] = [];
+    const host = createBoundedObservationHost({
+      plugin: feed.plugin,
+      document: feed.document,
+      url: TEST_URL,
+      domain: "fixture.example",
+      observerFactories: feed.observerFactories,
+      dispatchBatch: (b) => {
+        batches.push(b);
+      },
+    });
+
+    feed.insertItem("no-tok-1", "Must not be observed without activation token", 0, "rev-1");
+    const session = host.startObservation({
+      siteId: "fixture-loopback",
+      origin: "https://fixture.example",
+      pageSessionId: "sess-044-notok",
+      effectiveRevision: TEST_REVISION,
+      waitSettings: {
+        decisionTimeoutMs: 5_000,
+        belowViewportWindow: 10,
+        decisionCacheEntryCap: 2_000,
+      },
+      activeQuestions: 1,
+      activationToken: null,
+    });
+
+    feed.notifyMutations();
+    feed.scrollToViewport(0, 600);
+
+    expect(host.getActiveSession()).toBeNull();
+    expect(session.getStats().active).toBe(false);
+    expect(feed.metrics.activeObservers).toBe(0);
+    expect(feed.metrics.itemTextReads).toBe(0);
+    expect(batches).toHaveLength(0);
   });
 });

@@ -65,7 +65,9 @@ export function boundSnapshotText(
   raw: string,
   bounds: Pick<ObservationBounds, "storageCharLimit" | "itemTextByteCap">,
 ): BoundedSnapshotText {
-  const acc = Array.from(raw).reduce<{
+  const maxUtf16 = bounds.storageCharLimit * 2 + 2;
+  const prefix = raw.length > maxUtf16 ? raw.slice(0, maxUtf16) : raw;
+  const acc = Array.from(prefix).reduce<{
     readonly text: string;
     readonly charCount: number;
     readonly utf8ByteCount: number;
@@ -95,7 +97,7 @@ export function boundSnapshotText(
     text: acc.text,
     charCount: acc.charCount,
     utf8ByteCount: utf8ByteLength(acc.text),
-    truncated: acc.truncated,
+    truncated: acc.truncated || raw.length > maxUtf16,
   });
 }
 
@@ -109,15 +111,6 @@ export function parseContentRevisionNumber(contentRevision: string, fallback: nu
     if (Number.isSafeInteger(parsed) && parsed >= 1) return parsed;
   }
   return Number.isSafeInteger(fallback) && fallback >= 1 ? fallback : 1;
-}
-
-/** True when a tracked mounted container changed item identity or content revision in place. */
-export function hasContainerIdentityChanged(
-  previous: TrackedContainerRecord,
-  nextItemId: string,
-  nextContentRevision: string,
-): boolean {
-  return previous.itemId !== nextItemId || previous.contentRevision !== nextContentRevision;
 }
 
 /** Construct a deeply frozen, byte-bounded snapshot independent of future DOM recycling (B2, B3). */

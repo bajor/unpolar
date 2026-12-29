@@ -87,7 +87,6 @@ export function createContentObservationHost(
     boundsOverride: options.boundsOverride,
     onStripDim: options.onStripDim,
     nowMs: options.nowMs,
-    fallbackActivationToken: options.fallbackActivationToken,
     dispatchBatch,
     onPluginHealth,
   });

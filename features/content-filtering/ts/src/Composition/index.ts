@@ -10,7 +10,6 @@ import type {
 } from "@unpolar/shared-contracts";
 
 import {
-  type BoundedObservationOptions,
   type BoundedObservationSession,
   type ObservationSessionStats,
   createBoundedObservationAdapter,
@@ -25,35 +24,15 @@ import {
   type ObservationMutationRecordLike,
   type ObservationObserverFactories,
   type ObservationRectLike,
-  type ObservationSitePlugin,
-  createBrowserObserverFactories,
+  type SitePlugin,
 } from "../Adapters/domTypes.js";
-import {
-  DEFAULT_OBSERVATION_BOUNDS,
-  type ObservationBounds,
-  resolveObservationBounds,
-} from "../Domain/observationBounds.js";
-import {
-  type BuildOutboundBatchesInput,
-  type ItemBatchRequestMessage,
-  type OutboundBatchPlan,
-  type RankedObservationWindow,
-  buildOutboundItemBatches,
-  measureItemBatchWireBytes,
-  rankObservedSnapshots,
-} from "../Domain/outboundWindow.js";
-import { sha256Hex } from "../Domain/sha256.js";
-import {
-  type BoundedSnapshotText,
-  type ContainerTrackingState,
-  type CreateSnapshotInput,
-  type ObservedItemSnapshot,
-  type TrackedContainerRecord,
-  type ViewportRectOrder,
-  boundSnapshotText,
-  createObservedItemSnapshot,
-  hasContainerIdentityChanged,
-  parseContentRevisionNumber,
+import { DEFAULT_OBSERVATION_BOUNDS, type ObservationBounds } from "../Domain/observationBounds.js";
+import type { ItemBatchRequestMessage } from "../Domain/outboundWindow.js";
+import type {
+  ContainerTrackingState,
+  ObservedItemSnapshot,
+  TrackedContainerRecord,
+  ViewportRectOrder,
 } from "../Domain/snapshot.js";
 
 export interface ActiveObservationContext {
@@ -67,7 +46,7 @@ export interface ActiveObservationContext {
 }
 
 export interface BoundedObservationHostOptions {
-  readonly plugin: ObservationSitePlugin;
+  readonly plugin: SitePlugin;
   readonly document: Document;
   readonly url: URL;
   readonly domain: string;
@@ -78,7 +57,6 @@ export interface BoundedObservationHostOptions {
   readonly onPluginHealth?: ObservationHealthSink | undefined;
   readonly onStripDim?: ObservationDimStripper | undefined;
   readonly nowMs?: (() => number) | undefined;
-  readonly fallbackActivationToken?: ActivationToken | undefined;
 }
 
 export interface BoundedObservationHost {
@@ -86,10 +64,28 @@ export interface BoundedObservationHost {
   getActiveSession(): BoundedObservationSession | null;
 }
 
-const FALLBACK_PAGE_TOKEN: ActivationToken = Object.freeze({
-  instanceId: "page-local",
-  counter: 1,
+const INERT_STATS: ObservationSessionStats = Object.freeze({
+  active: false,
+  disposed: true,
+  activeObserverCount: 0,
+  retainedSnapshotCount: 0,
+  trackedMountedCount: 0,
+  batchesDispatched: 0,
+  recycledCount: 0,
+  dimStripsCount: 0,
 });
+
+function createInertObservationSession(): BoundedObservationSession {
+  return {
+    start: () => undefined,
+    stopAndTeardown: () => undefined,
+    markContainerDimmed: () => false,
+    getSnapshot: () => undefined,
+    getRetainedSnapshots: () => Object.freeze([]),
+    getTrackedContainerState: () => undefined,
+    getStats: () => INERT_STATS,
+  };
+}
 
 /** Create a lifecycle-safe observation host wired to `PageActivationController` (`042` -> `044`). */
 export function createBoundedObservationHost(
@@ -103,14 +99,17 @@ export function createBoundedObservationHost(
         activeSession.stopAndTeardown();
         activeSession = null;
       }
+      // Fail closed when activation did not supply a trusted activation token (AGENTS.md).
+      if (context.activationToken === null) {
+        return createInertObservationSession();
+      }
       const session = createBoundedObservationAdapter({
         siteId: context.siteId,
         domain: hostOptions.domain,
         url: hostOptions.url,
         pageSessionId: context.pageSessionId,
         effectiveRevision: context.effectiveRevision,
-        activationToken:
-          context.activationToken ?? hostOptions.fallbackActivationToken ?? FALLBACK_PAGE_TOKEN,
+        activationToken: context.activationToken,
         waitSettings: context.waitSettings,
         boundsOverride: hostOptions.boundsOverride,
         plugin: hostOptions.plugin,
@@ -140,23 +139,8 @@ export function createBoundedObservationHost(
 
 export {
   DEFAULT_OBSERVATION_BOUNDS,
-  boundSnapshotText,
-  buildOutboundItemBatches,
-  createBoundedObservationAdapter,
-  createBrowserObserverFactories,
-  createObservedItemSnapshot,
-  hasContainerIdentityChanged,
-  measureItemBatchWireBytes,
-  parseContentRevisionNumber,
-  rankObservedSnapshots,
-  resolveObservationBounds,
-  sha256Hex,
-  type BoundedObservationOptions,
   type BoundedObservationSession,
-  type BoundedSnapshotText,
-  type BuildOutboundBatchesInput,
   type ContainerTrackingState,
-  type CreateSnapshotInput,
   type ItemBatchRequestMessage,
   type ObservationBatchSink,
   type ObservationBounds,
@@ -169,10 +153,8 @@ export {
   type ObservationObserverFactories,
   type ObservationRectLike,
   type ObservationSessionStats,
-  type ObservationSitePlugin,
   type ObservedItemSnapshot,
-  type OutboundBatchPlan,
-  type RankedObservationWindow,
+  type SitePlugin,
   type TrackedContainerRecord,
   type ViewportRectOrder,
 };
