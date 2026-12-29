@@ -59,11 +59,13 @@ bootstrap_tolerances:
     lifecycle_message_count:
       max: null
       max_regression_pct: 0
-# [design choice] PERF-04 script bundle byte caps enforced from the esbuild metafile (Task 019).
+# [design choice] PERF-04 script bundle byte caps enforced from the esbuild metafile (Tasks 019 & 045a).
 extension_bundle_bytes:
   background.js: 32768
   popup.js: 32768
   content.js: 16384
+  content-x.js: 65536
+  content-instagram.js: 65536
 engine_benchmark:
   warmup_iterations: 2       # [design choice] pre-R1 test parameter (verified in 078/079)
   measured_iterations: 10    # [design choice] pre-R1 test parameter (verified in 078/079)

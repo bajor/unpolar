@@ -191,3 +191,152 @@ struct UnpolarIOSSettingsTests {
         #expect(controller.snapshot.waitSettings.lookaheadItems == 3)
     }
 }
+
+/// @task-045a @REQ-SITE-CHOICE @entry-platform-apple-20261229-03 @entry-platform-apple-ios-20261229-02
+@Suite("iOS Bundled X and Instagram @task-045a")
+struct UnpolarIOSBundledSitesTests {
+    private static let sender = NativeBridgeSenderContext(
+        originSignal: .unavailableOnSafariNativeBoundary, declaredOrigin: nil, profileIdentifier: nil
+    )
+
+    private static func makeTempDir(_ suffix: String) throws -> URL {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("unpolar-045a-ios-\(suffix)-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private static func makeDocs() throws -> UnpolarAppComposition.ConsentDocumentSet {
+        try UnpolarAppComposition.ConsentDocumentSet(
+            agreementVersion: "r1-2026-12",
+            documents: [
+                try UnpolarAppComposition.ConsentDocument(
+                    documentId: "privacy",
+                    version: "1.0",
+                    sha256: try UnpolarAppComposition.Digest(String(repeating: "a", count: 64))
+                )
+            ]
+        )
+    }
+
+    private static func loadBundledCatalog() throws -> UnpolarAppComposition.Catalog {
+        let url = try #require(Bundle.main.url(forResource: "catalog", withExtension: "json"))
+        let data = try Data(contentsOf: url)
+        return try UnpolarAppComposition.CatalogCodec.decode(utf8Bytes: Array(data))
+    }
+
+    private static func statusReq(
+        _ id: String,
+        xAccess: String = "granted",
+        igAccess: String = "granted",
+        xHealth: [String: Any] = ["kind": "ok"],
+        igHealth: [String: Any] = ["kind": "ok"]
+    ) -> [String: Any] {
+        [
+            "schemaVersion": "1.0.0",
+            "requiredCapabilities": [],
+            "requestId": id,
+            "type": "GetSiteStatus",
+            "safariAccess": [
+                ["siteId": "x", "access": xAccess],
+                ["siteId": "instagram", "access": igAccess],
+            ],
+            "pluginHealth": [
+                ["siteId": "x", "health": xHealth],
+                ["siteId": "instagram", "health": igHealth],
+            ],
+        ]
+    }
+
+    /// @task-045a @REQ-SITE-CHOICE @entry-platform-apple-20261229-03 @entry-platform-apple-ios-20261229-02
+    @MainActor
+    @Test("045a B1 B3 B4: Bundled X and Instagram default on and isolate Degraded per site")
+    func bundledSitesDefaultOnAndIsolateDegraded() throws {
+        let dir = try Self.makeTempDir("b1-b3-b4")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let docs = try Self.makeDocs()
+        let catalog = try Self.loadBundledCatalog()
+        #expect(catalog.sites.map(\.siteId.rawValue) == ["x", "instagram"])
+
+        let stubBridge = try PreInferenceFixtureBridgeStub.makeBridgeHandler(
+            currentDocuments: docs, catalog: catalog, acceptConsentIfMissing: true, appGroupOverride: dir
+        )
+        let appController = UnpolarAppComposition.makeSiteSettingsController(
+            currentDocuments: docs,
+            modelReadinessProvider: { .ready },
+            safariAccessProvider: { cat in cat.sites.map { .init(siteId: $0.siteId, access: .granted) } },
+            appGroupOverride: dir
+        )
+        #expect(appController.snapshot.sites.map(\.siteId.rawValue) == ["x", "instagram"])
+        #expect(
+            appController.snapshot.sites.allSatisfy {
+                $0.switchPresentation.isChecked && $0.status == .active
+            })
+
+        let degradedReply = stubBridge.handleSafariMessageObject(
+            Self.statusReq("req-045a-b3-b4", xHealth: ["kind": "degraded", "reason": "extractionBroken"]),
+            sender: Self.sender
+        )
+        let sites = try #require(degradedReply["sites"] as? [[String: Any]])
+        let xEntry = try #require(sites.first { $0["siteId"] as? String == "x" })
+        let igEntry = try #require(sites.first { $0["siteId"] as? String == "instagram" })
+        #expect((xEntry["status"] as? [String: Any])?["kind"] as? String == "degraded")
+        #expect((xEntry["status"] as? [String: Any])?["reason"] as? String == "extractionBroken")
+        #expect((igEntry["status"] as? [String: Any])?["kind"] as? String == "on")
+        #expect(igEntry["activeQuestions"] as? Int == 1)
+    }
+
+    /// @task-045a @REQ-SITE-CHOICE @entry-platform-apple-20261229-03 @entry-platform-apple-ios-20261229-02
+    @MainActor
+    @Test("045a B5 B6: Denied Safari access shows NeedsSafariAccess and stored off persists across updates")
+    func deniedSafariAccessAndStoredOffPersistAcrossCatalogUpdate() throws {
+        let dir = try Self.makeTempDir("b5-b6")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let docs = try Self.makeDocs()
+        let catalog = try Self.loadBundledCatalog()
+        let stubBridge = try PreInferenceFixtureBridgeStub.makeBridgeHandler(
+            currentDocuments: docs, catalog: catalog, acceptConsentIfMissing: true, appGroupOverride: dir
+        )
+        let deniedReply = stubBridge.handleSafariMessageObject(
+            Self.statusReq("req-045a-b5", igAccess: "notGranted"), sender: Self.sender
+        )
+        let sites = try #require(deniedReply["sites"] as? [[String: Any]])
+        let xB5 = try #require(sites.first { $0["siteId"] as? String == "x" })
+        let igB5 = try #require(sites.first { $0["siteId"] as? String == "instagram" })
+        #expect((xB5["status"] as? [String: Any])?["kind"] as? String == "on")
+        #expect((igB5["status"] as? [String: Any])?["kind"] as? String == "needsSafariAccess")
+
+        let appController = UnpolarAppComposition.makeSiteSettingsController(
+            currentDocuments: docs, modelReadinessProvider: { .ready },
+            safariAccessProvider: { cat in cat.sites.map { .init(siteId: $0.siteId, access: .granted) } },
+            appGroupOverride: dir
+        )
+        let xId = try UnpolarAppComposition.SiteIdentifier("x")
+        appController.setSiteFiltering(siteId: xId, enabled: false)
+
+        let extraSite = try UnpolarAppComposition.CatalogEntry(
+            siteId: try UnpolarAppComposition.SiteIdentifier("example-new"),
+            name: "Example New",
+            matches: [
+                try UnpolarAppComposition.CatalogMatch(
+                    pattern: "https://example-new.invalid/*",
+                    registrableDomain: try UnpolarAppComposition.Domain("example-new.invalid"),
+                    canonicalDomain: try UnpolarAppComposition.Domain("example-new.invalid")
+                )
+            ],
+            reads: ["post text"]
+        )
+        let bumped = UnpolarAppComposition.makeSiteSettingsController(
+            currentDocuments: docs,
+            catalog: try UnpolarAppComposition.Catalog(sites: catalog.sites + [extraSite]),
+            modelReadinessProvider: { .ready },
+            safariAccessProvider: { cat in cat.sites.map { .init(siteId: $0.siteId, access: .granted) } },
+            appGroupOverride: dir
+        )
+        #expect(bumped.snapshot.sites.first { $0.siteId == xId }?.status == .off)
+        #expect(bumped.snapshot.sites.first { $0.siteId.rawValue == "instagram" }?.status == .active)
+        #expect(bumped.snapshot.sites.first { $0.siteId.rawValue == "example-new" }?.status == .active)
+    }
+}

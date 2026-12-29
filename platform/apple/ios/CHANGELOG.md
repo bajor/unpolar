@@ -5,6 +5,7 @@ Format: [Component changelogs and versions](../../../docs/architecture/11-versio
 ## Unreleased
 
 ### Added
+- [platform-apple-ios-20261229-02] (bundle-x-and-instagram) Package generated `catalog.json` into `UnpolarIOS` and `content-{x,instagram}.js` into Release `UnpolarIOSSafariExtension` (`project.yml`), and add `@task-045a` `UnpolarIOSSettingsTests` coverage for `B1`, `B3`, `B4`, `B5`, and `B6` with `PreInferenceFixtureBridgeStub` (task 045a).
 - [platform-apple-ios-20261229-01] (page-activation-and-refresh) Extend `@device @task-042` `UnpolarIOSSafariLifecycleTests.testB4CachedBackgroundNewTabOnIPadOS` with `B5` cached-background new-tab inertness and add `@task-042` `UnpolarIOSNativeBridgeTests` verifying zero active-filter inertness and monotonic off-transition status reporting (task 042).
 - [platform-apple-ios-20261228-01] (app-site-settings) Wire native `UnpolarSettingsSheetContainer` into `UnpolarIOSApp` via `platform-apple` only (`A3`, `DEP-01`) and add `@task-040` hosted unit/bridge tests (`UnpolarIOSSettingsTests`) and native iOS accessibility-tree XCUITests (`UnpolarIOSSiteSettingsTests`) verifying `B1`–`B6`, `A1`–`A2` (task 040).
 - [platform-apple-ios-20261227-03] (extension-popup) Add empty-catalog popup `GetSiteStatus`/`SetFiltering` native bridge test in `UnpolarIOSNativeBridgeTests` and physical `iPad Air M3` real-Safari `B5` unsupported-tab popup assertion in `UnpolarIOSSafariLifecycleTests.testB1PopupPermissionsAndBadgeOnIPadOS` (task 039).

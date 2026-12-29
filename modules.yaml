@@ -74,6 +74,11 @@ modules:
     requirements: []
     release: R1
     device_perf: true
+    sites:
+      - id: x
+        release: R1
+      - id: instagram
+        release: R1
   - id: model-management
     path: features/model-management
     kind: feature

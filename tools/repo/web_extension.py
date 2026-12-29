@@ -121,7 +121,38 @@ def _read_text(root: Path, rel_path: str, *, staged: bool) -> str | None:
     return target.read_text(encoding="utf-8", errors="replace") if target.is_file() else None
 
 
-def load_perf_04_caps(root: Path, *, staged: bool = False) -> tuple[dict[str, int] | None, list[str]]:
+def _load_catalog_doc(root: Path, *, staged: bool = False) -> tuple[dict[str, Any] | None, list[str]]:
+    raw = _read_text(root, "shared/contracts/sites/catalog.json", staged=staged)
+    if raw is None:
+        return {"schema": 1, "sites": []}, []
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        return None, [f"SITE-01: shared/contracts/sites/catalog.json invalid JSON ({exc})"]
+    if not isinstance(parsed, dict) or not isinstance(parsed.get("sites"), list):
+        return None, ["SITE-01: shared/contracts/sites/catalog.json must be an object with a 'sites' list"]
+    return parsed, []
+
+
+def _catalog_site_ids(catalog_doc: dict[str, Any] | None) -> tuple[str, ...]:
+    if not isinstance(catalog_doc, dict):
+        return ()
+    sites = catalog_doc.get("sites")
+    if not isinstance(sites, list):
+        return ()
+    return tuple(
+        str(site["siteId"]).strip()
+        for site in sites
+        if isinstance(site, dict) and isinstance(site.get("siteId"), str) and str(site["siteId"]).strip()
+    )
+
+
+def load_perf_04_caps(
+    root: Path,
+    *,
+    staged: bool = False,
+    site_ids: tuple[str, ...] = (),
+) -> tuple[dict[str, int] | None, list[str]]:
     """Load PERF-04 script bundle byte caps from perf/budgets.yaml via PyYAML."""
     raw = _read_text(root, BUDGETS_REL.as_posix(), staged=staged)
     if raw is None:
@@ -136,9 +167,10 @@ def load_perf_04_caps(root: Path, *, staged: bool = False) -> tuple[dict[str, in
     if not isinstance(caps_raw, dict):
         return None, [f"PERF-04: '{BUDGETS_REL.as_posix()}' is missing 'extension_bundle_bytes' caps"]
 
+    required_entries = (*REQUIRED_ENTRY_SCRIPTS, *(f"content-{site_id}.js" for site_id in site_ids))
     caps: dict[str, int] = {}
     errors: list[str] = []
-    for entry in REQUIRED_ENTRY_SCRIPTS:
+    for entry in required_entries:
         val = caps_raw.get(entry)
         if not isinstance(val, int) or isinstance(val, bool) or val <= 0:
             errors.append(f"PERF-04: extension_bundle_bytes.{entry} must be a positive integer byte cap")
@@ -244,40 +276,91 @@ def check_workspace_dependencies(root: Path, *, staged: bool = False) -> list[st
     return errors
 
 
-def _validate_release_hosts_and_scripts(manifest: dict[str, Any], label: str) -> list[str]:
+def _validate_release_hosts_and_scripts(
+    manifest: dict[str, Any],
+    declared: set[str],
+    label: str,
+    *,
+    catalog_doc: dict[str, Any] | None = None,
+) -> list[str]:
     errors: list[str] = []
+    allowed_hosts: set[str] | None = None
+    expected_scripts: set[str] | None = None
+    if catalog_doc is not None:
+        sites = catalog_doc.get("sites") or ()
+        allowed_hosts = {
+            str(match["pattern"])
+            for site in sites
+            if isinstance(site, dict)
+            for match in site.get("matches") or ()
+            if isinstance(match, dict) and isinstance(match.get("pattern"), str)
+        }
+        expected_scripts = {
+            f"content-{site['siteId']}.js"
+            for site in sites
+            if isinstance(site, dict) and isinstance(site.get("siteId"), str)
+        }
+
+    is_empty_catalog = allowed_hosts is not None and not allowed_hosts
+
     if "host_permissions" in manifest:
         raw_hosts = manifest.get("host_permissions")
         host_items = raw_hosts if isinstance(raw_hosts, list) else [raw_hosts]
         for host in host_items:
             host_str = str(host)
-            if host_str == "<all_urls>":
-                errors.append(f"SITE-01: {label}: forbidden broad host permission '<all_urls>'")
+            if host_str == "<all_urls>" or host_str in ("*://*/*", "https://*/*", "http://*/*"):
+                errors.append(f"SITE-01: {label}: forbidden broad host permission '{host_str}'")
             elif FIXTURE_LEAK_HOST_RE.search(host_str):
                 errors.append(f"SITE-01/REL-01: {label}: leaked fixture host permission '{host_str}' in Release")
-            else:
+            elif is_empty_catalog:
                 errors.append(
                     f"SITE-01: {label}: empty-catalog manifest must not declare host_permissions '{host_str}'"
                 )
+            elif allowed_hosts is not None and host_str not in allowed_hosts:
+                errors.append(f"SITE-01: {label}: undeclared host permission '{host_str}' outside site catalog")
+            elif not host_str.startswith("https://"):
+                errors.append(f"SITE-01: {label}: non-https host permission '{host_str}' forbidden in Release")
         if not host_items:
-            errors.append(f"SITE-01: {label}: empty-catalog manifest must not declare host_permissions")
+            errors.append(f"SITE-01: {label}: empty host_permissions list is invalid")
+    elif allowed_hosts:
+        errors.append(f"SITE-01: {label}: populated catalog manifest missing required host_permissions")
 
     if "content_scripts" in manifest:
         raw_scripts = manifest.get("content_scripts")
         script_items = raw_scripts if isinstance(raw_scripts, list) else [raw_scripts]
+        seen_scripts: set[str] = set()
         for entry in script_items:
-            if isinstance(entry, dict):
-                for match_pat in entry.get("matches") or ():
-                    pat_str = str(match_pat)
-                    if FIXTURE_LEAK_HOST_RE.search(pat_str) or pat_str == "<all_urls>":
-                        errors.append(
-                            f"SITE-01/REL-01: {label}: leaked fixture content_scripts match '{pat_str}' in Release"
-                        )
-                for js_file in entry.get("js") or ():
-                    js_str = str(js_file)
-                    if js_str in FIXTURE_RESOURCE_NAMES or "fixture" in js_str.lower():
-                        errors.append(f"SITE-01/REL-01: {label}: leaked fixture script resource '{js_str}' in Release")
-        errors.append(f"SITE-01: {label}: empty-catalog manifest must not declare site content_scripts")
+            if not isinstance(entry, dict):
+                errors.append(f"SITE-01: {label}: content_scripts entry must be an object")
+                continue
+            for match_pat in entry.get("matches") or ():
+                pat_str = str(match_pat)
+                if FIXTURE_LEAK_HOST_RE.search(pat_str) or pat_str == "<all_urls>":
+                    errors.append(
+                        f"SITE-01/REL-01: {label}: leaked fixture content_scripts match '{pat_str}' in Release"
+                    )
+                elif allowed_hosts is not None and pat_str not in allowed_hosts:
+                    errors.append(f"SITE-01: {label}: content_scripts match '{pat_str}' outside site catalog")
+                elif not pat_str.startswith("https://"):
+                    errors.append(f"SITE-01: {label}: non-https content_scripts match '{pat_str}' forbidden in Release")
+            for js_file in entry.get("js") or ():
+                js_str = str(js_file).strip()
+                if js_str in FIXTURE_RESOURCE_NAMES or "fixture" in js_str.lower():
+                    errors.append(f"SITE-01/REL-01: {label}: leaked fixture script resource '{js_str}' in Release")
+                elif not js_str or js_str.startswith("/") or ".." in js_str.split("/") or REMOTE_URL_RE.match(js_str):
+                    errors.append(f"SITE-01: {label}: invalid content_scripts js entry '{js_str}'")
+                else:
+                    declared.add(js_str)
+                    seen_scripts.add(js_str)
+        if is_empty_catalog:
+            errors.append(f"SITE-01: {label}: empty-catalog manifest must not declare site content_scripts")
+        elif expected_scripts is not None and seen_scripts != expected_scripts:
+            errors.append(
+                f"SITE-01: {label}: content_scripts js entries {sorted(seen_scripts)} differ from "
+                f"catalog entries {sorted(expected_scripts)}"
+            )
+    elif expected_scripts:
+        errors.append(f"SITE-01: {label}: populated catalog manifest missing required content_scripts")
     return errors
 
 
@@ -332,6 +415,7 @@ def _collect_manifest_declared_resources(
     label: str,
     *,
     mode: FixtureRouteMode = FixtureRouteMode.RELEASE,
+    catalog_doc: dict[str, Any] | None = None,
 ) -> tuple[set[str], list[str]]:
     declared: set[str] = {"manifest.json", *REQUIRED_ENTRY_SCRIPTS}
     errors: list[str] = []
@@ -348,7 +432,7 @@ def _collect_manifest_declared_resources(
     if "optional_host_permissions" in manifest:
         errors.append(f"SITE-01: {label}: R1 manifest must not declare optional_host_permissions (ADR-0064)")
     if mode is FixtureRouteMode.RELEASE:
-        errors.extend(_validate_release_hosts_and_scripts(manifest, label))
+        errors.extend(_validate_release_hosts_and_scripts(manifest, declared, label, catalog_doc=catalog_doc))
     else:
         errors.extend(_validate_fixture_hosts_and_scripts(manifest, declared, label))
 
@@ -487,6 +571,7 @@ def audit_built_extension_dir(
     ignore_files: frozenset[str] = frozenset(),
     ignore_prefixes: tuple[str, ...] = (),
     mode: FixtureRouteMode = FixtureRouteMode.RELEASE,
+    catalog_doc: dict[str, Any] | None = None,
 ) -> list[str]:
     """Verify SITE-01/REL-01 invariants over a built or signed extension resource directory."""
     if not ext_dir.is_dir():
@@ -501,7 +586,7 @@ def audit_built_extension_dir(
     if not isinstance(manifest, dict):
         return [f"SITE-01: manifest.json in '{label}' must be a JSON object"]
 
-    declared, errors = _collect_manifest_declared_resources(manifest, label, mode=mode)
+    declared, errors = _collect_manifest_declared_resources(manifest, label, mode=mode, catalog_doc=catalog_doc)
     errors.extend(_audit_locales_and_html(ext_dir, manifest, declared, label))
 
     actual_files = {
@@ -522,13 +607,36 @@ def audit_built_extension_dir(
         else:
             errors.append(f"SITE-01: {label}: undeclared file(s) present in extension bundle: ['{rel}']")
 
+    allowed_bundle_urls: set[str] = set()
+    for host in manifest.get("host_permissions") or ():
+        host_str = str(host)
+        if host_str.startswith("https://"):
+            allowed_bundle_urls.add(host_str)
+            allowed_bundle_urls.add(host_str.rstrip("*"))
+            origin_part = host_str.split("/", 3)[:3]
+            if len(origin_part) == 3:
+                allowed_bundle_urls.add("/".join(origin_part))
+    for site in (catalog_doc or {}).get("sites") or ():
+        if isinstance(site, dict):
+            for match_obj in site.get("matches") or ():
+                if isinstance(match_obj, dict) and isinstance(match_obj.get("pattern"), str):
+                    pat = match_obj["pattern"]
+                    allowed_bundle_urls.add(pat)
+                    allowed_bundle_urls.add(pat.rstrip("*"))
+                    origin_part = pat.split("/", 3)[:3]
+                    if len(origin_part) == 3:
+                        allowed_bundle_urls.add("/".join(origin_part))
+
     for rel in sorted(actual_files):
         if not rel.endswith((".js", ".html", ".css", ".json")):
             continue
         text = (ext_dir / rel).read_text(encoding="utf-8", errors="replace")
         if rel.endswith((".js", ".html")):
             for match in REMOTE_URL_RE.finditer(text):
-                errors.append(f"SITE-01: {label}/{rel}: forbidden remote URL '{match.group(0)}'")
+                url_str = match.group(0)
+                if rel.endswith(".js") and url_str in allowed_bundle_urls:
+                    continue
+                errors.append(f"SITE-01: {label}/{rel}: forbidden remote URL '{url_str}'")
         if rel.endswith(".js"):
             dyn = DYNAMIC_LOAD_RE.search(text)
             if dyn is not None:
@@ -565,27 +673,56 @@ def audit_apple_appex_web_extension(
     platform: str,
     label: str,
     mode: FixtureRouteMode = FixtureRouteMode.RELEASE,
+    catalog_doc: dict[str, Any] | dict[str, object] | None = None,
+    app_bundle: Path | None = None,
 ) -> list[str]:
     """Audit built web-extension resources embedded inside a signed iOS or macOS .appex bundle."""
-    if platform == "macos":
-        return audit_built_extension_dir(
-            ext_bundle / "Contents" / "Resources",
-            label=f"{label}/Contents/Resources",
-            ignore_files=MACOS_APPEX_NON_WEB_FILES,
-            mode=mode,
+    errors: list[str] = []
+    effective_catalog = catalog_doc
+    if app_bundle is not None:
+        cat_file = (
+            app_bundle / "Contents" / "Resources" / "catalog.json"
+            if platform == "macos"
+            else app_bundle / "catalog.json"
         )
-    return audit_built_extension_dir(
-        ext_bundle,
-        label=label,
-        ignore_files=IOS_APPEX_NON_WEB_FILES,
-        ignore_prefixes=IOS_APPEX_NON_WEB_PREFIXES,
-        mode=mode,
+        if not cat_file.is_file():
+            errors.append(f"APPLE-01: missing bundled site catalog.json in {platform} Unpolar.app")
+        elif effective_catalog is None and mode is FixtureRouteMode.RELEASE:
+            try:
+                loaded_cat = json.loads(cat_file.read_text(encoding="utf-8"))
+                if isinstance(loaded_cat, dict):
+                    effective_catalog = loaded_cat
+            except (OSError, json.JSONDecodeError) as exc:
+                errors.append(f"APPLE-01: invalid bundled site catalog.json in {platform} Unpolar.app ({exc})")
+    if platform == "macos":
+        errors.extend(
+            audit_built_extension_dir(
+                ext_bundle / "Contents" / "Resources",
+                label=f"{label}/Contents/Resources",
+                ignore_files=MACOS_APPEX_NON_WEB_FILES,
+                mode=mode,
+                catalog_doc=effective_catalog,
+            )
+        )
+        return errors
+    errors.extend(
+        audit_built_extension_dir(
+            ext_bundle,
+            label=label,
+            ignore_files=IOS_APPEX_NON_WEB_FILES,
+            ignore_prefixes=IOS_APPEX_NON_WEB_PREFIXES,
+            mode=mode,
+            catalog_doc=effective_catalog,
+        )
     )
+    return errors
 
 
 STAGED_BUILD_PREFIXES: tuple[str, ...] = (
     "platform/web-extension/",
+    "features/content-filtering/ts/",
     "shared/contracts/ts/",
+    "shared/contracts/sites/",
     "shared/tokens/",
 )
 STAGED_BUILD_EXACT_FILES: frozenset[str] = frozenset(
@@ -629,7 +766,10 @@ def build_and_check_web_extension(
     errors: list[str] = []
     errors.extend(check_workspace_dependencies(root, staged=staged))
     errors.extend(audit_fixture_catalog(root, staged=staged))
-    caps, cap_errs = load_perf_04_caps(root, staged=staged)
+    catalog_doc, cat_errs = _load_catalog_doc(root, staged=staged)
+    errors.extend(cat_errs)
+    site_ids = _catalog_site_ids(catalog_doc)
+    caps, cap_errs = load_perf_04_caps(root, staged=staged, site_ids=site_ids)
     errors.extend(cap_errs)
     if errors or caps is None:
         return WebExtensionCheckResult(tuple(errors), "")
@@ -684,6 +824,7 @@ def build_and_check_web_extension(
                 dist_path,
                 label=WEB_EXT_DIST_REL.as_posix(),
                 mode=FixtureRouteMode.RELEASE,
+                catalog_doc=catalog_doc,
             )
         )
         errors.extend(
@@ -698,7 +839,8 @@ def build_and_check_web_extension(
                 tuple(errors), "", None if staged and report_dir is None else size_report_file
             )
 
-        parts = [f"{name}={entries[name]['bytes']}B/{caps[name]}B" for name in REQUIRED_ENTRY_SCRIPTS]
+        reported_entries = (*REQUIRED_ENTRY_SCRIPTS, *(f"content-{sid}.js" for sid in site_ids))
+        parts = [f"{name}={entries[name]['bytes']}B/{caps[name]}B" for name in reported_entries]
         return WebExtensionCheckResult(
             (),
             f"PERF-04/SITE-01: OK ({', '.join(parts)}, fixture=isolated-loopback, css=postcss, deps=pinned)",

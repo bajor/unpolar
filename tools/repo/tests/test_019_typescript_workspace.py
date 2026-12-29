@@ -144,12 +144,20 @@ class Task019TypeScriptWorkspaceTests(unittest.TestCase):
             self.assertTrue(res.ok, res.errors)
 
             manifest = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+            catalog = json.loads((REPO_ROOT / "shared/contracts/sites/catalog.json").read_text(encoding="utf-8"))
+            catalog_hosts = [m["pattern"] for s in catalog.get("sites", []) for m in s.get("matches", [])]
             self.assertEqual(manifest["manifest_version"], 3)
             self.assertEqual(manifest["permissions"], ["nativeMessaging", "storage", "tabs"])
             self.assertEqual(manifest["background"], {"scripts": ["background.js"], "persistent": False})
-            self.assertNotIn("host_permissions", manifest)
+            self.assertEqual(manifest.get("host_permissions", []), catalog_hosts)
             self.assertNotIn("optional_host_permissions", manifest)
-            self.assertNotIn("content_scripts", manifest)
+            self.assertNotIn("<all_urls>", json.dumps(manifest))
+
+            # Empty-catalog audit still forbids any host_permissions or content_scripts when catalog has 0 sites.
+            empty_errs = audit_built_extension_dir(
+                out_dir, label="empty-catalog-check", catalog_doc={"schema": 1, "sites": []}
+            )
+            self.assertTrue(any("empty-catalog" in err for err in empty_errs), empty_errs)
 
             for code in ("en", "pl"):
                 messages = json.loads((out_dir / "_locales" / code / "messages.json").read_text(encoding="utf-8"))

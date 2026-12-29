@@ -503,6 +503,11 @@ export function createBoundedObservationAdapter(
     start: () => {
       if (disposed || active) return;
       const match = options.plugin.matchesPage(options.url, options.document);
+      if (match.kind === "Idle") {
+        // Out-of-scope views (e.g. Explore/Profile grids, login walls) remain idle without Degraded (ADR-0064).
+        reportHealth("ok");
+        return;
+      }
       if (match.kind !== "Supported") return;
 
       visibleObserver = factories.createIntersectionObserver(

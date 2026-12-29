@@ -773,4 +773,40 @@ describe("Task 044 bounded browser observation (044-bdd)", () => {
     expect(feed.metrics.itemTextReads).toBe(0);
     expect(batches).toHaveLength(0);
   });
+
+  it("@task-045a @entry-content-filtering-20261229-02 reports ok without Degraded on Idle views (out-of-scope Explore/Profile grids) while keeping zero observers and zero batches", () => {
+    const feed = createSyntheticFeedHarness();
+    const healthEvents: PluginHealth[] = [];
+    const batches: ItemBatchRequestMessage[] = [];
+    const idlePlugin = {
+      ...feed.plugin,
+      matchesPage: () => ({ kind: "Idle" as const }),
+    };
+
+    const session = createBoundedObservationAdapter({
+      siteId: "instagram",
+      domain: "instagram.com",
+      url: new URL("https://www.instagram.com/explore/"),
+      pageSessionId: "sess-045a-idle",
+      effectiveRevision: TEST_REVISION,
+      activationToken: TEST_TOKEN,
+      plugin: idlePlugin,
+      document: feed.document,
+      observerFactories: feed.observerFactories,
+      dispatchBatch: (b) => {
+        batches.push(b);
+      },
+      onPluginHealth: (h) => {
+        healthEvents.push(h);
+      },
+    });
+
+    session.start();
+    expect(session.getStats().active).toBe(false);
+    expect(session.getStats().activeObserverCount).toBe(0);
+    expect(feed.metrics.activeObservers).toBe(0);
+    expect(batches).toHaveLength(0);
+    expect(healthEvents).toEqual([{ kind: "ok" }]);
+    session.stopAndTeardown();
+  });
 });

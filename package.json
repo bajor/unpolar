@@ -17,7 +17,7 @@
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run build:extension && pnpm run test"
   },
   "dependencies": {
-    "@unpolar/sites": "https://github.com/bajor/unpolar-sites/releases/download/v1.0.0/unpolar-sites-v1.0.0.tgz"
+    "@unpolar/sites": "https://github.com/bajor/unpolar-sites/releases/download/v1.1.0/unpolar-sites-v1.1.0.tgz"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

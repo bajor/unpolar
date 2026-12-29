@@ -135,21 +135,33 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
         pin_res = check_pins(REPO_ROOT)
         self.assertTrue(pin_res.ok, pin_res.errors)
         assert pin_res.sites_pin is not None
-        self.assertEqual(pin_res.sites_pin.tag, "v1.0.0")
+        self.assertEqual(pin_res.sites_pin.tag, "v1.1.0")
 
         gen_res = check_generated_sites(REPO_ROOT)
         self.assertTrue(gen_res.ok, gen_res.errors)
         assert gen_res.bundle is not None
-        self.assertEqual(gen_res.bundle.site_ids, ())
-        self.assertEqual(gen_res.bundle.catalog_doc, {"schema": 1, "sites": []})
+        self.assertEqual(gen_res.bundle.site_ids, ("x", "instagram"))
 
         live_manifest = json.loads((REPO_ROOT / PROD_MANIFEST_REL).read_text(encoding="utf-8"))
         self.assertEqual(live_manifest["manifest_version"], 3)
         self.assertEqual(live_manifest["permissions"], ["nativeMessaging", "storage", "tabs"])
         self.assertEqual(live_manifest["background"], {"scripts": ["background.js"], "persistent": False})
-        self.assertNotIn("host_permissions", live_manifest)
-        self.assertNotIn("content_scripts", live_manifest)
         self.assertNotIn("optional_host_permissions", live_manifest)
+        self.assertNotIn("<all_urls>", json.dumps(live_manifest))
+
+        # Verify empty sites registry still generates empty catalog and hostless manifest.
+        with tempfile.TemporaryDirectory() as empty_tmp:
+            empty_path = Path(empty_tmp)
+            empty_pkg = empty_path / "empty-pkg"
+            _seed_fixture_sites_package(empty_pkg, {})
+            empty_reg = empty_path / "modules.empty.yaml"
+            _write_registry_with_sites(empty_reg, [])
+            empty_built = build_sites_bundle(REPO_ROOT, registry_path=empty_reg, sites_package_dir=empty_pkg)
+            self.assertTrue(empty_built.ok, empty_built.errors)
+            assert empty_built.bundle is not None
+            self.assertEqual(empty_built.bundle.catalog_doc, {"schema": 1, "sites": []})
+            self.assertNotIn("host_permissions", empty_built.bundle.manifest_doc)
+            self.assertNotIn("content_scripts", empty_built.bundle.manifest_doc)
 
         # Verify bundled PSL snapshot digest, official test_psl.txt suite (FILTER-02), and LIC-01 / Acknowledgements.
         psl_bytes = (REPO_ROOT / BUNDLED_PSL_REL).read_bytes()
@@ -328,12 +340,15 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
             _git(sites_git, "add", ".")
             _git(sites_git, "commit", "-m", "main")
             main_sha = _git(sites_git, "rev-parse", "HEAD").stdout.strip()
+            live_pin = check_pins(repo)
+            assert live_pin.sites_pin is not None
+            live_tag = live_pin.sites_pin.tag
             _git(sites_git, "tag", "v2.0.0")
             _git(sites_git, "checkout", "-b", "side-branch")
             (sites_git / "README.md").write_text("side\n", encoding="utf-8")
             _git(sites_git, "add", ".")
             _git(sites_git, "commit", "-m", "side")
-            _git(sites_git, "tag", "v1.0.0")
+            _git(sites_git, "tag", live_tag)
             _git(sites_git, "checkout", "main")
             tag_res = check_pins(repo, sites_repo=sites_git)
             self.assertFalse(tag_res.ok)
@@ -365,10 +380,10 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
                     encoding="utf-8",
                 )
 
-            side_sha = _git(sites_git, "rev-parse", "refs/tags/v1.0.0^{commit}").stdout.strip()
+            side_sha = _git(sites_git, "rev-parse", f"refs/tags/{live_tag}^{{commit}}").stdout.strip()
             _seed_release_dir(http_dir / "v2.0.0", tag_name="v2.0.0", sha=main_sha)
             _seed_release_dir(http_dir / "v1.9.0", tag_name="v1.9.0", sha=main_sha)
-            _seed_release_dir(http_dir / "v1.0.0", tag_name="v1.0.0", sha=side_sha)
+            _seed_release_dir(http_dir / live_tag, tag_name=live_tag, sha=side_sha)
             _seed_release_dir(http_dir / "bad-sums", tag_name="v2.0.0", sha=main_sha, tamper_sums=True)
 
             class _QuietHandler(http.server.SimpleHTTPRequestHandler):
@@ -401,10 +416,10 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
                 self.assertTrue(any("does not exist" in e for e in missing_tag_errs), missing_tag_errs)
 
                 non_main_errs = verify_remote_sites_release(
-                    tag="v1.0.0",
+                    tag=live_tag,
                     expected_commit=side_sha,
                     expected_sri=good_sri,
-                    release_base_url=f"{base_url}/v1.0.0",
+                    release_base_url=f"{base_url}/{live_tag}",
                     git_remote_url=str(sites_git),
                 )
                 self.assertTrue(any("ancestor" in e for e in non_main_errs), non_main_errs)
@@ -603,7 +618,7 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
             _git(repo, "checkout", "-B", "bump-sites", base_sha)
             pkg = json.loads((repo / "package.json").read_text(encoding="utf-8"))
             pkg["dependencies"][SITES_PKG_NAME] = (
-                "https://github.com/bajor/unpolar-sites/releases/download/v1.1.0/unpolar-sites-v1.1.0.tgz"
+                "https://github.com/bajor/unpolar-sites/releases/download/v1.2.0/unpolar-sites-v1.2.0.tgz"
             )
             _write_json(repo / "package.json", pkg)
             (repo / "pnpm-lock.yaml").write_text(
@@ -618,9 +633,12 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
             self.assertIn("protected=package.json", out)
             self.assertIn("protected=pnpm-lock.yaml", out)
 
-            # Case 2: add a site entry to content-filtering.sites in modules.yaml.
+            # Case 2: update a site entry in content-filtering.sites in modules.yaml.
             _git(repo, "checkout", "-B", "add-site", base_sha)
-            _write_registry_with_sites(repo / "modules.yaml", [{"id": "x", "release": "R1"}])
+            _write_registry_with_sites(
+                repo / "modules.yaml",
+                [{"id": "x", "release": "R1"}, {"id": "instagram", "release": "R1"}, {"id": "extra", "release": "R2"}],
+            )
             _git(repo, "add", "modules.yaml")
             _git(repo, "commit", "-m", "test: add x site to modules.yaml")
             code2, errs2, out2 = run_policy_gate(repo, base=base_sha, head="HEAD")

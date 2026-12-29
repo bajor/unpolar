@@ -141,6 +141,10 @@ targets:
           UNPOLAR_WEB_EXT_BACKGROUND_INPUT: "$(SRCROOT)/build/web-extension-fixture/background.js"
           UNPOLAR_WEB_EXT_POPUP_INPUT: "$(SRCROOT)/build/web-extension-fixture/popup.js"
           UNPOLAR_WEB_EXT_CONTENT_INPUT: "$(SRCROOT)/build/web-extension-fixture/content.js"
+          UNPOLAR_WEB_EXT_SITE_X_INPUT: "$(SRCROOT)/build/web-extension-fixture/manifest.json"
+          UNPOLAR_WEB_EXT_SITE_X_OUTPUT: "$(DERIVED_FILE_DIR)/unpolar-debug-no-site-x.stamp"
+          UNPOLAR_WEB_EXT_SITE_INSTAGRAM_INPUT: "$(SRCROOT)/build/web-extension-fixture/manifest.json"
+          UNPOLAR_WEB_EXT_SITE_INSTAGRAM_OUTPUT: "$(DERIVED_FILE_DIR)/unpolar-debug-no-site-instagram.stamp"
           UNPOLAR_WEB_EXT_FIXTURE_INPUT: "$(SRCROOT)/build/web-extension-fixture/fixture-canary.js"
           UNPOLAR_WEB_EXT_FIXTURE_OUTPUT: "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/fixture-canary.js"
         Release:
@@ -149,6 +153,10 @@ targets:
           UNPOLAR_WEB_EXT_BACKGROUND_INPUT: "$(SRCROOT)/platform/web-extension/dist/background.js"
           UNPOLAR_WEB_EXT_POPUP_INPUT: "$(SRCROOT)/platform/web-extension/dist/popup.js"
           UNPOLAR_WEB_EXT_CONTENT_INPUT: "$(SRCROOT)/platform/web-extension/dist/content.js"
+          UNPOLAR_WEB_EXT_SITE_X_INPUT: "$(SRCROOT)/platform/web-extension/dist/content-x.js"
+          UNPOLAR_WEB_EXT_SITE_X_OUTPUT: "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/content-x.js"
+          UNPOLAR_WEB_EXT_SITE_INSTAGRAM_INPUT: "$(SRCROOT)/platform/web-extension/dist/content-instagram.js"
+          UNPOLAR_WEB_EXT_SITE_INSTAGRAM_OUTPUT: "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/content-instagram.js"
           UNPOLAR_WEB_EXT_FIXTURE_INPUT: "$(SRCROOT)/platform/web-extension/dist/manifest.json"
           UNPOLAR_WEB_EXT_FIXTURE_OUTPUT: "$(DERIVED_FILE_DIR)/unpolar-release-no-fixture.stamp"
 
@@ -165,6 +173,8 @@ targets:
       - path: platform/apple/shared/Composition
       - path: platform/apple/shared/UI
       - path: platform/apple/shared/Resources
+      - path: shared/contracts/sites/catalog.json
+        buildPhase: resources
     dependencies:
       - target: UnpolarBundledModeliOS
         embed: true
@@ -308,6 +318,10 @@ targets:
           UNPOLAR_WEB_EXT_BACKGROUND_INPUT: "$(SRCROOT)/build/web-extension-fixture/background.js"
           UNPOLAR_WEB_EXT_POPUP_INPUT: "$(SRCROOT)/build/web-extension-fixture/popup.js"
           UNPOLAR_WEB_EXT_CONTENT_INPUT: "$(SRCROOT)/build/web-extension-fixture/content.js"
+          UNPOLAR_WEB_EXT_SITE_X_INPUT: "$(SRCROOT)/build/web-extension-fixture/manifest.json"
+          UNPOLAR_WEB_EXT_SITE_X_OUTPUT: "$(DERIVED_FILE_DIR)/unpolar-debug-no-site-x.stamp"
+          UNPOLAR_WEB_EXT_SITE_INSTAGRAM_INPUT: "$(SRCROOT)/build/web-extension-fixture/manifest.json"
+          UNPOLAR_WEB_EXT_SITE_INSTAGRAM_OUTPUT: "$(DERIVED_FILE_DIR)/unpolar-debug-no-site-instagram.stamp"
           UNPOLAR_WEB_EXT_FIXTURE_INPUT: "$(SRCROOT)/build/web-extension-fixture/fixture-canary.js"
           UNPOLAR_WEB_EXT_FIXTURE_OUTPUT: "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/fixture-canary.js"
         Release:
@@ -316,6 +330,10 @@ targets:
           UNPOLAR_WEB_EXT_BACKGROUND_INPUT: "$(SRCROOT)/platform/web-extension/dist/background.js"
           UNPOLAR_WEB_EXT_POPUP_INPUT: "$(SRCROOT)/platform/web-extension/dist/popup.js"
           UNPOLAR_WEB_EXT_CONTENT_INPUT: "$(SRCROOT)/platform/web-extension/dist/content.js"
+          UNPOLAR_WEB_EXT_SITE_X_INPUT: "$(SRCROOT)/platform/web-extension/dist/content-x.js"
+          UNPOLAR_WEB_EXT_SITE_X_OUTPUT: "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/content-x.js"
+          UNPOLAR_WEB_EXT_SITE_INSTAGRAM_INPUT: "$(SRCROOT)/platform/web-extension/dist/content-instagram.js"
+          UNPOLAR_WEB_EXT_SITE_INSTAGRAM_OUTPUT: "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/content-instagram.js"
           UNPOLAR_WEB_EXT_FIXTURE_INPUT: "$(SRCROOT)/platform/web-extension/dist/manifest.json"
           UNPOLAR_WEB_EXT_FIXTURE_OUTPUT: "$(DERIVED_FILE_DIR)/unpolar-release-no-fixture.stamp"
 
@@ -332,6 +350,8 @@ targets:
       - path: platform/apple/shared/Composition
       - path: platform/apple/shared/UI
       - path: platform/apple/shared/Resources
+      - path: shared/contracts/sites/catalog.json
+        buildPhase: resources
     dependencies:
       - target: UnpolarBundledModelmacOS
         embed: true

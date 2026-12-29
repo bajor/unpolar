@@ -84,6 +84,7 @@ public enum UnpolarAppComposition {
     public typealias ConsentStoreSchema = ConsentStoreComposition.Schema
     public typealias Digest = SHA256Digest
     public typealias Catalog = SiteCatalog
+    public typealias CatalogCodec = SiteCatalogCodec
     public typealias CatalogEntry = SiteCatalogEntry
     public typealias CatalogMatch = SiteCatalogMatch
     public typealias SiteIdentifier = SiteId

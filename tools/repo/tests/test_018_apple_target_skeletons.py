@@ -370,14 +370,17 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
                 skip_cov.errors,
             )
 
-        # Verify inert Safari Web Extension manifest (single source in platform/web-extension/manifest.json since task 019)
-        # declares MV3 non-host permissions only with zero host permissions, optional_host_permissions, or site content_scripts.
+        # Verify Safari Web Extension manifest (single source in platform/web-extension/manifest.json since task 019)
+        # declares MV3 non-host permissions only with zero optional_host_permissions, zero <all_urls>,
+        # and host_permissions/content_scripts derived strictly from shared/contracts/sites/catalog.json.
         manifest = json.loads((REPO_ROOT / "platform/web-extension/manifest.json").read_text(encoding="utf-8"))
+        catalog = json.loads((REPO_ROOT / "shared/contracts/sites/catalog.json").read_text(encoding="utf-8"))
+        catalog_hosts = [m["pattern"] for s in catalog.get("sites", []) for m in s.get("matches", [])]
         self.assertEqual(manifest.get("manifest_version"), 3)
         self.assertEqual(manifest.get("permissions"), ["nativeMessaging", "storage", "tabs"])
-        self.assertNotIn("host_permissions", manifest)
         self.assertNotIn("optional_host_permissions", manifest)
-        self.assertNotIn("content_scripts", manifest)
+        self.assertEqual(manifest.get("host_permissions", []), catalog_hosts)
+        self.assertNotIn("<all_urls>", json.dumps(manifest))
 
     def test_b3_packaging_metadata_entitlements_privacy_and_seeded_deviations(self) -> None:
         """@task-018 @entry-platform-apple-ios-20261217-01 @entry-platform-apple-macos-20261217-01 B3: Info.plist, strict entitlement allowlists, XPC service, UnpolarBundledModel, AppIcon, Localizable.xcstrings, and PrivacyInfo.xcprivacy satisfy all R1 requirements and fail on seeded model weight, CloudKit, or iCloud ubiquity entitlement."""
@@ -777,12 +780,14 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
                     f"Expected '{expected_substr}' in {range_errs} for {bad_label}",
                 )
 
-        # Confirm every source path in project.yml belongs strictly to platform/apple/{shared,ios,macos} or perf/.
+        # Confirm every source path in project.yml belongs strictly to platform/apple/{shared,ios,macos},
+        # perf/, or the generated shared site catalog resource.
         allowed_prefixes = (
             "platform/apple/shared/",
             "platform/apple/ios/",
             "platform/apple/macos/",
             "perf/",
+            "shared/contracts/sites/catalog.json",
         )
         for target_name, target in spec["targets"].items():
             for src in target.get("sources", []):

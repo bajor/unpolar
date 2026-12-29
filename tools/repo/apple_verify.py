@@ -532,12 +532,7 @@ def resolve_forbid_llama_policy(root: Path) -> tuple[bool, list[str]]:
     return reg.target_release != "R1", []
 
 
-def _inspect_macos_products(
-    products_dir: Path,
-    *,
-    is_release: bool,
-    forbid_llama_symbols: bool = False,
-) -> list[str]:
+def _inspect_macos_products(products_dir: Path, *, is_release: bool, forbid_llama_symbols: bool = False) -> list[str]:
     app = products_dir / "Unpolar.app"
     ext = app / "Contents" / "PlugIns" / "UnpolarSafariExtension.appex"
     xpc = app / "Contents" / "XPCServices" / "app.unpolar.macos.inference-xpc.xpc"
@@ -651,17 +646,13 @@ def _inspect_macos_products(
             platform="macos",
             label=f"macOS {products_dir.name} UnpolarSafariExtension.appex",
             mode=FixtureRouteMode.RELEASE if is_release else FixtureRouteMode.FIXTURE_TEST,
+            app_bundle=app,
         )
     )
     return errors
 
 
-def _inspect_ios_products(
-    products_dir: Path,
-    *,
-    is_release: bool,
-    forbid_llama_symbols: bool = False,
-) -> list[str]:
+def _inspect_ios_products(products_dir: Path, *, is_release: bool, forbid_llama_symbols: bool = False) -> list[str]:
     app = products_dir / "Unpolar.app"
     ext = app / "PlugIns" / "UnpolarSafariExtension.appex"
     fw = app / "Frameworks" / "UnpolarBundledModel.framework"
@@ -758,6 +749,7 @@ def _inspect_ios_products(
             platform="ios",
             label=f"iOS {products_dir.name} UnpolarSafariExtension.appex",
             mode=FixtureRouteMode.RELEASE if is_release else FixtureRouteMode.FIXTURE_TEST,
+            app_bundle=app,
         )
     )
     return errors
@@ -955,14 +947,13 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
 
     forbid_llama, reg_errs = resolve_forbid_llama_policy(root)
     errors.extend(reg_errs)
-    errors.extend(_inspect_macos_products(products / "Debug", is_release=False, forbid_llama_symbols=forbid_llama))
-    errors.extend(_inspect_macos_products(products / "Release", is_release=True, forbid_llama_symbols=forbid_llama))
-    errors.extend(
-        _inspect_ios_products(products / "Debug-iphonesimulator", is_release=False, forbid_llama_symbols=forbid_llama)
-    )
-    errors.extend(
-        _inspect_ios_products(products / "Release-iphonesimulator", is_release=True, forbid_llama_symbols=forbid_llama)
-    )
+    for prod_name, is_rel, fn in (
+        ("Debug", False, _inspect_macos_products),
+        ("Release", True, _inspect_macos_products),
+        ("Debug-iphonesimulator", False, _inspect_ios_products),
+        ("Release-iphonesimulator", True, _inspect_ios_products),
+    ):
+        errors.extend(fn(products / prod_name, is_release=is_rel, forbid_llama_symbols=forbid_llama))
     errors.extend(
         scan_shared_settings_and_logs(
             root,

@@ -121,7 +121,7 @@
   </g>
   <g id="edges" fill="none" stroke="#475569" stroke-width="1.6">
     <path class="edge" data-from="consent" data-to="shared-contracts" data-sources="modules.yaml,swiftpm" d="M 180 370 C 180 428, 360 428, 360 486" marker-end="url(#arrow)" />
-    <path class="edge" data-from="content-filtering" data-to="@unpolar/sites" data-sources="typescript" d="M 402 370 C 402 710, 570 710, 570 1050" marker-end="url(#arrow)" />
+    <path class="edge" data-from="content-filtering" data-to="@unpolar/sites" data-sources="typescript" d="M 402 370 C 402 710, 532 710, 532 1050" marker-end="url(#arrow)" />
     <path class="edge" data-from="content-filtering" data-to="shared-contracts" data-sources="modules.yaml,typescript" d="M 477 370 C 477 428, 392 428, 392 486" marker-end="url(#arrow)" />
     <path class="edge" data-from="filter-settings" data-to="shared-contracts" data-sources="modules.yaml,swiftpm" d="M 700 370 C 700 428, 424 428, 424 486" marker-end="url(#arrow)" />
     <path class="edge" data-from="model-management" data-to="shared-contracts" data-sources="modules.yaml,swiftpm" d="M 960 370 C 960 428, 456 428, 456 486" marker-end="url(#arrow)" />
@@ -132,9 +132,10 @@
     <path class="edge" data-from="platform-apple" data-to="tokens" data-sources="modules.yaml" d="M 254 182 C 254 334, 662 334, 662 486" marker-end="url(#arrow)" />
     <path class="edge" data-from="platform-apple-ios" data-to="platform-apple" data-sources="modules.yaml" d="M 328 146 L 292 146" marker-end="url(#arrow)" />
     <path class="edge" data-from="platform-apple-macos" data-to="platform-apple" data-sources="modules.yaml" d="M 700 182 C 700 200, 217 200, 217 182" marker-end="url(#arrow)" />
-    <path class="edge" data-from="platform-web-extension" data-to="content-filtering" data-sources="modules.yaml,typescript" d="M 904 182 C 904 240, 440 240, 440 298" marker-end="url(#arrow)" />
-    <path class="edge" data-from="platform-web-extension" data-to="shared-contracts" data-sources="modules.yaml,typescript" d="M 960 182 C 960 334, 520 334, 520 486" marker-end="url(#arrow)" />
-    <path class="edge" data-from="platform-web-extension" data-to="tokens" data-sources="modules.yaml" d="M 1016 182 C 1016 334, 737 334, 737 486" marker-end="url(#arrow)" />
+    <path class="edge" data-from="platform-web-extension" data-to="@unpolar/sites" data-sources="typescript" d="M 892 182 C 892 616, 607 616, 607 1050" marker-end="url(#arrow)" />
+    <path class="edge" data-from="platform-web-extension" data-to="content-filtering" data-sources="modules.yaml,typescript" d="M 937 182 C 937 240, 440 240, 440 298" marker-end="url(#arrow)" />
+    <path class="edge" data-from="platform-web-extension" data-to="shared-contracts" data-sources="modules.yaml,typescript" d="M 982 182 C 982 334, 520 334, 520 486" marker-end="url(#arrow)" />
+    <path class="edge" data-from="platform-web-extension" data-to="tokens" data-sources="modules.yaml" d="M 1027 182 C 1027 334, 737 334, 737 486" marker-end="url(#arrow)" />
   </g>
   <text x="40" y="1182" font-size="11" fill="#64748b">Legend: Arrow A -&gt; B means A depends on B (union of modules.yaml, SwiftPM, TypeScript, and Python manifests).</text>
 </svg>
