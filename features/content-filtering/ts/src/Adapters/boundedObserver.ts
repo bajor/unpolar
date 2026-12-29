@@ -243,7 +243,7 @@ export function createBoundedObservationAdapter(
     const prev = containerMap.get(container);
     if (prev === undefined) {
       // Non-evicting safety ceiling: never evict already-tracked containers during a scan,
-      // preventing FIFO thrashing on non-virtualized feeds with >256 mounted items.
+      // preventing FIFO thrashing on non-virtualized feeds exceeding MAX_MOUNTED_TRACKED items.
       if (mountedContainers.size >= MAX_MOUNTED_TRACKED) return null;
       const record: TrackedContainerRecord = Object.freeze({
         itemId,
@@ -415,7 +415,15 @@ export function createBoundedObservationAdapter(
           captureSnapshotForEntry(container, reconciled, entry, true);
         } else {
           visibleContainers.delete(container);
-          if (!belowContainers.has(container)) {
+          const viewportBottom = entry.rootBounds?.bottom ?? resolveViewportBottom(entry);
+          const exitedIntoBelowZone =
+            viewportBottom !== undefined &&
+            entry.boundingClientRect.top >= viewportBottom &&
+            entry.boundingClientRect.top < viewportBottom * 2;
+          if (exitedIntoBelowZone) {
+            belowContainers.add(container);
+            captureSnapshotForEntry(container, reconciled, entry, false);
+          } else if (!belowContainers.has(container)) {
             retainedSnapshots.delete(reconciled.domBindingId);
             queuedBindings.delete(reconciled.domBindingId);
           }

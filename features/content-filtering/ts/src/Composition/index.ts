@@ -121,17 +121,18 @@ export function createBoundedObservationHost(
         onStripDim: hostOptions.onStripDim,
         nowMs: hostOptions.nowMs,
       });
-      activeSession = session;
-      session.start();
-      return {
+      const managedSession: BoundedObservationSession = {
         ...session,
         stopAndTeardown: () => {
           session.stopAndTeardown();
-          if (activeSession === session) {
+          if (activeSession === managedSession) {
             activeSession = null;
           }
         },
       };
+      activeSession = managedSession;
+      session.start();
+      return managedSession;
     },
     getActiveSession: () => activeSession,
   };
