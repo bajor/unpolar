@@ -365,4 +365,28 @@ struct UnpolarIOSBundledSitesTests {
         let xArmed = try #require(armedSites.first { $0["siteId"] as? String == "x" })
         #expect((xArmed["status"] as? [String: Any])?["kind"] as? String == "off")
     }
+
+    /// @task-045a @REQ-SITE-CHOICE @entry-platform-apple-20261229-03 @entry-platform-apple-ios-20261229-02
+    @Test("045a Debug canary preserves fixture-loopback bridge probe compatibility")
+    func debugCanaryPreservesFixtureLoopbackBridgeProbe() throws {
+        let dir = try UnpolarIOSSettingsTests.makeTempDir("045a-loopback-probe")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let debugHandler = NativeBridgeHandler(
+            effectSink: LifecycleCanaryNativeBridgeEffectSink(appGroupOverride: dir),
+            originPolicy: .safariNativeExtensionBoundary
+        )
+        let probeReply = debugHandler.handleSafariMessageObject(
+            [
+                "schemaVersion": "1.0.0", "requiredCapabilities": [],
+                "requestId": "req-safari-b1-probe", "type": "GetSiteStatus",
+                "safariAccess": [["siteId": "fixture-loopback", "access": "granted"]],
+                "pluginHealth": [["siteId": "fixture-loopback", "health": ["kind": "ok"]]],
+            ],
+            sender: UnpolarIOSSettingsTests.sender
+        )
+        let probeSites = try #require(probeReply["sites"] as? [[String: Any]])
+        let probeEntry = try #require(probeSites.first { $0["siteId"] as? String == "fixture-loopback" })
+        #expect((probeEntry["status"] as? [String: Any])?["kind"] as? String == "paused")
+    }
 }
