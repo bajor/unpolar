@@ -19,6 +19,7 @@ final class UnpolarMacOSSiteSettingsTests: XCTestCase {
     }
 
     /// @task-040 @REQ-EFFICIENCY @entry-platform-apple-20261228-01 @entry-platform-apple-macos-20261228-01
+    /// @entry-platform-apple-20261229-02 @entry-platform-apple-macos-20261229-02
     @MainActor func testB6DecisionSettingsValidationPersistenceAndInfoSheets() throws {
         try SiteSettingsJourneyRunner.runDecisionSettingsValidationAndInfo(platform: .macos)
     }

@@ -4,6 +4,9 @@ Format: [Component changelogs and versions](../../../docs/architecture/11-versio
 
 ## Unreleased
 
+### Fixed
+- [platform-apple-20261229-02] (site-settings-uitest-scroll) Check `ScrollView` vertical viewport bounds in macOS `SiteSettingsJourneyRunner.scrollToElement` so elements clipped below the sheet scroll viewport on compact displays are scrolled into view before clicking.
+
 ### Added
 - [platform-apple-20261229-01] (page-activation-and-refresh) Allow isolated Debug `/page-activation-canary` route in `SafariFixtureHost` and add shared `SafariLifecycleCanaryRunner.run042B4SideBySideMacOS` and `run042B5CachedBackgroundNewTab` runners verifying zero post-refresh DOM reads, zero residual controls, and live cached-background new-tab inertness (task 042).
 - [platform-apple-20261228-01] (app-site-settings) Compose `filter-settings` strictly through `FilterSettingsStoreComposition` (`DEP-01`, `A3`) into shared `AppSiteSettingsController`, `UnpolarSettingsView`, `UnpolarSettingsSheetContainer`, and EN/PL `UnpolarSettingsLocalization` (`Localizable.xcstrings`) presenting catalog read scopes, section 6 item 6 filtering states, non-optimistic revision-conflict recovery, Safari-access guidance (macOS `SFSafariApplication.showPreferencesForExtension` + inline iOS/iPadOS steps), device-local `DecisionSettings` controls with accessible info sheets, zero collection switch, zero immediate-push claim, and shared `SiteSettingsJourneyRunner` XCUITest coverage (`B1`–`B6`, `A1`–`A3`, task 040).
