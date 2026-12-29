@@ -86,9 +86,12 @@ export function createContentBridgeClient(
   options: ContentBridgeClientOptions = {},
 ): ContentBridgeClient {
   const maxAttempts = (options.maxRestartRetries ?? 1) + 1;
-  const rtSend = getSafariExtensionApi()?.runtime?.sendMessage;
+  const rt = getSafariExtensionApi()?.runtime;
   const sender =
-    options.sendRuntimeMessage ?? (rtSend !== undefined ? (m: unknown) => rtSend(m) : undefined);
+    options.sendRuntimeMessage ??
+    (rt?.sendMessage !== undefined
+      ? (m: unknown) => rt.sendMessage?.(m) ?? Promise.resolve(undefined)
+      : undefined);
   const schemaVersion = formatContractSchemaVersion(CURRENT_CONTRACT_SCHEMA_VERSION);
 
   function sendOnce(

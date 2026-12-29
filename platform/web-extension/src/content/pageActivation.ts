@@ -91,11 +91,14 @@ export function createPageActivationController(
 ): PageActivationController {
   const { siteId, origin, pageSessionId, host, doc, win, onStateChange } = opts;
   const api = opts.api ?? getSafariExtensionApi();
-  const send = api?.runtime?.sendMessage;
+  const rt = api?.runtime;
   const client =
     opts.client ??
     createContentBridgeClient({
-      sendRuntimeMessage: send !== undefined ? (m) => send(m) : undefined,
+      sendRuntimeMessage:
+        rt?.sendMessage !== undefined
+          ? (m) => rt.sendMessage?.(m) ?? Promise.resolve(undefined)
+          : undefined,
       maxRestartRetries: 1,
     });
 
