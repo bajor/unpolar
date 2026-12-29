@@ -60,6 +60,10 @@ bootstrap_tolerances:
       max: null
       max_regression_pct: 0
 # [design choice] PERF-04 script bundle byte caps enforced from the esbuild metafile (Tasks 019 & 045a).
+# Measured baseline on @unpolar/sites v1.1.0 (make check-web-extension size-report.json, 2026-12-29):
+# background.js=32,155 B, popup.js=8,902 B, content.js=13,440 B, content-x.js=45,874 B (~30.0% headroom
+# under 64 KiB), content-instagram.js=45,040 B (~31.3% headroom under 64 KiB); runtime memory and
+# inert-bridge impact recorded in performance/measurements/ floor-mobile PERF-09 records.
 extension_bundle_bytes:
   background.js: 32768
   popup.js: 32768

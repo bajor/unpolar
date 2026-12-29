@@ -315,4 +315,54 @@ struct UnpolarIOSBundledSitesTests {
         #expect(bumped.snapshot.sites.first { $0.siteId.rawValue == "instagram" }?.status == .active)
         #expect(bumped.snapshot.sites.first { $0.siteId.rawValue == "example-new" }?.status == .active)
     }
+
+    /// @task-045a @REQ-SITE-CHOICE @entry-platform-apple-20261229-03 @entry-platform-apple-ios-20261229-02
+    @Test(
+        "045a Live extension bridge reads real consent/preferences and Debug canary arms pre-inference stub")
+    func liveExtensionBridgeAndDebugPreInferenceRouting() throws {
+        let dir = try UnpolarIOSSettingsTests.makeTempDir("045a-live-ext")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let docs = UnpolarAppComposition.defaultR1AgreementDocuments()
+        let liveHandler = UnpolarAppComposition.makeLiveExtensionBridgeHandler(appGroupOverride: dir)
+        let before = liveHandler.handleSafariMessageObject(
+            Self.statusReq("req-045a-live-0"), sender: UnpolarIOSSettingsTests.sender
+        )
+        #expect(before["consentStatus"] as? String == "missing")
+
+        let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: dir)
+        _ = try stores.consentAuthority(currentDocuments: docs)
+            .accept(recordedAtUtc: "2026-12-29T12:00:00Z", appVersion: "0.1.0").get()
+        let commitReply = liveHandler.handleSafariMessageObject(
+            [
+                "schemaVersion": "1.0.0", "requiredCapabilities": [],
+                "requestId": "req-045a-live-set", "type": "SetSiteFiltering",
+                "siteId": "x", "enabled": false, "expectedRevision": 0,
+            ],
+            sender: UnpolarIOSSettingsTests.sender
+        )
+        #expect(commitReply["committed"] as? Bool == true)
+
+        let after = liveHandler.handleSafariMessageObject(
+            Self.statusReq("req-045a-live-1"), sender: UnpolarIOSSettingsTests.sender
+        )
+        #expect(after["consentStatus"] as? String == "current")
+        #expect((after["modelReadiness"] as? [String: Any])?["kind"] as? String == "needsPreparation")
+
+        try PreInferenceFixtureBridgeStub.enableInAppGroup(appGroupOverride: dir)
+        defer { PreInferenceFixtureBridgeStub.disableInAppGroup(appGroupOverride: dir) }
+        let debugHandler = NativeBridgeHandler(
+            effectSink: LifecycleCanaryNativeBridgeEffectSink(appGroupOverride: dir),
+            originPolicy: .safariNativeExtensionBoundary
+        )
+        let armed = debugHandler.handleSafariMessageObject(
+            Self.statusReq("req-045a-armed"), sender: UnpolarIOSSettingsTests.sender
+        )
+        #expect((armed["modelReadiness"] as? [String: Any])?["kind"] as? String == "ready")
+        let armedSites = try #require(armed["sites"] as? [[String: Any]])
+        let igArmed = try #require(armedSites.first { $0["siteId"] as? String == "instagram" })
+        #expect((igArmed["status"] as? [String: Any])?["kind"] as? String == "on")
+        let xArmed = try #require(armedSites.first { $0["siteId"] as? String == "x" })
+        #expect((xArmed["status"] as? [String: Any])?["kind"] as? String == "off")
+    }
 }

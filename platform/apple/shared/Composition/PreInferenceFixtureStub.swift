@@ -11,6 +11,37 @@
     /// (`On` vs `Degraded` vs `NeedsSafariAccess` vs `Off`) is verified end to end.
     /// Strictly compiled out of Release builds under `SITE-01`/`REL-01` (`#if DEBUG` only).
     public enum PreInferenceFixtureBridgeStub {
+        private static let markerFileName = "pre-inference-045a.flag"
+
+        private static func markerURL(appGroupOverride: URL? = nil) -> URL? {
+            LifecycleCanaryStore.directoryURL(appGroupOverride: appGroupOverride)?
+                .appendingPathComponent(markerFileName)
+        }
+
+        /// Arms the Debug-only pre-inference `020a` bridge stub inside the isolated App Group directory.
+        public static func enableInAppGroup(appGroupOverride: URL? = nil) throws {
+            guard let dir = LifecycleCanaryStore.directoryURL(appGroupOverride: appGroupOverride),
+                let marker = markerURL(appGroupOverride: appGroupOverride)
+            else {
+                throw AppGroupResolutionFailure.containerNotProvisioned
+            }
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try Data("ready\n".utf8).write(to: marker, options: .atomic)
+        }
+
+        /// Disarms and deletes the Debug-only pre-inference `020a` bridge marker.
+        public static func disableInAppGroup(appGroupOverride: URL? = nil) {
+            if let marker = markerURL(appGroupOverride: appGroupOverride) {
+                try? FileManager.default.removeItem(at: marker)
+            }
+        }
+
+        /// Returns whether the Debug-only pre-inference `020a` bridge stub is currently armed.
+        public static func isEnabledInAppGroup(appGroupOverride: URL? = nil) -> Bool {
+            guard let marker = markerURL(appGroupOverride: appGroupOverride) else { return false }
+            return FileManager.default.fileExists(atPath: marker.path)
+        }
+
         /// Seeds a synthetic active filter for each unique canonical domain in `catalog` when
         /// no `FilterRevision` exists yet in `stores`.
         @discardableResult
@@ -49,13 +80,13 @@
             ).get()
         }
 
-        /// Builds a real `NativeBridgeHandler` wired to `SiteStatusNativeBridgeEffectSink` with
-        /// fixture `ModelReadiness = .ready`, accepted consent, and synthetic active filters (`#if DEBUG`).
-        public static func makeBridgeHandler(
+        /// Builds a real `SiteStatusNativeBridgeEffectSink` with fixture `ModelReadiness = .ready`,
+        /// accepted consent, and synthetic active filters (`#if DEBUG`).
+        public static func makeEffectSink(
             currentDocuments: ConsentStoreComposition.DocumentSet,
             catalog: SiteCatalog,
             appGroupOverride: URL? = nil
-        ) throws -> NativeBridgeHandler {
+        ) throws -> SiteStatusNativeBridgeEffectSink {
             let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: appGroupOverride)
             let consentAuthority = stores.consentAuthority(currentDocuments: currentDocuments)
             if case .denied = consentAuthority.currentAuthorization() {
@@ -65,11 +96,25 @@
                 ).get()
             }
             _ = try seedSyntheticActiveFiltersIfNeeded(in: stores, catalog: catalog)
-            let sink = SiteStatusNativeBridgeEffectSink(
+            return SiteStatusNativeBridgeEffectSink(
                 consentAuthority: consentAuthority,
                 preferencesAuthority: stores.preferencesAuthority(catalog: catalog),
                 modelReadinessProvider: { .ready },
                 modelGenerationProvider: { 1 }
+            )
+        }
+
+        /// Builds a real `NativeBridgeHandler` wired to `SiteStatusNativeBridgeEffectSink` with
+        /// fixture `ModelReadiness = .ready`, accepted consent, and synthetic active filters (`#if DEBUG`).
+        public static func makeBridgeHandler(
+            currentDocuments: ConsentStoreComposition.DocumentSet,
+            catalog: SiteCatalog,
+            appGroupOverride: URL? = nil
+        ) throws -> NativeBridgeHandler {
+            let sink = try makeEffectSink(
+                currentDocuments: currentDocuments,
+                catalog: catalog,
+                appGroupOverride: appGroupOverride
             )
             return NativeBridgeHandler(effectSink: sink, originPolicy: .safariNativeExtensionBoundary)
         }

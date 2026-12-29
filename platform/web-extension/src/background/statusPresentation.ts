@@ -127,6 +127,36 @@ export function matchTabUrlToSiteId(
   }
 }
 
+/**
+ * Evaluate Safari host access for one site without forcing unrelated domain aliases to be granted.
+ * When `pageUrl` matches a specific host pattern, checks that host only;
+ * otherwise returns `"granted"` if any declared host pattern for the site is granted.
+ */
+export async function resolveSafariAccessForSite(
+  site: SiteCatalogEntry,
+  api: SafariExtensionApi | undefined,
+  pageUrl?: string,
+): Promise<SafariAccessState> {
+  if (typeof api?.permissions?.contains !== "function") return "unknown";
+  try {
+    if (typeof pageUrl === "string" && pageUrl.length > 0) {
+      const parsed = new URL(pageUrl);
+      const matched = site.matches.find((m) => patternMatchesUrl(m.pattern, parsed));
+      if (matched !== undefined) {
+        return (await api.permissions.contains({ origins: [matched.pattern] }))
+          ? "granted"
+          : "notGranted";
+      }
+    }
+    for (const match of site.matches) {
+      if (await api.permissions.contains({ origins: [match.pattern] })) return "granted";
+    }
+    return "notGranted";
+  } catch {
+    return "unknown";
+  }
+}
+
 /** Order catalog entries with the active tab's supported site first, then remaining catalog order (B1). */
 export function orderSitesForPopup(
   catalog: SiteCatalog,

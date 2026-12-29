@@ -335,31 +335,11 @@ extension UnpolarAppComposition {
         #else
             _ = arguments
         #endif
-        guard let url = Bundle.main.url(forResource: "catalog", withExtension: "json"),
-            let data = try? Data(contentsOf: url),
-            let decoded = try? SiteCatalogCodec.decode(utf8Bytes: Array(data))
-        else {
-            return .empty
-        }
-        return decoded
+        return UnpolarAppComposition.loadBundledSiteCatalog()
     }
 
-    // ponytail: Replace the placeholder document digest when task 041 ships the canonical R1 agreement bundle.
     private static func defaultAgreementDocuments() -> ConsentStoreComposition.DocumentSet {
-        do {
-            return try ConsentStoreComposition.DocumentSet(
-                agreementVersion: "r1-2026-12",
-                documents: [
-                    try ConsentStoreComposition.Document(
-                        documentId: "privacy",
-                        version: "1.0",
-                        sha256: try SHA256Digest(String(repeating: "0", count: 64))
-                    )
-                ]
-            )
-        } catch {
-            preconditionFailure("Default R1 agreement document placeholder must always construct.")
-        }
+        UnpolarAppComposition.defaultR1AgreementDocuments()
     }
 
     private static func resolveModelReadinessProvider(

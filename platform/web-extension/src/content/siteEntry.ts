@@ -12,7 +12,12 @@ import {
   type ContentObservationHostOptions,
   createContentObservationHost,
 } from "./observationHost.js";
-import { type PageActivationController, createPageActivationController } from "./pageActivation.js";
+import {
+  type ActivePageContext,
+  type PageActivationController,
+  type PageWorkSession,
+  createPageActivationController,
+} from "./pageActivation.js";
 
 function isSitePlugin(value: unknown): value is SitePlugin {
   if (typeof value !== "object" || value === null) return false;
@@ -75,6 +80,8 @@ export interface BundledSiteBootstrapOptions {
   readonly api?: SafariExtensionApi | undefined;
   readonly document?: Document | undefined;
   readonly url?: URL | undefined;
+  readonly getUrl?: (() => URL) | undefined;
+  readonly originOverride?: string | undefined;
   readonly observerFactories?: ContentObservationHostOptions["observerFactories"] | undefined;
   readonly sendItemBatch?: ContentObservationHostOptions["sendItemBatch"] | undefined;
   readonly autoStart?: boolean | undefined;
@@ -84,53 +91,126 @@ export interface BundledSiteRuntime {
   readonly plugin: SitePlugin;
   readonly host: ContentObservationHost;
   readonly controller: PageActivationController;
+  recheckRoute(nextUrl?: URL): void;
 }
 
 /**
  * Bootstrap one bundled `@unpolar/sites` plugin inside Safari's content-script world.
  * Remains strictly inert (`0` DOM reads, `0` observers) until native-backed `GetPageState` returns `on`
- * with `activeQuestions > 0`.
+ * with `activeQuestions > 0`, and re-evaluates `matchesPage` across same-document SPA route changes.
  */
 export function bootstrapBundledSiteContentScript(
   siteModule: Readonly<Record<string, unknown>>,
   options: BundledSiteBootstrapOptions = {},
 ): BundledSiteRuntime | null {
   const doc = options.document ?? (typeof document !== "undefined" ? document : undefined);
-  const resolvedUrl =
-    options.url ??
-    (typeof window !== "undefined" && typeof window.location.href === "string"
+  const readLiveUrl = (): URL | undefined => {
+    if (options.getUrl !== undefined) return options.getUrl();
+    if (options.url !== undefined) return options.url;
+    return typeof window !== "undefined" && typeof window.location.href === "string"
       ? new URL(window.location.href)
-      : undefined);
-  if (doc === undefined || resolvedUrl === undefined) return null;
+      : undefined;
+  };
+  const initialUrl = readLiveUrl();
+  if (doc === undefined || initialUrl === undefined) return null;
 
+  let currentUrl = initialUrl;
   const plugin = resolveSitePluginFromModule(siteModule);
   const api = options.api ?? getSafariExtensionApi();
-  const domain = resolveCanonicalDomainForPlugin(plugin, resolvedUrl.hostname);
+  const domain = resolveCanonicalDomainForPlugin(plugin, initialUrl.hostname);
   const pageSessionId = `sess-${plugin.manifest.siteId}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-  const host = createContentObservationHost({
+  const innerHost = createContentObservationHost({
     plugin,
     document: doc,
-    url: resolvedUrl,
+    url: initialUrl,
+    getUrl: () => currentUrl,
     domain,
     api,
     observerFactories: options.observerFactories,
     sendItemBatch: options.sendItemBatch,
   });
 
+  let activeContext: ActivePageContext | null = null;
+  let activeSession: PageWorkSession | null = null;
+  let lastObservedHref = currentUrl.href;
+
+  const recheckRoute = (nextUrl?: URL): void => {
+    const resolved = nextUrl ?? readLiveUrl();
+    if (resolved === undefined) return;
+    const prevHref = lastObservedHref;
+    currentUrl = resolved;
+    if (resolved.href === prevHref) return;
+    lastObservedHref = resolved.href;
+    if (activeContext === null) return;
+    activeSession?.stopAndTeardown();
+    activeSession = innerHost.startObservation(activeContext);
+  };
+
+  const onRouteEvent = (): void => {
+    recheckRoute();
+  };
+  const onPassiveClick = (): void => {
+    queueMicrotask(() => {
+      recheckRoute();
+    });
+  };
+  const win = typeof window !== "undefined" ? window : undefined;
+  let routeListenersAttached = false;
+
+  const attachRouteListeners = (): void => {
+    if (routeListenersAttached || win === undefined) return;
+    routeListenersAttached = true;
+    win.addEventListener("popstate", onRouteEvent);
+    win.addEventListener("hashchange", onRouteEvent);
+    win.addEventListener("click", onPassiveClick, { passive: true });
+  };
+  const detachRouteListeners = (): void => {
+    if (!routeListenersAttached || win === undefined) return;
+    routeListenersAttached = false;
+    win.removeEventListener("popstate", onRouteEvent);
+    win.removeEventListener("hashchange", onRouteEvent);
+    win.removeEventListener("click", onPassiveClick);
+  };
+
+  const routeAwareHost: ContentObservationHost = {
+    innerHost: innerHost.innerHost,
+    startObservation(context: ActivePageContext): PageWorkSession {
+      activeContext = context;
+      const latest = readLiveUrl();
+      if (latest !== undefined) {
+        currentUrl = latest;
+        lastObservedHref = latest.href;
+      }
+      activeSession?.stopAndTeardown();
+      activeSession = innerHost.startObservation(context);
+      attachRouteListeners();
+      return {
+        stopAndTeardown: () => {
+          detachRouteListeners();
+          activeSession?.stopAndTeardown();
+          activeSession = null;
+          if (activeContext?.pageSessionId === context.pageSessionId) {
+            activeContext = null;
+          }
+        },
+      };
+    },
+  };
+
   const controller = createPageActivationController({
     siteId: plugin.manifest.siteId,
-    origin: resolvedUrl.origin,
+    origin: options.originOverride ?? initialUrl.origin,
     pageSessionId,
-    host,
+    host: routeAwareHost,
     api,
     doc,
-    win: typeof window !== "undefined" ? window : undefined,
+    win,
   });
 
   if (options.autoStart !== false && api?.runtime?.sendMessage !== undefined) {
     void controller.start();
   }
 
-  return Object.freeze({ plugin, host, controller });
+  return Object.freeze({ plugin, host: routeAwareHost, controller, recheckRoute });
 }

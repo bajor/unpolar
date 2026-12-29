@@ -6,8 +6,9 @@
  */
 
 import {
-  EMPTY_SITE_CATALOG_STATE,
+  type SafariAccessState,
   type SiteCatalog,
+  type SiteCatalogEntry,
   type SiteCatalogState,
 } from "@unpolar/shared-contracts";
 
@@ -22,15 +23,58 @@ import {
   type SafariNativeTransportOptions,
 } from "./batching/nativeTransport.js";
 import { createBackgroundBridgeAdapter, extractTrustedSenderOrigin } from "./bridgeAdapter.js";
+import { BUNDLED_SITE_CATALOG, siteCatalogStateFrom } from "./bundledCatalog.js";
 import {
   createLifecycleFreshnessCoordinator,
   type LifecycleTriggerKind,
 } from "./lifecycleFreshness.js";
 import { createPopupBackgroundController } from "./popupController.js";
 import { DEFAULT_REVEAL_LRU_CAPACITY } from "./revealLru.js";
+import { matchTabUrlToSiteId, resolveSafariAccessForSite } from "./statusPresentation.js";
 
 const FIXTURE_LOOPBACK_ORIGIN = ["http:", "", "127.0.0.1:41973"].join("/");
+const FIXTURE_LOOPBACK_PATTERN = ["http:", "", "127.0.0.1", "*"].join("/");
+const FIXTURE_045A_PREFIX = "/fixture-045a/";
 const SAFARI_EXT_PREFIX = ["safari-web-extension:", "", ""].join("/");
+
+export function matchFixtureTabUrlToSiteId(
+  tabUrl: string | undefined,
+  catalog: SiteCatalog,
+): string | null {
+  if (typeof tabUrl === "string" && tabUrl.length > 0) {
+    try {
+      const parsed = new URL(tabUrl);
+      if (parsed.hostname === "127.0.0.1" && parsed.pathname.startsWith(FIXTURE_045A_PREFIX)) {
+        const segment = parsed.pathname.slice(FIXTURE_045A_PREFIX.length).split("/")[0];
+        const match = catalog.sites.find((s) => s.siteId === segment);
+        if (match !== undefined) return match.siteId;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return matchTabUrlToSiteId(tabUrl, catalog);
+}
+
+export async function resolveFixtureSafariAccess(
+  site: SiteCatalogEntry,
+  api: SafariExtensionApi | undefined,
+  pageUrl?: string,
+): Promise<SafariAccessState> {
+  if (typeof pageUrl === "string" && pageUrl.length > 0) {
+    try {
+      if (new URL(pageUrl).hostname === "127.0.0.1") {
+        if (typeof api?.permissions?.contains !== "function") return "unknown";
+        return (await api.permissions.contains({ origins: [FIXTURE_LOOPBACK_PATTERN] }))
+          ? "granted"
+          : "notGranted";
+      }
+    } catch {
+      return "unknown";
+    }
+  }
+  return resolveSafariAccessForSite(site, api, pageUrl);
+}
 
 export interface FixtureBackgroundStatus {
   readonly mode: "inert";
@@ -85,10 +129,11 @@ function parseQueryParam(search: string | undefined, key: string, fallback: stri
 export function initializeFixtureLifecycleBackground(
   api: SafariExtensionApi | undefined = getSafariExtensionApi(),
   transportOptions: SafariNativeTransportOptions = {},
+  catalog: SiteCatalog = BUNDLED_SITE_CATALOG,
 ): FixtureBackgroundStatus {
   const status: FixtureBackgroundStatus = Object.freeze({
     mode: "inert",
-    siteCatalog: EMPTY_SITE_CATALOG_STATE,
+    siteCatalog: siteCatalogStateFrom(catalog),
     revealLruCapacity: DEFAULT_REVEAL_LRU_CAPACITY,
   });
   const instanceId = `bg-${String(Date.now())}-${String(Math.floor(Math.random() * 10000))}`;
@@ -97,22 +142,33 @@ export function initializeFixtureLifecycleBackground(
     transport,
     instanceId,
     expectedExtensionId: api?.runtime?.id,
+    catalog,
     api,
+    resolveSiteAccess: (siteId, pageUrl) => {
+      const site = catalog.sites.find((s) => s.siteId === siteId);
+      return site !== undefined
+        ? resolveFixtureSafariAccess(site, api, pageUrl)
+        : Promise.resolve("unknown");
+    },
   });
   const lifecycle = createLifecycleFreshnessCoordinator({
     transport,
     instanceId,
     api,
   });
-  const liveEmptyCatalog: SiteCatalog = Object.freeze({ schema: 1, sites: Object.freeze([]) });
   const popup = createPopupBackgroundController({
     transport,
     instanceId,
     expectedExtensionId: api?.runtime?.id,
     api,
-    catalog: liveEmptyCatalog,
+    catalog,
+    runner: bridge.runner,
     getTabPluginHealth: (tabId, siteId) => bridge.getTabPluginHealth(tabId, siteId),
     hasTabPluginReport: (tabId, siteId) => bridge.hasTabPluginReport(tabId, siteId),
+    resolveCurrentSiteId: matchFixtureTabUrlToSiteId,
+    resolveSafariAccess: resolveFixtureSafariAccess,
+    onSiteStatusResponse: (resp, tabId) =>
+      bridge.applyAuthoritativeStatus(resp, { excludeTabId: tabId, sourceTabId: tabId }),
   });
 
   api?.runtime?.onInstalled?.addListener(() => {

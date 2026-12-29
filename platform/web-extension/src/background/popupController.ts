@@ -37,6 +37,7 @@ import {
   formatSiteStatusLine,
   matchTabUrlToSiteId,
   orderSitesForPopup,
+  resolveSafariAccessForSite,
   syncToolbarBadge,
 } from "./statusPresentation.js";
 
@@ -53,11 +54,18 @@ export interface PopupBackgroundControllerOptions extends BackgroundBridgeOption
   readonly onSiteStatusResponse?:
     | ((
         response: Extract<NativeResponseMessage, { readonly type: "GetSiteStatusResponse" }>,
+        tabId?: number,
       ) => Promise<number> | Promise<undefined> | undefined)
     | undefined;
   readonly resolveSafariAccess?:
-    | ((site: SiteCatalogEntry, api: SafariExtensionApi | undefined) => Promise<SafariAccessState>)
+    | ((
+        site: SiteCatalogEntry,
+        api: SafariExtensionApi | undefined,
+        currentTabUrl?: string,
+      ) => Promise<SafariAccessState>)
     | undefined;
+  readonly resolveCurrentSiteId?:
+    ((tabUrl: string | undefined, catalog: SiteCatalog) => string | null) | undefined;
 }
 
 export interface PopupBackgroundController {
@@ -85,15 +93,9 @@ function isTrustedPopupSender(
 async function defaultResolveSafariAccess(
   site: SiteCatalogEntry,
   api: SafariExtensionApi | undefined,
+  currentTabUrl?: string,
 ): Promise<SafariAccessState> {
-  if (typeof api?.permissions?.contains !== "function") return "unknown";
-  try {
-    return (await api.permissions.contains({ origins: site.matches.map((m) => m.pattern) }))
-      ? "granted"
-      : "notGranted";
-  } catch {
-    return "unknown";
-  }
+  return resolveSafariAccessForSite(site, api, currentTabUrl);
 }
 
 async function resolveActiveTab(
@@ -196,6 +198,7 @@ export function createPopupBackgroundController(
   const coordinator = config.coordinator ?? createSiteStatusCoordinator(config);
   const hasReport = config.hasTabPluginReport ?? (() => false);
   const resolveAccess = config.resolveSafariAccess ?? defaultResolveSafariAccess;
+  const matchTabSite = config.resolveCurrentSiteId ?? matchTabUrlToSiteId;
   const schemaVersion = formatContractSchemaVersion(CURRENT_CONTRACT_SCHEMA_VERSION);
 
   async function fetchState(
@@ -207,11 +210,11 @@ export function createPopupBackgroundController(
     | { readonly ok: false; readonly errorCode: string }
   > {
     const tab = await resolveActiveTab(tabReq, config.api);
-    const currentSiteId = matchTabUrlToSiteId(tab.tabUrl, catalog);
+    const currentSiteId = matchTabSite(tab.tabUrl, catalog);
     const accessPairs = await Promise.all(
       catalog.sites.map(async (site): Promise<readonly [string, SafariAccessState]> => [
         site.siteId,
-        await resolveAccess(site, config.api),
+        await resolveAccess(site, config.api, tab.tabUrl),
       ]),
     );
     const outcome = await coordinator.querySiteStatus({
@@ -225,7 +228,7 @@ export function createPopupBackgroundController(
       return { ok: false, errorCode: "malformed_payload" };
     }
     if (config.onSiteStatusResponse !== undefined) {
-      await config.onSiteStatusResponse(outcome.value);
+      await config.onSiteStatusResponse(outcome.value, tab.tabId);
     } else {
       await syncToolbarBadge(config.api, computeToolbarBadgeText(outcome.value));
     }

@@ -81,6 +81,7 @@ export function createContentObservationHost(
     plugin: options.plugin,
     document: options.document,
     url: options.url,
+    getUrl: options.getUrl,
     domain: options.domain,
     rootNode: options.rootNode,
     observerFactories: options.observerFactories,

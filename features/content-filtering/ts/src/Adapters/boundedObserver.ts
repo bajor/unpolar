@@ -46,6 +46,7 @@ export interface BoundedObservationOptions {
   readonly siteId: string;
   readonly domain: string;
   readonly url: URL;
+  readonly getUrl?: (() => URL) | undefined;
   readonly pageSessionId: string;
   readonly effectiveRevision: EffectiveStateRevision;
   readonly activationToken: ActivationToken;
@@ -452,6 +453,16 @@ export function createBoundedObservationAdapter(
 
   const scanDiscoveredItems = (): void => {
     if (!active || disposed) return;
+    if (options.getUrl !== undefined) {
+      const liveMatch = options.plugin.matchesPage(options.getUrl(), options.document);
+      if (liveMatch.kind === "Idle") {
+        reportHealth("ok");
+        stopAndTeardown();
+        return;
+      }
+      if (liveMatch.kind !== "Supported") return;
+    }
+
     const discovered = options.plugin.discoverItems(rootNode, options.document);
     if (discovered.kind === "Degraded") {
       reportHealth("degraded");
@@ -502,7 +513,8 @@ export function createBoundedObservationAdapter(
   return {
     start: () => {
       if (disposed || active) return;
-      const match = options.plugin.matchesPage(options.url, options.document);
+      const currentUrl = options.getUrl !== undefined ? options.getUrl() : options.url;
+      const match = options.plugin.matchesPage(currentUrl, options.document);
       if (match.kind === "Idle") {
         // Out-of-scope views (e.g. Explore/Profile grids, login walls) remain idle without Degraded (ADR-0064).
         reportHealth("ok");

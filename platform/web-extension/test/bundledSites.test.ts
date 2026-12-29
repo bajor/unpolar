@@ -34,8 +34,16 @@ import { describe, expect, it } from "vitest";
 import { createSafariNativeTransportWithDecoder } from "../src/background/batching/nativeTransport.js";
 import { createBackgroundBridgeAdapter } from "../src/background/bridgeAdapter.js";
 import { BUNDLED_SITE_CATALOG } from "../src/background/bundledCatalog.js";
+import {
+  matchFixtureTabUrlToSiteId,
+  resolveFixtureSafariAccess,
+} from "../src/background/fixtureLifecycleBackground.js";
 import { createPopupBackgroundController } from "../src/background/popupController.js";
 import type { ExtensionMessageSender, SafariExtensionApi } from "../src/browserApi.js";
+import {
+  bootstrapFixtureSiteContentScript,
+  mapLoopbackFixtureUrlToPluginUrl,
+} from "../src/content/fixtureSiteEntry.js";
 import {
   bootstrapBundledSiteContentScript,
   resolveCanonicalDomainForPlugin,
@@ -430,37 +438,26 @@ function buildBrokenInstagramDom(): FixtureDom {
 interface NativeFixtureConfig {
   readonly storedChoices?: Readonly<Record<string, boolean>> | undefined;
   readonly safariAccessBySite?: Readonly<Record<string, SafariAccessState>> | undefined;
+  readonly grantedOrigins?: ReadonlySet<string> | undefined;
+  readonly fixtureLoopbackMode?: boolean | undefined;
   readonly catalog?: SiteCatalog | undefined;
-  readonly defaultSiteOn?: boolean | undefined;
-  readonly ignoreDegradedHealth?: boolean | undefined;
-  readonly forceOffWhenAccessDenied?: boolean | undefined;
-  readonly overrideStoredOffOnCatalogUpdate?: boolean | undefined;
 }
 
 function createSiteRuntimeHarness(config: NativeFixtureConfig = {}) {
   const catalog = config.catalog ?? BUNDLED_SITE_CATALOG;
   const storedChoices = new Map<string, boolean>(Object.entries(config.storedChoices ?? {}));
-  const defaultSiteOn = config.defaultSiteOn ?? true;
   const prefRev = storedChoices.size > 0 ? 1 : 0;
+  const broadcastsByTab = new Map<number, Readonly<Record<string, unknown>>[]>();
 
   const evaluateSiteStatus = (
     siteId: string,
     access: SafariAccessState,
     health: PluginHealth,
   ): SiteStatus => {
-    const enabled =
-      config.overrideStoredOffOnCatalogUpdate === true
-        ? true
-        : (storedChoices.get(siteId) ?? defaultSiteOn);
+    const enabled = storedChoices.get(siteId) ?? true;
     if (!enabled) return { kind: "off" };
-    if (access === "notGranted") {
-      return config.forceOffWhenAccessDenied === true
-        ? { kind: "off" }
-        : { kind: "needsSafariAccess" };
-    }
-    if (health.kind === "degraded" && config.ignoreDegradedHealth !== true) {
-      return { kind: "degraded", reason: health.reason };
-    }
+    if (access === "notGranted") return { kind: "needsSafariAccess" };
+    if (health.kind === "degraded") return { kind: "degraded", reason: health.reason };
     return { kind: "on" };
   };
 
@@ -519,6 +516,11 @@ function createSiteRuntimeHarness(config: NativeFixtureConfig = {}) {
     permissions: {
       contains: ({ origins }) => {
         const list = origins ?? [];
+        if (config.grantedOrigins !== undefined) {
+          return Promise.resolve(
+            list.length > 0 && list.every((o) => config.grantedOrigins?.has(o) === true),
+          );
+        }
         const matchedSite = catalog.sites.find((s) =>
           s.matches.some((m) => list.includes(m.pattern)),
         );
@@ -536,6 +538,21 @@ function createSiteRuntimeHarness(config: NativeFixtureConfig = {}) {
     expectedExtensionId: "unpolar-ext-045a",
     catalog,
     api: bgApi,
+    resolveSiteAccess:
+      config.fixtureLoopbackMode === true
+        ? (siteId, pageUrl) => {
+            const site = catalog.sites.find((s) => s.siteId === siteId);
+            return site !== undefined
+              ? resolveFixtureSafariAccess(site, bgApi, pageUrl)
+              : Promise.resolve("unknown");
+          }
+        : undefined,
+    onBroadcastToTab: (tabId, message) => {
+      const list = broadcastsByTab.get(tabId) ?? [];
+      list.push(message);
+      broadcastsByTab.set(tabId, list);
+      return Promise.resolve();
+    },
   });
   const popupController = createPopupBackgroundController({
     transport,
@@ -546,8 +563,12 @@ function createSiteRuntimeHarness(config: NativeFixtureConfig = {}) {
     runner: bridge.runner,
     getTabPluginHealth: (tabId, siteId) => bridge.getTabPluginHealth(tabId, siteId),
     hasTabPluginReport: (tabId, siteId) => bridge.hasTabPluginReport(tabId, siteId),
-    resolveSafariAccess: (site) =>
-      Promise.resolve(config.safariAccessBySite?.[site.siteId] ?? "granted"),
+    resolveCurrentSiteId:
+      config.fixtureLoopbackMode === true ? matchFixtureTabUrlToSiteId : undefined,
+    resolveSafariAccess:
+      config.fixtureLoopbackMode === true ? resolveFixtureSafariAccess : undefined,
+    onSiteStatusResponse: (resp, tabId) =>
+      bridge.applyAuthoritativeStatus(resp, { excludeTabId: tabId, sourceTabId: tabId }),
   });
 
   const makePageApi = (tabId: number, pageUrl: string): SafariExtensionApi => {
@@ -578,7 +599,7 @@ function createSiteRuntimeHarness(config: NativeFixtureConfig = {}) {
     return { doc, state: ctrl.getCurrentState(), ctrl };
   };
 
-  return { bridge, popupController, makePageApi, openPopup, storedChoices };
+  return { bridge, popupController, makePageApi, openPopup, storedChoices, broadcastsByTab };
 }
 
 const SITE_CASES = [
@@ -620,11 +641,6 @@ describe("Task 045a: Bundle X and Instagram (045a-bdd B1-B6)", () => {
         const switchEl = doc.getElementById(`switch-site-${siteCase.siteId}`);
         expect(switchEl?.checked).toBe(true);
       }
-
-      // Seeded deviation #1: defaulting either site off despite no stored choice breaks B1.
-      const deviated = createSiteRuntimeHarness({ storedChoices: {}, defaultSiteOn: false });
-      const { doc: badDoc } = await deviated.openPopup(11, siteCase.supportedUrl);
-      expect(badDoc.getElementById(`switch-site-${siteCase.siteId}`)?.checked).toBe(false);
     }
   });
 
@@ -679,24 +695,6 @@ describe("Task 045a: Bundle X and Instagram (045a-bdd B1-B6)", () => {
       expect(thisSite?.statusText).toContain("cannot read this page");
       expect(otherSite?.status).toEqual({ kind: "on" });
       runtime?.controller.dispose();
-
-      // Seeded deviation #3: ignoring degraded health and reporting On breaks B3.
-      const deviated = createSiteRuntimeHarness({ ignoreDegradedHealth: true });
-      const badDom = siteCase.buildBroken();
-      const badRuntime = bootstrapBundledSiteContentScript(siteCase.module, {
-        api: deviated.makePageApi(31, siteCase.supportedUrl),
-        document: badDom.document,
-        url: new URL(siteCase.supportedUrl),
-        observerFactories: badDom.observerFactories,
-        autoStart: false,
-      });
-      await badRuntime?.controller.start();
-      await new Promise((resolve) => setTimeout(resolve, 10));
-      const { state: badState } = await deviated.openPopup(31, siteCase.supportedUrl);
-      expect(badState?.sites.find((s) => s.siteId === siteCase.siteId)?.status).toEqual({
-        kind: "on",
-      });
-      badRuntime?.controller.dispose();
     }
   });
 
@@ -810,17 +808,6 @@ describe("Task 045a: Bundle X and Instagram (045a-bdd B1-B6)", () => {
       expect(doc.getElementById(`switch-site-${siteCase.siteId}`)?.checked).toBe(true);
       expect(otherEntry?.status).toEqual({ kind: "on" });
       runtime?.controller.dispose();
-
-      // Seeded deviation #4: turning the site off when Safari denies its host breaks B5.
-      const deviated = createSiteRuntimeHarness({
-        safariAccessBySite: { [siteCase.siteId]: "notGranted", [otherSiteId]: "granted" },
-        forceOffWhenAccessDenied: true,
-      });
-      const { doc: badDoc, state: badState } = await deviated.openPopup(51, siteCase.supportedUrl);
-      expect(badState?.sites.find((s) => s.siteId === siteCase.siteId)?.status).toEqual({
-        kind: "off",
-      });
-      expect(badDoc.getElementById(`switch-site-${siteCase.siteId}`)?.checked).toBe(false);
     }
   });
 
@@ -867,15 +854,120 @@ describe("Task 045a: Bundle X and Instagram (045a-bdd B1-B6)", () => {
       expect((await runtime?.controller.start())?.mode).toBe("inert");
       expect(dom.metrics.textReads).toBe(0);
       runtime?.controller.dispose();
+    }
+  });
 
-      // Seeded deviation #2: replacing explicit off with on during catalog update breaks B6.
-      const deviated = createSiteRuntimeHarness({
-        storedChoices: { [siteCase.siteId]: false },
-        catalog: bumpedCatalog,
-        overrideStoredOffOnCatalogUpdate: true,
+  it("@task-045a @REQ-SITE-CHOICE @entry-platform-web-extension-20261229-03 @entry-content-filtering-20261229-02 Review regressions: per-host Safari access, reload health reset, sibling tab isolation, Instagram SPA route recheck, and 020a loopback fixture route", async () => {
+    // 1. Per-host Safari access: granting x.com alone activates x.com without requiring twitter.com alias.
+    const perHost = createSiteRuntimeHarness({ grantedOrigins: new Set(["https://x.com/*"]) });
+    const xDom = buildSupportedXDom();
+    const xRuntime = bootstrapBundledSiteContentScript(xSiteModule, {
+      api: perHost.makePageApi(70, "https://x.com/home"),
+      document: xDom.document,
+      url: new URL("https://x.com/home"),
+      observerFactories: xDom.observerFactories,
+      autoStart: false,
+    });
+    expect((await xRuntime?.controller.start())?.mode).toBe("active");
+    const { state: xPopup } = await perHost.openPopup(70, "https://x.com/home");
+    expect(xPopup?.sites.find((s) => s.siteId === "x")?.status).toEqual({ kind: "on" });
+    xRuntime?.controller.dispose();
+
+    // 2. Same-tab reload resets stale Degraded health; sibling tab stays unaffected when degraded tab opens popup.
+    const iso = createSiteRuntimeHarness();
+    const healthySibling = bootstrapBundledSiteContentScript(xSiteModule, {
+      api: iso.makePageApi(72, "https://x.com/home"),
+      document: buildSupportedXDom().document,
+      url: new URL("https://x.com/home"),
+      observerFactories: buildSupportedXDom().observerFactories,
+      autoStart: false,
+    });
+    expect((await healthySibling?.controller.start())?.mode).toBe("active");
+    const brokenTab = bootstrapBundledSiteContentScript(xSiteModule, {
+      api: iso.makePageApi(71, "https://x.com/home"),
+      document: buildBrokenXDom().document,
+      url: new URL("https://x.com/home"),
+      observerFactories: buildBrokenXDom().observerFactories,
+      autoStart: false,
+    });
+    await brokenTab?.controller.start();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const { state: degradedPopup } = await iso.openPopup(71, "https://x.com/home");
+    expect(degradedPopup?.sites.find((s) => s.siteId === "x")?.status).toEqual({
+      kind: "degraded",
+      reason: "extractionBroken",
+    });
+    expect(iso.broadcastsByTab.get(72) ?? []).toHaveLength(0);
+    brokenTab?.controller.dispose();
+    const reloaded = bootstrapBundledSiteContentScript(xSiteModule, {
+      api: iso.makePageApi(71, "https://x.com/home"),
+      document: buildSupportedXDom().document,
+      url: new URL("https://x.com/home"),
+      observerFactories: buildSupportedXDom().observerFactories,
+      autoStart: false,
+    });
+    expect((await reloaded?.controller.start())?.mode).toBe("active");
+    const { state: recoveredPopup } = await iso.openPopup(71, "https://x.com/home");
+    expect(recoveredPopup?.sites.find((s) => s.siteId === "x")?.status).toEqual({ kind: "on" });
+    reloaded?.controller.dispose();
+    healthySibling?.controller.dispose();
+
+    // 3. Instagram same-document SPA navigation: Home -> Explore goes idle (0 observers, On) -> Home re-activates.
+    const spa = createSiteRuntimeHarness();
+    let liveHref = "https://www.instagram.com/";
+    const spaDom = buildSupportedInstagramDom();
+    const spaRuntime = bootstrapBundledSiteContentScript(instagramSiteModule, {
+      api: spa.makePageApi(73, liveHref),
+      document: spaDom.document,
+      getUrl: () => new URL(liveHref),
+      observerFactories: spaDom.observerFactories,
+      autoStart: false,
+    });
+    expect((await spaRuntime?.controller.start())?.mode).toBe("active");
+    expect(spaDom.metrics.activeObservers).toBeGreaterThan(0);
+    liveHref = "https://www.instagram.com/explore/";
+    spaRuntime?.recheckRoute();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(spaDom.metrics.activeObservers).toBe(0);
+    const { state: explorePopup } = await spa.openPopup(73, liveHref);
+    expect(explorePopup?.sites.find((s) => s.siteId === "instagram")?.status).toEqual({
+      kind: "on",
+    });
+    liveHref = "https://www.instagram.com/";
+    spaRuntime?.recheckRoute();
+    expect(spaDom.metrics.activeObservers).toBeGreaterThan(0);
+    spaRuntime?.controller.dispose();
+
+    // 4. Isolated 020a loopback fixture route runs real bundled X and Instagram plugins end-to-end.
+    const loopback = createSiteRuntimeHarness({
+      grantedOrigins: new Set(["http://127.0.0.1/*"]),
+      fixtureLoopbackMode: true,
+    });
+    for (const siteCase of SITE_CASES) {
+      const sitePath = new URL(siteCase.supportedUrl).pathname;
+      const loopbackUrl = `http://127.0.0.1:41973/fixture-045a/${siteCase.siteId}${sitePath}`;
+      const brokenDom = siteCase.buildBroken();
+      const fixRuntime = bootstrapFixtureSiteContentScript(siteCase.module, {
+        api: loopback.makePageApi(80, loopbackUrl),
+        document: brokenDom.document,
+        url: new URL(loopbackUrl),
+        observerFactories: brokenDom.observerFactories,
+        autoStart: false,
       });
-      const { doc: badDoc } = await deviated.openPopup(61, siteCase.supportedUrl);
-      expect(badDoc.getElementById(`switch-site-${siteCase.siteId}`)?.checked).toBe(true);
+      expect(fixRuntime).not.toBeNull();
+      if (fixRuntime === null) throw new Error("Expected fixture site runtime");
+      expect(
+        mapLoopbackFixtureUrlToPluginUrl(fixRuntime.plugin, new URL(loopbackUrl))?.protocol,
+      ).toBe("https:");
+      expect((await fixRuntime.controller.start()).mode).toBe("active");
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      const { state: fixPopup } = await loopback.openPopup(80, loopbackUrl);
+      expect(fixPopup?.currentSiteId).toBe(siteCase.siteId);
+      expect(fixPopup?.sites.find((s) => s.siteId === siteCase.siteId)?.status).toEqual({
+        kind: "degraded",
+        reason: "extractionBroken",
+      });
+      fixRuntime.controller.dispose();
     }
   });
 });

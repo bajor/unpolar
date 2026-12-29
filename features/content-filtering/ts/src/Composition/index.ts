@@ -49,6 +49,7 @@ export interface BoundedObservationHostOptions {
   readonly plugin: SitePlugin;
   readonly document: Document;
   readonly url: URL;
+  readonly getUrl?: (() => URL) | undefined;
   readonly domain: string;
   readonly rootNode?: ParentNode | undefined;
   readonly observerFactories?: ObservationObserverFactories | undefined;
@@ -106,7 +107,8 @@ export function createBoundedObservationHost(
       const session = createBoundedObservationAdapter({
         siteId: context.siteId,
         domain: hostOptions.domain,
-        url: hostOptions.url,
+        url: hostOptions.getUrl !== undefined ? hostOptions.getUrl() : hostOptions.url,
+        getUrl: hostOptions.getUrl,
         pageSessionId: context.pageSessionId,
         effectiveRevision: context.effectiveRevision,
         activationToken: context.activationToken,
