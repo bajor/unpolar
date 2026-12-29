@@ -433,8 +433,20 @@ extension SiteSettingsJourneyRunner {
         platform: Platform
     ) {
         let targetElement = app.descendants(matching: .any)[id].firstMatch
-        if targetElement.exists && targetElement.isHittable { return }
         #if os(iOS)
+            scrollIOSToElement(app, targetElement: targetElement)
+        #else
+            _ = platform
+            scrollMacOSToElement(app, targetElement: targetElement, id: id)
+        #endif
+    }
+
+    #if os(iOS)
+        @MainActor private static func scrollIOSToElement(
+            _ app: XCUIApplication,
+            targetElement: XCUIElement
+        ) {
+            if targetElement.exists && targetElement.isHittable { return }
             for _ in 0..<5 {
                 if targetElement.exists && targetElement.isHittable { return }
                 app.swipeUp()
@@ -443,20 +455,37 @@ extension SiteSettingsJourneyRunner {
                 if targetElement.exists && targetElement.isHittable { return }
                 app.swipeDown()
             }
-        #else
-            _ = platform
+        }
+    #else
+        @MainActor private static func scrollMacOSToElement(
+            _ app: XCUIApplication,
+            targetElement: XCUIElement,
+            id: String
+        ) {
             let scrollView = app.scrollViews.firstMatch
             guard scrollView.exists else { return }
-            for _ in 0..<4 {
-                if targetElement.exists && targetElement.isHittable { return }
-                scrollView.scroll(byDeltaX: 0, deltaY: -300)
+            for deltaY in [CGFloat(-300), CGFloat(300)] {
+                for _ in 0..<6 {
+                    if isVisibleInsideMacOSScrollView(targetElement, id: id, scrollView: scrollView) {
+                        return
+                    }
+                    scrollView.scroll(byDeltaX: 0, deltaY: deltaY)
+                }
             }
-            for _ in 0..<4 {
-                if targetElement.exists && targetElement.isHittable { return }
-                scrollView.scroll(byDeltaX: 0, deltaY: 300)
-            }
-        #endif
-    }
+        }
+
+        @MainActor private static func isVisibleInsideMacOSScrollView(
+            _ targetElement: XCUIElement,
+            id: String,
+            scrollView: XCUIElement
+        ) -> Bool {
+            guard targetElement.exists && targetElement.isHittable else { return false }
+            guard scrollView.descendants(matching: .any)[id].firstMatch.exists else { return true }
+            let scrollFrame = scrollView.frame
+            let targetFrame = targetElement.frame
+            return targetFrame.minY >= scrollFrame.minY && targetFrame.maxY <= scrollFrame.maxY
+        }
+    #endif
 
     @MainActor private static func verifyInfoButton(
         _ app: XCUIApplication,
