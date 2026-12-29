@@ -782,4 +782,56 @@ describe("Task 042 inert page activation and state refresh (042-bdd)", () => {
     expect(statusCalls).toBe(beforeFocus + 1);
     expect(lastSiteCount).toBe(2);
   });
+
+  it("preserves runtime this-receiver on browser.runtime.sendMessage (Safari WebKit binding)", async () => {
+    const rev1 = makeRevision(1);
+    const strictRuntime = {
+      id: "unpolar-ext-test",
+      sendMessage(this: unknown, msg: unknown): Promise<unknown> {
+        if (this !== strictRuntime) {
+          throw new TypeError("Can only call Runtime.sendMessage on instances of Runtime");
+        }
+        const m = msg as { readonly requestId?: string; readonly pageSessionId?: string };
+        return Promise.resolve({
+          schemaVersion: SCHEMA_VERSION,
+          requiredCapabilities: [],
+          requestId: m.requestId ?? "req-1",
+          type: "PageStateResponse",
+          siteId: FIXTURE_SITE_ID,
+          pageSessionId: m.pageSessionId ?? "sess-1",
+          status: { kind: "on" },
+          activeQuestions: 1,
+          effectiveRevision: rev1,
+          waitSettings: DEFAULT_WAIT,
+          activationToken: null,
+        });
+      },
+      onMessage: {
+        addListener: () => undefined,
+        removeListener: () => undefined,
+      },
+    };
+    let active = 0;
+    const ctrl = createPageActivationController({
+      siteId: FIXTURE_SITE_ID,
+      origin: FIXTURE_ORIGIN,
+      pageSessionId: "sess-strict-this",
+      api: { runtime: strictRuntime },
+      host: {
+        startObservation: () => {
+          active += 1;
+          return {
+            stopAndTeardown: () => {
+              active -= 1;
+            },
+          };
+        },
+      },
+    });
+    const started = await ctrl.start();
+    expect(started.mode).toBe("active");
+    expect(active).toBe(1);
+    ctrl.dispose();
+    expect(active).toBe(0);
+  });
 });

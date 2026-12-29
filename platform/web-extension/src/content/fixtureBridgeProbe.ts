@@ -179,11 +179,15 @@ export async function runFixtureBridgeProbeIfApplicable(
 ): Promise<string | null> {
   if (loc.protocol !== "http:" || loc.hostname !== "127.0.0.1" || loc.port !== "41973") return null;
   const p = loc.pathname;
-  const sendFn = api?.runtime?.sendMessage;
+  const rt = api?.runtime;
+  const send =
+    rt?.sendMessage !== undefined
+      ? (m: unknown) => rt.sendMessage?.(m) ?? Promise.resolve(undefined)
+      : undefined;
   const isAct = p === "/page-activation-canary";
   if (isAct || p === "/lifecycle-canary") {
-    if (api === undefined || sendFn === undefined) return null;
-    const cmd: CanaryCmd = (action, extra) => sendFn({ type: CANARY_CMD, action, ...extra });
+    if (api === undefined || send === undefined) return null;
+    const cmd: CanaryCmd = (action, extra) => send({ type: CANARY_CMD, action, ...extra });
     return isAct
       ? runPageActivationCanary(loc, doc, api, cmd)
       : runLifecycleCanary(loc, doc, api, cmd);
@@ -192,7 +196,7 @@ export async function runFixtureBridgeProbeIfApplicable(
   if (!mis && p !== "/bridge-probe") return null;
   const requestId = `req-safari-${mis ? "b2" : "b1"}-${qParam(loc.search, "probeRun", "1")}`;
   const out = await createContentBridgeClient({
-    sendRuntimeMessage: sendFn !== undefined ? (m) => sendFn(m) : undefined,
+    sendRuntimeMessage: send,
     maxRestartRetries: 0,
   }).requestPageState({
     requestId,
