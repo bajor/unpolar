@@ -12,7 +12,7 @@ status: Planned
 Apache-2.0 post-training repository in late R1 for weight-preserving operations
 only (BF16 vocabulary trimming, single-step quantization on `runpod.com`, and
 Mac-side Hugging Face publication), while keeping fine-tuning (`scrub`,
-`train`, `measure`) out of R1 ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
+`train`, `measure`) out of R1 ([ADR-0055](../../adr/0055-inference-only.md),
 [ADR-0077](../../adr/0077-r1-post-training-repo-bf16-q4-quantization-and-hf-publication.md)).
 
 ## Read first
@@ -27,8 +27,10 @@ Mac-side Hugging Face publication), while keeping fine-tuning (`scrub`,
 
 1. With explicit owner authorization, create public Apache-2.0 repository
    `github.com/bajor/unpolar-post-training` (`rebase`-only, linear history,
-   GitHub Actions CI `ci-gate`, Entire mirror + Trails on `gh/bajor`, matching
-   [ADR-0070](../../adr/0070-github-hosting-and-github-actions-cicd.md)). Seed
+   GitHub Actions CI `ci-gate`, GitHub Environment `protected-paths` with
+   `tools/protected-paths.yaml`, `.github/CODEOWNERS`, and `policy-gate` /
+   `policy-approval` jobs matching `POL-01`, Entire mirror + Trails on
+   `gh/bajor`, matching [ADR-0070](../../adr/0070-github-hosting-and-github-actions-cicd.md)). Seed
    `LICENSE` (Apache-2.0), `NOTICE`, `AGENTS.md` (from
    `agents/unpolar-post-training/AGENTS.md`), `CLAUDE.md`, `Makefile`,
    `pyproject.toml` + `uv.lock` (`ruff`, `pyright` strict, `pytest`),
@@ -80,7 +82,7 @@ Mac-side Hugging Face publication), while keeping fine-tuning (`scrub`,
 Do not create the GitHub repository without explicit owner authorization
 (`owner_gate: true`). Never commit model weights (`HYG-01`), never allow write
 credentials into pod environments, and never add fine-tuning commands in R1
-(R4 tunes in `unpolar-training`, ADR-0081).
+(R6 extends `unpolar-post-training` with fine-tuning, ADR-0081 / ADR-0084).
 
 ## Acceptance
 

@@ -13,7 +13,7 @@ is no. They are the measurable half of the open items in
 the owner decisions they lead to come after the results.
 
 **[user requirement, 2026-12-06]** R1 is inference only
-([ADR-0055](adr/0055-inference-only-until-dss-2027.md)), so 33.14 (the
+([ADR-0055](adr/0055-inference-only.md)), so 33.14 (the
 documents page of imported sites) and 33.17 (the paste-import screen) are
 deferred with the scope they serve, and 33.5 (the capture tokenizer) is
 retired. **[user requirement, 2026-12-21]** 33.18 (redaction on the device)
@@ -91,24 +91,26 @@ alternative for iPhone and iPad.
 | 33.8 | What does a sustained inference session cost in battery? | The energy budget, the lab method | `floor-mobile` + `floor-mac` | [part](measurements/2026-11-27-33-8-energy/index.md): floor iPhone only, 30.8 battery points per hour saturated, so about 2.6 for five minutes; unattended capture fails; the iPad and Mac are wired and cannot discharge (2026-11-27) |
 | 33.9 | How long does the handler keep the model? | Reload cost, prefetch (assigned to card `O13`) | `floor-mobile`, `floor-mac` | [blocked](measurements/2026-11-26-section-33-not-run/index.md) |
 | 33.10 | Does the OS build change the readouts? | The preparation stamp (OS build removed from stamp by ADR-0064) | `floor-mobile`, `floor-mac` | [part](measurements/2026-11-27-floor-iphone/index.md): all three devices ran; no OS build or chip difference moved a readout and the platform did, but that still rests on two-factor pairs, so OS build was dropped from `PreparationStamp` ([ADR-0064](adr/0064-architecture-review-hardening.md)) (2026-11-27) |
-| 33.11 | Do the R1 Safari behaviors of section 6 hold? | Site switches (`optional_host_permissions` deferred to R3) | Simulator, `floor-mobile`, `floor-mac` | [blocked](measurements/2026-11-26-section-33-not-run/index.md) |
+| 33.11 | Do the R1 Safari behaviors of section 6 hold? | Site switches (`optional_host_permissions` deferred to R5) | Simulator, `floor-mobile`, `floor-mac` | [blocked](measurements/2026-11-26-section-33-not-run/index.md) |
 | 33.12 | Does the gaming-tier key admit the floor iPad? | Store settings before submission (assigned to card P17) | `floor-ipad` (`floor-mobile`) | [blocked](measurements/2026-11-26-section-33-not-run/index.md) |
 | 33.13 | Does macOS enforce the handler limit under pressure? | The Mac cap, a helper process (assigned to card 078) | `floor-mac` | [blocked](measurements/2026-11-26-section-33-not-run/index.md) |
-| 33.14 | Can the documents page be read without an Entire account? (Deferred R3) | Imported sites link | Any, logged out | [part](measurements/2026-11-26-33-14-documents-page/index.md): reads logged out, copy not exercised (2026-11-27) |
+| 33.14 | Can the documents page be read without an Entire account? (Deferred R5) | Imported sites link | Any, logged out | [part](measurements/2026-11-26-33-14-documents-page/index.md): reads logged out, copy not exercised (2026-11-27) |
 | 33.15 | Can the lab run the release rows unattended? | Release gates, tasks 017a / 017b | Lab Mac, `floor-mobile`, `floor-mac` | [part](measurements/2026-11-26-section-33-not-run/index.md) |
 | 33.16 | Can Julia-1 run on Core ML in the handler? | A second iOS engine | `floor-mobile` (`iPad Air M3`, [ADR-0065](adr/0065-single-mobile-floor-device.md)) | [not started](measurements/2026-11-26-section-33-not-run/index.md) |
-| 33.17 | Does beta review accept the paste-import screen? | Imported sites in R3 (deferred) | TestFlight | [blocked](measurements/2026-11-26-section-33-not-run/index.md) |
+| 33.17 | Does beta review accept the paste-import screen? | Imported sites in R5 (deferred) | TestFlight | [blocked](measurements/2026-11-26-section-33-not-run/index.md) |
 | 33.18 | Is redaction fast enough, and what does it detect in Polish? | The redaction budget | iPhone Air | [fail on time, pass on recall](measurements/2026-11-26-33-18-redaction/index.md), confirmed on the floor iPhone at p95 8.24 ms (2026-11-27); data detector only. Not run again: no release redacts on the device ([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)) |
 | 33.20 | Do CloudKit encrypted values and two-device CI work for the collection records? | None: no release uses CloudKit ([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)) | Simulator, iPhone Air, MacBook Air M4 | Not planned; added 2026-11-29, never started |
 
 ## 33.3 `pico-t` on the floor iPhone
 
-- **Question.** Does `pico-t` stay under the 130 MB iOS cap on the floor
+- **Question.** Does `pico-t` stay under the 130 MB (`124 MiB` active binary
+  cap; `[historical decimal MB pre-ADR-0072]`) iOS cap on the floor
   iPhone, and what does one item cost there?
 - **Why.** The iPhone is the device that decides iOS inference and has never
   been measured: it was locked during
   [M-2026-11-24](measurements/2026-11-24-decision-runtime-spike/index.md).
-  The iPad peak was 118.3 MB, 11.7 MB under the cap.
+  The iPad peak was 118.3 MB (`112.8 MiB`), 11.7 MB (`11.2 MiB`) under the cap
+  `[historical decimal MB pre-ADR-0072]`.
 - **Method.** The archived feasibility harness, Metal-free with Accelerate
   BLAS, on an unlocked iPhone Air: `n_ctx` 1,024, `n_batch` 512, `n_ubatch` 64
   and 128, `n_seq_max` 2, `n_outputs_max` 2, 4 threads. The footprint by step
@@ -118,8 +120,9 @@ alternative for iPhone and iPad.
 - **Record.** Kernel peak per step and per shape, per-item p50 and p95 by
   number of filters, terminations with their kernel records.
 - **Pass.** At least one shape completes three consecutive fresh processes
-  with a kernel peak at most 130 MB. Latency has no pass rule until the owner
-  sets the per-item target.
+  with a kernel peak at most 130 MB (`124 MiB`, `[historical decimal MB
+  pre-ADR-0072]`). Latency has no pass rule until the owner sets the per-item
+  target.
 - **If it fails.** `pico-t` cannot be the mobile default. In R1 unpolar ships
   **macOS only** (never an empty iOS/iPadOS binary without filtering, App
   Review Guidelines 2.1 and 4.2,
@@ -134,7 +137,9 @@ alternative for iPhone and iPad.
 - **Question.** Does the extension handler process charge more than the app
   process the feasibility tier used?
 - **Why.** Every R1 number must come from the handler (30.10). The ledger's
-  `13.4 MB` allocator entry (`13,400,000 B`, [ADR-0064](adr/0064-architecture-review-hardening.md)) was measured as the gap in an app process (29.4).
+  `13.4 MB` (`12.78 MiB`, `13,400,000 B`, `[historical decimal MB pre-ADR-0072]`,
+  [ADR-0064](adr/0064-architecture-review-hardening.md)) allocator entry was
+  measured as the gap in an app process (29.4).
 - **Method.** A minimal containing app and Safari web extension whose native
   handler loads `pico-t` through the same harness code when a synthetic page
   sends a message, on the required mobile floor device (`iPad Air M3` or
@@ -344,10 +349,10 @@ remain archived for context.
   grant, and `visibilitychange` / `windows.onFocusChanged` / `tabs.onActivated`
   when the user returns to Safari? (`optional_host_permissions`,
   `permissions.request`, and `scripting.registerContentScripts` are forbidden in
-  R1 and deferred to R3 imported sites,
+  R1 and deferred to R5 imported sites,
   [ADR-0064](adr/0064-architecture-review-hardening.md) decision 12.)
 - **Method.** A minimal extension on the simulator, `floor-mobile` and
-  `floor-mac` (and imported fixture host only in R3).
+  `floor-mac` (and imported fixture host only in R5).
 - **Record.** Works or does not, per behavior and platform.
 - **If one does not.** The fallback section 6 lists for it applies, and the
   affected requirement wording changes before the site-switch tasks start.
@@ -415,16 +420,16 @@ Persistent macOS XPC service (`app.unpolar.macos.inference-xpc`) qualification:
 
 ## 33.16 Julia-1 on Core ML in the handler
 
-**Deferred to R3 as Core ML / ANE (`MLState`) fallback backend ([ADR-0055](adr/0055-inference-only-until-dss-2027.md),
+**Deferred to R5 as Core ML / ANE (`MLState`) fallback backend ([ADR-0055](adr/0055-inference-only.md),
 [ADR-0071](adr/0071-r2-custom-model-import-and-free-local-collection-export.md),
 [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md),
 [ADR-0084](adr/0084-r2-engine-first-type-design-and-hardening.md)):**
 evaluating a Core ML / Apple Neural Engine (`MLState`) fallback backend (or
 alternative encoder such as Julia-1) behind `DecisionEngine` / `InferencePort`
-is scoped to R3 ([ANE-01](r2-delivery/tasks/ANE-01-coreml-ane-mlstate-backend.md),
+is scoped to R5 ([ANE-01](r2-delivery/tasks/ANE-01-coreml-ane-mlstate-backend.md),
 gated by `BYOM-01`). R1 uses `llama.cpp` exclusively (`pico-t` CPU on
 iOS/iPadOS; stock `pico` Metal in persistent XPC service on macOS). Historical
-experiment notes remain below for R3 reference.
+experiment notes remain below for R5 reference.
 
 - **Pass.** Outputs within MODEL-05's 0.01 of the reference, and a kernel peak
   at most `124 MiB` in three fresh processes. No answer is compared with
@@ -432,7 +437,7 @@ experiment notes remain below for R3 reference.
 
 ## 33.17 Beta review of the paste-import screen (Deferred to R2)
 
-**Deferred to R2 ([ADR-0055](adr/0055-inference-only-until-dss-2027.md),
+**Deferred to R2 ([ADR-0055](adr/0055-inference-only.md),
 [ADR-0064](adr/0064-architecture-review-hardening.md)):** imported sites and
 `optional_host_permissions` do not ship in R1.
 

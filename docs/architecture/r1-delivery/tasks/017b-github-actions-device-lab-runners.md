@@ -4,9 +4,20 @@ trail: P
 repository: github.com/bajor/unpolar
 depends_on: ["P09", "012"]
 owner_gate: true
-status: Planned
+status: Withdrawn
+withdrawn_by: "ADR-0092"
 ---
-# 017b. Provision self-hosted GitHub Actions `device-lab` runners
+# 017b. Provision self-hosted GitHub Actions `device-lab` runners [Withdrawn]
+
+**[Withdrawn, 2026-12-27 UTC, [ADR-0092](../../adr/0092-local-only-device-testing-and-withdraw-self-hosted-runners.md)]**
+Withdrawn by owner decision so GitHub Actions never executes workflow jobs on
+the owner's personal Mac for public repositories. All physical `floor-mobile`
+and `floor-mac` verification runs locally under `017a` + `tools/device-lock`,
+enforced by project-local verification skills (`SKL-02`), `.githooks/pre-push`,
+and GitHub-hosted validation of committed measurement evidence. Downstream
+cards `026a` and `078a` rewired directly to `P09` / `017a`.
+
+---
 
 **[design choice, [ADR-0067](../../adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md), [ADR-0070](../../adr/0070-github-hosting-and-github-actions-cicd.md)]**
 Local physical device verification (`017a`) unblocks local development (`P09`,

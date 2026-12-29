@@ -46,9 +46,9 @@ winner.
      `SafariWebExtensionHandler` on `floor-mobile` (`iPad Air M3`) and the
      mandatory **admitted >= 8 GB mobile floor real-load gate (ADR-0085)** (12–15 active Safari tabs,
      20 posts x 3–5 filters):
-     - Peak `phys_footprint <= 124 MiB` (`floor-mobile`) and `< 115 MiB` (6 GB
-       iPhone `078p`, 0 Jetsam kills), reporting `cap_headroom_mib` and
-       `jetsam_headroom_mib`;
+     - Peak `phys_footprint <= 124 MiB` (`floor-mobile`) and `< 115 MiB`
+       (admitted >= 8 GB mobile floor `078p`, 0 Jetsam kills), reporting
+       `cap_headroom_mib` and `jetsam_headroom_mib`;
      - Major page faults (`ru_majflt` / `pageins`) compared directly against
        `pico-t Q8_0`;
      - Prefill `p50`/`p95` and sustained 3-question item latency

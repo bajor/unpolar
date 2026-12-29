@@ -3,7 +3,10 @@ id: "037"
 trail: E
 repository: github.com/bajor/unpolar
 depends_on: ["036g", "020a"]
-status: Planned
+status: Done
+completed_at: 2026-12-27
+completed_commit: "8be7800c95ca0d6406c9a6f7fdb70c1d889fe09c"
+completed_ref: "https://entire.com/gh/bajor/-/trails/247/changes/unpolar/46"
 ---
 # 037. Implement the site catalog and manifest generator
 

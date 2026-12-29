@@ -12,8 +12,8 @@ release: R2
 **Withdrawn, 2026-12-24** ([ADR-0083](../../adr/0083-withdraw-deterministic-inference.md)): the deterministic-inference requirement (`REQ-DETERMINISTIC-INFERENCE`, `DEC-03`) is withdrawn from the architecture, so this card does not run. The following material records the earlier design.
 
 **[design choice]** Starts after the R1 release, in R2, which ships before
-the June 2027 talk **[user requirement, 2026-12-17]**
-([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)).
+the mid-2027 milestone **[user requirement, 2026-12-17]**
+([ADR-0075](../../adr/0075-r2-rust-engine.md)).
 Implements the characterization part of REQ-DETERMINISTIC-INFERENCE, before
 choosing a runtime fix. A repeatable current path is a valid finding.
 
@@ -29,7 +29,7 @@ choosing a runtime fix. A repeatable current path is a valid finding.
 1. The inference owner extends `bench/` with the section 35.4 matrix on
    each floor device separately, over the actual release engine and bundled
    model: in R2 that is the Rust core of ENG-04, not llama.cpp
-   ([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)). Cache-bypassed cold/warm runs record input/prompt/token digests,
+   ([ADR-0075](../../adr/0075-r2-rust-engine.md)). Cache-bypassed cold/warm runs record input/prompt/token digests,
    option logits and probability bits, hiding sums and decisions. Public
    records contain synthetic fixtures only.
 2. Find the first differing stage for each mismatch. Separate identical-path

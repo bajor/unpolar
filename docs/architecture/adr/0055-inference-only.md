@@ -2,9 +2,9 @@
 type: ADR
 status: Accepted
 amends: "section 2.0 (scope until June 2027), section 25.4 (release matrix), ADR-0034 (R1 scope), ADR-0035, ADR-0043, ADR-0051 (deferred), ADR-0036 (the iOS trim moves to the inference repository)"
-amended_by: "0058 (Premium collection/training), 0059 (deferred sync scope), 0062 (R1 bundles X and Instagram), 0063 (no iCloud sync in R1), 0064 (storage window in UTF-8 bytes/chars), 0065 (single mobile floor device), 0066 (3 iOS / 9 macOS questions), 0067 (locked 1200/2400 window, live unpolar-architecture, HTTPS artifact hosting), 0068 (et/unpolar/unpolar-sites in R1 via github.com/bajor/unpolar-site-releases), 0069 (R1 ends with TestFlight external beta and website invitations), 0075 (R1 and then R2 ship before the talk; the talk shows the project's own Rust engine), 0077 (late-R1 unpolar-post-training repo for weight-preserving BF16->Q4_K_M quantization, 40k vocab trim on RunPod, and public HF publication of pico-t; fine-tuning remains R2/R3)"
+amended_by: "0058 (Premium collection/training), 0059 (deferred sync scope), 0062 (R1 bundles X and Instagram), 0063 (no iCloud sync in R1), 0064 (storage window in UTF-8 bytes/chars), 0065 (single mobile floor device), 0066 (3 iOS / 9 macOS questions), 0067 (locked 1200/2400 window, live unpolar-architecture, HTTPS artifact hosting), 0068 (et/unpolar/unpolar-sites in R1 via github.com/bajor/unpolar-site-releases), 0069 (R1 ends with TestFlight external beta and website invitations), 0075 (R1 and then R2 ship before the mid-2027 milestone; R2 delivers the project's own Rust engine), 0077 (late-R1 unpolar-post-training repo for weight-preserving BF16->Q4_K_M quantization, 40k vocab trim on RunPod, and public HF publication of pico-t; fine-tuning remains R2/R3)"
 ---
-# ADR-0055: Until DSS 2027, unpolar is an inference project
+# ADR-0055: Until mid-2027, unpolar is an inference project
 
 **Amended on 2026-12-19 UTC by
 [ADR-0077](0077-r1-post-training-repo-bf16-q4-quantization-and-hf-publication.md):**
@@ -15,11 +15,10 @@ qualification, and Mac-side public Hugging Face publication of `pico-t`);
 fine-tuning (`scrub`, `cluster`, `train`, `measure`) stays deferred to R2/R3.
 
 **Amended on 2026-12-18 UTC by
-[ADR-0075](0075-r2-before-the-talk-and-one-rust-engine.md):** R1 and then
-R2 (its whole scope, ADR-0071 and ADR-0074) both ship before the talk, and the
-talk's subject is the project's own Rust engine on existing kernels, which
+[ADR-0075](0075-r2-rust-engine.md):** R1 and then
+R2 (its whole scope, ADR-0071 and ADR-0074) both ship before the mid-2027 milestone, and R2 delivers the project's own Rust engine on existing kernels, which
 replaces llama.cpp in R2. R1 stays inference only; R3 Premium stays later.
-Where the text below defers an R2 capability until after the talk,
+Where the text below defers an R2 capability until after the mid-2027 milestone,
 ADR-0075 moves it before.
 
 **Amended on 2026-12-08–10 by [ADR-0062](0062-r1-bundles-x-and-instagram.md),
@@ -39,11 +38,8 @@ below are historical; other decisions stand.
 
 ## Context
 
-**[user requirement, 2026-12-06]** The owner set one goal for the project
-until June 2027: develop unpolar deliberately, understand how its inference
-engine works, and make that engine faster and leaner on the iPhone, iPad and
-Mac, so that the work can be presented at Data Science Summit AI Edition in
-Warsaw in June 2027. Fine-tuning a model is not part of that goal for now.
+**[user requirement, 2026-12-06]** The goal is to understand the inference engine
+and make it faster and leaner on the iPhone, iPad and Mac. Fine-tuning a model is not part of that goal for now.
 The device limits and objective measurement steer the work.
 
 Until this record, R1 held local collection (minus and undo, OK samples,
@@ -59,12 +55,12 @@ The R1 backlog held 256 tasks
 The owner plans to generate R1 with coding agents during a break from
 2026-12-21 to 2027-01-04, on the stock engine (llama.cpp `b12110` through
 `DecisionKit`), and then to spend about 5 to 6 hours a week on the engine
-until the talk: optimizing llama.cpp within the limits, or writing an engine
+until the mid-2027 milestone: optimizing llama.cpp within the limits, or writing an engine
 of their own where the measurements justify it.
 
 ## Decision
 
-1. **One goal [user requirement, 2026-12-06].** Until the talk every change
+1. **One goal [user requirement, 2026-12-06].** Until the mid-2027 milestone every change
    serves on-device inference: the engine, its measurement, and the product
    path that puts it in front of real posts in Safari.
 2. **R1 is inference only [user requirement, 2026-12-06].** R1 ships the
@@ -74,16 +70,16 @@ of their own where the measurements justify it.
    defaults (stock `basal-omni-pico` on the Mac, `pico-t` on iPhone and iPad),
    the memory guard and governor, the performance qualification, the project
    website and the authorized release.
-3. **Deferred until after the talk [user requirement, 2026-12-06].** Local
+3. **Deferred until after the mid-2027 milestone [user requirement, 2026-12-06].** Local
    collection (minus and undo, OK samples, the collection choice, redaction,
    the collected-data screens, retention and statistics), export and training
    (R2, the training repository, the measured release, the comparison with
    earlier releases, the distillation study), Premium, model import, choice
    and rollback, imported site documents and iCloud sync. They are deferred,
    not rejected: their requirements, ADRs, sections and cards stay as the
-   recorded intent for the release after the talk, and their REQ IDs stay
+   recorded intent for the release after the mid-2027 milestone, and their REQ IDs stay
    defined in the docs/02 table. Section 25.4 schedules them in R2, the
-   release after the talk, before its export and training, and their cards
+   release after the mid-2027 milestone, before its export and training, and their cards
    have the status `Deferred`.
 4. **What changes in the kept scope [design choice].**
    1. The iOS default `pico-t` is produced in the inference repository. The
@@ -92,7 +88,7 @@ of their own where the measurements justify it.
       so card 071 moves from the training repository, which R1 no longer
       creates, to `et/unpolar/unpolar-inference`
       ([ADR-0036](0036-separate-training-repository.md) keeps the rest of its
-      decision for the release after the talk).
+      decision for the release after the mid-2027 milestone).
    2. Nothing an item contains is stored. The storage window of
       [section 30.5](../30-inference-placement.md#305-filters-at-inference)
       item 2 is the **state window**: the most of an item's text the model

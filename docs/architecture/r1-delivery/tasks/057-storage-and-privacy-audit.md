@@ -21,7 +21,7 @@ status: Planned
 1. Audit actual app/extension files, atomic staging/temp paths, logs,
    diagnostic attachments and backup flags through the R1 inference scope
    ([ADR-0034](../../adr/0034-inference-ships-in-r1.md),
-   [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
+   [ADR-0055](../../adr/0055-inference-only.md),
    [ADR-0064](../../adr/0064-architecture-review-hardening.md) decision 10):
    filter editing and "Try it" on typed text, the preparation and read-only
    mapping of bundled defaults from `UnpolarBundledModel.framework`, the

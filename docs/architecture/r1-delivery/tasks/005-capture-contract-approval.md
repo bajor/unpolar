@@ -24,7 +24,7 @@ completed_ref: "https://entire.com/gh/bajor/-/trails/99/changes/unpolar-architec
 
 **[2026-12-06, amended 2026-12-10 and 2026-12-11]** Former capture-hashing and
 redaction steps (1 and 2) are deferred to R2 Free opt-in collection (`027`–`029`,
-[ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
+[ADR-0055](../../adr/0055-inference-only.md),
 [ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md));
 in R1 this card delivers steps 3 and 4.
 

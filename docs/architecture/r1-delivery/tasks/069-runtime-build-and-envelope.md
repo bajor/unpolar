@@ -3,7 +3,10 @@ id: "069"
 trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["066a", "066l", "069p"]
-status: Planned
+status: Done
+completed_at: 2026-12-27
+completed_commit: "6d671aa96ad6ba42b4b77bd393e12a58321e7d81"
+completed_ref: "https://entire.com/gh/bajor/-/trails/245/changes/unpolar-inference/31"
 ---
 # 069. Pin the llama.cpp build and the runtime envelope
 

@@ -4,24 +4,23 @@ status: Proposed
 ---
 # 34. Inference optimization program
 
-**[user requirement, 2026-12-06]** After R1 the project has one job until the
-Data Science Summit AI Edition talk in June 2027: understand the decision
+**[user requirement, 2026-12-06]** After R1 the project has one job until the mid-2027 milestone: understand the decision
 inference and make it faster and leaner on `floor-mobile` (and optional
 `floor-iphone`), inside the device limits, with every step decided by a
 measurement
-([ADR-0055](adr/0055-inference-only-until-dss-2027.md)). This section owns the
+([ADR-0055](adr/0055-inference-only.md)). This section owns the
 program: the limits, the metrics, the baseline, the rules for an experiment,
 the leads, the decision between patching llama.cpp and writing an engine, and
-what the talk shows. The experiments themselves are cards in the
+the engine evaluation. The experiments themselves are cards in the
 [optimization backlog](optimization-delivery/README.md). The owner's weekly
 plan that walks through them is published at
 <https://bajor.github.io/unpolar-performance/plan.html>, and the measured
 trajectory at <https://bajor.github.io/unpolar-performance/postep.html>.
 
 **[user requirement, 2026-12-18 UTC]** The program measures the project's
-own engine: R2 ships before the talk, the Rust core of track ENG on existing
+own engine: R2 ships before the mid-2027 milestone, the Rust core of track ENG on existing
 ggml kernels replaces llama.cpp in R2, and gate G1 is decided for it
-([ADR-0075](adr/0075-r2-before-the-talk-and-one-rust-engine.md)). B0, the profile and the memory map of llama.cpp (O01 to
+([ADR-0075](adr/0075-r2-rust-engine.md)). B0, the profile and the memory map of llama.cpp (O01 to
 O04, O13) stay the trajectory's start. O05 to O08, O10 and O11 measure
 settings of R1's engine; a result carries over to the Rust engine only where
 its core reproduces it, and O12 re-measures it there **[assumption]**. O12,
@@ -51,7 +50,7 @@ unadoptable, whatever it gains; changing a limit is the owner's decision.
 | Model artifact, iOS | 572 MiB | 29.3, MODEL-01 to 03 | A larger vocabulary or model |
 | Numerical drift | Every fixture probability within 0.01 of the stock engine (or PyTorch/CPU reference for non-BLAS Q8_0 kernels per M-2026-12-09) on the same device, gate decisions unchanged except within 0.01 of a threshold | MODEL-05 | Arithmetic that moves readouts further |
 | Weights | `Q8_0` baseline, or late-R1 single-step BF16-derived `Q4_K_M` (fallback `Q5_K_M`) once qualified by `071b`/`071e` ([ADR-0077](adr/0077-r1-post-training-repo-bf16-q4-quantization-and-hf-publication.md)); always mapped read-only, never repacked or copied at runtime | PERF-08, MODEL-04 | Unqualified lower-bit quantization, runtime repacked layouts |
-| Compute on iPhone and iPad | CPU only: Metal is not linked | [30.2](30-inference-placement.md#302-shared-design), PERF-08 | GPU kernels on iOS; the Neural Engine only through R3's Core ML adapter [ANE-01](r2-delivery/tasks/ANE-01-coreml-ane-mlstate-backend.md), if it qualifies |
+| Compute on iPhone and iPad | CPU only: Metal is not linked | [30.2](30-inference-placement.md#302-shared-design), PERF-08 | GPU kernels on iOS; the Neural Engine only through R5's Core ML adapter [ANE-01](r2-delivery/tasks/ANE-01-coreml-ane-mlstate-backend.md), if it qualifies |
 | Sequences | One per `llama_decode`, `n_seq_max` 2 | PERF-08 | Batching items or questions into one decode |
 | Context, iOS | `n_ctx` 1,024 | [30.3](30-inference-placement.md#303-ios-and-ipados-profile-ios-decision) | Longer states without memory to pay for them |
 | Prompts | Never shortened for speed | REQ-RUNTIME-PROMPTS | Cutting the state or the question |
@@ -77,26 +76,37 @@ A difference inside the threshold is "no effect", whichever way it points.
 
 ## 34.3 The baseline B0 and today's numbers
 
-**B0 [design choice]** is card 078's qualifying run: the production
-`BasalRuntime` on the stock llama.cpp `b12110` build of 30.2, in a real Safari
-extension handler, on the required floor devices (`floor-mobile` — iPad or
-iPhone, [ADR-0065](adr/0065-single-mobile-floor-device.md) — plus `floor-mac`),
-three fresh processes per shape. Every experiment is compared with B0, or with
-the last adopted state when that is named, and M3 against the stock
-engine (or PyTorch/CPU FP32 reference for `O07` non-BLAS checks).
+**B0 (`B0-078` vs `B0-R1-065a`) [design choice].** The optimization trajectory
+has two distinct named baselines:
+- **`B0-078`** (start of the R1 trajectory): card `078`'s qualifying run of
+  production `BasalRuntime` on stock `llama.cpp` `b12110` (30.2) in a real
+  Safari extension handler on `floor-mobile` ([ADR-0065](adr/0065-single-mobile-floor-device.md))
+  and persistent XPC service on `floor-mac`, three fresh processes per shape.
+  R1 optimization steps (`O01`–`O11`, `O13`) compare against `B0-078` (or the
+  last adopted state), and M3 against the stock engine (or PyTorch/CPU FP32
+  reference for `O07` non-BLAS checks).
+- **`B0-R1-065a`** (frozen 3-device R1 baseline for R2 `PERF-13` and `O15`):
+  the complete physical-device baseline of the shipped R1 release (`065`)
+  captured across all three floor devices (`floor-mac`, `floor-ipad`,
+  `floor-iphone`) in card
+  [065a](r1-delivery/tasks/065a-r1-full-device-performance-baseline-before-r2.md)
+  and published in `unpolar-performance` before R2 starts. Every R2 Rust engine
+  milestone (`ENG-05`, `PERF-13`, `O12`, `O14`, `O15`) compares against
+  `B0-R1-065a`.
 
 Until card 078 runs, the references are the active required `floor-ipad` (`iPad Air M3`) handler and `floor-mac` (`Mac16,12`) Metal runs from [M-2026-12-09](measurements/2026-12-09-review-measurements/index.md) alongside the earlier optional `floor-iphone` app-process rows ([M-2026-11-27](measurements/2026-11-27-floor-iphone/index.md)) **[measured]**:
 - Active `floor-ipad` (`33.4` real Safari handler, `pico-t` `n_ubatch=64`, `s256`): `107.89 MiB` peak (`cap_headroom_mib = 16.11 MiB`, `jetsam_headroom_mib = 72.11 MiB`), `967.1 ms` prefill, `192.5 ms` median per question, `~1,545 ms` for 3 questions.
 - Active `floor-mac` (`Mac16,12` M4 Metal `n_gpu_layers=-1`, `u128`, `s256`): `224.9 MiB` peak (`cap_headroom_mib = 505.1 MiB` under `730 MiB` XPC service cap), `337.1 ms` for 3 questions (`~47 ms` marginal per question, `~620–720 ms` for 9 questions).
-- Optional `floor-iphone` app-process rows (qualify nothing):
+- Optional `floor-iphone` app-process rows (qualify nothing; binary `MiB` with
+  `[historical decimal MB pre-ADR-0072]` in parentheses):
 
-| Shape on the floor iPhone (`pico-t`, `n_ctx` 1,024) | Item time | Peak |
+| Shape on the floor iPhone (`pico-t`, `n_ctx` 1,024) | Item time | Peak (`MiB` / historical `MB`) |
 |---|---:|---:|
-| State of 256 tokens, 1 question, `n_ubatch` 64 | 1,339 ms | 118.69 MB |
-| Same, `n_ubatch` 128 | 1,267 ms | 127.31 MB |
-| State of 256 tokens, 10 questions, `n_ubatch` 64 | 3,656 ms | 118.98 MB |
-| Same, `n_ubatch` 128 | 3,173 ms | 127.67 MB |
-| 10 questions, three fresh processes, `n_ubatch` 64 | 4,170 to 4,400 ms | 118.88 to 118.93 MB |
+| State of 256 tokens, 1 question, `n_ubatch` 64 | 1,339 ms | `113.19 MiB` (`118.69 MB`) |
+| Same, `n_ubatch` 128 | 1,267 ms | `121.41 MiB` (`127.31 MB`) |
+| State of 256 tokens, 10 questions, `n_ubatch` 64 | 3,656 ms | `113.47 MiB` (`118.98 MB`) |
+| Same, `n_ubatch` 128 | 3,173 ms | `121.76 MiB` (`127.67 MB`) |
+| 10 questions, three fresh processes, `n_ubatch` 64 | 4,170 to 4,400 ms | `113.37–113.42 MiB` (`118.88–118.93 MB`) |
 
 Read with the cost model `item_ms = state_prefill(S) + N × c`
 **[computed from those rows]**:
@@ -110,9 +120,9 @@ Read with the cost model `item_ms = state_prefill(S) + N × c`
 - The state prefill of 256 tokens is therefore about 1,070 to 1,115 ms, about
   230 to 240 tokens per second, and it is most of one item.
 - `n_ubatch` 128 saves 5.4% of one item with one question (1,339 to
-  1,267 ms) for 8.6 MB of peak. The 13% quoted elsewhere is the ten-question
-  shape, which iPhone and iPad no longer run since ADR-0045 (up to 3 questions
-  since ADR-0066).
+  1,267 ms) for `8.2 MiB` (`8.6 MB` `[historical decimal MB pre-ADR-0072]`) of
+  peak. The 13% quoted elsewhere is the ten-question shape, which iPhone and
+  iPad no longer run since ADR-0045 (up to 3 questions since ADR-0066).
 - A fresh process is about 14% slower than a warm one, and a sustained
   session settles at 1.30 to 1.37 times the fresh-process time
   ([M-2026-11-27 energy](measurements/2026-11-27-33-8-energy/index.md)).
@@ -132,7 +142,7 @@ Read with the cost model `item_ms = state_prefill(S) + N × c`
 4. **Adoption [design choice].** The owner adopts a change when M1 or M2
    improves beyond its noise threshold, no metric regresses beyond its
    threshold, and M3 stays within 0.01 of the stock engine (or PyTorch/CPU
-   FP32 reference generated in `O07` / `unpolar-training` for non-BLAS Q8_0
+   FP32 reference generated in `O07` / `unpolar-post-training` for non-BLAS Q8_0
    kernels).
    The gates below enforce the limits; the adoption itself is recorded in the experiment's
    measurement record with the owner's name for the decision.
@@ -141,14 +151,18 @@ Read with the cost model `item_ms = state_prefill(S) + N × c`
    `unpolar-performance` (PERF-12), and the progress page lists the
    step with its M1, M2 and M3.
 6. **A rejected change keeps its record [guidance].** Why a technique did not
-   help is a result the talk can show.
+   help is a result worth reporting.
 
-Gates that guard every step, with no new gate: PERF-11 (`main`, `perf/*`,
+Gates that guard every step, with no new R1 gate: PERF-11 (`main`, `perf/*`,
 `bump/*`, nightly and release device-lab runs of the inference repository
 measured on the floor devices against its contract; host-safe local `pre-push`),
 PERF-08 (the envelope), PERF-03 (the ledger), MODEL-05 (drift against the
 reference), BUDGET-03 (values cite records) and PERF-12 (advisory/weekly
-reports). Rules 2 and 6 are guidance only.
+reports). From R2 (`CLASS-R2-01`, [ADR-0096](adr/0096-r2-r3-formal-engine-classification-parity-verification.md)),
+`O12` and R3 optimization steps additionally enforce blocking `CLASS-01`
+(`verify-engine-classification`, non-chaining against frozen `b12110`
+references with `0` flips outside the `0.01` threshold band). Rules 2 and 6 are
+guidance only.
 
 ## 34.5 Leads
 
@@ -198,16 +212,36 @@ measures it.
 7. **Up to 9 Mac / 3 iOS questions.** The template, system message and `State:`
    header are 37 tokens on every item
    ([M-2026-11-24](measurements/2026-11-24-decision-runtime-spike/index.md));
-   keeping their immutable prefix state between items is restricted to
-   `macos-decision` (`505 MiB` headroom) and **forbidden on `ios-decision`**,
-   where a third Gated DeltaNet slot (`+19.27 MiB`) would breach the `115 MiB`
-   real-load gate in R1 (`llama.cpp` 2-slot `llama_memory_seq_cp`) and conflict
-   with R2 `EngineSession` full-arena reset between items
+   keeping their immutable prefix state between items is gated fail-closed by
+   per-profile `allow_system_prefix_slot: bool` (default `false`; `true` on
+   `macos-decision` with `505 MiB` headroom and opt-in for R4 desktop profiles,
+   modeled in R2 as optional `PrefixReuseStrategy::SystemPrefix3Slot` where a
+   single language-bound GDN `seq_sys` slot plus KV prefix `[0..37)` survive
+   inter-item `reset_or_cancel()` while post slots `seq0`/`seq1` and KV
+   `[37..n_ctx)` are cleared) and **hard-rejected wherever
+   `allow_system_prefix_slot != true`** — including `ios-decision` and
+   `macos-cpu-ref` (`PlanReject::SystemPrefixSlotNotAllowed` in
+   `verify_profile_policy`),
+   where a third Gated DeltaNet slot (`+19.27 MiB`) on iOS would breach the `115 MiB`
+   real-load gate and conflict with iOS's 2-slot full-arena reset between items
    ([ADR-0066](adr/0066-three-ios-nine-macos-questions.md),
    [ADR-0085](adr/0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md)).
 
 Every technique the engine analyses rate for unpolar, with its reason:
 <https://bajor.github.io/open-source-inference-engines/unpolar/>.
+Immediately after R2 ships the modular Rust engine before the mid-2027 milestone,
+**Release R3** ([section 38](38-r4-engine-optimization.md),
+[ADR-0091](adr/0091-r4-engine-optimization-from-open-source-catalog-and-release-shift.md),
+[ADR-0094](adr/0094-r2-autonomous-perf-hillclimbing-guardrails-and-r4-linux-multitrack-factory.md),
+[ADR-0095](adr/0095-swap-r3-r4-apple-first-opt-rulesets-and-device-reachability.md),
+cards `R3-00a`..`R3-08`, gates `OPT-01`, `OPT-GUARD-01`, `DEV-REACH-01`)
+dedicates an entire Apple-first release exclusively to systematically
+implementing and measuring the prioritized techniques from that catalog
+(developed/screened on `linux-opt-host`, authoritatively verified and shipped
+on **Apple Mac + iPad only**, zero Windows/Android variants in R3, producing
+benchmark evidence), before **Release R4** adds multi-platform Chrome & Firefox
+builds and runs the Windows/Linux Vulkan + Android `arm64` CPU optimization
+pass (`R4-05`).
 
 **Offline-packed weights [design choice, experiment candidate].** Compare
 the existing Q8_0 file with a file whose tensor blocks are arranged for one
@@ -224,7 +258,7 @@ training and does not change the R1 artifact or PERF-08.
 
 ## 34.6 Gate G1: patch llama.cpp or write an engine
 
-**Decided by [ADR-0075](adr/0075-r2-before-the-talk-and-one-rust-engine.md)
+**Decided by [ADR-0075](adr/0075-r2-rust-engine.md)
 [design choice, derived from the user requirement of 2026-12-18 UTC].** The program's engine
 is the project's own Rust core of track ENG
 ([ADR-0074](adr/0074-r2-modular-rust-engine-pluggable-backends-and-tokenizer.md))
@@ -267,10 +301,9 @@ REL-02 and PERF-11
 ([ADR-0052](adr/0052-engine-releases-flow-into-the-app.md)), and replaces
 llama.cpp in that release (ENG-05).
 
-## 34.7 What the talk shows
+## 34.7 Engine evaluation
 
-**[user requirement, 2026-12-18 UTC; ADR-0074, ADR-0075]** At Data Science
-Summit AI Edition (June 2027), the talk's unifying subject is the project's
+**[user requirement, 2026-12-18 UTC; ADR-0074, ADR-0075]** Evaluate the project's
 **modular on-device inference engine** (shared Rust core on existing kernels,
 independent selectable tokenizer with Single Vocab Ownership, declarative build
 configurator, replacing `llama.cpp`'s model layer in R2):
@@ -295,7 +328,6 @@ configurator, replacing `llama.cpp`'s model layer in R2):
    the profile of `llama.cpp` (`B0`, condition 1 of 34.6), the Rust engine's
    measured trajectory from it across pluggable backends and declarative target
    configs ([ADR-0074](adr/0074-r2-modular-rust-engine-pluggable-backends-and-tokenizer.md),
-   [ADR-0075](adr/0075-r2-before-the-talk-and-one-rust-engine.md)).
+   [ADR-0075](adr/0075-r2-rust-engine.md)).
 
-No number reaches a slide without a measurement record. The demo is recorded
-on the device, so the talk does not depend on a live run.
+Link each published number to its on-device measurement record.

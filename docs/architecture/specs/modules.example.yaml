@@ -1,9 +1,9 @@
-# R3 free-tier configuration example (includes R3 BYOM REQ-USER-MODELS and
-# imported sites REQ-IMPORTED-SITES; R1 and R2 closures omit R3 requirements
+# R5 free-tier configuration example (includes R5 BYOM REQ-USER-MODELS and
+# imported sites REQ-IMPORTED-SITES; R1 and R2 closures omit R5 requirements
 # per REL-01 and ADR-0084). unpolar has one free tier and no Premium (ADR-0081).
 schema: 1
 target_tier: Free
-target_release: R3
+target_release: R5
 root_set:
   - AGENTS.md
   - CLAUDE.md

@@ -14,7 +14,7 @@ completed_ref: "https://entire.com/gh/bajor/-/trails/34/changes/unpolar/7"
 the macOS app and every other active R1 component have their own changelog. A
 root skill requires each new capability to have an entry in every component
 whose behavior it changes before a trail is created. (The training pipeline
-adds its changelog when R2 standalone / R3+ Premium training starts, `ADR-0071`.)
+adds its changelog when R2 standalone / R5+ Premium training starts, `ADR-0071`.)
 
 ## Read first
 

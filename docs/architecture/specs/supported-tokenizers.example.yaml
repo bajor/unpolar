@@ -1,0 +1,75 @@
+# Example R2 supported tokenizer manifest (ADR-0074, ADR-0084, ADR-0085, gate TOK-02).
+# Canonical location in github.com/bajor/unpolar-inference: contract/supported-tokenizers.yaml
+# Protected path (POL-01) and contract artifact (changes to supported families bump contract/VERSION under MODEL-08).
+# Defines the closed R2 allowlist of tokenizer families, pre-tokenizer schemas,
+# Unicode normalization pin, differential oracle pin, and 3-tier TOK-02 compatibility
+# checks (including semantic Tier 3 prompt-fit verification without MODEL-05 coupling).
+# Not used in R1 (ADR-0055).
+schema_version: 1
+release: R2
+canonical_path_in_inference: contract/supported-tokenizers.yaml
+
+unicode_pin:
+  version: "15.1.0"
+  license: "Unicode-3.0"
+  canonical_nfc_table_generator: "cargo xtask gen-nfc-tables --unicode-version 15.1.0"
+
+oracle_pin:
+  provider: huggingface-tokenizers
+  crate_or_package: tokenizers
+  pinned_version: "<pinned in ENG-03 via Cargo.lock / pyproject.toml>"
+  note: "Hugging Face `tokenizers` (loaded from the model's `tokenizer.json`) is the sole R2 differential parity oracle; legacy llama.cpp is never used as a tokenizer oracle after ENG-05."
+
+supported_families:
+  - id: tok-bpe-bytelevel
+    activation_release: R2
+    uvocab_format_version: 1
+    uvocab_magic: "UVOCAB01"
+    pretokenizers:
+      - qwen35
+      - qwen2
+    normalizers:
+      - nfc
+    special_token_handling:
+      dec01_boundary_segmentation: true
+      control_flag_bit: 4  # bit 4 = is_control (CONTROL vs USER_DEFINED such as <think>/</think>)
+      excluded_from_piece_hash_table:
+        - is_special
+        - is_control
+        - "[PAD]"
+    canonical_vocab_sha256:
+      excludes_header_metadata:
+        - bos_id
+        - eos_id
+        - unk_id
+        - add_bos
+        - add_eos
+      merge_order: sorted_left_id_right_id
+    required_boundary_vectors:
+      languages: [en, pl]
+      include_nfd_decomposed_polish: true
+      include_4byte_emoji_and_zwj: true
+      include_special_markers:
+        - "<|im_start|>"
+        - "<|im_end|>"
+        - "<think>"
+        - "</think>"
+        - "<|endoftext|>"
+    tier3_prompt_fit_check:
+      fixture_path: "contract/prompt-fit-33-7-en-pl.json"
+      storage_char_limit: 1200
+      min_post_token_allowance: 600
+      checks:
+        - "Exact post-NFC prompt token count <= n_ctx - min_post_token_allowance on every EN/PL prompt-fit vector"
+        - "Single-token option-marker lookup (`A`/`B` or calibrated option IDs) matches `tokenizer.json` and `uvocab` v1 bit-for-bit"
+        - "No MODEL-05 logit or runtime inference dependency inside TOK-02"
+
+  # R5+ future families (deferred; rejected by R2 build config and TOK-02):
+  - id: tok-unigram-spm
+    activation_release: R5
+    pretokenizers: [metaspace]
+    normalizers: [nfkc, nfc]
+  - id: tok-wordpiece
+    activation_release: R5
+    pretokenizers: [bert]
+    normalizers: [nfc]

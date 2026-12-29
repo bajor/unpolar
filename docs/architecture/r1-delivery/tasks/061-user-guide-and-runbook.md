@@ -21,7 +21,7 @@ status: Planned
 1. Document clean installation, agreement, Safari enablement/access, site
    choice (X and Instagram, on by default), withdrawal, local reset and the R1
    inference scope as shipped ([ADR-0034](../../adr/0034-inference-ships-in-r1.md),
-   [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
+   [ADR-0055](../../adr/0055-inference-only.md),
    [ADR-0062](../../adr/0062-r1-bundles-x-and-instagram.md),
    [ADR-0066](../../adr/0066-three-ios-nine-macos-questions.md)): writing the
    one filter of each canonical domain (`x.com`, `instagram.com`), with up to 3
@@ -35,10 +35,12 @@ status: Planned
 2. Explain device storage, backup exclusion, platform protection limits,
    and `uninstall/reinstall` behavior accurately (including macOS App Group
    persistence in `~/Library/Group Containers/` and running `041a`'s local
-   reset before uninstalling when a clean slate is desired). State that
-   unpolar collects no user data, syncs nothing through iCloud and has no paid
-   features, in this and every later release (REQ-NO-COLLECTION,
-   REQ-CONFIG-SYNC, REQ-FREE, [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
+   reset before uninstalling when a clean slate is desired). State that this
+   R1 release collects no user data and has no paid features, and that unpolar
+   never syncs through iCloud or runs subscriptions or background developer
+   collection (REQ-NO-COLLECTION, REQ-CONFIG-SYNC, REQ-FREE,
+   [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
+   [ADR-0088](../../adr/0088-r6-optional-paid-one-time-automated-personalized-training.md)).
    Do not present R1 as the full future V1.
 3. Consolidate the existing feature runbook into the local `verify-unpolar`
    skill (initially created in task 022): explicit destinations, synthetic

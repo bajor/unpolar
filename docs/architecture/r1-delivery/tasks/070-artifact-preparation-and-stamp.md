@@ -3,7 +3,10 @@ id: "070"
 trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["068"]
-status: Planned
+status: Done
+completed_at: 2026-12-27
+completed_commit: "8d4809ab251f22fac7dc9950e471a19e28d34d44"
+completed_ref: "https://entire.com/gh/bajor/-/trails/255/changes/unpolar-inference/34"
 ---
 # 070. Provide artifact preparation and the stamp
 

@@ -2,12 +2,12 @@
 type: ADR
 status: Proposed
 amends: "0035 (redaction leaves names, so an imported document can store one)"
-amended_by: "0055 (inference-only R1 until DSS 2027), 0058 (Premium-only collection and training in R2+), 0064 (deferred until after the talk with Premium collection; section 31.2), 0081 (redaction applies only to the project's corpora)"
+amended_by: "0055 (inference-only R1 until mid-2027), 0058 (Premium-only collection and training in R2+), 0064 (deferred until after the mid-2027 milestone with Premium collection; section 31.2), 0081 (redaction applies only to the project's corpora)"
 ---
 # ADR-0046: Redaction also removes handles and the names Apple's tagger finds
 
-**Amended on 2026-12-06–09 by [ADR-0055](0055-inference-only-until-dss-2027.md), [ADR-0058](0058-premium-collection-and-training.md), and [ADR-0064](0064-architecture-review-hardening.md):**
-all collection and on-device redaction wait for R2+ Premium after DSS 2027 (`R1` performs inference only with zero redaction or stored post text).
+**Amended on 2026-12-06–09 by [ADR-0055](0055-inference-only.md), [ADR-0058](0058-premium-collection-and-training.md), and [ADR-0064](0064-architecture-review-hardening.md):**
+all collection and on-device redaction wait for R2+ Premium after mid-2027 (`R1` performs inference only with zero redaction or stored post text).
 
 ## Context
 
@@ -117,13 +117,13 @@ Rejected:
 PRIV-01 in [section 20](../20-enforcement.md#203-gate-catalog) and the 33.18
 re-run in [section 33](../33-r1-experiments.md#3318-redaction-speed-and-what-it-finds-in-polish).
 
-## Amendment of 2026-12-06: redaction runs in the background, after the talk
+## Amendment of 2026-12-06: redaction runs in the background, after the mid-2027 milestone
 
 **[user requirement, 2026-12-06]** Redaction left R1 with collection
-([ADR-0055](0055-inference-only-until-dss-2027.md)). Reviewing the answers of
+([ADR-0055](0055-inference-only.md)). Reviewing the answers of
 2026-12-05 on the iPad, the owner chose the second of the two options that
 [section 31.2](../31-privacy-consent-and-legal-notices.md#312-redaction-on-the-device-before-storage)
-step 3 left open, for the release after the talk: "W R2 – redagowane w tle –
+step 3 left open, for the release after the mid-2027 milestone: "W R2 – redagowane w tle –
 queue, zapis już zredagowanego" (in R2, redacted in the background, a queue,
 the already redacted text is written).
 
@@ -142,7 +142,7 @@ the already redacted text is written).
    only in memory while it waits in the queue.
 3. **Still open.** The queue's bound, the timeout and the `redactor` ledger
    entry are set from the 33.18 re-run with all three finders, when the
-   release after the talk schedules collection (task 026c steps 1 and 2).
+   release after the mid-2027 milestone schedules collection (task 026c steps 1 and 2).
    Then the `Capture` contract of section 7 takes the mark first and its
    text after, and PRIV-01's `redaction_p95_ms_per_item` becomes the
    queue's bound.

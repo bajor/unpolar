@@ -2,7 +2,7 @@
 type: ADR
 status: Proposed
 amends: "0028 (site plugins are bundled code only)"
-amended_by: "0038, 0041 (an import is saved on; supersession keeps choices), 0044 (R1 bundles only x), 0046 (redaction also removes handles and the names the tagger finds), 0055 (deferred until after the talk), and 0062 (R1 bundles x and instagram)"
+amended_by: "0038, 0041 (an import is saved on; supersession keeps choices), 0044 (R1 bundles only x), 0046 (redaction also removes handles and the names the tagger finds), 0055 (deferred until after the mid-2027 milestone), and 0062 (R1 bundles x and instagram)"
 ---
 # ADR-0035: An imported site plugin is a document the user pastes
 

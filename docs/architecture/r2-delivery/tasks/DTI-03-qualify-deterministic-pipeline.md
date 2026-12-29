@@ -26,7 +26,7 @@ runtime mechanism or make training a prerequisite.
 ## Deliver
 
 1. The product owner pins the first qualified DecisionKit release after
-   ENG-05, whose engine is the Rust core ([ADR-0075](../../adr/0075-r2-before-the-talk-and-one-rust-engine.md)). Bind its
+   ENG-05, whose engine is the Rust core ([ADR-0075](../../adr/0075-r2-rust-engine.md)). Bind its
    execution policy into cache/preparation identity; invalidate on model,
    runtime, or execution-policy changes (never OS build or app build number
    alone, preserving the `PreparationStamp` invariant of

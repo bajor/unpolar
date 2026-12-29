@@ -16,7 +16,7 @@ release: R2
 in R2, optional user-authorized data collection, private iCloud capture sync
 and local self-export belong to the **free, open-source product**
 (`github.com/bajor/unpolar`, Apache-2.0), while R1 remains strictly
-inference-only ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)).
+inference-only ([ADR-0055](../../adr/0055-inference-only.md)).
 
 ## Read first
 

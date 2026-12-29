@@ -15,7 +15,7 @@ sync w ogóle R1, natomiast w R2 będziemy jedynie do synchronizowania
 zebranych danych używać" (no iCloud sync at all in R1; from R2, iCloud is
 used only to synchronize collected data).
 
-[ADR-0055](0055-inference-only-until-dss-2027.md) had already deferred sync
+[ADR-0055](0055-inference-only.md) had already deferred sync
 out of R1, and [ADR-0059](0059-r2-capture-sync-and-free-model-import.md)
 had limited CloudKit to Premium collection in R2. Two things were still
 open. The collection choice kept its own sync rule

@@ -5,11 +5,11 @@ repository: github.com/bajor/unpolar-post-training
 depends_on: ["066b"]
 verifies: "066b"
 status: Deferred
-release: R4
+release: R6
 ---
 # 066b-bdd. Gherkin scenarios for 066b: Training repository and its pin
 
-**Moved to R4 (formerly R3 in ADR-0081; renumbered by ADR-0084)** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md), superseding the 2026-12-06 R2 deferral of [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): the project's open model tuning and the publication of its models ship in R4; this card does not run in R1, R2 or R3.
+**Moved to R6 (formerly R3 in ADR-0081; renumbered by ADR-0084 and ADR-0089)** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md), superseding the 2026-12-06 R2 deferral of [ADR-0055](../../adr/0055-inference-only.md)): the project's open model tuning and the publication of its models ship in R6; this card does not run in R1, R2, R3, R4 or R5.
 
 **[user requirement, 2026-11-29 UTC]** Show with Gherkin scenarios that the
 merged task [066b](066b-training-repository-and-pin.md) created a training
@@ -26,7 +26,7 @@ passing report, under the [follow-up protocol](../bdd-follow-ups.md).
 
 ## Runner
 
-This is the first follow-up in `github.com/bajor/unpolar-training`. Before writing
+This is the first follow-up in `github.com/bajor/unpolar-post-training`. Before writing
 scenarios, qualify a maintained Gherkin runner for this repository the way
 task P08 step 1 did: record its license and the maintainer's dependency
 approval, and add `make check-scenarios`, with P08's failure rules and

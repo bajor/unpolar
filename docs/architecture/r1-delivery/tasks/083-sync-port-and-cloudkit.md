@@ -10,7 +10,7 @@ release: R2-or-later
 
 **Withdrawn, 2026-12-09; amended 2026-12-11** ([ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md), [ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)). R1 has no iCloud sync. Optional private iCloud capture sync of collected records (and no settings) moves to the **Free R2** collection track ([COL-01](../../r2-delivery/tasks/COL-01-reconcile-free-collection-and-export-boundary.md), [COL-02](../../r2-delivery/tasks/COL-02-free-local-collection-opt-in-and-controls.md)): its toggle starts with the user's choice to collect, not with the agreement, and neither the retention policy nor the collection choice syncs. The following material records the earlier design.
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)): this card waits for the release after the owner's talk in June 2027 and does not run in R1.
+**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only.md)): this card waits for the release after the mid-2027 milestone and does not run in R1.
 
 **[user requirement, 2026-11-29; amended 2026-12-11 by ADR-0071]** Optional private iCloud collection sync is on by default once a user opts in to R2 Free collection and can be turned off in Settings ([ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md), [ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
 

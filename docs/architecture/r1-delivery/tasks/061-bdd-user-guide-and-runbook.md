@@ -56,10 +56,12 @@ Every behavioral check carries `@task-061`.
   each with 2 to 5 editable answers and dim switches, and replacement
   confirming before overwriting an existing domain filter.
 - **B7.** Given the guide, when its storage steps are read, then they say
-  that unpolar collects no user data, syncs nothing through iCloud and has no
-  paid features in any release, and that the agreement, Safari settings, site
-  switches, filters and decision settings stay on each device
-  ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
+  that this R1 release collects no user data and has no paid features, that
+  unpolar never syncs through iCloud or runs subscriptions, and that the
+  agreement, Safari settings, site switches, filters and decision settings
+  stay on each device
+  ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
+  [ADR-0088](../../adr/0088-r6-optional-paid-one-time-automated-personalized-training.md)).
 
 ## Architecture checks
 
@@ -77,7 +79,7 @@ On disposable branches:
 - Remove the guide's step that writes a site's first filter: B1 fails.
 - Claim R1 supports pasting custom imported site documents or iCloud sync:
   B2/B7 fail.
-- Announce collection or a paid tier for a later release: B2 fails.
+- Announce collection or a paid feature as shipped in R1: B2 fails.
 - Add a real account name to an example: B4 fails.
 - Tell the reader to turn each site on before use: B5 fails.
 - Describe two active filters on one domain simultaneously: B6 fails.

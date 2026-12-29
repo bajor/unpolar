@@ -2,12 +2,12 @@
 type: ADR
 status: Proposed
 amends: "0027, 0047 (decision 7, the reading of 'metrics', and one rejected option)"
-amended_by: "0055 (deferred until after DSS 2027), 0058 (Premium-only in R2+), 0064 (HateCheck prediction cache), 0081 (compares a release with the project's earlier releases)"
+amended_by: "0055 (deferred until after mid-2027), 0058 (Premium-only in R2+), 0064 (HateCheck prediction cache), 0081 (compares a release with the project's earlier releases)"
 ---
 # ADR-0048: Compare a trained model with the user's earlier releases
 
-**Amended on 2026-12-06–09 by [ADR-0055](0055-inference-only-until-dss-2027.md), [ADR-0058](0058-premium-collection-and-training.md), and [ADR-0064](0064-architecture-review-hardening.md):**
-training, model comparison, and Premium model history are deferred to R2+ Premium after DSS 2027.
+**Amended on 2026-12-06–09 by [ADR-0055](0055-inference-only.md), [ADR-0058](0058-premium-collection-and-training.md), and [ADR-0064](0064-architecture-review-hardening.md):**
+training, model comparison, and Premium model history are deferred to R2+ Premium after mid-2027.
 
 ## Context
 

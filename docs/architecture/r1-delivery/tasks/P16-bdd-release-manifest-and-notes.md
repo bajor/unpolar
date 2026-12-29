@@ -44,7 +44,7 @@ Every behavioral check carries `@task-P16`.
 - **B5.** Given a fixture derived artifact (`pico-t`) and a fixture model used
   as published (stock `pico`), when the manifest is written, then the first
   names the `github.com/bajor/unpolar-inference` release tag that produced it
-  ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)), and the second
+  ([ADR-0055](../../adr/0055-inference-only.md)), and the second
   its upstream repository, revision and digest.
 
 ## Architecture checks

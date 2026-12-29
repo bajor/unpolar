@@ -42,7 +42,7 @@ already holds for the release, so it cannot state something the app does not.
      match a release to its source commits.
    - **How it works:** models run on the device, the user writes their own
      filters, and unpolar stores nothing the user browses and syncs nothing
-     through iCloud, in any release ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
+     through iCloud, in any release ([ADR-0055](../../adr/0055-inference-only.md),
      [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)), with
      links to `docs/architecture/` (and to task `061`'s user guide once `062`
      rebuilds and republishes the site after `061` lands).
@@ -74,7 +74,7 @@ already holds for the release, so it cannot state something the app does not.
    ([GitHub Pages documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/about-github-pages#data-collection)).
 4. **[user requirement, 2026-12-01 UTC]** The live host target is GitHub Pages:
    the public repository `github.com/bajor/unpolar-website`, served at
-   <https://bajor.github.io/unpolar-website/> ([section 5.1](../../05-monorepo.md#51-repository-set)).
+   <https://unpolar.app/> ([section 5.1](../../05-monorepo.md#51-repository-set)).
    In this task, keep the built site inside `github.com/bajor/unpolar` (`tools/repo
    website` and `make check-website`, `WEB-01`), leaving legacy JS/Playwright
    cleanup and sync-guard installation on `github.com/bajor/unpolar-website` to `061c`,

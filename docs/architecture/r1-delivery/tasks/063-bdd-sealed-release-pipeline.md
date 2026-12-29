@@ -49,7 +49,7 @@ Every behavioral check carries `@task-063`; B4 also carries
   `make check-security MODE=r1-release PAYLOAD=...` inspect it, then each fails
   naming the module, entitlement, manifest key or asset, while the decision
   runtime and the prebuilt defaults pass (REL-01, SEC-01, SITE-01,
-  [ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
+  [ADR-0055](../../adr/0055-inference-only.md),
   [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
   [ADR-0064](../../adr/0064-architecture-review-hardening.md)).
 - **B5.** Given the sealed payload, and a copy with a fixture host added to

@@ -27,7 +27,7 @@ late R1:
    device gates.
 2. **Create the standalone post-training repository in R1 (`github.com/bajor/unpolar-post-training`).**
    Earlier decisions ([ADR-0036](0036-separate-training-repository.md),
-   [ADR-0055](0055-inference-only-until-dss-2027.md)) deferred creation of the
+   [ADR-0055](0055-inference-only.md)) deferred creation of the
    separate training repository (previously named `unpolar-training`) to R2+.
    Because BF16 safetensors conversion, BPE vocabulary surgery, single-step
    16-to-4-bit quantization on RunPod, and Hugging Face model publication are

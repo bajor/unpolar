@@ -3,7 +3,10 @@ id: "039"
 trail: E
 repository: github.com/bajor/unpolar
 depends_on: ["038", "P12"]
-status: Planned
+status: Done
+completed_at: 2026-12-28
+completed_commit: "b0489d62cb5282ae2a860392e131ae97f0f178a3"
+completed_ref: "https://entire.com/gh/bajor/-/trails/268/changes/unpolar/49"
 ---
 # 039. Implement the extension popup
 

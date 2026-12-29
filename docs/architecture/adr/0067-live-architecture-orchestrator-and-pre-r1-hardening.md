@@ -87,7 +87,7 @@ critical-path ordering:
      `.deps/` under a protected `decisionkit.lock.json`).
    - Upstream stock models (`Remek/basal-omni-pico-GGUF`) are fetched read-only
      from public Hugging Face. Because R1 trains no project-owned models
-     ([ADR-0055](0055-inference-only-until-dss-2027.md)), **no models are
+     ([ADR-0055](0055-inference-only.md)), **no models are
      published to Hugging Face in R1** (Hugging Face publishing starts only in
      R2+ once `unpolar-training` produces trained models, `D-01`/`MODEL-09`).
    - Instead, `071` derives `pico-t` (deterministic vocabulary trim of stock

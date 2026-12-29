@@ -16,7 +16,10 @@ backend and settings each profile uses is in [section 30](30-inference-placement
 
 Tags: **[measured]** from a recorded measurement, **[computed]** from measured
 values with the formula shown, **[design choice]** a recommendation, and
-**[assumption]** anything unmeasured. MB = 1,000,000 bytes.
+**[assumption]** anything unmeasured. Active budgets, caps, and ledgers use
+binary **MiB** (`1 MiB = 1,048,576 bytes`) per
+[ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md);
+decimal `MB = 1,000,000 bytes` appears only in historical pre-ADR-0072 records.
 
 ## 29.1 Principles
 
@@ -104,10 +107,11 @@ the engine's ledger entries and its measured engine peak
 that owns its value; the product reads the inference file at the tag it pins.
 Inference budgets and model checks are due before R1 ships inference
 ([ADR-0034](adr/0034-inference-ships-in-r1.md),
-[ADR-0055](adr/0055-inference-only-until-dss-2027.md),
-[scope](20-enforcement.md#203-gate-catalog)). No release has collection
-budgets or an on-device redactor, because no release collects
-([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)), and no standalone tokenizer runs beside the engine
+[ADR-0055](adr/0055-inference-only.md),
+[scope](20-enforcement.md#203-gate-catalog)). R1–R6 have no collection budgets, and no release has an on-device redactor
+([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md);
+R7 opt-in local pair storage bounds are sized in `R7-01`,
+[ADR-0087](adr/0087-r5-local-opt-in-collection-ai-attribution-and-generalization-guard.md)), and no standalone tokenizer runs beside the engine
 ([ADR-0064](adr/0064-architecture-review-hardening.md) decision 7). Historical `M-2026-11-27` mapped-vocabulary rows remain archived.
 
 | Profile | Limit basis | Peak footprint cap | Model artifact cap | Measured candidate |
@@ -235,17 +239,17 @@ bytes (`steady_arena_mib + compute_arena_mib`, computed and checked by pure
 during `eval_item` enforced by `TrackingSystemAlloc`), and (2) calibrated
 external **TCB residuals** (OS handler/XPC baseline, upstream `ggml`/Metal
 driver and scratch buffers, clean `mmap` page-table overhead, and pre-hot-path
-allocator slack) declared in protected [`contract/hardware-tcb.yaml`](specs/hardware-tcb.example.yaml).
+allocator slack) declared in `POL-01`-protected [`formal/hardware-tcb.yaml`](specs/hardware-tcb.example.yaml).
 Blocking gate **`TCB-01`** checks `engine_peak_mib - certified_arena_mib <= total_tcb_mib`
 on every `PERF-11` and `PERF-13` floor-device run so OS or upstream `ggml`
 memory growth is caught immediately rather than silently eroding headroom.
 
 Ledger totals (example files: M-2026-11-24 measurements for `ios-decision`
 and M-2026-11-11 for `macos-decision`, with the Mac's Metal backend from
-M-2026-11-24 and the result cache still an estimate; the redactor's 1.0 MB estimate left both product parts on 2026-12-06, [ADR-0055](adr/0055-inference-only-until-dss-2027.md), and no release has a redactor, [ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)). The `ios-decision` entries that were `null` until the
+M-2026-11-24 and the result cache still an estimate; the redactor's 1.0 MB estimate left both product parts on 2026-12-06, [ADR-0055](adr/0055-inference-only.md), and no release has a redactor, [ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)). The `ios-decision` entries that were `null` until the
 feasibility run, its runtime residue and its prefill growth, are measured and
 named now, so those `engine_ledger` detail rows no longer block a release on a
-`null` (`engine_peak_mb` and `decision-engine.max_bytes` remain `null` until
+`null` (`engine_peak_mib` and `decision-engine.max_bytes` remain `null` until
 task `078` and still block release until qualified).
 The engine part is the inference contract's; the product part is this
 repository's **[computed from the example files]**:
@@ -281,7 +285,7 @@ floor iPhone, never requiring both simultaneously — plus the floor Mac:
 
 | Class | Device | Measured identity | Role |
 |---|---|---|---|
-| Floor iPad (mobile floor, default) | iPad Air M3 | `iPad15,3`, iPadOS 26.6.2 | **Required** (active `floor-mobile` default; satisfies `ios-decision` alone, [ADR-0065](adr/0065-single-mobile-floor-device.md)) |
+| Floor iPad (mobile floor, default) | iPad Air M3 | `iPad15,3`, iPadOS 27.2.1 (`24B156`); historically iPadOS 26.6.2 (`23G90`) in `M-2026-11`/`M-2026-12` | **Required** (active `floor-mobile` default; satisfies `ios-decision` alone, [ADR-0065](adr/0065-single-mobile-floor-device.md)) |
 | Floor iPhone (mobile floor, optional substitute) | iPhone Air | `iPhone18,4`, iOS 27.2.1 (`24B156`) since 2026-11-26; iOS 27.2 (`24B119`) in M-2026-11-10 and M-2026-11-11 | **Optional / substitute** (may replace floor iPad as `floor-mobile` or run additionally; never blocks a gate when floor iPad runs, [ADR-0065](adr/0065-single-mobile-floor-device.md)) |
 | Floor Mac | MacBook Air M4 16 GB | `Mac16,12` | **Required** (`macos-decision`); measured |
 
@@ -327,8 +331,8 @@ the devices' identities stay in the table above.
 | `run` | Meaning | Example |
 |---|---|---|
 | `required` | Owned device; a run must exist for each declared language, and a regression, config-limit breach, missing run or missing baseline fails PERF-13 | `ios-decision` (`en`, `pl`) on `floor-mobile` (floor iPad or floor iPhone, [ADR-0065](adr/0065-single-mobile-floor-device.md)), `macos-decision` and `macos-cpu-ref` (`en`, `pl`) on `floor-mac` |
-| `optional` | Recorded and reported per language with its delta, never blocking | `ios-decision` on `floor-mobile-second`, the other mobile floor device; `linux-cuda` on a RunPod pod (R4 `ENG-R4-01`, [ADR-0050](adr/0050-runpod-training-and-device-tests.md) decision 5, [ADR-0084](adr/0084-r2-engine-first-type-design-and-hardening.md)) |
-| `build-only` | No device in the pool: BUILD-01 only, reported as not measured | `windows-cuda` (R4 `ENG-R4-01`, [ADR-0084](adr/0084-r2-engine-first-type-design-and-hardening.md)); any Android profile added later |
+| `optional` | Recorded and reported per language with its delta, never blocking | `ios-decision` on `floor-mobile-second`, the other mobile floor device; `linux-cuda` on a RunPod pod (R6 `ENG-R6-01`, [ADR-0050](adr/0050-runpod-training-and-device-tests.md) decision 5, [ADR-0084](adr/0084-r2-engine-first-type-design-and-hardening.md)) |
+| `build-only` | No device in the pool: BUILD-01 only, reported as not measured | `windows-cuda` (R6 `ENG-R6-01`, [ADR-0084](adr/0084-r2-engine-first-type-design-and-hardening.md)); R4 `android-decision` (`R4-06`, [ADR-0093](adr/0093-r3-add-firefox-desktop-and-android-companion.md), [ADR-0095](adr/0095-swap-r3-r4-apple-first-opt-rulesets-and-device-reachability.md)) before owned `floor-android` joins the pool or if Android is owner-deferred in `R4-01` |
 
 Each `(configuration × language)` row is compared only with its own baseline,
 under its profile's standalone caps and `n_ctx` / `min_post_token_allowance`
@@ -349,8 +353,9 @@ faster configuration or faster language (such as English) never hides a slower
 one (such as Polish tokenizer inflation on `ios-decision`; gate PERF-13, card
 [PERF-R2-02](r2-delivery/tasks/PERF-R2-02-engine-configuration-performance-matrix.md)).
 A new platform or device class joins as `build-only` and becomes measured
-when an owned device joins the pool. Example: an Android phone added to the
-lab turns its configuration from `build-only` into `required` once the
+when an owned device joins the pool. Example: the owner's `floor-android` phone
+added in `R4-01` ([ADR-0093](adr/0093-r3-add-firefox-desktop-and-android-companion.md), [ADR-0095](adr/0095-swap-r3-r4-apple-first-opt-rulesets-and-device-reachability.md))
+turns `android-decision` (`R4-06`) from `build-only` into `required` once the
 owner approves its first baseline.
 
 ## 29.6 Enforcement by layer
@@ -359,10 +364,10 @@ owner approves its first baseline.
 |---|---|---|---|
 | Harness `Stop` hook and pre-commit | `make check-fast` | MODEL-01 artifact caps; PERF-03 ledger; PERF-04 script bundle size; PERF-05 hot-path lint | Seconds |
 | Pre-push | `make check` | PERF-06 deterministic work counts; PERF-08 runtime settings inside the measured envelope | Under a minute |
-| GitHub Actions `main`, `nightly`, `release` & `perf/*` | Affected/full closure | PERF-09 baseline/candidate comparison (`floor-mobile` + `floor-mac`, [ADR-0065](adr/0065-single-mobile-floor-device.md)); never blocking local `pre-push` or docs-only commits ([ADR-0064](adr/0064-architecture-review-hardening.md)) | Measured by workload |
+| GitHub Actions `main`, `nightly`, `release` & `perf/*` | Affected/full closure | PERF-09 baseline/candidate comparison (`floor-mobile` required in R1, `floor-mac` optional for R1 `PERF-09` per [ADR-0073](adr/0073-r1-informational-perf-regressions-and-ipad-only-perf-check.md) and restored as required in R2 `PERF-R2-01`, [ADR-0065](adr/0065-single-mobile-floor-device.md)); never blocking local `pre-push` or docs-only commits ([ADR-0064](adr/0064-architecture-review-hardening.md)) | Measured by workload |
 | GitHub Actions PR, `ubuntu-latest` and `macos-26` | Affected modules | MODEL-02 built-product size; MODEL-05 numerical validity of converted models on the host | Minutes |
-| GitHub Actions Nightly, `macos-26` | Full closure | PERF-07 host benchmarks against the `main` baseline | Minutes |
-| GitHub Actions `device-lab` (`main`, `perf/*`) | Applicable product/perf closure | PERF-09 and PERF-01 / PERF-10 on the two required floor devices (`floor-mobile` + `floor-mac`, [ADR-0065](adr/0065-single-mobile-floor-device.md)) | Measured by workload |
+| GitHub Actions Nightly, `macos-26` | Full closure | Nightly validation (`MUT-01` / `FORM-01`; `PERF-07` retired in R2, superseded by `PERF-13` + blocking `PERF-09`) | Minutes |
+| GitHub Actions `device-lab` (`main`, `perf/*`) | Applicable product/perf closure | PERF-09 (`floor-mobile` required in R1; `floor-mac` optional in R1 per [ADR-0073](adr/0073-r1-informational-perf-regressions-and-ipad-only-perf-check.md) and required again in R2 `PERF-R2-01`) and PERF-01 / PERF-10 on the two required floor devices (`floor-mobile` + `floor-mac`, [ADR-0065](adr/0065-single-mobile-floor-device.md)) | Measured by workload |
 | Nightly and release | Full matrix | PERF-09; applicable PERF-01, PERF-02, MODEL-05, energy and sustained runs | Hours |
 
 What each gate checks is defined once in the
@@ -375,7 +380,9 @@ What each gate checks is defined once in the
   the device lab ([section 21.5](21-skills.md#215-application-specific-skills-monorepo-only)).
 
 For R1, PERF-09 runs on `main`, nightly, release and explicit `perf/*` branches
-on the two required floor devices (`floor-mobile` + `floor-mac`,
+on the required mobile floor (`floor-mobile`, with `floor-mac` optional for R1
+`PERF-09` per [ADR-0073](adr/0073-r1-informational-perf-regressions-and-ipad-only-perf-check.md)
+and restored as required in R2 `PERF-R2-01`,
 [ADR-0065](adr/0065-single-mobile-floor-device.md)) and never blocks local
 `pre-push` or docs-only commits ([ADR-0064](adr/0064-architecture-review-hardening.md)).
 
@@ -482,6 +489,19 @@ Lessons from M-2026-11-11 are rules here **[design choice]**:
    R1 iOS release gate: **tightest admitted `>= 8 GB` mobile floor (`ADR-0085`)** under realistic Safari memory
    pressure (**12–15 active Safari tabs**), **20 sequential posts x 3–5
    filters**, **0 Jetsam kills**, and **peak `phys_footprint < 115 MiB`**.
+8. **Layer-comparison and Metal unified-memory contract.** Each performance
+   gate compares strictly within its own execution layer: `PERF-13` compares
+   standalone `unpolar-inference` `bench/` runs against `B0-R1-065a` engine
+   records, whereas `PERF-09` and `PERF-02` compare end-to-end `unpolar`
+   product runs against `065a` app records; `product_overhead_mib` and
+   `xpc_ipc_overhead_ms` are reported separately so product/IPC shifts are
+   never conflated with engine regressions. On macOS Metal unified memory,
+   caps and ledgers gate process `ledger_phys_footprint_peak`
+   (`phys_footprint`, which includes dirty anonymous memory and GPU buffers
+   attributed to the process), while diagnostic telemetry separately records
+   resident `RSS`, GPU buffer allocation
+   (`MTLDevice.currentAllocatedSize` / `mtl_current_allocated_mib`), and
+   system wired delta (`wired_memory_delta_mib`).
 
 A step fails when the candidate exceeds a hard cap, a budget's absolute `max`, or
 the baseline by more than its measured `max_regression_pct`. There is no automatic
@@ -511,8 +531,10 @@ JSON/artifacts and `make check-r1-performance`, not a new evidence service:
    Nightly/main builds use a pinned earlier accepted main baseline, not themselves.
 2. Run shipped R1 workload cases: app launch/idle, extension-inert behavior,
    bridge, scrolling, settings, filter editing and inference cases as delivered
-   (no release has collection or retained-data UI cases,
-   [ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
+   (R1–R6 have no collection or retained-data UI cases,
+   [ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md);
+   R7 opt-in local pair UI is bounded in `R7-01`/`R7-03`,
+   [ADR-0087](adr/0087-r5-local-opt-in-collection-ai-attribution-and-generalization-guard.md)).
    Check latency, CPU, kernel peak, message/work counts, file growth, responsiveness,
    energy and thermal behavior where applicable. Do not infer energy from simulator
    timing or claim yet-unshipped cases passed.
@@ -782,7 +804,7 @@ cannot be constructed.
    least-recently-used list in the handler, stored as a compact flat
    value-type layout (32-byte combined SHA-256 key, fixed `[Float; 5]`
    probabilities and `UInt32` intrusive prev/next indices in a contiguous
-   array, ~72–96 bytes per entry, under 1.0 MB at 10,000 entries;
+   array, ~72–96 bytes per entry, under 1.0 MiB at 10,000 entries;
    [ADR-0064](adr/0064-architecture-review-hardening.md)). Every decode's
    probabilities enter it, whether its post ends up dimmed or not, on screen
    or below it, and whether or not its reply is still presented

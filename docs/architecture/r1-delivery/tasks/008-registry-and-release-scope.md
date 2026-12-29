@@ -41,7 +41,7 @@ completed_ref: "https://entire.com/gh/bajor/-/trails/130/changes/unpolar/20"
 3. Permit only implemented requirement portions and actual imports. Reject unknown
    IDs/dependencies, an R1 edge to `feedback-collection`, `training-export` or
    `device-sync`, any CloudKit dependency or iCloud entitlement
-   ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
+   ([ADR-0055](../../adr/0055-inference-only.md),
    [ADR-0058](../../adr/0058-premium-collection-and-training.md),
    [ADR-0063](../../adr/0063-icloud-syncs-only-collected-data.md)) and any
    training module (deferred to R2 `github.com/bajor/unpolar-training`,

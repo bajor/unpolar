@@ -2,13 +2,13 @@
 id: "D-01"
 trail: D
 repository: github.com/bajor/unpolar-post-training
-depends_on: ["BYOM-01", "065-bdd", "L0-08"]
+depends_on: ["BYOM-01", "065a", "L0-08"]
 status: Deferred
-release: R4
+release: R6
 ---
 # D-01. Publish every bundled model and every project release on Hugging Face
 
-**Moved to R4, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R4; this card does not run in R1, R2 or R3.
+**Moved to R6, 2026-12-21** ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)): the project's open model tuning and the publication of its models ship in R6; this card does not run in R1, R2, R3, R4 or R5.
 
 **[user requirement, 2026-12-01 UTC]** Every default model the app ships is
 published on Hugging Face. **[owner decision, 2026-12-10]** Public GitHub
@@ -16,13 +16,13 @@ Releases (`github.com/bajor/unpolar-inference`) host R1 `pico-t` and
 engine releases, upstream stock models (`Remek/basal-omni-pico-GGUF`) are used
 read-only from Hugging Face, and **no models are published to Hugging Face in
 R1** because the project trains no own models in R1
-([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
+([ADR-0055](../../adr/0055-inference-only.md),
 [ADR-0067](../../adr/0067-live-architecture-orchestrator-and-pre-r1-hardening.md));
 **amended on 2026-12-19 UTC by [ADR-0077](../../adr/0077-r1-post-training-repo-bf16-q4-quantization-and-hf-publication.md):**
 late-R1 card [071f](../../r1-delivery/tasks/071f-publish-r1-picot-q4-huggingface.md)
 publishes the weight-preserving R1 `pico-t` (`Q4_K_M` + 40k trimmed vocabulary)
 on public Hugging Face from the Mac via `github.com/bajor/unpolar-post-training`,
-while this card extends Hugging Face publication and `MODEL-09` in R4 to
+while this card extends Hugging Face publication and `MODEL-09` in R6 to
 project-trained models.
 **[user requirement, 2026-12-21 UTC]** Every project release is public,
 with what is needed to repeat it: the signed release file, the framework
@@ -38,7 +38,7 @@ download, check and reuse the exact model a release runs.
 
 ## Read first
 
-- [How to execute R2, R3 and R4 cards](../README.md#how-to-execute)
+- [How to execute R2–R8 cards](../README.md#how-to-execute)
 - [Task L0-08](L0-08-ledger-and-run-publication.md), whose upload and
   Keychain token handling this card reuses
 - [Task P16](../../r1-delivery/tasks/P16-release-manifest-and-notes.md), the
@@ -74,12 +74,14 @@ download, check and reuse the exact model a release runs.
    dataset it read and the model card, and refuses a release missing one of
    them (OPEN-01). Each published revision is tagged with the release's
    version and never overwritten.
-4. Once `unpolar-post-training` ships project-trained bundled models (R1 uses
-   stock `pico` read-only from upstream Hugging Face and distributes `pico-t`
-   via GitHub Releases on `github.com/bajor/unpolar-inference` with zero
-   Hugging Face upload), publish the bundled defaults at the revision of the
-   released manifest and record each repository URL and revision in the
-   handoff for task D-02.
+4. Once `unpolar-post-training` ships project-trained bundled models (late R1
+   card [071f](../../r1-delivery/tasks/071f-publish-r1-picot-q4-huggingface.md)
+   already publishes quantized 4-bit `pico-t` to public Hugging Face from the
+   Mac per [ADR-0077](../../adr/0077-r1-post-training-repo-bf16-q4-quantization-and-hf-publication.md),
+   while R1 uses stock `pico` read-only from upstream Hugging Face), publish
+   the remaining R6 bundled defaults and project-trained releases at the
+   revision of the released manifest and record each repository URL and
+   revision in the handoff for task D-02 (`SG-10`).
 
 ## Verification and evidence
 
@@ -102,7 +104,9 @@ covers its public release; stock pico and `pico-t` read no corpus.
 ## Acceptance
 
 - Every bundled model from the released manifest is public on Hugging Face
-  with the manifest bytes and digests, each with its model card (R1
-  publishes nothing to Hugging Face per ADR-0067).
+  with the manifest bytes and digests, each with its model card (extending
+  late-R1 `071f`'s public 4-bit `pico-t` publication per
+  [ADR-0077](../../adr/0077-r1-post-training-repo-bf16-q4-quantization-and-hf-publication.md)
+  to all remaining R6 tuned releases and links).
 - Every project release is public with all of OPEN-01's files.
 - Each seeded case is refused before any upload.

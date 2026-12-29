@@ -3,7 +3,10 @@ id: "030"
 trail: D
 repository: github.com/bajor/unpolar
 depends_on: ["017", "017a"]
-status: Planned
+status: Done
+completed_at: 2026-12-26
+completed_commit: "1e3f91dc9fb9602022c87de37a1c777dc78e3dc4"
+completed_ref: "https://entire.com/gh/bajor/-/trails/218/changes/unpolar/41"
 ---
 # 030. Qualify the R1 atomic App Group file store
 

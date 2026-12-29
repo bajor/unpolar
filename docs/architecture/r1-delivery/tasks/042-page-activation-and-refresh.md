@@ -3,7 +3,10 @@ id: "042"
 trail: E
 repository: github.com/bajor/unpolar
 depends_on: ["038"]
-status: Planned
+status: Done
+completed_at: 2026-12-29
+completed_commit: "7e4c8d3184cb698b1c054a9f16fbc80a646c6158"
+completed_ref: "https://entire.com/gh/bajor/-/trails/283/changes/unpolar/52"
 ---
 # 042. Implement inert page activation and state refresh
 

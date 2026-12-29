@@ -1,4 +1,5 @@
 ---
+type: Issue
 id: "BMB-R2-01"
 trail: R2
 release: R2
@@ -16,8 +17,8 @@ the R2 start gates (`PERF-R2-01`, `POL-R2-01`, `CI-R2-01`, `DEAD-R2-01`,
 [Bombadil](https://github.com/antithesishq/bombadil) can drive Safari. If it
 can, plan Bombadil tests for the places in this project where they find bugs
 the existing tests do not. If it cannot, record the result and stop;
-[BMB-R3-01](BMB-R3-01-bombadil-safari-recheck-and-test-plan.md) checks again
-at the start of R3. No other card waits for this one.
+[BMB-R5-01](BMB-R5-01-bombadil-safari-recheck-and-test-plan.md) checks again
+at the start of R5. No other card waits for this one.
 
 **[verified]** Bombadil is a property-based testing tool for web and
 terminal UIs: a TypeScript specification exports properties, written in a
@@ -90,8 +91,8 @@ property ([how it works](https://antithesishq.github.io/bombadil/browser/1.2-how
      (`SITE-01`): a site turned off eventually shows every post unchanged.
    - Site plugins of `github.com/bajor/unpolar-sites` on their fixture pages:
      extraction never throws and never changes the page the user sees
-     (imported site documents `080`–`082a` ship in R3 and are judged in
-     `BMB-R3-01`).
+     (imported site documents `080`–`082a` ship in R5 and are judged in
+     `BMB-R5-01`).
    - Out of scope: SwiftUI screens of the apps (import, model choice),
      because Bombadil tests the DOM; XCUITest stays their tool.
 4. Each planned test becomes a card in the backlog of its repository's track,

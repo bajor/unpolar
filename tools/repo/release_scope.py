@@ -513,7 +513,12 @@ def _check_module_requirements_scope(
                 )
             else:
                 min_rel = contract_sets.min_release_by_req.get(req)
-                if min_rel is not None and RELEASE_ORDER[min_rel] > RELEASE_ORDER[registry.target_release]:
+                if min_rel is None:
+                    errors.append(
+                        f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: requirement '{req}' "
+                        "is not scheduled for a supported release"
+                    )
+                elif RELEASE_ORDER[min_rel] > RELEASE_ORDER[registry.target_release]:
                     errors.append(
                         f"REL-01: {REGISTRY_FILENAME}:modules.{mod.id}: requirement '{req}' "
                         f"({min_rel}) is not scheduled for {registry.target_release}"

@@ -53,7 +53,7 @@ also carry `@REQ-AGENCY`.
   stands cleanly beside it (`FILTER-02`).
 - **B5.** Given a synthetic pasted text, when the user runs Try it on the
   filter being edited, then each answer shows its probability, and no text
-  or filter revision is written ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md)).
+  or filter revision is written ([ADR-0055](../../adr/0055-inference-only.md)).
 - **B6.** Given that filter active and a fake `DecisionEngine` at the pinned
   package's boundary that returns a probability above its threshold for an
   item of the filter's domain, when the item is evaluated, then

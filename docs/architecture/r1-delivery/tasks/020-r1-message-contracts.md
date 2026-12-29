@@ -44,7 +44,7 @@ completed_ref: "https://entire.com/gh/bajor/-/trails/159/changes/unpolar/30"
    `modelGeneration` with strictly monotonic `previousRevision + 1` on reset,
    no `resetEpoch`), correlation,
    relative `remainingMs` deadlines and limits
-   ([ADR-0055](../../adr/0055-inference-only-until-dss-2027.md),
+   ([ADR-0055](../../adr/0055-inference-only.md),
    [ADR-0064](../../adr/0064-architecture-review-hardening.md)).
 2. Handwrite strict Swift/TypeScript decoding and shared golden fixtures. Keep
    collection, capture, sync, export-provider and training fields out of R1

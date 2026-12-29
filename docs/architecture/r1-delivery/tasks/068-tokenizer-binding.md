@@ -3,7 +3,10 @@ id: "068"
 trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["067"]
-status: Planned
+status: Done
+completed_at: 2026-12-27
+completed_commit: "b789a0700d17ec58dbfc8fbfaf3576083e67467f"
+completed_ref: "https://entire.com/gh/bajor/-/trails/252/changes/unpolar-inference/33"
 ---
 # 068. Bind one tokenizer to each model tuple
 
