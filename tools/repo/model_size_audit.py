@@ -157,9 +157,10 @@ def inspect_built_model_archive(
             )
         if fw_res.is_dir() and not fw_res.is_symlink():
             extra_gguf_entries = [
-                entry.name
-                for entry in sorted(fw_res.iterdir())
-                if entry.suffix.lower() == ".gguf" and (entry.name != spec.model_filename or entry.is_symlink())
+                entry.relative_to(fw_res).as_posix()
+                for entry in sorted(fw_res.rglob("*"))
+                if entry.suffix.lower() == ".gguf"
+                and (entry.relative_to(fw_res).as_posix() != spec.model_filename or entry.is_symlink())
             ]
             if extra_gguf_entries:
                 errors.append(
