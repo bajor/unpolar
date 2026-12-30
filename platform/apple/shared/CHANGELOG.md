@@ -4,6 +4,9 @@ Format: [Component changelogs and versions](../../../docs/architecture/11-versio
 
 ## Unreleased
 
+### Changed
+- [platform-apple-20261230-02] (bundle-x-and-instagram) Regenerate `legal/ACKNOWLEDGEMENTS.md` for pinned `@unpolar/sites` `v1.2.0` (`de21fe6534cf`, `Apache-2.0`, `LIC-01`, `GEN-01`, task 045a).
+
 ### Fixed
 - [platform-apple-20261229-02] (site-settings-uitest-scroll) Check `ScrollView` vertical viewport bounds in macOS `SiteSettingsJourneyRunner.scrollToElement` so elements clipped below the sheet scroll viewport on compact displays are scrolled into view before clicking.
 

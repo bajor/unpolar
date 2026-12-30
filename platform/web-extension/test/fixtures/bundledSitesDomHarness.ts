@@ -77,6 +77,14 @@ class MinimalElement implements MinimalNode {
     return this.attributes.has(name.toLowerCase());
   }
 
+  get children(): MinimalElement[] {
+    return this.childNodes.filter((n): n is MinimalElement => n instanceof MinimalElement);
+  }
+
+  get firstElementChild(): MinimalElement | null {
+    return this.children[0] ?? null;
+  }
+
   get textContent(): string {
     return this.childNodes
       .map((child) =>
@@ -192,6 +200,7 @@ function buildFixtureDom(
     ) => MinimalElement,
     txt: (value: string) => MinimalText,
   ) => MinimalElement,
+  documentUrl = "https://www.instagram.com/",
 ): FixtureDom {
   let textReads = 0;
   let addedControls = 0;
@@ -215,6 +224,7 @@ function buildFixtureDom(
   const body = rootBuilder(el, txt);
   const html = el("html", {}, body);
   const doc = {
+    URL: documentUrl,
     body,
     documentElement: html,
     visibilityState: "visible",
@@ -384,5 +394,91 @@ export function buildEmptyCaptionInstagramDom(): FixtureDom {
 export function buildBrokenInstagramDom(): FixtureDom {
   return buildFixtureDom((el, txt) =>
     el("body", {}, el("main", {}, el("section", {}, txt("Broken feed markup with no articles")))),
+  );
+}
+
+export function buildLiveXdsXDom(): FixtureDom {
+  return buildFixtureDom(
+    (el, txt) =>
+      el(
+        "body",
+        {},
+        el(
+          "main",
+          {},
+          el(
+            "div",
+            { role: "article" },
+            el(
+              "article",
+              { role: "none" },
+              el(
+                "div",
+                { "data-post-avatar": "true" },
+                el("img", { src: "https://media.example.invalid/av.jpg" }),
+              ),
+              el("div", {}, el("a", { href: "/synth_xds/status/9001" }, txt("1h"))),
+              el(
+                "div",
+                { dir: "auto", lang: "en" },
+                el("span", {}, txt("Live XDS timeline update")),
+              ),
+              el(
+                "div",
+                { role: "group" },
+                el("div", { "data-engagement-action": "like" }, el("button", {}, txt("7"))),
+              ),
+            ),
+          ),
+        ),
+      ),
+    "https://x.com/home",
+  );
+}
+
+export function buildLiveInstagramModalCommentsDom(): FixtureDom {
+  return buildFixtureDom(
+    (el, txt) =>
+      el(
+        "body",
+        {},
+        el(
+          "main",
+          {},
+          el("article", {}, el("img", { src: "https://media.example.invalid/bg.jpg" })),
+        ),
+        el(
+          "div",
+          { role: "dialog", "aria-modal": "true" },
+          el(
+            "article",
+            {},
+            el("header", {}, el("a", { href: "/synth_ig/" }, txt("synth_ig"))),
+            el("img", { src: "https://media.example.invalid/post.jpg" }),
+            el(
+              "a",
+              { href: "/p/MODLIVE1/" },
+              el("time", { datetime: "2026-12-30T08:00:00Z" }, txt("1h")),
+            ),
+            el("h1", {}, txt("Synthetic live modal post caption")),
+            el(
+              "ul",
+              {},
+              el(
+                "li",
+                {},
+                el("h3", {}, el("a", { href: "/synth_commenter/" }, txt("synth_commenter"))),
+                el(
+                  "a",
+                  { href: "/p/MODLIVE1/c/18000000000000101/" },
+                  el("time", { datetime: "2026-12-30T08:05:00Z" }, txt("5m")),
+                ),
+                el("span", { dir: "auto" }, txt("Synthetic expanded modal comment")),
+              ),
+            ),
+          ),
+        ),
+      ),
+    "https://www.instagram.com/p/MODLIVE1/",
   );
 }

@@ -135,7 +135,7 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
         pin_res = check_pins(REPO_ROOT)
         self.assertTrue(pin_res.ok, pin_res.errors)
         assert pin_res.sites_pin is not None
-        self.assertEqual(pin_res.sites_pin.tag, "v1.1.0")
+        self.assertEqual(pin_res.sites_pin.tag, "v1.2.0")
 
         gen_res = check_generated_sites(REPO_ROOT)
         self.assertTrue(gen_res.ok, gen_res.errors)
@@ -618,7 +618,7 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
             _git(repo, "checkout", "-B", "bump-sites", base_sha)
             pkg = json.loads((repo / "package.json").read_text(encoding="utf-8"))
             pkg["dependencies"][SITES_PKG_NAME] = (
-                "https://github.com/bajor/unpolar-sites/releases/download/v1.2.0/unpolar-sites-v1.2.0.tgz"
+                "https://github.com/bajor/unpolar-sites/releases/download/v1.3.0/unpolar-sites-v1.3.0.tgz"
             )
             _write_json(repo / "package.json", pkg)
             (repo / "pnpm-lock.yaml").write_text(

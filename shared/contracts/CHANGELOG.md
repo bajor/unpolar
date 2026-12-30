@@ -4,6 +4,9 @@ Format: [Component changelogs and versions](../../docs/architecture/11-versionin
 
 ## Unreleased
 
+### Changed
+- [shared-contracts-20261230-01] (bundle-x-and-instagram) Regenerate `sites/catalog.json` from pinned `@unpolar/sites` `v1.2.0` (`de21fe6534cf`), recording owner-authorized Instagram `reads: ["post captions", "post comments"]` (`GEN-01`, `SITE-01`, task 045a).
+
 ### Added
 - [shared-contracts-20261229-02] (bundle-x-and-instagram) Regenerate `sites/catalog.json` from pinned `@unpolar/sites` `v1.1.0` (`5969b996fe26`) bundling `x` (including `twitter.com` -> `x.com` canonical domain alias and `mobile.x.com`/`www.x.com`) and `instagram` (`GEN-01`, `SITE-01`, task 045a).
 - [shared-contracts-20261229-01] (page-activation-and-refresh) Add tree-shakable `decodeSiteStateChangedObject` (`src/contentCodec.ts`), shared 5-field revision comparators (`EFFECTIVE_REVISION_KEYS`, `revisionsEqual`, `isOlderRevision` in `src/primitives.ts`), and direct plain-object `CON-01` IPC validators (`src/plainObjectHelpers.ts`) so `background.js` and `content.js` enforce full `CON-01` invariants within `PERF-04` bundle caps (task 042).
