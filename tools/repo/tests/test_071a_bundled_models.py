@@ -585,6 +585,43 @@ class BundledModelsTests(unittest.TestCase):
                 self.assertFalse(symlink_res.ok)
                 self.assertTrue(any("physical file" in e for e in symlink_res.errors), symlink_res.errors)
 
+                # Seeded deviation 6: symlinked framework dir, symlinked manifest, or extra .gguf symlink -> MUST FAIL.
+                alias_ios = _build_fake_app_archive(
+                    tmp_path / "alias-ios",
+                    platform=BundledModelPlatform.IOS,
+                    staged_profile_dir=out_dir / "ios-decision",
+                )
+                (alias_ios / "Frameworks/UnpolarBundledModel.framework/alias.gguf").symlink_to("pico-t-Q8_0.gguf")
+                alias_res = inspect_built_model_archive(alias_ios, platform=BundledModelPlatform.IOS, lock=lock)
+                self.assertFalse(alias_res.ok)
+                self.assertTrue(any("disallowed .gguf entries" in e for e in alias_res.errors), alias_res.errors)
+
+                manifest_link_ios = _build_fake_app_archive(
+                    tmp_path / "manifest-link-ios",
+                    platform=BundledModelPlatform.IOS,
+                    staged_profile_dir=out_dir / "ios-decision",
+                )
+                fw_manifest = manifest_link_ios / "Frameworks/UnpolarBundledModel.framework/BundledModelManifest.json"
+                ext_manifest = manifest_link_ios / "PlugIns/UnpolarSafariExtension.appex/BundledModelManifest.json"
+                shutil.move(str(fw_manifest), str(ext_manifest))
+                fw_manifest.symlink_to("../../PlugIns/UnpolarSafariExtension.appex/BundledModelManifest.json")
+                ml_res = inspect_built_model_archive(manifest_link_ios, platform=BundledModelPlatform.IOS, lock=lock)
+                self.assertFalse(ml_res.ok)
+                self.assertTrue(any("physical BundledModelManifest.json" in e for e in ml_res.errors), ml_res.errors)
+
+                dir_link_ios = _build_fake_app_archive(
+                    tmp_path / "dir-link-ios",
+                    platform=BundledModelPlatform.IOS,
+                    staged_profile_dir=out_dir / "ios-decision",
+                )
+                fw_dir = dir_link_ios / "Frameworks/UnpolarBundledModel.framework"
+                moved_dir = dir_link_ios / "MovedFramework"
+                shutil.move(str(fw_dir), str(moved_dir))
+                fw_dir.symlink_to("../MovedFramework")
+                dl_res = inspect_built_model_archive(dir_link_ios, platform=BundledModelPlatform.IOS, lock=lock)
+                self.assertFalse(dl_res.ok)
+                self.assertTrue(any("must be a physical directory" in e for e in dl_res.errors), dl_res.errors)
+
                 # Seeded deviation 5: sparse >572 MiB (iOS) and >858 MiB (macOS) GGUF files -> MUST FAIL cap check.
                 over_ios = _build_fake_app_archive(
                     tmp_path / "over-ios",
