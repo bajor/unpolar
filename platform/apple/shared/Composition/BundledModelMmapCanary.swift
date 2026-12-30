@@ -47,6 +47,7 @@
             let ggufCount: Int
             let ggufBytes: Int64
             let groupAvailable: Bool
+            let enumerationSucceeded: Bool
         }
 
         public static func runProcessAudit(
@@ -59,11 +60,15 @@
                 let mapped = try BundledModelBundle.probeReadOnlyMappedWeight()
                 let passed =
                     mapped.magicHeaderASCII == "GGUF"
-                    && mapped.byteCount > 0
                     && mapped.isInsideBundledFramework
                     && audit.groupAvailable
+                    && audit.enumerationSucceeded
                     && audit.ggufCount == 0
                     && audit.ggufBytes == 0
+                let detail =
+                    passed
+                    ? "mmap_ok"
+                    : (!audit.enumerationSucceeded ? "app_group_enumeration_failed" : "mmap_audit_failed")
                 return BundledModelMmapReport(
                     processRole: processRole,
                     pid: getpid(),
@@ -78,7 +83,7 @@
                     manifestModelId: manifest?.modelId ?? "missing",
                     appGroupGgufCount: audit.ggufCount,
                     appGroupGgufBytes: audit.ggufBytes,
-                    detail: passed ? "mmap_ok" : "mmap_audit_failed"
+                    detail: detail
                 )
             } catch {
                 return BundledModelMmapReport(
@@ -130,24 +135,34 @@
             return "\(prefix):\(text)"
         }
 
-        @discardableResult
-        public static func cleanup(appGroupOverride: URL? = nil) -> Int {
-            LifecycleCanaryStore.cleanup(appGroupOverride: appGroupOverride)
-        }
-
         private static func auditAppGroupForWeights(appGroupOverride: URL?) -> AppGroupWeightAudit {
             let resolution = AppGroupContainerResolver.resolve(overrideDirectory: appGroupOverride)
             guard case .available(let root) = resolution else {
-                return AppGroupWeightAudit(ggufCount: -1, ggufBytes: -1, groupAvailable: false)
+                return AppGroupWeightAudit(
+                    ggufCount: -1,
+                    ggufBytes: -1,
+                    groupAvailable: false,
+                    enumerationSucceeded: false
+                )
             }
+            var hadEnumerationError = false
             guard
                 let enumerator = FileManager.default.enumerator(
                     at: root,
                     includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
-                    options: []
+                    options: [],
+                    errorHandler: { _, _ in
+                        hadEnumerationError = true
+                        return false
+                    }
                 )
             else {
-                return AppGroupWeightAudit(ggufCount: 0, ggufBytes: 0, groupAvailable: true)
+                return AppGroupWeightAudit(
+                    ggufCount: -1,
+                    ggufBytes: -1,
+                    groupAvailable: true,
+                    enumerationSucceeded: false
+                )
             }
             var ggufCount = 0
             var ggufBytes: Int64 = 0
@@ -156,7 +171,20 @@
                 let values = try? fileURL.resourceValues(forKeys: [.fileSizeKey])
                 ggufBytes += Int64(values?.fileSize ?? 0)
             }
-            return AppGroupWeightAudit(ggufCount: ggufCount, ggufBytes: ggufBytes, groupAvailable: true)
+            if hadEnumerationError {
+                return AppGroupWeightAudit(
+                    ggufCount: -1,
+                    ggufBytes: -1,
+                    groupAvailable: true,
+                    enumerationSucceeded: false
+                )
+            }
+            return AppGroupWeightAudit(
+                ggufCount: ggufCount,
+                ggufBytes: ggufBytes,
+                groupAvailable: true,
+                enumerationSucceeded: true
+            )
         }
 
         private static func writeExtensionReport(

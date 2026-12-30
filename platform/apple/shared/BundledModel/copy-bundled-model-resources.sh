@@ -20,9 +20,6 @@ mkdir -p "${DST_DIR}"
 
 if [ -z "${PROFILE}" ]; then
     copy_clonefile "${SRC_DIR}/BundledModelManifest.json" "${DST_DIR}/BundledModelManifest.json"
-    if [ "${UNPOLAR_SKIP_BUNDLED_WEIGHTS:-0}" = "1" ]; then
-        exit 0
-    fi
     exit 0
 fi
 

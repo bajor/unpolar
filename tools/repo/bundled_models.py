@@ -12,7 +12,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from enum import Enum
@@ -24,6 +23,7 @@ from .licenses import (
 )
 from .licenses import (
     LICENSES_FILENAME,
+    LicenseInputKind,
     LicenseStatus,
     load_licenses_register,
 )
@@ -42,7 +42,11 @@ PLATFORM_CAP_MIB: dict[str, int] = {
     "ios": 572,
     "macos": 858,
 }
-REQUIRED_PROFILES: frozenset[str] = frozenset({"ios-decision", "macos-decision"})
+EXPECTED_PROFILE_PLATFORMS: dict[str, str] = {
+    "ios-decision": "ios",
+    "macos-decision": "macos",
+}
+REQUIRED_PROFILES: frozenset[str] = frozenset(EXPECTED_PROFILE_PLATFORMS)
 ALLOWED_FILE_ROLES: frozenset[str] = frozenset(
     {
         "model",
@@ -250,6 +254,11 @@ def _parse_profile_spec(
         platform = BundledModelPlatform(platform_raw)
     except ValueError:
         errors.append(f"MODEL-01: {owner}.platform '{platform_raw}' must be 'ios' or 'macos'")
+    expected_platform = EXPECTED_PROFILE_PLATFORMS.get(profile)
+    if expected_platform is not None and platform is not None and platform.value != expected_platform:
+        errors.append(
+            f"MODEL-01: {owner} profile '{profile}' must declare platform '{expected_platform}' (got '{platform.value}')"
+        )
     for field_name, val in (
         ("id", model_id),
         ("profile", profile),
@@ -397,9 +406,14 @@ def verify_lock_licenses(root: Path, profiles: tuple[BundledModelProfileSpec, ..
     by_id = {entry.entry_id: entry for entry in entries}
     errors: list[str] = []
     for spec in profiles:
-        for label, entry_id, expected_rev in (
-            ("model", spec.license_id, spec.revision),
-            ("tokenizer", spec.tokenizer_id, spec.vocab_revision),
+        if spec.license_id == spec.tokenizer_id:
+            errors.append(
+                f"LIC-01: profile '{spec.profile}' must declare distinct model and tokenizer "
+                f"entries in {LICENSES_FILENAME} (both set to '{spec.license_id}')"
+            )
+        for label, entry_id, expected_rev, expected_kind in (
+            ("model", spec.license_id, spec.revision, LicenseInputKind.MODEL),
+            ("tokenizer", spec.tokenizer_id, spec.vocab_revision, LicenseInputKind.TOKENIZER),
         ):
             entry = by_id.get(entry_id)
             if entry is None:
@@ -408,6 +422,11 @@ def verify_lock_licenses(root: Path, profiles: tuple[BundledModelProfileSpec, ..
                     f"has no entry in {LICENSES_FILENAME}"
                 )
                 continue
+            if entry.kind is not expected_kind:
+                errors.append(
+                    f"LIC-01: bundled {label} '{entry_id}' (profile '{spec.profile}') has kind "
+                    f"'{entry.kind.value}' in {LICENSES_FILENAME} (must be '{expected_kind.value}')"
+                )
             if entry.status is not LicenseStatus.APPROVED:
                 errors.append(
                     f"LIC-01: bundled {label} '{entry_id}' (profile '{spec.profile}') has status "
@@ -493,9 +512,17 @@ def _download_and_verify_to_cache(
                     chunk = resp.read(1024 * 1024)
                     if not chunk:
                         break
+                    total += len(chunk)
+                    if total > file_spec.bytes:
+                        tmp_path.unlink(missing_ok=True)
+                        return (
+                            None,
+                            False,
+                            f"MODEL-01: downloaded '{file_spec.path}' from '{file_spec.url}' exceeded locked size "
+                            f"({file_spec.bytes} B); aborted before writing oversized response",
+                        )
                     out_fh.write(chunk)
                     hasher.update(chunk)
-                    total += len(chunk)
             actual_sha = hasher.hexdigest()
             if total != file_spec.bytes or actual_sha != file_spec.sha256:
                 tmp_path.unlink(missing_ok=True)
@@ -508,7 +535,7 @@ def _download_and_verify_to_cache(
             os.chmod(tmp_path, 0o644)
             os.replace(tmp_path, cache_path)
             return cache_path, False, None
-        except (OSError, urllib.error.URLError) as exc:
+        except OSError as exc:
             tmp_path.unlink(missing_ok=True)
             return None, False, f"MODEL-01: failed downloading '{file_spec.path}' from '{file_spec.url}': {exc}"
 
@@ -549,16 +576,23 @@ def _verify_staged_release_manifest(spec: BundledModelProfileSpec, profile_dir: 
                 f"MODEL-01: '{spec.manifest_filename}' model_path '{entry.get('model_path')}' "
                 f"!= locked '{spec.model_filename}'"
             )
+        if entry.get("provenance_path") != spec.provenance_filename:
+            errors.append(
+                f"MODEL-01: '{spec.manifest_filename}' provenance_path '{entry.get('provenance_path')}' "
+                f"!= locked '{spec.provenance_filename}'"
+            )
 
     blobs = doc.get("blobs")
     if not isinstance(blobs, list) or not blobs:
         errors.append(f"MODEL-01: '{spec.manifest_filename}' missing non-empty blobs[]")
     else:
         files_by_path = {item.path: item for item in spec.files}
+        seen_blob_paths: set[str] = set()
         for blob in blobs:
             if not isinstance(blob, dict):
                 continue
             b_path = str(blob.get("path", "")).strip()
+            seen_blob_paths.add(b_path)
             locked = files_by_path.get(b_path)
             if locked is None:
                 errors.append(f"MODEL-01: '{spec.manifest_filename}' references unpinned blob '{b_path}'")
@@ -567,6 +601,9 @@ def _verify_staged_release_manifest(spec: BundledModelProfileSpec, profile_dir: 
                 errors.append(
                     f"MODEL-01: '{spec.manifest_filename}' blob '{b_path}' disagrees with bundled-models.lock.json"
                 )
+        for required_blob in (spec.model_filename, spec.provenance_filename):
+            if required_blob not in seen_blob_paths:
+                errors.append(f"MODEL-01: '{spec.manifest_filename}' blobs[] missing required entry '{required_blob}'")
     return errors
 
 

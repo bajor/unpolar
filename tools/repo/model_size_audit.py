@@ -53,8 +53,10 @@ class BuiltArchiveModelReport:
 
 
 def _unique_gguf_files(app_path: Path) -> list[Path]:
-    """Return non-symlink .gguf files anywhere under app_path."""
-    return [p for p in sorted(app_path.rglob("*.gguf")) if not p.is_symlink() and p.is_file()]
+    """Return non-symlink .gguf files (case-insensitive) anywhere under app_path."""
+    return [
+        p for p in sorted(app_path.rglob("*")) if not p.is_symlink() and p.is_file() and p.suffix.lower() == ".gguf"
+    ]
 
 
 def _check_nested_frameworks(container: Path, label: str) -> list[str]:
@@ -218,10 +220,9 @@ def _discover_built_app(derived_data: Path, *, platform: BundledModelPlatform, c
     products = derived_data / "Build" / "Products"
     if platform is BundledModelPlatform.MACOS:
         return products / configuration / "Unpolar.app"
-    for sdk_suffix in ("iphoneos", "iphonesimulator"):
-        candidate = products / f"{configuration}-{sdk_suffix}" / "Unpolar.app"
-        if candidate.is_dir():
-            return candidate
+    device_app = products / f"{configuration}-iphoneos" / "Unpolar.app"
+    if device_app.is_dir():
+        return device_app
     return products / f"{configuration}-iphonesimulator" / "Unpolar.app"
 
 
