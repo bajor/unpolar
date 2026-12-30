@@ -115,12 +115,8 @@ enum BundledModelMmapRunner {
         let exists = status.waitForExistence(timeout: 15)
         let text: String
         if exists {
-            #if os(macOS)
-                let val = status.value as? String
-                text = (val?.isEmpty == false) ? (val ?? status.label) : status.label
-            #else
-                text = (status.value as? String) ?? status.label
-            #endif
+            let val = status.value as? String
+            text = (val?.isEmpty == false) ? (val ?? status.label) : status.label
         } else {
             text = "missing-status"
         }
