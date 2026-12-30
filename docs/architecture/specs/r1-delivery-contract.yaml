@@ -32,12 +32,19 @@ r1_core_obligations:
     gates: [FILTER-01, SITE-01, SMK-01, SMK-02, BDD-01]
     tasks: ["038", "039", "040", "040a", "041b", "041c", "073", "074", "074a", "074b", "075"]
   - req_id: REQ-SITE-CHOICE
-    portion: bundled plugins
+    portion: bundled defaults and imported documents
     owner_module: content-filtering
     owner_repositories: [github.com/bajor/unpolar, github.com/bajor/unpolar-sites]
-    acceptance_case: Only bundled R1 plugins (x and instagram, pinned from github.com/bajor/unpolar-sites GitHub Releases) resolve; each starts on by default, retains explicit off across updates, reveals dimmed items on disable, and does zero extraction or dimming while off or denied Safari access.
-    gates: [SITE-01, GEN-01, REL-01, REL-02, PIN-01, SMK-01]
-    tasks: ["036a", "036g", "037", "038", "039", "040", "042", "045", "045a", "050", "050b", "063"]
+    acceptance_case: Bundled R1 defaults (x and instagram, pinned from github.com/bajor/unpolar-sites GitHub Releases) and user-pasted declarative site documents resolve with at most one active adapter per registrable domain; every site (including bundled defaults) is uniformly removable, Restore defaults restores bundled defaults after confirming replacement of colliding imported sites without losing domain filters, each active site starts on by default, retains explicit off across updates, reveals dimmed items on disable/removal, and does zero extraction or dimming while off, removed, or denied Safari access (ADR-0098).
+    gates: [SITE-01, SITE-02, GEN-01, REL-01, REL-02, PIN-01, SMK-01]
+    tasks: ["036a", "036g", "037", "038", "039", "040", "042", "045", "045a", "050", "050b", "080", "080a", "081", "082", "082a", "063"]
+  - req_id: REQ-IMPORTED-SITES
+    portion: user-pasted declarative site documents, removable defaults, and AI instructions
+    owner_module: filter-settings
+    owner_repositories: [github.com/bajor/unpolar, github.com/bajor/unpolar-sites]
+    acceptance_case: Users paste strict format-1 JSON site documents (never executable code) validated against pinned conformance fixtures with at most one active adapter per registrable domain, open an accessible (i) sheet with one-tap local Copy AI instructions (URL-01) and setup/one-per-domain guidance, remove any site including bundled defaults without deleting domain filters, restore bundled defaults with confirmation, and grant per-document Safari host access from the popup Allow button via optional_host_permissions https://*/* (ADR-0098).
+    gates: [SITE-01, SITE-02, URL-01, PRIV-03, PERF-04, PERF-06, BUDGET-04, SMK-01]
+    tasks: ["080", "080a", "081", "082", "082a", "061", "062", "063"]
   - req_id: REQ-DEVICE-FLOOR
     portion: distribution-only device restriction and two-device physical floor
     owner_module: platform-apple
@@ -53,19 +60,19 @@ r1_core_obligations:
     gates: [SEC-01, SITE-01, FREE-01, APP-01]
     tasks: ["045", "057", "062", "063"]
   - req_id: REQ-SENSITIVE-BY-DEFAULT
-    portion: filters
+    portion: filters and imported sites
     owner_module: filter-settings
     owner_repositories: [github.com/bajor/unpolar]
-    acceptance_case: Every authoritative R1 sensitive store (ConsentRecord, FilterRevision, DecisionSettings, UserPreferences, DeviceSiteState, PreparationStamp) and optional local Tuning Stats file (Sensitive/inference-stats-g<N>.json) lives in App Group Sensitive/ with isExcludedFromBackup (and iOS/iPadOS NSFileProtectionComplete) and no printable description; lock error 257 on an authoritative store fails open as Paused(locked), while optional stats I/O silently ignores lock error 257/ENOSPC without failing inference (ADR-0097).
+    acceptance_case: Every authoritative R1 sensitive store (ConsentRecord, FilterRevision, DecisionSettings, UserPreferences, ImportedSiteRevision, DeviceSiteState, PreparationStamp) and optional local Tuning Stats file (Sensitive/inference-stats-g<N>.json) lives in App Group Sensitive/ with isExcludedFromBackup (and iOS/iPadOS NSFileProtectionComplete) and no printable description; lock error 257 on an authoritative store fails open as Paused(locked), while optional stats I/O silently ignores lock error 257/ENOSPC without failing inference (ADR-0097, ADR-0098).
     gates: [PRIV-03, SEC-01, SMK-01]
-    tasks: ["030", "031", "032", "038", "040a", "057", "073"]
+    tasks: ["030", "031", "032", "038", "040a", "057", "073", "080a", "081"]
   - req_id: REQ-INFORMED-CONSENT
     portion: R1 local-inference mandatory agreement before first use
     owner_module: consent
     owner_repositories: [github.com/bajor/unpolar]
-    acceptance_case: Single mandatory R1 agreement (Terms of Use, Privacy Policy, plain-language summary) describes local inference and political-opinion sensitivity of filters with zero mention of collection, sync, imports, or Premium; missing, outdated, or withdrawn consent blocks all reading and filtering while keeping local reset available.
+    acceptance_case: Single mandatory R1 agreement (Terms of Use, Privacy Policy, plain-language summary) describes local inference, political-opinion sensitivity of filters, and user-pasted declarative site documents (unreviewed, never fetched or auto-updated, ADR-0098) with zero mention of collection, sync, custom model imports, or Premium; missing, outdated, or withdrawn consent blocks all reading and filtering while keeping local reset available.
     gates: [LEGAL-01, WEB-01, APP-01, SMK-01, SMK-02]
-    tasks: ["032", "041", "041a", "041b", "041c", "061a", "061d", "062", "062a", "063"]
+    tasks: ["032", "041", "041a", "041b", "041c", "061a", "061d", "062", "062a", "063", "081"]
   - req_id: REQ-FREE
     portion: for shipped functionality
     owner_module: platform-apple
@@ -266,24 +273,6 @@ excluded_r2_and_premium_obligations:
     r1_tasks: []
     r1_gates: []
     future_gates: [CFG-01, SEC-01, REL-01]
-  - req_id: REQ-IMPORTED-SITES
-    portion: user-pasted declarative site documents
-    category: imported_sites
-    release: R5
-    tier: Free
-    target_track: R5-free-sites
-    r1_tasks: []
-    r1_gates: []
-    future_gates: [SITE-02, SITE-01]
-  - req_id: REQ-SITE-CHOICE
-    portion: imported documents
-    category: imported_sites
-    release: R5
-    tier: Free
-    target_track: R5-free-sites
-    r1_tasks: []
-    r1_gates: []
-    future_gates: [SITE-01, SITE-02]
   - req_id: REQ-USER-MODELS
     portion: import
     category: model_import
@@ -558,9 +547,19 @@ bootstrap_gate_introduction:
     rationale: Requires real ConsentRecord and AgreementState targets (032) and later packaged legal documents (041/062).
   - gate_id: SITE-01
     introducing_card: "036a"
-    consuming_cards: ["036g", "037", "038", "045", "045a", "050", "063"]
+    consuming_cards: ["036g", "037", "038", "045", "045a", "050", "082a", "063"]
     prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
-    rationale: Starts in github.com/bajor/unpolar-sites on plugin.json and SitePlugin contracts and extends to catalog generation and extension runtime in unpolar.
+    rationale: Starts in github.com/bajor/unpolar-sites on plugin.json and SitePlugin contracts and extends to catalog generation, optional_host_permissions https://*/*, and extension runtime in unpolar.
+  - gate_id: SITE-02
+    introducing_card: "080"
+    consuming_cards: ["080a", "081", "082", "082a", "063"]
+    prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
+    rationale: Starts in github.com/bajor/unpolar-sites on format-1 site-document schema, validator, fixtures, and engine (080/082) and extends to Swift validation, removable defaults, Restore defaults, Import UI, and popup Allow/engine registration in unpolar (080a/081/082a, ADR-0098).
+  - gate_id: URL-01
+    introducing_card: "081"
+    consuming_cards: ["062", "063"]
+    prerequisites: {kind: host_only, needs_real_target: false, needs_physical_canary: false}
+    rationale: Validates platform/apple/shared/ai-instructions/urls.json immutable pins and offline/live freshness for the R1 Sites UI (i) Copy AI instructions prompt (081, ADR-0086, ADR-0098).
   - gate_id: REL-02
     scope: unpolar-sites
     introducing_card: "036g"
@@ -763,7 +762,6 @@ release_selection_policy:
       - CloudKit
       - iCloud_entitlement
       - StoreKit
-      - optional_host_permissions
       - features/content-filtering/sites
       - unpolar-training
       - unpolar-premium
@@ -783,6 +781,7 @@ r1_ui_states_and_defaults:
   threshold_range: {min: 0.05, max: 0.95, step: 0.05, rule: sum_of_hiding_answers_strictly_greater_than_threshold}
   decision_settings_defaults: {timeout_ms: 5000, load_warmup_timeout_ms: 15000, late_decision_action: keep_visible_cache_only, window_items: 10, lookahead_items: 3, max_visible_items: 16, classification_cap_per_minute: 60, cache_entries: 2000}
   site_status_precedence_r1:
+    - Unsupported(format)
     - Paused(locked)
     - Paused(storageError)
     - Paused(agreementMissing)
@@ -797,12 +796,10 @@ r1_ui_states_and_defaults:
     - On
   excluded_r1_ui_states:
     - Superseded(SiteId)
-    - Unsupported(format)
     - minus_undo_controls
     - collection_choice_prompt
     - collected_data_screen
     - capture_sync_status
-    - imported_site_paste_ui
     - model_import_and_rollback_ui
     - training_guide_or_launcher
 

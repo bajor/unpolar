@@ -22,7 +22,7 @@ from exported data"** button directly in the R7 **Data Collection** screen
   [Task R7-03](R7-03-r7-local-pair-store-data-ui-counter-and-readiness-indicator.md),
   and [Task R7-07](R7-07-r7-end-to-end-user-finetuning-workflow-and-qualification.md)
   (tagged R7 guide and `unpolar-post-training` release tag pinned by `URL-01`)
-- [Task SITE-R5-01](SITE-R5-01-sites-ui-copy-ai-instructions-and-url-check.md),
+- [Task 081](../../r1-delivery/tasks/081-site-import-and-list.md) (`urls.json` & `URL-01` producer, promoted to R1 by [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)),
   [Task BYOM-07](BYOM-07-models-ui-copy-ai-instructions-and-url-check.md),
   and [Task D-03](D-03-models-ui-r6-training-ai-instructions.md)
 - [ADR-0086](../../adr/0086-in-app-ai-authoring-prompts-and-url-freshness.md)

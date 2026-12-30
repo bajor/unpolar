@@ -4,12 +4,12 @@ trail: J
 repository: github.com/bajor/unpolar
 depends_on: ["081"]
 verifies: "081"
-status: Deferred
-release: R5
+status: Merged
 ---
-# 081-bdd. Gherkin scenarios for 081: Paste, preview and manage imported sites
+# 081-bdd. Inline behavioral specs for 081: Paste, preview and manage primitive sites, Restore defaults, `(i)` AI instructions and `URL-01`
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only.md)): this card waits for R5 (after both `R4-08` and `BYOM-01` close; [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)), and does not run in R1, R2 or R3.
+**Promoted to R1 and merged inline, 2026-12-30** ([ADR-0064](../../adr/0064-architecture-review-hardening.md), [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)):
+implemented directly inside card `081`'s PR via native Swift Testing `@Test` and Python `URL-01` tests.
 
 **[user requirement, 2026-11-29 UTC]** Show with Gherkin scenarios that the
 merged task [081](081-site-import-and-list.md) shows the user exactly what a
@@ -60,14 +60,24 @@ also carry `@REQ-SITE-CHOICE`, B6 `@REQ-INFORMED-CONSENT`, and B9 and B10
 - **B8.** Given an imported site the user turned off and then removed, when
   the user pastes and confirms the same text again, then the site is on,
   because its stored off was removed with it.
-- **B9.** Given an imported site whose domain holds a filter, when the user
-  removes it, then the confirmation names the filter, and the site and the
-  filter go in one configuration revision; with a second saved document on
-  that domain, no filter is named and the filter stays.
-- **B10.** Given a bundled fixture plugin that supersedes a saved document
-  on its domain, with filters for that domain and for one only the document
-  named, when the plugin's fixture page loads, then the first covers an item
-  there and the second is listed inactive under "No site covers this domain".
+- **B9.** Given an active bundled site (`X`) or imported site whose domain
+  holds a filter, when the user removes that site, then the site is gone from
+  the list (and its domain is free for a replacement import) while the domain's
+  saved filter questions stay intact (inactive until another adapter covers
+  that domain).
+- **B10.** Given bundled `X` removed and replaced by a pasted `x.com` document
+  alongside a non-colliding `example.com` imported document, when the user taps
+  **Restore defaults**, then the confirmation names the `x.com` imported
+  document to be replaced; canceling keeps everything unchanged, and confirming
+  restores bundled `X` (On), removes only the colliding `x.com` document, and
+  preserves both `example.com` and all domain filters.
+- **B11.** Given the Import Site screen in `en` and `pl`, when the user opens
+  the `(i)` sheet and taps **Copy AI instructions**, then the localized prompt
+  is copied to the clipboard with zero network calls (`SEC-01`) and zero user
+  data (`REQ-NO-COLLECTION`), includes setup and one-per-domain guidance, and
+  `tools/repo check-ai-instruction-urls` (`URL-01`) passes on `urls.json` and
+  rejects unpinned `blob/main/` URLs, stale lock pins, uncataloged URLs, and
+  fake-HTTP `404`/broken `#anchor` failures.
 
 ## Architecture scenarios
 
@@ -91,8 +101,9 @@ On disposable branches:
 - Keep a copy of the document when it is removed: B4 fails.
 - Ask Safari for access from the app when the site is turned on: B7 fails.
 - Keep a removed site's stored off: B8 fails.
-- Keep an uncovered domain's filter, or drop a covered one: B9 fails.
-- Drop the filters of a superseded document's domains: B10 fails.
+- Delete or mutate a domain's saved filter when removing its site adapter: B9 fails.
+- Drop non-colliding imported sites or domain filters on Restore defaults, or skip confirming colliding imports: B10 fails.
+- Accept an unpinned `blob/main/` URL or stale lock ref in `URL-01`, or emit network calls on Copy AI instructions: B11 fails.
 - Write the revision outside the App Group container: A1 fails.
 
 ## Acceptance

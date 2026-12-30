@@ -93,6 +93,7 @@ export interface BundledSiteBootstrapOptions {
   readonly url?: URL | undefined;
   readonly getUrl?: (() => URL) | undefined;
   readonly originOverride?: string | undefined;
+  readonly domainOverride?: string | undefined;
   readonly observerFactories?: ContentObservationHostOptions["observerFactories"] | undefined;
   readonly sendItemBatch?: ContentObservationHostOptions["sendItemBatch"] | undefined;
   readonly sendRuntimeMessage?: ContentObservationHostOptions["sendRuntimeMessage"] | undefined;
@@ -115,6 +116,18 @@ export function bootstrapBundledSiteContentScript(
   siteModule: Readonly<Record<string, unknown>>,
   options: BundledSiteBootstrapOptions = {},
 ): BundledSiteRuntime | null {
+  return bootstrapSitePluginContentScript(resolveSitePluginFromModule(siteModule), options);
+}
+
+/**
+ * Shared content-script runtime host for both bundled plugins (`045a`) and declarative imported
+ * site-document plugins (`082a`), ensuring identical inert start, bounded extraction (`BUDGET-04`),
+ * and `SiteStateChanged` teardown.
+ */
+export function bootstrapSitePluginContentScript(
+  plugin: SitePlugin,
+  options: BundledSiteBootstrapOptions = {},
+): BundledSiteRuntime | null {
   const doc = options.document ?? (typeof document !== "undefined" ? document : undefined);
   const readLiveUrl = (): URL | undefined => {
     if (options.getUrl !== undefined) return options.getUrl();
@@ -127,9 +140,9 @@ export function bootstrapBundledSiteContentScript(
   if (doc === undefined || initialUrl === undefined) return null;
 
   let currentUrl = initialUrl;
-  const plugin = resolveSitePluginFromModule(siteModule);
   const api = options.api ?? getSafariExtensionApi();
-  const domain = resolveCanonicalDomainForPlugin(plugin, initialUrl.hostname);
+  const domain =
+    options.domainOverride ?? resolveCanonicalDomainForPlugin(plugin, initialUrl.hostname);
   const pageSessionId = `sess-${plugin.manifest.siteId}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
   let activeContext: ActivePageContext | null = null;

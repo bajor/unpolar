@@ -96,8 +96,6 @@ r2_gates:
     - MODEL-06
     - MODEL-07
     - MODEL-09
-    - SITE-02
-    - URL-01
     - PRIV-01
     - DATA-01
     - CON-02
@@ -118,6 +116,7 @@ exit_criteria:
   unlocks_release: R3
   required_evidence:
     - "UnpolarEngine.xcframework and UnpolarReference.xcframework ship with zero llama.cpp/BasalRuntime linkage and passing MOD-01 crate DAG isolation (BUILD-01, MOD-01, ENG-06, REL-01)."
+    - "R1 primitive imported-site documents, removable defaults with Restore defaults, and Sites (i) AI instructions remain green after engine cutover (SITE-01, SITE-02, URL-01, ADR-0098)."
     - "All MOD-01, FORM-01, FORM-02, TOK-02, TCB-01, CLASS-01, PERF-09, PERF-13, OPT-GUARD-01, DEV-REACH-01, DEAD-01, ARCH-SYNC-01, CFG-01, and 078p real-load gates pass on the release candidate with engine-cutover sunset disabled."
     - "Frozen R2 device baseline (3 devices or 2-device POL-01 waiver if floor-iphone is unpaired) and combined R1->R2 trend chart published on github.com/bajor/unpolar-performance."
     - "Owner signs off REL-R2-01 distribution channel (TestFlight beta or public App Store per ADR-0069)."

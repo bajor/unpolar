@@ -27,13 +27,17 @@ policy-gated foundation merge in `github.com/bajor/unpolar`.
 owner-authorized Apple TestFlight external beta release and static website
 testing invitations ([ADR-0069](../adr/0069-r1-testflight-beta-and-website-invitations.md)).
 
-- **R1 bundled sites:** `x` and `instagram` only, authored in
-  `github.com/bajor/unpolar-sites` and pinned as immutable HTTPS release tarballs from
+- **R1 bundled & imported sites:** bundled defaults `x` and `instagram` plus
+  the declarative `format: 1` site-document contract (`080`) and
+  `site-document-engine` (`082`), authored in `github.com/bajor/unpolar-sites`
+  and pinned as immutable HTTPS release tarballs from
   `github.com/bajor/unpolar-sites`
   ([ADR-0062](../adr/0062-r1-bundles-x-and-instagram.md),
-  [ADR-0068](../adr/0068-sites-repository-in-r1-and-github-releases.md)). No
-  local `features/content-filtering/sites/` directory and no
-  `optional_host_permissions` enter R1.
+  [ADR-0068](../adr/0068-sites-repository-in-r1-and-github-releases.md),
+  [ADR-0098](../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)).
+  No local `features/content-filtering/sites/` directory enters R1; R1's Safari
+  Web Extension manifest declares exact `"optional_host_permissions":
+  ["https://*/*"]` (zero `<all_urls>` in required permissions).
 - **R1 inference and shipped model assets (Group I):** listed apart from the
   R2–R8 obligations in
   [r1-delivery-contract.yaml](../specs/r1-delivery-contract.yaml) under
@@ -181,8 +185,10 @@ Final R1 release build (063 / release.yml)
 3. **Why later-release or forbidden scope cannot pass:** `REL-01`,
    `FREE-01`, `OSS-01`, `SITE-01`, and `SEC-01` fail on any
    `feedback-collection`, `device-sync`, `training-export`, `CloudKit`, iCloud
-   entitlement or `StoreKit` (forbidden in every release, ADR-0081), and on
-   any `optional_host_permissions`, local `features/content-filtering/sites/`
+   entitlement or `StoreKit` (forbidden in every release, ADR-0081), on an
+   invalid `optional_host_permissions` entry (R1 requires exact
+   `["https://*/*"]` per [ADR-0098](../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)),
+   and on any local `features/content-filtering/sites/`
    path, `unpolar-training`, or `R6` label in the R1 closure.
 4. **No override escape:** environment variables such as `UNPOLAR_RELEASE`
    cannot lower protected `target_release` or `target_tier`; any change to the
@@ -201,14 +207,14 @@ has collection, redaction of stored content, sync or export.
     saved filters (`REQ-AGENCY`). Starter library items appear only as editable
     templates and never auto-activate.
   - Typed `SiteStatus` precedence in R1 is strictly:
-    `Paused(locked)` -> `Paused(storageError)` -> `Paused(agreementMissing)` ->
-    `Paused(filteringOff)` -> `Paused(settingsPending)` ->
-    `Paused(needsPreparation)` -> `Paused(warmingUp)` -> `Off` ->
+    `Unsupported(format)` -> `Paused(locked)` -> `Paused(storageError)` ->
+    `Paused(agreementMissing)` -> `Paused(filteringOff)` ->
+    `Paused(settingsPending)` -> `Paused(needsPreparation)` ->
+    `Paused(warmingUp)` -> `Off` ->
     `ModelUnavailable(ModelUnavailableReason)` -> `NeedsSafariAccess` ->
     `Degraded(DegradedReason)` -> `On`. `Off` precedes `ModelUnavailable` so a
     user-disabled site stays `Off` during memory/thermal pauses.
-    `Superseded(SiteId)` and `Unsupported(format)` never occur in R1 because
-    imported sites are deferred to R2.
+    `Superseded(SiteId)` is retired across all releases (`ADR-0098`).
   - Filter limits and `DecisionSettings` defaults follow
     `r1_ui_states_and_defaults` in
     [r1-delivery-contract.yaml](../specs/r1-delivery-contract.yaml): EN/PL only
@@ -221,25 +227,29 @@ has collection, redaction of stored content, sync or export.
     `classification_cap_per_minute: 60`, `cache_entries: 2000` under Settings →
     **Advanced** with confirmation-gated **Reset to defaults** and local
     `Sensitive/` **Tuning Stats** (`ADR-0057`, `ADR-0064`, `ADR-0097`).
-  - Excluded from R1 UI: imported site paste UI and model import/rollback
-    UI (R2 and later). No release has minus/undo controls, a collection
-    choice prompt, a collected-data screen, sync controls or a training
-    launcher (ADR-0081).
+  - Excluded from R1 UI: custom model import/rollback UI (R5). No release has
+    minus/undo controls, a collection choice prompt, a collected-data screen,
+    sync controls or a training launcher (ADR-0081; R7 adds opt-in local pair
+    collection per ADR-0087). Imported site paste UI, removable defaults with
+    **Restore defaults**, and the `(i)` AI authoring sheet are active in R1
+    (`081`, [ADR-0098](../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)).
 - **R1-only performance cases:**
   - Active R1 gates: `PERF-01`..`PERF-06`, `PERF-08`..`PERF-11`, `BUDGET-03`,
     `BUDGET-04`, `HIST-01`, `HIST-02` on `floor-mobile` (`iPad Air M3`) and
-    `floor-mac` (`MacBook Air M4`), exercising `x` and `instagram` separately
-    against the `5,000 ms` p95 target, `130 MB` iOS / `730 MB` macOS handler
-    caps, and `600 MB` iOS / `900 MB` macOS model caps.
-  - Retired / excluded from R1: `PERF-07` (retired in R2, superseded by `PERF-13` + blocking `PERF-09`) and imported-site document
-    engine benchmarks.
+    `floor-mac` (`MacBook Air M4`), exercising `x`, `instagram`, and the
+    `site-document-engine` (`PERF-04`, `PERF-06`, `082`/`082a`) against the
+    `5,000 ms` p95 target, `124 MiB` iOS / `730 MiB` macOS handler caps, and
+    `572 MiB` iOS / `858 MiB` macOS model caps.
+  - Retired / excluded from R1: `PERF-07` (retired in R2, superseded by `PERF-13` + blocking `PERF-09`).
 - **R1-only legal and beta wording:**
   - The mandatory R1 agreement (`LEGAL-01`) and project website (`WEB-01`)
-    describe local on-device inference with bundled defaults, note that user
-    filters can reveal political views, state every supported site is on until
-    turned off, and contain **zero** mention of collection, minus/undo, OK
-    samples, iCloud sync, imported sites, model import, export, or Premium,
-    none of which R1 has.
+    describe local on-device inference with bundled defaults and user-pasted
+    declarative site documents (unreviewed by unpolar, never fetched or
+    auto-updated, [ADR-0098](../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)),
+    note that user filters can reveal political views, state every active
+    supported site is on until turned off, and contain **zero** mention of
+    collection, minus/undo, OK samples, iCloud sync, custom model import,
+    export, or Premium, none of which R1 has.
   - R1 release compliance (`APP-01`, `LEGAL-01`) covers Apple TestFlight
     External Beta review, `r1-release-assessment.yaml` (§31.9), and static
     `https://testflight.apple.com/join/...` website links; EU DSA public

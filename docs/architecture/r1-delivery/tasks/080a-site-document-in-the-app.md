@@ -2,13 +2,15 @@
 id: "080a"
 trail: J
 repository: github.com/bajor/unpolar
-depends_on: ["079", "080-bdd"]
-status: Deferred
-release: R5
+depends_on: ["038", "045a", "080"]
+status: Planned
 ---
 # 080a. Validate site documents in the app and keep their revision
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only.md)): this card waits for R5 (after both `R4-08` and `BYOM-01` close; [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)), and does not run in R1, R2 or R3.
+**Promoted to R1, 2026-12-30** ([ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)):
+active in R1 right after `038`, `045a`, and `080`, enforcing one active site
+adapter per `RegistrableDomain`, uniform removal of bundled defaults via
+tombstones, `RestoreDefaultSites`, and filter preservation on adapter removal.
 
 **[design choice]** The app's own validator decides what is saved, and it agrees with the sites repository's validator because both pass the same pinned fixtures.
 
@@ -22,14 +24,26 @@ release: R5
 
 ## Deliver
 
-1. Move the sites pin to the tag of task 080 in a protected change.
+1. Move the sites pin to the tag of task 080 (or 082) in a protected change.
 2. Implement `SiteDocument` construction in `filter-settings` Domain: strict
-   decoding, every field limit, the selector grammar, the overlap check against
-   the generated catalog and the current revision, the SHA-256 identity and the
-   imported `SiteId` namespace, which nothing else constructs. It passes the
-   pinned conformance fixtures with the field and limit each one names.
-3. Implement `ImportedSiteTransition`: at most 32 saved, every import saved
-   off, identical bytes idempotent, and removal that leaves no copy.
+   decoding, every field limit, the selector grammar, the pinned Public Suffix
+   List `RegistrableDomain` resolution, the **one-adapter-per-domain**
+   collision check against active (non-removed) bundled catalog plugins and
+   currently saved imported documents, the SHA-256 identity and the imported
+   `SiteId` namespace, which nothing else constructs. It passes the pinned
+   conformance fixtures with the field and limit each one names.
+3. Implement `ImportedSiteRevision` (`Sensitive/imported-sites.v1.json`,
+   `PRIV-03`, part of R1's 6-component `EffectiveStateRevision`) and
+   `ImportedSiteTransition`: at most 32 imported documents saved, every
+   confirmed import saved with no stored choice (so it starts **On**),
+   identical bytes idempotent, `RemoveImportedSite(SiteId)` leaving no copy,
+   `RemoveBundledSite(SiteId)` recording a tombstone in
+   `removedBundledSiteIds` that frees the bundled default's domain(s) for
+   custom imports while keeping domain filters intact, and
+   `RestoreDefaultSites(catalog)` clearing tombstones and replacing only
+   colliding imported documents on default domains (while preserving all
+   non-colliding imported sites and all domain filters). Update `SiteStatus`
+   to cover `Unsupported(format)` and drop `Superseded(SiteId)`.
 
 ## Verification and evidence
 

@@ -8,7 +8,7 @@ rules:
 - id: root-preamble-01
   file: AGENTS.md
   section: Preamble
-  rule: 'unpolar is a privacy-preserving Safari extension and Apple app that lets each user filter content they find polarizing. Requirements: `docs/architecture/02-product-business-architecture.md`. The user writes the filters (a question, the answers that hide an item and a threshold); only basal decision models run, on the device, asked at run time; filtered content is always revealable. Release scope is `docs/architecture/25-roadmap.md` section 25.4. R1 is inference only: it filters with local inference and the prebuilt defaults (ADR-0034, ADR-0055). Keep collection, imported sites, model import, export and training out of R1. Never run a `Deferred` or `Withdrawn` card. R1 has no iCloud sync, and no setting syncs in any release. Respect protected `modules.yaml` `target_release` and REL-01; never import later-release modules to implement an earlier milestone.'
+  rule: 'unpolar is a privacy-preserving Safari extension and Apple app that lets each user filter content they find polarizing. Requirements: `docs/architecture/02-product-business-architecture.md`. The user writes the filters (a question, the answers that hide an item and a threshold); only basal decision models run, on the device, asked at run time; filtered content is always revealable. Release scope is `docs/architecture/25-roadmap.md` section 25.4. R1 is inference only: it filters with local inference, prebuilt removable defaults (`x` and `instagram` with **Restore defaults**), and user-pasted declarative `format: 1` site documents with in-app `(i)` AI authoring instructions (ADR-0034, ADR-0055, ADR-0098). Keep collection, model import, export and training out of R1. Never run a `Deferred` or `Withdrawn` card. R1 has no iCloud sync, and no setting syncs in any release. Respect protected `modules.yaml` `target_release` and REL-01; never import later-release modules to implement an earlier milestone.'
   classification: automated
   gate: REL-01
   command: make check-fast
@@ -32,7 +32,7 @@ rules:
 - id: root-guardrails-03
   file: AGENTS.md
   section: Hard R1 Guardrails (NEVER IN R1)
-  rule: 'Zero imported sites or broad host access: never add `SiteDocument` import UI, `optional_host_permissions`, or `<all_urls>` in R1 (`ADR-0064`).'
+  rule: 'Zero broad host access or pasted code: keep `optional_host_permissions` locked strictly to `["https://*/*"]` (requested per imported document pattern only via popup user gesture) and never add `<all_urls>`, pasted JS/TS execution, or `scripting.executeScript` (`ADR-0064`, `ADR-0098`, `SITE-02`).'
   classification: automated
   gate: SITE-01
   command: make check-fast
@@ -179,7 +179,7 @@ rules:
 - id: root-work-12
   file: AGENTS.md
   section: While you work
-  rule: Bundled site plugins (`x` and `instagram`, `ADR-0062`) live in `github.com/bajor/unpolar-sites` (`ADR-0038`, `ADR-0068`) and arrive as an immutable HTTPS release tarball from `github.com/bajor/unpolar-sites` pinned in `package.json` and `pnpm-lock.yaml` (`PIN-01`, `OSS-01`, never `entire://` and never locally under `features/content-filtering/sites/`). Register bundled plugins through `sites` in `modules.yaml`; `tools/repo gen-sites` generates `shared/contracts/sites/catalog.json` and manifest entries from the installed package's `plugin.json` (`GEN-01`). Pin bumps remain protected and blocked for a maintainer (`POL-01`, `PKG-01`, `ADR-0052`). The host keeps every plugin inert until the background says its site is on, and turning a site off reveals what it dimmed (`SITE-01`). Never add `<all_urls>`, `optional_host_permissions` in R1, a host outside the site catalog, or a second list of sites.
+  rule: Bundled site plugins (`x` and `instagram`, `ADR-0062`) live in `github.com/bajor/unpolar-sites` (`ADR-0038`, `ADR-0068`) and arrive as an immutable HTTPS release tarball from `github.com/bajor/unpolar-sites` pinned in `package.json` and `pnpm-lock.yaml` (`PIN-01`, `OSS-01`, never `entire://` and never locally under `features/content-filtering/sites/`). Register bundled plugins through `sites` in `modules.yaml`; `tools/repo gen-sites` generates `shared/contracts/sites/catalog.json` and manifest entries from the installed package's `plugin.json` (`GEN-01`). Pin bumps remain protected and blocked for a maintainer (`POL-01`, `PKG-01`, `ADR-0052`). The host keeps every plugin inert until the background says its site is on, and turning a site off reveals what it dimmed (`SITE-01`). Never add `<all_urls>`, any `optional_host_permissions` value other than exact `["https://*/*"]` (ADR-0098), a host outside the site catalog in `host_permissions`, or a second list of sites.
   classification: later_task
   task: 045a
   gate: SITE-01
@@ -778,7 +778,7 @@ rules:
 - id: platform-web-ext-02
   file: platform/web-extension/AGENTS.md
   section: Local red lines
-  rule: 'Thin relay only: zero domain decisions, zero local site plugin code, and zero `<all_urls>` or `optional_host_permissions` in R1 (`SITE-01`).'
+  rule: 'Thin relay only: zero domain decisions, zero local site plugin code, zero `<all_urls>`, and exact `optional_host_permissions: ["https://*/*"]` requested per imported document pattern only (`SITE-01`, `SITE-02`, ADR-0098).'
   classification: automated
   gate: SITE-01
   command: make check-fast

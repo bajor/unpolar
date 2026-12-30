@@ -5,7 +5,8 @@
 - **R2/Premium API and capability bans:** scans tracked and untracked
   non-ignored first-party code, entitlements, and manifests for forbidden R1
   constructs: `CloudKit`, `CKContainer`, `StoreKit`, `NLTagger` in app code,
-  `optional_host_permissions`, `<all_urls>`, and `App-Prefs:` private URLs.
+  `<all_urls>`, `App-Prefs:` private URLs, and any `optional_host_permissions`
+  entry other than ADR-0098's exact `["https://*/*"]` in `platform/web-extension/manifest.json`.
 - **`.appex` and extension target footgun bans:** scans `.appex` paths,
   `type: app-extension` target sources declared in `project.yml` (order- and
   indentation-independent, supporting inline list, scalar, and block forms, and
@@ -50,6 +51,7 @@ Optional flags: `--repo-root <path>`, `--evidence-dir <dir>`.
 - **Comments in code vs. string literals:** C-style comments in source files are
   stripped before matching, while string literals (such as `"App-Prefs:"`,
   `"<all_urls>"`, and `"optional_host_permissions"`) remain scanned so runtime
-  literals and JSON/plist manifests cannot slip through.
+  literals and JSON/plist manifests cannot slip through (with `manifest.json`'s
+  ADR-0098 exact `optional_host_permissions: ["https://*/*"]` validated separately).
 - **Do not silence violations by moving R2 features into R1 targets:** keep R2
   collection, sync, and training code out of `github.com/bajor/unpolar`.

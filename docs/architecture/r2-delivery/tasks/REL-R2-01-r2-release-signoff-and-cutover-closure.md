@@ -54,8 +54,10 @@ the owner's R2 distribution-channel decision, and unlocks R3 delivery
    contingency) for every mandatory R2 exit gate:
    - `REL-01` (live R2 closure: zero `LlamaRuntime` / `LlamaReference` /
      `BasalRuntime`, zero R4 cross-platform/non-Safari build dependencies,
-     zero R5 BYOM or imported-site paths, zero training, billing, collection,
-     or sync code);
+     zero R5 BYOM paths, zero training, billing, collection, or sync code,
+     while preserving R1's `SITE-02` imported-site path and `URL-01` prompt
+     freshness after engine cutover per
+     [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md));
    - `REL-02` (immutable `DecisionKit` MAJOR/MINOR release tag from green
      `main` measured on every floor device);
    - `CFG-01` (zero sync or iCloud entitlements in any release closure);

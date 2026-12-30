@@ -12,10 +12,12 @@ in `github.com/bajor/unpolar-inference`
 ([ADR-0037](adr/0037-inference-repository.md)), the standalone
 site plugins repository `github.com/bajor/unpolar-sites`
 ([ADR-0038](adr/0038-site-plugins-repository.md), restored from the start of R1
-strictly for `x` and `instagram` with native GitHub Releases under
-[ADR-0068](adr/0068-sites-repository-in-r1-and-github-releases.md) and
-[ADR-0070](adr/0070-github-hosting-and-github-actions-cicd.md);
-imported site documents, `documents/`, and YouTube remain deferred to R5+),
+strictly for `x`, `instagram`, the `format: 1` site-document contract,
+`documents/`, and the `site-document-engine` with native GitHub Releases under
+[ADR-0068](adr/0068-sites-repository-in-r1-and-github-releases.md),
+[ADR-0070](adr/0070-github-hosting-and-github-actions-cicd.md), and
+[ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md);
+YouTube remains unscheduled),
 and the training framework,
 which pins the import contract
 ([ADR-0036](adr/0036-separate-training-repository.md)). One module registry
@@ -197,8 +199,8 @@ Root `target_tier` is protected independently of `target_release` and stays
 and `FreePlusPaidAutomation` in R8 (enabling only the optional one-time
 pay-per-run `paid-training` client module, with zero subscriptions and zero
 paywalling of any R1–R7 capability, gated by `R8-01`). R1 is strictly inference-only
-(`ADR-0055`), R2 ships the project's own Rust engine (`ADR-0075`, `ADR-0084`),
-R5 adds BYOM custom model import, Core ML ANE, and imported sites (`ADR-0071`,
+(`ADR-0055`, plus R1 primitive imported sites per `ADR-0098`), R2 ships the project's own Rust engine (`ADR-0075`, `ADR-0084`),
+R5 adds BYOM custom model import and Core ML ANE (`ADR-0071`,
 `ADR-0084`), R6 is the project's open model tuning and full CUDA builds, R7
 adds opt-in local-only pair collection (`local-collection`) and strictly local
 off-app personal fine-tuning (`ADR-0087`), and R8 sketches optional one-time
@@ -229,9 +231,9 @@ not completion of every capability. REL-01 and TRACE-01 enforce this staging.
 | `depends_on` | Module IDs this module imports | Must equal real imports (DEP-01) |
 | `extra_inputs` | Additional repo-relative glob paths read by this module (`docs` or generator modules such as `website`) | Triggers `tools/repo affected` selection for this module when matched, without changing `OWN-01` ownership of those paths |
 | `requirements` | REQ IDs this module implements | Each needs at least one tagged test (TRACE-01) |
-| `release` | `R1`, `R2`, `R5`, `R6`, `R7`, or `R8` | Unreleased modules may exist only as empty skeletons; `R1` is inference-only (`ADR-0055`), `R2` ships the own Rust engine (`ADR-0075`, `ADR-0084`), `R5` adds BYOM, Core ML ANE, and imported sites (`ADR-0071`, `ADR-0084`), `R6` adds full CUDA builds and import of the project's openly tuned releases (`ADR-0081`, `ADR-0084`), `R7` adds opt-in local-only pair collection and local self-export (`ADR-0087`), and `R8` sketches optional one-time paid automation of the R7 personalized training pipeline (`ADR-0088`); R1–R7 are 100% free and R8 has zero subscriptions |
+| `release` | `R1`, `R2`, `R5`, `R6`, `R7`, or `R8` | Unreleased modules may exist only as empty skeletons; `R1` is inference-only plus primitive imported sites (`ADR-0055`, `ADR-0098`), `R2` ships the own Rust engine (`ADR-0075`, `ADR-0084`), `R5` adds BYOM and Core ML ANE (`ADR-0071`, `ADR-0084`), `R6` adds full CUDA builds and import of the project's openly tuned releases (`ADR-0081`, `ADR-0084`), `R7` adds opt-in local-only pair collection and local self-export (`ADR-0087`), and `R8` sketches optional one-time paid automation of the R7 personalized training pipeline (`ADR-0088`); R1–R7 are 100% free and R8 has zero subscriptions |
 | `device_perf` | `true` when changes can affect on-device cost | Adds device benchmark steps (section 29) |
-| `sites` | Bundled site plugins, only on `content-filtering`: for R1, the `id` (`x`, `instagram`, [ADR-0062](adr/0062-r1-bundles-x-and-instagram.md)) and `release` of each bundled plugin pinned from `@unpolar/sites` (`github.com/bajor/unpolar-sites` GitHub Releases in `package.json` / `pnpm-lock.yaml`, [ADR-0068](adr/0068-sites-repository-in-r1-and-github-releases.md), [ADR-0070](adr/0070-github-hosting-and-github-actions-cicd.md)). Name, patterns, canonical domain aliases and reads come from that pinned package's protected `plugin.json`; imported sites are not registry entries ([ADR-0035](adr/0035-imported-site-plugins.md)) | Generates the site catalog and the manifest's content-script entries from the pinned package's `plugin.json` (GEN-01); protected (section 20.4); no `<all_urls>` or `optional_host_permissions` in R1 (SITE-01); [section 6](06-plugin-architecture.md#site-plugins) |
+| `sites` | Bundled site plugins, only on `content-filtering`: for R1, the `id` (`x`, `instagram`, [ADR-0062](adr/0062-r1-bundles-x-and-instagram.md)) and `release` of each bundled plugin pinned from `@unpolar/sites` (`github.com/bajor/unpolar-sites` GitHub Releases in `package.json` / `pnpm-lock.yaml`, [ADR-0068](adr/0068-sites-repository-in-r1-and-github-releases.md), [ADR-0070](adr/0070-github-hosting-and-github-actions-cicd.md)). Name, patterns, canonical domain aliases and reads come from that pinned package's protected `plugin.json`; imported sites are not registry entries ([ADR-0035](adr/0035-imported-site-plugins.md)) | Generates the site catalog and the manifest's content-script entries from the pinned package's `plugin.json` (GEN-01); protected (section 20.4); no `<all_urls>` in required permissions and exact `"optional_host_permissions": ["https://*/*"]` in R1 (SITE-01, [ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)); [section 6](06-plugin-architecture.md#site-plugins) |
 
 Files outside every module path belong to the `root` set: `Makefile`,
 `modules.yaml`, lock files, lint and compiler configuration, `project.yml`,

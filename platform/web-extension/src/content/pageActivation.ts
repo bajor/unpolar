@@ -10,6 +10,7 @@ import {
   type ActivationToken,
   type DecisionWaitSettingsDTO,
   type EffectiveStateRevision,
+  type PageStateInertReply,
   type PageStateResponseMessage,
   type SiteStateChangedMessage,
   decodeDefaultSiteStateChangedObject,
@@ -132,9 +133,15 @@ export function createPageActivationController(
       : set({ mode: "inert", lastRevision: lastRev });
   };
 
-  const apply = (m: PageStateResponseMessage | SiteStateChangedMessage): PageActivationState => {
+  const apply = (
+    m: PageStateResponseMessage | PageStateInertReply | SiteStateChangedMessage,
+  ): PageActivationState => {
     const rev = m.effectiveRevision;
     if (lastRev !== null && isOlderRevision(rev, lastRev)) return state;
+    if ("kind" in m) {
+      lastRev = rev;
+      return teardown();
+    }
     const denied =
       (m.type === "SiteStateChanged" && m.transition === "stopAndReveal") ||
       m.status.kind !== "on" ||

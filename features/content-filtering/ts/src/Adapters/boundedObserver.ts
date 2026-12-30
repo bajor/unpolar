@@ -388,11 +388,20 @@ export function createBoundedObservationAdapter(
     }
   };
 
+  const ensurePageStillSupported = (): boolean => {
+    if (options.getUrl === undefined) return true;
+    const liveMatch = options.plugin.matchesPage(options.getUrl(), options.document);
+    if (liveMatch.kind === "Supported") return true;
+    if (liveMatch.kind === "Idle") reportHealth("ok");
+    stopAndTeardown();
+    return false;
+  };
+
   const handleIntersectionEntries = (
     entries: readonly ObservationIntersectionEntryLike[],
     lane: "visible" | "below",
   ): void => {
-    if (!active || disposed) return;
+    if (!active || disposed || !ensurePageStillSupported()) return;
     for (const entry of entries) {
       const container = entry.target;
       if (!mountedContainers.has(container)) continue;
@@ -452,16 +461,7 @@ export function createBoundedObservationAdapter(
   };
 
   const scanDiscoveredItems = (): void => {
-    if (!active || disposed) return;
-    if (options.getUrl !== undefined) {
-      const liveMatch = options.plugin.matchesPage(options.getUrl(), options.document);
-      if (liveMatch.kind === "Idle") {
-        reportHealth("ok");
-        stopAndTeardown();
-        return;
-      }
-      if (liveMatch.kind !== "Supported") return;
-    }
+    if (!active || disposed || !ensurePageStillSupported()) return;
 
     const discovered = options.plugin.discoverItems(rootNode, options.document);
     if (discovered.kind === "Degraded") {

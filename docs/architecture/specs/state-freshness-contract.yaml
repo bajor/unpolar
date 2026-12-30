@@ -15,8 +15,8 @@ contract_meta:
     - filterRevision
     - decisionSettingsRevision
     - modelGeneration
-  deferred_r3_revision_components:
     - importedSiteRevision
+  deferred_r3_revision_components: []
   authoritative_store: "App Group container (Sensitive/)"
   prose_homes:
     - docs/06-plugin-architecture.md#activation-on-a-page
@@ -224,7 +224,7 @@ safari_assumptions_for_023:
     observation_ref: "task 023 observation (2026-12-25 UTC; product record merged at github.com/bajor/unpolar@9d8ed9bf77f31841e1d233692bcd99eb536b0e16 docs/safari-lifecycle-qualification.md): iPadOS 27.2.1 Safari renders a blue status dot on the address-bar icon and opens action.default_popup on tap (popupOpenedCount=1; narrow default popover width without CSS min-width); macOS 26.5.2 Safari accepts setBadgeText('!') and returns '!' from getBadgeText and lists WebExtension-app.unpolar.macos.safari in TB Default Item Identifiers, but customized Safari toolbars do not auto-insert newly enabled extension buttons."
     fallback_if_refuted: "Active qualification: surface NeedsPreparation / status guidance in the containing app and popup without relying solely on a toolbar badge (for macOS customized toolbars and iPadOS dot-only rendering), and set explicit popup min-width in task 039."
   - id: safari-permissions-contains
-    assumption: "browser.permissions.contains accurately reports Safari's per-site host grant (granted vs notGranted vs unknown) using required host_permissions only (optional_host_permissions forbidden in R1 by ADR-0064 decision 12)."
+    assumption: "browser.permissions.contains accurately reports Safari's per-site host grant (granted vs notGranted vs unknown) for bundled sites under required host_permissions (at task 023 baseline before task 082a added optional_host_permissions: ['https://*/*'] per ADR-0098)."
     status: refuted
     verified_by_task: "023"
     bdd_scenarios: [B1]
@@ -269,9 +269,12 @@ safari_assumptions_for_023:
     fallback_if_refuted: "Active R1 design (section 30.2): JS background local warmingUp flag for display-only Paused(warmingUp) popup responses, ~3 s synchronous iPadOS Warmup cap without closing NSExtensionContext mid-load, and single-decode early deferred replies on ItemBatch bounding queued control-message delay during ItemBatch to at most one decode (while queued native toggles still wait for any in-flight Warmup)."
 
 deferred_r3_safari_assumptions:
-  - id: r3-optional-host-permissions
-    assumption: "optional_host_permissions with permissions.request for imported site documents (forbidden in R1/R2 by ADR-0064 decision 12 and ADR-0084; deferred to R5)."
-    status: deferred_r3
-  - id: r3-register-content-scripts-persistence
-    assumption: "Content scripts registered with scripting.registerContentScripts stay registered after Safari restarts (imported sites; deferred to R5 per ADR-0084)."
-    status: deferred_r3
+  - id: r1-optional-host-permissions
+    assumption: "optional_host_permissions (['https://*/*']) with popup-gesture permissions.request for imported site documents (promoted to R1 by ADR-0098; verified in task 082a)."
+    status: unverified_082a
+  - id: r1-register-content-scripts-persistence
+    assumption: "Content scripts registered with scripting.registerContentScripts stay registered after Safari restarts (promoted to R1 by ADR-0098; verified in task 082a)."
+    status: unverified_082a
+  - id: r1-removed-bundled-inert-handshake
+    assumption: "When a bundled default is absent from GetSiteStatus.sites (tombstoned in removedBundledSiteIds or domain-occupied by a saved import), background replies to its static content script's GetPageState with { kind: 'inert', reason: 'siteNotActive', effectiveRevision } so the bundled static script stays inert (0 DOM queries, 0 observers) while any replacement imported document runs cleanly without double extraction (promoted to R1 by ADR-0098; verified in task 082a)."
+    status: unverified_082a

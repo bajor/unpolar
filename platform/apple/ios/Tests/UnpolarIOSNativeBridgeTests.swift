@@ -30,7 +30,7 @@ struct UnpolarIOSNativeBridgeTests {
             "domain": domain,
             "expectedEffectiveRevision": [
                 "preferencesRevision": 0, "consentRevision": 0, "filterRevision": 0,
-                "decisionSettingsRevision": 0, "modelGeneration": 0,
+                "decisionSettingsRevision": 0, "modelGeneration": 0, "importedSiteRevision": 0,
             ],
             "window": [
                 "token": ["instanceId": "bg-1", "counter": 1],
@@ -323,7 +323,7 @@ struct UnpolarIOSConsentBridgeTests {
             "domain": "x.com",
             "expectedEffectiveRevision": [
                 "preferencesRevision": 0, "consentRevision": consentRevision, "filterRevision": 0,
-                "decisionSettingsRevision": 0, "modelGeneration": 0,
+                "decisionSettingsRevision": 0, "modelGeneration": 0, "importedSiteRevision": 0,
             ],
             "window": [
                 "token": ["instanceId": "bg-1", "counter": 1], "sequence": 1, "visible": ["s-1"], "below": [],

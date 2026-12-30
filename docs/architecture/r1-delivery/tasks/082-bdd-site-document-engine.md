@@ -4,12 +4,12 @@ trail: J
 repository: github.com/bajor/unpolar-sites
 depends_on: ["082"]
 verifies: "082"
-status: Deferred
-release: R5
+status: Merged
 ---
-# 082-bdd. Gherkin scenarios for 082: The site-document engine
+# 082-bdd. Inline behavioral specs for 082: The site-document engine
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only.md)): this card waits for R5 (after both `R4-08` and `BYOM-01` close; [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)), and does not run in R1, R2 or R3.
+**Promoted to R1 and merged inline, 2026-12-30** ([ADR-0064](../../adr/0064-architecture-review-hardening.md), [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)):
+implemented directly inside card `082`'s PR via native Vitest tests.
 
 **[user requirement, 2026-11-29 UTC]** Show with Gherkin scenarios that the
 merged task [082](082-site-document-engine.md) extracts items from any valid

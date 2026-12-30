@@ -93,6 +93,7 @@ function makeHarness(opts: {
       filterRevision: 1,
       decisionSettingsRevision: 1,
       modelGeneration: 1,
+      importedSiteRevision: 0,
     };
   }
 
@@ -134,6 +135,7 @@ function makeHarness(opts: {
             modelReadiness: nativeState.modelReadiness,
             waitSettings: DEFAULT_WAIT,
             sites: siteEntries,
+            importedSites: [],
           };
           return encodeContractMessageObject(resp);
         }
@@ -415,6 +417,7 @@ describe("039 Extension popup behavioral and architecture suite @task-039", () =
           filterRevision: 1,
           decisionSettingsRevision: 1,
           modelGeneration: 1,
+          importedSiteRevision: 0,
         },
         conflictReason: null,
       };

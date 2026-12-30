@@ -50,7 +50,7 @@ Read [`features/README.md`](features/README.md) first, then run the full UX veri
 4. **Shared interaction parity (`shared-interaction-parity`):**
    - The same user need (such as site switches) MUST use one consistent interaction across the iOS app and its Safari Web Extension popup UI. Divergent controls for the same need **fail**.
 5. **iOS/iPadOS conventions & usable defaults (`platform-conventions`, `usable-defaults`):**
-   - Native SwiftUI `@main App`, Dynamic Type text styles (no unscaled fixed-point-only fonts), MV3 Safari extension manifest (zero `optional_host_permissions`), localized EN/PL copy, and immediate usable launch with zero sign-in/purchase/setup blockers.
+   - Native SwiftUI `@main App`, Dynamic Type text styles (no unscaled fixed-point-only fonts), MV3 Safari extension manifest (exact `optional_host_permissions: ["https://*/*"]` per ADR-0098, zero `<all_urls>`), localized EN/PL copy, and immediate usable launch with zero sign-in/purchase/setup blockers.
 6. **R1 screen presence (`r1-screen-presence`):**
    - Check all seven R1 inference needs (`agreement`, `site-switches`, `filter-editor`, `starter-library`, `try-it`, `decision-wait-settings`, `dim-reveal-controls`; ADR-0055, ADR-0064). Any need without a screen yet MUST be reported as `not_present`, **never** as `pass`.
 7. **Live accessibility capture (`runtime-accessibility-capture`):**

@@ -33,6 +33,7 @@ public struct UnpolarSettingsView: View {
     public var body: some View {
         Form {
             sitesSection
+            UnpolarSiteImportSectionView(controller: controller)
             advancedSection
         }
         .formStyle(.grouped)
@@ -41,6 +42,7 @@ public struct UnpolarSettingsView: View {
         .onAppear {
             controller.loadOnAppear()
         }
+        .modifier(UnpolarSiteManagementAlertsModifier(controller: controller))
     }
 
     private var sitesSection: some View {
@@ -59,11 +61,25 @@ public struct UnpolarSettingsView: View {
                     .accessibilityIdentifier("unpolar.settings.sites.empty")
             } else {
                 globalFilteringToggle
-                ForEach(controller.snapshot.sites) { site in
-                    siteRow(site)
+                if controller.snapshot.sites.isEmpty {
+                    Text("settings.sites.all_removed")
+                        .unpolarFont(.note)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("unpolar.settings.sites.allRemoved")
+                } else {
+                    ForEach(controller.snapshot.sites) { site in
+                        siteRow(site)
+                    }
                 }
                 if controller.snapshot.hasUnknownSafariAccess {
                     safariGuidanceView(identifier: "unpolar.settings.safariGuidance")
+                }
+                if controller.snapshot.canRestoreDefaults {
+                    Button("settings.sites.restore_defaults.button") {
+                        controller.prepareRestoreDefaults()
+                    }
+                    .unpolarFont(.text)
+                    .accessibilityIdentifier("unpolar.sites.restoreDefaults")
                 }
             }
 
@@ -193,15 +209,35 @@ public struct UnpolarSettingsView: View {
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("unpolar.sites.reads.\(site.id)")
 
-            Text(UnpolarSettingsLocalization.statusLine(for: site.switchPresentation.wording))
-                .unpolarFont(.note)
-                .accessibilityIdentifier("unpolar.sites.status.\(site.id)")
-
-            if site.switchPresentation.needsSafariGuidance {
-                safariGuidanceView(identifier: "unpolar.sites.guidance.\(site.id)")
-            }
+            siteRowFooter(site)
         }
         .padding(.vertical, 2)
+    }
+
+    @ViewBuilder
+    private func siteRowFooter(_ site: AppSiteRowViewState) -> some View {
+        Text(UnpolarSettingsLocalization.statusLine(for: site.switchPresentation.wording))
+            .unpolarFont(.note)
+            .accessibilityIdentifier("unpolar.sites.status.\(site.id)")
+
+        HStack {
+            if let digestPrefix = site.digestPrefix {
+                Text(digestPrefix)
+                    .unpolarFont(.note)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("unpolar.sites.digest.\(site.id)")
+            }
+            Spacer()
+            Button("settings.site.remove_button", role: .destructive) {
+                controller.requestRemoveSite(site)
+            }
+            .unpolarFont(.note)
+            .accessibilityIdentifier("unpolar.sites.remove.\(site.id)")
+        }
+
+        if site.switchPresentation.needsSafariGuidance {
+            safariGuidanceView(identifier: "unpolar.sites.guidance.\(site.id)")
+        }
     }
 
     @ViewBuilder
@@ -261,5 +297,53 @@ public struct UnpolarSettingsSheetContainer: View {
         #if os(macOS)
             .frame(minWidth: 540, minHeight: 680)
         #endif
+    }
+}
+
+private struct UnpolarSiteManagementAlertsModifier: ViewModifier {
+    @ObservedObject var controller: AppSiteSettingsController
+
+    func body(content: Content) -> some View {
+        content
+            .alert(
+                controller.pendingRemovalSite.map {
+                    UnpolarSettingsLocalization.removeSiteConfirmationTitle(siteName: $0.name)
+                } ?? "",
+                isPresented: Binding(
+                    get: { controller.pendingRemovalSite != nil },
+                    set: { isPresented in
+                        if !isPresented { controller.cancelRemoveSite() }
+                    }
+                ),
+                presenting: controller.pendingRemovalSite
+            ) { _ in
+                Button("settings.site.remove_confirm.action", role: .destructive) {
+                    controller.confirmRemoveSite()
+                }
+                Button("settings.import.preview.cancel", role: .cancel) {
+                    controller.cancelRemoveSite()
+                }
+            } message: { site in
+                Text(UnpolarSettingsLocalization.removeSiteConfirmationMessage(siteName: site.name))
+            }
+            .alert(
+                Text("settings.sites.restore_defaults.title"),
+                isPresented: Binding(
+                    get: { controller.restoreDefaultsPreview != nil },
+                    set: { isPresented in
+                        if !isPresented { controller.cancelRestoreDefaults() }
+                    }
+                ),
+                presenting: controller.restoreDefaultsPreview
+            ) { _ in
+                Button("settings.sites.restore_defaults.confirm_action") {
+                    controller.confirmRestoreDefaults()
+                }
+                Button("settings.import.preview.cancel", role: .cancel) {
+                    controller.cancelRestoreDefaults()
+                }
+            } message: { preview in
+                Text(UnpolarSettingsLocalization.restoreDefaultsConfirmationMessage(preview: preview))
+            }
     }
 }

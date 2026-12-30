@@ -216,7 +216,7 @@ group. Use the installed Entire help for publication and authorization rules.
 | F | X and Instagram extraction and pre-inference isolation | 044, 045, 045a, 050 (046 to 049 deferred) | `github.com/bajor/unpolar-sites` (`045`, releasing `v1.1.0` to `github.com/bajor/unpolar-sites`); `github.com/bajor/unpolar` (`044`, `045a`, `050`) |
 | G | Collected-data interface, deferred | 054 to 056, all deferred | `github.com/bajor/unpolar` |
 | I | Local inference, user filters, bundling, post-training 4-bit `pico-t`, and isolation | 066c, 066d, 066g, 066i, 066k, 066l, 066, 066m, 066a, 069p, 069, 067, 068, 070, 072, 071, 071b, 071c, 071d, 078, 078p, 069a, 078a, 078b, 071e, 071f, 071a, 072a, 072m, 073, 073a, 074, 074a, 074b, 075, 050b, 076, 079, 078c, 071g (066b, 066e, 066f, 066h, 066j, 077, 078d deferred) | `github.com/bajor/unpolar-inference` for 066c–078b and `071e`; `github.com/bajor/unpolar-post-training` for `071c`, `071d`, `071f` ([ADR-0077](../adr/0077-r1-post-training-repo-bf16-q4-quantization-and-hf-publication.md)); `github.com/bajor/unpolar` for 071a–078c and `071g` (including `072m`, `074a`, `074b`, `050b`) |
-| J | Imported sites, deferred | 080 to 082, with 080a and 082a, all deferred | `github.com/bajor/unpolar-sites` and `github.com/bajor/unpolar` |
+| J | Primitive imported sites, removable defaults, and `(i)` AI instructions ([ADR-0098](../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)) | 080, 080a, 081, 082, 082a | `github.com/bajor/unpolar-sites` (`080`, `082`); `github.com/bajor/unpolar` (`080a`, `081`, `082a`) |
 | K | iCloud sync, withdrawn | 083 to 085, all withdrawn ([ADR-0063](../adr/0063-icloud-syncs-only-collected-data.md)) | `github.com/bajor/unpolar` |
 | H | Release evidence, authorized publication, and pre-R2 baseline | 057, 058, 060 to 065, 065a, with 061a, 061b, 061c, 061d and 062a (059 deferred; 017c withdrawn by ADR-0092; P17 before 063) | `github.com/bajor/unpolar` (dual-repo publishing to `github.com/bajor/unpolar-website` for `061b`, `061d`, `062`, `065`; `061c` directly in `github.com/bajor/unpolar-website`; dual-repo publishing to `github.com/bajor/unpolar-performance` and `github.com/bajor/unpolar-inference` for `065a`) |
 
@@ -277,6 +277,11 @@ Sites track (github.com/bajor/unpolar-sites, after M06):
   [M06]-->[036a]-->[036b]-->[064]
   [036a]-->[036d(<-P01a)]/[036e]/[036f(<-P00)]-->[036g]
   [036g]+[026c]-->[045]-->[045a]   (036g+020a-->037)
+  [045]-->[080]-->[082]
+
+Group J (Primitive imported sites & AI instructions, ADR-0098):
+  [038]+[045a]+[080]-->[080a]+[040]-->[081]+[042]+[045a]+[082]-->[082a]
+  [082a]-->[061]   and   [082a]-->[063]
 
 Group I (github.com/bajor/unpolar-inference, after M06):
   [M06]-->[066c]-->[066d]-->[064]   and   [066c]+[P01a]-->[066g]-->[064]
@@ -476,14 +481,24 @@ All three cards are withdrawn ([ADR-0081](../adr/0081-no-premium-no-collection-o
 - [079 Inference performance and the scroll session](tasks/079-inference-performance-qualification.md); inline spec [079-bdd](tasks/079-bdd-inference-performance-qualification.md)
 - [078c Take each engine release in the app](tasks/078c-take-each-engine-release.md); inline spec [078c-bdd](tasks/078c-bdd-take-each-engine-release.md)
 
-### J. Imported sites
+### J. Primitive imported sites, removable defaults, and `(i)` AI instructions (ADR-0098)
 
-The format and the engine come after the X plugin in the sites
-repository, because the engine implements the contract it establishes; the
-app's import cards come after the inference path
+The format (`080`) and the engine (`082`) come after the X/Instagram plugins
+(`045`) in `github.com/bajor/unpolar-sites`; the app's Swift validator and
+removable-default revision store (`080a`), unified Sites/Import UI with
+Restore defaults and `(i)` AI authoring sheet + `URL-01` (`081`), and
+`optional_host_permissions` + `scripting.registerContentScripts` runtime
+(`082a`) run in `github.com/bajor/unpolar` ahead of `061`/`063`
 ([ADR-0035](../adr/0035-imported-site-plugins.md),
-[ADR-0038](../adr/0038-site-plugins-repository.md)). All five cards are
-deferred; see [Deferred to R5 or R6](#deferred-to-r5-or-r6).
+[ADR-0038](../adr/0038-site-plugins-repository.md),
+[ADR-0086](../adr/0086-in-app-ai-authoring-prompts-and-url-freshness.md),
+[ADR-0098](../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)).
+
+- [080 Site document format, validator and fixtures](tasks/080-site-document-contract.md), in `unpolar-sites`; inline spec [080-bdd](tasks/080-bdd-site-document-contract.md)
+- [080a Validate site documents in the app and keep their revision](tasks/080a-site-document-in-the-app.md); inline spec [080a-bdd](tasks/080a-bdd-site-document-in-the-app.md)
+- [081 Paste, preview and manage primitive sites, Restore defaults, `(i)` AI instructions and `URL-01`](tasks/081-site-import-and-list.md); inline spec [081-bdd](tasks/081-bdd-site-import-and-list.md)
+- [082 The site-document engine](tasks/082-site-document-engine.md), in `unpolar-sites`; inline spec [082-bdd](tasks/082-bdd-site-document-engine.md)
+- [082a Run imported sites through the pinned engine](tasks/082a-run-imported-sites.md); inline spec [082a-bdd](tasks/082a-bdd-run-imported-sites.md)
 
 ### K. iCloud sync
 
@@ -529,14 +544,9 @@ tuning and full CUDA builds
 Their files keep their text and `depends_on`, which describe the order
 they will need when that release is planned.
 
-R5 (BYOM and imported sites):
+R5 (BYOM — imported sites moved to R1 by [ADR-0098](../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)):
 
 - [077 Model import, choice and rollback](tasks/077-model-import-and-rollback.md); follow-up [077-bdd](tasks/077-bdd-model-import-and-rollback.md)
-- [080 Site document format, validator and fixtures](tasks/080-site-document-contract.md), in the sites repository; follow-up [080-bdd](tasks/080-bdd-site-document-contract.md)
-- [080a Validate site documents in the app](tasks/080a-site-document-in-the-app.md); follow-up [080a-bdd](tasks/080a-bdd-site-document-in-the-app.md)
-- [081 Paste, preview and manage imported sites](tasks/081-site-import-and-list.md); follow-up [081-bdd](tasks/081-bdd-site-import-and-list.md)
-- [082 The site-document engine](tasks/082-site-document-engine.md), in the sites repository; follow-up [082-bdd](tasks/082-bdd-site-document-engine.md)
-- [082a Run imported sites through the pinned engine](tasks/082a-run-imported-sites.md); follow-up [082a-bdd](tasks/082a-bdd-run-imported-sites.md)
 
 R6 (the project's open model tuning in `github.com/bajor/unpolar-post-training`):
 

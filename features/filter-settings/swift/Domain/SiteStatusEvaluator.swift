@@ -50,13 +50,15 @@ public struct SiteEvaluationContext: Equatable, Hashable, Sendable {
     }
 }
 
-/// Complete pure input snapshot for computing R1 `SiteStatus` across the site catalog (`038`, section 6/7).
+/// Complete pure input snapshot for computing R1 `SiteStatus` across all `effectivelyActive` adapters
+/// (non-removed, non-suppressed bundled catalog defaults + saved imported documents; `038`, `080a`, `ADR-0098`).
 public struct SiteStatusInput: Equatable, Hashable, Sendable {
     public let storeHealth: SensitiveStoreHealth
     public let consentStatus: ConsentStatus
     public let preferences: UserPreferencesRecord?
     public let filterRevision: FilterRevisionRecord?
     public let deviceSiteState: DeviceSiteStateRecord?
+    public let importedSites: ImportedSiteRevisionRecord?
     public let catalog: SiteCatalog
     public let modelReadiness: ModelReadiness
     public let safariAccessBySite: [SiteId: SafariAccessState]
@@ -70,6 +72,7 @@ public struct SiteStatusInput: Equatable, Hashable, Sendable {
         preferences: UserPreferencesRecord?,
         filterRevision: FilterRevisionRecord?,
         deviceSiteState: DeviceSiteStateRecord?,
+        importedSites: ImportedSiteRevisionRecord? = nil,
         catalog: SiteCatalog,
         modelReadiness: ModelReadiness,
         safariAccessBySite: [SiteId: SafariAccessState] = [:],
@@ -82,6 +85,7 @@ public struct SiteStatusInput: Equatable, Hashable, Sendable {
         self.preferences = preferences
         self.filterRevision = filterRevision
         self.deviceSiteState = deviceSiteState
+        self.importedSites = importedSites
         self.catalog = catalog
         self.modelReadiness = modelReadiness
         self.safariAccessBySite = safariAccessBySite
@@ -144,54 +148,65 @@ public enum SiteStatusEvaluator: Sendable {
         return .active
     }
 
-    /// Counts active filter questions covering any canonical domain declared by `entry`.
+    /// Counts active filter questions covering any domain in `domains`.
     public static func activeQuestionCount(
-        for entry: SiteCatalogEntry,
+        forDomains domains: Set<RegistrableDomain>,
         in filterRevision: FilterRevisionRecord?,
         maxQuestions: Int = ContractLimits.fixtureDefaults.questionsMaxMacOS
     ) -> Int {
         guard let filterRevision else { return 0 }
-        let canonicalDomains = Set(entry.matches.map(\.canonicalDomain))
         let total = filterRevision.filters.reduce(into: 0) { sum, filter in
-            if filter.active && canonicalDomains.contains(filter.domain) {
+            if filter.active && domains.contains(filter.domain) {
                 sum += filter.questionIds.count
             }
         }
         return min(total, maxQuestions)
     }
 
+    /// Counts active filter questions covering any canonical domain declared by `entry`.
+    public static func activeQuestionCount(
+        for entry: SiteCatalogEntry,
+        in filterRevision: FilterRevisionRecord?,
+        maxQuestions: Int = ContractLimits.fixtureDefaults.questionsMaxMacOS
+    ) -> Int {
+        activeQuestionCount(
+            forDomains: Set(entry.matches.map(\.canonicalDomain)),
+            in: filterRevision,
+            maxQuestions: maxQuestions
+        )
+    }
+
     public static func evaluate(_ input: SiteStatusInput) throws(ContractDecodeError) -> SiteStatusSnapshot {
         let isHealthy = input.storeHealth == .healthy
         let globalEnabled = isHealthy ? (input.preferences?.globalFilteringEnabled ?? true) : false
         let seenIds = Set(input.deviceSiteState?.seenSiteIds ?? [])
+        let activeBundled = ImportedSiteRevisionRecord.activeBundledSites(
+            catalog: input.catalog,
+            importedSites: isHealthy ? input.importedSites : nil
+        )
+        let savedImported = isHealthy ? (input.importedSites?.documents ?? []) : []
 
         var entries: [SiteStatusEntry] = []
-        entries.reserveCapacity(input.catalog.sites.count)
-        for site in input.catalog.sites {
-            let isSiteEnabled = isHealthy ? (input.preferences?.isSiteEnabled(site.siteId) ?? true) : false
-            let context = SiteEvaluationContext(
-                storeHealth: input.storeHealth,
-                consentStatus: input.consentStatus,
-                globalFilteringEnabled: globalEnabled,
-                isSiteEnabled: isSiteEnabled,
-                settingsPending: input.settingsPendingSiteIds.contains(site.siteId),
-                modelReadiness: input.modelReadiness,
-                safariAccess: input.safariAccessBySite[site.siteId] ?? .unknown,
-                pluginHealth: input.pluginHealthBySite[site.siteId] ?? .healthy
-            )
-            let status = evaluateSiteStatus(context)
-            let activeQuestions =
-                isHealthy
-                ? activeQuestionCount(
-                    for: site, in: input.filterRevision, maxQuestions: input.maxQuestionsPerDomain)
-                : 0
-            let isNew = isHealthy ? !seenIds.contains(site.siteId) : false
+        entries.reserveCapacity(activeBundled.count + savedImported.count)
+        for site in activeBundled {
             entries.append(
-                try SiteStatusEntry(
-                    siteId: site.siteId,
-                    status: status,
-                    activeQuestions: activeQuestions,
-                    isNew: isNew
+                try evaluateBundledEntry(
+                    site,
+                    input: input,
+                    isHealthy: isHealthy,
+                    globalEnabled: globalEnabled,
+                    seenIds: seenIds
+                )
+            )
+        }
+        for doc in savedImported {
+            entries.append(
+                try evaluateImportedEntry(
+                    doc,
+                    input: input,
+                    isHealthy: isHealthy,
+                    globalEnabled: globalEnabled,
+                    seenIds: seenIds
                 )
             )
         }
@@ -199,7 +214,7 @@ public enum SiteStatusEvaluator: Sendable {
         let unknownIds =
             isHealthy
             ? PreferencesTransition.inactiveUnknownSiteChoices(
-                in: input.preferences, catalog: input.catalog
+                in: input.preferences, catalog: input.catalog, importedSites: input.importedSites
             ).map(\.siteId)
             : []
 
@@ -209,6 +224,79 @@ public enum SiteStatusEvaluator: Sendable {
             modelReadiness: input.modelReadiness,
             sites: entries,
             inactiveUnknownSiteIds: unknownIds
+        )
+    }
+
+    private static func evaluateBundledEntry(
+        _ site: SiteCatalogEntry,
+        input: SiteStatusInput,
+        isHealthy: Bool,
+        globalEnabled: Bool,
+        seenIds: Set<SiteId>
+    ) throws(ContractDecodeError) -> SiteStatusEntry {
+        let isSiteEnabled = isHealthy ? (input.preferences?.isSiteEnabled(site.siteId) ?? true) : false
+        let context = SiteEvaluationContext(
+            storeHealth: input.storeHealth,
+            consentStatus: input.consentStatus,
+            globalFilteringEnabled: globalEnabled,
+            isSiteEnabled: isSiteEnabled,
+            settingsPending: input.settingsPendingSiteIds.contains(site.siteId),
+            modelReadiness: input.modelReadiness,
+            safariAccess: input.safariAccessBySite[site.siteId] ?? .unknown,
+            pluginHealth: input.pluginHealthBySite[site.siteId] ?? .healthy
+        )
+        let activeQuestions =
+            isHealthy
+            ? activeQuestionCount(
+                for: site, in: input.filterRevision, maxQuestions: input.maxQuestionsPerDomain)
+            : 0
+        return try SiteStatusEntry(
+            siteId: site.siteId,
+            status: evaluateSiteStatus(context),
+            activeQuestions: activeQuestions,
+            isNew: isHealthy ? !seenIds.contains(site.siteId) : false
+        )
+    }
+
+    private static func evaluateImportedEntry(
+        _ doc: ImportedSiteRecord,
+        input: SiteStatusInput,
+        isHealthy: Bool,
+        globalEnabled: Bool,
+        seenIds: Set<SiteId>
+    ) throws(ContractDecodeError) -> SiteStatusEntry {
+        if !doc.isSupportedFormat {
+            return try SiteStatusEntry(
+                siteId: doc.siteId,
+                status: .unsupported(format: doc.format),
+                activeQuestions: 0,
+                isNew: isHealthy ? !seenIds.contains(doc.siteId) : false
+            )
+        }
+        let isSiteEnabled = isHealthy ? (input.preferences?.isSiteEnabled(doc.siteId) ?? true) : false
+        let context = SiteEvaluationContext(
+            storeHealth: input.storeHealth,
+            consentStatus: input.consentStatus,
+            globalFilteringEnabled: globalEnabled,
+            isSiteEnabled: isSiteEnabled,
+            settingsPending: input.settingsPendingSiteIds.contains(doc.siteId),
+            modelReadiness: input.modelReadiness,
+            safariAccess: input.safariAccessBySite[doc.siteId] ?? .unknown,
+            pluginHealth: input.pluginHealthBySite[doc.siteId] ?? .healthy
+        )
+        let activeQuestions =
+            isHealthy
+            ? activeQuestionCount(
+                forDomains: Set(doc.registrableDomains),
+                in: input.filterRevision,
+                maxQuestions: input.maxQuestionsPerDomain
+            )
+            : 0
+        return try SiteStatusEntry(
+            siteId: doc.siteId,
+            status: evaluateSiteStatus(context),
+            activeQuestions: activeQuestions,
+            isNew: isHealthy ? !seenIds.contains(doc.siteId) : false
         )
     }
 

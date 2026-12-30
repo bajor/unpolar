@@ -14,7 +14,8 @@ public struct UnpolarR1Stores: Sendable {
 
     public init(
         appGroupOverride: URL? = nil,
-        arguments: [String] = ProcessInfo.processInfo.arguments
+        arguments: [String] = ProcessInfo.processInfo.arguments,
+        psl: FilterSettingsStoreComposition.PSL? = nil
     ) {
         let resolveRoot: @Sendable () -> AppGroupResolution = {
             AppGroupContainerResolver.resolve(
@@ -22,15 +23,19 @@ public struct UnpolarR1Stores: Sendable {
                 arguments: arguments
             )
         }
+        let resolvedPSL = psl ?? UnpolarAppComposition.loadBundledPublicSuffixList()
         self.appGroup = AppGroupStore(resolutionProvider: resolveRoot)
         self.consent = ConsentStoreComposition.makeStore {
             Self.mapResolution(
                 resolveRoot(), available: { .available($0) }, unavailable: { .unavailable(reason: $0) })
         }
-        self.filterSettings = FilterSettingsStoreComposition.makeStores {
-            Self.mapResolution(
-                resolveRoot(), available: { .available($0) }, unavailable: { .unavailable(reason: $0) })
-        }
+        self.filterSettings = FilterSettingsStoreComposition.makeStores(
+            locationProvider: {
+                Self.mapResolution(
+                    resolveRoot(), available: { .available($0) }, unavailable: { .unavailable(reason: $0) })
+            },
+            psl: resolvedPSL
+        )
         self.preparationStamp = ModelManagementStoreComposition.makePreparationStampStore {
             Self.mapResolution(
                 resolveRoot(), available: { .available($0) }, unavailable: { .unavailable(reason: $0) })
@@ -110,9 +115,10 @@ public enum UnpolarAppComposition {
 
     public static func makeR1Stores(
         appGroupOverride: URL? = nil,
-        arguments: [String] = ProcessInfo.processInfo.arguments
+        arguments: [String] = ProcessInfo.processInfo.arguments,
+        psl: FilterSettingsStoreComposition.PSL? = nil
     ) -> UnpolarR1Stores {
-        UnpolarR1Stores(appGroupOverride: appGroupOverride, arguments: arguments)
+        UnpolarR1Stores(appGroupOverride: appGroupOverride, arguments: arguments, psl: psl)
     }
 
     public static func makeConsentAuthority(
@@ -131,6 +137,41 @@ public enum UnpolarAppComposition {
     ) -> FilterSettingsStoreComposition.StateAuthority {
         makeR1Stores(appGroupOverride: appGroupOverride, arguments: arguments)
             .preferencesAuthority(catalog: catalog)
+    }
+
+    public static func loadBundledPublicSuffixList(
+        bundle: Bundle = .main
+    ) -> FilterSettingsStoreComposition.PSL? {
+        let candidates: [URL] = ([bundle] + Bundle.allBundles).compactMap { candidateBundle in
+            candidateBundle.url(forResource: "public_suffix_list", withExtension: "dat")
+        }
+        for url in candidates {
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            return FilterSettingsStoreComposition.PSL(pslText: text)
+        }
+        return nil
+    }
+
+    public static func loadAIInstructionURLs(bundle: Bundle = .main) -> [String: String] {
+        let candidates: [URL] = ([bundle] + Bundle.allBundles).compactMap { candidateBundle in
+            candidateBundle.url(forResource: "urls", withExtension: "json")
+        }
+        for url in candidates {
+            guard let data = try? Data(contentsOf: url),
+                let object = try? JSONSerialization.jsonObject(with: data, options: []) as? [String: Any],
+                let entries = object["entries"] as? [[String: Any]]
+            else { continue }
+            var urlsById: [String: String] = [:]
+            for entry in entries {
+                if let entryId = entry["id"] as? String, let entryURL = entry["url"] as? String {
+                    urlsById[entryId] = entryURL
+                }
+            }
+            if !urlsById.isEmpty {
+                return urlsById
+            }
+        }
+        return ["sites_repo_root": "https://github.com/bajor/unpolar-sites"]
     }
 
     public static func loadBundledSiteCatalog(bundle: Bundle = .main) -> SiteCatalog {

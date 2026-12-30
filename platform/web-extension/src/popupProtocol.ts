@@ -16,6 +16,9 @@ export interface PopupRenderedSite {
   readonly siteId: string;
   readonly name: string;
   readonly reads: readonly string[];
+  readonly isImported?: boolean | undefined;
+  readonly matches?: readonly string[] | undefined;
+  readonly canRequestSafariAccess?: boolean | undefined;
   readonly isCurrentTab: boolean;
   readonly status: SiteStatus;
   readonly statusText: string;
@@ -119,36 +122,33 @@ export type PopupMarkSeenReply =
 export type PopupResponse = PopupStateReply | PopupCommandReply | PopupMarkSeenReply;
 
 function isOptionalTabFields(rec: Readonly<Record<string, unknown>>): boolean {
-  const tabId = rec["tabId"];
-  const tabUrl = rec["tabUrl"];
+  const { tabId, tabUrl } = rec;
   return (
     (tabId === undefined || (typeof tabId === "number" && Number.isSafeInteger(tabId))) &&
     (tabUrl === undefined || typeof tabUrl === "string")
   );
 }
 
-function isNonNegativeInt(v: unknown): boolean {
-  return typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
-}
-
 /** Narrow an unknown runtime message to a validated `PopupRequest`. */
 export function isPopupRequest(raw: unknown): raw is PopupRequest {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return false;
-  const rec = raw as Readonly<Record<string, unknown>>;
-  if (typeof rec["requestId"] !== "string" || rec["requestId"].length === 0) return false;
-  const t = rec["type"];
-  if (t === "PopupGetState") return isOptionalTabFields(rec);
+  const r = raw as Readonly<Record<string, unknown>>;
+  if (typeof r["requestId"] !== "string" || !r["requestId"]) return false;
+  const t = r["type"];
+  if (t === "PopupGetState") return isOptionalTabFields(r);
   if (t === "PopupMarkSeen") {
-    return Array.isArray(rec["siteIds"]) && rec["siteIds"].every((s) => typeof s === "string");
+    return Array.isArray(r["siteIds"]) && r["siteIds"].every((s) => typeof s === "string");
   }
-  if (t === "PopupSetSiteFiltering" || t === "PopupSetFiltering") {
-    return (
-      (t === "PopupSetFiltering" ||
-        (typeof rec["siteId"] === "string" && rec["siteId"].length > 0)) &&
-      typeof rec["enabled"] === "boolean" &&
-      isNonNegativeInt(rec["expectedRevision"]) &&
-      isOptionalTabFields(rec)
-    );
-  }
-  return false;
+  const rev = r["expectedRevision"];
+  return (
+    (t === "PopupSetFiltering" ||
+      (t === "PopupSetSiteFiltering" &&
+        typeof r["siteId"] === "string" &&
+        r["siteId"].length > 0)) &&
+    typeof r["enabled"] === "boolean" &&
+    typeof rev === "number" &&
+    Number.isSafeInteger(rev) &&
+    rev >= 0 &&
+    isOptionalTabFields(r)
+  );
 }

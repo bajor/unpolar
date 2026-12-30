@@ -109,7 +109,7 @@ function createLocalSyntheticFeed() {
   };
 
   const plugin: SitePlugin = {
-    contractVersion: 1,
+    contractVersion: 2,
     manifest: {
       schema: 1,
       siteId: FIXTURE_SITE_ID as SitePlugin["manifest"]["siteId"],
@@ -251,6 +251,7 @@ function createWiredEnv(initialStatus: "on" | "off" | "needsSafariAccess") {
             isNew: false,
           },
         ],
+        importedSites: [],
       };
       return Promise.resolve(encodeContractMessageObject(resp));
     }

@@ -4,7 +4,7 @@ id: "BYOM-07"
 trail: BYOM
 release: R5
 repository: github.com/bajor/unpolar
-depends_on: ["BYOM-04", "BYOM-06", "SITE-R5-01"]
+depends_on: ["BYOM-04", "BYOM-06", "081"]
 status: Deferred
 ---
 # BYOM-07. Models UI: "Copy AI instructions to create your own model" button and URL freshness check (`URL-01`)
@@ -18,8 +18,8 @@ a self-contained prompt to the clipboard so an AI coding assistant can help
 them prepare, convert, quantize, or train externally on openly licensed public
 datasets (never on unpolar user browsing data or filters) and qualify a
 compatible dense model for unpolar using unpolar's repositories, verified by
-the `URL-01` checker introduced in
-[SITE-R5-01](SITE-R5-01-sites-ui-copy-ai-instructions-and-url-check.md).
+the `URL-01` checker introduced in R1 card
+[081](../../r1-delivery/tasks/081-site-import-and-list.md) ([ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)).
 
 > **Placement and ADR-0081 boundary ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md), [ADR-0086](../../adr/0086-in-app-ai-authoring-prompts-and-url-freshness.md)):**
 > `unpolar` has no data-collection UI and never collects, exports, or trains on
@@ -41,8 +41,8 @@ the `URL-01` checker introduced in
 - [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
   [ADR-0082](../../adr/0082-dense-models-only-no-moe.md) and
   [ADR-0086](../../adr/0086-in-app-ai-authoring-prompts-and-url-freshness.md)
-- [SITE-R5-01](SITE-R5-01-sites-ui-copy-ai-instructions-and-url-check.md)
-  (shared `urls.json` manifest and `URL-01` checker)
+- [Task 081](../../r1-delivery/tasks/081-site-import-and-list.md)
+  (shared `urls.json` manifest and `URL-01` checker, promoted to R1 by [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md))
 - [MODEL-03, SEC-01 and URL-01 in the gate catalog](../../20-enforcement.md#203-gate-catalog)
 
 ## Deliver
@@ -58,8 +58,8 @@ the `URL-01` checker introduced in
      or browsing data (`REQ-NO-COLLECTION`, `REQ-SENSITIVE-BY-DEFAULT`), and no
      payment or account requirement (`REQ-FREE`).
 2. **Bundled R5 model-authoring AI prompt and URL catalog entries:**
-   - Extend `platform/apple/shared/ai-instructions/urls.json` (created by
-     [SITE-R5-01](SITE-R5-01-sites-ui-copy-ai-instructions-and-url-check.md))
+   - Extend `platform/apple/shared/ai-instructions/urls.json` (created by R1
+     [081](../../r1-delivery/tasks/081-site-import-and-list.md))
      with every external URL referenced by the model prompt, using bare
      `ref_kind: "repo_root"` or `ref_kind: "immutable_pin"` matching the app's
      lockfiles (`architecture.lock.json` and `Package.resolved` for
@@ -101,7 +101,7 @@ the `URL-01` checker introduced in
        resulting model bundle offline via the system file picker, AirDrop, or
        the iCloud Drive file picker.
 3. **URL freshness verification (`URL-01`):**
-   - Extend `tools/repo check-ai-instruction-urls` (from `SITE-R5-01`) to cover
+   - Extend `tools/repo check-ai-instruction-urls` (from R1 `081`) to cover
      the model-prompt templates and pinned `unpolar-inference` /
      `docs/architecture/` paths in offline mode (`make check-fast`) and in
      `--live` mode (Nightly `N` and Release `R`).

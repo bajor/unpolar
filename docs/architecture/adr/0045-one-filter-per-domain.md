@@ -2,7 +2,7 @@
 type: ADR
 status: Proposed
 amends: "0039 (the cap of 10 per site and the latency metric at the cap), 0040 (the merge rules for filters of a removed imported site and the cap after a merge) and 0042 (decision 1, filters owned by a site, and decision 6, the site's order)"
-amended_by: "0056 (no filter syncs; a Mac filter holds its questions in FilterRevision), 0060 (decision 8: per-question hiding-set validation and threshold help), 0064 (canonical domain aliasing in plugin.json so twitter.com maps to x.com), 0066 (question count raised to up to 3 on iOS/iPadOS and up to 9 on macOS)"
+amended_by: "0056 (no filter syncs; a Mac filter holds its questions in FilterRevision), 0060 (decision 8: per-question hiding-set validation and threshold help), 0064 (canonical domain aliasing in plugin.json so twitter.com maps to x.com), 0066 (question count raised to up to 3 on iOS/iPadOS and up to 9 on macOS), and 0098 (removing any site adapter — bundled or imported — preserves domain filters intact under 'No site covers this domain' so users can swap adapters without losing questions)"
 ---
 # ADR-0045: One filter per registrable domain, replaced and never doubled
 

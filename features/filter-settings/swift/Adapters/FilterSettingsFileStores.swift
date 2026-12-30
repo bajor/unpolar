@@ -443,3 +443,118 @@ public struct DeviceSiteStateFileStore: Sendable {
         }
     }
 }
+
+/// Feature-owned atomic file store for `ImportedSiteRevisionRecord` (`080a`, `081`, `PRIV-03`, `ADR-0098`).
+public struct ImportedSiteRevisionFileStore: Sendable {
+    private let fileIO: FilterSettingsAtomicFileIO
+    private let psl: PublicSuffixList?
+    private let nfcNormalize: (@Sendable (String) -> String)?
+
+    public init(
+        locationProvider: @escaping @Sendable () -> FilterSettingsContainerLocation,
+        psl: PublicSuffixList? = nil,
+        nfcNormalize: (@Sendable (String) -> String)? = { $0.precomposedStringWithCanonicalMapping }
+    ) {
+        self.fileIO = FilterSettingsAtomicFileIO(
+            fileName: FilterSettingsStoreSchema.importedSitesFileName,
+            locationProvider: locationProvider
+        )
+        self.psl = psl
+        self.nfcNormalize = nfcNormalize
+    }
+
+    public init(
+        containerURL: URL,
+        psl: PublicSuffixList? = nil,
+        nfcNormalize: (@Sendable (String) -> String)? = { $0.precomposedStringWithCanonicalMapping }
+    ) {
+        self.init(locationProvider: { .available(containerURL) }, psl: psl, nfcNormalize: nfcNormalize)
+    }
+
+    public func read() -> Result<
+        FilterSettingsReadResult<ImportedSiteRevisionRecord>, FilterSettingsStoreError
+    > {
+        switch fileIO.readBytes() {
+        case .success(nil):
+            return .success(.absent)
+        case .success(let bytes?):
+            do {
+                return .success(
+                    .present(
+                        try FilterSettingsRecordCodecs.decodeImportedSiteRevision(
+                            bytes, psl: psl, nfcNormalize: nfcNormalize)))
+            } catch {
+                return .failure(error)
+            }
+        case .failure(let error):
+            return .failure(error)
+        }
+    }
+
+    public func write(
+        _ record: ImportedSiteRevisionRecord,
+        expectedRevision: Int64?,
+        role: FilterSettingsWriteRole
+    ) -> Result<ImportedSiteRevisionRecord, FilterSettingsStoreError> {
+        write(record, expectedRevision: expectedRevision, role: role, allowCorruptOverwrite: false)
+    }
+
+    private func write(
+        _ record: ImportedSiteRevisionRecord,
+        expectedRevision: Int64?,
+        role: FilterSettingsWriteRole,
+        allowCorruptOverwrite: Bool
+    ) -> Result<ImportedSiteRevisionRecord, FilterSettingsStoreError> {
+        let pslCopy = psl
+        let nfcCopy = nfcNormalize
+        return fileIO.writeAtomically(
+            AtomicWriteSpec(
+                record: record,
+                expectedRevision: expectedRevision,
+                role: role,
+                allowCorruptOverwrite: allowCorruptOverwrite,
+                revisionOf: { $0.importedSiteRevision },
+                encode: { FilterSettingsRecordCodecs.encode($0) },
+                decodeRevision: { bytes throws(FilterSettingsStoreError) in
+                    try FilterSettingsRecordCodecs.decodeImportedSiteRevision(
+                        bytes, psl: pslCopy, nfcNormalize: nfcCopy
+                    ).importedSiteRevision
+                }
+            )
+        )
+    }
+
+    public func resetAtomically(
+        role: FilterSettingsWriteRole
+    ) -> Result<ImportedSiteRevisionRecord, FilterSettingsStoreError> {
+        switch read() {
+        case .success(.absent):
+            guard let clean = try? ImportedSiteRevisionRecord.cleanDefaultAfterReset(previousRevision: 0)
+            else {
+                return .failure(.corrupt)
+            }
+            return write(clean, expectedRevision: 0, role: role)
+        case .success(.present(let existing)):
+            guard
+                let clean = try? ImportedSiteRevisionRecord.cleanDefaultAfterReset(
+                    previousRevision: existing.importedSiteRevision
+                )
+            else {
+                return .failure(.corrupt)
+            }
+            return write(clean, expectedRevision: existing.importedSiteRevision, role: role)
+        case .failure(.corrupt), .failure(.unsupportedSchemaVersion):
+            let previousSlot = (try? fileIO.highestRevisionSlot().get()) ?? 0
+            guard
+                let clean = try? ImportedSiteRevisionRecord.cleanDefaultAfterReset(
+                    previousRevision: max(previousSlot, 0)
+                )
+            else {
+                return .failure(.corrupt)
+            }
+            return write(clean, expectedRevision: nil, role: role, allowCorruptOverwrite: true)
+        case .failure(let error):
+            return .failure(error)
+        }
+    }
+}

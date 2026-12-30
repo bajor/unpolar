@@ -78,19 +78,19 @@ export function toBridgeRejectionWire(error: BridgeError): BridgeRejectionWire {
 /** Parse a privacy-safe wire rejection dictionary if present; returns null otherwise. */
 export function parseBridgeRejectionWire(raw: unknown): BridgeError | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const rec = raw as Readonly<Record<string, unknown>>;
-  if (rec["bridgeOutcome"] !== "rejected") return null;
-  const rawCode = rec["code"];
+  const r = raw as Readonly<Record<string, unknown>>;
+  if (r["bridgeOutcome"] !== "rejected") return null;
+  const c = r["code"];
   const code: BridgeErrorCode =
-    typeof rawCode === "string" && (BRIDGE_ERROR_CODES as readonly string[]).includes(rawCode)
-      ? (rawCode as BridgeErrorCode)
+    typeof c === "string" && (BRIDGE_ERROR_CODES as readonly string[]).includes(c)
+      ? (c as BridgeErrorCode)
       : "malformed_payload";
-  const field = typeof rec["field"] === "string" && rec["field"].length <= 64 ? rec["field"] : null;
+  const field = typeof r["field"] === "string" && r["field"].length <= 64 ? r["field"] : null;
   const reqId =
-    typeof rec["requestId"] === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(rec["requestId"])
-      ? rec["requestId"]
+    typeof r["requestId"] === "string" && /^[A-Za-z0-9._:-]{1,128}$/.test(r["requestId"])
+      ? r["requestId"]
       : null;
-  return createBridgeError(code, field, reqId, rec["retryable"] === true);
+  return createBridgeError(code, field, reqId, r["retryable"] === true);
 }
 
 const ROOT_ONLY_ERRORS = new Set([
@@ -105,16 +105,16 @@ export function mapContractDecodeError(
   error: ContractDecodeError,
   requestId: string | null = null,
 ): BridgeError {
+  const c = error.code;
   const code: BridgeErrorCode =
-    error.code === "generic_envelope_forbidden"
+    c === "generic_envelope_forbidden"
       ? "forbidden_envelope"
-      : error.code === "invalid_enum" && error.field === "type"
+      : c === "invalid_enum" && error.field === "type"
         ? "unsupported_operation"
-        : error.code.endsWith("_bound_exceeded")
+        : c.endsWith("_bound_exceeded")
           ? "bound_exceeded"
           : "malformed_payload";
-  const safeField = ROOT_ONLY_ERRORS.has(error.code) ? "root" : error.field;
-  return createBridgeError(code, safeField, requestId, false);
+  return createBridgeError(code, ROOT_ONLY_ERRORS.has(c) ? "root" : error.field, requestId, false);
 }
 
 /** Fixed-capacity FIFO request-ID deduplication ring (B3, PERF-05). */

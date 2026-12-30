@@ -34,7 +34,9 @@ are finalized.
      website repository**, never product app code or `github.com/bajor/unpolar`.
    - Record the invariants from `061a`/`061b`: static HTML/CSS only (zero
      external JS scripts, forms, analytics, or embeds), strict R1
-     inference-only scope (zero imported-site or model-import claims), the
+     inference-only + primitive imported-sites scope (zero custom model-import
+     claims; accurately describing R1 user-pasted declarative site documents
+     per [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)), the
      statement that unpolar collects no data, syncs nothing and has no paid
      features in any release (zero claims of collection, redaction,
      CloudKit/iCloud sync or Premium as present or coming), single source of legal texts synced

@@ -174,6 +174,7 @@ public struct AppGroupStore: Sendable {
         "consent-record.v1",
         "user-preferences.v1",
         "filter-revision.v1",
+        "imported-sites.v1",
         "decision-settings.v1",
         "device-site-state.v1",
         "inference-stats-g",

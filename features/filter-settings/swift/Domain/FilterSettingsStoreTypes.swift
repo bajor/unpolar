@@ -12,9 +12,11 @@ public enum FilterSettingsStoreSchema: Sendable {
     public static let decisionSettingsFileName = "decision-settings.v1.json"
     public static let deviceSiteStateFileName = "device-site-state.v1.json"
     public static let inferenceStatsFilePrefix = "inference-stats-g"
+    public static let importedSitesFileName = "imported-sites.v1.json"
     public static let maxSavedFilters = 1024
     public static let maxSiteChoices = 256
     public static let maxSeenSiteIds = 256
+    public static let maxImportedSites = 32
     public static let maxQuestionsPerFilter = 9
 
     public static func inferenceStatsFileName(generation: Int64) -> String {

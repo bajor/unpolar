@@ -40,6 +40,7 @@ const ZERO_REVISION = {
   filterRevision: 0,
   decisionSettingsRevision: 0,
   modelGeneration: 0,
+  importedSiteRevision: 0,
 } as const;
 
 const DEFAULT_WAIT = {
@@ -78,6 +79,7 @@ function makeSiteStatusResponse(
         isNew: false,
       },
     ],
+    importedSites: [],
   };
 }
 
@@ -185,7 +187,7 @@ describe("021 Native bridge adapters @task-021", () => {
     });
 
     expect(outcome.kind).toBe("ok");
-    if (outcome.kind !== "ok") return;
+    if (outcome.kind !== "ok" || "kind" in outcome.value) return;
     expect(outcome.value.requestId).toBe("req-b1-corr-1");
     expect(outcome.value.pageSessionId).toBe("sess-b1-1");
     expect(outcome.value.status).toEqual({ kind: "paused", reason: "agreementMissing" });
@@ -515,7 +517,8 @@ describe("021 Native bridge adapters @task-021", () => {
     expect(recovered.kind).toBe("ok");
     expect(recovered.attempts).toBe(2);
 
-    // Missing site entry in native response is rejected rather than falling back silently (L4).
+    // Removed or suppressed site omitted from native GetSiteStatusResponse.sites returns explicit
+    // `{ kind: "inert", reason: "siteNotActive", effectiveRevision }` (ADR-0098, 082a).
     const emptySitesBg = createBackgroundBridgeAdapter({
       transport: {
         send: (req) =>
@@ -528,22 +531,21 @@ describe("021 Native bridge adapters @task-021", () => {
       instanceId: "bg-l4",
       expectedExtensionId: "ext-unpolar",
     });
-    const missingSiteReply = parseBridgeRejectionWire(
-      await emptySitesBg.handleContentMessage(
-        {
-          schemaVersion: "1.0.0",
-          requiredCapabilities: [],
-          requestId: "req-l4-empty",
-          type: "GetPageState",
-          siteId: "x",
-          origin: X_ORIGIN,
-          pageSessionId: "sess-l4",
-        },
-        sender,
-      ),
-    );
-    expect(missingSiteReply?.code).toBe("malformed_payload");
-    expect(missingSiteReply?.field).toBe("sites");
+    const missingSiteReply = (await emptySitesBg.handleContentMessage(
+      {
+        schemaVersion: "1.0.0",
+        requiredCapabilities: [],
+        requestId: "req-l4-empty",
+        type: "GetPageState",
+        siteId: "x",
+        origin: X_ORIGIN,
+        pageSessionId: "sess-l4",
+      },
+      sender,
+    )) as Readonly<Record<string, unknown>>;
+    expect(missingSiteReply["kind"]).toBe("inert");
+    expect(missingSiteReply["reason"]).toBe("siteNotActive");
+    expect(missingSiteReply["siteId"]).toBe("x");
 
     // Retryable GetSiteStatus attempt 2 uses a fresh attempt requestId to avoid false dedup (L3).
     const retryIds: string[] = [];

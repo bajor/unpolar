@@ -144,9 +144,11 @@ def _validate_no_optional_host_grants(
     prod_manifest: dict[str, Any],
     fixture_manifest: dict[str, Any],
 ) -> None:
+    if prod_manifest.get("optional_host_permissions") != ["https://*/*"]:
+        raise ValueError("production manifest must declare exact optional_host_permissions ['https://*/*'] (ADR-0098)")
+    if "optional_host_permissions" in fixture_manifest:
+        raise ValueError("fixture manifest must not declare optional_host_permissions")
     for label, manifest in (("production", prod_manifest), ("fixture", fixture_manifest)):
-        if "optional_host_permissions" in manifest:
-            raise ValueError(f"{label} manifest must not declare optional_host_permissions in R1")
         hosts = manifest.get("host_permissions") or []
         if "<all_urls>" in hosts or "https://*/*" in hosts or "*://*/*" in hosts:
             raise ValueError(f"{label} manifest must not declare broad wildcard host grants")

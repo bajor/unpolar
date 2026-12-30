@@ -10,6 +10,7 @@ import type {
   ConsentStatus,
   DecisionWaitSettingsDTO,
   EffectiveStateRevision,
+  ImportedSiteWireEntry,
   ModelReadiness,
   PluginHealth,
   PresentationAction,
@@ -112,6 +113,7 @@ export type NativeResponseMessage = MessageEnvelopeHeader &
         readonly modelReadiness: ModelReadiness;
         readonly waitSettings: DecisionWaitSettingsDTO;
         readonly sites: readonly SiteStatusEntry[];
+        readonly importedSites: readonly ImportedSiteWireEntry[];
       }
     | {
         readonly type: "SetFilteringResponse";

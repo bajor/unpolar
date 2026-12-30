@@ -426,6 +426,7 @@ export function createLifecycleFreshnessCoordinator(options: LifecycleCoordinato
       filterRevision: 0,
       decisionSettingsRevision: 0,
       modelGeneration: 0,
+      importedSiteRevision: 0,
     };
     const token = {
       instanceId: `tok-023-hold-${String(holdMs)}-${runId.slice(0, 16)}`,
@@ -567,6 +568,7 @@ export function createLifecycleFreshnessCoordinator(options: LifecycleCoordinato
         filterRevision: 0,
         decisionSettingsRevision: 0,
         modelGeneration: 0,
+        importedSiteRevision: 0,
       },
       windowSnapshot: {
         token,

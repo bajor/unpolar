@@ -22,15 +22,19 @@ import {
   type ActivationToken,
   type DecisionWaitSettingsDTO,
   type EffectiveStateRevision,
+  type ImportedSiteWireEntry,
   type PluginHealth,
   type PresentationTarget,
   type SiteStatus,
   createActivationToken,
   createDecisionWaitSettingsDTO,
   createEffectiveStateRevision,
+  utf8ByteLength,
+  validateBoundedText,
   validateIdentifier,
   validateOrigin,
   validateRegistrableDomain,
+  validateSiteId,
 } from "./primitives.js";
 import type { PureJsonValue } from "./pureJson.js";
 
@@ -40,6 +44,7 @@ const REVISION_KEYS = [
   "consentRevision",
   "decisionSettingsRevision",
   "filterRevision",
+  "importedSiteRevision",
   "modelGeneration",
   "preferencesRevision",
 ] as const;
@@ -152,7 +157,8 @@ export function requireIdField(
 }
 
 export function requireSlugField(obj: JsonObject, key: string): ContractResult<string> {
-  return requireIdField(obj, key, key, 64, true);
+  const raw = requireString(obj, key);
+  return raw.ok ? validateSiteId(raw.value, key) : raw;
 }
 
 export function requireOriginField(obj: JsonObject, key = "origin"): ContractResult<string> {
@@ -254,15 +260,17 @@ export function decodeRevision(
     consentRevision,
     decisionSettingsRevision,
     filterRevision,
+    importedSiteRevision,
     modelGeneration,
     preferencesRevision,
-  ] = nums.value as readonly [number, number, number, number, number];
+  ] = nums.value as readonly [number, number, number, number, number, number];
   return createEffectiveStateRevision({
     preferencesRevision,
     consentRevision,
     filterRevision,
     decisionSettingsRevision,
     modelGeneration,
+    importedSiteRevision,
   });
 }
 
@@ -327,6 +335,12 @@ export function decodeSiteStatus(
   const kind = requireString(objRes.value, "kind");
   if (!kind.ok) return kind;
   const k = kind.value;
+  if (k === "unsupported") {
+    const keysRes = requireExactKeys(objRes.value, ["format", "kind"]);
+    if (!keysRes.ok) return keysRes;
+    const fmt = requireIntRange(objRes.value, "format", 1);
+    return fmt.ok ? contractOk({ kind: "unsupported", format: fmt.value }) : fmt;
+  }
   if (k === "off" || k === "needsSafariAccess" || k === "on")
     return decodeTaggedUnit(objRes.value, k);
   if (k === "paused") return decodeTaggedReason(objRes.value, k, PAUSED_REASONS);
@@ -348,6 +362,70 @@ export function decodePluginHealth(
   if (kind.value === "degraded")
     return decodeTaggedReason(objRes.value, "degraded", DEGRADED_REASONS);
   return contractErr("invalid_enum", "kind", "kind");
+}
+
+export function decodeImportedSiteWireEntry(
+  value: PureJsonValue,
+): ContractResult<ImportedSiteWireEntry> {
+  const obj = requireObjectWithKeys(value, "importedSites", [
+    "documentJson",
+    "domains",
+    "format",
+    "matches",
+    "name",
+    "siteId",
+  ]);
+  if (!obj.ok) return obj;
+  const sId = requireSlugField(obj.value, "siteId");
+  if (!sId.ok) return sId;
+  if (!sId.value.startsWith("imported-")) {
+    return contractErr("invalid_identifier", "siteId", "siteId");
+  }
+  const rawName = requireString(obj.value, "name");
+  if (!rawName.ok) return rawName;
+  const name = validateBoundedText(rawName.value, "name", 1, 60, 240);
+  if (!name.ok) return name;
+  const rawMatches = requireArray(obj.value["matches"], "matches");
+  if (!rawMatches.ok) return rawMatches;
+  if (rawMatches.value.length === 0 || rawMatches.value.length > 4) {
+    return contractErr("collection_bound_exceeded", "matches", "matches");
+  }
+  const matches = mapResults(rawMatches.value, (el) => {
+    if (el.kind !== "string") return contractErr("invalid_type", "matches", "matches");
+    if (!el.value.startsWith("https://") || utf8ByteLength(el.value) > 512) {
+      return contractErr("invalid_identifier", "matches", "matches");
+    }
+    return contractOk(el.value);
+  });
+  if (!matches.ok) return matches;
+  const rawDomains = requireArray(obj.value["domains"], "domains");
+  if (!rawDomains.ok) return rawDomains;
+  if (rawDomains.value.length === 0 || rawDomains.value.length > 4) {
+    return contractErr("collection_bound_exceeded", "domains", "domains");
+  }
+  const domains = mapResults(rawDomains.value, (el) => {
+    if (el.kind !== "string") return contractErr("invalid_type", "domains", "domains");
+    return validateRegistrableDomain(el.value);
+  });
+  if (!domains.ok) return domains;
+  const format = requireIntRange(obj.value, "format", 1);
+  if (!format.ok) return format;
+  const docJson = requireNullable(obj.value, "documentJson", (v) => {
+    if (v.kind !== "string") return contractErr("invalid_type", "documentJson", "documentJson");
+    if (utf8ByteLength(v.value) > 8192) {
+      return contractErr("utf8_byte_bound_exceeded", "documentJson", "documentJson");
+    }
+    return contractOk(v.value);
+  });
+  if (!docJson.ok) return docJson;
+  return contractOk({
+    siteId: sId.value,
+    name: name.value,
+    matches: matches.value,
+    domains: domains.value,
+    format: format.value,
+    documentJson: docJson.value,
+  });
 }
 
 export function decodePresentationTarget(value: PureJsonValue): ContractResult<PresentationTarget> {

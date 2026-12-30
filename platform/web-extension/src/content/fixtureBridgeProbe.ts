@@ -154,11 +154,10 @@ async function runLifecycleCanary(
         busy = false;
       });
   };
-  if (typeof window !== "undefined") {
+  if (typeof window !== "undefined")
     window.addEventListener("focus", () => {
       fire("window.focus");
     });
-  }
   doc.addEventListener?.("visibilitychange", () => {
     if (doc.visibilityState === "visible") fire("visibilitychange");
   });
@@ -207,7 +206,9 @@ export async function runFixtureBridgeProbeIfApplicable(
   });
   const text =
     out.kind === "ok"
-      ? `unpolar-bridge-ok:${out.value.requestId}:${out.value.status.kind}${"reason" in out.value.status ? `.${out.value.status.reason}` : ""}`
+      ? "kind" in out.value
+        ? `unpolar-bridge-ok:${out.value.requestId}:inert.${out.value.reason}`
+        : `unpolar-bridge-ok:${out.value.requestId}:${out.value.status.kind}${"reason" in out.value.status ? `.${out.value.status.reason}` : ""}`
       : `unpolar-bridge-rejected:${requestId}:${out.error.code}`;
   upsertMarker(doc, BRIDGE_PROBE_MARKER_ID, text);
   return text;

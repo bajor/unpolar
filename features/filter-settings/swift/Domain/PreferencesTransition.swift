@@ -51,7 +51,8 @@ public enum PreferencesTransition: Sendable {
     public static func apply(
         command: PreferencesCommand,
         current: UserPreferencesRecord?,
-        catalog: SiteCatalog
+        catalog: SiteCatalog,
+        importedSites: ImportedSiteRevisionRecord? = nil
     ) -> PreferencesTransitionOutcome {
         let currentRevision = current?.preferencesRevision ?? 0
         guard command.expectedRevision == currentRevision else {
@@ -64,23 +65,50 @@ public enum PreferencesTransition: Sendable {
         case .setFiltering(let enabled, _):
             return applyGlobalFiltering(enabled: enabled, current: current, currentRevision: currentRevision)
         case .setSiteFiltering(let siteId, let enabled, _):
+            let activeIds = ImportedSiteRevisionRecord.activeSiteIds(
+                catalog: catalog, importedSites: importedSites)
             return applySiteFiltering(
                 siteId: siteId,
                 enabled: enabled,
                 current: current,
                 currentRevision: currentRevision,
-                catalog: catalog
+                activeIds: activeIds
             )
         }
     }
 
-    /// Stored choices whose `SiteId` is absent from `catalog` (preserved across upgrades/downgrades, inactive).
+    /// Removes stored site choices for removed/restored/re-imported `SiteId`s after committing
+    /// `ImportedSiteRevision` (`ADR-0098` fail-safe durable commit ordering).
+    public static func clearSiteChoices(
+        _ siteIds: Set<SiteId>,
+        current: UserPreferencesRecord?
+    ) -> PreferencesTransitionOutcome {
+        guard !siteIds.isEmpty, let current else {
+            return .unchanged(current)
+        }
+        let filtered = current.siteChoices.filter { !siteIds.contains($0.siteId) }
+        guard filtered.count != current.siteChoices.count else {
+            return .unchanged(current)
+        }
+        guard current.preferencesRevision < EffectiveStateRevision.maxSafeRevision else {
+            return .conflict(.revisionOverflow)
+        }
+        return buildUpdatedRecord(
+            nextRevision: current.preferencesRevision + 1,
+            globalFilteringEnabled: current.globalFilteringEnabled,
+            siteChoices: filtered
+        )
+    }
+
+    /// Stored choices whose `SiteId` is absent from all `effectivelyActive` adapters (preserved inactive).
     public static func inactiveUnknownSiteChoices(
         in current: UserPreferencesRecord?,
-        catalog: SiteCatalog
+        catalog: SiteCatalog,
+        importedSites: ImportedSiteRevisionRecord? = nil
     ) -> [SitePreferenceEntry] {
         guard let current else { return [] }
-        let knownIds = Set(catalog.sites.map(\.siteId))
+        let knownIds = ImportedSiteRevisionRecord.activeSiteIds(
+            catalog: catalog, importedSites: importedSites)
         return current.siteChoices.filter { !knownIds.contains($0.siteId) }
     }
 
@@ -105,9 +133,9 @@ public enum PreferencesTransition: Sendable {
         enabled: Bool,
         current: UserPreferencesRecord?,
         currentRevision: Int64,
-        catalog: SiteCatalog
+        activeIds: Set<SiteId>
     ) -> PreferencesTransitionOutcome {
-        guard catalog.sites.contains(where: { $0.siteId == siteId }) else {
+        guard activeIds.contains(siteId) else {
             return .conflict(.unknownSite(siteId))
         }
         let existingChoices = current?.siteChoices ?? []
@@ -156,10 +184,12 @@ public enum DeviceSiteStateTransition: Sendable {
     public static func markSeen(
         siteIds: [SiteId],
         current: DeviceSiteStateRecord?,
-        catalog: SiteCatalog
+        catalog: SiteCatalog,
+        importedSites: ImportedSiteRevisionRecord? = nil
     ) -> DeviceSiteStateTransitionOutcome {
-        let catalogIds = Set(catalog.sites.map(\.siteId))
-        for siteId in siteIds where !catalogIds.contains(siteId) {
+        let activeIds = ImportedSiteRevisionRecord.activeSiteIds(
+            catalog: catalog, importedSites: importedSites)
+        for siteId in siteIds where !activeIds.contains(siteId) {
             return .rejected(.unknownSite(siteId))
         }
         let existing = Set(current?.seenSiteIds ?? [])

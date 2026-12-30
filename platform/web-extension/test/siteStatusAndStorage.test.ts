@@ -25,6 +25,7 @@ const ZERO_REVISION = {
   filterRevision: 0,
   decisionSettingsRevision: 0,
   modelGeneration: 0,
+  importedSiteRevision: 0,
 } as const;
 
 const DEFAULT_WAIT = {
@@ -77,6 +78,7 @@ describe("038 Background plugin health, warmingUp fallback, and A2 native-only s
                 isNew: false,
               };
             }),
+            importedSites: [],
           };
           return Promise.resolve(reply);
         }
@@ -189,6 +191,7 @@ describe("038 Background plugin health, warmingUp fallback, and A2 native-only s
                 isNew: true,
               },
             ],
+            importedSites: [],
           };
           return Promise.resolve(reply);
         }

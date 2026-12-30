@@ -76,10 +76,12 @@ never falsely marked `Done` — so `next_ticket.py` stays truthful).
      host crash/disconnect recovery, port-close -> 30 s idle service-worker
      teardown -> clean reconnect, in-flight cancellation), `allowed_origins`
      pinning to the single Chrome Web Store extension ID, conservative
-     `<= 1,000,000`-byte host-to-extension framing (`PLAT-01`), and Chrome Web
-     Store policy requirements for `nativeMessaging` and exact host permissions
-     (`x.com`, `instagram.com`; zero `<all_urls>` or `optional_host_permissions`
-     in R4).
+     `<= 1,000,000`-byte host-to-extension framing (`PLAT-01`), Chrome Web
+     Store policy requirements for `nativeMessaging`, exact required bundled
+     host permissions (`x.com`, `instagram.com`), and R1's inherited
+     `"optional_host_permissions": ["https://*/*"]` plus
+     `scripting.registerContentScripts` restart persistence for user-pasted
+     imported site documents ([ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)).
    - **Desktop Firefox MV3:** verify `background.scripts` (event page)
      lifecycle, fixed `browser_specific_settings.gecko.id`, host manifest
      `allowed_extensions` allowlisting, OS registration paths
@@ -230,5 +232,6 @@ never falsely marked `Done` — so `next_ticket.py` stays truthful).
 
 Do not start before R3 release closure (`R3-08`) is `Done`. Do not start
 `R4-02`..`R4-08` without explicit owner sign-off on `R4-01`. Zero `Android ×
-Chrome`, `iOS/iPadOS × Firefox`, `Edge`, `Windows 10`, BYOM, imported sites,
-training, collection, or paid-feature scope may enter R4.
+Chrome`, `iOS/iPadOS × Firefox`, `Edge`, `Windows 10`, BYOM,
+training, collection, or paid-feature scope may enter R4 (R4 inherits R1's
+imported site documents per [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)).

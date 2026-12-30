@@ -143,6 +143,7 @@ targets:
           UNPOLAR_WEB_EXT_BACKGROUND_INPUT: "$(SRCROOT)/build/web-extension-fixture/background.js"
           UNPOLAR_WEB_EXT_POPUP_INPUT: "$(SRCROOT)/build/web-extension-fixture/popup.js"
           UNPOLAR_WEB_EXT_CONTENT_INPUT: "$(SRCROOT)/build/web-extension-fixture/content.js"
+          UNPOLAR_WEB_EXT_CONTENT_IMPORTED_INPUT: "$(SRCROOT)/build/web-extension-fixture/content-imported.js"
           UNPOLAR_WEB_EXT_SITE_X_INPUT: "$(SRCROOT)/build/web-extension-fixture/content-x.js"
           UNPOLAR_WEB_EXT_SITE_X_OUTPUT: "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/content-x.js"
           UNPOLAR_WEB_EXT_SITE_INSTAGRAM_INPUT: "$(SRCROOT)/build/web-extension-fixture/content-instagram.js"
@@ -155,6 +156,7 @@ targets:
           UNPOLAR_WEB_EXT_BACKGROUND_INPUT: "$(SRCROOT)/platform/web-extension/dist/background.js"
           UNPOLAR_WEB_EXT_POPUP_INPUT: "$(SRCROOT)/platform/web-extension/dist/popup.js"
           UNPOLAR_WEB_EXT_CONTENT_INPUT: "$(SRCROOT)/platform/web-extension/dist/content.js"
+          UNPOLAR_WEB_EXT_CONTENT_IMPORTED_INPUT: "$(SRCROOT)/platform/web-extension/dist/content-imported.js"
           UNPOLAR_WEB_EXT_SITE_X_INPUT: "$(SRCROOT)/platform/web-extension/dist/content-x.js"
           UNPOLAR_WEB_EXT_SITE_X_OUTPUT: "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/content-x.js"
           UNPOLAR_WEB_EXT_SITE_INSTAGRAM_INPUT: "$(SRCROOT)/platform/web-extension/dist/content-instagram.js"
@@ -176,6 +178,10 @@ targets:
       - path: platform/apple/shared/UI
       - path: platform/apple/shared/Resources
       - path: shared/contracts/sites/catalog.json
+        buildPhase: resources
+      - path: shared/contracts/sites/public_suffix_list.dat
+        buildPhase: resources
+      - path: platform/apple/shared/ai-instructions/urls.json
         buildPhase: resources
       - path: platform/apple/shared/legal/ACKNOWLEDGEMENTS.md
         buildPhase: resources
@@ -322,6 +328,7 @@ targets:
           UNPOLAR_WEB_EXT_BACKGROUND_INPUT: "$(SRCROOT)/build/web-extension-fixture/background.js"
           UNPOLAR_WEB_EXT_POPUP_INPUT: "$(SRCROOT)/build/web-extension-fixture/popup.js"
           UNPOLAR_WEB_EXT_CONTENT_INPUT: "$(SRCROOT)/build/web-extension-fixture/content.js"
+          UNPOLAR_WEB_EXT_CONTENT_IMPORTED_INPUT: "$(SRCROOT)/build/web-extension-fixture/content-imported.js"
           UNPOLAR_WEB_EXT_SITE_X_INPUT: "$(SRCROOT)/build/web-extension-fixture/content-x.js"
           UNPOLAR_WEB_EXT_SITE_X_OUTPUT: "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/content-x.js"
           UNPOLAR_WEB_EXT_SITE_INSTAGRAM_INPUT: "$(SRCROOT)/build/web-extension-fixture/content-instagram.js"
@@ -334,6 +341,7 @@ targets:
           UNPOLAR_WEB_EXT_BACKGROUND_INPUT: "$(SRCROOT)/platform/web-extension/dist/background.js"
           UNPOLAR_WEB_EXT_POPUP_INPUT: "$(SRCROOT)/platform/web-extension/dist/popup.js"
           UNPOLAR_WEB_EXT_CONTENT_INPUT: "$(SRCROOT)/platform/web-extension/dist/content.js"
+          UNPOLAR_WEB_EXT_CONTENT_IMPORTED_INPUT: "$(SRCROOT)/platform/web-extension/dist/content-imported.js"
           UNPOLAR_WEB_EXT_SITE_X_INPUT: "$(SRCROOT)/platform/web-extension/dist/content-x.js"
           UNPOLAR_WEB_EXT_SITE_X_OUTPUT: "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/content-x.js"
           UNPOLAR_WEB_EXT_SITE_INSTAGRAM_INPUT: "$(SRCROOT)/platform/web-extension/dist/content-instagram.js"
@@ -355,6 +363,10 @@ targets:
       - path: platform/apple/shared/UI
       - path: platform/apple/shared/Resources
       - path: shared/contracts/sites/catalog.json
+        buildPhase: resources
+      - path: shared/contracts/sites/public_suffix_list.dat
+        buildPhase: resources
+      - path: platform/apple/shared/ai-instructions/urls.json
         buildPhase: resources
       - path: platform/apple/shared/legal/ACKNOWLEDGEMENTS.md
         buildPhase: resources

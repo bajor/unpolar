@@ -5,11 +5,14 @@ import Foundation
 import SharedContracts
 
 /// Per-site presentation snapshot produced by `AppSiteSettingsController` from authoritative
-/// `Sensitive/` stores (`040`, `040-bdd` B1–B5). Holds zero app-private preference copy (`A1`).
+/// `Sensitive/` stores (`040`, `081`). Holds zero app-private preference copy (`A1`).
 public struct AppSiteRowViewState: Identifiable, Equatable, Sendable {
     public let siteId: SiteId
     public let name: String
     public let reads: [String]
+    public let isImported: Bool
+    public let digestPrefix: String?
+    public let matches: [String]
     public let isNew: Bool
     public let status: SiteStatus
     public let activeQuestions: Int
@@ -20,7 +23,7 @@ public struct AppSiteRowViewState: Identifiable, Equatable, Sendable {
 }
 
 /// Authoritative Settings screen snapshot read directly from `ConsentAuthority` and
-/// `PreferencesStateAuthority` (`040`, `040a`, `A1`, `B1`–`B6`).
+/// `PreferencesStateAuthority` (`040`, `040a`, `081`, `A1`, `B1`–`B10`).
 public struct AppSiteSettingsSnapshot: Equatable, Sendable {
     public let catalogEmpty: Bool
     public let effectiveRevision: EffectiveStateRevision
@@ -33,6 +36,25 @@ public struct AppSiteSettingsSnapshot: Equatable, Sendable {
     public let isWaitSettingsDefault: Bool
     public let sites: [AppSiteRowViewState]
     public let hasUnknownSafariAccess: Bool
+    public let canRestoreDefaults: Bool
+    public let importedSitesCount: Int
+    public let maxImportedSites: Int
+}
+
+/// User-facing rejection surfaced when a pasted site document is refused or cannot commit (`081`, B2, B10).
+public enum AppSiteImportErrorKind: Equatable, Sendable {
+    case validation(
+        field: String,
+        limit: String,
+        message: String,
+        collidingDomain: String?,
+        collidingSiteName: String?
+    )
+    case maxDocumentsReached(limit: Int)
+    case domainCollision(domain: String, existingSiteName: String)
+    case staleRevision(committedRevision: Int64)
+    case agreementMissing
+    case storageError
 }
 
 /// User-facing conflict or failure surfaced when a preference mutation does not commit (`B3`).
@@ -57,15 +79,18 @@ public enum AppDecisionSettingsErrorKind: Equatable, Sendable {
     case storageError
 }
 
-private struct AppSiteSettingsSnapshotSource: Sendable {
+struct AppSiteSettingsSnapshotSource: Sendable {
     let consentAuthority: ConsentStoreComposition.Authority
     let preferencesAuthority: FilterSettingsStoreComposition.StateAuthority
     let inferenceStatsStore: FilterSettingsStoreComposition.StatsStore
     let modelReadinessProvider: @Sendable () -> ModelReadiness
     let safariAccessProvider: @Sendable (SiteCatalog) -> [SiteSafariAccess]
+    let importedSafariAccessProvider:
+        @Sendable ([FilterSettingsStoreComposition.ImportedSiteEntry]) -> [SiteSafariAccess]
+    let psl: FilterSettingsStoreComposition.PSL?
 }
 
-/// Authoritative containing-app Settings controller wired through `FilterSettingsStoreComposition` (`040`, `040a`).
+/// Containing-app Settings controller wired via `FilterSettingsStoreComposition` (`040`, `040a`, `081`).
 /// Compiled only into app targets (`platform/apple/shared/UI`), never `.appex` targets (`M5`).
 /// Holds zero app-private preference copies and never displays requested state before the store commits (`B3`).
 @MainActor
@@ -73,8 +98,17 @@ public final class AppSiteSettingsController: ObservableObject {
     let bounds: FilterSettingsStoreComposition.DecisionBounds = .r1Default
     @Published public private(set) var snapshot: AppSiteSettingsSnapshot
     @Published public private(set) var tuningSummary: FilterSettingsStoreComposition.TuningSummary
-    @Published public private(set) var preferencesAlert: AppSettingsConflictKind?
+    @Published public internal(set) var preferencesAlert: AppSettingsConflictKind?
     @Published public private(set) var decisionSettingsError: AppDecisionSettingsErrorKind?
+
+    @Published public var pastedDocumentInput: String = ""
+    @Published public internal(set) var pendingImport: FilterSettingsStoreComposition.ImportedSiteDraft?
+    @Published public internal(set) var importRefusal: AppSiteImportErrorKind?
+    @Published public internal(set) var pendingRemovalSite: AppSiteRowViewState?
+    @Published public internal(set) var restoreDefaultsPreview:
+        FilterSettingsStoreComposition.RestoreDefaultsPlan?
+    @Published public internal(set) var copiedAIInstructionsFeedback: Bool = false
+    public let aiInstructionURLs: [String: String]
 
     @Published public var timeoutSecondsInput: String
     @Published public var lateDecisionActionInput: LateDecisionAction
@@ -84,7 +118,7 @@ public final class AppSiteSettingsController: ObservableObject {
     @Published public var classificationCapInput: String
     @Published public var cacheEntriesInput: String
 
-    private let source: AppSiteSettingsSnapshotSource
+    let source: AppSiteSettingsSnapshotSource
     #if DEBUG
         private let onPreferencesCommittedHook: (@Sendable (Int64) -> Void)?
     #endif
@@ -95,16 +129,28 @@ public final class AppSiteSettingsController: ObservableObject {
         inferenceStatsStore: FilterSettingsStoreComposition.StatsStore,
         modelReadinessProvider: @escaping @Sendable () -> ModelReadiness,
         safariAccessProvider: @escaping @Sendable (SiteCatalog) -> [SiteSafariAccess],
+        importedSafariAccessProvider:
+            (@Sendable ([FilterSettingsStoreComposition.ImportedSiteEntry]) -> [SiteSafariAccess])? = nil,
+        psl: FilterSettingsStoreComposition.PSL? = nil,
+        aiInstructionURLs: [String: String]? = nil,
         onPreferencesCommittedHook: (@Sendable (Int64) -> Void)? = nil
     ) {
+        let resolvedImportedAccess =
+            importedSafariAccessProvider
+            ?? { docs in
+                docs.map { SiteSafariAccess(siteId: $0.siteId, access: .unknown) }
+            }
         let source = AppSiteSettingsSnapshotSource(
             consentAuthority: consentAuthority,
             preferencesAuthority: preferencesAuthority,
             inferenceStatsStore: inferenceStatsStore,
             modelReadinessProvider: modelReadinessProvider,
-            safariAccessProvider: safariAccessProvider
+            safariAccessProvider: safariAccessProvider,
+            importedSafariAccessProvider: resolvedImportedAccess,
+            psl: psl ?? UnpolarAppComposition.loadBundledPublicSuffixList()
         )
         self.source = source
+        self.aiInstructionURLs = aiInstructionURLs ?? UnpolarAppComposition.loadAIInstructionURLs()
         #if DEBUG
             self.onPreferencesCommittedHook = onPreferencesCommittedHook
         #else
@@ -407,7 +453,7 @@ extension AppSiteSettingsController {
 }
 
 extension UnpolarAppComposition {
-    /// Creates the containing app's authoritative Settings controller (`040`, `040a`, `DEP-01`).
+    /// Creates the containing app's authoritative Settings controller (`040`, `040a`, `081`, `DEP-01`).
     /// Lives in `platform/apple/shared/UI` so app-only Settings & DEBUG hooks never link into `.appex` (`M5`).
     @MainActor
     public static func makeSiteSettingsController(
@@ -415,6 +461,10 @@ extension UnpolarAppComposition {
         catalog: SiteCatalog? = nil,
         modelReadinessProvider: (@Sendable () -> ModelReadiness)? = nil,
         safariAccessProvider: (@Sendable (SiteCatalog) -> [SiteSafariAccess])? = nil,
+        importedSafariAccessProvider:
+            (@Sendable ([FilterSettingsStoreComposition.ImportedSiteEntry]) -> [SiteSafariAccess])? = nil,
+        psl: FilterSettingsStoreComposition.PSL? = nil,
+        aiInstructionURLs: [String: String]? = nil,
         appGroupOverride: URL? = nil,
         arguments: [String] = ProcessInfo.processInfo.arguments
     ) -> AppSiteSettingsController {
@@ -426,11 +476,16 @@ extension UnpolarAppComposition {
         #else
             effectiveOverride = appGroupOverride
         #endif
-        let stores = makeR1Stores(appGroupOverride: effectiveOverride, arguments: arguments)
+        let resolvedPSL = psl ?? UnpolarAppComposition.loadBundledPublicSuffixList()
+        let stores = makeR1Stores(
+            appGroupOverride: effectiveOverride, arguments: arguments, psl: resolvedPSL
+        )
         let resolvedDocs = currentDocuments ?? defaultAgreementDocuments()
         let resolvedCatalog = catalog ?? resolveSiteCatalog(arguments: arguments)
         let resolvedReadiness = modelReadinessProvider ?? resolveModelReadinessProvider(arguments: arguments)
         let resolvedAccess = safariAccessProvider ?? resolveSafariAccessProvider(arguments: arguments)
+        let resolvedImportedAccess =
+            importedSafariAccessProvider ?? resolveImportedSafariAccessProvider(arguments: arguments)
         let consentAuthority = stores.consentAuthority(currentDocuments: resolvedDocs)
         let preferencesAuthority = stores.preferencesAuthority(catalog: resolvedCatalog)
         #if DEBUG
@@ -452,6 +507,9 @@ extension UnpolarAppComposition {
             inferenceStatsStore: stores.filterSettings.inferenceStats,
             modelReadinessProvider: resolvedReadiness,
             safariAccessProvider: resolvedAccess,
+            importedSafariAccessProvider: resolvedImportedAccess,
+            psl: resolvedPSL,
+            aiInstructionURLs: aiInstructionURLs,
             onPreferencesCommittedHook: commitHook
         )
     }
@@ -519,14 +577,47 @@ extension UnpolarAppComposition {
             catalog.sites.map { SiteSafariAccess(siteId: $0.siteId, access: .unknown) }
         }
     }
+
+    private static func resolveImportedSafariAccessProvider(
+        arguments: [String]
+    ) -> @Sendable ([FilterSettingsStoreComposition.ImportedSiteEntry]) -> [SiteSafariAccess] {
+        #if DEBUG
+            let prefix = "--unpolar-fixture-safari-access="
+            if let raw = UnpolarFixtureSettingsSupport.argumentValue(prefix: prefix, in: arguments) {
+                let overrides = UnpolarFixtureSettingsSupport.parseSafariAccess(raw)
+                return { docs in
+                    docs.map { doc in
+                        SiteSafariAccess(
+                            siteId: doc.siteId,
+                            access: overrides[doc.siteId.rawValue] ?? .unknown
+                        )
+                    }
+                }
+            }
+        #else
+            _ = arguments
+        #endif
+        return { docs in
+            docs.map { SiteSafariAccess(siteId: $0.siteId, access: .unknown) }
+        }
+    }
 }
 
-private enum AppSiteSettingsSnapshotBuilder {
+enum AppSiteSettingsSnapshotBuilder {
     static func evaluate(_ source: AppSiteSettingsSnapshotSource) -> AppSiteSettingsSnapshot {
         let auth = source.consentAuthority.currentAuthorization()
         let catalog = source.preferencesAuthority.catalog
-        let safariAccess = source.safariAccessProvider(catalog)
-        let pluginHealth = catalog.sites.map { SitePluginHealth(siteId: $0.siteId, health: .healthy) }
+        let importedDocs: [FilterSettingsStoreComposition.ImportedSiteEntry] =
+            if case .success(.present(let record)) = source.preferencesAuthority.readImportedSites() {
+                record.documents
+            } else {
+                []
+            }
+        let safariAccess =
+            source.safariAccessProvider(catalog) + source.importedSafariAccessProvider(importedDocs)
+        let pluginHealth =
+            catalog.sites.map { SitePluginHealth(siteId: $0.siteId, health: .healthy) }
+            + importedDocs.map { SitePluginHealth(siteId: $0.siteId, health: .healthy) }
         let accessMap = Dictionary(
             safariAccess.map { ($0.siteId, $0.access) }, uniquingKeysWith: { _, latest in latest }
         )
@@ -540,7 +631,13 @@ private enum AppSiteSettingsSnapshotBuilder {
                 safariAccess: safariAccess,
                 pluginHealth: pluginHealth
             )
-            return buildSnapshot(catalog: catalog, evaluated: evaluated, accessMap: accessMap)
+            let restorePreview = source.preferencesAuthority.previewRestoreDefaults()
+            return buildSnapshot(
+                catalog: catalog,
+                evaluated: evaluated,
+                accessMap: accessMap,
+                canRestoreDefaults: restorePreview.hasChanges
+            )
         } catch {
             return fallbackStorageErrorSnapshot(catalog: catalog)
         }
@@ -627,34 +724,27 @@ private enum AppSiteSettingsSnapshotBuilder {
             return .storageError
         }
     }
+}
 
+extension AppSiteSettingsSnapshotBuilder {
     private static func buildSnapshot(
         catalog: SiteCatalog,
         evaluated: FilterSettingsStoreComposition.AuthoritativeStatus,
-        accessMap: [SiteId: SafariAccessState]
+        accessMap: [SiteId: SafariAccessState],
+        canRestoreDefaults: Bool
     ) -> AppSiteSettingsSnapshot {
-        let entryById = Dictionary(
-            evaluated.snapshot.sites.map { ($0.siteId, $0) }, uniquingKeysWith: { _, latest in latest }
+        let catalogById = Dictionary(
+            catalog.sites.map { ($0.siteId, $0) }, uniquingKeysWith: { _, latest in latest }
         )
-        let rows: [AppSiteRowViewState] = catalog.sites.map { site in
-            let statusEntry = entryById[site.siteId]
-            let status = statusEntry?.status ?? .paused(.storageError)
-            let activeQuestions = statusEntry?.activeQuestions ?? 0
-            let access = accessMap[site.siteId] ?? .unknown
-            let presentation = FilterSettingsStoreComposition.SitePresentation.siteSwitch(
-                status: status,
-                activeQuestions: activeQuestions,
-                safariAccess: access
-            )
-            return AppSiteRowViewState(
-                siteId: site.siteId,
-                name: site.name,
-                reads: site.reads,
-                isNew: statusEntry?.isNew ?? false,
-                status: status,
-                activeQuestions: activeQuestions,
-                safariAccess: access,
-                switchPresentation: presentation
+        let importedById = Dictionary(
+            evaluated.importedSites.map { ($0.siteId, $0) }, uniquingKeysWith: { _, latest in latest }
+        )
+        let rows = evaluated.snapshot.sites.compactMap { statusEntry in
+            buildSiteRow(
+                statusEntry: statusEntry,
+                catalogById: catalogById,
+                importedById: importedById,
+                accessMap: accessMap
             )
         }
         let globalDisabled = FilterSettingsStoreComposition.SitePresentation.isGlobalFilteringDisabled(
@@ -662,7 +752,7 @@ private enum AppSiteSettingsSnapshotBuilder {
             sites: evaluated.snapshot.sites
         )
         return AppSiteSettingsSnapshot(
-            catalogEmpty: catalog.sites.isEmpty,
+            catalogEmpty: catalog.sites.isEmpty && evaluated.importedSites.isEmpty,
             effectiveRevision: evaluated.effectiveRevision,
             consentStatus: evaluated.snapshot.consentStatus,
             globalFilteringEnabled: evaluated.snapshot.globalFilteringEnabled,
@@ -674,7 +764,53 @@ private enum AppSiteSettingsSnapshotBuilder {
                 evaluated.waitSettings
             ),
             sites: rows,
-            hasUnknownSafariAccess: rows.contains { $0.safariAccess == .unknown }
+            hasUnknownSafariAccess: rows.contains { $0.safariAccess == .unknown },
+            canRestoreDefaults: canRestoreDefaults,
+            importedSitesCount: evaluated.importedSites.count,
+            maxImportedSites: FilterSettingsStoreComposition.Schema.maxImportedSites
+        )
+    }
+
+    private static func buildSiteRow(
+        statusEntry: SiteStatusEntry,
+        catalogById: [SiteId: SiteCatalogEntry],
+        importedById: [SiteId: FilterSettingsStoreComposition.ImportedSiteEntry],
+        accessMap: [SiteId: SafariAccessState]
+    ) -> AppSiteRowViewState? {
+        let access = accessMap[statusEntry.siteId] ?? .unknown
+        let presentation = FilterSettingsStoreComposition.SitePresentation.siteSwitch(
+            status: statusEntry.status,
+            activeQuestions: statusEntry.activeQuestions,
+            safariAccess: access
+        )
+        if let bundled = catalogById[statusEntry.siteId] {
+            return AppSiteRowViewState(
+                siteId: bundled.siteId,
+                name: bundled.name,
+                reads: bundled.reads,
+                isImported: false,
+                digestPrefix: nil,
+                matches: bundled.matches.map(\.pattern),
+                isNew: statusEntry.isNew,
+                status: statusEntry.status,
+                activeQuestions: statusEntry.activeQuestions,
+                safariAccess: access,
+                switchPresentation: presentation
+            )
+        }
+        guard let imported = importedById[statusEntry.siteId] else { return nil }
+        return AppSiteRowViewState(
+            siteId: imported.siteId,
+            name: imported.name,
+            reads: imported.matches,
+            isImported: true,
+            digestPrefix: imported.digestPrefix,
+            matches: imported.matches,
+            isNew: statusEntry.isNew,
+            status: statusEntry.status,
+            activeQuestions: statusEntry.activeQuestions,
+            safariAccess: access,
+            switchPresentation: presentation
         )
     }
 
@@ -708,6 +844,9 @@ private enum AppSiteSettingsSnapshotBuilder {
                 siteId: site.siteId,
                 name: site.name,
                 reads: site.reads,
+                isImported: false,
+                digestPrefix: nil,
+                matches: site.matches.map(\.pattern),
                 isNew: false,
                 status: .paused(.storageError),
                 activeQuestions: 0,
@@ -730,149 +869,10 @@ private enum AppSiteSettingsSnapshotBuilder {
             statsResetGeneration: nil,
             isWaitSettingsDefault: true,
             sites: rows,
-            hasUnknownSafariAccess: !rows.isEmpty
+            hasUnknownSafariAccess: !rows.isEmpty,
+            canRestoreDefaults: false,
+            importedSitesCount: 0,
+            maxImportedSites: FilterSettingsStoreComposition.Schema.maxImportedSites
         )
     }
 }
-
-#if DEBUG
-    private enum UnpolarFixtureSettingsSupport {
-        static let sandboxSubdirPrefix = "--unpolar-app-group-sandbox-subdir="
-
-        static func resolveSandboxAppGroupOverride(arguments: [String]) -> URL? {
-            guard let subdir = argumentValue(prefix: sandboxSubdirPrefix, in: arguments) else {
-                return nil
-            }
-            let trimmed = subdir.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, !trimmed.contains("/"), !trimmed.contains("..") else {
-                return nil
-            }
-            return FileManager.default.temporaryDirectory
-                .appendingPathComponent(trimmed, isDirectory: true)
-        }
-
-        static func argumentValue(prefix: String, in arguments: [String]) -> String? {
-            guard arguments.contains("--unpolar-fixture-mode"),
-                let raw = arguments.first(where: { $0.hasPrefix(prefix) })
-            else {
-                return nil
-            }
-            let value = String(raw.dropFirst(prefix.count))
-            return value.isEmpty ? nil : value
-        }
-
-        static func decodeFixtureCatalog(arguments: [String]) -> SiteCatalog? {
-            guard let b64 = argumentValue(prefix: "--unpolar-fixture-catalog-base64=", in: arguments),
-                let data = Data(base64Encoded: b64)
-            else {
-                return nil
-            }
-            return try? SiteCatalogCodec.decode(utf8Bytes: Array(data))
-        }
-
-        static func applyFixtureSeeds(
-            appGroupOverride: URL?,
-            arguments: [String],
-            consentAuthority: ConsentStoreComposition.Authority
-        ) {
-            guard arguments.contains("--unpolar-fixture-mode") else { return }
-            seedSensitiveFiles(appGroupOverride: appGroupOverride, arguments: arguments)
-            guard arguments.contains("--unpolar-fixture-accept-consent") else { return }
-            if case .denied = consentAuthority.currentAuthorization() {
-                _ = consentAuthority.accept(recordedAtUtc: "2026-12-28T10:00:00Z", appVersion: "0.1.0")
-            }
-        }
-
-        static func makeExtensionCommitHook(
-            preferencesAuthority: FilterSettingsStoreComposition.StateAuthority,
-            arguments: [String]
-        ) -> (@Sendable (Int64) -> Void)? {
-            guard
-                let raw = argumentValue(
-                    prefix: "--unpolar-fixture-popup-commit-after-rev=", in: arguments)
-            else {
-                return nil
-            }
-            let parts = raw.split(separator: ":", maxSplits: 2)
-            guard parts.count == 3,
-                let triggerRev = Int64(parts[0]),
-                let siteId = try? SiteId(String(parts[1]))
-            else {
-                return nil
-            }
-            let enabled = parts[2] == "on"
-            return { committedRev in
-                guard committedRev == triggerRev else { return }
-                _ = preferencesAuthority.apply(
-                    .setSiteFiltering(
-                        siteId: siteId,
-                        enabled: enabled,
-                        expectedRevision: triggerRev
-                    ),
-                    role: FilterSettingsStoreComposition.extensionHandlerRole
-                )
-            }
-        }
-
-        static func parseModelReadiness(_ raw: String) -> ModelReadiness {
-            switch raw {
-            case "ready": return .ready
-            case "warmingUp": return .warmingUp
-            case "needsPreparation": return .needsPreparation
-            default:
-                guard raw.hasPrefix("unavailable:") else { return .needsPreparation }
-                let rawReason = String(raw.dropFirst("unavailable:".count))
-                return ModelUnavailableReason(rawValue: rawReason).map { .unavailable($0) }
-                    ?? .needsPreparation
-            }
-        }
-
-        static func parseSafariAccess(_ raw: String) -> [String: SafariAccessState] {
-            var map: [String: SafariAccessState] = [:]
-            for pair in raw.split(separator: ",") {
-                let parts = pair.split(separator: ":", maxSplits: 1)
-                guard parts.count == 2,
-                    let state = SafariAccessState(rawValue: String(parts[1]))
-                else { continue }
-                map[String(parts[0])] = state
-            }
-            return map
-        }
-
-        static func cleanupSandboxSubdirIfRequested(arguments: [String]) {
-            guard arguments.contains("--unpolar-fixture-cleanup-on-done"),
-                let target = resolveSandboxAppGroupOverride(arguments: arguments)
-            else {
-                return
-            }
-            try? FileManager.default.removeItem(at: target)
-        }
-
-        private static func seedSensitiveFiles(appGroupOverride: URL?, arguments: [String]) {
-            let prefix = "--unpolar-fixture-seed-sensitive="
-            let specs = arguments.filter { $0.hasPrefix(prefix) }
-            guard !specs.isEmpty,
-                case .available(let containerURL) = AppGroupContainerResolver.resolve(
-                    overrideDirectory: appGroupOverride,
-                    arguments: arguments
-                )
-            else {
-                return
-            }
-            let sensitiveDir = containerURL.appendingPathComponent("Sensitive", isDirectory: true)
-            try? FileManager.default.createDirectory(at: sensitiveDir, withIntermediateDirectories: true)
-            for spec in specs {
-                let payload = String(spec.dropFirst(prefix.count))
-                let parts = payload.split(separator: ":", maxSplits: 1)
-                guard parts.count == 2 else { continue }
-                let fileName = String(parts[0])
-                guard !fileName.isEmpty, !fileName.contains("/"), !fileName.contains(".."),
-                    let bytes = Data(base64Encoded: String(parts[1]))
-                else {
-                    continue
-                }
-                try? bytes.write(to: sensitiveDir.appendingPathComponent(fileName), options: .atomic)
-            }
-        }
-    }
-#endif

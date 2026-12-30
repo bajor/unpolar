@@ -9,7 +9,8 @@ baseline freeze,
 [ADR-0084](../adr/0084-r2-engine-first-type-design-and-hardening.md)). From
 **R5**, compliant custom model import (`BYOM`) is free and open source
 ([ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)),
-paired with Core ML `ANE-01` and imported site documents; no **R5**
+paired with Core ML `ANE-01` (imported site documents shipped in R1 per
+[ADR-0098](../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)); no **R5**
 implementation card may start until the hard R5 pre-implementation design
 blocker [BYOM-01](../r2-delivery/tasks/BYOM-01-custom-model-verification-architecture.md)
 is completed and owner-approved. **R6** is the project's open model tuning
@@ -35,7 +36,7 @@ O13` under `docs/optimization-delivery/`). When executing an **R2** card, apply
 the R2 guardrails (`MOD-01`, `BUILD-01`, `TOK-02`, `FORM-01`, `FORM-02`,
 `TCB-01`, `PERF-13`, `DEAD-01`, `ARCH-SYNC-01`, `CFG-01`, mandatory
 `floor-mobile` + `floor-mac` in blocking `PERF-09`, and `docs/r2-handoff-*` /
-`docs/r2-stop-*` branches) while still keeping R5 BYOM, imported sites, R6
+`docs/r2-stop-*` branches) while preserving R1 imported site documents and still keeping R5 BYOM, R6
 training, R7 collection, and R8 paid automation strictly out of R2.
 
 
@@ -51,16 +52,20 @@ the repository's AGENTS.md. The [index](README.md) owns task order and grouping.
 - Implement only R1 functionality. Since
   [ADR-0055](../adr/0055-inference-only.md) (2026-12-06) and
   [ADR-0062](../adr/0062-r1-bundles-x-and-instagram.md) (2026-12-08), R1 is
-  inference only: the agreement, the X and Instagram site controls, inference,
-  dimming and reveal, user filters with "Try it" on typed text, and the
-  scheduled prebuilt defaults as its only model assets. Do not run a card
-  whose status is `Deferred` or `Withdrawn`, and leave out the steps of a
-  kept card that build or verify imported sites or model import. Keep
-  `feedback-collection`, `device-sync`, `training-export`, training,
+  inference only plus primitive imported site documents (`ADR-0098`): the
+  agreement, uniform removable X and Instagram defaults with Restore defaults,
+  user-pasted declarative site documents with `(i)` AI authoring instructions
+  (`SITE-02`, `URL-01`), inference, dimming and reveal, user filters with "Try
+  it" on typed text, and the scheduled prebuilt defaults as its only model
+  assets. Do not run a card whose status is `Deferred` or `Withdrawn`, and
+  leave out the steps of a kept card that build or verify custom model import.
+  Keep `feedback-collection`, `device-sync`, `training-export`, training,
   distillation, and CloudKit out of the app and its dependency closure in
   every release, keep `local-collection` out of R1–R6 and `StoreKit` / billing
-  / `paid-training` out of R1–R7, and add no other model asset or
-  `optional_host_permissions` in R1 (REL-01, SITE-01,
+  / `paid-training` out of R1–R7, and add no other model asset or invalid
+  `optional_host_permissions` entry (R1 requires exact `"optional_host_permissions":
+  ["https://*/*"]` per [ADR-0098](../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md))
+  in R1 (REL-01, SITE-01, SITE-02,
   [ADR-0064](../adr/0064-architecture-review-hardening.md),
   [ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
   [ADR-0087](../adr/0087-r5-local-opt-in-collection-ai-attribution-and-generalization-guard.md),
@@ -253,10 +258,11 @@ local commit SHA:
    `-bdd` file) is covered by native tests (`@Test`, `Vitest`, `XCUITest`)
    and every `Seeded deviations` case is verified to fail as specified.
 3. **Hard Release Guardrails and `AGENTS.md`:** Confirm zero future-release
-   scope leaks (in R1: no R2–R8 features, `optional_host_permissions`,
-   `local-collection`, `paid-training`, or billing/StoreKit; in R2: no R5
-   BYOM/imported-sites, no R6 training, no R7 collection, no R8 paid
-   automation, and `MOD-01` crate DAG isolation intact) and zero scope no
+   scope leaks (in R1: no R2–R8 features, `local-collection`, `paid-training`,
+   or billing/StoreKit, while preserving exact `"optional_host_permissions":
+   ["https://*/*"]` per `ADR-0098`; in R2: no R5 BYOM, no R6 training, no R7
+   collection, no R8 paid automation, and `MOD-01` crate DAG isolation intact)
+   and zero scope no
    release has (subscriptions, background developer collection, CloudKit/iCloud
    sync, in-app training),
    zero local `features/content-filtering/sites/` plugin code in

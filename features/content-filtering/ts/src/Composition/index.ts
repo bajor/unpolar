@@ -26,6 +26,13 @@ import {
   type ObservationRectLike,
   type SitePlugin,
 } from "../Adapters/domTypes.js";
+import {
+  type ImportedSitePluginResult,
+  type SiteDocumentPublicSuffixResolver,
+  createSiteDocumentPluginFromJson,
+  createValidatedHostPublicSuffixResolver,
+  matchSiteDocumentUrl,
+} from "../Adapters/siteDocumentHost.js";
 import { DEFAULT_OBSERVATION_BOUNDS, type ObservationBounds } from "../Domain/observationBounds.js";
 import type { ItemBatchRequestMessage } from "../Domain/outboundWindow.js";
 import type {
@@ -142,8 +149,12 @@ export function createBoundedObservationHost(
 
 export {
   DEFAULT_OBSERVATION_BOUNDS,
+  createSiteDocumentPluginFromJson,
+  createValidatedHostPublicSuffixResolver,
+  matchSiteDocumentUrl,
   type BoundedObservationSession,
   type ContainerTrackingState,
+  type ImportedSitePluginResult,
   type ItemBatchRequestMessage,
   type ObservationBatchSink,
   type ObservationBounds,
@@ -157,6 +168,7 @@ export {
   type ObservationRectLike,
   type ObservationSessionStats,
   type ObservedItemSnapshot,
+  type SiteDocumentPublicSuffixResolver,
   type SitePlugin,
   type TrackedContainerRecord,
   type ViewportRectOrder,

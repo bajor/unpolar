@@ -77,17 +77,56 @@ public enum ContractValidation: Sendable {
     }
 }
 
-/// Opaque site identifier (bundled catalog slug in R1, e.g. `"x"`, `"instagram"`).
+/// Opaque site identifier (bundled catalog slug e.g. `"x"`, `"instagram"`, or validated
+/// imported-site namespace `"imported-<sha256>"` constructed only via `SiteDocument`, ADR-0098).
 public struct SiteId: Hashable, Comparable, Sendable {
+    public static let importedPrefix = "imported-"
+
     public let rawValue: String
 
+    /// True when this identifier belongs to the imported-site namespace (`imported-<64-hex>`).
+    public var isImported: Bool {
+        rawValue.hasPrefix(Self.importedPrefix)
+    }
+
+    /// Lowercase 64-hex digest for an imported `SiteId`, or `nil` for bundled catalog slugs.
+    public var importedDigestHex: String? {
+        guard isImported else { return nil }
+        return String(rawValue.dropFirst(Self.importedPrefix.count))
+    }
+
+    /// Constructs a bundled catalog slug `SiteId`. Rejects the reserved `"imported-"` namespace so
+    /// external modules can never construct an imported `SiteId` directly (`080a-bdd` A2).
     public init(_ rawValue: String) throws(ContractDecodeError) {
+        guard !rawValue.hasPrefix(Self.importedPrefix) else {
+            throw ContractDecodeError(
+                code: .invalidIdentifier,
+                field: "siteId",
+                detail: "Imported SiteId must be constructed through SiteDocument validation."
+            )
+        }
         self.rawValue = try ContractValidation.validateIdentifier(
             rawValue,
             field: "siteId",
             maxUtf8Bytes: 64,
             lowercaseSlugOnly: true
         )
+    }
+
+    /// Package-scoped constructor used exclusively by validated `SiteDocument` construction (`080a-bdd` A2).
+    package init(importedDigest: SHA256Digest) {
+        self.rawValue = Self.importedPrefix + importedDigest.rawValue
+    }
+
+    /// Wire-codec constructor accepting both bundled catalog slugs and `"imported-<64-hex>"` IDs.
+    internal init(wireRawValue: String) throws(ContractDecodeError) {
+        if wireRawValue.hasPrefix(Self.importedPrefix) {
+            let hex = String(wireRawValue.dropFirst(Self.importedPrefix.count))
+            let digest = try SHA256Digest(hex, field: "siteId")
+            self.init(importedDigest: digest)
+        } else {
+            try self.init(wireRawValue)
+        }
     }
 
     public static func < (lhs: SiteId, rhs: SiteId) -> Bool {
@@ -434,13 +473,14 @@ public struct RemainingMs: Hashable, Comparable, Sendable {
     }
 }
 
-/// 5-field R1 combined effective state revision (strictly monotonic `previous + 1` on reset, no `resetEpoch`).
+/// 6-field R1 combined effective state revision (strictly monotonic `previous + 1` on reset; ADR-0098).
 public struct EffectiveStateRevision: Hashable, Sendable {
     public let preferencesRevision: Int64
     public let consentRevision: Int64
     public let filterRevision: Int64
     public let decisionSettingsRevision: Int64
     public let modelGeneration: Int64
+    public let importedSiteRevision: Int64
 
     public static let maxSafeRevision: Int64 = 9_007_199_254_740_991
 
@@ -449,7 +489,8 @@ public struct EffectiveStateRevision: Hashable, Sendable {
         consentRevision: Int64,
         filterRevision: Int64,
         decisionSettingsRevision: Int64,
-        modelGeneration: Int64
+        modelGeneration: Int64,
+        importedSiteRevision: Int64 = 0
     ) throws(ContractDecodeError) {
         let pairs: [(String, Int64)] = [
             ("preferencesRevision", preferencesRevision),
@@ -457,6 +498,7 @@ public struct EffectiveStateRevision: Hashable, Sendable {
             ("filterRevision", filterRevision),
             ("decisionSettingsRevision", decisionSettingsRevision),
             ("modelGeneration", modelGeneration),
+            ("importedSiteRevision", importedSiteRevision),
         ]
         for (name, value) in pairs where value < 0 || value > Self.maxSafeRevision {
             throw ContractDecodeError(
@@ -470,6 +512,7 @@ public struct EffectiveStateRevision: Hashable, Sendable {
         self.filterRevision = filterRevision
         self.decisionSettingsRevision = decisionSettingsRevision
         self.modelGeneration = modelGeneration
+        self.importedSiteRevision = importedSiteRevision
     }
 
     /// Produces the strictly monotonic `previousRevision + 1` revision on reset (no `resetEpoch`).
@@ -478,7 +521,8 @@ public struct EffectiveStateRevision: Hashable, Sendable {
             consentRevision < Self.maxSafeRevision,
             filterRevision < Self.maxSafeRevision,
             decisionSettingsRevision < Self.maxSafeRevision,
-            modelGeneration < Self.maxSafeRevision
+            modelGeneration < Self.maxSafeRevision,
+            importedSiteRevision < Self.maxSafeRevision
         else {
             throw ContractDecodeError(
                 code: .invalidNumber,
@@ -491,7 +535,8 @@ public struct EffectiveStateRevision: Hashable, Sendable {
             consentRevision: consentRevision + 1,
             filterRevision: filterRevision + 1,
             decisionSettingsRevision: decisionSettingsRevision + 1,
-            modelGeneration: modelGeneration + 1
+            modelGeneration: modelGeneration + 1,
+            importedSiteRevision: importedSiteRevision + 1
         )
     }
 }

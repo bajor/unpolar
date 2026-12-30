@@ -252,6 +252,7 @@ public struct GetSiteStatusResponse: Hashable, Sendable {
     public let modelReadiness: ModelReadiness
     public let waitSettings: DecisionWaitSettingsDTO
     public let sites: [SiteStatusEntry]
+    public let importedSites: [ImportedSiteWireEntry]
 
     public init(
         requestId: RequestId,
@@ -260,13 +261,23 @@ public struct GetSiteStatusResponse: Hashable, Sendable {
         globalFilteringEnabled: Bool,
         modelReadiness: ModelReadiness,
         waitSettings: DecisionWaitSettingsDTO,
-        sites: [SiteStatusEntry]
+        sites: [SiteStatusEntry],
+        importedSites: [ImportedSiteWireEntry] = []
     ) throws(ContractDecodeError) {
         guard Set(sites.map(\.siteId)).count == sites.count else {
             throw ContractDecodeError(
                 code: .invariantViolation,
                 field: "sites",
                 detail: "Duplicate siteId in GetSiteStatusResponse."
+            )
+        }
+        guard importedSites.count <= 32,
+            Set(importedSites.map(\.siteId)).count == importedSites.count
+        else {
+            throw ContractDecodeError(
+                code: .invariantViolation,
+                field: "importedSites",
+                detail: "importedSites must contain at most 32 unique siteIds."
             )
         }
         self.requestId = requestId
@@ -276,6 +287,7 @@ public struct GetSiteStatusResponse: Hashable, Sendable {
         self.modelReadiness = modelReadiness
         self.waitSettings = waitSettings
         self.sites = sites
+        self.importedSites = importedSites
     }
 }
 

@@ -87,11 +87,21 @@ completed_ref: "https://entire.com/gh/bajor/-/trails/238/changes/unpolar-sites/8
 
 ## Verification and evidence
 
-Run each case separately for X post text and Instagram post captions.
+Run each case separately for X post text (including thread replies) and
+Instagram post captions plus expanded post comments (owner-authorized R1
+amendment, 2026-12-30, shipped in `@unpolar/sites v1.2.0`, `de21fe6534cf`).
 
-Use a small synthetic corpus of actual supported structural cases, long text,
-edits and recycled nodes. Assert extracted fields/identity and unsupported outcomes.
+Use a small synthetic corpus of actual supported structural cases (both live
+XDS / headerless Instagram layouts and legacy fallbacks), long text, edits, and
+recycled nodes. Assert extracted fields/identity and unsupported outcomes.
 Check a fixture representation of one item cannot collect a neighboring item.
+
+**Live-site verification (Desktop + Mobile Safari):** Before cutting a
+`@unpolar/sites` release, verify both plugins against real logged-in Desktop
+macOS Safari and Mobile iPadOS Safari sessions across Home feeds,
+thread/permalink views, and expanded comments (confirming `0 Degraded`, `0`
+author/chrome leaks, and stable revisions/anchors), while keeping all committed
+fixtures strictly synthetic (`HYG-01`).
 
 ## Stop conditions
 

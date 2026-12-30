@@ -24,6 +24,8 @@ public enum UnpolarSettingsLocalization: Sendable {
 
     public static func statusLine(for wording: FilterSettingsStoreComposition.StatusWording) -> String {
         switch wording {
+        case .unsupported(let format):
+            return String(format: localized("settings.status.unsupported"), format)
         case .onSafariUnknown:
             return localized("settings.status.on.safari_unknown")
         case .onNoFilters:
@@ -237,6 +239,104 @@ public enum UnpolarSettingsLocalization: Sendable {
     private static func formatPercent(_ value: Int?) -> String {
         guard let value else { return "—" }
         return "\(value)%"
+    }
+}
+
+extension UnpolarSettingsLocalization {
+    public static func importErrorMessage(for error: AppSiteImportErrorKind) -> String {
+        switch error {
+        case .validation(let field, let limit, let message, let domain, let existing):
+            if let domain, let existing {
+                return String(
+                    format: localized("settings.import.error.collision"),
+                    domain, existing
+                )
+            }
+            return String(
+                format: localized("settings.import.error.validation"),
+                field, limit, message
+            )
+        case .maxDocumentsReached(let limit):
+            return String(format: localized("settings.import.error.max_documents"), limit)
+        case .domainCollision(let domain, let existing):
+            return String(format: localized("settings.import.error.collision"), domain, existing)
+        case .staleRevision(let rev):
+            return String(format: localized("settings.import.error.stale_revision"), rev)
+        case .agreementMissing:
+            return localized("settings.conflict.agreement_missing")
+        case .storageError:
+            return localized("settings.conflict.storage_error")
+        }
+    }
+
+    public static func removeSiteConfirmationTitle(siteName: String) -> String {
+        String(format: localized("settings.site.remove_confirm.title"), siteName)
+    }
+
+    public static func removeSiteConfirmationMessage(siteName: String) -> String {
+        String(format: localized("settings.site.remove_confirm.message"), siteName)
+    }
+
+    public static func restoreDefaultsConfirmationMessage(
+        preview: FilterSettingsStoreComposition.RestoreDefaultsPlan
+    ) -> String {
+        if preview.collidingImports.isEmpty {
+            return localized("settings.sites.restore_defaults.confirm_no_collisions")
+        }
+        let collidingNames = preview.collidingImports
+            .map { "\($0.name) (\($0.registrableDomains.map(\.rawValue).joined(separator: ", ")))" }
+            .joined(separator: ", ")
+        return String(
+            format: localized("settings.sites.restore_defaults.confirm_with_collisions"),
+            collidingNames
+        )
+    }
+
+    public static func r1AgreementImportedSitesSummary() -> String {
+        localized("settings.agreement.imported_sites_summary")
+    }
+
+    public static func aiInstructionsPrompt(
+        urls: [String: String],
+        languageCode: String? = nil
+    ) -> String {
+        let resolvedLang = (languageCode ?? Locale.preferredLanguages.first ?? "en").lowercased()
+        let repoRoot = urls["sites_repo_root"] ?? ""
+        let formatGuide = urls["sites_format_guide"] ?? repoRoot
+        let schemaURL = urls["sites_document_schema"] ?? repoRoot
+        let exampleURL = urls["sites_example_document"] ?? repoRoot
+        let specURL = urls["arch_site_document_spec"] ?? repoRoot
+        if resolvedLang.hasPrefix("pl") {
+            return [
+                "Wygeneruj deklaratywny dokument strony unpolar w formacie format: 1 "
+                    + "(tylko czysty JSON, bez kodu JS/TS) dla domeny: <WPISZ_DOMENE>.",
+                "Zanim napiszesz JSON, przeczytaj dokładnie oficjalną specyfikację, schemat i przykład:",
+                "- Repozytorium: \(repoRoot)",
+                "- Przewodnik formatu: \(formatGuide)",
+                "- JSON Schema: \(schemaURL)",
+                "- Przykładowy dokument: \(exampleURL)",
+                "- Specyfikacja architektury: \(specURL)",
+                "Wymagania: wyłącznie obiekt JSON (<= 8192 bajtów UTF-8), format: 1, name (1-60 znaków), "
+                    + "matches (1-4 wzorce https:// bez wildcardów w hoście, bez portów, bez IP), "
+                    + "items (1-8 reguł z container i 1-4 selektorami text; brak pseudoklas i uniwersalnego *).",
+                "Zwróć wyłącznie gotowy blok JSON do wklejenia w aplikacji unpolar (Ustawienia > Dodaj stronę).",
+            ].joined(separator: "\n")
+        }
+        return [
+            "Generate a declarative unpolar format: 1 site document "
+                + "(pure JSON only, never JS/TS) for the domain: <ENTER_DOMAIN>.",
+            "Before writing the JSON, read the pinned specification, schema, and example:",
+            "- Repository: \(repoRoot)",
+            "- Format guide: \(formatGuide)",
+            "- JSON Schema: \(schemaURL)",
+            "- Example document: \(exampleURL)",
+            "- Architecture spec: \(specURL)",
+            "Requirements: single JSON object (<= 8192 UTF-8 bytes), format: 1, name (1-60 chars), "
+                + "matches (1-4 literal https:// patterns, no wildcard hosts, no ports, no IP literals), "
+                + "items (1-8 rules with container and 1-4 bounded CSS text selectors; "
+                + "no pseudo-classes or universal *).",
+            "Return only the valid JSON block ready to paste into the unpolar app (Settings > Add site).",
+        ].joined(separator: "\n")
     }
 
     private static func pausedLine(for reason: PausedReason) -> String {

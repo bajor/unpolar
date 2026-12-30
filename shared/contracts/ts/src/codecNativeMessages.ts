@@ -22,6 +22,7 @@ import {
 } from "./primitives.js";
 import {
   type JsonObject,
+  decodeImportedSiteWireEntry,
   decodePluginHealth,
   decodeRevision,
   decodeSiteStatus,
@@ -342,6 +343,16 @@ export function decodeNativeResponseBody(
       if (hasDuplicateSiteId(sites.value)) {
         return contractErr("invariant_violation", "sites", "sites");
       }
+      const rawImported = requireArray(obj["importedSites"], "importedSites");
+      if (!rawImported.ok) return rawImported;
+      if (rawImported.value.length > 32) {
+        return contractErr("collection_bound_exceeded", "importedSites", "importedSites");
+      }
+      const importedSites = mapResults(rawImported.value, decodeImportedSiteWireEntry);
+      if (!importedSites.ok) return importedSites;
+      if (hasDuplicateSiteId(importedSites.value)) {
+        return contractErr("invariant_violation", "importedSites", "importedSites");
+      }
       return contractOk({
         ...header,
         type: "GetSiteStatusResponse",
@@ -351,6 +362,7 @@ export function decodeNativeResponseBody(
         modelReadiness: readiness.value,
         waitSettings: wait.value,
         sites: sites.value,
+        importedSites: importedSites.value,
       });
     }
     case "SetFilteringResponse": {

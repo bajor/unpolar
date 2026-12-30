@@ -25,7 +25,9 @@ TestFlight Beta metadata, localized EN/PL `What to Test` notes and step-by-step
 
 1. Author versioned **TestFlight External Beta** metadata in English and Polish
    under `platform/apple/shared/store/`: Beta App Description, `What to Test`
-   testing instructions (X, Instagram, and `"Try it"`), owner-controlled beta
+   testing instructions (X, Instagram, `"Try it"`, and pasting/removing/restoring
+   declarative `format: 1` site documents per
+   [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)), owner-controlled beta
    feedback email, Marketing URL and localized privacy policy URLs
    (English `/` from task `061a`/`061b` for EN metadata; Polish `/pl/` from task `061d` for PL
    metadata) and R1 beta release notes, matching the shipped R1 inference-only
@@ -61,6 +63,18 @@ TestFlight Beta metadata, localized EN/PL `What to Test` notes and step-by-step
      walkthrough/live-demo video link showing Safari dimming/reveal on X and
      Instagram in case the Beta App Review team lacks or declines to sign into
      a personal X/Instagram account (since X blocks logged-out feeds);
+   - **Guideline 2.5.2 & `optional_host_permissions` rationale (Experiment
+     [33.17](../../33-r1-experiments.md#3317-beta-review-of-the-paste-import-screen-r1),
+     [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)):**
+     explain that user-pasted site documents are strictly passive `format: 1`
+     JSON CSS selectors (max `8,192` bytes, zero executable JS/TS, zero `eval`,
+     zero downloaded scripts) interpreted exclusively by the bundled
+     `site-document-engine`, that `"optional_host_permissions": ["https://*/*"]`
+     grants zero background access until the user explicitly taps `Allow` for
+     that document's exact host pattern(s) inside the Safari popup, and that
+     task `065` records Beta App Review's outcome for Experiment `33.17` (if
+     review refuses paste-import, imported sites are withdrawn cleanly without
+     affecting bundled plugins);
    - note that no iCloud sync, data collection, analytics, tracking,
      subscriptions, or in-app purchases exist in this R1 release.
 
@@ -93,6 +107,8 @@ collection or paid-feature claims and use only synthetic screenshot fixtures:
 - **B3.** Given Beta App Review Notes, when checked, then they document offline
   `"Try it"` verification first, Safari setup, bundled ~576/812 MB open-weights
   explanation, Guideline 5.2.2 user-controlled accessibility/dimming rationale,
+  Guideline 2.5.2 declarative-JSON paste-import and user-gesture
+  `optional_host_permissions` rationale (Experiment `33.17`),
   the login-wall walkthrough video contingency, and zero account/login
   requirement.
 - **A1.** Given `verify-r1-boundaries`, when run over store/beta metadata, then

@@ -45,8 +45,10 @@ status: Planned
    the live hosted English and Polish Privacy Policy pages match packaged
    document digests before checking the live public privacy-policy URL. Keep
    publishing/access needs explicit and outside app data flow.
-4. Describe R1's local classification, user filters and bundled sites
-   ([ADR-0055](../../adr/0055-inference-only.md)). State in
+4. Describe R1's local classification, user filters, bundled default sites, and
+   user-pasted declarative site documents (unreviewed, never fetched or
+   auto-updated, [ADR-0055](../../adr/0055-inference-only.md),
+   [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)). State in
    the Privacy Policy, Terms, summary and store description, in English and
    Polish, that this R1 release collects no user data and has no paid
    features, account, or subscription, and that unpolar never syncs through

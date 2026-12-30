@@ -2,13 +2,18 @@
 id: "080"
 trail: J
 repository: github.com/bajor/unpolar-sites
-depends_on: ["045", "BYOM-01", "R4-08"]
-status: Deferred
-release: R5
+depends_on: ["045"]
+status: Done
+completed_at: 2026-12-30
+completed_commit: "b0ba01737b99be2dd01eb3e09058119ac6786b76"
+completed_ref: "https://entire.com/gh/bajor/-/trails/324/changes/unpolar-sites/12"
 ---
 # 080. Define the site document format, its validator and its fixtures
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only.md)): this card waits for R5 (after both `R4-08` and `BYOM-01` close; [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)), and does not run in R1, R2 or R3.
+**Promoted to R1, 2026-12-30** ([ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)):
+active in R1 immediately after `045`, shipping the declarative `format: 1`
+site-document contract, strict validator, conformance fixtures, and
+`documents/` format guide in `github.com/bajor/unpolar-sites`.
 
 **[design choice]** A pasted document is either completely valid or refused with the field that failed, and one fixture set holds every validator to that rule.
 
@@ -31,6 +36,15 @@ release: R5
 3. Add `documents/` with the format guide and the fixture example document,
    each document with a synthetic fixture page from which it extracts at least
    one item, and the check that runs on every document there.
+4. Bump `packages/contract/VERSION` (`1` -> `2`), `CONTRACT_VERSION`, and
+   `packages/contract/package.json` major version (`REL-02`), and extend
+   `tools/sites/{release_tags.py,release.py,protected-paths.yaml,source_checks.py}`
+   and `.agents/skills/verify-sites-contract` so R1 admits and protects
+   `SiteDocument`, `packages/contract/conformance/**`, and `documents/**`
+   while packing conformance fixtures and `documents/` into the immutable
+   `v2.0.0` `@unpolar/sites` release tarball (still forbidding
+   `plugins/youtube`, collection/minus controls, dynamic code, and
+   `optional_host_permissions` inside `plugin.json`).
 
 ## Verification and evidence
 

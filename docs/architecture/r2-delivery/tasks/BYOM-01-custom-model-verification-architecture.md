@@ -10,8 +10,8 @@ release: R5
 ---
 # BYOM-01. Complete and approve the custom-model (non-basal) verification and import architecture
 
-**[user requirement, 2026-12-11 UTC; amended 2026-12-24 by ADR-0084]** **HARD PRE-IMPLEMENTATION BLOCKER FOR R5 (BYOM, Core ML ANE, imported sites).**
-No R5 implementation card (`BYOM-02`..`BYOM-06`, `ANE-01`, `FV-04`, `080`..`082a`)
+**[user requirement, 2026-12-11 UTC; amended 2026-12-24 by ADR-0084 and 2026-12-30 by ADR-0098]** **HARD PRE-IMPLEMENTATION BLOCKER FOR R5 (BYOM and Core ML ANE; imported sites `080`–`082a` moved to R1 by ADR-0098).**
+No R5 implementation card (`BYOM-02`..`BYOM-07`, `077`, `ANE-01`, `FV-04`)
 and no R6 card (`L0-01`+) may start until this design card is completed and
 explicitly approved by the owner ([ADR-0071](../../adr/0071-r2-custom-model-import-and-free-local-collection-export.md),
 [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md),
@@ -128,7 +128,7 @@ Mac + iPad + iPhone performance baseline (`065a`), and R3 starts after
 
 ## Stop conditions
 
-Do not begin implementing `BYOM-02`..`BYOM-06`, `ANE-01`, `FV-04`, `080`..`082a`,
+Do not begin implementing `BYOM-02`..`BYOM-07`, `077`, `ANE-01`, `FV-04`,
 or `L0-01`+ while any section 36.4 decision remains open or unapproved by the
 owner. R2 engine-first cards (`ENG-01`+, `FV-01`..`FV-03`, `PERF-R2-01/02`)
 are unblocked from `BYOM-01` per

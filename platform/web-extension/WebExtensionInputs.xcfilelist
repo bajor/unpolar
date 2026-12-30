@@ -6,6 +6,7 @@ $(UNPOLAR_WEB_EXT_POPUP_INPUT)
 $(SRCROOT)/platform/web-extension/dist/tokens.css
 $(SRCROOT)/platform/web-extension/dist/popup.css
 $(UNPOLAR_WEB_EXT_CONTENT_INPUT)
+$(UNPOLAR_WEB_EXT_CONTENT_IMPORTED_INPUT)
 $(UNPOLAR_WEB_EXT_SITE_X_INPUT)
 $(UNPOLAR_WEB_EXT_SITE_INSTAGRAM_INPUT)
 $(SRCROOT)/platform/web-extension/dist/_locales/en/messages.json

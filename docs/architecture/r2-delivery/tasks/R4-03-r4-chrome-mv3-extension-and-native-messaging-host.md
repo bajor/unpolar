@@ -36,8 +36,11 @@ implements the cross-platform local Rust Native Messaging host binary
 
 1. **Shared desktop Chrome MV3 & Firefox MV3 extension targets (`REQ-MULTI-BROWSER-EXTENSION`):**
    - Reuse one pure TypeScript filtering core and bundled `@unpolar/sites`
-     plugins (`x`, `instagram`; zero `<all_urls>` or `optional_host_permissions`
-     in R4, keeping imported sites in R5) across two thin desktop MV3 builds:
+     plugins (`x`, `instagram`) plus the R1 `site-document-engine` and
+     `"optional_host_permissions": ["https://*/*"]` (zero `<all_urls>` in
+     required permissions; inheriting R1 imported site documents per
+     [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md))
+     across two thin desktop MV3 builds:
      - **Chrome MV3 target:** `"background": { "service_worker": ... }` using
        `chrome.runtime.connectNative` and Chrome host manifest template with
        `allowed_origins` pinned strictly to the single Chrome Web Store
@@ -84,7 +87,13 @@ implements the cross-platform local Rust Native Messaging host binary
 3. **Gate `PLAT-01` core implementation (`R4-03`-owned checks):**
    - Add automated checks (`make check-platform`) verifying:
      - both Chrome MV3 and Firefox MV3 manifests parse strictly with zero
-       `<all_urls>` / `optional_host_permissions` and exact pinned site hosts;
+       `<all_urls>` in required permissions, exact pinned bundled site hosts,
+       and `"optional_host_permissions": ["https://*/*"]` inherited from R1
+       ([ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)),
+       and verify that an imported site document granted by user gesture runs
+       through `site-document-engine` and survives browser restart
+       (`scripting.registerContentScripts`, `SITE-02`) on both Chrome and
+       desktop Firefox;
      - Chrome's Native Messaging host manifest template pins `allowed_origins`
        strictly to the single Chrome Web Store extension ID, while Firefox's
        host manifest template uses `allowed_extensions` pinned strictly to the
@@ -123,4 +132,4 @@ implements the cross-platform local Rust Native Messaging host binary
 Do not start before `R4-01` is owner-approved. Keep Android companion /
 loopback implementation in `R4-07`; never add Edge or iOS Firefox targets,
 never relax `SITE-01` host scoping, never add remote inference or cloud sync,
-and never pull R5 BYOM or imported sites into R4.
+and never pull R5 BYOM into R4.

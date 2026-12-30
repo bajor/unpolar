@@ -28,6 +28,7 @@ function makeRevision(preferencesRevision: number): EffectiveStateRevision {
     filterRevision: 1,
     decisionSettingsRevision: 0,
     modelGeneration: 0,
+    importedSiteRevision: 0,
   };
 }
 
@@ -62,6 +63,7 @@ function makeStatusResponse(
         isNew: false,
       },
     ],
+    importedSites: [],
   };
 }
 

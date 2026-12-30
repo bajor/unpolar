@@ -2,7 +2,7 @@
 id: "061"
 trail: H
 repository: github.com/bajor/unpolar
-depends_on: ["057", "058", "060", "079", "074b"]
+depends_on: ["057", "058", "060", "079", "074b", "082a"]
 status: Planned
 ---
 # 061. Finish the user guide and agent verification runbook
@@ -30,8 +30,10 @@ status: Planned
    on typed text, starter templates, dim and reveal naming the covering filter
    and question, the statement that results can be wrong, and supported vs
    unsupported X/Instagram views (Instagram caption-only Home feed and
-   single-post permalinks). Leave out the R2 features model import/rollback
-   and imported sites.
+   single-post permalinks), plus R1 primitive imported site documents, removing
+   and restoring default sites, the one-adapter-per-domain rule, and the `(i)`
+   AI authoring prompt sheet ([ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)).
+   Leave out the R5 feature custom model import/rollback.
 2. Explain device storage, backup exclusion, platform protection limits,
    and `uninstall/reinstall` behavior accurately (including macOS App Group
    persistence in `~/Library/Group Containers/` and running `041a`'s local

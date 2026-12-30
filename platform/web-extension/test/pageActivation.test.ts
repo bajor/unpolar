@@ -724,6 +724,7 @@ describe("Task 042 inert page activation and state refresh (042-bdd)", () => {
             isNew: false,
           },
         ],
+        importedSites: [],
       };
       return Promise.resolve(encodeContractMessageObject(resp));
     };

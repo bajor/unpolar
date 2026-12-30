@@ -693,12 +693,13 @@ def build_nightly_workflow_doc(
     has_ts = any("typescript" in mod.languages for mod in in_scope)
     jobs: dict[str, dict[str, Any]] = {
         "check-all-portable": {
-            "name": "nightly portable verification (GEN-01 OWN-01 REL-01 DOCS-01 SKL-01 HYG-01 LIC-01 SEC-01 CHG-01 BDD-01 TRACE-01 TINV-01)",
+            "name": "nightly portable verification (GEN-01 OWN-01 REL-01 DOCS-01 SKL-01 HYG-01 LIC-01 SEC-01 URL-01 CHG-01 BDD-01 TRACE-01 TINV-01)",
             "runs-on": "ubuntu-latest",
             "timeout-minutes": 60,
             "steps": [
                 *_uv_setup_steps(fetch_depth=0, with_ts=has_ts),
                 {"name": "Run full portable checks", "run": "make check-all-portable PROP_BUDGET=nightly"},
+                {"name": "Verify live AI instruction URLs (URL-01)", "run": "make check-ai-instruction-urls-live"},
             ],
         },
         "check-arch-diagram": {

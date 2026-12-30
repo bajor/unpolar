@@ -32,7 +32,7 @@ do
 done
 
 if [ "${CONFIGURATION:-Release}" = "Debug" ] && [ "${UNPOLAR_SAFARI_FIXTURE_ROUTE:-NO}" = "YES" ]; then
-    if [ ! -f "${FIXTURE_DIR}/manifest.json" ] || [ ! -f "${FIXTURE_DIR}/fixture-canary.js" ] || [ ! -f "${FIXTURE_DIR}/content.js" ] || [ ! -f "${FIXTURE_DIR}/background.js" ] || [ ! -f "${FIXTURE_DIR}/popup.js" ] || [ ! -f "${FIXTURE_DIR}/content-x.js" ] || [ ! -f "${FIXTURE_DIR}/content-instagram.js" ]; then
+    if [ ! -f "${FIXTURE_DIR}/manifest.json" ] || [ ! -f "${FIXTURE_DIR}/fixture-canary.js" ] || [ ! -f "${FIXTURE_DIR}/content.js" ] || [ ! -f "${FIXTURE_DIR}/content-imported.js" ] || [ ! -f "${FIXTURE_DIR}/background.js" ] || [ ! -f "${FIXTURE_DIR}/popup.js" ] || [ ! -f "${FIXTURE_DIR}/content-x.js" ] || [ ! -f "${FIXTURE_DIR}/content-instagram.js" ]; then
         echo "error: missing built Debug fixture web-extension resources under build/web-extension-fixture (run 'make check-web-extension')" >&2
         exit 1
     fi
@@ -40,6 +40,7 @@ if [ "${CONFIGURATION:-Release}" = "Debug" ] && [ "${UNPOLAR_SAFARI_FIXTURE_ROUT
     cp -f "${FIXTURE_DIR}/background.js" "${DST_DIR}/background.js"
     cp -f "${FIXTURE_DIR}/popup.js" "${DST_DIR}/popup.js"
     cp -f "${FIXTURE_DIR}/content.js" "${DST_DIR}/content.js"
+    cp -f "${FIXTURE_DIR}/content-imported.js" "${DST_DIR}/content-imported.js"
     cp -f "${FIXTURE_DIR}/content-x.js" "${DST_DIR}/content-x.js"
     cp -f "${FIXTURE_DIR}/content-instagram.js" "${DST_DIR}/content-instagram.js"
     cp -f "${FIXTURE_DIR}/fixture-canary.js" "${DST_DIR}/fixture-canary.js"
@@ -48,6 +49,7 @@ else
     cp -f "${SRC_DIR}/background.js" "${DST_DIR}/background.js"
     cp -f "${SRC_DIR}/popup.js" "${DST_DIR}/popup.js"
     cp -f "${SRC_DIR}/content.js" "${DST_DIR}/content.js"
+    cp -f "${SRC_DIR}/content-imported.js" "${DST_DIR}/content-imported.js"
     if [ -n "${UNPOLAR_WEB_EXT_SITE_X_INPUT:-}" ] && [ -n "${UNPOLAR_WEB_EXT_SITE_X_OUTPUT:-}" ]; then
         cp -f "${UNPOLAR_WEB_EXT_SITE_X_INPUT}" "${UNPOLAR_WEB_EXT_SITE_X_OUTPUT}"
     fi

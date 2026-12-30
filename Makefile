@@ -48,7 +48,7 @@ REF ?=
 PERF_REPO ?= $(UNPOLAR_PERFORMANCE_REPO)
 REPORT_COMMIT ?= HEAD
 
-.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens gen-sites check-sites check-pins check-pins-remote visual-check check-release generate-project fetch-models model-size-built impact module-check module-mutation check-formal-canary changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts check-graph check-licenses check-security check-privacy check-memory-ledger check-budgets check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-pre-push-perf check-perf-reports check-ux-reports check-visual-reports check-apple apple-test apple-smoke check-fast check check-all-portable check-all-macos check-all test
+.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens gen-sites check-sites check-pins check-pins-remote check-ai-instruction-urls check-ai-instruction-urls-live visual-check check-release generate-project fetch-models model-size-built impact module-check module-mutation check-formal-canary changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts check-graph check-licenses check-security check-privacy check-memory-ledger check-budgets check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-pre-push-perf check-perf-reports check-ux-reports check-visual-reports check-apple apple-test apple-smoke check-fast check check-all-portable check-all-macos check-all test
 
 help:
 	@echo "Targets: bootstrap, sync-ts, sync-macos-tools, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, gen-arch-diagram, check-arch-diagram, gen-tokens, check-tokens, gen-sites, check-sites, check-pins, check-pins-remote, visual-check, check-release, generate-project, fetch-models, model-size-built, impact, module-check, module-mutation, check-formal-canary, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-privacy, check-memory-ledger, check-budgets, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-pre-push-perf, check-perf-reports, check-ux-reports, check-visual-reports, check-apple, apple-test, apple-smoke, check, check-all-portable, check-all-macos, check-all, test"
@@ -153,6 +153,16 @@ check-pins:
 
 check-pins-remote:
 	@$(REPO_PY) tools/repo check-pins --verify-remote
+
+check-ai-instruction-urls:
+	@if [ "$(STAGED)" = "1" ]; then \
+		$(REPO_PY) tools/repo check-ai-instruction-urls --staged; \
+	else \
+		$(REPO_PY) tools/repo check-ai-instruction-urls; \
+	fi
+
+check-ai-instruction-urls-live:
+	@$(REPO_PY) tools/repo check-ai-instruction-urls --live
 
 visual-check:
 	@$(REPO_PY) tools/repo visual-check
@@ -374,6 +384,7 @@ check-fast-portable: preflight
 	@if [ -f perf/bundled-models.lock.json ]; then $(REPO_PY) tools/repo fetch-artifact --from-lock perf/bundled-models.lock.json --validate-lock-only; fi
 	@$(REPO_PY) tools/repo check-source-quality
 	@if [ -f package.json ]; then $(REPO_PY) tools/repo check-pins; fi
+	@$(REPO_PY) tools/repo check-ai-instruction-urls
 	@if [ -f package.json ]; then $(REPO_PY) tools/repo gen-sites --check; fi
 	@if [ -f package.json ]; then $(REPO_PY) tools/repo check-web-extension; fi
 	@$(REPO_PY) tools/repo check-graph
@@ -404,6 +415,7 @@ check-fast-staged:
 	@$(REPO_PY) tools/repo check-budgets --staged
 	@$(REPO_PY) tools/repo check-source-quality --staged
 	@if [ -f package.json ]; then $(REPO_PY) tools/repo check-pins --staged; fi
+	@$(REPO_PY) tools/repo check-ai-instruction-urls --staged
 	@if [ -f package.json ]; then $(REPO_PY) tools/repo gen-sites --check --staged; fi
 	@if [ -f package.json ]; then $(REPO_PY) tools/repo check-web-extension --staged; fi
 	@$(REPO_PY) tools/repo check-graph --staged

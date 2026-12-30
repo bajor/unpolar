@@ -41,12 +41,12 @@ class Task045aBundleXAndInstagramTests(unittest.TestCase):
     """@task-045a @REQ-SITE-CHOICE architecture checks (A1-A4), PIN-01, GEN-01, TRACE-01, LIC-01, and seeded deviations."""
 
     def test_a1_regenerated_manifest_forbids_all_urls_optional_hosts_and_undeclared_hosts_plus_deviation(self) -> None:
-        """@task-045a @REQ-SITE-CHOICE @entry-shared-contracts-20261229-02 @entry-platform-web-extension-20261229-03 @entry-perf-20261229-01 A1: regenerated manifest holds no <all_urls>, no optional_host_permissions, and no host outside catalog; hand-added host or optional_host_permissions fails SITE-01."""
+        """@task-045a @task-082a @REQ-SITE-CHOICE @REQ-IMPORTED-SITES @entry-shared-contracts-20261229-02 @entry-platform-web-extension-20261229-03 @entry-perf-20261229-01 @entry-perf-20261230-03 A1: regenerated manifest holds no <all_urls>, exact optional_host_permissions, and no host outside catalog."""
         manifest = json.loads((REPO_ROOT / PROD_MANIFEST_REL).read_text(encoding="utf-8"))
         catalog = json.loads((REPO_ROOT / PROD_SITE_CATALOG_REL).read_text(encoding="utf-8"))
 
         self.assertEqual(audit_manifest_against_catalog(manifest, catalog), [])
-        self.assertNotIn("optional_host_permissions", manifest)
+        self.assertEqual(manifest.get("optional_host_permissions"), ["https://*/*"])
         self.assertNotIn("<all_urls>", json.dumps(manifest))
 
         catalog_patterns = {m["pattern"] for site in catalog["sites"] for m in site["matches"]}
@@ -90,11 +90,11 @@ class Task045aBundleXAndInstagramTests(unittest.TestCase):
                 extra_errs,
             )
 
-            # Seeded deviation #5b: adding optional_host_permissions by hand fails SITE-01.
+            # Seeded deviation #5b: deviating optional_host_permissions from ADR-0098 exact ['https://*/*'] fails SITE-01.
             opt_host_dir = tmp_path / "seeded-opt-host"
             shutil.copytree(dist_dir, opt_host_dir)
             bad_opt = json.loads((opt_host_dir / "manifest.json").read_text(encoding="utf-8"))
-            bad_opt["optional_host_permissions"] = ["https://*/*"]
+            bad_opt["optional_host_permissions"] = ["http://*/*"]
             _write_json(opt_host_dir / "manifest.json", bad_opt)
             opt_errs = audit_built_extension_dir(
                 opt_host_dir, label="seeded-opt-host", mode=FixtureRouteMode.RELEASE, catalog_doc=catalog
@@ -147,7 +147,7 @@ class Task045aBundleXAndInstagramTests(unittest.TestCase):
         pin_res = check_pins(REPO_ROOT)
         self.assertTrue(pin_res.ok, pin_res.errors)
         assert pin_res.sites_pin is not None
-        self.assertEqual(pin_res.sites_pin.tag, "v1.2.0")
+        self.assertEqual(pin_res.sites_pin.tag, "v2.1.0")
         self.assertNotIn("entire://", pin_res.sites_pin.tarball_url)
 
         gen_res = check_generated_sites(REPO_ROOT)
@@ -167,14 +167,14 @@ class Task045aBundleXAndInstagramTests(unittest.TestCase):
         self.assertEqual(trace_res.errors, (), trace_res.errors)
         self.assertIn("REQ-SITE-CHOICE", trace_res.covered_reqs)
 
-        # LIC-01 & GEN-01 Acknowledgements record unpolar-sites v1.2.0 Apache-2.0 notice.
+        # LIC-01 & GEN-01 Acknowledgements record unpolar-sites v2.1.0 Apache-2.0 notice.
         lic_errs, _ = check_licenses(REPO_ROOT)
         self.assertEqual(lic_errs, [])
         rendered_ack, ack_errs, _ = render_acknowledgements(REPO_ROOT)
         self.assertEqual(ack_errs, [])
         assert rendered_ack is not None
         self.assertIn("### unpolar-sites", rendered_ack)
-        self.assertIn("tag `v1.2.0`", rendered_ack)
+        self.assertIn("tag `v2.1.0`", rendered_ack)
         self.assertIn("Apache-2.0", rendered_ack)
 
     def test_a4_policy_gate_marks_sites_pin_and_modules_sites_protected(self) -> None:
