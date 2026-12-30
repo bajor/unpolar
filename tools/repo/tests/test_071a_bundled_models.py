@@ -384,6 +384,24 @@ class BundledModelsTests(unittest.TestCase):
                 _, plat_errs = load_bundled_models_lock(bad_platform_lock, allow_loopback_http=True)
                 self.assertTrue(any("must declare platform 'macos'" in err for err in plat_errs), plat_errs)
 
+                # Regression: unknown extra R1 profile is rejected instead of overwriting by_platform().
+                extra_profile_lock = tmp_path / "extra-profile.lock.json"
+                extra_doc = json.loads(lock_path.read_text(encoding="utf-8"))
+                extra_entry = dict(extra_doc["models"][0])
+                extra_entry["profile"] = "macos-extra"
+                extra_doc["models"].append(extra_entry)
+                extra_profile_lock.write_text(json.dumps(extra_doc), encoding="utf-8")
+                _, extra_errs = load_bundled_models_lock(extra_profile_lock, allow_loopback_http=True)
+                self.assertTrue(any("unsupported R1 profile 'macos-extra'" in err for err in extra_errs), extra_errs)
+
+                # Regression: provenance_filename must match the locked role='provenance' file.
+                bad_prov_lock = tmp_path / "bad-prov.lock.json"
+                bad_prov_doc = json.loads(lock_path.read_text(encoding="utf-8"))
+                bad_prov_doc["models"][0]["provenance_filename"] = "basal.json"
+                bad_prov_lock.write_text(json.dumps(bad_prov_doc), encoding="utf-8")
+                _, prov_errs = load_bundled_models_lock(bad_prov_lock, allow_loopback_http=True)
+                self.assertTrue(any("must match provenance_filename" in err for err in prov_errs), prov_errs)
+
                 # Regression: tokenizer license row cannot substitute for model weight approval.
                 sub_lock_path = tmp_path / "sub-lic.lock.json"
                 sub_doc = json.loads(lock_path.read_text(encoding="utf-8"))
@@ -552,6 +570,20 @@ class BundledModelsTests(unittest.TestCase):
                 self.assertTrue(
                     any("duplicates model weights" in e for e in upper_dup_res.errors), upper_dup_res.errors
                 )
+
+                # Seeded deviation 5: symlink inside framework pointing to GGUF placed in .appex -> MUST FAIL.
+                symlink_ios = _build_fake_app_archive(
+                    tmp_path / "symlink-ios",
+                    platform=BundledModelPlatform.IOS,
+                    staged_profile_dir=out_dir / "ios-decision",
+                )
+                fw_gguf = symlink_ios / "Frameworks/UnpolarBundledModel.framework/pico-t-Q8_0.gguf"
+                ext_gguf = symlink_ios / "PlugIns/UnpolarSafariExtension.appex/pico-t-Q8_0.gguf"
+                shutil.move(str(fw_gguf), str(ext_gguf))
+                fw_gguf.symlink_to("../../PlugIns/UnpolarSafariExtension.appex/pico-t-Q8_0.gguf")
+                symlink_res = inspect_built_model_archive(symlink_ios, platform=BundledModelPlatform.IOS, lock=lock)
+                self.assertFalse(symlink_res.ok)
+                self.assertTrue(any("physical file" in e for e in symlink_res.errors), symlink_res.errors)
 
                 # Seeded deviation 5: sparse >572 MiB (iOS) and >858 MiB (macOS) GGUF files -> MUST FAIL cap check.
                 over_ios = _build_fake_app_archive(
