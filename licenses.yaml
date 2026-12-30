@@ -712,16 +712,16 @@ inputs:
     scope: app
     lockfile: pnpm-lock.yaml
     source: https://github.com/bajor/unpolar-sites
-    version: "1.1.0"
-    tag: v1.1.0
-    revision: 5969b996fe2667011d73b4fd614e56bad573c145
+    version: "1.2.0"
+    tag: v1.2.0
+    revision: de21fe6534cfe7baa28960bf385c6c079e807b3f
     license: Apache-2.0
     shipped: true
     status: approved
     commercial_use_review:
-      verified_date: "2026-12-29"
+      verified_date: "2026-12-30"
       basis: first_party_apache_2_0
-      source_document: https://github.com/bajor/unpolar-sites/blob/v1.1.0/LICENSE
+      source_document: https://github.com/bajor/unpolar-sites/blob/v1.2.0/LICENSE
       notes: First-party Apache-2.0 SitePlugin contract and bundled site plugins repository pinned over immutable HTTPS GitHub Releases (ADR-0068, ADR-0070).
     uses:
       - Pinned SitePlugin contract and bundled R1 X and Instagram site plugins for site catalog, extension manifest, and browser extraction (PIN-01, GEN-01, SITE-01, tasks 037 and 045a)

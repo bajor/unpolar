@@ -460,9 +460,9 @@ Notice file `platform/apple/shared/legal/MPL-2.0.txt`:
 - **License:** `Apache-2.0`
 - **Kind / Scope:** `package` / `app`
 - **Source:** <https://github.com/bajor/unpolar-sites>
-- **Pinned revision:** version `1.1.0`, tag `v1.1.0`, revision `5969b996fe2667011d73b4fd614e56bad573c145`
+- **Pinned revision:** version `1.2.0`, tag `v1.2.0`, revision `de21fe6534cfe7baa28960bf385c6c079e807b3f`
 - **Use:** Pinned SitePlugin contract and bundled R1 X and Instagram site plugins for site catalog, extension manifest, and browser extraction (PIN-01, GEN-01, SITE-01, tasks 037 and 045a)
-- **Commercial-use review:** `first_party_apache_2_0` (verified `2026-12-29`, source: `https://github.com/bajor/unpolar-sites/blob/v1.1.0/LICENSE`)
+- **Commercial-use review:** `first_party_apache_2_0` (verified `2026-12-30`, source: `https://github.com/bajor/unpolar-sites/blob/v1.2.0/LICENSE`)
 
 First-party Apache License, Version 2.0 (see repository root `LICENSE`).
 

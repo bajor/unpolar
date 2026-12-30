@@ -50,6 +50,8 @@ import {
   buildBrokenInstagramDom,
   buildBrokenXDom,
   buildEmptyCaptionInstagramDom,
+  buildLiveInstagramModalCommentsDom,
+  buildLiveXdsXDom,
   buildSupportedInstagramDom,
   buildSupportedXDom,
 } from "./fixtures/bundledSitesDomHarness.js";
@@ -651,5 +653,51 @@ describe("Task 045a: Bundle X and Instagram (045a-bdd B1-B6)", () => {
       });
       fixRuntime.controller.dispose();
     }
+  });
+
+  it("@task-045a @REQ-SITE-CHOICE @entry-platform-web-extension-20261230-01 wires @unpolar/sites v1.2.0 live XDS X and Instagram expanded modal comment DOM cleanly", async () => {
+    const xHarness = createSiteRuntimeHarness();
+    const xDom = buildLiveXdsXDom();
+    const xBatches: ItemBatchRequestMessage[] = [];
+    const xRuntime = bootstrapBundledSiteContentScript(xSiteModule, {
+      api: xHarness.makePageApi(91, "https://x.com/home"),
+      document: xDom.document,
+      url: new URL("https://x.com/home"),
+      observerFactories: xDom.observerFactories,
+      sendItemBatch: (b) => {
+        xBatches.push(b);
+      },
+      autoStart: false,
+    });
+    expect((await xRuntime?.controller.start())?.mode).toBe("active");
+    xDom.triggerVisible();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(xBatches.flatMap((b) => b.items).map((i) => i.item.stateText)).toContain(
+      "Live XDS timeline update",
+    );
+    xRuntime?.controller.dispose();
+
+    const igHarness = createSiteRuntimeHarness();
+    const igDom = buildLiveInstagramModalCommentsDom();
+    const igBatches: ItemBatchRequestMessage[] = [];
+    const igRuntime = bootstrapBundledSiteContentScript(instagramSiteModule, {
+      api: igHarness.makePageApi(92, "https://www.instagram.com/p/MODLIVE1/"),
+      document: igDom.document,
+      url: new URL("https://www.instagram.com/p/MODLIVE1/"),
+      observerFactories: igDom.observerFactories,
+      sendItemBatch: (b) => {
+        igBatches.push(b);
+      },
+      autoStart: false,
+    });
+    expect((await igRuntime?.controller.start())?.mode).toBe("active");
+    igDom.triggerVisible();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const igItems = igBatches.flatMap((b) => b.items);
+    expect(new Set(igItems.map((i) => i.item.stateText))).toEqual(
+      new Set(["Synthetic live modal post caption", "Synthetic expanded modal comment"]),
+    );
+    expect(igItems.some((i) => i.itemId.includes(":c:18000000000000101:"))).toBe(true);
+    igRuntime?.controller.dispose();
   });
 });

@@ -5,6 +5,7 @@ Format: [Component changelogs and versions](../../docs/architecture/11-versionin
 ## Unreleased
 
 ### Fixed
+- [platform-web-extension-20261230-01] (bundle-x-and-instagram) Bump `@unpolar/sites` to `v1.2.0` (`de21fe6534cf`) supporting live X XDS DOM and live Instagram Home/permalink/expanded comment DOM within `PERF-04` caps (`content-x.js` 47,998 B, `content-instagram.js` 51,711 B / 65,536 B), and add end-to-end Vitest wiring coverage in `bundledSites.test.ts` (task 045a).
 - [platform-web-extension-20261224-01] (ios-app-visual-review) Replace `min-width: 16rem` in `popup.css` with viewport-bounded `box-sizing: border-box; width: 100%; max-width: 100%; overflow-wrap: anywhere` so popup text wraps without right-edge clipping at 32px largest accessibility root text size (task P12).
 
 ### Added

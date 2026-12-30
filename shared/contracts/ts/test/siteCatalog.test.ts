@@ -25,6 +25,19 @@ describe("SiteCatalog pure TypeScript contract @task-037 @REQ-SITE-CHOICE", () =
     expect(decoded.value.sites.map((s) => s.siteId)).toEqual(["x", "instagram"]);
   });
 
+  it("decodes live catalog.json Instagram expanded post comments read scope @task-045a @REQ-SITE-CHOICE @entry-shared-contracts-20261230-01", () => {
+    const raw: unknown = JSON.parse(
+      readFileSync(resolve(REPO_ROOT, "shared/contracts/sites/catalog.json"), "utf8"),
+    );
+    const decoded = decodeSiteCatalogObject(raw);
+    expect(decoded.ok).toBe(true);
+    if (!decoded.ok) return;
+    expect(decoded.value.sites.find((s) => s.siteId === "instagram")?.reads).toEqual([
+      "post captions",
+      "post comments",
+    ]);
+  });
+
   it("decodes a scope-only fixture catalog entry and rejects activation state or broad patterns @task-037 @REQ-SITE-CHOICE", () => {
     const validFixture = {
       schema: 1,

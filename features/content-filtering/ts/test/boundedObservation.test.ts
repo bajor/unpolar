@@ -809,4 +809,38 @@ describe("Task 044 bounded browser observation (044-bdd)", () => {
     expect(healthEvents).toEqual([{ kind: "ok" }]);
     session.stopAndTeardown();
   });
+
+  it("@task-045a @entry-content-filtering-20261230-01 tracks nested post and comment dimTargets independently without stripping sibling dimming", () => {
+    const feed = createSyntheticFeedHarness();
+    const post = feed.insertItem("ig:s1:p:NESTED1:1", "Parent post caption", 0);
+    const comment = feed.insertItem("ig:s1:c:18000000000000001:1", "Nested comment body", 120);
+
+    const session = createBoundedObservationAdapter({
+      siteId: "instagram",
+      domain: "instagram.com",
+      url: new URL("https://www.instagram.com/p/NESTED1/"),
+      pageSessionId: "sess-nested-dim",
+      effectiveRevision: TEST_REVISION,
+      activationToken: TEST_TOKEN,
+      plugin: feed.plugin,
+      document: feed.document,
+      observerFactories: feed.observerFactories,
+      dispatchBatch: () => undefined,
+    });
+
+    session.start();
+    const postEl = post as unknown as Element;
+    const commentEl = comment as unknown as Element;
+    expect(session.markContainerDimmed(commentEl)).toBe(true);
+    expect(commentEl.getAttribute("data-unpolar-dimmed")).toBe("true");
+    expect(postEl.getAttribute("data-unpolar-dimmed")).toBeNull();
+
+    expect(session.markContainerDimmed(postEl)).toBe(true);
+    expect(postEl.getAttribute("data-unpolar-dimmed")).toBe("true");
+    expect(commentEl.getAttribute("data-unpolar-dimmed")).toBe("true");
+
+    session.stopAndTeardown();
+    expect(postEl.getAttribute("data-unpolar-dimmed")).toBeNull();
+    expect(commentEl.getAttribute("data-unpolar-dimmed")).toBeNull();
+  });
 });

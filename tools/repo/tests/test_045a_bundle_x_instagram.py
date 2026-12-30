@@ -141,13 +141,13 @@ class Task045aBundleXAndInstagramTests(unittest.TestCase):
             self.assertEqual(rel_errs, [], "Release scope alone does not inspect @unpolar/sites plugins; SITE-01 must.")
 
     def test_a3_gen_01_matches_pinned_v1_1_0_trace_01_and_acknowledgements_with_zero_local_sites_dir(self) -> None:
-        """@task-045a @REQ-SITE-CHOICE @entry-shared-contracts-20261229-02 @entry-platform-apple-20261229-03 A3: GEN-01 matches committed files from pinned @unpolar/sites v1.1.0 alone, zero local sites dir, offline TRACE-01 reads release.json req_tags, and Acknowledgements records unpolar-sites v1.1.0."""
+        """@task-045a @REQ-SITE-CHOICE @entry-shared-contracts-20261229-02 @entry-platform-apple-20261229-03 @entry-platform-apple-20261230-02 A3: GEN-01 matches committed files from pinned @unpolar/sites v1.2.0 alone, zero local sites dir, offline TRACE-01 reads release.json req_tags, and Acknowledgements records unpolar-sites v1.2.0."""
         self.assertFalse((REPO_ROOT / FORBIDDEN_LOCAL_SITES_PREFIX).exists())
 
         pin_res = check_pins(REPO_ROOT)
         self.assertTrue(pin_res.ok, pin_res.errors)
         assert pin_res.sites_pin is not None
-        self.assertEqual(pin_res.sites_pin.tag, "v1.1.0")
+        self.assertEqual(pin_res.sites_pin.tag, "v1.2.0")
         self.assertNotIn("entire://", pin_res.sites_pin.tarball_url)
 
         gen_res = check_generated_sites(REPO_ROOT)
@@ -167,14 +167,14 @@ class Task045aBundleXAndInstagramTests(unittest.TestCase):
         self.assertEqual(trace_res.errors, (), trace_res.errors)
         self.assertIn("REQ-SITE-CHOICE", trace_res.covered_reqs)
 
-        # LIC-01 & GEN-01 Acknowledgements record unpolar-sites v1.1.0 Apache-2.0 notice.
+        # LIC-01 & GEN-01 Acknowledgements record unpolar-sites v1.2.0 Apache-2.0 notice.
         lic_errs, _ = check_licenses(REPO_ROOT)
         self.assertEqual(lic_errs, [])
         rendered_ack, ack_errs, _ = render_acknowledgements(REPO_ROOT)
         self.assertEqual(ack_errs, [])
         assert rendered_ack is not None
         self.assertIn("### unpolar-sites", rendered_ack)
-        self.assertIn("tag `v1.1.0`", rendered_ack)
+        self.assertIn("tag `v1.2.0`", rendered_ack)
         self.assertIn("Apache-2.0", rendered_ack)
 
     def test_a4_policy_gate_marks_sites_pin_and_modules_sites_protected(self) -> None:
@@ -186,7 +186,7 @@ class Task045aBundleXAndInstagramTests(unittest.TestCase):
             _git(repo, "checkout", "-B", "protected-045a", base_sha)
             pkg = json.loads((repo / "package.json").read_text(encoding="utf-8"))
             pkg["dependencies"][SITES_PKG_NAME] = (
-                "https://github.com/bajor/unpolar-sites/releases/download/v1.2.0/unpolar-sites-v1.2.0.tgz"
+                "https://github.com/bajor/unpolar-sites/releases/download/v1.3.0/unpolar-sites-v1.3.0.tgz"
             )
             _write_json(repo / "package.json", pkg)
             (repo / "pnpm-lock.yaml").write_text(
