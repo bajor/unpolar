@@ -54,50 +54,68 @@ class BuiltArchiveModelReport:
 
 
 MH_DYLIB = 6
-_THIN_MACHO_FORMATS: dict[bytes, str] = {
-    b"\xfe\xed\xfa\xce": ">IIII",
-    b"\xce\xfa\xed\xfe": "<IIII",
-    b"\xfe\xed\xfa\xcf": ">IIII",
-    b"\xcf\xfa\xed\xfe": "<IIII",
+_THIN_MACHO_SPECS: dict[bytes, tuple[str, int]] = {
+    b"\xfe\xed\xfa\xce": (">IIIIIII", 28),
+    b"\xce\xfa\xed\xfe": ("<IIIIIII", 28),
+    b"\xfe\xed\xfa\xcf": (">IIIIIIII", 32),
+    b"\xcf\xfa\xed\xfe": ("<IIIIIIII", 32),
 }
 
 
-def _is_thin_macho_dylib(header: bytes) -> bool:
-    if len(header) < 16:
-        return False
-    fmt = _THIN_MACHO_FORMATS.get(header[:4])
-    if fmt is None:
-        return False
-    _, _, _, filetype = struct.unpack(fmt, header[:16])
-    return filetype == MH_DYLIB
+def _parse_thin_macho_dylib_cputype(header: bytes, slice_size: int) -> int | None:
+    if len(header) < 4:
+        return None
+    spec = _THIN_MACHO_SPECS.get(header[:4])
+    if spec is None:
+        return None
+    fmt, header_size = spec
+    if len(header) < header_size or slice_size < header_size:
+        return None
+    fields = struct.unpack(fmt, header[:header_size])
+    cputype, filetype, ncmds, sizeofcmds = fields[1], fields[3], fields[4], fields[5]
+    if filetype != MH_DYLIB or ncmds == 0 or sizeofcmds == 0:
+        return None
+    if header_size + sizeofcmds > slice_size:
+        return None
+    return cputype
 
 
 def _is_macho_dylib(binary: Path) -> bool:
-    """Verify binary is a valid Mach-O MH_DYLIB (thin or universal fat archive)."""
+    """Verify binary is a non-truncated Mach-O MH_DYLIB (thin or universal fat archive)."""
     try:
         with binary.open("rb") as fh:
-            head = fh.read(16)
-            if _is_thin_macho_dylib(head):
+            file_size = fh.seek(0, 2)
+            fh.seek(0)
+            head = fh.read(32)
+            if _parse_thin_macho_dylib_cputype(head, file_size) is not None:
                 return True
             if len(head) < 8 or head[:4] not in (b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf"):
                 return False
             is_fat64 = head[:4] == b"\xca\xfe\xba\xbf"
             (nfat_arch,) = struct.unpack(">I", head[4:8])
-            if nfat_arch == 0 or nfat_arch > 16:
-                return False
             entry_size = 32 if is_fat64 else 20
+            table_end = 8 + nfat_arch * entry_size
+            if nfat_arch == 0 or nfat_arch > 16 or table_end > file_size:
+                return False
             fh.seek(8)
             table = fh.read(nfat_arch * entry_size)
             if len(table) != nfat_arch * entry_size:
                 return False
             for idx in range(nfat_arch):
                 entry = table[idx * entry_size : (idx + 1) * entry_size]
-                slice_off = struct.unpack(">Q", entry[8:16])[0] if is_fat64 else struct.unpack(">I", entry[8:12])[0]
+                if is_fat64:
+                    entry_cpu, _, slice_off, slice_size, _, _ = struct.unpack(">IIQQII", entry)
+                else:
+                    entry_cpu, _, slice_off, slice_size, _ = struct.unpack(">IIIII", entry)
+                if slice_off < table_end or slice_size < 28 or slice_off + slice_size > file_size:
+                    return False
                 fh.seek(slice_off)
-                if not _is_thin_macho_dylib(fh.read(16)):
+                slice_head = fh.read(min(32, slice_size))
+                slice_cpu = _parse_thin_macho_dylib_cputype(slice_head, slice_size)
+                if slice_cpu != entry_cpu:
                     return False
             return True
-    except OSError:
+    except (OSError, OverflowError, ValueError, struct.error):
         return False
 
 

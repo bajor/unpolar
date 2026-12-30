@@ -242,7 +242,8 @@ def _build_fake_app_archive(
     staged_profile_dir: Path,
 ) -> Path:
     app = dest_root / f"{platform.value}-Unpolar.app"
-    macho_dylib_header = struct.pack("<IIII", 0xFEEDFACF, 0x0100000C, 0, 6)
+    # Minimal non-truncated 64-bit arm64 Mach-O MH_DYLIB header (32 B) + 1 load command (32 B).
+    macho_dylib_header = struct.pack("<IIIIIIII", 0xFEEDFACF, 0x0100000C, 0, 6, 1, 32, 0, 0) + (b"\x00" * 32)
     if platform is BundledModelPlatform.IOS:
         ext = app / "PlugIns" / "UnpolarSafariExtension.appex"
         fw = app / "Frameworks" / "UnpolarBundledModel.framework"
@@ -650,11 +651,35 @@ class BundledModelsTests(unittest.TestCase):
                 self.assertTrue(any("MH_DYLIB" in e for e in text_stub_res.errors), text_stub_res.errors)
 
                 (text_stub_ios / "Frameworks/UnpolarBundledModel.framework/UnpolarBundledModel").write_bytes(
-                    struct.pack("<IIII", 0xFEEDFACF, 0x0100000C, 0, 2)
+                    struct.pack("<IIIIIIII", 0xFEEDFACF, 0x0100000C, 0, 2, 1, 32, 0, 0) + (b"\x00" * 32)
                 )
                 exec_stub_res = inspect_built_model_archive(text_stub_ios, platform=BundledModelPlatform.IOS, lock=lock)
                 self.assertFalse(exec_stub_res.ok)
                 self.assertTrue(any("MH_DYLIB" in e for e in exec_stub_res.errors), exec_stub_res.errors)
+
+                # Truncated 16-byte header and missing load commands -> MUST FAIL.
+                for bad_stub in (
+                    struct.pack("<IIII", 0xFEEDFACF, 0x0100000C, 0, 6),
+                    struct.pack("<IIIIIIII", 0xFEEDFACF, 0x0100000C, 0, 6, 1, 32, 0, 0),
+                    # Fat archive with mismatched CPU type in table entry vs slice header:
+                    struct.pack(">II", 0xCAFEBABE, 1)
+                    + struct.pack(">IIIII", 18, 0, 28, 64, 12)
+                    + struct.pack("<IIIIIIII", 0xFEEDFACF, 0x0100000C, 0, 6, 1, 32, 0, 0)
+                    + (b"\x00" * 32),
+                    # Fat archive with out-of-bounds slice size:
+                    struct.pack(">II", 0xCAFEBABE, 1)
+                    + struct.pack(">IIIII", 0x0100000C, 0, 28, 9999, 12)
+                    + struct.pack("<IIIIIIII", 0xFEEDFACF, 0x0100000C, 0, 6, 1, 32, 0, 0)
+                    + (b"\x00" * 32),
+                ):
+                    (text_stub_ios / "Frameworks/UnpolarBundledModel.framework/UnpolarBundledModel").write_bytes(
+                        bad_stub
+                    )
+                    bad_stub_res = inspect_built_model_archive(
+                        text_stub_ios, platform=BundledModelPlatform.IOS, lock=lock
+                    )
+                    self.assertFalse(bad_stub_res.ok)
+                    self.assertTrue(any("MH_DYLIB" in e for e in bad_stub_res.errors), bad_stub_res.errors)
 
                 # Seeded deviation 5: sparse >572 MiB (iOS) and >858 MiB (macOS) GGUF files -> MUST FAIL cap check.
                 over_ios = _build_fake_app_archive(
