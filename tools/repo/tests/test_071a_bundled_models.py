@@ -596,6 +596,18 @@ class BundledModelsTests(unittest.TestCase):
                 self.assertFalse(alias_res.ok)
                 self.assertTrue(any("disallowed .gguf entries" in e for e in alias_res.errors), alias_res.errors)
 
+                nested_alias_ios = _build_fake_app_archive(
+                    tmp_path / "nested-alias-ios",
+                    platform=BundledModelPlatform.IOS,
+                    staged_profile_dir=out_dir / "ios-decision",
+                )
+                nested_dir = nested_alias_ios / "Frameworks/UnpolarBundledModel.framework/nested"
+                nested_dir.mkdir(parents=True)
+                (nested_dir / "alias.gguf").symlink_to("../pico-t-Q8_0.gguf")
+                nested_res = inspect_built_model_archive(nested_alias_ios, platform=BundledModelPlatform.IOS, lock=lock)
+                self.assertFalse(nested_res.ok)
+                self.assertTrue(any("nested/alias.gguf" in e for e in nested_res.errors), nested_res.errors)
+
                 manifest_link_ios = _build_fake_app_archive(
                     tmp_path / "manifest-link-ios",
                     platform=BundledModelPlatform.IOS,
