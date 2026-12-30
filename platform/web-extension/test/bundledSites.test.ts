@@ -131,9 +131,11 @@ function createSiteRuntimeHarness(config: NativeFixtureConfig = {}) {
               filterRevision: 1,
               decisionSettingsRevision: 1,
               modelGeneration: 1,
+              importedSiteRevision: 0,
             },
             waitSettings: DEFAULT_WAIT,
             sites,
+            importedSites: [],
           };
           return Promise.resolve(encodeContractMessageObject(resp));
         }
@@ -152,6 +154,7 @@ function createSiteRuntimeHarness(config: NativeFixtureConfig = {}) {
               filterRevision: 1,
               decisionSettingsRevision: 1,
               modelGeneration: 1,
+              importedSiteRevision: 0,
             },
             conflictReason: null,
           };

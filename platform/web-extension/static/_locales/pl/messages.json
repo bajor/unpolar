@@ -66,6 +66,19 @@
     "message": "Zezwól unpolar w ustawieniach Safari (macOS: Safari > Ustawienia > Rozszerzenia; iPhone/iPad: Ustawienia > Aplikacje > Safari > Rozszerzenia > unpolar).",
     "description": "Wskazówka odzyskiwania dostępu, gdy Safari nie zezwoliło na stronę."
   },
+  "popup_allow_button": {
+    "message": "Zezwól",
+    "description": "Etykieta przycisku proszącego Safari o dostęp do dokładnych wzorców zaimportowanej strony."
+  },
+  "status_unsupported": {
+    "message": "Nieobsługiwany format dokumentu ($FORMAT$). Zaktualizuj unpolar lub usuń tę stronę.",
+    "description": "Treść sekcji 6 dla Unsupported(format).",
+    "placeholders": {
+      "format": {
+        "content": "$1"
+      }
+    }
+  },
   "popup_conflict_stale_revision": {
     "message": "Ustawienia zostały zmienione gdzie indziej. Pokazuję ostatni zapisany stan (wersja $REV$).",
     "description": "Komunikat konfliktu, gdy przełączenie nastąpiło na nieaktualnej rewizji.",

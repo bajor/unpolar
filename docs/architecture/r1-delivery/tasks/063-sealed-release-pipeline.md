@@ -2,7 +2,7 @@
 id: "063"
 trail: H
 repository: github.com/bajor/unpolar
-depends_on: ["062a", "P17", "071g"]
+depends_on: ["062a", "P17", "071g", "082a"]
 status: Planned
 ---
 # 063. Add R1 release-scope validation to the delivery pipelines
@@ -45,8 +45,10 @@ status: Planned
    including human approval blocks. Do not copy full-R2 model/training steps.
 3. Inspect actual packaged modules, resources and entitlements for forbidden
    `feedback-collection`, `device-sync`, `training-export`, CloudKit/iCloud
-   (`@REQ-CONFIG-SYNC`), `optional_host_permissions`, training and Premium
-   dependencies, and for any model asset other than the platform's single
+   (`@REQ-CONFIG-SYNC`), training and Premium dependencies, verify
+   `"optional_host_permissions": ["https://*/*"]` (exact single entry) and
+   `SITE-02`/`URL-01` checks ([ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)),
+   and reject any model asset other than the platform's single
    scheduled prebuilt default (`@REQ-MODEL-CHOICE`) in
    `UnpolarBundledModel.framework` (`MODEL-02`, `REL-01`, `SITE-01`,
    [ADR-0034](../../adr/0034-inference-ships-in-r1.md),

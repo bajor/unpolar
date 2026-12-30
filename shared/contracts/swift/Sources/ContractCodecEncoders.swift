@@ -175,6 +175,7 @@ extension ContractCodec {
             "consentStatus": .string(msg.consentStatus.rawValue),
             "effectiveRevision": encodeRevision(msg.effectiveRevision),
             "globalFilteringEnabled": .bool(msg.globalFilteringEnabled),
+            "importedSites": .array(msg.importedSites.map(encodeImportedSiteWireEntry)),
             "modelReadiness": encodeModelReadiness(msg.modelReadiness),
             "requestId": .string(msg.requestId.rawValue),
             "sites": .array(
@@ -190,6 +191,19 @@ extension ContractCodec {
             "type": .string("GetSiteStatusResponse"),
             "waitSettings": encodeWaitSettings(msg.waitSettings),
         ]
+    }
+
+    private static func encodeImportedSiteWireEntry(
+        _ entry: ImportedSiteWireEntry
+    ) -> PureJSONValue {
+        .object([
+            "documentJson": entry.documentJson.map { .string($0) } ?? .null,
+            "domains": .array(entry.domains.map { .string($0.rawValue) }),
+            "format": .int(Int64(entry.format)),
+            "matches": .array(entry.matches.map { .string($0) }),
+            "name": .string(entry.name),
+            "siteId": .string(entry.siteId.rawValue),
+        ])
     }
 
     static func encodeExtensionMessageFields(_ msg: ExtensionMessage) -> [String: PureJSONValue] {
@@ -328,6 +342,7 @@ extension ContractCodec {
             "consentRevision": .int(rev.consentRevision),
             "decisionSettingsRevision": .int(rev.decisionSettingsRevision),
             "filterRevision": .int(rev.filterRevision),
+            "importedSiteRevision": .int(rev.importedSiteRevision),
             "modelGeneration": .int(rev.modelGeneration),
             "preferencesRevision": .int(rev.preferencesRevision),
         ])
@@ -366,6 +381,8 @@ extension ContractCodec {
 
     static func encodeSiteStatus(_ status: SiteStatus) -> PureJSONValue {
         switch status {
+        case .unsupported(let format):
+            return .object(["format": .int(Int64(format)), "kind": .string("unsupported")])
         case .paused(let reason):
             return .object(["kind": .string("paused"), "reason": .string(reason.rawValue)])
         case .off:

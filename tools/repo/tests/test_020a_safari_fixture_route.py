@@ -153,7 +153,7 @@ class Task020aSafariFixtureRouteTests(unittest.TestCase):
     def test_b3_release_manifest_and_catalog_exclude_fixture_site_host_and_route_plus_seeded_deviation(self) -> None:
         """@task-020a @REQ-SITE-CHOICE @entry-platform-web-extension-20261224-02 B3: Release manifest and production catalog list no fixture site, host, or route; adding a fixture site to live catalog fails."""
         prod_manifest = json.loads((self._dist_dir / "manifest.json").read_text(encoding="utf-8"))
-        self.assertNotIn("optional_host_permissions", prod_manifest)
+        self.assertEqual(prod_manifest.get("optional_host_permissions"), ["https://*/*"])
         self.assertNotIn("<all_urls>", json.dumps(prod_manifest))
         self.assertNotIn("127.0.0.1", json.dumps(prod_manifest))
         self.assertFalse((self._dist_dir / FIXTURE_CANARY_SCRIPT).exists())

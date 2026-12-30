@@ -58,14 +58,19 @@ class FixtureRouteMode(Enum):
     FIXTURE_TEST = "fixture-test"
 
 
-REQUIRED_MANIFEST_PERMISSIONS: tuple[str, ...] = ("nativeMessaging", "storage", "tabs")
-REQUIRED_ENTRY_SCRIPTS: tuple[str, ...] = ("background.js", "popup.js", "content.js")
+REQUIRED_MANIFEST_PERMISSIONS: tuple[str, ...] = ("nativeMessaging", "scripting", "storage", "tabs")
+REQUIRED_OPTIONAL_HOST_PERMISSIONS: tuple[str, ...] = ("https://*/*",)
+REQUIRED_ENTRY_SCRIPTS: tuple[str, ...] = ("background.js", "popup.js", "content.js", "content-imported.js")
 REQUIRED_LOCALE_CODES: tuple[str, ...] = ("en", "pl")
 MSG_PLACEHOLDER_RE = re.compile(r"__MSG_([A-Za-z0-9_@]+)__")
 HTML_LOCAL_REF_RE = re.compile(r"""(?:src|href)\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 REMOTE_URL_RE = re.compile(r"""(?:https?://|//)[^\s"'<>)]+""", re.IGNORECASE)
 DYNAMIC_LOAD_RE = re.compile(
-    r"\b(?:importScripts|fetch|XMLHttpRequest|WebSocket|sendBeacon|eval)\s*\(|\bnew\s+Function\b"
+    r"\b(?:importScripts|fetch|XMLHttpRequest|WebSocket|sendBeacon|eval)\s*\("
+    r"|\bnew\s+Function\b"
+    r"|\bscripting\s*\.\s*executeScript\b"
+    r"|\bimport\s*\("
+    r"|\bURL\s*\.\s*createObjectURL\b"
 )
 UNPINNED_VERSION_RE = re.compile(r"^(?:[\^~*<>]|latest\b|next\b|workspace:(?!\*$))", re.IGNORECASE)
 
@@ -445,11 +450,16 @@ def _collect_manifest_declared_resources(
             f"SITE-01: {label}: permissions must equal {list(REQUIRED_MANIFEST_PERMISSIONS)} "
             f"(got {manifest.get('permissions')!r})"
         )
-    if "optional_host_permissions" in manifest:
-        errors.append(f"SITE-01: {label}: R1 manifest must not declare optional_host_permissions (ADR-0064)")
     if mode is FixtureRouteMode.RELEASE:
+        if list(manifest.get("optional_host_permissions") or []) != list(REQUIRED_OPTIONAL_HOST_PERMISSIONS):
+            errors.append(
+                f"SITE-01/SITE-02: {label}: optional_host_permissions must equal "
+                f"{list(REQUIRED_OPTIONAL_HOST_PERMISSIONS)} (ADR-0098; got {manifest.get('optional_host_permissions')!r})"
+            )
         errors.extend(_validate_release_hosts_and_scripts(manifest, declared, label, catalog_doc=catalog_doc))
     else:
+        if "optional_host_permissions" in manifest:
+            errors.append(f"SITE-01: {label}: fixture manifest must not declare optional_host_permissions")
         errors.extend(_validate_fixture_hosts_and_scripts(manifest, declared, label))
 
     bg = manifest.get("background")

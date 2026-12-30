@@ -11,25 +11,28 @@ import {
 } from "./contractCore.js";
 
 const SLUG_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const IMPORTED_SITE_ID_RE = /^imported-[0-9a-f]{64}$/;
 const OPAQUE_ID_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const DOMAIN_LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const PRINTABLE_ASCII_RE = /^[\x21-\x7e]+$/;
+const E_ID = "invalid_identifier" as const;
 
 /** Count UTF-8 bytes of a validated JS string without platform globals (`PURE-01`). */
 export function utf8ByteLength(text: string): number {
-  return Array.from(text).reduce((acc, ch) => {
+  return Array.from(text).reduce((n, ch) => {
     const cp = ch.codePointAt(0) ?? 0;
-    return acc + (cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4);
+    return n + (cp <= 0x7f ? 1 : cp <= 0x7ff ? 2 : cp <= 0xffff ? 3 : 4);
   }, 0);
 }
 
 /** Check that a string contains no unpaired UTF-16 surrogates. */
 export function hasUnpairedSurrogate(text: string): boolean {
-  return Array.from(text).some((ch) => {
+  for (const ch of text) {
     const cp = ch.codePointAt(0) ?? 0;
-    return cp >= 0xd800 && cp <= 0xdfff;
-  });
+    if (cp >= 0xd800 && cp <= 0xdfff) return true;
+  }
+  return false;
 }
 
 export function validateIdentifier(
@@ -38,23 +41,35 @@ export function validateIdentifier(
   maxUtf8Bytes = 128,
   lowercaseSlugOnly = false,
 ): ContractResult<string> {
-  if (raw.length === 0) return contractErr("invalid_identifier", field, field);
+  if (!raw.length) return contractErr(E_ID, field, field);
   if (utf8ByteLength(raw) > maxUtf8Bytes)
     return contractErr("utf8_byte_bound_exceeded", field, field);
   const pattern = lowercaseSlugOnly ? SLUG_ID_RE : OPAQUE_ID_RE;
-  return pattern.test(raw) ? contractOk(raw) : contractErr("invalid_identifier", field, field);
+  return pattern.test(raw) ? contractOk(raw) : contractErr(E_ID, field, field);
+}
+
+/** Validate a wire `siteId`: either a bundled catalog slug (<= 64 B) or `imported-<64-hex>` (73 B). */
+export function validateSiteId(raw: string, field = "siteId"): ContractResult<string> {
+  if (raw.startsWith("imported-")) {
+    return IMPORTED_SITE_ID_RE.test(raw) ? contractOk(raw) : contractErr(E_ID, field, field);
+  }
+  return validateIdentifier(raw, field, 64, true);
 }
 
 export function validateSha256(raw: string, field = "sha256"): ContractResult<string> {
-  return SHA256_RE.test(raw) ? contractOk(raw) : contractErr("invalid_identifier", field, field);
+  return SHA256_RE.test(raw) ? contractOk(raw) : contractErr(E_ID, field, field);
 }
 
 export function validateRegistrableDomain(raw: string): ContractResult<string> {
   const bytes = utf8ByteLength(raw);
-  if (bytes < 4 || bytes > 253) return contractErr("invalid_identifier", "domain", "domain");
   const labels = raw.split(".");
-  if (labels.length < 2 || labels.some((label) => !DOMAIN_LABEL_RE.test(label))) {
-    return contractErr("invalid_identifier", "domain", "domain");
+  if (
+    bytes < 4 ||
+    bytes > 253 ||
+    labels.length < 2 ||
+    labels.some((label) => !DOMAIN_LABEL_RE.test(label))
+  ) {
+    return contractErr(E_ID, "domain", "domain");
   }
   return contractOk(raw);
 }
@@ -62,7 +77,7 @@ export function validateRegistrableDomain(raw: string): ContractResult<string> {
 const AUTHORITY_RE = /^([a-z0-9.-]+)(?::([1-9][0-9]{0,4}))?$/;
 
 export function validateOrigin(raw: string): ContractResult<string> {
-  const err = (): ContractResult<never> => contractErr("invalid_identifier", "origin", "origin");
+  const err = (): ContractResult<never> => contractErr(E_ID, "origin", "origin");
   const bytes = utf8ByteLength(raw);
   if (bytes === 0 || bytes > 256 || !PRINTABLE_ASCII_RE.test(raw)) return err();
   const isHttps = raw.startsWith("https://");
@@ -146,19 +161,21 @@ export function validateRemainingMs(
   return contractOk(milliseconds);
 }
 
-/** 5-field R1 combined effective state revision (strictly monotonic on reset, no resetEpoch). */
+/** 6-field R1 combined effective state revision (strictly monotonic on reset, no resetEpoch; ADR-0098). */
 export interface EffectiveStateRevision {
   readonly preferencesRevision: number;
   readonly consentRevision: number;
   readonly filterRevision: number;
   readonly decisionSettingsRevision: number;
   readonly modelGeneration: number;
+  readonly importedSiteRevision: number;
 }
 
 export const EFFECTIVE_REVISION_KEYS = [
   "consentRevision",
   "decisionSettingsRevision",
   "filterRevision",
+  "importedSiteRevision",
   "modelGeneration",
   "preferencesRevision",
 ] as const;
@@ -177,12 +194,13 @@ export function isOlderRevision(
 export function createEffectiveStateRevision(
   input: EffectiveStateRevision,
 ): ContractResult<EffectiveStateRevision> {
-  const bad = Object.entries(input).find(
-    ([, v]) => typeof v !== "number" || !Number.isSafeInteger(v) || v < 0,
-  );
-  return bad !== undefined
-    ? contractErr("invalid_number", bad[0], bad[0])
-    : contractOk(Object.freeze({ ...input }));
+  for (const k of EFFECTIVE_REVISION_KEYS) {
+    const v = input[k];
+    if (typeof v !== "number" || !Number.isSafeInteger(v) || v < 0) {
+      return contractErr("invalid_number", k, k);
+    }
+  }
+  return contractOk(Object.freeze({ ...input }));
 }
 
 export function nextEffectiveStateRevisionAfterReset(
@@ -194,6 +212,7 @@ export function nextEffectiveStateRevisionAfterReset(
     filterRevision: previous.filterRevision + 1,
     decisionSettingsRevision: previous.decisionSettingsRevision + 1,
     modelGeneration: previous.modelGeneration + 1,
+    importedSiteRevision: previous.importedSiteRevision + 1,
   });
 }
 
@@ -376,6 +395,7 @@ export const PAUSED_REASONS = [
 export type PausedReason = (typeof PAUSED_REASONS)[number];
 
 export type SiteStatus =
+  | { readonly kind: "unsupported"; readonly format: number }
   | { readonly kind: "paused"; readonly reason: PausedReason }
   | { readonly kind: "off" }
   | { readonly kind: "modelUnavailable"; readonly reason: ModelUnavailableReason }
@@ -383,21 +403,23 @@ export type SiteStatus =
   | { readonly kind: "degraded"; readonly reason: DegradedReason }
   | { readonly kind: "on" };
 
-/** Precedence rank matching section 6/7 ordering (`off` strictly precedes `modelUnavailable`). */
+/** Precedence rank matching section 6/7 ordering (`unsupported` first, `off` before `modelUnavailable`). */
 export function siteStatusPrecedenceRank(status: SiteStatus): number {
   switch (status.kind) {
-    case "paused":
+    case "unsupported":
       return 0;
-    case "off":
+    case "paused":
       return 1;
-    case "modelUnavailable":
+    case "off":
       return 2;
-    case "needsSafariAccess":
+    case "modelUnavailable":
       return 3;
-    case "degraded":
+    case "needsSafariAccess":
       return 4;
-    case "on":
+    case "degraded":
       return 5;
+    case "on":
+      return 6;
   }
 }
 
@@ -596,6 +618,16 @@ export interface SiteStatusEntry {
   readonly status: SiteStatus;
   readonly activeQuestions: number;
   readonly isNew: boolean;
+}
+
+/** Wire mirror of one saved imported site document returned in `GetSiteStatusResponse` (`080a`, `082a`). */
+export interface ImportedSiteWireEntry {
+  readonly siteId: string;
+  readonly name: string;
+  readonly matches: readonly string[];
+  readonly domains: readonly string[];
+  readonly format: number;
+  readonly documentJson: string | null;
 }
 
 export const REVISION_CONFLICT_REASONS = [

@@ -58,7 +58,9 @@ and B5 `@REQ-NO-COLLECTION` and `@REQ-FREE`.
   user filters and R1 TestFlight external beta distribution
   ([ADR-0069](../../adr/0069-r1-testflight-beta-and-website-invitations.md))
   as shipped, say that settings and filters stay on each device and never
-  sync, claim no model import or imported sites in R1, and present no iCloud
+  sync, disclose R1's user-pasted declarative site documents (unreviewed,
+  never fetched or auto-updated, [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)),
+  claim no custom model import in R1, and present no iCloud
   sync, collection, export, training on user data or paid tier as present or
   coming ([ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)).
 - **B7.** Given `platform/apple/shared/legal/app-privacy.yaml`, when it is read,

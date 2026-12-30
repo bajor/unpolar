@@ -34,6 +34,7 @@ private func loadManifest() throws -> FixtureManifest {
     return try JSONDecoder().decode(FixtureManifest.self, from: data)
 }
 
+/// @task-080a @entry-shared-contracts-20261230-03
 @Suite(
     "020 R1 message contracts CON-01 @task-020 @entry-shared-contracts-20261221-01"
 )

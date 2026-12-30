@@ -43,8 +43,10 @@ Every behavioral check carries `@task-063`; B4 also carries
   R1 case or plugin instead of selecting no work.
 - **B4.** Given a payload that holds a `feedback-collection`,
   `training-export`, `device-sync`, training or Premium dependency, a CloudKit
-  framework or an iCloud entitlement, any `optional_host_permissions` entry in
-  the extension manifest, or a model asset other than the platform's scheduled
+  framework or an iCloud entitlement, an `optional_host_permissions` manifest
+  entry other than the exact single `"https://*/*"` (or missing it, per
+  [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)),
+  or a model asset other than the platform's scheduled
   prebuilt default, when `tools/repo check-release` and
   `make check-security MODE=r1-release PAYLOAD=...` inspect it, then each fails
   naming the module, entitlement, manifest key or asset, while the decision
@@ -82,7 +84,8 @@ On disposable branches:
 - Let release validation pass when a module is missing: B3 fails.
 - Let `tools/repo check-release` ignore training dependencies: B4 fails.
 - Let `tools/repo check-release` accept `feedback-collection`, `device-sync`,
-  an iCloud entitlement or `optional_host_permissions`: B4 fails.
+  an iCloud entitlement, or an invalid `optional_host_permissions` entry (other
+  than exact `["https://*/*"]`): B4 fails.
 - Skip the fixture-host exclusion for the sealed payload: B5 fails.
 
 - Omit any required Stage-`R` gate (`APP-01`, `LEGAL-01`, `WEB-01`, `LIC-01`,

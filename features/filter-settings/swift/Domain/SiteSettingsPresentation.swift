@@ -3,6 +3,7 @@ import SharedContracts
 /// Pure localized wording key selection for section 6 item 6 `SiteStatus` lines (`038`, `039`, `040`).
 /// Keeps app Settings and extension popup status wording and switch enablement rules aligned.
 public enum SiteStatusWording: Equatable, Hashable, Sendable {
+    case unsupported(format: Int)
     case onSafariUnknown
     case onNoFilters
     case onActiveQuestions(Int)
@@ -34,10 +35,16 @@ public enum SiteSettingsPresentation: Sendable {
         switch status {
         case .active, .needsSafariAccess, .degraded, .modelUnavailable:
             isChecked = true
-        case .off, .paused:
+        case .off, .paused, .unsupported:
             isChecked = false
         }
-        let isDisabled = if case .paused = status { true } else { false }
+        let isDisabled: Bool
+        switch status {
+        case .paused, .unsupported:
+            isDisabled = true
+        default:
+            isDisabled = false
+        }
         return SiteSwitchPresentation(
             isChecked: isChecked,
             isDisabled: isDisabled,
@@ -69,6 +76,8 @@ public enum SiteSettingsPresentation: Sendable {
         safariAccess: SafariAccessState
     ) -> SiteStatusWording {
         switch status {
+        case .unsupported(let format):
+            return .unsupported(format: format)
         case .paused(let reason):
             return .paused(reason)
         case .off:

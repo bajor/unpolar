@@ -38,6 +38,27 @@ export interface ExtensionRuntimeApi {
 
 export interface ExtensionPermissionsApi {
   readonly contains?: (permissions: { readonly origins?: readonly string[] }) => Promise<boolean>;
+  readonly request?: (permissions: { readonly origins?: readonly string[] }) => Promise<boolean>;
+}
+
+export interface ExtensionRegisteredContentScript {
+  readonly id: string;
+  readonly matches?: readonly string[];
+  readonly js?: readonly string[];
+  readonly runAt?: "document_start" | "document_end" | "document_idle";
+  readonly persistAcrossSessions?: boolean;
+}
+
+export interface ExtensionScriptingApi {
+  readonly registerContentScripts?: (
+    scripts: readonly ExtensionRegisteredContentScript[],
+  ) => Promise<void>;
+  readonly unregisterContentScripts?: (filter?: {
+    readonly ids?: readonly string[];
+  }) => Promise<void>;
+  readonly getRegisteredContentScripts?: (filter?: {
+    readonly ids?: readonly string[];
+  }) => Promise<readonly ExtensionRegisteredContentScript[]>;
 }
 
 export interface ExtensionActionApi {
@@ -96,6 +117,7 @@ export interface SafariExtensionApi {
   readonly i18n?: ExtensionI18nApi;
   readonly runtime?: ExtensionRuntimeApi;
   readonly permissions?: ExtensionPermissionsApi;
+  readonly scripting?: ExtensionScriptingApi;
   readonly action?: ExtensionActionApi;
   readonly windows?: ExtensionWindowsApi;
   readonly tabs?: ExtensionTabsApi;

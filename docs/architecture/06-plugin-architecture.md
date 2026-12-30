@@ -141,7 +141,7 @@ Legend: --> bounded typed message; [ ] adapter or process
 | Plugin | Matches | Items it reads | Release |
 |---|---|---|---|
 | `x` | `https://x.com/*`, `https://mobile.x.com/*`, `https://www.x.com/*`, `https://twitter.com/*` (`canonicalDomainAliases: {"twitter.com": "x.com"}`, [ADR-0064](adr/0064-architecture-review-hardening.md)) | Post text | R1 |
-| `instagram` | `https://www.instagram.com/*`, `https://instagram.com/*` (Home feed and single-post permalinks only; Explore/Profile grids excluded, [ADR-0064](adr/0064-architecture-review-hardening.md)) | Post captions (`EmptyText` skips without `Degraded`) | R1 ([ADR-0062](adr/0062-r1-bundles-x-and-instagram.md)) |
+| `instagram` | `https://www.instagram.com/*`, `https://instagram.com/*` (Home feed, single-post/reel permalinks, and expanded post comment views; Explore/Profile grids excluded, [ADR-0064](adr/0064-architecture-review-hardening.md)) | Post captions and expanded post comments (`EmptyText` skips without `Degraded`) | R1 ([ADR-0062](adr/0062-r1-bundles-x-and-instagram.md)) |
 | `youtube` | `https://www.youtube.com/*`, `https://m.youtube.com/*` | Video titles and comment text | After R1, no release scheduled ([ADR-0062](adr/0062-r1-bundles-x-and-instagram.md)) |
 | Each later site | Declared in its `sites` entry | Declared in its `sites` entry | After R1, one at a time |
 
@@ -195,9 +195,10 @@ unpolar on the site ([Choosing sites](#choosing-sites)).
 
 ## The site document
 
-**Deferred to R5, 2026-12-06; renumbered by ADR-0084 ([ADR-0055](adr/0055-inference-only.md), [ADR-0084](adr/0084-r2-engine-first-type-design-and-hardening.md)).**
-Imported site documents and the site-document engine below wait for R5.
-Both `R4-08` and `BYOM-01` must close first.
+**Promoted to R1, 2026-12-30 ([ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)).**
+Imported site documents, the site-document engine, uniform removal of bundled
+defaults with **Restore defaults**, one adapter per registrable domain, and the
+in-app `(i)` AI authoring sheet (`SITE-02`, `URL-01`) ship in R1 (`080`–`082a`).
 
 **[design choice]** An imported plugin is one JSON document. The app decodes it
 strictly: an unknown key, a duplicate key, a wrong type, a missing field or any
@@ -234,55 +235,66 @@ No `*`, pseudo-class, pseudo-element, sibling combinator or comma is allowed, so
 one selector names one kind of element and the work per page stays bounded
 (PERF-06). An attribute is matched for equality only.
 
-At most 32 documents are saved at once. Two imported documents, or an imported
-document and a bundled plugin, may not have overlapping match patterns: the
-import is refused and names the plugin it collides with, because one page
-belongs to one plugin, with one dim.
-A later update can add a bundled plugin for a host a saved document already
-names. The bundled plugin wins, because it is reviewed code, and becomes the
-effective plugin for those hosts. **[design choice]** A document is superseded
-as a whole when a bundled plugin matches any of its patterns, because one
-document is one site with one choice: it is kept with status `Superseded`, the
-engine is not registered for it, and nothing runs both. The user is told,
-including which of the document's hosts no bundled plugin covers, so they can
-remove it and import a document for those hosts only. Filters belong to
-domains, not to the document: on a domain the bundled plugin now serves,
-its pages run that domain's filter, and the filter of a domain no other site
-covers stays, inactive, under "No site covers this domain" until the user
-imports a site for it or deletes it; removing the document removes those
-after the confirmation names them
-([ADR-0045](adr/0045-one-filter-per-domain.md)). On a device that
-recorded the supersession, the document stays superseded even if a later
-catalog drops that plugin; the user's off moves to
-the bundled plugin, and the document's own switch is disabled
-([Choosing sites](#choosing-sites) item 3,
-[ADR-0041](adr/0041-sites-on-by-default.md)).
+At most 32 documents are saved at once. **One active site adapter per
+registrable domain ([ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)):**
+across all active sites (non-removed bundled defaults plus saved imported
+documents), no `RegistrableDomain` may belong to more than one site adapter.
+Pasting a document whose patterns resolve to any `RegistrableDomain` already
+owned by an active bundled plugin (e.g. `x.com` or `twitter.com` while bundled
+`x` is active, or `instagram.com` while bundled `instagram` is active) or by an
+existing saved imported document is refused, naming the colliding domain and
+existing site so the user removes the existing adapter first before importing.
+
+Every site — bundled default or imported document — is treated as a removable
+primitive in the Sites list. Removing a bundled default records a tombstone in
+`ImportedSiteRevision.removedBundledSiteIds`, releases its domain(s) so a
+pasted replacement document can take over immediately, keeps the bundled static
+content script `inert` (`0` DOM reads), and reveals dimmed items on open tabs.
+**Restore defaults** (with explicit confirmation naming any conflicting
+imported documents on default domains that will be replaced) clears all bundled
+tombstones and removes only colliding imported documents for default domains,
+leaving all non-colliding imported sites and all saved domain filters intact.
+**App updates refresh active bundled defaults only ([ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)):**
+when an app update ships updated bundled plugins (e.g. a DOM fix for `x` or
+`instagram`), any active bundled default the user has not removed automatically
+runs the updated code while preserving its `On`/`Off` switch and domain filter
+questions; removed defaults (`removedBundledSiteIds`) and user-imported
+documents are never overwritten or re-enabled by an app update.
+If a future app release introduces a new bundled plugin for a domain already
+owned by a saved imported document, the user's imported document stays active
+until the user removes it or clicks **Restore defaults** — there is no
+`Superseded` state. Filters always belong to `RegistrableDomain`
+([ADR-0045](adr/0045-one-filter-per-domain.md)) and are **never deleted** when
+removing a site adapter: uncovered filters stay preserved and inactive under
+"No site covers this domain" until a replacement adapter is imported or
+defaults are restored.
 
 ## Importing a site
 
-**[user requirement, 2026-11-25, amended 2026-11-26 and 2026-12-26]** The
-containing app imports; the extension never does. The app has no downloader: it
-shows a link to the published documents and the format guide in
-`github.com/bajor/unpolar-sites` plus a local **"Copy AI instructions to create
-your own site"** button ([SITE-R5-01](r2-delivery/tasks/SITE-R5-01-sites-ui-copy-ai-instructions-and-url-check.md),
-[ADR-0086](adr/0086-in-app-ai-authoring-prompts-and-url-freshness.md), verified
-by `URL-01`), and the user pastes the text
-([ADR-0035](adr/0035-imported-site-plugins.md),
+**[user requirement, 2026-11-25, amended 2026-11-26, 2026-12-26, and 2026-12-30 by [ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)]**
+The containing app imports; the extension never does. The app has no
+downloader: it shows a link to the format guide in
+`github.com/bajor/unpolar-sites`, an accessible **`(i)`** help button opening a
+sheet with a one-tap local **"Copy AI instructions"** button (verified by
+`URL-01`, [ADR-0086](adr/0086-in-app-ai-authoring-prompts-and-url-freshness.md)),
+step-by-step paste and Safari-access setup instructions, and the
+one-adapter-per-domain rule, and a paste box where the user pastes the JSON
+text ([ADR-0035](adr/0035-imported-site-plugins.md),
 [ADR-0038](adr/0038-site-plugins-repository.md),
 [ADR-0070](adr/0070-github-hosting-and-github-actions-cicd.md)).
 
 ```text
 Legend: --> next step; [ ] what the user sees; ( ) what the app does
 
-[documents link or Copy AI instructions]
+[(i) AI instructions / guide]
          |
          v
-    [paste box] --> (decode and validate)
+    [paste box] --> (decode, validate, check 1-per-domain)
                          |         |
-        refused: the     |         v
-        field and the    |    [preview: name, patterns,
-        limit that       |     selectors, digest, and that
-        failed           |     the app checked only its format]
+        refused: field,  |         v
+        limit, or domain |    [preview: name, patterns,
+        collision        |     selectors, digest, and that
+                         |     the app checked only its format]
                                    |
                                    v
                                [confirm] --> (save, site on)
@@ -292,8 +304,9 @@ Legend: --> next step; [ ] what the user sees; ( ) what the app does
                          Safari allows its hosts]
 ```
 
-1. **Validation refuses, it never repairs.** A document that fails any rule is
-   not saved, and nothing partial is stored.
+1. **Validation refuses, it never repairs.** A document that fails any rule or
+   collides on any `RegistrableDomain` with an active bundled or imported site
+   is not saved, and nothing partial is stored.
 2. **The preview is the document.** The app shows the name, every match
    pattern, every selector and the digest, because the document carries no
    prose of its own that could describe it falsely. It states that the app
@@ -303,7 +316,7 @@ Legend: --> next step; [ ] what the user sees; ( ) what the app does
    memory for inference and never stored
    ([section 31.1](31-privacy-consent-and-legal-notices.md#311-what-the-developer-receives)).
 3. **Saved on.** A confirmed import commits a new imported-site revision
-   holding the document, its digest and the time. No site choice is written,
+   holding the document and its digest. No site choice is written,
    so the new site is on (REQ-SITE-CHOICE). It reads nothing until Safari
    allows its hosts, which the app cannot request: the confirmation screen
    says to allow them with the popup's Allow button or in Safari's settings
@@ -313,14 +326,21 @@ Legend: --> next step; [ ] what the user sees; ( ) what the app does
    as for a bundled site.
 4. **One import, kept.** Nothing re-reads the source, so an imported site
    cannot change behind the user. Text pasted again with any change is a
-   different site, because identity is the document's SHA-256. If its patterns
-   overlap the old document's, the import is refused until the user removes the
-   old one; otherwise it is saved on as a separate site.
-5. **Removal.** Removing an imported site commits a revision without it, the
-   engine is unregistered and everything it dimmed is revealed. The filters
-   of its domains that no other site covers are removed with it, and the
-   confirmation names them
-   ([ADR-0045](adr/0045-one-filter-per-domain.md)).
+   different site, because identity is the document's SHA-256. Because at most
+   one active adapter may own each `RegistrableDomain`, pasting a new document
+   for a domain that already has an adapter (imported or bundled) is refused
+   until the user removes the old one first.
+5. **Removal and Restore defaults.** Removing any site (bundled or imported)
+   commits a new `ImportedSiteRevision` (dropping the imported document or
+   recording a bundled tombstone) and drops its stored `Off` choice, unregisters
+   the engine (for imported sites) or transitions the bundled content script to
+   `inert`, and reveals everything it dimmed. **Saved domain filters are kept
+   intact** (inactive under "No site covers this domain" until another adapter
+   covers that domain) so replacing an adapter never destroys user questions.
+   **Restore defaults** clears bundled tombstones and, after explicit
+   confirmation naming any colliding imported documents on default domains,
+   replaces only those colliding documents with bundled defaults while keeping
+   all other imported sites and all domain filters intact.
 6. **The name is not the user's.** The app shows the document's `name` with its
    digest prefix and offers no rename (ADR-0035 item 4).
 
@@ -355,16 +375,14 @@ generated catalog keep listing bundled plugins only (GEN-01,
    API allows it (platform constraints above). The app cannot ask, so an
    imported site stays `NeedsSafariAccess` after its import, and after the user
    turns it on in the app, until the user uses the popup or Safari's settings.
-   Because a requested origin must already be declared, **from R2 when
-   imported sites ship**, the manifest's optional host access is exactly one
+   Because a requested origin must already be declared, **from R1**
+   ([ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)),
+   the manifest's optional host access is exactly one
    entry, `https://*/*`, and nothing else: no `http`, and no required host
-   outside the catalog (SITE-01). **In R1, `optional_host_permissions` is
-   forbidden entirely** ([ADR-0064](adr/0064-architecture-review-hardening.md)):
-   only exact bundled hosts for `x` and `instagram` appear in the manifest.
-   In R2 it is optional, so it grants nothing until the user agrees in
-   Safari, and the extension requests only the patterns of a saved imported
-   document that is on, from the user's press in the popup, never a wider
-   pattern and never a pattern of its own (SITE-02).
+   outside the catalog (SITE-01). Because it is optional, it grants nothing
+   until the user agrees in Safari, and the extension requests only the
+   patterns of a saved imported document that is on, from the user's press in
+   the popup, never a wider pattern and never a pattern of its own (SITE-02).
 5. **Degraded, not guessed.** A rule that matches no element, or an element
    with no text, makes the engine report degraded extraction for that page: it
    dims nothing there, other plugins continue, and an empty extraction never
@@ -392,9 +410,13 @@ site of this version covers, such as one a later catalog's plugin names, is
 listed under "No site covers this domain", where it never runs and the user
 can delete it.
 
-The effective plugin for a page is the bundled plugin that matches it,
-otherwise the one saved imported document that matches it and is not
-superseded ([the site document](#the-site-document) refuses overlaps;
+The effective plugin for a page is the one `effectivelyActive` adapter matching
+it — either a saved imported document or a bundled catalog plugin that is
+neither in `removedBundledSiteIds` nor claiming any `RegistrableDomain` held by
+a saved imported document (authoritative predicate in
+[section 7](07-module-catalog-contracts.md#important-boundaries), ensuring at
+most one active adapter per `RegistrableDomain`,
+[ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md);
 REQ-SITE-CHOICE). Four conditions must hold before the
 effective plugin does anything on a page. The first three are unpolar
 settings; the fourth belongs to Safari. On a fresh install, the agreement and
@@ -440,22 +462,16 @@ Legend: --> checked next, only when the previous condition holds
 3. **Ownership.** `filter-settings` owns the choices: one on/off value for all
    filtering and, per `SiteId`, the user's explicit choice, inside the
    immutable preferences revision; a site with no stored choice is on. It
-   also owns the imported-site revision that holds the documents themselves
+   also owns `ImportedSiteRevision` holding saved imported documents and
+   `removedBundledSiteIds` tombstones
    ([section 7](07-module-catalog-contracts.md#important-boundaries)). A switch
    sends `SetSiteFiltering(siteId, on | off, expectedRevision)` from the popup
    through the background script to the native extension, which commits the
-   new revision to the App Group store. Whenever the native extension or the
-   app opens the store while the catalog
-   matches any saved document, it runs `AdoptCatalog`, whose rule
-   [section 7](07-module-catalog-contracts.md#important-boundaries) owns: it
-   records the supersession in this device's `DeviceSiteState` and moves an
-   explicit off to the bundled plugin.
-   Until it first commits, that bundled plugin is
-   `Paused(settingsPending)`, so a conflict (retried on the new revision) or
-   a failed write never lets it read
-   ([ADR-0041](adr/0041-sites-on-by-default.md)). Removing an imported
-   document also drops its stored choice, so pasting the same text again
-   gives a new site that is on.
+   new revision to the App Group store. Removing any site (bundled default or
+   imported document) drops its stored choice so restoring defaults or pasting
+   the same text again starts on. **Restore defaults** clears
+   `removedBundledSiteIds` and replaces only imported documents whose
+   `RegistrableDomain` collides with a bundled default.
    The popup and the background
    display and relay that revision; they keep no second copy that could
    disagree.
@@ -466,9 +482,13 @@ Legend: --> checked next, only when the previous condition holds
    [section 9](09-data-architecture.md#configuration-sync-and-restorable-history)).
    A site imported on one device is imported again on each other device.
    Safari's website access is also set per device.
-5. **Status.** The native extension computes one `SiteStatus` per plugin of
-   either kind with a pure function in `filter-settings`; the popup and the app only display
-   it. `SiteStatus` is `Superseded(SiteId)`, `Unsupported(format)`,
+5. **Status.** The native extension computes one `SiteStatus` per
+   `effectivelyActive` plugin (each saved imported document and each bundled
+   catalog site that is neither in `removedBundledSiteIds` nor claiming a
+   domain held by a saved imported document; see
+   [section 7](07-module-catalog-contracts.md#important-boundaries)) with a pure
+   function in `filter-settings`; the popup and the app only display
+   it. `SiteStatus` is `Unsupported(format)`,
    `Paused(locked | storageError | agreementMissing | filteringOff | settingsPending | needsPreparation | warmingUp)`,
    `Off`, `ModelUnavailable(ModelUnavailableReason)`, `NeedsSafariAccess`,
    `Degraded(DegradedReason)` or `On`, decided in that order (`Off` precedes `ModelUnavailable` so an explicitly disabled site still shows `Off` during a memory/thermal/Low Power Mode pause; closed enum variants for `ModelUnavailableReason` (`memory | thermal | lowPowerMode | repeatedCrashes | slowDevicePause | noMetal | invalidArtifact`) and `DegradedReason` (`extractionBroken | slowDevice | memoryPressure`) live in [section 7](07-module-catalog-contracts.md#important-boundaries)). `Paused(locked)` occurs when iOS/iPadOS file protection denies reading `Sensitive/` while the screen is locked (`NSFileReadNoPermissionError` 257, failing open without OOM step-down); `Paused(storageError)` occurs when stored files are corrupt or hold an unknown future schema version (`058`, failing open without wiping data). `Unsupported` is a
@@ -494,13 +514,12 @@ Legend: --> checked next, only when the previous condition holds
 | `Paused(warmingUp)` | "Warming up on-device model..." |
 | `Off` | "Off. unpolar reads nothing here." |
 | `ModelUnavailable(reason)` | "Paused: on-device model unavailable (reason). Nothing is dimmed." |
-| `NeedsSafariAccess` | "On, but Safari has not allowed unpolar here. Allow it in Safari to start." On macOS the app offers `SFSafariApplication.showPreferencesForExtension`; on iOS/iPadOS inline step-by-step Safari Settings instructions are shown (no private `App-Prefs:` URL link). (The popup `Allow` button for imported sites enters only in R5.) |
+| `NeedsSafariAccess` | "On, but Safari has not allowed unpolar here. Allow it in Safari to start." On macOS the app offers `SFSafariApplication.showPreferencesForExtension`; on iOS/iPadOS inline step-by-step Safari Settings instructions are shown (no private `App-Prefs:` URL link). For imported sites, the popup also offers an `Allow` button calling `permissions.request` for that document's exact patterns (R1+, [ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)). |
 | `Paused(filteringOff)` | "Paused: all filtering is off." |
 | `Paused(agreementMissing)` | "Paused: accept the agreement in the unpolar app." |
 | `Paused(settingsPending)` | "Paused while unpolar updates this site's settings." |
 | `Degraded(extractionBroken)` | "On, but unpolar cannot read this page. Nothing is dimmed." |
 | `Degraded(slowDevice | memoryPressure)` | "On (reduced rate: reason). Visible posts are still filtered." |
-| `Superseded(SiteId)` | "No longer runs: a built-in plugin took over this site. Remove it before importing a document for the hosts the built-in plugin does not cover." |
 | `Unsupported(format)` | "Needs a newer unpolar to read this site document." |
 
 A site added by an update or an import also shows "New" beside its name until
@@ -528,9 +547,16 @@ a durable authorization change** (`REQ-SITE-CHOICE`, `REQ-INFORMED-CONSENT`).
    loading model weights). Until that native-backed answer is `On` (and in R1
    `activeQuestions > 0` for the page's canonical domain), the content script
    performs `0` DOM queries, attaches `0` observers, extracts `0` items, sends
-   `0` `ItemBatch`/`Warmup`/`Window` messages and dims nothing. For the R2
+   `0` `ItemBatch`/`Warmup`/`Window` messages and dims nothing. For the R1
    site-document engine, that
    answer also carries the document of the imported site it was registered for.
+   For a removed or suppressed bundled plugin (absent from native
+   `GetSiteStatus.sites` because it is in `removedBundledSiteIds` or its domain
+   is held by a saved imported document), the background replies to JS↔JS
+   `GetPageState(siteId, origin)` with explicit `{ kind: "inert", reason:
+   "siteNotActive", effectiveRevision }` (keeping the closed UI `SiteStatus`
+   enum strictly for `effectivelyActive` sites), so the bundled static content
+   script remains completely `inert` (`0` DOM queries, `0` observers).
 2. **Browser cache is non-authoritative.** The nonpersistent background's
    in-memory routing snapshot (`effectiveRevision`, per-tab `pluginHealth`,
    activation tokens), its display-only local `warmingUp` flag during a
@@ -557,12 +583,12 @@ a durable authorization change** (`REQ-SITE-CHOICE`, `REQ-INFORMED-CONSENT`).
    revisions to the shared App Group container (`Sensitive/`) and cannot push
    directly to Safari pages: the containing iOS app is not an RPC server and
    the MV3 background is nonpersistent (`"persistent": false`). The single
-   combined **effective state revision** covers the 5 R1 components
+   combined **effective state revision** covers the 6 R1 components
    `(preferencesRevision, consentRevision, filterRevision,
-   decisionSettingsRevision, modelGeneration)` (plus `importedSiteRevision` in
-   R2+) using strictly monotonic `previousRevision + 1` increments on reset (no
+   decisionSettingsRevision, modelGeneration, importedSiteRevision)` using
+   strictly monotonic `previousRevision + 1` increments on reset (no
    separate `resetEpoch` field; `consentRevision` increments on both `Accept`
-   and `Withdraw`). None of the four lifecycle refresh mechanisms below relies
+   and `Withdraw`; [ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)). None of the four lifecycle refresh mechanisms below relies
    on app-to-page push, constant polling (`Timer`/`setInterval`, banned by
    `PERF-05`), or an always-running containing app:
 
@@ -709,16 +735,17 @@ is merged at `github.com/bajor/unpolar@9d8ed9bf77f31841e1d233692bcd99eb536b0e16`
   replies bounding queued control-message delay during `ItemBatch` to at most
   one decode (queued native toggles still wait for an active `Warmup`).
 
-*(Deferred to R5 — out of scope for R1/R2 and task `023`:*
-`optional_host_permissions` with `permissions.request` for imported site
-documents [forbidden in R1 by ADR-0064 decision 12; imported sites deferred to
-R5 by ADR-0084], and persistence of `scripting.registerContentScripts`
-registrations across Safari restarts for imported sites.*)*
+*(Verified in R1 task `082a`, [ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md):*
+`"optional_host_permissions": ["https://*/*"]` with popup-gesture
+`permissions.request` for imported site documents, and persistence of
+`scripting.registerContentScripts` registrations across Safari restarts for
+imported sites.*)*
 
 ## SitePlugin contract
 
 Both kinds of plugin implement this contract, the bundled ones directly and
-every imported document (R5) through the engine. It is a versioned TypeScript
+every imported document (R1+, [ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md))
+through the engine. It is a versioned TypeScript
 package (`@unpolar/sites-contract` + `VERSION`) in `github.com/bajor/unpolar-sites`
 ([ADR-0038](adr/0038-site-plugins-repository.md),
 [ADR-0068](adr/0068-sites-repository-in-r1-and-github-releases.md)), pinned by
@@ -780,6 +807,17 @@ model loader to plugin code.
   model's context separately (TOK-01, DEC-02).
 - A broken site plugin reports degraded extraction and dims nothing. Other site
   plugins continue. Do not infer that an empty extraction means the page is safe.
+- **Live-site verification gate (Desktop + Mobile, added 2026-12-30):** synthetic
+  unit fixtures alone cannot detect upstream DOM migrations (such as X's move
+  to XDS without legacy `data-testid` attributes or Instagram's headerless Home
+  cards and dialog-portal comments). Every release of a bundled plugin in
+  `github.com/bajor/unpolar-sites` must be verified against live logged-in
+  Desktop macOS Safari and Mobile iPadOS Safari sessions across every supported
+  surface (feed, thread/permalink, and expanded comments where supported),
+  confirming zero `Degraded` outcomes on valid posts, zero author/chrome leaks
+  (`SITE-01`), and stable item identities/anchors across passes, while
+  committing strictly synthetic EN+PL DOM fixtures (`HYG-01`, never real user
+  text, handles, cookies, or screenshots).
 
 ## Compatibility and resilience
 
@@ -817,13 +855,12 @@ each case gives the starting state, the event and the expected result:
 | Denied import access | A confirmed import, the user declines Safari's prompt from Allow | A page loads on the document's host | `NeedsSafariAccess`; the engine is not registered; the switch stays on |
 | Upgrade, new site | The user turned X off; an update adds plugin Z | The updated extension first answers site state | Z is on and marked new; X stays off |
 | Upgrade, Safari allows all websites | Safari set to allow the extension on every website; an update adds plugin Z | The first page loads on Z's site | Z reads the page at once, before the user has seen its "New" marker; the run records that first load ([section 18](18-risks-and-unknowns.md)) |
-| Upgrade, replacement of an off import | A saved document for host h, turned off; an update adds a bundled plugin for h | The updated app or extension first opens the store | `AdoptCatalog` records off for the bundled plugin; the document is `Superseded` and nothing runs on h; removing the document leaves the bundled plugin off |
-| Upgrade, replacement of an on import | As above, but the document had no stored choice | Same | The bundled plugin is on; the document is `Superseded`; only the bundled plugin runs on h |
-| Upgrade, already chosen | The bundled plugin's `SiteId` already has a stored choice on this device | Same | `AdoptCatalog` keeps the stored choice |
-| Upgrade, settings write fails | As in the off-import case, but the App Group store cannot be written | The updated extension answers site state | The bundled plugin is `Paused(settingsPending)` and reads nothing until `AdoptCatalog` commits |
-| Removal and re-import | An imported site the user turned off, then removed | The user pastes the same text again and confirms | Its stored off was dropped with it, so the site is on |
-| Upgrade, partial overlap | A saved document for h1 and h2, on; an update adds a bundled plugin for h1 only | Same | The document is `Superseded` as a whole; the bundled plugin runs on h1; the app says h2 is no longer covered and offers removal |
-| Later removal of the bundled plugin | A superseded document; a later catalog drops its bundled plugin | Same | On this device the recorded pair keeps the document `Superseded`; nothing runs on its hosts until the user removes it; pasting the same text again then gives a new site that is on |
+| Upgrade, active bundled default fixed | User uses bundled X (effectively active: not in `removedBundledSiteIds` and no domain held by a saved import; `On` or `Off`) | An app update ships an updated bundled X plugin covering the same domains | Active bundled X automatically refreshes to the updated plugin code while preserving its stored `On`/`Off` switch and domain filter questions ([ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)) |
+| Upgrade, active bundled default adds a domain already held by an import | User uses bundled X (`x.com`) and also has a saved imported document covering `d` (`On` or `Off`) | An app update expands bundled X's `matches` to also claim `d` | By the `effectivelyActive` predicate ([section 7](07-module-catalog-contracts.md#important-boundaries)), the user's saved imported document stays active (app updates never touch imported documents) and conflicting bundled X is suppressed until the user removes the colliding import or confirms **Restore defaults**, preserving the one-adapter-per-domain invariant |
+| Upgrade, removed default or imported override | User removed bundled X (`removedBundledSiteIds` contains `x`), optionally replacing `x.com` with an imported JSON document | An app update ships an updated bundled X plugin | The update leaves `removedBundledSiteIds` and the imported document untouched; bundled X stays removed/inert until the user explicitly confirms **Restore defaults** |
+| Upgrade, new bundled plugin on occupied imported domain | User already saved an imported document covering domain `d` (`On` or `Off`); an update adds bundled plugin Z covering `d` | The updated app or extension evaluates site state | The user's imported document stays active (no `Superseded` state) and conflicting bundled plugin Z stays suppressed until the user removes the imported document or confirms **Restore defaults** |
+| Removal and re-import | An imported site (or bundled default) the user turned off, then removed | The user pastes the same text again and confirms (or confirms **Restore defaults**) | Its stored `Off` choice was dropped after committing the removal/tombstone, so the site starts on; domain filter questions stayed preserved throughout |
+| Local reset | User has imported documents and removed-default tombstones | User runs local reset (`041a`) | `ImportedSiteRevision` resets atomically to empty `documents: []` and `removedBundledSiteIds: []` with `previousRevision + 1`, restoring fresh-install defaults |
 | Downgrade | A stored choice names a `SiteId` this version does not know | Any | The choice is preserved and inactive, and no site runs for it |
 
 For imported sites: a document that breaks any rule of

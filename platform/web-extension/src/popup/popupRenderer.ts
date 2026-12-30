@@ -12,6 +12,7 @@ import type { PopupRenderedSite, PopupStatePayload } from "../popupProtocol.js";
 export interface PopupToggleHandlers {
   readonly onSiteToggle: (siteId: string, desiredEnabled: boolean) => void;
   readonly onGlobalToggle: (desiredEnabled: boolean) => void;
+  readonly onRequestSiteAccess?: ((siteId: string, matches: readonly string[]) => void) | undefined;
 }
 
 export interface PopupRenderOptions {
@@ -36,13 +37,14 @@ export function isSiteSwitchChecked(status: SiteStatus): boolean {
       return true;
     case "off":
     case "paused":
+    case "unsupported":
       return false;
   }
 }
 
-/** Disable site switches for every `Paused` state since `Paused` outranks stored `Off`/`On` choice. */
+/** Disable site switches for every `Paused` and `Unsupported` state. */
 export function isSiteSwitchDisabled(status: SiteStatus): boolean {
-  return status.kind === "paused";
+  return status.kind === "paused" || status.kind === "unsupported";
 }
 
 /** Disable the global filtering switch when native consent or store state cannot commit changes. */
@@ -175,6 +177,23 @@ function buildSiteListItem(
   const statusLine = createTextElement(doc, "p", "popup-site-status", site.statusText);
   statusLine.setAttribute("data-site-status", site.siteId);
   item.appendChild(statusLine);
+
+  if (
+    site.canRequestSafariAccess === true &&
+    site.matches !== undefined &&
+    site.matches.length > 0
+  ) {
+    const allowBtn = doc.createElement("button");
+    allowBtn.type = "button";
+    allowBtn.className = "popup-allow-btn";
+    allowBtn.setAttribute("data-allow-site", site.siteId);
+    allowBtn.textContent = resolveLocalizedMessage(opts.api, "popup_allow_button", "Allow");
+    const exactMatches = site.matches;
+    allowBtn.addEventListener("click", () => {
+      opts.handlers.onRequestSiteAccess?.(site.siteId, exactMatches);
+    });
+    item.appendChild(allowBtn);
+  }
 
   if (site.needsSafariGuidance) {
     const guidance = createTextElement(doc, "p", "popup-guidance", opts.state.safariAccessGuidance);

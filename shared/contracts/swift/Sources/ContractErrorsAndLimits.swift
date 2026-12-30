@@ -287,7 +287,8 @@ public enum ContractBoundaryPolicy: Sendable {
     public static let supportedMajor = 1
     public static let maxSupportedMinor = 0
 
-    /// Forbidden R2/R3 collection, capture, sync, export-provider, imported-site, and training fields.
+    /// Forbidden R2/R3 collection, capture, sync, export-provider, and training fields.
+    /// (`importedSiteRevision` and imported site documents were promoted to R1 by ADR-0098.)
     public static let forbiddenR2Fields: Set<String> = [
         "captureEventId",
         "captureProfile",
@@ -298,8 +299,6 @@ public enum ContractBoundaryPolicy: Sendable {
         "exportDestination",
         "exportProvider",
         "icloudRecordId",
-        "importedSiteDocument",
-        "importedSiteRevision",
         "minusAction",
         "okSample",
         "premiumAccess",
@@ -364,8 +363,9 @@ public enum ContractBoundaryPolicy: Sendable {
             "schemaVersion", "type",
         ],
         "GetSiteStatusResponse": [
-            "consentStatus", "effectiveRevision", "globalFilteringEnabled", "modelReadiness",
-            "requestId", "requiredCapabilities", "schemaVersion", "sites", "type", "waitSettings",
+            "consentStatus", "effectiveRevision", "globalFilteringEnabled", "importedSites",
+            "modelReadiness", "requestId", "requiredCapabilities", "schemaVersion", "sites",
+            "type", "waitSettings",
         ],
         "SetSiteFiltering": [
             "enabled", "expectedRevision", "requestId", "requiredCapabilities",

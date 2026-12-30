@@ -53,7 +53,10 @@ all local filters and settings.
    item 2 and [section 9](../../09-data-architecture.md#erasure-retention-and-undo)) that
    atomically overwrites every device-local `FilterRevision`,
    `DecisionSettings` (incrementing `statsResetGeneration` alongside
-   `previousRevision + 1`), `UserPreferences` and `DeviceSiteState` file in the
+   `previousRevision + 1`), `UserPreferences`, `ImportedSiteRevision` (clearing
+   both `documents` and `removedBundledSiteIds` with `previousRevision + 1`,
+   [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)),
+   and `DeviceSiteState` file in the
    App Group `Sensitive/` container with a clean empty default state whose
    persisted revision counter is `previousRevision + 1` — and best-effort
    unlinks prior `Sensitive/inference-stats-g*.json` files (so any interleaved

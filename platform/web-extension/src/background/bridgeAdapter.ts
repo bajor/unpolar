@@ -8,6 +8,7 @@ import {
   CURRENT_CONTRACT_SCHEMA_VERSION,
   EFFECTIVE_REVISION_KEYS,
   type EffectiveStateRevision,
+  type ImportedSiteWireEntry,
   type NativeRequestMessage,
   type NativeResponseMessage,
   type PluginHealth,
@@ -38,7 +39,9 @@ import type { ExtensionMessageSender, SafariExtensionApi } from "../browserApi.j
 import type { NativeTransport } from "./batching/nativeTransport.js";
 import {
   computeToolbarBadgeText,
+  findMatchingImportedSite,
   matchTabUrlToSiteId,
+  resolveSafariAccessForPatterns,
   resolveSafariAccessForSite,
   syncToolbarBadge,
 } from "./statusPresentation.js";
@@ -51,10 +54,10 @@ export type TrustedOriginResult =
   | { readonly ok: false; readonly error: BridgeError };
 
 function parseOriginFromUrl(rawUrl: string | undefined): string | null {
-  if (typeof rawUrl !== "string" || rawUrl.length === 0) return null;
+  if (typeof rawUrl !== "string" || !rawUrl) return null;
   try {
-    const parsed = new URL(rawUrl);
-    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.origin : null;
+    const p = new URL(rawUrl);
+    return p.protocol === "https:" || p.protocol === "http:" ? p.origin : null;
   } catch {
     return null;
   }
@@ -65,38 +68,24 @@ export function extractTrustedSenderOrigin(
   sender: ExtensionMessageSender | undefined,
   expectedExtensionId?: string,
 ): TrustedOriginResult {
-  if (
-    expectedExtensionId !== undefined &&
-    expectedExtensionId.length > 0 &&
-    sender?.id !== undefined &&
-    sender.id !== expectedExtensionId
-  ) {
+  if (expectedExtensionId && sender?.id !== undefined && sender.id !== expectedExtensionId) {
     return { ok: false, error: createBridgeError("untrusted_sender", "sender.id") };
   }
-
+  const mis = (): TrustedOriginResult => ({
+    ok: false,
+    error: createBridgeError(ERR_ORIGIN_MISMATCH, F_ORIGIN),
+  });
   const fromOrigin = parseOriginFromUrl(sender?.origin);
   const fromUrl = parseOriginFromUrl(sender?.url);
-  const fromTabUrl = parseOriginFromUrl(sender?.tab?.url);
-
-  if (fromOrigin !== null && fromUrl !== null && fromOrigin !== fromUrl) {
-    return { ok: false, error: createBridgeError("origin_mismatch", "origin") };
-  }
-
-  const candidate = fromOrigin ?? fromUrl ?? fromTabUrl;
+  if (fromOrigin !== null && fromUrl !== null && fromOrigin !== fromUrl) return mis();
+  const candidate = fromOrigin ?? fromUrl ?? parseOriginFromUrl(sender?.tab?.url);
   if (candidate === null) {
-    return { ok: false, error: createBridgeError("origin_unavailable", "origin") };
+    return { ok: false, error: createBridgeError("origin_unavailable", F_ORIGIN) };
   }
-
-  const validated = validateOrigin(candidate);
-  if (!validated.ok) {
-    return { ok: false, error: createBridgeError("origin_mismatch", "origin") };
-  }
-
-  return {
-    ok: true,
-    origin: validated.value,
-    host: new URL(validated.value).hostname.toLowerCase(),
-  };
+  const v = validateOrigin(candidate);
+  return v.ok
+    ? { ok: true, origin: v.value, host: new URL(v.value).hostname.toLowerCase() }
+    : mis();
 }
 
 function siteIdMatchesTrustedHost(
@@ -104,13 +93,17 @@ function siteIdMatchesTrustedHost(
   host: string,
   senderUrl: string,
   catalog: SiteCatalog | undefined,
+  importedSites?: ReadonlyMap<string, ImportedSiteWireEntry>,
 ): boolean {
   if (host === "127.0.0.1") {
     return (
       siteId === "fixture-loopback" ||
-      (catalog !== undefined && catalog.sites.some((entry) => entry.siteId === siteId))
+      catalog?.sites.some((e) => e.siteId === siteId) === true ||
+      importedSites?.has(siteId) === true
     );
   }
+  const imp = importedSites?.get(siteId);
+  if (imp !== undefined) return findMatchingImportedSite(senderUrl, [imp]) !== undefined;
   if (catalog !== undefined && catalog.sites.length > 0) {
     return matchTabUrlToSiteId(senderUrl, catalog) === siteId;
   }
@@ -175,76 +168,61 @@ function failOutcome<T>(
   return failedOutcome(kind, createBridgeError(code, field, reqId, retryable), attempts);
 }
 
+const K_REJ = "rejected" as const;
+const K_CAN = "cancelled" as const;
+
 /** Shared bounded-retry, timeout, cancellation, and restart runner for native requests (B4). */
 export function createNativeRequestRunner(config: BackgroundBridgeOptions): NativeRequestRunner {
   const nowMs = config.nowMs ?? (() => Date.now());
-  const activeControllers = new Set<AbortController>();
-  const lifecycle = { shutdown: false };
-  const isShutdown = (): boolean => lifecycle.shutdown;
+  const ctrls = new Set<AbortController>();
+  let shutdown = false;
+  const isShutdown = () => shutdown;
 
   async function sendWithRetry(
-    request: NativeRequestMessage,
-    options?: BridgeCallOptions,
+    req: NativeRequestMessage,
+    opts?: BridgeCallOptions,
   ): Promise<BridgeOutcome<NativeResponseMessage>> {
-    const maxAttempts =
-      (RETRYABLE_OPS.has(request.type) ? BACKGROUND_MAX_IDEMPOTENT_RETRIES : 0) + 1;
-    const reqId = request.requestId;
-
-    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      if (isShutdown()) {
-        return failOutcome("restarted", "background_restarted", null, reqId, attempt - 1, true);
-      }
-      if (options?.signal?.aborted === true) {
-        return failOutcome("cancelled", "cancelled", null, reqId, attempt - 1);
-      }
-      const timeoutMs = resolveEffectiveTimeout(DEFAULT_BRIDGE_TIMEOUT_MS, options, nowMs);
-      if (timeoutMs === null) {
-        return failOutcome("rejected", "deadline_expired", "deadline", reqId, attempt - 1);
-      }
-
-      const controller = new AbortController();
-      const onAbort = (): void => {
-        controller.abort();
+    const max = (RETRYABLE_OPS.has(req.type) ? BACKGROUND_MAX_IDEMPOTENT_RETRIES : 0) + 1;
+    const id = req.requestId;
+    for (let i = 1; i <= max; i += 1) {
+      if (isShutdown()) return failOutcome("restarted", ERR_BG_RESTARTED, null, id, i - 1, true);
+      if (opts?.signal?.aborted === true) return failOutcome(K_CAN, K_CAN, null, id, i - 1);
+      const t = resolveEffectiveTimeout(DEFAULT_BRIDGE_TIMEOUT_MS, opts, nowMs);
+      if (t === null) return failOutcome(K_REJ, ERR_DEADLINE, F_DEADLINE, id, i - 1);
+      const ac = new AbortController();
+      const onA = () => {
+        ac.abort();
       };
-      options?.signal?.addEventListener("abort", onAbort, { once: true });
-      activeControllers.add(controller);
-
-      const attemptRequest: NativeRequestMessage =
-        attempt === 1
-          ? request
-          : { ...request, requestId: `${reqId.slice(0, 124)}-r${String(attempt - 1)}` };
-
-      let outcome: BridgeOutcome<NativeResponseMessage>;
+      opts?.signal?.addEventListener("abort", onA, { once: true });
+      ctrls.add(ac);
+      let out: BridgeOutcome<NativeResponseMessage>;
       try {
-        outcome = await config.transport.send(attemptRequest, {
-          timeoutMs,
-          signal: controller.signal,
-          onLateReply: config.onLateReply,
-        });
+        out = await config.transport.send(
+          i === 1 ? req : { ...req, requestId: `${id.slice(0, 124)}-r${String(i - 1)}` },
+          { timeoutMs: t, signal: ac.signal, onLateReply: config.onLateReply },
+        );
       } finally {
-        activeControllers.delete(controller);
-        options?.signal?.removeEventListener("abort", onAbort);
+        ctrls.delete(ac);
+        opts?.signal?.removeEventListener("abort", onA);
       }
-
-      if (isShutdown()) {
-        return failOutcome("restarted", "background_restarted", null, reqId, attempt, true);
-      }
-      if (outcome.kind === "ok") return { kind: "ok", value: outcome.value, attempts: attempt };
-      if (outcome.kind !== "rejected" || !outcome.error.retryable || attempt >= maxAttempts) {
-        return failedOutcome(outcome.kind, outcome.error, attempt);
+      if (isShutdown()) return failOutcome("restarted", ERR_BG_RESTARTED, null, id, i, true);
+      if (out.kind === "ok") return { kind: "ok", value: out.value, attempts: i };
+      if (out.kind !== K_REJ || !out.error.retryable || i >= max) {
+        return failedOutcome(out.kind, out.error, i);
       }
     }
-
-    return failOutcome("rejected", "retry_budget_exhausted", null, reqId, maxAttempts);
+    return failOutcome(K_REJ, "retry_budget_exhausted", null, id, max);
   }
 
-  function shutdownForRestart(): void {
-    lifecycle.shutdown = true;
-    for (const controller of activeControllers) controller.abort();
-    activeControllers.clear();
-  }
-
-  return { isShutdown, sendWithRetry, shutdownForRestart };
+  return {
+    isShutdown: () => shutdown,
+    sendWithRetry,
+    shutdownForRestart: () => {
+      shutdown = true;
+      for (const c of ctrls) c.abort();
+      ctrls.clear();
+    },
+  };
 }
 
 type SiteStatusReply = Extract<NativeResponseMessage, { readonly type: "GetSiteStatusResponse" }>;
@@ -276,6 +254,7 @@ export interface BackgroundBridgeAdapter {
   clearTabHealth(tabId: number): void;
   getTabPluginHealth(tabId: number | undefined, siteId: string): PluginHealth;
   hasTabPluginReport(tabId: number | undefined, siteId: string): boolean;
+  getImportedSites(): readonly ImportedSiteWireEntry[];
   shutdownForRestart(): void;
 }
 
@@ -292,8 +271,7 @@ function setBounded<K, V>(map: Map<K, V>, key: K, value: V): void {
 }
 
 function statusSignature(status: SiteStatus, activeQuestions: number): string {
-  const kind = "reason" in status ? `${status.kind}.${status.reason}` : status.kind;
-  return `${kind}:${String(activeQuestions)}`;
+  return `${"reason" in status ? `${status.kind}.${status.reason}` : status.kind}:${String(activeQuestions)}`;
 }
 
 function resolveTransition(
@@ -302,14 +280,24 @@ function resolveTransition(
   entry: SiteStatusEntry,
 ): SiteStateTransition {
   if (entry.status.kind !== "on" || entry.activeQuestions <= 0) return "stopAndReveal";
-  const onlyWaitChanged =
-    prevRev !== null &&
+  // ponytail: Conservative reClassify on filterRevision changes until task 075 adds cached reEvaluateCached.
+  return prevRev !== null &&
     EFFECTIVE_REVISION_KEYS.every((k) =>
       k === "decisionSettingsRevision" ? prevRev[k] !== nextRev[k] : prevRev[k] === nextRev[k],
-    );
-  // ponytail: Conservative reClassify on filterRevision changes until task 075 adds cached reEvaluateCached.
-  return onlyWaitChanged ? "updateWaitSettings" : "reClassify";
+    )
+    ? "updateWaitSettings"
+    : "reClassify";
 }
+
+const ERR_ORIGIN_MISMATCH: BridgeErrorCode = "origin_mismatch";
+const ERR_BG_RESTARTED: BridgeErrorCode = "background_restarted";
+const ERR_DEADLINE: BridgeErrorCode = "deadline_expired";
+const ERR_MALFORMED: BridgeErrorCode = "malformed_payload";
+const KIND_GET_SITE_STATUS = "GetSiteStatusResponse";
+const F_ORIGIN = "origin";
+const F_DEADLINE = "deadline";
+const F_TYPE = "type";
+const F_SITE_ID = "siteId";
 
 function rej(
   code: BridgeErrorCode,
@@ -327,80 +315,62 @@ export function createBackgroundBridgeAdapter(
   const nowMs = config.nowMs ?? (() => Date.now());
   const requestRing = createBoundedRequestRing();
   const runner = config.runner ?? createNativeRequestRunner(config);
-  interface RecordedTabHealth {
-    readonly pageSessionId: string;
-    readonly health: PluginHealth;
+  interface TabState {
+    siteId: string;
+    url: string;
+    bySite: Map<string, { sid: string; health?: PluginHealth | undefined }>;
   }
-  const tabHealth = new Map<string, RecordedTabHealth>();
-  const tabActiveSession = new Map<string, string>();
-  const trackedTabs = new Map<number, string>();
-  const trackedTabUrls = new Map<number, string>();
+  const tabs = new Map<number, TabState>();
   const lastSiteSignature = new Map<string, string>();
+  const importedSites = new Map<string, ImportedSiteWireEntry>();
   const inFlightStatus = new Map<string, Promise<BridgeOutcome<NativeResponseMessage>>>();
   let lastRevision: EffectiveStateRevision | null = null;
+  let latestSyncResp: SiteStatusReply | null = null;
+  let syncChain: Promise<void> = Promise.resolve();
   let seq = 0;
   let activationCounter = 0;
 
-  function tabSiteKey(tabId: number, siteId: string): string {
-    return `${String(tabId)}:${siteId}`;
-  }
-
-  function recordTabHealth(
+  function recordTab(
     tabId: number | undefined,
     siteId: string,
-    pageSessionId: string,
-    health: PluginHealth,
+    sid: string,
+    url?: string,
+    health?: PluginHealth,
   ): void {
     if (tabId === undefined) return;
-    const key = tabSiteKey(tabId, siteId);
-    const activeSession = tabActiveSession.get(key);
-    if (activeSession !== undefined && activeSession !== pageSessionId) return;
-    setBounded(tabHealth, key, { pageSessionId, health });
-  }
-
-  function resetStaleTabHealthForSession(
-    tabId: number | undefined,
-    siteId: string,
-    pageSessionId: string,
-  ): void {
-    if (tabId === undefined) return;
-    const key = tabSiteKey(tabId, siteId);
-    const prevSession = tabActiveSession.get(key);
-    setBounded(tabActiveSession, key, pageSessionId);
-    const existing = tabHealth.get(key);
-    if (
-      (prevSession !== undefined && prevSession !== pageSessionId) ||
-      (existing !== undefined && existing.pageSessionId !== pageSessionId)
-    ) {
-      tabHealth.delete(key);
+    let t = tabs.get(tabId);
+    if (!t) {
+      t = { siteId, url: url ?? "", bySite: new Map() };
+      setBounded(tabs, tabId, t);
+    } else if (url !== undefined) {
+      t.siteId = siteId;
+      t.url = url;
+    }
+    const cur = t.bySite.get(siteId);
+    if (health !== undefined) {
+      if (!cur || cur.sid === sid) t.bySite.set(siteId, { sid, health });
+    } else if (cur?.sid !== sid) {
+      t.bySite.set(siteId, { sid });
     }
   }
 
-  function getTabPluginHealth(tabId: number | undefined, siteId: string): PluginHealth {
-    return tabId === undefined
-      ? { kind: "ok" }
-      : (tabHealth.get(tabSiteKey(tabId, siteId))?.health ?? { kind: "ok" });
-  }
+  const getTabPluginHealth = (tabId: number | undefined, siteId: string): PluginHealth =>
+    (tabId !== undefined ? tabs.get(tabId)?.bySite.get(siteId)?.health : undefined) ?? {
+      kind: "ok",
+    };
 
-  function hasTabPluginReport(tabId: number | undefined, siteId: string): boolean {
-    return tabId !== undefined && tabHealth.has(tabSiteKey(tabId, siteId));
-  }
+  const hasTabPluginReport = (tabId: number | undefined, siteId: string): boolean =>
+    tabId !== undefined && tabs.get(tabId)?.bySite.get(siteId)?.health !== undefined;
 
-  function clearTabHealth(tabId: number): void {
-    trackedTabs.delete(tabId);
-    trackedTabUrls.delete(tabId);
-    const prefix = `${String(tabId)}:`;
-    for (const key of [...tabHealth.keys()]) {
-      if (key.startsWith(prefix)) tabHealth.delete(key);
-    }
-    for (const key of [...tabActiveSession.keys()]) {
-      if (key.startsWith(prefix)) tabActiveSession.delete(key);
-    }
-  }
+  const clearTabHealth = (tabId: number): void => {
+    tabs.delete(tabId);
+  };
 
-  function msgHeader(requestId: string, schemaVersion = SCHEMA_VERSION) {
-    return { schemaVersion, requiredCapabilities: [] as const, requestId };
-  }
+  const msgHeader = (requestId: string, schemaVersion = SCHEMA_VERSION) => ({
+    schemaVersion,
+    requiredCapabilities: [] as const,
+    requestId,
+  });
 
   async function broadcastSiteState(
     entry: SiteStatusEntry,
@@ -408,60 +378,137 @@ export function createBackgroundBridgeAdapter(
     prevRev: EffectiveStateRevision | null,
     excludeTabId?: number,
   ): Promise<number> {
-    const transition = resolveTransition(prevRev, resp.effectiveRevision, entry);
-    seq += 1;
+    const tr = resolveTransition(prevRev, resp.effectiveRevision, entry);
     const wire = encodeContractMessageObject({
-      ...msgHeader(`req-bg-bcast-${String(seq)}`, resp.schemaVersion),
+      ...msgHeader(`req-bg-bcast-${String(++seq)}`, resp.schemaVersion),
       type: "SiteStateChanged",
       siteId: entry.siteId,
       status: entry.status,
       activeQuestions: entry.activeQuestions,
       effectiveRevision: resp.effectiveRevision,
-      transition,
+      transition: tr,
       waitSettings: resp.waitSettings,
-      reSubmitVisibleItems: transition === "reEvaluateCached" || transition === "reClassify",
+      reSubmitVisibleItems: tr.startsWith("re"),
     });
     const deliveries: Promise<unknown>[] = [];
-    for (const [tabId, tabSite] of [...trackedTabs.entries()]) {
-      if (tabSite !== entry.siteId || tabId === excludeTabId) continue;
-      if (config.onBroadcastToTab !== undefined) {
-        deliveries.push(config.onBroadcastToTab(tabId, wire));
-      } else if (config.api?.tabs?.sendMessage !== undefined) {
+    for (const [tabId, t] of tabs) {
+      if (t.siteId !== entry.siteId || tabId === excludeTabId) continue;
+      if (config.onBroadcastToTab) deliveries.push(config.onBroadcastToTab(tabId, wire));
+      else if (config.api?.tabs?.sendMessage)
         deliveries.push(config.api.tabs.sendMessage(tabId, wire));
-      }
     }
-    if (deliveries.length > 0) await Promise.allSettled(deliveries);
+    if (deliveries.length) await Promise.allSettled(deliveries);
     return deliveries.length;
+  }
+
+  function syncImportedScripts(response: SiteStatusReply): Promise<void> {
+    const sc = config.api?.scripting;
+    if (!sc?.registerContentScripts || !sc.unregisterContentScripts) return Promise.resolve();
+    latestSyncResp = response;
+    const run = async (): Promise<void> => {
+      const stale = () => latestSyncResp !== response;
+      if (stale()) return;
+      const pfx = "unpolar-imp-";
+      const perms = config.api?.permissions;
+      const want = new Map<string, readonly string[]>();
+      if (typeof perms?.contains === "function") {
+        for (const d of response.importedSites) {
+          const k = response.sites.find((s) => s.siteId === d.siteId)?.status.kind;
+          if (
+            d.documentJson === null ||
+            (k !== "on" && k !== "degraded" && k !== "needsSafariAccess")
+          ) {
+            continue;
+          }
+          const granted: string[] = [];
+          for (const p of d.matches) {
+            try {
+              if (await perms.contains({ origins: [p] })) granted.push(p);
+            } catch {
+              // Skip ungranted pattern.
+            }
+            if (stale()) return;
+          }
+          if (granted.length) want.set(pfx + d.siteId, granted);
+        }
+      }
+      if (stale()) return;
+      try {
+        const cur = new Map(
+          ((await sc.getRegisteredContentScripts?.()) ?? []).map((s) => [
+            s.id,
+            s.matches?.join(","),
+          ]),
+        );
+        if (stale()) return;
+        const del = [...cur]
+          .filter(([id, m]) => id.startsWith(pfx) && m !== want.get(id)?.join(","))
+          .map(([id]) => id);
+        if (del.length) await sc.unregisterContentScripts?.({ ids: del });
+        if (stale()) return;
+        const add = [...want]
+          .filter(([id, m]) => cur.get(id) !== m.join(","))
+          .map(([id, m]) => ({
+            id,
+            matches: [...m],
+            js: ["content-imported.js"],
+            runAt: "document_idle" as const,
+            persistAcrossSessions: true,
+          }));
+        if (add.length) await sc.registerContentScripts?.(add);
+      } catch {
+        // Fail-closed: Safari scripting errors leave content-imported unregistered.
+      }
+    };
+    syncChain = syncChain.then(run, run);
+    return syncChain;
   }
 
   async function applyAuthoritativeStatus(
     response: SiteStatusReply,
     excludeOrOptions?: number | ApplyStatusOptions,
   ): Promise<number> {
-    if (lastRevision !== null && isOlderRevision(response.effectiveRevision, lastRevision)) {
-      return 0;
-    }
-    const excludeTabId =
+    const rev = response.effectiveRevision;
+    if (lastRevision !== null && isOlderRevision(rev, lastRevision)) return 0;
+    const exTab =
       typeof excludeOrOptions === "number" ? excludeOrOptions : excludeOrOptions?.excludeTabId;
     const prevRev = lastRevision;
-    const revChanged = prevRev !== null && !revisionsEqual(prevRev, response.effectiveRevision);
-    lastRevision = response.effectiveRevision;
+    const revChanged = prevRev !== null && !revisionsEqual(prevRev, rev);
+    lastRevision = rev;
+    latestSyncResp = response;
+    importedSites.clear();
+    for (const d of response.importedSites) importedSites.set(d.siteId, d);
     await syncToolbarBadge(config.api, computeToolbarBadgeText(response));
+    if (latestSyncResp !== response) return 0;
+    await syncImportedScripts(response);
+    if (latestSyncResp !== response) return 0;
 
     let sent = 0;
+    const activeIds = new Set(response.sites.map((e) => e.siteId));
+    for (const prevId of lastSiteSignature.keys()) {
+      if (!activeIds.has(prevId)) {
+        lastSiteSignature.delete(prevId);
+        sent += await broadcastSiteState(
+          { siteId: prevId, status: { kind: "off" }, activeQuestions: 0, isNew: false },
+          response,
+          prevRev,
+          exTab,
+        );
+      }
+    }
     for (const entry of response.sites) {
-      // Page-local extraction degradation and host-specific Safari access apply only to the checked tab/host.
+      const st = entry.status;
       if (
-        (entry.status.kind === "degraded" && entry.status.reason === "extractionBroken") ||
-        entry.status.kind === "needsSafariAccess"
+        (st.kind === "degraded" && st.reason === "extractionBroken") ||
+        st.kind === "needsSafariAccess"
       ) {
         continue;
       }
-      const nextSig = statusSignature(entry.status, entry.activeQuestions);
+      const nextSig = statusSignature(st, entry.activeQuestions);
       const prevSig = lastSiteSignature.get(entry.siteId);
       setBounded(lastSiteSignature, entry.siteId, nextSig);
       if (revChanged || (prevSig !== undefined && prevSig !== nextSig)) {
-        sent += await broadcastSiteState(entry, response, prevRev, excludeTabId);
+        sent += await broadcastSiteState(entry, response, prevRev, exTab);
       }
     }
     return sent;
@@ -473,8 +520,11 @@ export function createBackgroundBridgeAdapter(
   ): Promise<"granted" | "notGranted" | "unknown"> {
     if (config.resolveSiteAccess !== undefined) return config.resolveSiteAccess(siteId, pageUrl);
     const site = config.catalog?.sites.find((s) => s.siteId === siteId);
-    if (site === undefined) return "unknown";
-    return resolveSafariAccessForSite(site, config.api, pageUrl);
+    if (site !== undefined) return resolveSafariAccessForSite(site, config.api, pageUrl);
+    const imp = importedSites.get(siteId);
+    return imp !== undefined
+      ? resolveSafariAccessForPatterns(imp.matches, config.api, pageUrl)
+      : "unknown";
   }
 
   async function queryCoalescedStatus(
@@ -493,27 +543,29 @@ export function createBackgroundBridgeAdapter(
         access: await resolveSiteAccess(q.siteId, q.pageUrl),
       })),
     );
-    const coalesceKey = sorted
+    const key = sorted
       .map(
-        (q, idx) =>
-          `${q.siteId}:${safariAccess[idx]?.access ?? "unknown"}:${q.health.kind === "ok" ? "ok" : q.health.reason}`,
+        (q, i) =>
+          `${q.siteId}:${safariAccess[i]?.access ?? "unknown"}:${q.health.kind === "ok" ? "ok" : q.health.reason}`,
       )
       .join(",");
-    const existing = inFlightStatus.get(coalesceKey);
+    const existing = inFlightStatus.get(key);
     if (existing !== undefined) return existing;
 
-    const nativeReq: NativeRequestMessage = {
-      ...msgHeader(requestId),
-      type: "GetSiteStatus",
-      safariAccess,
-      pluginHealth: sorted.map((q) => ({ siteId: q.siteId, health: q.health })),
-    };
-    const pending = runner.sendWithRetry(nativeReq, options);
-    inFlightStatus.set(coalesceKey, pending);
+    const pending = runner.sendWithRetry(
+      {
+        ...msgHeader(requestId),
+        type: "GetSiteStatus",
+        safariAccess,
+        pluginHealth: sorted.map((q) => ({ siteId: q.siteId, health: q.health })),
+      },
+      options,
+    );
+    inFlightStatus.set(key, pending);
     try {
       return await pending;
     } finally {
-      if (inFlightStatus.get(coalesceKey) === pending) inFlightStatus.delete(coalesceKey);
+      if (inFlightStatus.get(key) === pending) inFlightStatus.delete(key);
     }
   }
 
@@ -522,42 +574,44 @@ export function createBackgroundBridgeAdapter(
     details?: { readonly windowId?: number | undefined; readonly tabId?: number | undefined },
     options?: BridgeCallOptions,
   ): Promise<number> {
-    if (runner.isShutdown() || trackedTabs.size === 0) return 0;
     if (
-      trigger === "focus" &&
-      details?.windowId !== undefined &&
-      details.windowId === (config.api?.windows?.WINDOW_ID_NONE ?? -1)
+      runner.isShutdown() ||
+      !tabs.size ||
+      (trigger === "focus" &&
+        details?.windowId !== undefined &&
+        details.windowId === (config.api?.windows?.WINDOW_ID_NONE ?? -1))
     ) {
       return 0;
     }
-    const siteIds =
-      trigger === "tabActivated"
-        ? details?.tabId !== undefined && trackedTabs.has(details.tabId)
-          ? [trackedTabs.get(details.tabId) as string]
-          : []
-        : [...new Set(trackedTabs.values())];
-    if (siteIds.length === 0) return 0;
+    const isAct = trigger === "tabActivated";
+    const tab = details?.tabId !== undefined ? tabs.get(details.tabId) : undefined;
+    const siteIds = isAct
+      ? tab
+        ? [tab.siteId]
+        : []
+      : [...new Set([...tabs.values()].map((t) => t.siteId))];
+    if (!siteIds.length) return 0;
 
-    seq += 1;
-    const queries = siteIds.map((siteId) => ({
-      siteId,
-      health:
-        trigger === "tabActivated"
-          ? getTabPluginHealth(details?.tabId, siteId)
-          : ({ kind: "ok" } as const),
-      pageUrl:
-        trigger === "tabActivated" && details?.tabId !== undefined
-          ? trackedTabUrls.get(details.tabId)
-          : undefined,
-    }));
     const outcome = await queryCoalescedStatus(
-      queries,
-      `req-bg-${trigger}-${String(seq)}`,
+      siteIds.map((siteId) => ({
+        siteId,
+        health: isAct ? getTabPluginHealth(details?.tabId, siteId) : ({ kind: "ok" } as const),
+        pageUrl: isAct ? tab?.url : undefined,
+      })),
+      `req-bg-${trigger}-${String(++seq)}`,
       options,
     );
-    return outcome.kind === "ok" && outcome.value.type === "GetSiteStatusResponse"
+    return outcome.kind === "ok" && outcome.value.type === KIND_GET_SITE_STATUS
       ? applyAuthoritativeStatus(outcome.value)
       : 0;
+  }
+
+  async function hydrateImported(options?: BridgeCallOptions): Promise<void> {
+    if (importedSites.size) return;
+    const st = await queryCoalescedStatus([], `req-bg-imp-${String(++seq)}`, options);
+    if (st.kind === "ok" && st.value.type === KIND_GET_SITE_STATUS) {
+      await applyAuthoritativeStatus(st.value);
+    }
   }
 
   async function handleContentMessage(
@@ -565,82 +619,99 @@ export function createBackgroundBridgeAdapter(
     sender: ExtensionMessageSender | undefined,
     options?: BridgeCallOptions,
   ): Promise<BridgeRejectionWire | Readonly<Record<string, unknown>>> {
-    if (runner.isShutdown()) return rej("background_restarted", null, null, true);
-    const senderRes = extractTrustedSenderOrigin(sender, config.expectedExtensionId);
-    if (!senderRes.ok) return toBridgeRejectionWire(senderRes.error);
+    if (runner.isShutdown()) return rej(ERR_BG_RESTARTED, null, null, true);
+    const sRes = extractTrustedSenderOrigin(sender, config.expectedExtensionId);
+    if (!sRes.ok) return toBridgeRejectionWire(sRes.error);
 
-    const decoded = decodeInboundExtensionMessageObject(rawMessage);
-    if (!decoded.ok) return toBridgeRejectionWire(mapContractDecodeError(decoded.error));
-    const message = decoded.value;
-
+    const sUrl = sender?.url ?? sender?.tab?.url ?? sRes.origin;
     if (
-      (message.type === "GetPageState" ||
-        message.type === "RevealItem" ||
-        message.type === "GetRevealedItems") &&
-      message.origin !== senderRes.origin
+      typeof rawMessage === "object" &&
+      rawMessage !== null &&
+      (rawMessage as { readonly type?: unknown }).type === "GetImportedSiteDocument"
     ) {
-      return rej("origin_mismatch", "origin", message.requestId);
+      await hydrateImported(options);
+      const d = findMatchingImportedSite(sUrl, importedSites.values());
+      return d !== undefined && d.documentJson !== null
+        ? {
+            ok: true,
+            siteId: d.siteId,
+            documentJson: d.documentJson,
+            matches: d.matches,
+            domains: d.domains,
+          }
+        : { ok: false };
+    }
+
+    const dec = decodeInboundExtensionMessageObject(rawMessage);
+    if (!dec.ok) return toBridgeRejectionWire(mapContractDecodeError(dec.error));
+    const m = dec.value;
+    const rid = m.requestId;
+    const mt = m.type;
+    const f = (code: BridgeErrorCode, field: string | null = null) => rej(code, field, rid);
+    if (
+      (mt === "GetPageState" || mt === "RevealItem" || mt === "GetRevealedItems") &&
+      m.origin !== sRes.origin
+    ) {
+      return f(ERR_ORIGIN_MISMATCH, F_ORIGIN);
     }
     if (options?.deadlineEpochMs !== undefined && nowMs() >= options.deadlineEpochMs) {
-      return rej("deadline_expired", "deadline", message.requestId);
+      return f(ERR_DEADLINE, F_DEADLINE);
     }
-    if (!requestRing.recordIfNew(message.requestId)) {
-      return rej("duplicate_request", "requestId", message.requestId);
+    if (!requestRing.recordIfNew(rid)) return f("duplicate_request", "requestId");
+    if (mt !== "ReportPluginHealth" && mt !== "GetPageState") {
+      return f("unsupported_operation", F_TYPE);
     }
-    if (message.type !== "ReportPluginHealth" && message.type !== "GetPageState") {
-      return rej("unsupported_operation", "type", message.requestId);
-    }
-    const senderUrl = sender?.url ?? sender?.tab?.url ?? senderRes.origin;
-    if (!siteIdMatchesTrustedHost(message.siteId, senderRes.host, senderUrl, config.catalog)) {
-      return rej("origin_mismatch", "siteId", message.requestId);
+    const { siteId, pageSessionId } = m;
+    if (siteId.startsWith("imported-")) await hydrateImported(options);
+    if (!siteIdMatchesTrustedHost(siteId, sRes.host, sUrl, config.catalog, importedSites)) {
+      return f(ERR_ORIGIN_MISMATCH, F_SITE_ID);
     }
     const tabId = sender?.tab?.id;
-    if (message.type === "ReportPluginHealth") {
-      recordTabHealth(tabId, message.siteId, message.pageSessionId, message.health);
-      return { ok: true, requestId: message.requestId };
+    if (mt === "ReportPluginHealth") {
+      recordTab(tabId, siteId, pageSessionId, undefined, m.health);
+      return { ok: true, requestId: rid };
     }
-    resetStaleTabHealthForSession(tabId, message.siteId, message.pageSessionId);
-    if (tabId !== undefined) {
-      setBounded(trackedTabs, tabId, message.siteId);
-      setBounded(trackedTabUrls, tabId, senderUrl);
-    }
+    const existingHealth =
+      tabId !== undefined && tabs.get(tabId)?.bySite.get(siteId)?.sid === pageSessionId
+        ? getTabPluginHealth(tabId, siteId)
+        : ({ kind: "ok" } as const);
 
-    const nativeOutcome = await queryCoalescedStatus(
-      [
-        {
-          siteId: message.siteId,
-          health: getTabPluginHealth(tabId, message.siteId),
-          pageUrl: senderUrl,
-        },
-      ],
-      message.requestId,
+    const out = await queryCoalescedStatus(
+      [{ siteId, health: existingHealth, pageUrl: sUrl }],
+      rid,
       options,
     );
-    if (nativeOutcome.kind !== "ok") return toBridgeRejectionWire(nativeOutcome.error);
-    if (nativeOutcome.value.type !== "GetSiteStatusResponse") {
-      return rej("malformed_payload", "type", message.requestId);
+    if (out.kind !== "ok") return toBridgeRejectionWire(out.error);
+    if (out.value.type !== KIND_GET_SITE_STATUS) return f(ERR_MALFORMED, F_TYPE);
+
+    const { sites, effectiveRevision, waitSettings, schemaVersion } = out.value;
+    const entry = sites.find((s) => s.siteId === siteId);
+    if (entry) recordTab(tabId, siteId, pageSessionId, sUrl);
+    void applyAuthoritativeStatus(out.value, entry ? tabId : undefined);
+    if (!entry) {
+      return {
+        kind: "inert",
+        reason: "siteNotActive",
+        requestId: rid,
+        siteId,
+        pageSessionId,
+        effectiveRevision,
+      };
     }
 
-    const entry = nativeOutcome.value.sites.find((s) => s.siteId === message.siteId);
-    if (entry === undefined) return rej("malformed_payload", "sites", message.requestId);
-    // Do not block the requesting tab's PageStateResponse on sibling tab broadcasts or badge updates.
-    void applyAuthoritativeStatus(nativeOutcome.value, tabId);
-
-    const activationToken =
-      entry.status.kind === "on" && entry.activeQuestions > 0
-        ? { instanceId: config.instanceId, counter: ++activationCounter }
-        : null;
-
     return encodeContractMessageObject({
-      ...msgHeader(message.requestId, nativeOutcome.value.schemaVersion),
+      ...msgHeader(rid, schemaVersion),
       type: "PageStateResponse",
-      siteId: message.siteId,
-      pageSessionId: message.pageSessionId,
+      siteId,
+      pageSessionId,
       status: entry.status,
       activeQuestions: entry.activeQuestions,
-      effectiveRevision: nativeOutcome.value.effectiveRevision,
-      waitSettings: nativeOutcome.value.waitSettings,
-      activationToken,
+      effectiveRevision,
+      waitSettings,
+      activationToken:
+        entry.status.kind === "on" && entry.activeQuestions > 0
+          ? { instanceId: config.instanceId, counter: ++activationCounter }
+          : null,
     });
   }
 
@@ -653,6 +724,7 @@ export function createBackgroundBridgeAdapter(
     clearTabHealth,
     getTabPluginHealth,
     hasTabPluginReport,
+    getImportedSites: () => [...importedSites.values()],
     shutdownForRestart: () => {
       runner.shutdownForRestart();
     },

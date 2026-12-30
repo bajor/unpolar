@@ -13,7 +13,9 @@ architecture, qualification criteria and open design work for plugging
 It is intentionally incomplete at the detailed-protocol level and **must be
 finished and approved by the owner in
 [BYOM-01](r2-delivery/tasks/BYOM-01-custom-model-verification-architecture.md)
-before any R5 BYOM/ANE/imported-sites card begins** (R2 engine-first cards
+before any R5 BYOM or Core ML ANE card begins** (imported site documents
+moved to R1 per [ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md);
+R2 engine-first cards
 `ENG-01`..`ENG-06`, `ENG-02a`, `FV-01`..`FV-03`, and `PERF-R2-01/02` start
 immediately after R1 releases per `ADR-0084`).
 
@@ -371,7 +373,8 @@ The following **seven** R5 BYOM-specific areas remain open and constitute the
 hard design blocker
 [BYOM-01](r2-delivery/tasks/BYOM-01-custom-model-verification-architecture.md)
 (mirrored in `github.com/bajor/unpolar-inference/docs/r2-model-requirements.md`)
-before any R5 BYOM, Core ML ANE, or imported-site implementation starts:
+before any R5 BYOM or Core ML ANE implementation starts (imported site
+documents shipped in R1 per [ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)):
 
 1. **Generalized declarative decision contract (non-basal prompt & readout
    adapter) and `contract/VERSION` v2+ / `PreparationStamp` schema.** How a

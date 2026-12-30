@@ -46,6 +46,7 @@ struct ConsentStateTests {
         )
     }
 
+    /// @task-080a @entry-consent-20261230-01
     @Test(
         "PureSHA256 matches FIPS 180-4 NIST and block-boundary vectors @task-032 @REQ-INFORMED-CONSENT",
         arguments: [

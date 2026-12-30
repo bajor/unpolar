@@ -4,12 +4,12 @@ trail: J
 repository: github.com/bajor/unpolar
 depends_on: ["080a"]
 verifies: "080a"
-status: Deferred
-release: R5
+status: Merged
 ---
-# 080a-bdd. Gherkin scenarios for 080a: Validate site documents in the app
+# 080a-bdd. Inline behavioral specs for 080a: Validate site documents in the app
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only.md)): this card waits for R5 (after both `R4-08` and `BYOM-01` close; [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)), and does not run in R1, R2 or R3.
+**Promoted to R1 and merged inline, 2026-12-30** ([ADR-0064](../../adr/0064-architecture-review-hardening.md), [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)):
+implemented directly inside card `080a`'s PR via native Swift Testing `@Test`.
 
 **[user requirement, 2026-11-29 UTC]** Show with Gherkin scenarios that the
 merged task [080a](080a-site-document-in-the-app.md) enforces every rule of
@@ -35,10 +35,11 @@ carries `@REQ-SITE-CHOICE`.
   `SiteDocument` is constructed from its bytes, then the valid example is
   accepted, and each refusal fixture is refused naming the field and the
   limit that the fixture names, with nothing stored.
-- **B2.** Given a document whose match pattern overlaps a bundled plugin's
-  in the generated catalog, and another that overlaps a saved imported
-  document, when each is constructed, then it is refused naming the plugin
-  it collides with.
+- **B2.** Given a document whose resolved `RegistrableDomain` collides with an
+  active bundled plugin's domain in the generated catalog (e.g. `x.com` or
+  `twitter.com` while bundled `x` is active), and another whose domain collides
+  with a saved imported document, when each is constructed, then it is refused
+  naming the colliding domain and existing site.
 - **B3.** Given 32 saved imported documents, when a 33rd valid document is
   saved through `ImportedSiteTransition`, then it is refused naming the
   limit, and the 32 stay unchanged.
@@ -48,11 +49,15 @@ carries `@REQ-SITE-CHOICE`.
   document with one changed byte, saved once the first is removed, then it
   has a different `SiteId` and is also on.
 - **B5.** Given a saved imported site, when the site is removed through
-  `ImportedSiteTransition`, then no copy of the document remains.
-- **B6.** Given a saved imported document turned off and a fixture catalog
-  that gains a bundled plugin matching one of its patterns, when
-  `AdoptCatalog` runs, then the bundled plugin is off and the document is
-  `Superseded`, and removing the document leaves the bundled plugin off.
+  `ImportedSiteTransition`, then no copy of the document remains and the
+  domain's saved filter questions stay intact.
+- **B6.** Given bundled `x` removed via `RemoveBundledSite("x")`, when a
+  user pastes a custom `x.com` site document, then it is accepted and active
+  without any `Superseded` state; when `RestoreDefaultSites` runs afterwards,
+  it names the colliding `x.com` imported site in its conflict set, restores
+  bundled `x` (On), removes only the colliding `x.com` imported site, and
+  preserves both non-colliding imported sites (e.g. `example.com`) and all
+  domain filters (`ADR-0098`).
 
 ## Architecture scenarios
 
@@ -77,7 +82,7 @@ On disposable branches:
 - Skip the overlap check against the generated catalog: B2 fails.
 - Write an off choice for a new import: B4 fails.
 - Keep a copy of the document on removal: B5 fails.
-- Derive the bundled plugin's off from the document, not commit it: B6 fails.
+- Clear `UserPreferences` before committing the tombstone in `ImportedSiteRevision`, or drop non-colliding imports/filters on `RestoreDefaultSites`: B6 fails.
 
 ## Acceptance
 

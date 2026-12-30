@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "entries": [
+    {
+      "id": "sites_repo_root",
+      "feature": "sites",
+      "repo": "unpolar-sites",
+      "ref_kind": "repo_root",
+      "url": "https://github.com/bajor/unpolar-sites",
+      "description": "Public unpolar-sites repository root"
+    },
+    {
+      "id": "sites_format_guide",
+      "feature": "sites",
+      "repo": "unpolar-sites",
+      "ref_kind": "immutable_pin",
+      "lock_source": "pnpm-lock.yaml",
+      "path": "documents/FORMAT.md",
+      "url": "https://github.com/bajor/unpolar-sites/blob/v2.1.0/documents/FORMAT.md",
+      "description": "Pinned format: 1 declarative site-document authoring guide"
+    },
+    {
+      "id": "sites_document_schema",
+      "feature": "sites",
+      "repo": "unpolar-sites",
+      "ref_kind": "immutable_pin",
+      "lock_source": "pnpm-lock.yaml",
+      "path": "packages/contract/schema/site-document.schema.json",
+      "url": "https://github.com/bajor/unpolar-sites/blob/v2.1.0/packages/contract/schema/site-document.schema.json",
+      "description": "Pinned JSON Schema for format: 1 site documents"
+    },
+    {
+      "id": "sites_example_document",
+      "feature": "sites",
+      "repo": "unpolar-sites",
+      "ref_kind": "immutable_pin",
+      "lock_source": "pnpm-lock.yaml",
+      "path": "documents/example-forum.json",
+      "url": "https://github.com/bajor/unpolar-sites/blob/v2.1.0/documents/example-forum.json",
+      "description": "Pinned working format: 1 example site document"
+    },
+    {
+      "id": "arch_site_document_spec",
+      "feature": "sites",
+      "repo": "unpolar-architecture",
+      "ref_kind": "immutable_pin",
+      "lock_source": "architecture.lock.json",
+      "path": "docs/06-plugin-architecture.md",
+      "anchor": "the-site-document",
+      "url": "https://github.com/bajor/unpolar-architecture/blob/682c9ca692394cfd1714b7fa7b99a60bc7dba632/docs/06-plugin-architecture.md#the-site-document",
+      "description": "Pinned architecture specification for format: 1 site documents"
+    },
+    {
+      "id": "arch_site_document_example",
+      "feature": "sites",
+      "repo": "unpolar-architecture",
+      "ref_kind": "immutable_pin",
+      "lock_source": "architecture.lock.json",
+      "path": "docs/specs/site-document.example.json",
+      "url": "https://github.com/bajor/unpolar-architecture/blob/682c9ca692394cfd1714b7fa7b99a60bc7dba632/docs/specs/site-document.example.json",
+      "description": "Pinned architecture example site document"
+    }
+  ]
+}

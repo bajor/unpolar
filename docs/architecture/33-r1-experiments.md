@@ -12,11 +12,13 @@ is no. They are the measurable half of the open items in
 [section 30.9](30-inference-placement.md#309-measurements-and-decisions-still-needed);
 the owner decisions they lead to come after the results.
 
-**[user requirement, 2026-12-06]** R1 is inference only
-([ADR-0055](adr/0055-inference-only.md)), so 33.14 (the
-documents page of imported sites) and 33.17 (the paste-import screen) are
-deferred with the scope they serve, and 33.5 (the capture tokenizer) is
-retired. **[user requirement, 2026-12-21]** 33.18 (redaction on the device)
+**[user requirement, 2026-12-06; amended 2026-12-30 by ADR-0098]** R1 is
+inference only ([ADR-0055](adr/0055-inference-only.md)) and includes primitive
+imported site documents ([ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)),
+so 33.14 (the documents page of imported sites, now GitHub public repo in `081`)
+and 33.17 (the paste-import screen in `062a`/`065`) are active in R1, while 33.5
+(the capture tokenizer) is retired. **[user requirement, 2026-12-21]** 33.18
+(redaction on the device)
 and 33.20 (CloudKit) are not planned in any release: no release stores
 captured content or uses iCloud sync
 ([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)). After R1, the experiments that optimize the engine are
@@ -68,9 +70,8 @@ Stage 2   [33.4 Safari handler: PASSED feasibility, floor-ipad] (33.5 retired)
                v
 Stage 3   [33.6 arrival] [33.8 energy] [33.9 lifetime] [33.10 OS builds]
 
-Any time  [33.11 Safari (R1 subset)] [33.12 gaming tier] [33.13 Mac pressure]
-          [33.15 lab]
-Deferred  [33.14 entire.com] [33.17 beta]
+Any time  [33.11 Safari (R1 + 082a)] [33.12 gaming tier] [33.13 Mac pressure]
+          [33.14 public docs (081)] [33.15 lab] [33.17 beta (062a/065)]
 Not run   [33.18 redaction] [33.20 CloudKit] (ADR-0081)
 
 When stage 1 or 2 leaves doubt about pico-t: [33.16 Julia-1 on Core ML]
@@ -91,13 +92,13 @@ alternative for iPhone and iPad.
 | 33.8 | What does a sustained inference session cost in battery? | The energy budget, the lab method | `floor-mobile` + `floor-mac` | [part](measurements/2026-11-27-33-8-energy/index.md): floor iPhone only, 30.8 battery points per hour saturated, so about 2.6 for five minutes; unattended capture fails; the iPad and Mac are wired and cannot discharge (2026-11-27) |
 | 33.9 | How long does the handler keep the model? | Reload cost, prefetch (assigned to card `O13`) | `floor-mobile`, `floor-mac` | [blocked](measurements/2026-11-26-section-33-not-run/index.md) |
 | 33.10 | Does the OS build change the readouts? | The preparation stamp (OS build removed from stamp by ADR-0064) | `floor-mobile`, `floor-mac` | [part](measurements/2026-11-27-floor-iphone/index.md): all three devices ran; no OS build or chip difference moved a readout and the platform did, but that still rests on two-factor pairs, so OS build was dropped from `PreparationStamp` ([ADR-0064](adr/0064-architecture-review-hardening.md)) (2026-11-27) |
-| 33.11 | Do the R1 Safari behaviors of section 6 hold? | Site switches (`optional_host_permissions` deferred to R5) | Simulator, `floor-mobile`, `floor-mac` | [blocked](measurements/2026-11-26-section-33-not-run/index.md) |
+| 33.11 | Do the R1 Safari behaviors of section 6 hold? | Site switches (`023`, done) and `optional_host_permissions` / `scripting.registerContentScripts` (`082a`, [ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)) | Simulator, `floor-mobile`, `floor-mac` | [blocked](measurements/2026-11-26-section-33-not-run/index.md) |
 | 33.12 | Does the gaming-tier key admit the floor iPad? | Store settings before submission (assigned to card P17) | `floor-ipad` (`floor-mobile`) | [blocked](measurements/2026-11-26-section-33-not-run/index.md) |
 | 33.13 | Does macOS enforce the handler limit under pressure? | The Mac cap, a helper process (assigned to card 078) | `floor-mac` | [blocked](measurements/2026-11-26-section-33-not-run/index.md) |
-| 33.14 | Can the documents page be read without an Entire account? (Deferred R5) | Imported sites link | Any, logged out | [part](measurements/2026-11-26-33-14-documents-page/index.md): reads logged out, copy not exercised (2026-11-27) |
+| 33.14 | Can the documents page be read without an Entire account? (R1 per ADR-0098; now GitHub public repo) | Imported sites link (`081`) | Any, logged out | [part](measurements/2026-11-26-33-14-documents-page/index.md): reads logged out, copy not exercised (2026-11-27) |
 | 33.15 | Can the lab run the release rows unattended? | Release gates, tasks 017a / 017b | Lab Mac, `floor-mobile`, `floor-mac` | [part](measurements/2026-11-26-section-33-not-run/index.md) |
 | 33.16 | Can Julia-1 run on Core ML in the handler? | A second iOS engine | `floor-mobile` (`iPad Air M3`, [ADR-0065](adr/0065-single-mobile-floor-device.md)) | [not started](measurements/2026-11-26-section-33-not-run/index.md) |
-| 33.17 | Does beta review accept the paste-import screen? | Imported sites in R5 (deferred) | TestFlight | [blocked](measurements/2026-11-26-section-33-not-run/index.md) |
+| 33.17 | Does beta review accept the paste-import screen? | Imported sites in R1 (`062a`/`065`, [ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)) | TestFlight | [blocked](measurements/2026-11-26-section-33-not-run/index.md) |
 | 33.18 | Is redaction fast enough, and what does it detect in Polish? | The redaction budget | iPhone Air | [fail on time, pass on recall](measurements/2026-11-26-33-18-redaction/index.md), confirmed on the floor iPhone at p95 8.24 ms (2026-11-27); data detector only. Not run again: no release redacts on the device ([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)) |
 | 33.20 | Do CloudKit encrypted values and two-device CI work for the collection records? | None: no release uses CloudKit ([ADR-0081](adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)) | Simulator, iPhone Air, MacBook Air M4 | Not planned; added 2026-11-29, never started |
 
@@ -346,13 +347,15 @@ remain archived for context.
 - **Question.** Do the R1 Safari behaviors that
   [section 6](06-plugin-architecture.md#activation-on-a-page) assumes hold: the
   popup on iOS and iPadOS, `permissions.contains` reporting Safari's per-site
-  grant, and `visibilitychange` / `windows.onFocusChanged` / `tabs.onActivated`
-  when the user returns to Safari? (`optional_host_permissions`,
-  `permissions.request`, and `scripting.registerContentScripts` are forbidden in
-  R1 and deferred to R5 imported sites,
-  [ADR-0064](adr/0064-architecture-review-hardening.md) decision 12.)
+  grant, `visibilitychange` / `windows.onFocusChanged` / `tabs.onActivated`
+  when the user returns to Safari (verified in task `023`), plus
+  `"optional_host_permissions": ["https://*/*"]`, popup-gesture
+  `permissions.request`, and `scripting.registerContentScripts` persistence for
+  R1 imported site documents (promoted to R1 by
+  [ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md),
+  verified in task `082a`)?
 - **Method.** A minimal extension on the simulator, `floor-mobile` and
-  `floor-mac` (and imported fixture host only in R5).
+  `floor-mac` (bundled path in `023`; imported fixture host in `082a`).
 - **Record.** Works or does not, per behavior and platform.
 - **If one does not.** The fallback section 6 lists for it applies, and the
   affected requirement wording changes before the site-switch tasks start.
@@ -393,15 +396,25 @@ Persistent macOS XPC service (`app.unpolar.macos.inference-xpc`) qualification:
   ledger, `.appex` recycle incurs zero Metal/KV cold start, and `.critical`
   pressure unloads cleanly and fails open.
 
-## 33.14 The documents page without an Entire account
+## 33.14 The documents page without login (R1, now GitHub public repo)
 
-- **Question.** Can a person without an Entire account open a public Entire
-  repository's file page in Safari and copy a document's text?
-- **Why.** The app's link for imported sites points there
-  ([ADR-0038](adr/0038-site-plugins-repository.md) decision 5), and Entire
-  needs authentication for `git clone` even of public repositories (5.1).
-- **Method.** A public test repository with one JSON file, opened logged out in
-  a private window on the floor iPhone and Mac.
+<a id="3314-the-documents-page-without-an-entire-account"></a>
+
+- **Question.** Can a person without an account open the public
+  `github.com/bajor/unpolar-sites` `documents/` format guide and example
+  document in Safari and copy the text? (Originally tested on Entire before
+  [ADR-0070](adr/0070-github-hosting-and-github-actions-cicd.md) moved hosting
+  to GitHub; active in R1 under `081` per
+  [ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md).)
+- **Why.** The app's `(i)` AI instructions in `081` link to the public
+  `github.com/bajor/unpolar-sites` `documents/` guide and example (originally
+  checked on Entire before
+  [ADR-0070](adr/0070-github-hosting-and-github-actions-cicd.md) moved public
+  hosting to GitHub, where logged-out viewing and cloning work without an
+  account).
+- **Method.** Open the public `github.com/bajor/unpolar-sites` `documents/`
+  guide and example JSON page logged out in a private Safari window on
+  `floor-mobile` and `floor-mac` (and verify URLs via `URL-01` in `081`).
 - **Pass.** The text can be read and copied without logging in.
 - **If not.** The owner chooses a page that needs no account for the link.
 
@@ -435,21 +448,27 @@ experiment notes remain below for R5 reference.
   at most `124 MiB` in three fresh processes. No answer is compared with
   `pico-t`'s.
 
-## 33.17 Beta review of the paste-import screen (Deferred to R2)
+## 33.17 Beta review of the paste-import screen (R1)
 
-**Deferred to R2 ([ADR-0055](adr/0055-inference-only.md),
-[ADR-0064](adr/0064-architecture-review-hardening.md)):** imported sites and
-`optional_host_permissions` do not ship in R1.
+<a id="3317-beta-review-of-the-paste-import-screen-deferred-to-r2"></a>
+
+**Active in R1 ([ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)):**
+declarative `format: 1` imported site documents and `"optional_host_permissions":
+["https://*/*"]` ship in R1 (`080`–`082a`), with Beta App Review notes
+prepared in `062a` and submitted in `065`.
 
 - **Question.** Does Apple's review accept a pasted declarative site document
   that bundled code reads?
 - **Why.** It is an assumption until a review answers it (section 18) before
-  imported sites ship in R2.
-- **Method.** A minimal build with the import screen and review notes that
-  describe it, submitted for TestFlight external testing, whose Beta App Review
-  is the earliest answer available. Only the App Store submission is final.
-- **If refused.** Imported sites stay out of R2 and REQ-IMPORTED-SITES is
-  reworded; bundled plugins are unaffected.
+  imported sites ship in R1.
+- **Method.** Submit the R1 TestFlight External Beta build (`065`) with the
+  import screen and Beta App Review Notes (`062a`) documenting Guideline 2.5.2
+  compliance (strict JSON CSS selectors interpreted by bundled code, zero
+  evaluated/downloaded scripts) and user-gesture `optional_host_permissions`.
+  Only the App Store submission is final.
+- **If refused.** Imported sites are withdrawn cleanly from R1 without
+  affecting bundled plugins (`x`, `instagram`), and `REQ-IMPORTED-SITES` is
+  reworded accordingly.
 
 ## 33.18 Redaction speed and what it finds in Polish
 

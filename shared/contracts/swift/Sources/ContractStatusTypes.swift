@@ -35,8 +35,10 @@ public enum PausedReason: String, Equatable, Hashable, Sendable, CaseIterable {
     case warmingUp
 }
 
-/// Typed R1 `SiteStatus` with `Off` ordered strictly before `ModelUnavailable` (section 7, task 020).
+/// Typed R1 `SiteStatus` with `Unsupported(format)` first and `Off` ordered strictly before
+/// `ModelUnavailable` (section 6/7, task 020, ADR-0098; no `Superseded` state).
 public enum SiteStatus: Hashable, Sendable {
+    case unsupported(format: Int)
     case paused(PausedReason)
     case off
     case modelUnavailable(ModelUnavailableReason)
@@ -44,21 +46,23 @@ public enum SiteStatus: Hashable, Sendable {
     case degraded(DegradedReason)
     case active
 
-    /// Precedence rank matching section 6/7 ordering (`Paused < Off < ModelUnavailable < ... < On`).
+    /// Precedence rank matching section 6/7 ordering (`Unsupported < Paused < Off < ... < On`).
     public var precedenceRank: Int {
         switch self {
-        case .paused:
+        case .unsupported:
             return 0
-        case .off:
+        case .paused:
             return 1
-        case .modelUnavailable:
+        case .off:
             return 2
-        case .needsSafariAccess:
+        case .modelUnavailable:
             return 3
-        case .degraded:
+        case .needsSafariAccess:
             return 4
-        case .active:
+        case .degraded:
             return 5
+        case .active:
+            return 6
         }
     }
 }
@@ -448,6 +452,83 @@ public struct SiteStatusEntry: Hashable, Sendable {
         self.status = status
         self.activeQuestions = activeQuestions
         self.isNew = isNew
+    }
+}
+
+/// Wire mirror of one saved imported site document returned in `GetSiteStatusResponse` (`080a`, `082a`, `ADR-0098`).
+public struct ImportedSiteWireEntry: Hashable, Sendable {
+    public static let maxDocumentUtf8Bytes = 8192
+
+    public let siteId: SiteId
+    public let name: String
+    public let matches: [String]
+    public let domains: [RegistrableDomain]
+    public let format: Int
+    public let documentJson: String?
+
+    public init(
+        siteId: SiteId,
+        name: String,
+        matches: [String],
+        domains: [RegistrableDomain],
+        format: Int,
+        documentJson: String?
+    ) throws(ContractDecodeError) {
+        guard siteId.isImported else {
+            throw ContractDecodeError(
+                code: .invalidIdentifier,
+                field: "siteId",
+                detail: "ImportedSiteWireEntry siteId must belong to the imported- namespace."
+            )
+        }
+        self.name = try ContractValidation.validateBoundedText(
+            name, field: "name", minChars: 1, maxChars: 60, maxUtf8Bytes: 240
+        )
+        try Self.validateCollections(matches: matches, domains: domains)
+        guard format >= 1 else {
+            throw ContractDecodeError(
+                code: .invalidNumber, field: "format", detail: "ImportedSiteWireEntry format must be >= 1."
+            )
+        }
+        if let documentJson, documentJson.utf8.count > Self.maxDocumentUtf8Bytes {
+            throw ContractDecodeError(
+                code: .utf8ByteBoundExceeded,
+                field: "documentJson",
+                detail: "ImportedSiteWireEntry documentJson exceeds 8192 UTF-8 bytes."
+            )
+        }
+        self.siteId = siteId
+        self.matches = matches
+        self.domains = domains
+        self.format = format
+        self.documentJson = documentJson
+    }
+
+    private static func validateCollections(
+        matches: [String],
+        domains: [RegistrableDomain]
+    ) throws(ContractDecodeError) {
+        guard !matches.isEmpty, matches.count <= 4 else {
+            throw ContractDecodeError(
+                code: .collectionBoundExceeded,
+                field: "matches",
+                detail: "ImportedSiteWireEntry matches must contain 1...4 patterns."
+            )
+        }
+        for pattern in matches where !pattern.hasPrefix("https://") || pattern.utf8.count > 512 {
+            throw ContractDecodeError(
+                code: .invalidIdentifier,
+                field: "matches",
+                detail: "ImportedSiteWireEntry match pattern must start with 'https://'."
+            )
+        }
+        guard !domains.isEmpty, domains.count <= 4 else {
+            throw ContractDecodeError(
+                code: .collectionBoundExceeded,
+                field: "domains",
+                detail: "ImportedSiteWireEntry domains must contain 1...4 registrable domains."
+            )
+        }
     }
 }
 

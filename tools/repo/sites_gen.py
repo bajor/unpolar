@@ -18,7 +18,7 @@ from .psl import PublicSuffixList, load_bundled_psl
 from .release_cut import RELEASE_ORDER
 from .release_scope import FORBIDDEN_LOCAL_SITES_PREFIX, PROD_MANIFEST_REL, PROD_SITE_CATALOG_REL
 from .source_lexers import lex_swift, lex_ts_js
-from .web_extension import REQUIRED_MANIFEST_PERMISSIONS
+from .web_extension import REQUIRED_MANIFEST_PERMISSIONS, REQUIRED_OPTIONAL_HOST_PERMISSIONS
 
 SITE_ID_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
 HOST_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
@@ -49,6 +49,7 @@ BASE_MANIFEST_KEY_ORDER: tuple[str, ...] = (
     "description",
     "version",
     "permissions",
+    "optional_host_permissions",
     "background",
     "action",
     "icons",
@@ -395,7 +396,7 @@ def _render_prettier_manifest_json(doc: dict[str, Any]) -> str:
     items = list(doc.items())
     for idx, (key, value) in enumerate(items):
         comma = "," if idx + 1 < len(items) else ""
-        if key in ("permissions", "host_permissions") and isinstance(value, list):
+        if key in ("permissions", "optional_host_permissions", "host_permissions") and isinstance(value, list):
             inline = json.dumps(value)
             if len(f'  "{key}": {inline}{comma}') <= 100:
                 lines.append(f'  "{key}": {inline}{comma}')
@@ -450,11 +451,14 @@ def _render_prettier_manifest_json(doc: dict[str, Any]) -> str:
 def _validate_base_manifest_doc(base_manifest: dict[str, Any], label: str) -> list[str]:
     """Reject forbidden, unknown, or tampered base manifest fields before regenerating outputs (SITE-01)."""
     errors: list[str] = []
-    if "optional_host_permissions" in base_manifest:
-        errors.append(f"SITE-01: {label}: R1 manifest forbids optional_host_permissions (ADR-0064)")
-    unknown_keys = sorted(
-        key for key in base_manifest if key not in ALLOWED_MANIFEST_KEYS and key != "optional_host_permissions"
-    )
+    if "optional_host_permissions" in base_manifest and list(
+        base_manifest.get("optional_host_permissions") or []
+    ) != list(REQUIRED_OPTIONAL_HOST_PERMISSIONS):
+        errors.append(
+            f"SITE-01/SITE-02: {label}: optional_host_permissions must equal "
+            f"{list(REQUIRED_OPTIONAL_HOST_PERMISSIONS)} (ADR-0098)"
+        )
+    unknown_keys = sorted(key for key in base_manifest if key not in ALLOWED_MANIFEST_KEYS)
     if unknown_keys:
         errors.append(
             f"SITE-01: {label}: unsupported manifest key(s) {unknown_keys} outside allowed MV3 schema "
@@ -486,6 +490,7 @@ def _build_manifest_doc(
 
     ordered["manifest_version"] = 3
     ordered["permissions"] = list(REQUIRED_MANIFEST_PERMISSIONS)
+    ordered["optional_host_permissions"] = list(REQUIRED_OPTIONAL_HOST_PERMISSIONS)
     ordered["background"] = {"scripts": ["background.js"], "persistent": False}
 
     if catalog_sites:
@@ -524,11 +529,12 @@ def audit_manifest_against_catalog(
         errors.append(f"SITE-01: {label}: permissions must equal {list(REQUIRED_MANIFEST_PERMISSIONS)}")
     if manifest.get("background") != {"scripts": ["background.js"], "persistent": False}:
         errors.append(f"SITE-01: {label}: background must be non-persistent MV3 scripts ['background.js']")
-    if "optional_host_permissions" in manifest:
-        errors.append(f"SITE-01: {label}: R1 manifest forbids optional_host_permissions (ADR-0064)")
-    unknown_keys = sorted(
-        key for key in manifest if key not in ALLOWED_MANIFEST_KEYS and key != "optional_host_permissions"
-    )
+    if list(manifest.get("optional_host_permissions") or []) != list(REQUIRED_OPTIONAL_HOST_PERMISSIONS):
+        errors.append(
+            f"SITE-01/SITE-02: {label}: optional_host_permissions must equal "
+            f"{list(REQUIRED_OPTIONAL_HOST_PERMISSIONS)} (ADR-0098)"
+        )
+    unknown_keys = sorted(key for key in manifest if key not in ALLOWED_MANIFEST_KEYS)
     if unknown_keys:
         errors.append(f"SITE-01: {label}: unsupported manifest key(s) {unknown_keys} outside allowed MV3 schema")
 

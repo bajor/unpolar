@@ -106,11 +106,6 @@ R1_FORBIDDEN_GLOBAL_RULES: tuple[ScopeRule, ...] = (
         exts=APP_CODE_EXTS,
     ),
     ScopeRule(
-        rule_id="R1-SCOPE/optional_host_permissions",
-        label="optional_host_permissions (SITE-01, ADR-0064)",
-        pattern=re.compile(r"\boptional_host_permissions\b"),
-    ),
-    ScopeRule(
         rule_id="R1-SCOPE/<all_urls>",
         label="<all_urls> broad host permission (SITE-01)",
         pattern=re.compile(r"<all_urls>"),
@@ -591,11 +586,29 @@ def _forbidden_sites_errors(entries: list[str]) -> list[str]:
     ]
 
 
+def _check_r1_optional_host_permissions(repo_root: Path) -> list[str]:
+    """Enforce ADR-0098: production manifest must declare exact optional_host_permissions ['https://*/*']."""
+    manifest_path = repo_root / "platform/web-extension/manifest.json"
+    if not manifest_path.is_file():
+        return []
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"R1-SCOPE/optional_host_permissions: invalid JSON in platform/web-extension/manifest.json ({exc})"]
+    if not isinstance(manifest, dict) or manifest.get("optional_host_permissions") != ["https://*/*"]:
+        return [
+            "R1-SCOPE/optional_host_permissions: platform/web-extension/manifest.json must declare "
+            "exact optional_host_permissions ['https://*/*'] (ADR-0098)"
+        ]
+    return []
+
+
 def check_r1_scope(repo_root: Path) -> tuple[list[str], list[str]]:
     """Verify R1 scope rules and return (errors, info_notes)."""
     entries = _list_repo_entries(repo_root=repo_root)
     files = [rel for rel in entries if (repo_root / rel).is_file() and not (repo_root / rel).is_symlink()]
     errors, has_module_languages = _check_modules_yaml(repo_root=repo_root)
+    errors.extend(_check_r1_optional_host_permissions(repo_root=repo_root))
     errors.extend(_forbidden_sites_errors(entries))
     errors.extend(_check_entire_pins(repo_root=repo_root, files=files))
 

@@ -11,13 +11,14 @@ status: Deferred
 # BMB-R5-01. Check Bombadil's Safari support again and plan its R5 tests (R5)
 
 **[user requirement, 2026-12-22 UTC; moved to R5 2026-12-24 UTC; Deferred to start of R5]**
-At the beginning of R5, when R2 has shipped and as imported site documents
-(`080`–`082a`) begin, repeat the check of
+At the beginning of R5, when R2–R4 have shipped and as BYOM (`BYOM-02`..`077`)
+begins, repeat the check of
 [BMB-R2-01](BMB-R2-01-bombadil-safari-check-and-test-plan.md):
 can [Bombadil](https://github.com/antithesishq/bombadil) drive Safari, and
 where in this project do its tests fit? No other card waits for this one.
-The card carries trail `J` because it rechecks Safari support ahead of R5's
-imported site documents (`080`–`082a`).
+(Imported site documents `080`–`082a` already shipped in R1 per
+[ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md),
+and remain good Bombadil candidates alongside R5 custom models.)
 
 ## Read first
 

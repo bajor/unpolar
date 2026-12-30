@@ -22,8 +22,9 @@ optimization evidence for the mid-2027 milestone) and **before R4** (multi-platf
 Chrome & Firefox desktop + Android builds, which inherit R3's already-fast
 engine on day one). It is **100% Free & Open Source (Apache-2.0)** and adds
 zero multi-platform Chrome/Firefox/Android packaging, zero BYOM, zero Core ML
-ANE, zero imported site documents, zero training, zero data collection, zero
-iCloud sync, and zero paid features (`REL-01`). Every R3 implementation card
+ANE, zero training, zero data collection, zero
+iCloud sync, and zero paid features (`REL-01`; R1 imported site documents
+remain preserved untouched). Every R3 implementation card
 (`R3-02`..`R3-08`) is blocked behind the Linux supervisor/OSIE prep
 (`R3-00a` -> `R3-00b`) and the hard owner catalog & profiling gate
 [`R3-01`](r2-delivery/tasks/R3-01-r3-engine-optimization-catalog-and-profiling-gate.md)

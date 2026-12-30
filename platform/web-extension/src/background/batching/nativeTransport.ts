@@ -36,32 +36,29 @@ export interface NativeTransport {
   ): Promise<BridgeOutcome<NativeResponseMessage>>;
 }
 
+const K_REJ = "rejected" as const;
+const K_CAN = "cancelled" as const;
+const E_UNAVAIL = "transport_unavailable" as const;
+
 function validateNativeReply(
   rawReply: unknown,
   expectedRequestId: string,
   decodeResponse: (raw: unknown) => ContractResult<NativeResponseMessage>,
 ): BridgeOutcome<NativeResponseMessage> {
-  if (rawReply === undefined || rawReply === null) {
-    return failedOutcome(
-      "rejected",
-      createBridgeError("transport_unavailable", null, expectedRequestId, true),
-      1,
-    );
-  }
+  if (rawReply == null) return failSend(K_REJ, E_UNAVAIL, null, expectedRequestId, 1, true);
   const wireRejection = parseBridgeRejectionWire(rawReply);
-  if (wireRejection !== null) return failedOutcome("rejected", wireRejection, 1);
+  if (wireRejection !== null) return failedOutcome(K_REJ, wireRejection, 1);
   const decoded = decodeResponse(rawReply);
   if (!decoded.ok) {
-    return failedOutcome("rejected", mapContractDecodeError(decoded.error, expectedRequestId), 1);
+    return failedOutcome(K_REJ, mapContractDecodeError(decoded.error, expectedRequestId), 1);
   }
-  if (decoded.value.requestId !== expectedRequestId) {
-    return failedOutcome(
-      "rejected",
-      createBridgeError("correlation_mismatch", "requestId", expectedRequestId),
-      1,
-    );
-  }
-  return Object.freeze({ kind: "ok", value: decoded.value, attempts: 1 });
+  return decoded.value.requestId !== expectedRequestId
+    ? failedOutcome(
+        K_REJ,
+        createBridgeError("correlation_mismatch", "requestId", expectedRequestId),
+        1,
+      )
+    : Object.freeze({ kind: "ok", value: decoded.value, attempts: 1 });
 }
 
 export type RawNativeInvoker = (application: string, message: unknown) => Promise<unknown>;
@@ -97,70 +94,46 @@ export function createSafariNativeTransportWithDecoder(
       sendOpts: NativeSendOptions,
     ): Promise<BridgeOutcome<NativeResponseMessage>> {
       const reqId = request.requestId;
-      const nativeRuntime = api?.runtime as SafariNativeRuntimeApi | undefined;
+      const rt = api?.runtime as SafariNativeRuntimeApi | undefined;
       const sendNative: RawNativeInvoker | undefined =
         options.invokeNative ??
-        (nativeRuntime?.sendNativeMessage !== undefined
-          ? (app, msg) => nativeRuntime.sendNativeMessage?.(app, msg) ?? Promise.resolve(undefined)
+        (rt?.sendNativeMessage
+          ? (app, msg) => rt.sendNativeMessage?.(app, msg) ?? Promise.resolve(undefined)
           : undefined);
-      if (sendNative === undefined) {
-        return Promise.resolve(failSend("rejected", "transport_unavailable", null, reqId, 0));
-      }
-      if (sendOpts.signal?.aborted === true) {
-        return Promise.resolve(failSend("cancelled", "cancelled", null, reqId, 0));
-      }
+      if (!sendNative) return Promise.resolve(failSend(K_REJ, E_UNAVAIL, null, reqId, 0));
+      if (sendOpts.signal?.aborted) return Promise.resolve(failSend(K_CAN, K_CAN, null, reqId, 0));
       if (!Number.isFinite(sendOpts.timeoutMs) || sendOpts.timeoutMs <= 0) {
-        return Promise.resolve(failSend("rejected", "deadline_expired", "timeoutMs", reqId, 0));
+        return Promise.resolve(failSend(K_REJ, "deadline_expired", "timeoutMs", reqId, 0));
       }
-
       const wireRequest = encodeContractMessageObject(request);
       return new Promise<BridgeOutcome<NativeResponseMessage>>((resolve) => {
         let settled = false;
-        const onAbort = (): void => {
-          finish(failSend("cancelled", "cancelled", null, reqId, 1));
+        const onAbort = () => {
+          finish(failSend(K_CAN, K_CAN, null, reqId, 1));
         };
         const timerId = setTimeout(() => {
-          finish(
-            failedOutcome(
-              "timed_out",
-              createBridgeError("timeout", "deadline", request.requestId),
-              1,
-            ),
-          );
+          finish(failSend("timed_out", "timeout", "deadline", reqId, 1));
         }, sendOpts.timeoutMs);
-        const finish = (outcome: BridgeOutcome<NativeResponseMessage>): void => {
+        const finish = (outcome: BridgeOutcome<NativeResponseMessage>) => {
           if (settled) return;
           settled = true;
           clearTimeout(timerId);
           sendOpts.signal?.removeEventListener("abort", onAbort);
           resolve(outcome);
         };
+        const onUnavail = () => {
+          if (settled) sendOpts.onLateReply?.(reqId);
+          else finish(failSend(K_REJ, E_UNAVAIL, null, reqId, 1, true));
+        };
         sendOpts.signal?.addEventListener("abort", onAbort, { once: true });
-
-        let pending: Promise<unknown>;
         try {
-          pending = sendNative(DEFAULT_NATIVE_APPLICATION_ID, wireRequest);
+          sendNative(DEFAULT_NATIVE_APPLICATION_ID, wireRequest).then((raw) => {
+            if (settled) sendOpts.onLateReply?.(reqId);
+            else finish(validateNativeReply(raw, reqId, decodeResponse));
+          }, onUnavail);
         } catch {
-          finish(failSend("rejected", "transport_unavailable", null, reqId, 1, true));
-          return;
+          finish(failSend(K_REJ, E_UNAVAIL, null, reqId, 1, true));
         }
-
-        pending.then(
-          (rawReply) => {
-            if (settled) {
-              sendOpts.onLateReply?.(reqId);
-              return;
-            }
-            finish(validateNativeReply(rawReply, reqId, decodeResponse));
-          },
-          () => {
-            if (settled) {
-              sendOpts.onLateReply?.(reqId);
-              return;
-            }
-            finish(failSend("rejected", "transport_unavailable", null, reqId, 1, true));
-          },
-        );
       });
     },
   };

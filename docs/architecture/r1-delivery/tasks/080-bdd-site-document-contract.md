@@ -4,12 +4,12 @@ trail: J
 repository: github.com/bajor/unpolar-sites
 depends_on: ["080"]
 verifies: "080"
-status: Deferred
-release: R5
+status: Merged
 ---
-# 080-bdd. Gherkin scenarios for 080: Site document format, validator and fixtures
+# 080-bdd. Inline behavioral specs for 080: Site document format, validator and fixtures
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only.md)): this card waits for R5 (after both `R4-08` and `BYOM-01` close; [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)), and does not run in R1, R2 or R3.
+**Promoted to R1 and merged inline, 2026-12-30** ([ADR-0064](../../adr/0064-architecture-review-hardening.md), [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)):
+implemented directly inside card `080`'s PR via native Vitest tests.
 
 **[user requirement, 2026-11-29 UTC]** Show with Gherkin scenarios that the
 merged task [080](080-site-document-contract.md) defines the site document in

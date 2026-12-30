@@ -271,20 +271,26 @@ transfer consent (`EPH-01`) only if the user chooses to buy one.
    Privacy Policy. I understand that the filters I write can reveal my
    political views and stay only on this device, and I agree to use unpolar
    on my device as described." The R1 agreement states that unpolar collects
-   nothing and describes no collection, marks, personal models, imported
-   sites, exports, iCloud sync or Premium as a feature
-   ([ADR-0064](adr/0064-architecture-review-hardening.md)). Until the user
+   nothing and describes no collection, marks, personal models, custom model
+   imports, exports, iCloud sync or Premium as a feature (while accurately
+   describing R1's user-pasted declarative site documents per
+   [ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md);
+   [ADR-0064](adr/0064-architecture-review-hardening.md)). Until the user
    accepts, the app shows only that screen and the Safari extension does
    nothing: it reads, classifies and stores nothing, and pages stay
    unchanged.
 2. **The summary states at least:**
    - **In R1:**
-     - unpolar reads item text only on bundled supported sites (`X` and
-       `Instagram` in R1) that are on and allowed in Safari; every supported
-       site is on until the user turns it off, and a site turned off stays
-       off ([section 6](06-plugin-architecture.md#choosing-sites)); unpolar
-       classifies text on the device, and on a site with no active filter it
-       dims nothing;
+     - unpolar reads item text only on active supported sites (bundled `X` and
+       `Instagram` defaults, which the user can remove or restore, and any
+       declarative JSON site document the user pastes into the app) that are on
+       and allowed in Safari; unpolar does not review, fetch, or auto-update
+       pasted site documents; every active site is on until the user turns it
+       off, and a site turned off stays off
+       ([section 6](06-plugin-architecture.md#choosing-sites),
+       [ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md));
+       unpolar classifies text on the device, and on a site with no active
+       filter it dims nothing;
      - the user writes the filters; unpolar sets none, filters can reveal
        political views and are protected as sensitive data (31.1), and each
        covered item shows which filter covered it;
@@ -295,8 +301,8 @@ transfer consent (`EPH-01`) only if the user chooses to buy one.
        protected by FileVault only if turned on;
      - model results can be wrong and any item can be revealed;
      - how to delete local settings/filters and how to withdraw.
-   - **Added in R2–R6:** unpolar collects nothing; from R5 the user may paste
-     a site document or import any compliant custom dense model
+   - **Added in R2–R6:** unpolar collects nothing; from R5 the user may import
+     any compliant custom dense model
      ([section 36](36-custom-model-verification-and-import.md)), and from R6
      a release file the project published, all user-controlled without
      developer review; the app downloads no model.
@@ -341,7 +347,8 @@ transfer consent (`EPH-01`) only if the user chooses to buy one.
    withdrawal.
 6. **Sites and Safari access.** After the agreement, onboarding shows every
    site plugin, all on, with what unpolar reads on each, and the user turns
-   off any site they do not want. An imported site (R5+) is shown the same way,
+   off any site they do not want. An imported site (R1+, [ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md))
+   is shown the same way,
    with its patterns and selectors instead of a description, and the popup's
    Allow button asks Safari for its hosts. Before guiding the user to Safari's
    extension settings (via `SFSafariApplication.showPreferencesForExtension` on
@@ -352,9 +359,10 @@ transfer consent (`EPH-01`) only if the user chooses to buy one.
    sites in Safari.
 7. **Always reachable in Settings:**
    - **R1:** the agreement and its version, the consent record, the
-     site list with its switches (section 6), filter and decision-wait
-     settings, withdrawal and the acknowledgements.
-   - **R5 (in addition):** imported site documents, imported dense models and
+     unified Sites list with switches, removal, **Restore defaults**, and
+     Import Site + `(i)` AI authoring sheet (section 6, [ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)),
+     filter and decision-wait settings, withdrawal and the acknowledgements.
+   - **R5 (in addition):** imported dense models and
      the model choice of this device with rollback.
    - **R6 (in addition):** imported project releases with their measurement
      record and model card.
@@ -382,8 +390,8 @@ the processing assessment in 31.9 addresses authority, not technical tests alone
 
 | Document | Must state (split by shipped edition, [ADR-0064](adr/0064-architecture-review-hardening.md)) |
 |---|---|
-| Terms of Use | **R1:** unpolar is free; it is provided as is to the extent applicable law allows, and consumers keep the mandatory rights of their country; the user writes their own filters and thresholds; model results are probabilities, can be wrong and are not judgments about facts or people; any item can be revealed; unpolar is not a parental-control, safety or moderation tool; the code is Apache-2.0; Apple's TestFlight terms govern R1 external beta distribution (and Apple's standard EULA governs post-R1 App Store distribution, [ADR-0069](adr/0069-r1-testflight-beta-and-website-invitations.md)); how to contact the developer (zero mention of collection, imported models, imported sites, iCloud or Premium in R1). **Added in R5+:** imported models and imported site documents are the user's responsibility. **Added in R8 (sketch):** terms for the optional one-time paid automated training run (never a subscription), exact parity with free DIY R7, withholding/refund rules when `MEAS-04` blocks a model (`R8-01`, [ADR-0088](adr/0088-r6-optional-paid-one-time-automated-personalized-training.md)) |
-| Privacy Policy | **R1:** who the developer is and how to contact them; that the developer collects no data (31.1); what the app reads and processes strictly on the device (for each item only the first part of its text, up to a fixed limit) and that nothing browsed is stored and nothing leaves the device; that it reads only on bundled supported sites (`X` and `Instagram`) that are on, every one on until the user turns it off, with the list of site plugins and what each reads shown in the app from the site catalog; that filters, settings, and aggregate device-local performance tuning counters (containing zero browsing text, domains, filter names, or timestamps, [ADR-0097](adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)) stay only on this device, excluded from device backups (and on Mac protected by FileVault only if enabled); how to delete all local filters/settings/tuning stats and withdraw the agreement; the user's rights; no tracking, advertising or sale of data; how changes are announced (zero mention of collection, redaction, iCloud sync, exports or Premium in R1). **Added in R5 and later:** that the developer collects nothing in R1–R7, that imported site documents and models stay on the device where they were imported, and that R1–R7 download no model. **Added in R7:** that optional local pair collection starts off by default, stores opted-in pairs and active filter snapshots exclusively on this device (never sent to the developer and never synced), can reveal political or personal views, and can be inspected, deleted or exported locally solely by the user (explicitly noting that exported files leave app protection and should stay strictly local on the user's machine for the offline local-only pipeline rather than being uploaded to external APIs or remote servers; [ADR-0087](adr/0087-r5-local-opt-in-collection-ai-attribution-and-generalization-guard.md)). **Added in R8 (sketch):** zero background collection; only an explicit user-purchased, per-run-consented one-time automated training run transmits the previewed R7 export bundle (GDPR Art. 9 special-category data) to named ephemeral compute infrastructure and payment processors for single-user execution using strictly local self-hosted open-weights teacher models for data labeling and fine-tuned model verification (zero external third-party AI/LLM API processors and default-deny outbound worker egress) and immediate zero-retention deletion (`EPH-01`, `R8-01`, [ADR-0088](adr/0088-r6-optional-paid-one-time-automated-personalized-training.md)) |
+| Terms of Use | **R1:** unpolar is free; it is provided as is to the extent applicable law allows, and consumers keep the mandatory rights of their country; the user writes their own filters and thresholds; model results are probabilities, can be wrong and are not judgments about facts or people; any item can be revealed; unpolar is not a parental-control, safety or moderation tool; the code is Apache-2.0; Apple's TestFlight terms govern R1 external beta distribution (and Apple's standard EULA governs post-R1 App Store distribution, [ADR-0069](adr/0069-r1-testflight-beta-and-website-invitations.md)); user-pasted declarative site documents are the user's responsibility and are not reviewed, fetched, or auto-updated by unpolar ([ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)); how to contact the developer (zero mention of collection, imported models, iCloud or Premium in R1). **Added in R5+:** imported models are the user's responsibility. **Added in R8 (sketch):** terms for the optional one-time paid automated training run (never a subscription), exact parity with free DIY R7, withholding/refund rules when `MEAS-04` blocks a model (`R8-01`, [ADR-0088](adr/0088-r6-optional-paid-one-time-automated-personalized-training.md)) |
+| Privacy Policy | **R1:** who the developer is and how to contact them; that the developer collects no data (31.1); what the app reads and processes strictly on the device (for each item only the first part of its text, up to a fixed limit) and that nothing browsed is stored and nothing leaves the device; that it reads only on active supported sites (bundled `X` and `Instagram` defaults plus any user-pasted declarative site document, [ADR-0098](adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)) that are on and allowed in Safari, every active one on until the user turns it off, with the list of active sites and what each reads shown in the app; that filters, imported site documents, settings, and aggregate device-local performance tuning counters (containing zero browsing text, domains, filter names, or timestamps, [ADR-0097](adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)) stay only on this device, excluded from device backups (and on Mac protected by FileVault only if enabled); how to delete all local filters/settings/tuning stats and withdraw the agreement; the user's rights; no tracking, advertising or sale of data; how changes are announced (zero mention of collection, redaction, iCloud sync, exports or Premium in R1). **Added in R5 and later:** that the developer collects nothing in R1–R7, that imported models stay on the device where they were imported, and that R1–R7 download no model. **Added in R7:** that optional local pair collection starts off by default, stores opted-in pairs and active filter snapshots exclusively on this device (never sent to the developer and never synced), can reveal political or personal views, and can be inspected, deleted or exported locally solely by the user (explicitly noting that exported files leave app protection and should stay strictly local on the user's machine for the offline local-only pipeline rather than being uploaded to external APIs or remote servers; [ADR-0087](adr/0087-r5-local-opt-in-collection-ai-attribution-and-generalization-guard.md)). **Added in R8 (sketch):** zero background collection; only an explicit user-purchased, per-run-consented one-time automated training run transmits the previewed R7 export bundle (GDPR Art. 9 special-category data) to named ephemeral compute infrastructure and payment processors for single-user execution using strictly local self-hosted open-weights teacher models for data labeling and fine-tuned model verification (zero external third-party AI/LLM API processors and default-deny outbound worker egress) and immediate zero-retention deletion (`EPH-01`, `R8-01`, [ADR-0088](adr/0088-r6-optional-paid-one-time-automated-personalized-training.md)) |
 | Acknowledgements | license texts and notices of the actual shipped assets and dependencies, including the bundled model, Public Suffix List and runtime assets in R1 (no standalone capture tokenizer is shipped, [ADR-0064](adr/0064-architecture-review-hardening.md)), generated from root `licenses.yaml` and the lock files; model-specific notices follow section 14 |
 | AI notice | from R1 ([ADR-0034](adr/0034-inference-ships-in-r1.md)), in onboarding and Settings: unpolar uses machine-learning models on the device; they make mistakes; dimming is a suggestion the user controls. Platforms without a qualified R1 model do not ship R1 ([section 25.4](25-roadmap.md#254-releases-after-bootstrap)) |
 
@@ -413,7 +421,7 @@ Store declarations, checked at release (for TestFlight External Beta in R1 per [
   `platform/apple/shared/legal/r1-release-assessment.yaml` with required fields `schema`,
   `release` (`R1`), `owner_signoff_date_utc`,
   `owner_legal_identity`, `eu_dsa_trader_status` (`deferred_until_app_store` in R1 beta or confirmed status), `scope_confirmation`
-  (zero collection, zero imported models/sites, zero iCloud sync, TestFlight external beta distribution), and
+  (zero collection, zero imported models, user-pasted declarative site documents only per ADR-0098, zero iCloud sync, TestFlight external beta distribution), and
   `checklists` (`gdpr_r1`, `eprivacy`, `ai_act_minimal_risk`, `eu_dsa_art30_31`).
 
 **[assumption]** Under the EU AI Act, unpolar's models are a minimal-risk

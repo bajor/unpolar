@@ -380,8 +380,8 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
         catalog = json.loads((REPO_ROOT / "shared/contracts/sites/catalog.json").read_text(encoding="utf-8"))
         catalog_hosts = [m["pattern"] for s in catalog.get("sites", []) for m in s.get("matches", [])]
         self.assertEqual(manifest.get("manifest_version"), 3)
-        self.assertEqual(manifest.get("permissions"), ["nativeMessaging", "storage", "tabs"])
-        self.assertNotIn("optional_host_permissions", manifest)
+        self.assertEqual(manifest.get("permissions"), ["nativeMessaging", "scripting", "storage", "tabs"])
+        self.assertEqual(manifest.get("optional_host_permissions"), ["https://*/*"])
         self.assertEqual(manifest.get("host_permissions", []), catalog_hosts)
         self.assertNotIn("<all_urls>", json.dumps(manifest))
 
@@ -784,13 +784,14 @@ class AppleTargetSkeletonsTests(unittest.TestCase):
                 )
 
         # Confirm every source path in project.yml belongs strictly to platform/apple/{shared,ios,macos},
-        # perf/, or the generated shared site catalog resource.
+        # perf/, or the generated/pinned shared site resources (catalog.json, public_suffix_list.dat).
         allowed_prefixes = (
             "platform/apple/shared/",
             "platform/apple/ios/",
             "platform/apple/macos/",
             "perf/",
             "shared/contracts/sites/catalog.json",
+            "shared/contracts/sites/public_suffix_list.dat",
         )
         for target_name, target in spec["targets"].items():
             for src in target.get("sources", []):

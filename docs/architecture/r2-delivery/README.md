@@ -76,13 +76,15 @@ Post-R1 delivery is split into seven clean releases
   deferral of Android in `R4-01` removes `"R4-06"` from `R4-05` and `"R4-07"`
   from `R4-08`, never blocking desktop delivery or R5 unlock. Zero BYOM,
   imported sites, training, collection, or paid code.
-- **R5 (BYOM, Core ML ANE, imported sites — after R4 `R4-08`):** gated by the hard R5
+- **R5 (BYOM and Core ML ANE — after R4 `R4-08`):** gated by the hard R5
   pre-implementation design blocker
   [BYOM-01](tasks/BYOM-01-custom-model-verification-architecture.md)
   ([section 36](../36-custom-model-verification-and-import.md)), covering
   `BYOM-02`..`BYOM-07`, `077`, `FV-04`, `ANE-01`, `tok-unigram-spm` /
-  `tok-wordpiece` when a BYOM model needs them, imported site documents
-  (`080`–`082a`, `SITE-R5-01`), and Bombadil Safari recheck (`BMB-R5-01`).
+  `tok-wordpiece` when a BYOM model needs them, and Bombadil Safari recheck
+  (`BMB-R5-01`). Imported site documents (`080`–`082a`), removable defaults
+  with Restore defaults, and Sites UI `(i)` AI instructions (`URL-01`) moved to
+  R1 per [ADR-0098](../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md).
 - **R6 (Open model tuning & full CUDA builds):** full `windows-cuda` and
   `linux-cuda` engine builds (`ENG-R6-01`), the Apache-2.0 training framework `github.com/bajor/unpolar-post-training`
   (`066b`, `066e`, `066f`, `066h`, `066j`, `078d`), loops `L0`, `L1`, `L2`,
@@ -143,8 +145,7 @@ the identical R7 DIY workflow (zero subscriptions):
   [section 36](../36-custom-model-verification-and-import.md) (`REQ-USER-MODELS`);
   dense models only, no mixture of experts (`BYOM-06`,
   [ADR-0082](../adr/0082-dense-models-only-no-moe.md)), plus product TLA+ models (`FV-04`).
-- **R5 — Core ML / ANE (`MLState`) fallback (`ANE-01`):** an optional Core ML / ANE (`MLState`) fallback backend behind unchanged `DecisionEngine` / `InferencePort` ([ADR-0072](../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)), explicitly deferred to R5 ([ADR-0084](../adr/0084-r2-engine-first-type-design-and-hardening.md)). Track `DTI` (`DTI-01`..`DTI-03`) is withdrawn ([ADR-0083](../adr/0083-withdraw-deterministic-inference.md)).
-- **R5 — Imported site documents** (`080`–`082a`).
+- **R5 — Core ML / ANE (`MLState`) fallback (`ANE-01`):** an optional Core ML / ANE (`MLState`) fallback backend behind unchanged `DecisionEngine` / `InferencePort` ([ADR-0072](../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)), explicitly deferred to R5 ([ADR-0084](../adr/0084-r2-engine-first-type-design-and-hardening.md)). Track `DTI` (`DTI-01`..`DTI-03`) is withdrawn ([ADR-0083](../adr/0083-withdraw-deterministic-inference.md)). Imported site documents (`080`–`082a`) moved to R1 per [ADR-0098](../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md).
 
 **R6 is full CUDA builds and the project's open model tuning [user requirement, 2026-12-21; amended 2026-12-24]
 ([ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
@@ -287,9 +288,10 @@ sites)**, and **R6 (open model tuning and full CUDA builds)**:
 - **R5 tracks** wait for R4 closure (`R4-08`) and owner approval of
   **[BYOM-01](tasks/BYOM-01-custom-model-verification-architecture.md)** (the
   hard pre-implementation gate for R5):
-  `BYOM-02`..`BYOM-06` (with `077`), `FV-04`, `ANE-01`, optional
-  `tok-unigram-spm`/`tok-wordpiece` if needed by a BYOM model, imported
-  site documents (`080`–`082a`), and Bombadil recheck (`BMB-R5-01`).
+  `BYOM-02`..`BYOM-07` (with `077`), `FV-04`, `ANE-01`, optional
+  `tok-unigram-spm`/`tok-wordpiece` if needed by a BYOM model, and Bombadil
+  recheck (`BMB-R5-01`). Imported site documents (`080`–`082a`) shipped in R1
+  ([ADR-0098](../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)).
 - **R6 tracks** run after R5: full `windows-cuda` and `linux-cuda` engine
   builds (`ENG-R6-01`), the training
   repository's bootstrap (`066b`/`066e`/`066f`/`066h`/`066j`/`078d`), then
@@ -328,7 +330,7 @@ differences:
    blocks `R4-05`, `R4-08`, or desktop delivery.
    Design-only card `BYOM-01` (`unpolar-architecture`, `depends_on: ["065a"]`)
    may be drafted and owner-approved early, while no R5 implementation card
-   (`BYOM-02`..`BYOM-07`, `077`, `ANE-01`, `FV-04`, `080`..`082a`, `BMB-R5-01`)
+   (`BYOM-02`..`BYOM-07`, `077`, `ANE-01`, `FV-04`, `BMB-R5-01`)
    starts before both `R4-08` and `BYOM-01` close
    ([ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
    No R6 card starts before R5 ships, no R7 card starts before R6 ships
@@ -382,7 +384,7 @@ product-side measurement records live under `performance/measurements/` (not
 | R4-PLAT (R4, limits, engine & Vulkan/Android opt) | R4-01 (hard R4 Chrome/Firefox/Android limits & floor gate, owner approval), R4-02 (Windows/Linux native engine builds inheriting R3 engine), R4-06 (Android `arm64` CPU `16 KiB` engine profile), R4-05 (Windows/Linux Vulkan `coopmat`/cache & Android `arm64` CPU optimization pass), R4-08 (R4 release sign-off, CWS/AMO/desktop/Android distribution, `unpolar-performance` & R5 unlock, owner gate) | `github.com/bajor/unpolar-architecture` (R4-01), `github.com/bajor/unpolar-inference` (R4-02, R4-05, R4-06), `github.com/bajor/unpolar` (R4-08) |
 | R4-EXT (R4, Chrome/Firefox & Android apps) | R4-03 (desktop Chrome & Firefox MV3 extensions, `unpolar-host` & `PLAT-01`), R4-04 (Windows/Linux/macOS desktop Chrome & Firefox installers & E2E), R4-07 (Android companion app, authenticated `127.0.0.1` loopback, Firefox for Android MV3 extension & `floor-android` E2E) | `github.com/bajor/unpolar` (reusing bundled `@unpolar/sites` from `github.com/bajor/unpolar-sites`) |
 | BYOM (R5, blocker first) | BYOM-01 (hard R5 blocker), BYOM-02 to BYOM-07 (+ 077) | `github.com/bajor/unpolar-architecture` (BYOM-01), `github.com/bajor/unpolar-inference` (BYOM-02/03/06), `github.com/bajor/unpolar` (BYOM-04/05/07, 077) |
-| ANE & Imported Sites (R5) | ANE-01 (Core ML ANE fallback), 080..082a and SITE-R5-01 (imported site documents + AI prompt & `URL-01`) | `github.com/bajor/unpolar-inference` (ANE-01), `github.com/bajor/unpolar-sites` and `github.com/bajor/unpolar` (080..082a, SITE-R5-01) |
+| ANE (R5) | ANE-01 (Core ML ANE fallback; imported sites `080`–`082a` moved to R1 per ADR-0098) | `github.com/bajor/unpolar-inference` (ANE-01) |
 | L0 (R6) | L0-01 to L0-09 | `github.com/bajor/unpolar-post-training`. In `unpolar-architecture`: L0-06 writes a measurement record and updates section 18 (`unpolar` refreshes `architecture.lock.json`) |
 | L1 (R6) | L1-01 to L1-05 | `github.com/bajor/unpolar-post-training`. In `unpolar-architecture`: L1-04 writes a measurement record and updates section 18 (`unpolar` refreshes `architecture.lock.json`) |
 | D (R6) | D-01, D-02 and D-03 | `github.com/bajor/unpolar-post-training` for D-01, `github.com/bajor/unpolar` for D-02 and D-03; the owner creates the public Hugging Face repositories |
@@ -471,14 +473,14 @@ R2 (Engine-first before mid-2027 -- unblocked from BYOM-01, ADR-0084/0085):
                                                     unlocks R5; R4-01 Android
                                                     deferral never blocks R4)
    |
-   +--> R5 (BYOM, Core ML ANE, imported sites, after R4 ships):
+   +--> R5 (BYOM and Core ML ANE, after R4 ships; imported sites in R1):
         [BYOM-01] (HARD R5 DESIGN BLOCKER, owner approval) + [R4-08]
            |
            +--> [BYOM-02] -> [BYOM-03] -> [BYOM-04] (<- [077]) -> [BYOM-05]
            +--> [BYOM-06] (waits BYOM-02; gates BYOM-05, BYOM-07)
            +--> [FV-04] (waits BYOM-04)
-           +--> [ANE-01], imported sites (080..082a; 081 -> [SITE-R5-01])
-           +--> [BYOM-04] + [BYOM-06] + [SITE-R5-01] -> [BYOM-07] (URL-01)
+           +--> [ANE-01]
+           +--> [BYOM-04] + [BYOM-06] + [081] -> [BYOM-07] (URL-01)
         [BMB-R2-01] + [R4-08] --> [BMB-R5-01] (Bombadil Safari check again)
 
 R6 (open model tuning and full CUDA builds, after R5 ships):
@@ -520,7 +522,7 @@ R8 (sketch: optional one-time paid auto personalized training, after R7):
                          +--> [R8-04] +--> [R8-05] (E2E parity & sign-off)
                               (app checkout/upload)
 
-Not drawn: R5 imported sites (080..082a) wait for BYOM-01 + R4-08. Card 071
+Not drawn: imported sites (080..082a) moved to R1 per ADR-0098. Card 071
 stays in R1 inference; late R1 071c creates unpolar-post-training solely for
 BF16 trim + Q4 quantization (ADR-0077). O11/O13 may run on the Rust engine
 post-cutoff. ENG-06 keeps any R2 release from holding llama.cpp.
@@ -770,18 +772,9 @@ Adds no R1 or R2 gate and keeps `InferencePort` unchanged.
 
 - [ANE-01 Core ML / ANE (`MLState`) fallback backend behind `DecisionEngine`](tasks/ANE-01-coreml-ane-mlstate-backend.md)
 
-### Imported sites AI authoring prompt (R5 Free)
-
-**[user requirement, 2026-12-26 UTC; [ADR-0086](../adr/0086-in-app-ai-authoring-prompts-and-url-freshness.md)]**
-Adds a local **"Copy AI instructions to create your own site"** button on the
-R5 Import Site screen ([081](../r1-delivery/tasks/081-site-import-and-list.md))
-and produces the shared `urls.json` manifest and `URL-01` freshness gate.
-
-- [SITE-R5-01 Sites UI: "Copy AI instructions to create your own site" button and URL freshness check (`URL-01`)](tasks/SITE-R5-01-sites-ui-copy-ai-instructions-and-url-check.md) (builds on [081](../r1-delivery/tasks/081-site-import-and-list.md))
-
 ### Withdrawn tracks
 
-Track COL (`COL-01`..`COL-03`) and card `P2-01` are withdrawn ([ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)), and track DTI (`DTI-01`..`DTI-03`) is withdrawn ([ADR-0083](../adr/0083-withdraw-deterministic-inference.md)); their files keep the earlier design as a record.
+Track COL (`COL-01`..`COL-03`) and card `P2-01` are withdrawn ([ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md)), track DTI (`DTI-01`..`DTI-03`) is withdrawn ([ADR-0083](../adr/0083-withdraw-deterministic-inference.md)), and `SITE-R5-01` is withdrawn (folded into R1 card [081](../r1-delivery/tasks/081-site-import-and-list.md) by [ADR-0098](../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)); their files keep the earlier design as a record.
 
 ### L0. One run, end to end (R6)
 

@@ -722,8 +722,10 @@ def _check_platform_conventions_and_defaults(
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         if manifest.get("manifest_version") != 3:
             conv_issues.append("Safari extension manifest_version must be 3")
-        if "optional_host_permissions" in manifest:
-            conv_issues.append("R1 Safari extension manifest must not declare optional_host_permissions")
+        if manifest.get("optional_host_permissions") != ["https://*/*"]:
+            conv_issues.append(
+                "R1 Safari extension manifest must declare exact optional_host_permissions ['https://*/*'] (ADR-0098)"
+            )
 
     results.append(
         UXCheckResult(

@@ -41,6 +41,7 @@ const TEST_REVISION: EffectiveStateRevision = Object.freeze({
   filterRevision: 1,
   decisionSettingsRevision: 1,
   modelGeneration: 1,
+  importedSiteRevision: 0,
 });
 
 function listSourceFiles(dir: string): string[] {
@@ -883,5 +884,43 @@ describe("Task 044 bounded browser observation (044-bdd)", () => {
     expect(lastWindow?.below).toEqual([]);
     expect((lastWindow?.visible.length ?? 0) <= 2).toBe(true);
     session.stopAndTeardown();
+  });
+
+  it("@task-082a @REQ-IMPORTED-SITES @entry-content-filtering-20261230-03 tears down observers immediately when live URL leaves supported match path", () => {
+    const feed = createSyntheticFeedHarness();
+    feed.insertItem("item-1", "Feed item body", 0);
+    let supported = true;
+    const plugin = {
+      ...feed.plugin,
+      matchesPage: () =>
+        supported ? ({ kind: "Supported" } as const) : ({ kind: "Unsupported" } as const),
+    };
+    const batches: ItemBatchRequestMessage[] = [];
+    const session = createBoundedObservationAdapter({
+      siteId: `imported-${"a".repeat(64)}`,
+      domain: "example.co.uk",
+      url: new URL("https://forum.example.co.uk/feed"),
+      getUrl: () =>
+        new URL(
+          supported ? "https://forum.example.co.uk/feed" : "https://forum.example.co.uk/settings",
+        ),
+      pageSessionId: "sess-082a-route",
+      effectiveRevision: TEST_REVISION,
+      activationToken: TEST_TOKEN,
+      plugin,
+      document: feed.document,
+      observerFactories: feed.observerFactories,
+      dispatchBatch: (b) => {
+        batches.push(b);
+      },
+    });
+    session.start();
+    expect(session.getStats().active).toBe(true);
+    expect(session.getStats().activeObserverCount).toBe(3);
+    supported = false;
+    feed.notifyMutations();
+    expect(session.getStats().active).toBe(false);
+    expect(session.getStats().activeObserverCount).toBe(0);
+    expect(batches).toHaveLength(0);
   });
 });

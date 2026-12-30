@@ -113,6 +113,10 @@ with a dated deferral note referencing `R4-01` (never falsely marked `Done`) so
      `REQ-REVEAL-PRECEDENCE`).
 5. **End-to-end qualification on owned `floor-android` (`DEV-REACH-01`):**
    - Run `DEV-REACH-01` preflight, then E2E journeys on **release** Firefox
+     (including both bundled `@unpolar/sites` plugins and an imported site
+     document granted via `"optional_host_permissions": ["https://*/*"]`
+     surviving browser restart via `scripting.registerContentScripts`,
+     `SITE-02`, [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md))
      for Android + the companion app on owned `floor-android`: pairing,
      scroll/dim/reveal on bundled `x` and `instagram` fixtures, stale-reply
      non-re-dimming, ungranted `host_permissions`, rogue-server impersonation

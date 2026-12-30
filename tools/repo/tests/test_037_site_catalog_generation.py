@@ -135,7 +135,7 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
         pin_res = check_pins(REPO_ROOT)
         self.assertTrue(pin_res.ok, pin_res.errors)
         assert pin_res.sites_pin is not None
-        self.assertEqual(pin_res.sites_pin.tag, "v1.2.0")
+        self.assertEqual(pin_res.sites_pin.tag, "v2.1.0")
 
         gen_res = check_generated_sites(REPO_ROOT)
         self.assertTrue(gen_res.ok, gen_res.errors)
@@ -144,9 +144,9 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
 
         live_manifest = json.loads((REPO_ROOT / PROD_MANIFEST_REL).read_text(encoding="utf-8"))
         self.assertEqual(live_manifest["manifest_version"], 3)
-        self.assertEqual(live_manifest["permissions"], ["nativeMessaging", "storage", "tabs"])
+        self.assertEqual(live_manifest["permissions"], ["nativeMessaging", "scripting", "storage", "tabs"])
         self.assertEqual(live_manifest["background"], {"scripts": ["background.js"], "persistent": False})
-        self.assertNotIn("optional_host_permissions", live_manifest)
+        self.assertEqual(live_manifest.get("optional_host_permissions"), ["https://*/*"])
         self.assertNotIn("<all_urls>", json.dumps(live_manifest))
 
         # Verify empty sites registry still generates empty catalog and hostless manifest.
@@ -566,7 +566,7 @@ class Task037SiteCatalogGenerationTests(unittest.TestCase):
             self.assertTrue(built.ok, built.errors)
             assert built.bundle is not None
             manifest = built.bundle.manifest_doc
-            self.assertNotIn("optional_host_permissions", manifest)
+            self.assertEqual(manifest.get("optional_host_permissions"), ["https://*/*"])
             self.assertEqual(len(manifest["content_scripts"]), 1)
             cs = manifest["content_scripts"][0]
             self.assertEqual(cs["js"], ["content-fixture-social.js"])

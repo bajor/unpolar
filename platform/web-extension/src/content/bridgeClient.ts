@@ -6,7 +6,9 @@
 import {
   CURRENT_CONTRACT_SCHEMA_VERSION,
   type ExtensionMessage,
+  type PageStateInertReply,
   decodeDefaultPageStateResponseObject,
+  decodePageStateInertObject,
   formatContractSchemaVersion,
 } from "@unpolar/shared-contracts";
 
@@ -21,7 +23,8 @@ import {
 } from "../bridgeTypes.js";
 import { getSafariExtensionApi } from "../browserApi.js";
 
-export type PageStateReply = Extract<ExtensionMessage, { readonly type: "PageStateResponse" }>;
+export type PageStateReply =
+  Extract<ExtensionMessage, { readonly type: "PageStateResponse" }> | PageStateInertReply;
 
 const DEFAULT_CONTENT_TIMEOUT_MS = 5000;
 
@@ -72,6 +75,13 @@ function validatePageStateReply(
       rejection,
       1,
     );
+  }
+  const inertDecoded = decodePageStateInertObject(rawReply);
+  if (inertDecoded !== null) {
+    if (inertDecoded.requestId !== reqId || inertDecoded.pageSessionId !== sessionId) {
+      return fail(REJ, "correlation_mismatch", "requestId", reqId, 1);
+    }
+    return { kind: "ok", value: inertDecoded, attempts: 1 };
   }
   const decoded = decodeDefaultPageStateResponseObject(rawReply);
   if (!decoded.ok) return failedOutcome(REJ, mapContractDecodeError(decoded.error, reqId), 1);

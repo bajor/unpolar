@@ -38,6 +38,20 @@ public enum FilterSettingsRecordCodecs: Sendable {
         "deviceSiteStateRevision",
         "seenSiteIds",
     ]
+    private static let importedSiteRevisionKeys: Set<String> = [
+        "schemaVersion",
+        "importedSiteRevision",
+        "documents",
+        "removedBundledSiteIds",
+    ]
+    private static let importedSiteEntryKeys: Set<String> = [
+        "digest",
+        "format",
+        "name",
+        "matches",
+        "registrableDomains",
+        "rawDocumentJson",
+    ]
 
     public static func encode(_ record: UserPreferencesRecord) -> [UInt8] {
         let choices: [PureJSONValue] = record.siteChoices.map { entry in
@@ -76,12 +90,7 @@ public enum FilterSettingsRecordCodecs: Sendable {
             else {
                 throw .corrupt
             }
-            let siteId: SiteId
-            do {
-                siteId = try SiteId(rawId)
-            } catch {
-                throw .corrupt
-            }
+            let siteId = try decodeStoredSiteId(rawId)
             entries.append(SitePreferenceEntry(siteId: siteId, enabled: enabled))
         }
         return try UserPreferencesRecord(
@@ -294,17 +303,141 @@ extension FilterSettingsRecordCodecs {
             guard case .string(let raw) = item else {
                 throw .corrupt
             }
-            do {
-                ids.append(try SiteId(raw))
-            } catch {
-                throw .corrupt
-            }
+            ids.append(try decodeStoredSiteId(raw))
         }
         return try DeviceSiteStateRecord(
             schemaVersion: schema,
             deviceSiteStateRevision: revision,
             seenSiteIds: ids
         )
+    }
+}
+
+extension FilterSettingsRecordCodecs {
+    public static func encode(_ record: ImportedSiteRevisionRecord) -> [UInt8] {
+        let encodedDocs: [PureJSONValue] = record.documents.map { doc in
+            .object([
+                "digest": .string(doc.digest.rawValue),
+                "format": .int(Int64(doc.format)),
+                "name": .string(doc.name),
+                "matches": .array(doc.matches.map { .string($0) }),
+                "registrableDomains": .array(doc.registrableDomains.map { .string($0.rawValue) }),
+                "rawDocumentJson": .string(doc.rawDocumentJson),
+            ])
+        }
+        return PureJSON.encodeCanonicalUTF8(
+            .object([
+                "schemaVersion": .int(Int64(record.schemaVersion)),
+                "importedSiteRevision": .int(record.importedSiteRevision),
+                "documents": .array(encodedDocs),
+                "removedBundledSiteIds": .array(record.removedBundledSiteIds.map { .string($0.rawValue) }),
+            ])
+        )
+    }
+
+    public static func decodeImportedSiteRevision(
+        _ bytes: [UInt8],
+        psl: PublicSuffixList? = nil,
+        nfcNormalize: (@Sendable (String) -> String)? = nil
+    ) throws(FilterSettingsStoreError) -> ImportedSiteRevisionRecord {
+        let (map, schema) = try parseRootObject(bytes, expectedKeys: importedSiteRevisionKeys)
+        guard case .int(let revision)? = map["importedSiteRevision"],
+            case .array(let rawDocs)? = map["documents"],
+            case .array(let rawRemoved)? = map["removedBundledSiteIds"]
+        else {
+            throw .corrupt
+        }
+        var docs: [ImportedSiteRecord] = []
+        docs.reserveCapacity(rawDocs.count)
+        for item in rawDocs {
+            docs.append(try decodeImportedSiteRecord(item, psl: psl, nfcNormalize: nfcNormalize))
+        }
+        var removedIds: [SiteId] = []
+        removedIds.reserveCapacity(rawRemoved.count)
+        for item in rawRemoved {
+            guard case .string(let raw) = item else { throw .corrupt }
+            let siteId = try decodeStoredSiteId(raw)
+            guard !siteId.isImported else { throw .corrupt }
+            removedIds.append(siteId)
+        }
+        return try ImportedSiteRevisionRecord(
+            schemaVersion: schema,
+            importedSiteRevision: revision,
+            documents: docs,
+            removedBundledSiteIds: removedIds
+        )
+    }
+
+    private static func decodeImportedSiteRecord(
+        _ raw: PureJSONValue,
+        psl: PublicSuffixList?,
+        nfcNormalize: (@Sendable (String) -> String)?
+    ) throws(FilterSettingsStoreError) -> ImportedSiteRecord {
+        guard case .object(let obj) = raw,
+            Set(obj.keys) == importedSiteEntryKeys,
+            case .string(let digestRaw)? = obj["digest"],
+            case .int(let rawFormat)? = obj["format"],
+            let format = Int(exactly: rawFormat),
+            case .string(let name)? = obj["name"],
+            case .array(let rawMatches)? = obj["matches"],
+            case .array(let rawDomains)? = obj["registrableDomains"],
+            case .string(let rawDocJson)? = obj["rawDocumentJson"]
+        else {
+            throw .corrupt
+        }
+        let digest: SHA256Digest
+        do {
+            digest = try SHA256Digest(digestRaw, field: "digest")
+        } catch {
+            throw .corrupt
+        }
+        let actualDigest = PureSHA256.digest(Array(rawDocJson.utf8))
+        guard actualDigest == digest else { throw .corrupt }
+
+        if format == SiteDocument.supportedFormatVersion, let psl {
+            guard
+                let validated = try? SiteDocumentValidator.validate(
+                    utf8Bytes: Array(rawDocJson.utf8), psl: psl, nfcNormalize: nfcNormalize),
+                validated.digest == digest
+            else {
+                throw .corrupt
+            }
+            return ImportedSiteRecord(imported: validated)
+        }
+
+        var matches: [String] = []
+        for elem in rawMatches {
+            guard case .string(let pat) = elem, pat.hasPrefix("https://") else { throw .corrupt }
+            matches.append(pat)
+        }
+        var domains: [RegistrableDomain] = []
+        for elem in rawDomains {
+            guard case .string(let rawDomain) = elem, let parsed = try? RegistrableDomain(rawDomain) else {
+                throw .corrupt
+            }
+            domains.append(parsed)
+        }
+        return try ImportedSiteRecord(
+            digest: digest,
+            format: format,
+            name: name,
+            matches: matches,
+            registrableDomains: domains,
+            rawDocumentJson: rawDocJson
+        )
+    }
+
+    private static func decodeStoredSiteId(_ raw: String) throws(FilterSettingsStoreError) -> SiteId {
+        if raw.hasPrefix(SiteId.importedPrefix) {
+            let hex = String(raw.dropFirst(SiteId.importedPrefix.count))
+            guard let digest = try? SHA256Digest(hex, field: "siteId") else { throw .corrupt }
+            return SiteId(importedDigest: digest)
+        }
+        do {
+            return try SiteId(raw)
+        } catch {
+            throw .corrupt
+        }
     }
 
     private static func decodeDomainFilter(

@@ -24,6 +24,7 @@ import {
   validateProbability,
   validateRemainingMs,
   validateSha256,
+  validateSiteId,
 } from "./primitives.js";
 import type { PureJsonValue } from "./pureJson.js";
 import {
@@ -247,7 +248,7 @@ export function decodeSiteIds(
   }
   const ids = mapResults(arr.value, (el) =>
     el.kind === "string"
-      ? validateIdentifier(el.value, "siteId", 64, true)
+      ? validateSiteId(el.value, "siteId")
       : contractErr("invalid_type", field, field),
   );
   if (!ids.ok) return ids;

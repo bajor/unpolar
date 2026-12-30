@@ -6,6 +6,8 @@
 
 import {
   CURRENT_CONTRACT_SCHEMA_VERSION,
+  type ContractCapability,
+  type ImportedSiteWireEntry,
   type NativeRequestMessage,
   type NativeResponseMessage,
   type PluginHealth,
@@ -20,23 +22,17 @@ import {
   type ExtensionMessageSender,
   type SafariExtensionApi,
 } from "../browserApi.js";
-import type {
-  PopupCommandReply,
-  PopupRequest,
-  PopupResponse,
-  PopupStatePayload,
-} from "../popupProtocol.js";
+import type { PopupRequest, PopupResponse, PopupStatePayload } from "../popupProtocol.js";
 import type { BackgroundBridgeOptions, BridgeCallOptions } from "./bridgeAdapter.js";
-import {
-  createSiteStatusCoordinator,
-  type SiteStatusCoordinator,
-} from "./siteStatusCoordinator.js";
+import type { SiteStatusCoordinator } from "./siteStatusCoordinator.js";
 import {
   computeToolbarBadgeText,
+  findMatchingImportedSite,
   formatConflictMessage,
   formatSiteStatusLine,
   matchTabUrlToSiteId,
   orderSitesForPopup,
+  resolveSafariAccessForPatterns,
   resolveSafariAccessForSite,
   syncToolbarBadge,
 } from "./statusPresentation.js";
@@ -49,6 +45,7 @@ export interface PopupBackgroundControllerOptions extends BackgroundBridgeOption
   readonly catalog?: SiteCatalog | undefined;
   readonly coordinator?: SiteStatusCoordinator | undefined;
   readonly getTabPluginHealth: (tabId: number | undefined, siteId: string) => PluginHealth;
+  readonly getImportedSites?: (() => readonly ImportedSiteWireEntry[]) | undefined;
   readonly hasTabPluginReport?:
     ((tabId: number | undefined, siteId: string) => boolean) | undefined;
   readonly onSiteStatusResponse?:
@@ -80,22 +77,9 @@ function isTrustedPopupSender(
   sender: ExtensionMessageSender | undefined,
   expectedId: string | undefined,
 ): boolean {
-  const senderTab: unknown = sender?.tab;
   return (
-    (senderTab === undefined || senderTab === null) &&
-    (expectedId === undefined ||
-      expectedId.length === 0 ||
-      sender?.id === undefined ||
-      sender.id === expectedId)
+    sender?.tab == null && (!expectedId || sender?.id === undefined || sender.id === expectedId)
   );
-}
-
-async function defaultResolveSafariAccess(
-  site: SiteCatalogEntry,
-  api: SafariExtensionApi | undefined,
-  currentTabUrl?: string,
-): Promise<SafariAccessState> {
-  return resolveSafariAccessForSite(site, api, currentTabUrl);
 }
 
 async function resolveActiveTab(
@@ -109,9 +93,9 @@ async function resolveActiveTab(
   if (typeof tabsApi?.query !== "function") return { tabId: undefined, tabUrl: undefined };
   try {
     let tabs = await tabsApi.query({ active: true, lastFocusedWindow: true });
-    if (tabs.length === 0) tabs = await tabsApi.query({ active: true, currentWindow: true });
-    const first = tabs.find((t) => t.active === true) ?? tabs[0];
-    return { tabId: first?.id, tabUrl: first?.url };
+    if (!tabs.length) tabs = await tabsApi.query({ active: true, currentWindow: true });
+    const t = tabs.find((x) => x.active) ?? tabs[0];
+    return { tabId: t?.id, tabUrl: t?.url };
   } catch {
     return { tabId: undefined, tabUrl: undefined };
   }
@@ -119,75 +103,75 @@ async function resolveActiveTab(
 
 function buildPopupPayload(
   catalog: SiteCatalog,
-  currentSiteId: string | null,
   tabUrl: string | undefined,
   tabId: number | undefined,
   accessMap: ReadonlyMap<string, SafariAccessState>,
-  response: Extract<NativeResponseMessage, { readonly type: "GetSiteStatusResponse" }>,
+  resp: Extract<NativeResponseMessage, { readonly type: "GetSiteStatusResponse" }>,
   hasReport: (tabId: number | undefined, siteId: string) => boolean,
+  matchTabSite: (tabUrl: string | undefined, catalog: SiteCatalog) => string | null,
   api: SafariExtensionApi | undefined,
 ): PopupStatePayload {
-  const byId = new Map(response.sites.map((e) => [e.siteId, e] as const));
-  const sites = orderSitesForPopup(catalog, currentSiteId).map((site) => {
-    const entry = byId.get(site.siteId);
-    const status = entry?.status ?? ({ kind: "paused", reason: "storageError" } as const);
-    const activeQuestions = entry?.activeQuestions ?? 0;
-    const safariAccess = accessMap.get(site.siteId) ?? "unknown";
-    const isCurrentTab = site.siteId === currentSiteId;
-    return {
-      siteId: site.siteId,
-      name: site.name,
-      reads: site.reads,
-      isCurrentTab,
-      status,
-      statusText: formatSiteStatusLine(
-        status,
+  const {
+    effectiveRevision,
+    consentStatus,
+    globalFilteringEnabled,
+    modelReadiness,
+    sites: respSites,
+    importedSites,
+  } = resp;
+  const active = (id: string | null | undefined) =>
+    id && respSites.some((e) => e.siteId === id) ? id : null;
+  const cur =
+    active(matchTabSite(tabUrl, catalog)) ??
+    active(findMatchingImportedSite(tabUrl, importedSites)?.siteId);
+  const sites = orderSitesForPopup(respSites, cur).flatMap(
+    ({ siteId, status, activeQuestions, isNew }) => {
+      const b = catalog.sites.find((s) => s.siteId === siteId);
+      const imp = importedSites.find((d) => d.siteId === siteId);
+      if (!b && !imp) return [];
+      const safariAccess = accessMap.get(siteId) ?? "unknown";
+      const isCurrentTab = siteId === cur;
+      const needsAccess = status.kind === "needsSafariAccess";
+      return [
         {
+          siteId,
+          name: imp?.name ?? b?.name ?? siteId,
+          reads: imp?.matches ?? b?.reads ?? [],
+          isImported: imp !== undefined,
+          matches: imp?.matches ?? b?.matches.map((m) => m.pattern) ?? [],
+          canRequestSafariAccess: imp !== undefined && needsAccess,
+          isCurrentTab,
+          status,
+          statusText: formatSiteStatusLine(
+            status,
+            {
+              activeQuestions,
+              safariAccess,
+              hasCurrentTabPluginReport: isCurrentTab && hasReport(tabId, siteId),
+            },
+            api,
+          ),
           activeQuestions,
+          isNew,
           safariAccess,
-          hasCurrentTabPluginReport: isCurrentTab && hasReport(tabId, site.siteId),
+          needsSafariGuidance: needsAccess,
         },
-        api,
-      ),
-      activeQuestions,
-      isNew: entry?.isNew ?? false,
-      safariAccess,
-      needsSafariGuidance: status.kind === "needsSafariAccess",
-    };
-  });
-  const currentPageState =
-    currentSiteId !== null
-      ? "supported"
-      : typeof tabUrl === "string" && tabUrl.length > 0
-        ? "unsupported"
-        : "unknown";
+      ];
+    },
+  );
+  const gKey = "popup_safari_access_guidance";
   return {
-    catalogEmpty: catalog.sites.length === 0,
-    currentSiteId,
-    currentPageState,
-    effectiveRevision: response.effectiveRevision,
-    consentStatus: response.consentStatus,
-    globalFilteringEnabled: response.globalFilteringEnabled,
-    modelReadiness: response.modelReadiness,
+    catalogEmpty: !catalog.sites.length && !importedSites.length,
+    currentSiteId: cur,
+    currentPageState: cur !== null ? "supported" : tabUrl ? "unsupported" : "unknown",
+    effectiveRevision,
+    consentStatus,
+    globalFilteringEnabled,
+    modelReadiness,
     sites,
     newSiteIds: sites.filter((s) => s.isNew).map((s) => s.siteId),
-    safariAccessGuidance: resolveLocalizedMessage(
-      api,
-      "popup_safari_access_guidance",
-      "popup_safari_access_guidance",
-    ),
+    safariAccessGuidance: resolveLocalizedMessage(api, gKey, gKey),
   };
-}
-
-function failReply<T extends PopupResponse["type"]>(
-  type: T,
-  requestId: string,
-  errorCode: string,
-): Extract<PopupResponse, { readonly type: T; readonly ok: false }> {
-  return { type, ok: false, requestId, errorCode } as Extract<
-    PopupResponse,
-    { readonly type: T; readonly ok: false }
-  >;
 }
 
 /** Create the background controller serving popup queries and preference mutations over the native bridge. */
@@ -195,133 +179,161 @@ export function createPopupBackgroundController(
   config: PopupBackgroundControllerOptions,
 ): PopupBackgroundController {
   const catalog = config.catalog ?? EMPTY_CATALOG;
-  const coordinator = config.coordinator ?? createSiteStatusCoordinator(config);
   const hasReport = config.hasTabPluginReport ?? (() => false);
-  const resolveAccess = config.resolveSafariAccess ?? defaultResolveSafariAccess;
+  const resolveAccess = config.resolveSafariAccess ?? resolveSafariAccessForSite;
   const matchTabSite = config.resolveCurrentSiteId ?? matchTabUrlToSiteId;
   const schemaVersion = formatContractSchemaVersion(CURRENT_CONTRACT_SCHEMA_VERSION);
+  const coord = config.coordinator;
+  const reqHead = (
+    requestId: string,
+    requiredCapabilities: readonly ContractCapability[] = [],
+  ) => ({
+    schemaVersion,
+    requiredCapabilities,
+    requestId,
+  });
+  const sendControl = (req: NativeRequestMessage, opts?: BridgeCallOptions) =>
+    coord
+      ? coord.sendControlRequest(req, opts)
+      : config.runner
+        ? config.runner.sendWithRetry(req, opts)
+        : config.transport.send(req, { timeoutMs: opts?.timeoutMs ?? 5000, signal: opts?.signal });
+  const queryStatus = (
+    requestId: string,
+    accessMap: ReadonlyMap<string, SafariAccessState>,
+    tabId: number | undefined,
+    opts?: BridgeCallOptions,
+  ) => {
+    const safariAccess = [...accessMap].map(([siteId, access]) => ({ siteId, access }));
+    return coord
+      ? coord.querySiteStatus({ requestId, safariAccess, tabId, options: opts })
+      : sendControl(
+          {
+            ...reqHead(requestId),
+            type: "GetSiteStatus",
+            safariAccess,
+            pluginHealth: safariAccess.map(({ siteId }) => ({
+              siteId,
+              health: config.getTabPluginHealth(tabId, siteId),
+            })),
+          },
+          opts,
+        );
+  };
+
+  const MALFORMED = "malformed_payload";
 
   async function fetchState(
     requestId: string,
     tabReq: { readonly tabId?: number | undefined; readonly tabUrl?: string | undefined },
-    options?: BridgeCallOptions,
+    opts?: BridgeCallOptions,
   ): Promise<
     | { readonly ok: true; readonly payload: PopupStatePayload }
     | { readonly ok: false; readonly errorCode: string }
   > {
     const tab = await resolveActiveTab(tabReq, config.api);
-    const currentSiteId = matchTabSite(tab.tabUrl, catalog);
-    const accessPairs = await Promise.all(
-      catalog.sites.map(async (site): Promise<readonly [string, SafariAccessState]> => [
-        site.siteId,
-        await resolveAccess(site, config.api, tab.tabUrl),
-      ]),
-    );
-    const outcome = await coordinator.querySiteStatus({
-      requestId,
-      safariAccess: accessPairs.map(([siteId, access]) => ({ siteId, access })),
-      tabId: tab.tabId,
-      options,
-    });
-    if (outcome.kind !== "ok") return { ok: false, errorCode: outcome.error.code };
-    if (outcome.value.type !== "GetSiteStatusResponse") {
-      return { ok: false, errorCode: "malformed_payload" };
+    const accessMap = new Map<string, SafariAccessState>();
+    const addImported = async (docs: readonly ImportedSiteWireEntry[]) => {
+      for (const d of docs) {
+        if (!accessMap.has(d.siteId)) {
+          accessMap.set(
+            d.siteId,
+            await resolveSafariAccessForPatterns(d.matches, config.api, tab.tabUrl),
+          );
+        }
+      }
+    };
+    for (const s of catalog.sites) {
+      accessMap.set(s.siteId, await resolveAccess(s, config.api, tab.tabUrl));
     }
-    if (config.onSiteStatusResponse !== undefined) {
-      await config.onSiteStatusResponse(outcome.value, tab.tabId);
-    } else {
-      await syncToolbarBadge(config.api, computeToolbarBadgeText(outcome.value));
+    await addImported(config.getImportedSites?.() ?? []);
+    const out = await queryStatus(requestId, accessMap, tab.tabId, opts);
+    if (out.kind !== "ok") return { ok: false, errorCode: out.error.code };
+    if (out.value.type !== "GetSiteStatusResponse") return { ok: false, errorCode: MALFORMED };
+    let resp = out.value;
+    if (resp.importedSites.some((d) => !accessMap.has(d.siteId))) {
+      await addImported(resp.importedSites);
+      const r2 = await queryStatus(`${requestId.slice(0, 120)}-imp`, accessMap, tab.tabId, opts);
+      if (r2.kind === "ok" && r2.value.type === "GetSiteStatusResponse") resp = r2.value;
     }
+    if (config.onSiteStatusResponse) await config.onSiteStatusResponse(resp, tab.tabId);
+    else await syncToolbarBadge(config.api, computeToolbarBadgeText(resp));
     return {
       ok: true,
       payload: buildPopupPayload(
         catalog,
-        currentSiteId,
         tab.tabUrl,
         tab.tabId,
-        new Map(accessPairs),
-        outcome.value,
+        accessMap,
+        resp,
         hasReport,
+        matchTabSite,
         config.api,
       ),
-    };
-  }
-
-  async function handleMutation(
-    req: Extract<PopupRequest, { readonly type: "PopupSetSiteFiltering" | "PopupSetFiltering" }>,
-    options?: BridgeCallOptions,
-  ): Promise<PopupCommandReply> {
-    const base = {
-      schemaVersion,
-      requiredCapabilities: [...CONTROL_CAPABILITIES],
-      requestId: req.requestId,
-      enabled: req.enabled,
-      expectedRevision: req.expectedRevision,
-    };
-    const nativeReq: NativeRequestMessage =
-      req.type === "PopupSetSiteFiltering"
-        ? { ...base, type: "SetSiteFiltering", siteId: req.siteId }
-        : { ...base, type: "SetFiltering" };
-
-    const out = await coordinator.sendControlRequest(nativeReq, options);
-    if (out.kind !== "ok") return failReply("PopupCommandReply", req.requestId, out.error.code);
-    if (out.value.type !== "SetFilteringResponse") {
-      return failReply("PopupCommandReply", req.requestId, "malformed_payload");
-    }
-    const reply = out.value;
-    const refreshed = await fetchState(`${req.requestId.slice(0, 120)}-sync`, req, options);
-    const rev = reply.effectiveRevision.preferencesRevision;
-    return {
-      type: "PopupCommandReply",
-      ok: true,
-      requestId: req.requestId,
-      committed: reply.committed,
-      committedRevision: rev,
-      conflictReason: reply.conflictReason,
-      conflictMessage:
-        !reply.committed && reply.conflictReason !== null
-          ? formatConflictMessage(reply.conflictReason, rev, config.api)
-          : null,
-      state: refreshed.ok ? refreshed.payload : null,
     };
   }
 
   async function handlePopupMessage(
     req: PopupRequest,
     sender: ExtensionMessageSender | undefined,
-    options?: BridgeCallOptions,
+    opts?: BridgeCallOptions,
   ): Promise<PopupResponse> {
-    if (!isTrustedPopupSender(sender, config.expectedExtensionId)) {
-      const replyType =
-        req.type === "PopupGetState"
-          ? "PopupStateReply"
-          : req.type === "PopupMarkSeen"
-            ? "PopupMarkSeenReply"
-            : "PopupCommandReply";
-      return failReply(replyType, req.requestId, "untrusted_sender");
-    }
-    if (req.type === "PopupGetState") {
-      const res = await fetchState(req.requestId, req, options);
+    const { requestId, type } = req;
+    const T_STATE = "PopupStateReply";
+    const T_SEEN = "PopupMarkSeenReply";
+    const T_CMD = "PopupCommandReply";
+    const rType = type === "PopupGetState" ? T_STATE : type === "PopupMarkSeen" ? T_SEEN : T_CMD;
+    const fail = (errorCode: string) =>
+      ({ type: rType, ok: false, requestId, errorCode }) as PopupResponse;
+    if (!isTrustedPopupSender(sender, config.expectedExtensionId)) return fail("untrusted_sender");
+    if (type === "PopupGetState") {
+      const res = await fetchState(requestId, req, opts);
       return res.ok
-        ? { type: "PopupStateReply", ok: true, requestId: req.requestId, state: res.payload }
-        : failReply("PopupStateReply", req.requestId, res.errorCode);
+        ? { type: T_STATE, ok: true, requestId, state: res.payload }
+        : fail(res.errorCode);
     }
-    if (req.type === "PopupMarkSeen") {
-      const res = await coordinator.markSeen(req.requestId, req.siteIds, options);
-      if (res.kind !== "ok") return failReply("PopupMarkSeenReply", req.requestId, res.error.code);
+    if (type === "PopupMarkSeen") {
+      const res = coord
+        ? await coord.markSeen(requestId, req.siteIds, opts)
+        : await sendControl(
+            { ...reqHead(requestId), type: "MarkSeen", siteIds: req.siteIds },
+            opts,
+          );
+      if (res.kind !== "ok") return fail(res.error.code);
       return res.value.type === "MarkSeenAck"
-        ? {
-            type: "PopupMarkSeenReply",
-            ok: true,
-            requestId: req.requestId,
-            markedSiteIds: res.value.markedSiteIds,
-          }
-        : failReply("PopupMarkSeenReply", req.requestId, "malformed_payload");
+        ? { type: T_SEEN, ok: true, requestId, markedSiteIds: res.value.markedSiteIds }
+        : fail(MALFORMED);
     }
-    return handleMutation(req, options);
+    const base = {
+      ...reqHead(requestId, [...CONTROL_CAPABILITIES]),
+      enabled: req.enabled,
+      expectedRevision: req.expectedRevision,
+    };
+    const out = await sendControl(
+      type === "PopupSetSiteFiltering"
+        ? { ...base, type: "SetSiteFiltering", siteId: req.siteId }
+        : { ...base, type: "SetFiltering" },
+      opts,
+    );
+    if (out.kind !== "ok") return fail(out.error.code);
+    if (out.value.type !== "SetFilteringResponse") return fail(MALFORMED);
+    const r = out.value;
+    const synced = await fetchState(`${requestId.slice(0, 120)}-sync`, req, opts);
+    const rev = r.effectiveRevision.preferencesRevision;
+    return {
+      type: T_CMD,
+      ok: true,
+      requestId,
+      committed: r.committed,
+      committedRevision: rev,
+      conflictReason: r.conflictReason,
+      conflictMessage:
+        !r.committed && r.conflictReason !== null
+          ? formatConflictMessage(r.conflictReason, rev, config.api)
+          : null,
+      state: synced.ok ? synced.payload : null,
+    };
   }
 
-  return {
-    handlePopupMessage,
-  };
+  return { handlePopupMessage };
 }

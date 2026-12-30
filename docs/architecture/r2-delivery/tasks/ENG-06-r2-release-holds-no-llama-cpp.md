@@ -27,8 +27,10 @@ of R2 ([ADR-0075](../../adr/0075-r2-rust-engine.md)).
 1. Update `tools/repo/ownership.py` (`VALID_RELEASES = {R1..R7}`),
    `tools/repo/release_cut.py` (`RELEASE_ORDER = {R1..R7}`),
    `tools/repo/release_scope.py` (making CloudKit / iCloud / `<all_urls>`
-   always-forbidden across **every** release and keeping
-   `optional_host_permissions` and `NLTagger` forbidden in both `R1` and `R2`,
+   always-forbidden across **every** release, keeping `NLTagger` forbidden in
+   both `R1` and `R2`, and preserving R1's exact `"optional_host_permissions":
+   ["https://*/*"]` for imported site documents per
+   [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md),
    aligned with [`r2-delivery-contract.yaml`](../../specs/r2-delivery-contract.yaml)),
    and `tools/repo/apple_verify.py` / `tools/repo/apple_audit_policy.py`
    (scanning both defined and undefined symbols via `nm -g` / `nm -j` with

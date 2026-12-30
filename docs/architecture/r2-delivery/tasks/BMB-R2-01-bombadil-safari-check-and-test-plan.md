@@ -91,8 +91,9 @@ property ([how it works](https://antithesishq.github.io/bombadil/browser/1.2-how
      (`SITE-01`): a site turned off eventually shows every post unchanged.
    - Site plugins of `github.com/bajor/unpolar-sites` on their fixture pages:
      extraction never throws and never changes the page the user sees
-     (imported site documents `080`–`082a` ship in R5 and are judged in
-     `BMB-R5-01`).
+     (imported site documents `080`–`082a` ship in R1 per
+     [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)
+     and can already be covered when Bombadil supports Safari).
    - Out of scope: SwiftUI screens of the apps (import, model choice),
      because Bombadil tests the DOM; XCUITest stays their tool.
 4. Each planned test becomes a card in the backlog of its repository's track,

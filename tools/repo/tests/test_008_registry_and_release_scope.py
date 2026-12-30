@@ -307,7 +307,7 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             self.assertIn("REL-01", res_train.stderr)
             self.assertIn("local-training", res_train.stderr)
 
-            # 3. R3 Free rejects local imports until R5 and still rejects Premium.
+            # 3. R3 Free rejects R5 model imports until R5 (while REQ-IMPORTED-SITES is R1 per ADR-0098) and still rejects Premium.
             r3_free_base = MINIMAL_VALID_REGISTRY.replace("target_release: R1", "target_release: R3")
             imports = r3_free_base.replace(
                 "requirements: [REQ-AGENCY]",
@@ -317,8 +317,7 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
             import_reg.write_text(imports, encoding="utf-8")
             early = _run_cli(fixture, "check-release", "--registry", str(import_reg))
             self.assertNotEqual(early.returncode, 0)
-            for requirement in ("REQ-IMPORTED-SITES", "REQ-USER-MODELS"):
-                self.assertIn(f"requirement '{requirement}' (R5)", early.stderr)
+            self.assertIn("requirement 'REQ-USER-MODELS' (R5)", early.stderr)
 
             import_reg.write_text(imports.replace("target_release: R3", "target_release: R5"), encoding="utf-8")
             allowed = _run_cli(fixture, "check-release", "--registry", str(import_reg))
@@ -378,10 +377,10 @@ class Task008RegistryAndReleaseScopeTests(unittest.TestCase):
     def test_release_registry_enforces_the_first_supported_release_of_each_requirement(self) -> None:
         """@task-008 REL-01: requirements without a supported release stay unavailable."""
         cases = (
+            ("REQ-IMPORTED-SITES", "R1", True),
             ("REQ-ENGINE-OPT-CATALOG", "R3", True),
             ("REQ-MULTI-BROWSER-EXTENSION", "R3", False),
             ("REQ-MULTI-BROWSER-EXTENSION", "R4", True),
-            ("REQ-IMPORTED-SITES", "R4", False),
             ("REQ-USER-MODELS", "R4", False),
             ("REQ-LOCAL-PAIR-COLLECTION", "R6", False),
             ("REQ-PAID-AUTO-TRAINING", "R6", False),

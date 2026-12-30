@@ -2,13 +2,16 @@
 id: "082"
 trail: J
 repository: github.com/bajor/unpolar-sites
-depends_on: ["080-bdd"]
-status: Deferred
-release: R5
+depends_on: ["080"]
+status: Planned
 ---
 # 082. Build the site-document engine
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only.md)): this card waits for R5 (after both `R4-08` and `BYOM-01` close; [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)), and does not run in R1, R2 or R3.
+**Promoted to R1, 2026-12-30** ([ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)):
+active in R1 immediately after `080`, shipping the bundled `SitePlugin`
+site-document engine in `github.com/bajor/unpolar-sites` (packed into the next
+immutable `v2.*` `@unpolar/sites` release tag per `REL-02`: `v2.0.0` if merged
+together with `080`, or `v2.1.0` if merged separately after `080`).
 
 **[design choice]** One content script reads every document; the document supplies selectors and nothing else, and the engine is a plugin like any other.
 
@@ -30,6 +33,11 @@ release: R5
    never report an empty extraction as a safe page.
 3. Re-validate a document with the task 080 validator before it reaches any DOM
    query.
+4. Extend `tools/sites/release_tags.py` (`SHIPPED_PATH_PATTERNS`),
+   `tools/sites/release.py` (tarball staging and package `exports`), and
+   `tools/sites/protected-paths.yaml` so `packages/site-document-engine/**` is
+   protected, triggers immutable `REL-02` releases, and ships inside the
+   `@unpolar/sites` tarball.
 
 ## Verification and evidence
 

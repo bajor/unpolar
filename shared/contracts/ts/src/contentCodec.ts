@@ -8,8 +8,9 @@ import type { ExtensionMessage } from "./messages.js";
 import {
   SITE_STATE_TRANSITIONS,
   type DecisionWaitSettingsDTO,
+  type EffectiveStateRevision,
   type WaitLimits,
-  validateIdentifier,
+  validateSiteId,
 } from "./primitives.js";
 import {
   ENVELOPE_KEYS,
@@ -27,6 +28,7 @@ import {
   reqPlainId,
   reqPlainIntRange,
   reqPlainNullable,
+  reqPlainObjKeys,
   reqPlainSlug,
 } from "./plainObjectHelpers.js";
 
@@ -85,7 +87,7 @@ function decodeContentObj<T extends PageStateResponseMessage | SiteStateChangedM
   const siteId = isPage
     ? reqPlainSlug(obj, F_SITE)
     : reqPlainNullable(obj, F_SITE, (v) =>
-        typeof v === "string" ? validateIdentifier(v, F_SITE, 64, true) : ce(E_TYPE, F_SITE),
+        typeof v === "string" ? validateSiteId(v, F_SITE) : ce(E_TYPE, F_SITE),
       );
   if (!siteId.ok) return siteId;
   const pageSessionId = isPage ? reqPlainId(obj, F_SESS) : null;
@@ -141,6 +143,44 @@ export const decodeDefaultSiteStateChangedObject = (
   raw: unknown,
 ): ContractResult<SiteStateChangedMessage> =>
   decodeContentObj(raw, false, 9, (v) => decPlainWaitDefault(v, F_WAIT));
+
+/** Explicit JS<->JS inert reply when a static bundled site is removed or suppressed (ADR-0098, 082a). */
+export interface PageStateInertReply {
+  readonly kind: "inert";
+  readonly reason: "siteNotActive";
+  readonly effectiveRevision: EffectiveStateRevision;
+  readonly requestId: string;
+  readonly siteId: string;
+  readonly pageSessionId: string;
+}
+
+/** Decode an explicit `{ kind: "inert", reason: "siteNotActive", effectiveRevision }` reply or return null. */
+export function decodePageStateInertObject(raw: unknown): PageStateInertReply | null {
+  const o = reqPlainObjKeys(raw, "root", [
+    F_EFF_REV,
+    "kind",
+    F_SESS,
+    "reason",
+    "requestId",
+    F_SITE,
+  ]);
+  if (!o.ok || o.value["kind"] !== "inert" || o.value["reason"] !== "siteNotActive") return null;
+  const v = o.value;
+  const rev = decPlainRevision(v[F_EFF_REV], F_EFF_REV);
+  const reqId = reqPlainId(v, "requestId");
+  const siteId = reqPlainSlug(v, F_SITE);
+  const sess = reqPlainId(v, F_SESS);
+  return rev.ok && reqId.ok && siteId.ok && sess.ok
+    ? {
+        kind: "inert",
+        reason: "siteNotActive",
+        effectiveRevision: rev.value,
+        requestId: reqId.value,
+        siteId: siteId.value,
+        pageSessionId: sess.value,
+      }
+    : null;
+}
 
 /** Strictly decode a plain JS object into a `PageStateResponse` (`CON-01`, `PERF-04`). */
 export const decodePageStateResponseObject = (

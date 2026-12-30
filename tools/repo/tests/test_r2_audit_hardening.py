@@ -71,11 +71,6 @@ class R2ReleaseScopeHardeningTests(unittest.TestCase):
             cases = (
                 ("features/consent/Cloud.swift", "import CloudKit\n", "CloudKit"),
                 ("features/consent/Tag.swift", "let t = NLTagger(tagSchemes: [])\n", "NLTagger"),
-                (
-                    "features/consent/manifest.json",
-                    '{"optional_host_permissions":["https://*/*"]}\n',
-                    "optional_host_permissions",
-                ),
                 ("features/consent/all.json", '{"host_permissions":["<all_urls>"]}\n', "<all_urls>"),
             )
             for rel, body, needle in cases:

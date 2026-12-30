@@ -7,7 +7,7 @@
 
 import {
   EMPTY_SITE_CATALOG_STATE,
-  decodeControlNativeResponseObject,
+  decodeDefaultControlNativeResponseObject,
   type SiteCatalog,
   type SiteCatalogState,
 } from "@unpolar/shared-contracts";
@@ -26,55 +26,54 @@ export interface InertBackgroundStatus {
   readonly revealLruCapacity: number;
 }
 
-/** Return the explicit inert background state for the empty site catalog case. */
-export function createNoSiteBackgroundStatus(): InertBackgroundStatus {
-  return Object.freeze({
+const makeStatus = (siteCatalog: SiteCatalogState): InertBackgroundStatus =>
+  Object.freeze({
     mode: "inert",
-    siteCatalog: EMPTY_SITE_CATALOG_STATE,
+    siteCatalog,
     revealLruCapacity: DEFAULT_REVEAL_LRU_CAPACITY,
   });
-}
+
+/** Return the explicit inert background state for the empty site catalog case. */
+export const createNoSiteBackgroundStatus = (): InertBackgroundStatus =>
+  makeStatus(EMPTY_SITE_CATALOG_STATE);
 
 /** Register non-persistent MV3 lifecycle hooks, typed bridge relay, refresh listeners, and popup controller. */
 export function initializeInertBackground(
   api: SafariExtensionApi | undefined = getSafariExtensionApi(),
   catalog: SiteCatalog = BUNDLED_SITE_CATALOG,
 ): InertBackgroundStatus {
-  const status: InertBackgroundStatus = Object.freeze({
-    mode: "inert",
-    siteCatalog: siteCatalogStateFrom(catalog),
-    revealLruCapacity: DEFAULT_REVEAL_LRU_CAPACITY,
-  });
+  const status = makeStatus(siteCatalogStateFrom(catalog));
   const instanceId = `bg-${String(Date.now())}`;
-  // ponytail: Uses decodeControlNativeResponseObject while R1 background sends only control/status
+  const expectedExtensionId = api?.runtime?.id;
+  // ponytail: Uses decodeDefaultControlNativeResponseObject while R1 background sends only control/status
   // commands; switch to full or item-batch decoder when ItemBatch wiring lands.
-  const transport = createSafariNativeTransportWithDecoder(decodeControlNativeResponseObject, api);
+  const transport = createSafariNativeTransportWithDecoder(
+    decodeDefaultControlNativeResponseObject,
+    api,
+  );
   const bridge = createBackgroundBridgeAdapter({
     transport,
     instanceId,
-    expectedExtensionId: api?.runtime?.id,
+    expectedExtensionId,
     catalog,
     api,
   });
   const popup = createPopupBackgroundController({
     transport,
     instanceId,
-    expectedExtensionId: api?.runtime?.id,
+    expectedExtensionId,
     api,
     catalog,
     runner: bridge.runner,
-    getTabPluginHealth: (tabId, siteId) => bridge.getTabPluginHealth(tabId, siteId),
-    hasTabPluginReport: (tabId, siteId) => bridge.hasTabPluginReport(tabId, siteId),
-    onSiteStatusResponse: (resp) => bridge.applyAuthoritativeStatus(resp),
+    getTabPluginHealth: (t, s) => bridge.getTabPluginHealth(t, s),
+    getImportedSites: () => bridge.getImportedSites(),
+    hasTabPluginReport: (t, s) => bridge.hasTabPluginReport(t, s),
+    onSiteStatusResponse: (r, o) => bridge.applyAuthoritativeStatus(r, o),
   });
 
-  api?.runtime?.onInstalled?.addListener(() => {
-    // Inert bootstrap shell: no background storage writes or site activation yet.
-  });
-  api?.runtime?.onMessage?.addListener((message, sender) =>
-    isPopupRequest(message)
-      ? popup.handlePopupMessage(message, sender)
-      : bridge.handleContentMessage(message, sender),
+  api?.runtime?.onInstalled?.addListener(() => {});
+  api?.runtime?.onMessage?.addListener((m, s) =>
+    isPopupRequest(m) ? popup.handlePopupMessage(m, s) : bridge.handleContentMessage(m, s),
   );
   api?.windows?.onFocusChanged?.addListener((windowId) => {
     void bridge.refreshTrackedTabs("focus", { windowId });

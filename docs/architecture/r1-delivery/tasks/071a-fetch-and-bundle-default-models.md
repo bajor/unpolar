@@ -3,7 +3,10 @@ id: "071a"
 trail: I
 repository: github.com/bajor/unpolar
 depends_on: ["078", "022"]
-status: Planned
+status: Done
+completed_at: 2026-12-30
+completed_commit: "1237f4220a9379f02f91768039ea7a60633534fd"
+completed_ref: "https://entire.com/gh/bajor/-/trails/319/changes/unpolar/57"
 ---
 # 071a. Fetch, verify and bundle platform default models (MODEL-02)
 

@@ -20,8 +20,8 @@ extension, if admitted by `R4-01`) build — incorporating `R4-05`'s Vulkan and
 Android CPU optimization wins — publishing the measured cross-platform limits
 and `B0-R1-065a -> R2 -> R3 -> R4` trajectory on `unpolar-performance`,
 completing authorized Chrome Web Store, Mozilla AMO, desktop companion, and
-Android companion app distribution, and unlocking Release R5 (BYOM, Core ML
-ANE, imported sites).
+Android companion app distribution, and unlocking Release R5 (BYOM and Core ML
+ANE; imported sites shipped in R1 per [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)).
 
 **Non-blocking Android deferral rule [user requirement, 2026-12-27 UTC]:** if
 the owner deferred Android in `R4-01`, `R4-01` removes `"R4-06"` from `R4-05`'s
@@ -50,15 +50,18 @@ on `unpolar-performance` and `unpolar-website`, and unlocks R5 cleanly.
 1. **Mandatory green R4 exit-gate audit across all admitted R4 targets (`DEV-REACH-01`):**
    - Run `DEV-REACH-01` across all `R4-01`-admitted physical floor devices and
      verify green `PLAT-01`, `OPT-01`, `OPT-GUARD-01`, `BUILD-01`, `MOD-01`,
-     `TOK-02`, `PERF-09`, `PERF-13`, `TCB-01`, `078p`, `SITE-01`, `SEC-01`
+     `TOK-02`, `PERF-09`, `PERF-13`, `TCB-01`, `078p`, `SITE-01`, `SITE-02`,
+     `URL-01`, `SEC-01`
      (including `0`-byte non-loopback proof on Android despite `INTERNET`, when
      Android is admitted), `CFG-01`, `LEGAL-01`, `FREE-01`, `OSS-01`, and
      `REL-01` across all `R4-01`-admitted targets (`Windows 11 x64 ×
      Chrome/Firefox`, `Linux x86_64 × Chrome/Firefox`, `macOS Apple Silicon ×
      Chrome/Firefox`, and `Android arm64 × Firefox` if admitted, plus R1–R3
-     Apple+Safari regression guard), confirming zero R5 BYOM/ANE/imported-site
-     code, zero training code, zero collection, and zero paid/billing code
-     entered R4.
+     Apple+Safari regression guard), proving an imported site document granted
+     by user gesture runs and survives browser restart on every admitted
+     browser (`SITE-02`, [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md))
+     and confirming zero R5 BYOM/ANE code, zero training code, zero collection,
+     and zero paid/billing code entered R4.
 2. **Cross-platform limits & baseline publication (`unpolar-performance`):**
    - Publish frozen R4 baselines, cumulative trajectory charts (`B0-R1-065a ->
      R2 -> R3 -> R4`), `R4-05` Vulkan & Android optimization records, and
@@ -99,8 +102,7 @@ on `unpolar-performance` and `unpolar-website`, and unlocks R5 cleanly.
      plain-language limits.
 4. **R5 unlock:**
    - Record owner sign-off closing R4 and unlocking Release R5 implementation
-     cards (`BMB-R5-01`, `BYOM-02`..`BYOM-07`, `077`, `ANE-01`, `FV-04`,
-     `080`..`082a`, `SITE-R5-01`).
+     cards (`BMB-R5-01`, `BYOM-02`..`BYOM-07`, `077`, `ANE-01`, `FV-04`).
 
 ## Verification and acceptance
 

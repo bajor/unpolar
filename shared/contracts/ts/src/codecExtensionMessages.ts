@@ -10,7 +10,12 @@ import {
   contractOk,
 } from "./errorsAndLimits.js";
 import type { ExtensionMessage } from "./messages.js";
-import { PRESENTATION_ACTIONS, SITE_STATE_TRANSITIONS, validateIdentifier } from "./primitives.js";
+import {
+  PRESENTATION_ACTIONS,
+  SITE_STATE_TRANSITIONS,
+  validateIdentifier,
+  validateSiteId,
+} from "./primitives.js";
 import {
   type JsonObject,
   decodePluginHealth,
@@ -154,7 +159,7 @@ export function decodeExtensionMessageBody(
     case "SiteStateChanged": {
       const siteIdRes = requireNullable(obj, "siteId", (v) =>
         v.kind === "string"
-          ? validateIdentifier(v.value, "siteId", 64, true)
+          ? validateSiteId(v.value, "siteId")
           : contractErr("invalid_type", "siteId", "siteId"),
       );
       if (!siteIdRes.ok) return siteIdRes;

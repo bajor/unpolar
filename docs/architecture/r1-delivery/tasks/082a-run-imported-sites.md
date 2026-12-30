@@ -2,13 +2,16 @@
 id: "082a"
 trail: J
 repository: github.com/bajor/unpolar
-depends_on: ["081-bdd", "082-bdd"]
-status: Deferred
-release: R5
+depends_on: ["042", "045a", "081", "082"]
+status: Planned
 ---
 # 082a. Run imported sites through the pinned engine
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only.md)): this card waits for R5 (after both `R4-08` and `BYOM-01` close; [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)), and does not run in R1, R2 or R3.
+**Promoted to R1, 2026-12-30** ([ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)):
+active in R1 right after `042`, `045a`, `081`, and `082`, enabling
+`"optional_host_permissions": ["https://*/*"]`, `scripting.registerContentScripts`,
+popup `Allow` permission prompts, inert removed bundled defaults, and
+cross-site isolation.
 
 **[design choice]** The host registers the engine only for an imported site that is on and granted, and gives it the same activation, extraction and presentation as a bundled plugin.
 
@@ -22,12 +25,28 @@ release: R5
 
 ## Deliver
 
-1. Move the sites pin to the tag of task 082 in a protected change, and run the
-   engine through the same host as the bundled plugins: inert start, dim and
-   reveal, and generation checks.
+1. Move the sites pin to the tag of task 082 in a protected change (updating
+   `platform/apple/shared/ai-instructions/urls.json` atomically in the same
+   change so `URL-01` stays pinned to `pnpm-lock.yaml`), update
+   `manifest.json`, `tools/repo gen-sites`, `SITE-01` fixtures, and
+   `verify-r1-boundaries` to enforce `"optional_host_permissions":
+   ["https://*/*"]` (exact single entry; rejecting missing or different entries
+   and rejecting `<all_urls>` in required permissions), and run the engine
+   through the same host as the bundled plugins: inert start, dim and reveal,
+   and 6-component `EffectiveStateRevision` checks (including removals of an
+   on-by-default site that change only `importedSiteRevision`). Keep removed
+   or suppressed bundled plugins (omitted from native `GetSiteStatus.sites`
+   under the `effectivelyActive` predicate in
+   [section 7](../../07-module-catalog-contracts.md#important-boundaries))
+   completely `inert` (`0` DOM reads, `0` observers) by replying explicit
+   `{ kind: "inert", reason: "siteNotActive", effectiveRevision }` to their
+   static content script's JS↔JS `GetPageState(siteId, origin)` handshake so a
+   replacement imported document for `x.com` or `instagram.com` runs without
+   double extraction or double dimming.
 2. Register and unregister the engine with `scripting.registerContentScripts`
    for each imported site that is on and granted, and request that document's
-   host access inside the handler of the popup's Allow button or switch.
+   exact host access inside the handler of the popup's Allow button or switch
+   (`SITE-02`).
 3. Record the Safari behaviour checks for the request route and for
    registration surviving a restart, as
    [section 6](../../06-plugin-architecture.md#activation-on-a-page) requires

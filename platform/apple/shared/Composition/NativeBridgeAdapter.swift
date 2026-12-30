@@ -294,7 +294,8 @@ public struct ConsentGatedNativeBridgeEffectSink: NativeBridgeEffectSink, Sendab
                 consentRevision: max(exp.consentRevision, denial.consentRevision),
                 filterRevision: exp.filterRevision,
                 decisionSettingsRevision: exp.decisionSettingsRevision,
-                modelGeneration: exp.modelGeneration
+                modelGeneration: exp.modelGeneration,
+                importedSiteRevision: exp.importedSiteRevision
             )
         case .setFiltering(let req):
             return try EffectiveStateRevision(
@@ -726,6 +727,9 @@ public struct SiteStatusNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable
             safariAccess: req.safariAccess,
             pluginHealth: req.pluginHealth
         )
+        let importedWireEntries = try authoritative.importedSites.map { record throws(ContractDecodeError) in
+            try record.toWireEntry()
+        }
         return .getSiteStatus(
             try GetSiteStatusResponse(
                 requestId: req.requestId,
@@ -734,7 +738,8 @@ public struct SiteStatusNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable
                 globalFilteringEnabled: authoritative.snapshot.globalFilteringEnabled,
                 modelReadiness: authoritative.snapshot.modelReadiness,
                 waitSettings: authoritative.waitSettings,
-                sites: authoritative.snapshot.sites
+                sites: authoritative.snapshot.sites,
+                importedSites: importedWireEntries
             )
         )
     }

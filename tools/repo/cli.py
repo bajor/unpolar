@@ -16,6 +16,10 @@ from .affected import (
     run_affected_cli,
 )
 from .agents_catalog import check_agents_catalog
+from .ai_instructions_urls import (
+    configure_check_ai_instruction_urls_parser,
+    run_check_ai_instruction_urls_cli,
+)
 from .apple_jobs import configure_apple_job_parser, run_apple_smoke_cli, run_apple_test_cli
 from .apple_verify import PROJECT_SPEC_REL, XCODEPROJ_REL, check_apple
 from .arch_diagram import configure_gen_arch_diagram_parser, run_gen_arch_diagram_cli
@@ -211,6 +215,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     configure_check_pins_parser(
         sub.add_parser("check-pins", help="Verify immutable external dependency pins (PIN-01, Task 037)")
+    )
+    configure_check_ai_instruction_urls_parser(
+        sub.add_parser(
+            "check-ai-instruction-urls",
+            help="Verify in-app AI authoring instruction URLs against locks or live HTTP (URL-01, Task 081)",
+        )
     )
     configure_gen_sites_parser(
         sub.add_parser("gen-sites", help="Generate or check site catalog and MV3 manifest (GEN-01, SITE-01, Task 037)")
@@ -898,6 +908,7 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "check-source-quality": run_source_quality_cli,
     "check-web-extension": run_web_extension_cli,
     "check-pins": run_check_pins_cli,
+    "check-ai-instruction-urls": run_check_ai_instruction_urls_cli,
     "gen-sites": run_gen_sites_cli,
     "check-graph": run_check_graph_cli,
     "gen-arch-diagram": run_gen_arch_diagram_cli,

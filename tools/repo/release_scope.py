@@ -143,13 +143,9 @@ ALWAYS_FORBIDDEN_SOURCE_RULES: tuple[ScopePatternRule, ...] = (
     ),
 )
 
-PRE_R3_SOURCE_RULES: tuple[ScopePatternRule, ...] = (
-    ScopePatternRule(
-        label="optional_host_permissions in R1/R2 (SITE-01, ADR-0064, ADR-0084)",
-        pattern=re.compile(r"\boptional_host_permissions\b"),
-        exts=MANIFEST_EXTS,
-    ),
-)
+# ADR-0098 promotes exact `optional_host_permissions: ["https://*/*"]` into R1 (audited in
+# `_audit_manifest_json_for_fixture_leaks` and `tools/repo/web_extension.py`).
+PRE_R3_SOURCE_RULES: tuple[ScopePatternRule, ...] = ()
 
 # FREE-01 StoreKit and Premium API banned imports/dependencies are owned exclusively by
 # `tools/repo check-graph` (Task 010 A1); REL-01 retains closed-repo name references only.
@@ -333,6 +329,11 @@ def _audit_manifest_json_for_fixture_leaks(raw_bytes: bytes, label: str) -> list
     if not isinstance(manifest, dict):
         return [f"REL-01/SITE-01: {label}: manifest must be a JSON object"]
     errors: list[str] = []
+    raw_opt = manifest.get("optional_host_permissions")
+    if raw_opt != ["https://*/*"]:
+        errors.append(
+            f"REL-01/SITE-01: {label}: optional_host_permissions must equal ['https://*/*'] (ADR-0098; got {raw_opt!r})"
+        )
     for key in ("host_permissions", "optional_host_permissions"):
         raw_hosts = manifest.get(key)
         if isinstance(raw_hosts, list):

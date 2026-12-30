@@ -195,6 +195,13 @@ export class TestDocument {
 
   querySelector(selector: string): TestElement | null {
     if (selector === ".popup-root") return this.root;
+    const attrMatch = /^\[([a-zA-Z0-9_-]+)="([^"]*)"\]$/.exec(selector);
+    if (attrMatch !== null) {
+      const [, attr, val] = attrMatch;
+      if (attr !== undefined && val !== undefined) {
+        return this.findAll((el) => el.getAttribute(attr) === val)[0] ?? null;
+      }
+    }
     return null;
   }
 

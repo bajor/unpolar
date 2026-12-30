@@ -73,8 +73,8 @@ class Task021NativeBridgeTests(unittest.TestCase):
         self._assert_seed_breaks(
             "seed-trust-declared-origin",
             "platform/web-extension/src/background/bridgeAdapter.ts",
-            "      message.origin !== senderRes.origin",
-            "      false && message.origin !== senderRes.origin",
+            "      m.origin !== sRes.origin",
+            "      false && m.origin !== sRes.origin",
             "B2 rejects messages",
         )
 
@@ -83,8 +83,8 @@ class Task021NativeBridgeTests(unittest.TestCase):
         self._assert_seed_breaks(
             "seed-timeout-as-saved",
             "platform/web-extension/src/background/batching/nativeTransport.ts",
-            '          finish(\n            failedOutcome(\n              "timed_out",\n              createBridgeError("timeout", "deadline", request.requestId),\n              1,\n            ),\n          );',
-            '          finish({\n            kind: "ok",\n            value: {\n              schemaVersion: "1.0.0",\n              requiredCapabilities: [],\n              requestId: request.requestId,\n              type: "SetFilteringResponse",\n              committed: true,\n              effectiveRevision: {\n                preferencesRevision: 1,\n                consentRevision: 0,\n                filterRevision: 0,\n                decisionSettingsRevision: 0,\n                modelGeneration: 0,\n              },\n              conflictReason: null,\n            },\n            attempts: 1,\n          });',
+            '        const timerId = setTimeout(() => {\n          finish(failSend("timed_out", "timeout", "deadline", reqId, 1));\n        }, sendOpts.timeoutMs);',
+            '        const timerId = setTimeout(() => {\n          finish({\n            kind: "ok",\n            value: {\n              schemaVersion: "1.0.0",\n              requiredCapabilities: [],\n              requestId: reqId,\n              type: "SetFilteringResponse",\n              committed: true,\n              effectiveRevision: {\n                preferencesRevision: 1,\n                consentRevision: 0,\n                filterRevision: 0,\n                decisionSettingsRevision: 0,\n                modelGeneration: 0,\n                importedSiteRevision: 0,\n              },\n              conflictReason: null,\n            },\n            attempts: 1,\n          });\n        }, sendOpts.timeoutMs);',
             "B4 handles timeout",
         )
 
@@ -93,7 +93,7 @@ class Task021NativeBridgeTests(unittest.TestCase):
         self._assert_seed_breaks(
             "seed-leak-message-text",
             "platform/web-extension/src/bridgeTypes.ts",
-            "  return createBridgeError(code, safeField, requestId, false);",
+            '  return createBridgeError(code, ROOT_ONLY_ERRORS.has(c) ? "root" : error.field, requestId, false);',
             "  return createBridgeError(code, error.detail, requestId, false);",
             "B5 emits privacy-safe errors",
         )

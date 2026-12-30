@@ -7,6 +7,14 @@ amended_by: "0064 (X canonical domain alias + mobile.x.com; Instagram Home/perma
 ---
 # ADR-0062: R1 bundles X and Instagram
 
+**Amended on 2026-12-30 (owner authorization during live Safari verification):**
+Instagram R1 scope expands to extract expanded post comments alongside post
+captions (`reads: ["post captions", "post comments"]`, covering Home feed,
+single-post/reel permalinks, `/p/<CODE>/comments`, `/reel/<CODE>/comments`, and
+expanded comment modals, verified live on Desktop macOS Safari and Mobile
+iPadOS Safari in `@unpolar/sites v1.2.0`). Explore/Profile grids remain idle,
+and image/audio/video analysis remains out of scope.
+
 **Amended on 2026-12-10 by [ADR-0068](0068-sites-repository-in-r1-and-github-releases.md):**
 `x` and `instagram` live exclusively in `et/unpolar/unpolar-sites` from R1 start and reach `et/unpolar/unpolar` via immutable HTTPS releases on `github.com/bajor/unpolar-site-releases`, never under `features/content-filtering/sites/`.
 

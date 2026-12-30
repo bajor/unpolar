@@ -38,6 +38,7 @@ import {
   validateDefaultDecisionWaitSettings,
   validateIdentifier,
   validateOrigin,
+  validateSiteId,
 } from "./primitives.js";
 import { parseContractSchemaVersion } from "./schemaVersion.js";
 
@@ -67,25 +68,28 @@ const F_CAPS = "requiredCapabilities";
 const F_VER = "schemaVersion";
 const F_ROOT = "root";
 const F_KIND = "kind";
-export const ENVELOPE_KEYS = ["requestId", F_CAPS, F_VER, "type"] as const;
+const F_TYPE = "type";
+export const ENVELOPE_KEYS = ["requestId", F_CAPS, F_VER, F_TYPE] as const;
 
 function checkTree(v: unknown, d: number, n0: number): ContractResult<number> {
-  const n = n0 + 1;
-  if (d > 16 || n > 4096) return ce("malformed_json", F_ROOT);
-  if (v === null || typeof v === "boolean") return contractOk(n);
-  if (typeof v === "string") return hasUnpairedSurrogate(v) ? ce(E_UTF8, F_ROOT) : contractOk(n);
-  if (typeof v === "number") return Number.isFinite(v) ? contractOk(n) : ce(E_NUM, F_ROOT);
+  const n1 = n0 + 1;
+  if (d > 16 || n1 > 4096) return ce("malformed_json", F_ROOT);
+  const t = typeof v;
+  if (v === null || t === "boolean") return contractOk(n1);
+  if (t === "string")
+    return hasUnpairedSurrogate(v as string) ? ce(E_UTF8, F_ROOT) : contractOk(n1);
+  if (t === "number") return Number.isFinite(v) ? contractOk(n1) : ce(E_NUM, F_ROOT);
   if (Array.isArray(v)) {
     return v.reduce<ContractResult<number>>(
-      (a, x) => (a.ok ? checkTree(x, d + 1, a.value) : a),
-      contractOk(n),
+      (acc, x) => (acc.ok ? checkTree(x, d + 1, acc.value) : acc),
+      contractOk(n1),
     );
   }
   if (!isPlainObject(v)) return ce(E_TYPE, F_ROOT);
   return Object.entries(v).reduce<ContractResult<number>>(
-    (a, [k, x]) =>
-      !a.ok ? a : hasUnpairedSurrogate(k) ? ce(E_UTF8, F_ROOT) : checkTree(x, d + 1, a.value),
-    contractOk(n),
+    (acc, [k, x]) =>
+      !acc.ok ? acc : hasUnpairedSurrogate(k) ? ce(E_UTF8, F_ROOT) : checkTree(x, d + 1, acc.value),
+    contractOk(n1),
   );
 }
 
@@ -94,16 +98,10 @@ function checkKeys(
   allowed: readonly string[] | null,
   isRoot: boolean,
 ): ContractResult<true> {
-  const keys = Object.keys(obj).sort();
-  const r2 = keys.find((k) => FORBIDDEN_R2_FIELDS.has(k));
-  if (r2 !== undefined) return ce("forbidden_r2_field", r2);
-  if (isRoot) {
-    const gen = keys.find((k) => GENERIC_ENVELOPE_FIELDS.has(k));
-    if (gen !== undefined) return ce("generic_envelope_forbidden", gen);
-  }
-  if (allowed !== null) {
-    const unk = keys.find((k) => !allowed.includes(k));
-    if (unk !== undefined) return ce("unknown_field", unk);
+  for (const k of Object.keys(obj).sort()) {
+    if (FORBIDDEN_R2_FIELDS.has(k)) return ce("forbidden_r2_field", k);
+    if (isRoot && GENERIC_ENVELOPE_FIELDS.has(k)) return ce("generic_envelope_forbidden", k);
+    if (allowed !== null && !allowed.includes(k)) return ce("unknown_field", k);
   }
   return contractOk(true);
 }
@@ -166,8 +164,10 @@ export function reqPlainId(
   return s.ok ? validateIdentifier(s.value, k, maxBytes, slug) : s;
 }
 
-export const reqPlainSlug = (o: PlainObj, k: string): ContractResult<string> =>
-  reqPlainId(o, k, 64, true);
+export const reqPlainSlug = (o: PlainObj, k: string): ContractResult<string> => {
+  const s = reqPlainStr(o, k);
+  return s.ok ? validateSiteId(s.value, k) : s;
+};
 
 export function reqPlainOrigin(o: PlainObj, k = "origin"): ContractResult<string> {
   const s = reqPlainStr(o, k);
@@ -233,10 +233,10 @@ export function parsePlainEnvelope(
         : contractErr("unknown_required_capability", F_CAPS, el),
   );
   if (!caps.ok) return caps;
-  const typeRes = reqPlainStr(o, "type");
+  const typeRes = reqPlainStr(o, F_TYPE);
   if (!typeRes.ok) return typeRes;
   const allowed = Object.hasOwn(registry, typeRes.value) ? registry[typeRes.value] : undefined;
-  if (allowed === undefined) return contractErr(E_ENUM, "type", typeRes.value);
+  if (allowed === undefined) return contractErr(E_ENUM, F_TYPE, typeRes.value);
   const ex = checkKeys(o, allowed, false);
   const reqId = ex.ok ? reqPlainId(o, "requestId") : ex;
   return reqId.ok
@@ -244,7 +244,7 @@ export function parsePlainEnvelope(
         msgType: typeRes.value,
         obj: o,
         schemaVersion: verStr.value,
-        requiredCapabilities: Array.from(new Set(caps.value)).sort(),
+        requiredCapabilities: [...new Set(caps.value)].toSorted(),
         requestId: reqId.value,
       })
     : reqId;
@@ -259,8 +259,11 @@ function decIntRecord(
 ): ContractResult<Record<string, number>> {
   const o = reqPlainObjKeys(v, f, keys);
   if (!o.ok) return o;
-  const nums = mapPlain(keys, (k) => reqPlainInt(o.value, k));
-  return nums.ok ? contractOk(o.value as Record<string, number>) : nums;
+  for (const k of keys) {
+    const r = reqPlainInt(o.value, k);
+    if (!r.ok) return r;
+  }
+  return contractOk(o.value as Record<string, number>);
 }
 
 export function decPlainRevision(v: unknown, f: string): ContractResult<EffectiveStateRevision> {
@@ -308,11 +311,19 @@ function decTagged<T>(
   f: string,
   units: readonly string[],
   reasons: Readonly<Record<string, readonly string[]>>,
+  extraIntField?: readonly [string, string],
 ): ContractResult<T> {
   const o = reqPlainObj(v, f);
   if (!o.ok) return o;
   const k = reqPlainStr(o.value, F_KIND);
   if (!k.ok) return k;
+  if (extraIntField !== undefined && k.value === extraIntField[0]) {
+    const key = extraIntField[1];
+    const ex = checkKeys(o.value, [key, F_KIND], false);
+    if (!ex.ok) return ex;
+    const n = reqPlainIntRange(o.value, key, 1);
+    return n.ok ? contractOk({ kind: k.value, [key]: n.value } as T) : n;
+  }
   const isUnit = units.includes(k.value);
   const allowed = !isUnit && Object.hasOwn(reasons, k.value) ? reasons[k.value] : undefined;
   if (!isUnit && allowed === undefined) return ce(E_ENUM, F_KIND);
@@ -324,11 +335,17 @@ function decTagged<T>(
 }
 
 export const decPlainStatus = (v: unknown, f: string): ContractResult<SiteStatus> =>
-  decTagged(v, f, ["off", "needsSafariAccess", "on"], {
-    paused: PAUSED_REASONS,
-    modelUnavailable: MODEL_UNAVAILABLE_REASONS,
-    degraded: DEGRADED_REASONS,
-  });
+  decTagged(
+    v,
+    f,
+    ["off", "needsSafariAccess", "on"],
+    {
+      paused: PAUSED_REASONS,
+      modelUnavailable: MODEL_UNAVAILABLE_REASONS,
+      degraded: DEGRADED_REASONS,
+    },
+    ["unsupported", "format"],
+  );
 
 export const decPlainHealth = (v: unknown, f: string): ContractResult<PluginHealth> =>
   decTagged(v, f, ["ok"], { degraded: DEGRADED_REASONS });
@@ -342,7 +359,7 @@ export function decPlainSiteIds(v: unknown, f: string): ContractResult<readonly 
   const arr = reqPlainArr(v, f);
   if (!arr.ok) return arr;
   const ids = mapPlain(arr.value, (el) =>
-    typeof el === "string" ? validateIdentifier(el, f, 64, true) : ce(E_TYPE, f),
+    typeof el === "string" ? validateSiteId(el, f) : ce(E_TYPE, f),
   );
   return ids.ok && new Set(ids.value).size !== ids.value.length ? ce(E_INV, f) : ids;
 }

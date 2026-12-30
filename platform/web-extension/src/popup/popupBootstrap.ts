@@ -30,6 +30,7 @@ export interface PopupController {
   refresh(): Promise<PopupStatePayload | null>;
   toggleSite(siteId: string, desiredEnabled: boolean): Promise<void>;
   toggleGlobal(desiredEnabled: boolean): Promise<void>;
+  requestSiteAccess(siteId: string, matches: readonly string[]): Promise<boolean>;
   getCurrentState(): PopupStatePayload | null;
 }
 
@@ -121,6 +122,9 @@ export function createPopupController(
         },
         onGlobalToggle: (desired) => {
           void toggleGlobal(desired);
+        },
+        onRequestSiteAccess: (siteId, matches) => {
+          void requestSiteAccess(siteId, matches);
         },
       },
     });
@@ -252,7 +256,35 @@ export function createPopupController(
     }
   }
 
+  async function requestSiteAccess(_siteId: string, matches: readonly string[]): Promise<boolean> {
+    if (matches.length === 0 || typeof api?.permissions?.request !== "function") return false;
+    let granted: boolean;
+    try {
+      granted = await api.permissions.request({ origins: [...matches] });
+    } catch {
+      granted = false;
+    }
+    await refresh(true);
+    return granted;
+  }
+
   async function toggleSite(siteId: string, desiredEnabled: boolean): Promise<void> {
+    if (desiredEnabled) {
+      const site = currentState?.sites.find((s) => s.siteId === siteId);
+      if (
+        site?.isImported === true &&
+        site.safariAccess !== "granted" &&
+        site.matches !== undefined &&
+        site.matches.length > 0 &&
+        typeof api?.permissions?.request === "function"
+      ) {
+        try {
+          await api.permissions.request({ origins: [...site.matches] });
+        } catch {
+          // Declining Safari permission leaves the site On + NeedsSafariAccess (`082a-bdd` B4).
+        }
+      }
+    }
     await executePreferenceMutation(`switch-site-${siteId}`, (expectedRevision) => ({
       type: "PopupSetSiteFiltering",
       requestId: nextRequestId("site"),
@@ -279,6 +311,7 @@ export function createPopupController(
     refresh,
     toggleSite,
     toggleGlobal,
+    requestSiteAccess,
     getCurrentState: () => currentState,
   };
 }

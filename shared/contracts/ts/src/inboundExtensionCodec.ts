@@ -19,12 +19,16 @@ export type InboundExtensionMessage = Extract<
   { readonly type: "GetPageState" | "ReportPluginHealth" | "RevealItem" | "GetRevealedItems" }
 >;
 
+const F_SITE = "siteId";
+const F_SESS = "pageSessionId";
+const F_ORIG = "origin";
+
 export const INBOUND_EXTENSION_MESSAGE_FIELD_REGISTRY: Readonly<Record<string, readonly string[]>> =
   {
-    GetPageState: [...ENVELOPE_KEYS, "origin", "pageSessionId", "siteId"],
-    ReportPluginHealth: [...ENVELOPE_KEYS, "health", "pageSessionId", "siteId"],
-    RevealItem: [...ENVELOPE_KEYS, "itemId", "origin", "pageSessionId", "siteId"],
-    GetRevealedItems: [...ENVELOPE_KEYS, "origin", "siteId"],
+    GetPageState: [...ENVELOPE_KEYS, F_ORIG, F_SESS, F_SITE],
+    ReportPluginHealth: [...ENVELOPE_KEYS, "health", F_SESS, F_SITE],
+    RevealItem: [...ENVELOPE_KEYS, "itemId", F_ORIG, F_SESS, F_SITE],
+    GetRevealedItems: [...ENVELOPE_KEYS, F_ORIG, F_SITE],
   };
 
 /** Strictly decode a plain JS object into an inbound content->background `ExtensionMessage` (`CON-01`, `PERF-04`). */
@@ -34,50 +38,35 @@ export function decodeInboundExtensionMessageObject(
   const env = parsePlainEnvelope(raw, INBOUND_EXTENSION_MESSAGE_FIELD_REGISTRY);
   if (!env.ok) return env;
   const { msgType, obj, schemaVersion, requiredCapabilities, requestId } = env.value;
-  const header = { schemaVersion, requiredCapabilities, requestId };
-  const siteId = reqPlainSlug(obj, "siteId");
+  const siteId = reqPlainSlug(obj, F_SITE);
   if (!siteId.ok) return siteId;
+  const base = { schemaVersion, requiredCapabilities, requestId, siteId: siteId.value };
   if (msgType === "GetRevealedItems") {
-    const origin = reqPlainOrigin(obj);
-    return origin.ok
-      ? contractOk({ ...header, type: msgType, siteId: siteId.value, origin: origin.value })
-      : origin;
+    const o = reqPlainOrigin(obj);
+    return o.ok ? contractOk({ ...base, type: msgType, origin: o.value }) : o;
   }
-  const pageSessionId = reqPlainId(obj, "pageSessionId");
-  if (!pageSessionId.ok) return pageSessionId;
+  const sess = reqPlainId(obj, F_SESS);
+  if (!sess.ok) return sess;
   if (msgType === "ReportPluginHealth") {
-    const health = decPlainHealth(obj["health"], "health");
-    return health.ok
-      ? contractOk({
-          ...header,
-          type: msgType,
-          siteId: siteId.value,
-          pageSessionId: pageSessionId.value,
-          health: health.value,
-        })
-      : health;
+    const h = decPlainHealth(obj["health"], "health");
+    return h.ok
+      ? contractOk({ ...base, type: msgType, pageSessionId: sess.value, health: h.value })
+      : h;
   }
-  const origin = reqPlainOrigin(obj);
-  if (!origin.ok) return origin;
+  const o = reqPlainOrigin(obj);
+  if (!o.ok) return o;
   if (msgType === "GetPageState") {
-    return contractOk({
-      ...header,
-      type: msgType,
-      siteId: siteId.value,
-      origin: origin.value,
-      pageSessionId: pageSessionId.value,
-    });
+    return contractOk({ ...base, type: msgType, origin: o.value, pageSessionId: sess.value });
   }
   if (msgType !== "RevealItem") return contractErr("invalid_enum", "type", msgType);
   const itemId = reqPlainId(obj, "itemId");
   return itemId.ok
     ? contractOk({
-        ...header,
+        ...base,
         type: msgType,
-        siteId: siteId.value,
         itemId: itemId.value,
-        origin: origin.value,
-        pageSessionId: pageSessionId.value,
+        origin: o.value,
+        pageSessionId: sess.value,
       })
     : itemId;
 }

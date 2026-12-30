@@ -66,6 +66,19 @@
     "message": "Allow unpolar in Safari Settings (macOS: Safari > Settings > Extensions; iPhone/iPad: Settings > Apps > Safari > Extensions > unpolar).",
     "description": "Platform recovery guidance when Safari has not granted access to a site."
   },
+  "popup_allow_button": {
+    "message": "Allow",
+    "description": "Button label requesting Safari host access for an imported site's exact patterns."
+  },
+  "status_unsupported": {
+    "message": "Unsupported document format ($FORMAT$). Update unpolar or remove this site.",
+    "description": "Section 6 wording for Unsupported(format).",
+    "placeholders": {
+      "format": {
+        "content": "$1"
+      }
+    }
+  },
   "popup_conflict_stale_revision": {
     "message": "Settings changed elsewhere. Showing the latest committed state (revision $REV$).",
     "description": "Conflict message when a toggle raced with a newer committed revision.",

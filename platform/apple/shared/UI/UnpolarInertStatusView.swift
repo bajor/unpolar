@@ -30,6 +30,11 @@ public struct UnpolarInertStatusView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("unpolar.inert.consent")
+                Text("settings.agreement.imported_sites_summary")
+                    .unpolarFont(.note)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("unpolar.inert.agreement.importedSites")
             }
             Text("app.skeleton.privacy")
                 .unpolarFont(.note)

@@ -22,6 +22,18 @@ public enum FilterSettingsStoreComposition: Sendable {
     public typealias TuningHint = TuningAdviceHint
     public typealias TuningSummary = TuningStatsSummary
     public typealias AdviceEngine = TuningAdviceEngine
+    public typealias ImportedSitesStore = ImportedSiteRevisionFileStore
+    public typealias ImportedSitesRecord = ImportedSiteRevisionRecord
+    public typealias ImportedSiteEntry = ImportedSiteRecord
+    public typealias ImportedSiteDraft = ImportedSite
+    public typealias ImportedSiteCmd = ImportedSiteCommand
+    public typealias ImportedSiteCmdResult = ImportedSiteCommandResult
+    public typealias ImportedSiteError = ImportedSiteTransitionError
+    public typealias RestoreDefaultsPlan = RestoreDefaultsPreview
+    public typealias DocumentValidator = SiteDocumentValidator
+    public typealias DocumentValidationError = SiteDocumentValidationError
+    public typealias DocumentLimitId = SiteDocumentLimitId
+    public typealias PSL = PublicSuffixList
     public typealias Command = PreferencesCommand
     public typealias CommandResult = PreferencesCommandResult
     public typealias DecisionCommand = DecisionSettingsCommand
@@ -43,13 +55,18 @@ public enum FilterSettingsStoreComposition: Sendable {
         public let decisionSettings: DecisionSettingsFileStore
         public let deviceSiteState: DeviceSiteStateFileStore
         public let inferenceStats: InferenceStatsFileStore
+        public let importedSites: ImportedSiteRevisionFileStore
 
-        public init(locationProvider: @escaping @Sendable () -> FilterSettingsContainerLocation) {
+        public init(
+            locationProvider: @escaping @Sendable () -> FilterSettingsContainerLocation,
+            psl: PublicSuffixList? = nil
+        ) {
             self.userPreferences = UserPreferencesFileStore(locationProvider: locationProvider)
             self.filterRevision = FilterRevisionFileStore(locationProvider: locationProvider)
             self.decisionSettings = DecisionSettingsFileStore(locationProvider: locationProvider)
             self.deviceSiteState = DeviceSiteStateFileStore(locationProvider: locationProvider)
             self.inferenceStats = InferenceStatsFileStore(locationProvider: locationProvider)
+            self.importedSites = ImportedSiteRevisionFileStore(locationProvider: locationProvider, psl: psl)
         }
 
         public func preferencesAuthority(catalog: SiteCatalog) -> PreferencesStateAuthority {
@@ -58,14 +75,16 @@ public enum FilterSettingsStoreComposition: Sendable {
                 filterStore: filterRevision,
                 decisionSettingsStore: decisionSettings,
                 deviceSiteStateStore: deviceSiteState,
+                importedSiteStore: importedSites,
                 catalog: catalog
             )
         }
     }
 
     public static func makeStores(
-        locationProvider: @escaping @Sendable () -> FilterSettingsContainerLocation
+        locationProvider: @escaping @Sendable () -> FilterSettingsContainerLocation,
+        psl: PublicSuffixList? = nil
     ) -> Stores {
-        Stores(locationProvider: locationProvider)
+        Stores(locationProvider: locationProvider, psl: psl)
     }
 }

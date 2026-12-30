@@ -151,8 +151,6 @@ export const FORBIDDEN_R2_FIELDS: ReadonlySet<string> = new Set([
   "exportDestination",
   "exportProvider",
   "icloudRecordId",
-  "importedSiteDocument",
-  "importedSiteRevision",
   "minusAction",
   "okSample",
   "premiumAccess",

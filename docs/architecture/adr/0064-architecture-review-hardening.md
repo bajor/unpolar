@@ -141,10 +141,12 @@ June 2027 schedule and task ordering.
     - A bundled `plugin.json` may declare canonical domain aliases
       (`twitter.com` -> `x.com`) so X exposes one filter slot instead of two,
       and matches `https://mobile.x.com/*` and `https://www.x.com/*`.
-    - `plugins/instagram` scopes R1 to Home feed and single-post permalinks
-      (excluding Explore/Profile grids; caption-only limits disclosed) and
-      separates `EmptyText` (valid post without caption: skip without
-      `Degraded`) from `Degraded` (structural breakage).
+    - `plugins/instagram` scopes R1 to Home feed, single-post/reel permalinks,
+      and (amended 2026-12-30 by owner authorization in `@unpolar/sites v1.2.0`)
+      expanded post comments (`reads: ["post captions", "post comments"]`),
+      while keeping Explore/Profile grids idle (`EmptyText` for valid
+      captionless media posts skips without `Degraded`; `Degraded` reports only
+      structural breakage).
 
 ### 4. Product boundary, privacy, R2 sync/export and verification streamlining
 

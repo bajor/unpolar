@@ -231,12 +231,14 @@ describe("020 R1 message contracts CON-01 @task-020", () => {
         fc.integer({ min: 0, max: 1000 }),
         fc.integer({ min: 0, max: 1000 }),
         fc.integer({ min: 0, max: 1000 }),
+        fc.integer({ min: 0, max: 1000 }),
         (
           preferencesRevision,
           consentRevision,
           filterRevision,
           decisionSettingsRevision,
           modelGeneration,
+          importedSiteRevision,
         ) => {
           const rev = createEffectiveStateRevision({
             preferencesRevision,
@@ -244,6 +246,7 @@ describe("020 R1 message contracts CON-01 @task-020", () => {
             filterRevision,
             decisionSettingsRevision,
             modelGeneration,
+            importedSiteRevision,
           });
           expect(rev.ok).toBe(true);
           if (!rev.ok) return;
@@ -255,6 +258,7 @@ describe("020 R1 message contracts CON-01 @task-020", () => {
           expect(next.value.filterRevision).toBe(filterRevision + 1);
           expect(next.value.decisionSettingsRevision).toBe(decisionSettingsRevision + 1);
           expect(next.value.modelGeneration).toBe(modelGeneration + 1);
+          expect(next.value.importedSiteRevision).toBe(importedSiteRevision + 1);
         },
       ),
       { numRuns: propertyNumRuns() },
@@ -323,6 +327,7 @@ describe("020 R1 message contracts CON-01 @task-020", () => {
           filterRevision: 1,
           decisionSettingsRevision: 1,
           modelGeneration: 1,
+          importedSiteRevision: 0,
         },
         results: Array.from({ length: 8 }, (_, idx) => ({
           itemId: `post-${String(idx + 1)}`,
@@ -350,6 +355,7 @@ describe("020 R1 message contracts CON-01 @task-020", () => {
       filterRevision: 0,
       decisionSettingsRevision: 0,
       modelGeneration: 0,
+      importedSiteRevision: 0,
     });
     expect(unsafeRev.ok).toBe(false);
 
@@ -477,7 +483,7 @@ describe("020 R1 message contracts CON-01 @task-020", () => {
     }
   });
 
-  // @entry-shared-contracts-20261229-01
+  // @entry-shared-contracts-20261229-01 @entry-shared-contracts-20261230-03
   it("CON-01 decodeSiteStateChangedObject enforces invariants and 5-field revision ordering @task-042 @REQ-SITE-CHOICE", () => {
     for (const fixturePath of [
       "valid/site_state_changed_stop.json",
@@ -525,6 +531,7 @@ describe("020 R1 message contracts CON-01 @task-020", () => {
       filterRevision: 1,
       decisionSettingsRevision: 1,
       modelGeneration: 1,
+      importedSiteRevision: 1,
     };
     const rev2 = { ...rev1, preferencesRevision: 2 };
     expect(revisionsEqual(rev1, { ...rev1 })).toBe(true);

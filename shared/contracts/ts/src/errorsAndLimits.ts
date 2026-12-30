@@ -74,6 +74,7 @@ export const NATIVE_RESPONSE_FIELD_REGISTRY: Readonly<Record<string, readonly st
     "consentStatus",
     "effectiveRevision",
     "globalFilteringEnabled",
+    "importedSites",
     "modelReadiness",
     "sites",
     "waitSettings",

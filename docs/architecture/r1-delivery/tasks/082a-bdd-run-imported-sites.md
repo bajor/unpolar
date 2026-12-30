@@ -4,12 +4,12 @@ trail: J
 repository: github.com/bajor/unpolar
 depends_on: ["082a"]
 verifies: "082a"
-status: Deferred
-release: R5
+status: Merged
 ---
-# 082a-bdd. Gherkin scenarios for 082a: Run imported sites through the pinned engine
+# 082a-bdd. Inline behavioral specs for 082a: Run imported sites through the pinned engine
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only.md)): this card waits for R5 (after both `R4-08` and `BYOM-01` close; [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)), and does not run in R1, R2 or R3.
+**Promoted to R1 and merged inline, 2026-12-30** ([ADR-0064](../../adr/0064-architecture-review-hardening.md), [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)):
+implemented directly inside card `082a`'s PR via native Vitest and Swift tests.
 
 **[user requirement, 2026-11-29 UTC]** Show with Gherkin scenarios that the
 merged task [082a](082a-run-imported-sites.md) runs an imported site through

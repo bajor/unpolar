@@ -73,6 +73,7 @@ export function makeRevision(preferencesRevision: number): EffectiveStateRevisio
     filterRevision: 1,
     decisionSettingsRevision: 1,
     modelGeneration: 1,
+    importedSiteRevision: 0,
   };
 }
 
@@ -130,6 +131,7 @@ export class SyntheticNativeAuthority {
             isNew: false,
           },
         ],
+        importedSites: [],
       };
       return Promise.resolve(encodeContractMessageObject(response));
     }

@@ -202,10 +202,10 @@ class P03eR1BoundarySkillTests(unittest.TestCase):
             self.assertIn("CloudKit", res.stdout)
 
     def test_b2_optional_host_permissions_fails(self) -> None:
-        """@task-P03e B2: Given optional_host_permissions in manifest.json, all exits non-zero naming file and rule."""
+        """@task-P03e B2: Given invalid optional_host_permissions in manifest.json (deviating from ADR-0098 exact ['https://*/*']), all exits non-zero naming file and rule."""
         with tempfile.TemporaryDirectory() as tmp:
             repo = _create_product_fixture(Path(tmp))
-            manifest = '{"manifest_version": 3, "optional_host_permissions": ["https://*/*"]}\n'
+            manifest = '{"manifest_version": 3, "optional_host_permissions": ["http://*/*"]}\n'
             _write_fixture_file(repo, "platform/web-extension/manifest.json", manifest)
 
             res = _run_verifier("all", repo_root=repo)

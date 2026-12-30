@@ -47,7 +47,7 @@ extension ContractCodec {
             obj,
             allowed: [
                 "consentRevision", "decisionSettingsRevision", "filterRevision",
-                "modelGeneration", "preferencesRevision",
+                "importedSiteRevision", "modelGeneration", "preferencesRevision",
             ]
         )
         return try EffectiveStateRevision(
@@ -55,7 +55,8 @@ extension ContractCodec {
             consentRevision: try requireInt64(obj, key: "consentRevision"),
             filterRevision: try requireInt64(obj, key: "filterRevision"),
             decisionSettingsRevision: try requireInt64(obj, key: "decisionSettingsRevision"),
-            modelGeneration: try requireInt64(obj, key: "modelGeneration")
+            modelGeneration: try requireInt64(obj, key: "modelGeneration"),
+            importedSiteRevision: try requireInt64(obj, key: "importedSiteRevision")
         )
     }
 
@@ -180,6 +181,14 @@ extension ContractCodec {
         let obj = try requireObject(value, field: field)
         let kind = try requireString(obj, key: "kind")
         switch kind {
+        case "unsupported":
+            try requireExactKeys(obj, allowed: ["format", "kind"])
+            let format = try requireInt(obj, key: "format")
+            guard format >= 1 else {
+                throw ContractDecodeError(
+                    code: .invalidNumber, field: "format", detail: "Unsupported format must be >= 1.")
+            }
+            return .unsupported(format: format)
         case "paused":
             try requireExactKeys(obj, allowed: ["kind", "reason"])
             return .paused(try requireEnum(obj, key: "reason", as: PausedReason.self))
@@ -393,7 +402,7 @@ extension ContractCodec {
         return try ItemBatchRequest(
             requestId: try RequestId(try requireString(obj, key: "requestId")),
             token: try decodeToken(obj["token"], field: "token"),
-            siteId: try SiteId(try requireString(obj, key: "siteId")),
+            siteId: try SiteId(wireRawValue: try requireString(obj, key: "siteId")),
             domain: try RegistrableDomain(try requireString(obj, key: "domain")),
             expectedEffectiveRevision: try decodeRevision(
                 obj["expectedEffectiveRevision"],
@@ -462,7 +471,7 @@ extension ContractCodec {
             try requireExactKeys(entry, allowed: ["access", "siteId"])
             accessList.append(
                 SiteSafariAccess(
-                    siteId: try SiteId(try requireString(entry, key: "siteId")),
+                    siteId: try SiteId(wireRawValue: try requireString(entry, key: "siteId")),
                     access: try requireEnum(entry, key: "access", as: SafariAccessState.self)
                 )
             )
@@ -474,7 +483,7 @@ extension ContractCodec {
             try requireExactKeys(entry, allowed: ["health", "siteId"])
             healthList.append(
                 SitePluginHealth(
-                    siteId: try SiteId(try requireString(entry, key: "siteId")),
+                    siteId: try SiteId(wireRawValue: try requireString(entry, key: "siteId")),
                     health: try decodePluginHealth(entry["health"], field: "health")
                 )
             )
@@ -497,13 +506,25 @@ extension ContractCodec {
             try requireExactKeys(entry, allowed: ["activeQuestions", "isNew", "siteId", "status"])
             sites.append(
                 try SiteStatusEntry(
-                    siteId: try SiteId(try requireString(entry, key: "siteId")),
+                    siteId: try SiteId(wireRawValue: try requireString(entry, key: "siteId")),
                     status: try decodeSiteStatus(entry["status"], field: "status"),
                     activeQuestions: try requireInt(entry, key: "activeQuestions"),
                     isNew: try requireBool(entry, key: "isNew"),
                     limits: limits
                 )
             )
+        }
+        let rawImported = try requireArray(obj["importedSites"], field: "importedSites")
+        guard rawImported.count <= 32 else {
+            throw ContractDecodeError(
+                code: .collectionBoundExceeded,
+                field: "importedSites",
+                detail: "importedSites exceeds 32 entries."
+            )
+        }
+        var importedSites: [ImportedSiteWireEntry] = []
+        for elem in rawImported {
+            importedSites.append(try decodeImportedSiteWireEntry(elem))
         }
         return try GetSiteStatusResponse(
             requestId: try RequestId(try requireString(obj, key: "requestId")),
@@ -512,7 +533,57 @@ extension ContractCodec {
             globalFilteringEnabled: try requireBool(obj, key: "globalFilteringEnabled"),
             modelReadiness: try decodeModelReadiness(obj["modelReadiness"], field: "modelReadiness"),
             waitSettings: try decodeWaitSettings(obj["waitSettings"], field: "waitSettings", limits: limits),
-            sites: sites
+            sites: sites,
+            importedSites: importedSites
+        )
+    }
+
+    private static func decodeImportedSiteWireEntry(
+        _ elem: PureJSONValue
+    ) throws(ContractDecodeError) -> ImportedSiteWireEntry {
+        let entry = try requireObject(elem, field: "importedSites")
+        try requireExactKeys(
+            entry,
+            allowed: ["documentJson", "domains", "format", "matches", "name", "siteId"]
+        )
+        let rawMatches = try requireArray(entry["matches"], field: "matches")
+        var matches: [String] = []
+        for item in rawMatches {
+            guard case .string(let pattern) = item else {
+                throw ContractDecodeError(
+                    code: .invalidType, field: "matches", detail: "Expected string match pattern.")
+            }
+            matches.append(pattern)
+        }
+        let rawDomains = try requireArray(entry["domains"], field: "domains")
+        var domains: [RegistrableDomain] = []
+        for item in rawDomains {
+            guard case .string(let rawDomain) = item else {
+                throw ContractDecodeError(
+                    code: .invalidType, field: "domains", detail: "Expected string registrable domain.")
+            }
+            domains.append(try RegistrableDomain(rawDomain))
+        }
+        guard let rawDoc = entry["documentJson"] else {
+            throw ContractDecodeError(
+                code: .missingField, field: "documentJson", detail: "Missing 'documentJson'.")
+        }
+        let docJson: String?
+        if rawDoc == .null {
+            docJson = nil
+        } else if case .string(let text) = rawDoc {
+            docJson = text
+        } else {
+            throw ContractDecodeError(
+                code: .invalidType, field: "documentJson", detail: "Expected string or null documentJson.")
+        }
+        return try ImportedSiteWireEntry(
+            siteId: try SiteId(wireRawValue: try requireString(entry, key: "siteId")),
+            name: try requireString(entry, key: "name"),
+            matches: matches,
+            domains: domains,
+            format: try requireInt(entry, key: "format"),
+            documentJson: docJson
         )
     }
 
@@ -555,7 +626,7 @@ extension ContractCodec {
             guard case .string(let siteRaw) = elem else {
                 throw ContractDecodeError(code: .invalidType, field: field, detail: "Expected string siteId.")
             }
-            out.append(try SiteId(siteRaw))
+            out.append(try SiteId(wireRawValue: siteRaw))
         }
         return out
     }
@@ -577,7 +648,7 @@ extension ContractCodec {
             : try decodeToken(rawToken, field: "activationToken")
         return try PageStateResponseMessage(
             requestId: try RequestId(try requireString(obj, key: "requestId")),
-            siteId: try SiteId(try requireString(obj, key: "siteId")),
+            siteId: try SiteId(wireRawValue: try requireString(obj, key: "siteId")),
             pageSessionId: try PageSessionId(try requireString(obj, key: "pageSessionId")),
             status: try decodeSiteStatus(obj["status"], field: "status"),
             activeQuestions: try requireInt(obj, key: "activeQuestions"),
@@ -602,7 +673,7 @@ extension ContractCodec {
         let siteId: SiteId? =
             rawSite == .null
             ? nil
-            : try SiteId(try requireString(obj, key: "siteId"))
+            : try SiteId(wireRawValue: try requireString(obj, key: "siteId"))
         return try SiteStateChangedMessage(
             requestId: try RequestId(try requireString(obj, key: "requestId")),
             siteId: siteId,
@@ -638,7 +709,7 @@ extension ContractCodec {
         }
         return try RevealedItemsResponseMessage(
             requestId: try RequestId(try requireString(obj, key: "requestId")),
-            siteId: try SiteId(try requireString(obj, key: "siteId")),
+            siteId: try SiteId(wireRawValue: try requireString(obj, key: "siteId")),
             origin: try OriginString(try requireString(obj, key: "origin")),
             itemIds: ids,
             limits: limits
@@ -719,7 +790,7 @@ extension ContractCodec {
     ) throws(ContractDecodeError) -> SetSiteFilteringRequest {
         try SetSiteFilteringRequest(
             requestId: try RequestId(try requireString(obj, key: "requestId")),
-            siteId: try SiteId(try requireString(obj, key: "siteId")),
+            siteId: try SiteId(wireRawValue: try requireString(obj, key: "siteId")),
             enabled: try requireBool(obj, key: "enabled"),
             expectedRevision: try requireInt64(obj, key: "expectedRevision")
         )
@@ -758,7 +829,7 @@ extension ContractCodec {
     ) throws(ContractDecodeError) -> GetPageStateMessage {
         GetPageStateMessage(
             requestId: try RequestId(try requireString(obj, key: "requestId")),
-            siteId: try SiteId(try requireString(obj, key: "siteId")),
+            siteId: try SiteId(wireRawValue: try requireString(obj, key: "siteId")),
             origin: try OriginString(try requireString(obj, key: "origin")),
             pageSessionId: try PageSessionId(try requireString(obj, key: "pageSessionId"))
         )
@@ -781,7 +852,7 @@ extension ContractCodec {
     ) throws(ContractDecodeError) -> ReportPluginHealthMessage {
         ReportPluginHealthMessage(
             requestId: try RequestId(try requireString(obj, key: "requestId")),
-            siteId: try SiteId(try requireString(obj, key: "siteId")),
+            siteId: try SiteId(wireRawValue: try requireString(obj, key: "siteId")),
             pageSessionId: try PageSessionId(try requireString(obj, key: "pageSessionId")),
             health: try decodePluginHealth(obj["health"], field: "health")
         )
@@ -792,7 +863,7 @@ extension ContractCodec {
     ) throws(ContractDecodeError) -> RevealItemMessage {
         RevealItemMessage(
             requestId: try RequestId(try requireString(obj, key: "requestId")),
-            siteId: try SiteId(try requireString(obj, key: "siteId")),
+            siteId: try SiteId(wireRawValue: try requireString(obj, key: "siteId")),
             itemId: try ItemId(try requireString(obj, key: "itemId")),
             origin: try OriginString(try requireString(obj, key: "origin")),
             pageSessionId: try PageSessionId(try requireString(obj, key: "pageSessionId"))
@@ -804,7 +875,7 @@ extension ContractCodec {
     ) throws(ContractDecodeError) -> GetRevealedItemsMessage {
         GetRevealedItemsMessage(
             requestId: try RequestId(try requireString(obj, key: "requestId")),
-            siteId: try SiteId(try requireString(obj, key: "siteId")),
+            siteId: try SiteId(wireRawValue: try requireString(obj, key: "siteId")),
             origin: try OriginString(try requireString(obj, key: "origin"))
         )
     }

@@ -5,11 +5,16 @@ trail: J
 release: R5
 repository: github.com/bajor/unpolar
 depends_on: ["081"]
-status: Deferred
+status: Withdrawn
 ---
 # SITE-R5-01. Sites UI: "Copy AI instructions to create your own site" button and URL freshness check (`URL-01`)
 
-**[user requirement, 2026-12-26 UTC; Deferred to R5; [ADR-0086](../../adr/0086-in-app-ai-authoring-prompts-and-url-freshness.md)]**
+**Withdrawn (folded into R1 card [081](../../r1-delivery/tasks/081-site-import-and-list.md)), 2026-12-30** ([ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)):
+imported site documents, the Sites UI `(i)` AI authoring sheet,
+`platform/apple/shared/ai-instructions/urls.json`, and `tools/repo
+check-ai-instruction-urls` (`URL-01`) moved into R1 card `081`. R5 card
+[BYOM-07](BYOM-07-models-ui-copy-ai-instructions-and-url-check.md) now depends
+directly on `081`. The historical scope text below is retained for traceability.
 On the containing app's **Sites / Import Site** screen
 ([081](../../r1-delivery/tasks/081-site-import-and-list.md)), give users a
 one-tap **"Copy AI instructions to create your own site"** button that copies a

@@ -42,15 +42,19 @@ class MinimalElement implements MinimalNode {
   readonly nodeType = 1;
   readonly tagName: string;
   readonly childNodes: MinimalNode[] = [];
-  readonly attributes = new Map<string, string>();
+  private readonly attrMap = new Map<string, string>();
   parentElement: MinimalElement | null = null;
   isConnected = true;
 
   constructor(tagName: string, attrs: Readonly<Record<string, string>> = {}) {
     this.tagName = tagName.toUpperCase();
     for (const [k, v] of Object.entries(attrs)) {
-      this.attributes.set(k.toLowerCase(), v);
+      this.attrMap.set(k.toLowerCase(), v);
     }
+  }
+
+  get attributes(): readonly { readonly name: string; readonly value: string }[] {
+    return [...this.attrMap.entries()].map(([name, value]) => ({ name, value }));
   }
 
   append(...nodes: MinimalNode[]): this {
@@ -62,19 +66,19 @@ class MinimalElement implements MinimalNode {
   }
 
   getAttribute(name: string): string | null {
-    return this.attributes.get(name.toLowerCase()) ?? null;
+    return this.attrMap.get(name.toLowerCase()) ?? null;
   }
 
   setAttribute(name: string, value: string): void {
-    this.attributes.set(name.toLowerCase(), value);
+    this.attrMap.set(name.toLowerCase(), value);
   }
 
   removeAttribute(name: string): void {
-    this.attributes.delete(name.toLowerCase());
+    this.attrMap.delete(name.toLowerCase());
   }
 
   hasAttribute(name: string): boolean {
-    return this.attributes.has(name.toLowerCase());
+    return this.attrMap.has(name.toLowerCase());
   }
 
   get children(): MinimalElement[] {
@@ -124,6 +128,13 @@ class MinimalElement implements MinimalNode {
     if (tagMatch !== null) {
       if (this.tagName !== tagMatch[0].toUpperCase()) return false;
       rest = rest.slice(tagMatch[0].length);
+    }
+    const classRe = /\.([a-zA-Z0-9_-]+)/g;
+    let classMatch: RegExpExecArray | null;
+    const classList = (this.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+    while ((classMatch = classRe.exec(rest)) !== null) {
+      const cls = classMatch[1];
+      if (cls !== undefined && !classList.includes(cls)) return false;
     }
     const attrRe = /\[([a-zA-Z0-9_-]+)(?:(\*?=)"([^"]*)")?\]/g;
     let attrMatch: RegExpExecArray | null;
@@ -191,7 +202,7 @@ export interface FixtureDom {
   };
 }
 
-function buildFixtureDom(
+export function buildFixtureDom(
   rootBuilder: (
     el: (
       tag: string,
@@ -227,6 +238,7 @@ function buildFixtureDom(
     URL: documentUrl,
     body,
     documentElement: html,
+    children: [html],
     visibilityState: "visible",
     defaultView: { innerHeight: 800 },
     querySelector: (sel: string) => html.querySelector(sel),

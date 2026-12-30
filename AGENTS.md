@@ -6,8 +6,10 @@ The user writes the filters (a question, the answers that hide an item and a
 threshold); only basal decision models run, on the device, asked at run time;
 filtered content is always revealable.
 Release scope is `docs/architecture/25-roadmap.md` section 25.4. R1 is
-inference only: it filters with local inference and the prebuilt defaults
-(ADR-0034, ADR-0055). Keep collection, imported sites, model import, export
+inference only: it filters with local inference, prebuilt removable defaults
+(`x` and `instagram` with **Restore defaults**), and user-pasted declarative
+`format: 1` site documents with in-app `(i)` AI authoring instructions
+(ADR-0034, ADR-0055, ADR-0098). Keep collection, model import, export
 and training out of R1. Never run a `Deferred` or `Withdrawn` card.
 R1 has no iCloud sync, and no setting syncs in any release. Respect
 protected `modules.yaml` `target_release` and
@@ -17,7 +19,7 @@ REL-01; never import later-release modules to implement an earlier milestone.
 
 - **Zero collection/training:** never add minus/undo UI, OK-sample pool, redaction/`NLTagger`, `feedback-collection`, `training-export`, or StoreKit/Premium imports (`ADR-0055`, `ADR-0058`).
 - **Zero iCloud/sync:** never add CloudKit imports, iCloud containers/entitlements, or setting sync (`ADR-0063`).
-- **Zero imported sites or broad host access:** never add `SiteDocument` import UI, `optional_host_permissions`, or `<all_urls>` in R1 (`ADR-0064`).
+- **Zero broad host access or pasted code:** keep `optional_host_permissions` locked strictly to `["https://*/*"]` (requested per imported document pattern only via popup user gesture) and never add `<all_urls>`, pasted JS/TS execution, or `scripting.executeScript` (`ADR-0064`, `ADR-0098`, `SITE-02`).
 - **No handler footguns:** never use SQLite WAL, asynchronous `MetricKit` on hot paths, `Data(contentsOf:)` on model weights, or private `App-Prefs:` URLs inside `.appex`.
 - **No direct architecture edits:** `docs/architecture/` is synced read-only from `unpolar-architecture` via `architecture.lock.json`; update `unpolar-architecture` first (`ADR-0067`).
 - **No Hugging Face writes in R1:** release downloads read GitHub Releases (`github.com/bajor/unpolar-inference` and `github.com/bajor/unpolar-sites`) and read-only HF sources (`ADR-0067`, `ADR-0068`).
@@ -95,9 +97,9 @@ REL-01; never import later-release modules to implement an earlier milestone.
   package's `plugin.json` (`GEN-01`). Pin bumps remain protected and blocked for
   a maintainer (`POL-01`, `PKG-01`, `ADR-0052`). The host keeps every plugin
   inert until the background says its site is on, and turning a site off reveals
-  what it dimmed (`SITE-01`). Never add `<all_urls>`,
-  `optional_host_permissions` in R1, a host outside the site catalog, or a
-  second list of sites.
+  what it dimmed (`SITE-01`). Never add `<all_urls>`, any `optional_host_permissions`
+  value other than exact `["https://*/*"]` (ADR-0098), a host outside the site
+  catalog in `host_permissions`, or a second list of sites.
 - Use domain types and enums so invalid states cannot be constructed.
 - Never write lint or type suppressions (`swiftlint:disable`, `eslint-disable`,
   `noqa`, `type: ignore`; enforced by LINT-01, ADR-0064). Keep comments brief

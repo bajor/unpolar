@@ -59,15 +59,17 @@ bootstrap_tolerances:
     lifecycle_message_count:
       max: null
       max_regression_pct: 0
-# [design choice] PERF-04 script bundle byte caps enforced from the esbuild metafile (Tasks 019 & 045a).
-# Measured baseline on @unpolar/sites v1.1.0 (make check-web-extension size-report.json, 2026-12-29):
-# background.js=32,157 B, popup.js=8,902 B, content.js=13,440 B, content-x.js=46,128 B (~29.6% headroom
-# under 64 KiB), content-instagram.js=45,294 B (~30.9% headroom under 64 KiB); runtime memory and
-# inert-bridge impact recorded in performance/measurements/ floor-mobile PERF-09 records.
+# [design choice] PERF-04 script bundle byte caps enforced from the esbuild metafile (Tasks 019, 045a & 082a).
+# Measured baseline on @unpolar/sites v2.1.0 (make check-web-extension size-report.json, 2026-12-30):
+# background.js=32,729 B, popup.js=9,785 B, content.js=14,163 B, content-imported.js=61,600 B
+# (~6.0% headroom under 64 KiB), content-x.js=48,758 B (~25.6% headroom under 64 KiB),
+# content-instagram.js=52,471 B (~19.9% headroom under 64 KiB); runtime memory and inert-bridge
+# impact recorded in performance/measurements/ floor-mobile PERF-09 records.
 extension_bundle_bytes:
   background.js: 32768
   popup.js: 32768
   content.js: 16384
+  content-imported.js: 65536
   content-x.js: 65536
   content-instagram.js: 65536
 engine_benchmark:

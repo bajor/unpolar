@@ -2,13 +2,15 @@
 id: "081"
 trail: J
 repository: github.com/bajor/unpolar
-depends_on: ["080a-bdd"]
-status: Deferred
-release: R5
+depends_on: ["040", "080a"]
+status: Planned
 ---
-# 081. Paste, preview and manage imported sites in the app
+# 081. Paste, preview and manage primitive sites, Restore defaults, `(i)` AI instructions and `URL-01`
 
-**Deferred, 2026-12-06** ([ADR-0055](../../adr/0055-inference-only.md)): this card waits for R5 (after both `R4-08` and `BYOM-01` close; [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)), and does not run in R1, R2 or R3.
+**Promoted to R1, 2026-12-30** ([ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)):
+active in R1 right after `040` and `080a`, absorbing former R5 card `SITE-R5-01`
+(Sites UI `(i)` AI authoring sheet, `platform/apple/shared/ai-instructions/urls.json`,
+and `tools/repo check-ai-instruction-urls` / `URL-01`).
 
 **[design choice]** The user sees exactly what the document says before it is saved, and the app never renames it or fetches it; a confirmed import is on, like every site.
 
@@ -22,32 +24,63 @@ release: R5
 
 ## Deliver
 
-1. Build the import screen in the containing app: the link to the published
-   documents and the format guide in `github.com/bajor/unpolar-sites`
-   (extended in [SITE-R5-01](../../r2-delivery/tasks/SITE-R5-01-sites-ui-copy-ai-instructions-and-url-check.md)
-   with a local "Copy AI instructions to create your own site" button and
-   `URL-01` freshness check), the paste box, the refusal with its field and
-   limit, and the preview that shows
-   the name, every pattern, every selector and the digest with the statement
-   that the app checked the document's format and not where it came from, then
-   the confirmation ([ADR-0038](../../adr/0038-site-plugins-repository.md),
-   [ADR-0070](../../adr/0070-github-hosting-and-github-actions-cicd.md)).
-2. Persist the imported-site revision in the App Group store under PRIV-03's
-   protection class and backup exclusion, and list imported sites in the app's
-   Settings and in the popup beside the bundled ones, each with its switch,
-   status and removal. The removal's confirmation names the filters of
-   the site's domains that no other site covers, and the same configuration
-   revision removes them. For a document a bundled plugin superseded, its
-   domains' filters run on the bundled plugin's pages, and a filter of a
-   domain no other site covers is listed under "No site covers this domain",
-   as [section 6](../../06-plugin-architecture.md#the-site-document)
-   describes ([ADR-0045](../../adr/0045-one-filter-per-domain.md)).
-3. Extend the onboarding site list and the agreement summary text to imported
-   sites ([section 31.5](../../31-privacy-consent-and-legal-notices.md#315-notices-and-consent-before-first-use)).
+1. Build the unified Sites and Import Site UI in the containing app (iOS/iPadOS
+   and macOS, EN/PL):
+   - Every active site on the Sites list (bundled defaults `X` and `Instagram`
+     as well as pasted imported documents) offers its switch, status line, and
+     a uniform **Remove** action with confirmation noting that saved domain
+     filter questions remain preserved.
+   - Add a **Restore defaults** button gated by an explicit confirmation dialog
+     naming any colliding imported site documents on default domains that will
+     be overwritten while confirming that non-colliding imported sites and all
+     domain filters remain untouched.
+   - Add an accessible **`(i)`** help button beside the paste box opening an
+     informational sheet/popover containing: (a) a one-tap local **"Copy AI
+     instructions"** button (`UIPasteboard`/`NSPasteboard`, brief *"Copied"* /
+     *"Skopiowano"* feedback, zero network requests `SEC-01`, zero user data
+     `REQ-NO-COLLECTION`) copying a self-contained EN/PL prompt directing an AI
+     assistant to the pinned `unpolar-sites` and `unpolar-architecture` docs to
+     generate a pasteable `format: 1` JSON document; (b) step-by-step paste,
+     preview, confirm, and Safari permission setup instructions; and (c) the
+     **one-adapter-per-domain** rule (remove an existing adapter — including
+     defaults — before importing a replacement for that domain).
+   - Build the paste box, strict refusal naming the failing field/limit or
+     colliding domain and existing site, the preview (name, every pattern,
+     every selector, digest, and the statement that the app checked only the
+     format and not where it came from), and explicit confirmation saving the
+     site **On** ([ADR-0038](../../adr/0038-site-plugins-repository.md),
+     [ADR-0070](../../adr/0070-github-hosting-and-github-actions-cicd.md),
+     [ADR-0086](../../adr/0086-in-app-ai-authoring-prompts-and-url-freshness.md),
+     [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)).
+2. Create the sole single-source URL manifest
+   `platform/apple/shared/ai-instructions/urls.json` (`ref_kind`: `repo_root`
+   or lockfile-matched `immutable_pin`) and `tools/repo check-ai-instruction-urls`
+   (`URL-01`, offline + fake-HTTP failure fixtures in `make check-fast`,
+   `--live` in Nightly/Release; later extended by R5 `BYOM-07`, R6 `D-03`, and
+   R7 `R7-04`).
+3. Persist `ImportedSiteRevision` (`Sensitive/imported-sites.v1.json`) in the
+   App Group store under `PRIV-03` protection class and backup exclusion, and
+   list all active sites (non-removed defaults + imported documents) in the
+   app's Settings and in the extension popup.
+4. Extend the onboarding site list and R1 agreement summary text
+   ([section 31.5](../../31-privacy-consent-and-legal-notices.md#315-notices-and-consent-before-first-use))
+   to cover user-pasted declarative site documents.
 
 ## Verification and evidence
 
-SITE-02's journey: paste a fixture document, read the preview, confirm, find the site on and reading nothing until Safari allows it, in both lists, turn it off and on, write a filter for its domain, find a second one for that domain refused, and remove it after a confirmation that names the filter, which is gone afterwards; with a second saved document on the same domain, the removal keeps the filter. SITE-02's supersession journey: with a fixture catalog whose bundled plugin supersedes a saved document on the same domain, the domain's filter covers an item on the bundled plugin's fixture page, and the filter of a domain only the document named is listed under "No site covers this domain". PRIV-03 file-protection and backup-flag checks for the new store. Per-app UX and visual checks of tasks P10 and P12. Observation evidence that no network request is made on any import path.
+SITE-02 and URL-01 journeys: open `(i)` in EN and PL and copy AI instructions
+to clipboard (confirming cataloged immutable URLs and zero user data/network
+calls), run `tools/repo check-ai-instruction-urls` offline + fake-HTTP negative
+fixtures, paste a fixture document, read the preview, confirm, find the site on
+and reading nothing until Safari allows it in both lists, turn it off and on,
+remove a bundled default (`X`) and paste a custom `x.com` document while
+confirming existing `x.com` filters stay preserved, verify collision refusal
+when trying to import a second document for an occupied domain, and run
+**Restore defaults** verifying the confirmation names the colliding `x.com`
+import while preserving a non-colliding `example.com` import and all domain
+filters. PRIV-03 file-protection and backup-flag checks for the new store.
+Observation evidence that no network request is made on any import or prompt
+copy path.
 
 ## Stop conditions
 

@@ -64,6 +64,7 @@ const ZERO_REVISION: EffectiveStateRevision = {
   filterRevision: 0,
   decisionSettingsRevision: 0,
   modelGeneration: 0,
+  importedSiteRevision: 0,
 };
 
 const DEFAULT_WAIT_SETTINGS: DecisionWaitSettingsDTO = {
@@ -80,6 +81,9 @@ function resolveWarmingUpSiteStatus(
   cachedStatus: SiteStatus | undefined,
   lastResponse: SiteStatusReply,
 ): SiteStatus {
+  if (cachedStatus?.kind === "unsupported") {
+    return cachedStatus;
+  }
   if (cachedStatus?.kind === "paused" && cachedStatus.reason !== "warmingUp") {
     return cachedStatus;
   }
@@ -125,6 +129,7 @@ export function createSiteStatusCoordinator(
           isNew: prev?.isNew ?? false,
         };
       }),
+      importedSites: snap?.importedSites ?? [],
     };
   }
 

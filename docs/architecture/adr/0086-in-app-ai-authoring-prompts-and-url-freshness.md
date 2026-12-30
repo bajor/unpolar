@@ -1,7 +1,7 @@
 ---
 type: ADR
 status: Accepted
-amended_by: "0087 (adds R5 Data Collection UI local 'Copy AI instructions' button for user-exported pair fine-tuning in R5-04 under URL-01; R3 BYOM-07 and R4 D-03 stay unchanged), 0089 (shifts releases after R2 by +1 so SITE-R4-01 and BYOM-07 ship in R4, D-03 ships in R5, and Data Collection UI AI instructions R6-04 ship in R6), 0091 (shifts releases after R3 by +1 so SITE-R5-01 and BYOM-07 ship in R5, D-03 ships in R6, and Data Collection UI AI instructions R7-04 ship in R7)"
+amended_by: "0087 (adds R5 Data Collection UI local 'Copy AI instructions' button for user-exported pair fine-tuning in R5-04 under URL-01; R3 BYOM-07 and R4 D-03 stay unchanged), 0089 (shifts releases after R2 by +1 so SITE-R4-01 and BYOM-07 ship in R4, D-03 ships in R5, and Data Collection UI AI instructions R6-04 ship in R6), 0091 (shifts releases after R3 by +1 so SITE-R5-01 and BYOM-07 ship in R5, D-03 ships in R6, and Data Collection UI AI instructions R7-04 ship in R7), and 0098 (promotes Sites UI (i) Copy AI instructions, urls.json, and URL-01 into R1 card 081; SITE-R5-01 folded into 081; BYOM-07 extends 081 in R5)"
 ---
 # ADR-0086: Local AI-authoring prompts in Sites and Models UI and URL freshness gate (`URL-01`)
 
