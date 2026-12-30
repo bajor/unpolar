@@ -152,16 +152,22 @@ def inspect_built_model_archive(
     else:
         only_gguf = physical_ggufs[0]
         primary_filename = only_gguf.name
-        expected_gguf = (fw_res / spec.model_filename).resolve() if fw_res.is_dir() else None
+        expected_gguf = (fw_res.resolve() / spec.model_filename) if fw_res.is_dir() else None
+        fw_gguf_entry = (fw_res / spec.model_filename) if fw_res.is_dir() else None
         if only_gguf.name != spec.model_filename:
             errors.append(
                 f"MODEL-02: {platform.value} archive embeds wrong-platform model '{only_gguf.name}' "
                 f"(expected '{spec.model_filename}')"
             )
-        elif expected_gguf is None or only_gguf.resolve() != expected_gguf:
+        elif (
+            expected_gguf is None
+            or fw_gguf_entry is None
+            or fw_gguf_entry.is_symlink()
+            or only_gguf.resolve() != expected_gguf
+        ):
             errors.append(
                 f"MODEL-02: {platform.value} model weight '{only_gguf.relative_to(app_path).as_posix()}' "
-                "must reside solely inside UnpolarBundledModel.framework resources"
+                "must reside solely as a physical file inside UnpolarBundledModel.framework resources"
             )
 
     for gguf in physical_ggufs:
@@ -182,9 +188,9 @@ def inspect_built_model_archive(
                 )
         for file_spec in spec.files:
             bundled_file = fw_res / file_spec.path
-            if not bundled_file.is_file():
+            if bundled_file.is_symlink() or not bundled_file.is_file():
                 errors.append(
-                    f"MODEL-02: {platform.value} UnpolarBundledModel.framework missing required file '{file_spec.path}'"
+                    f"MODEL-02: {platform.value} UnpolarBundledModel.framework missing physical file '{file_spec.path}'"
                 )
                 continue
             actual_size = bundled_file.stat().st_size

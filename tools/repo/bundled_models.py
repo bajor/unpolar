@@ -255,7 +255,11 @@ def _parse_profile_spec(
     except ValueError:
         errors.append(f"MODEL-01: {owner}.platform '{platform_raw}' must be 'ios' or 'macos'")
     expected_platform = EXPECTED_PROFILE_PLATFORMS.get(profile)
-    if expected_platform is not None and platform is not None and platform.value != expected_platform:
+    if profile and expected_platform is None:
+        errors.append(
+            f"MODEL-01: {owner} unsupported R1 profile '{profile}' (expected one of {sorted(EXPECTED_PROFILE_PLATFORMS)})"
+        )
+    elif expected_platform is not None and platform is not None and platform.value != expected_platform:
         errors.append(
             f"MODEL-01: {owner} profile '{profile}' must declare platform '{expected_platform}' (got '{platform.value}')"
         )
@@ -324,6 +328,20 @@ def _parse_profile_spec(
             if mf.bytes > cap_mib * MIB_BYTES:
                 errors.append(
                     f"MODEL-01: {owner} model '{mf.path}' ({mf.bytes / MIB_BYTES:.2f} MiB) exceeds cap ({cap_mib} MiB)"
+                )
+        role_bindings: list[tuple[str, str, str | None]] = [
+            ("release_manifest", "manifest_filename", manifest_filename),
+            ("provenance", "provenance_filename", provenance_filename),
+        ]
+        if platform is BundledModelPlatform.IOS:
+            role_bindings.append(("derivation_record", "derivation_record_filename", derivation_filename))
+        for role_name, field_name, expected_name in role_bindings:
+            matches = [item for item in parsed_files if item.role == role_name]
+            if len(matches) != 1:
+                errors.append(f"MODEL-01: {owner} must declare exactly one role='{role_name}' file")
+            elif expected_name and matches[0].path != expected_name:
+                errors.append(
+                    f"MODEL-01: {owner} {role_name} file '{matches[0].path}' must match {field_name} '{expected_name}'"
                 )
 
     if errors or platform is None or not isinstance(cap_mib, int):
