@@ -1,0 +1,41 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01MB2CGA8KH0ZN5WE0N3P1CN7J",
+  "session_id": "d5ef97cf-75e0-40cc-9091-cd0c5229f51a",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-30T02:29:41.965232Z",
+  "branch": "r1/071a-bundle-default-models",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "Unpolar.xcodeproj/project.pbxproj",
+    "platform/apple/ios/Tests/UnpolarIOSSkeletonTests.swift",
+    "platform/apple/macos/Tests/UnpolarMacOSSkeletonTests.swift",
+    "platform/apple/shared/BundledModel/copy-bundled-model-resources.sh",
+    "platform/apple/shared/Composition/BundledModelMmapCanary.swift",
+    "platform/apple/shared/UI/StoreQualificationDebugPanel.swift",
+    "platform/apple/shared/UITests/BundledModelMmapRunner.swift",
+    "project.yml",
+    "tools/repo/bundled_models.py",
+    "tools/repo/model_size_audit.py",
+    "tools/repo/tests/test_071a_bundled_models.py"
+  ],
+  "agent": "Antigravity",
+  "model": "gemini-4-neon-medium",
+  "turn_id": "dc27d526b8a2",
+  "checkpoint_transcript_start": 4,
+  "transcript_lines_at_start": 4,
+  "redaction": {
+    "replacements": 1,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 1,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
