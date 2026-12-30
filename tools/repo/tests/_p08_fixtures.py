@@ -39,7 +39,11 @@ def _init_p08_fixture_repo(tmp_dir: Path, *, with_hooks: bool = False) -> tuple[
     # _init_p07_fixture_repo replaces every module CHANGELOG.md with an empty stub; drop live
     # TypeScript *.test.ts specs (keeping test/fixtures/ required by SITE-01) so real
     # @entry-* tags do not leak into isolated P08 fixtures.
-    for live_test_rel in ("platform/web-extension/test", "features/content-filtering/ts/test"):
+    for live_test_rel in (
+        "platform/web-extension/test",
+        "features/content-filtering/ts/test",
+        "shared/contracts/ts/test",
+    ):
         live_tests_dir = repo / live_test_rel
         if live_tests_dir.is_dir():
             for spec_file in sorted(live_tests_dir.glob("*.test.ts")):
