@@ -1,0 +1,34 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01MB30PS0FDXGF9TGP8803YV0Y",
+  "session_id": "d5ef97cf-75e0-40cc-9091-cd0c5229f51a",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-30T08:22:45.209102Z",
+  "branch": "r1/071a-bundle-default-models",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "performance/measurements/2026-12-30-074718Z-floor-mobile-launch_idle-cbd4e26.json",
+    "performance/measurements/2026-12-30-081007Z-floor-mobile-inert_extension_bridge-cbd4e26.json",
+    "tools/repo/model_size_audit.py",
+    "tools/repo/tests/test_071a_bundled_models.py"
+  ],
+  "agent": "Antigravity",
+  "model": "gemini-4-neon-medium",
+  "turn_id": "dc27d526b8a2",
+  "checkpoint_transcript_start": 4,
+  "transcript_lines_at_start": 4,
+  "redaction": {
+    "replacements": 1,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 1,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
