@@ -2,7 +2,7 @@
 id: "072a"
 trail: I
 repository: github.com/bajor/unpolar
-depends_on: ["071a", "078b", "039"]
+depends_on: ["071a", "078b", "039", "040a"]
 status: Planned
 ---
 # 072a. Pin the engine and serve decisions through the port
@@ -71,10 +71,37 @@ status: Planned
    `PreparationStamp` exists), and unload the preview `DecisionEngine` on both
    `scenePhase == .background` (iOS/iPadOS) **and** idle timeout (iOS/iPadOS
    Split View / Stage Manager as well as macOS) so two processes never hold
-   duplicate contexts concurrently. Key the LRU probability cache (bounded by entries and `2.0 MiB`) by
+   duplicate contexts concurrently. Key the LRU probability cache (bounded by `DecisionSettings.cacheEntries` and `2.0 MiB`; when `cacheEntries == 0`, disable caching and clear resident entries immediately) by
    `(siteId, itemDigest, contextRevision, normalizationRevision, questionDigest, language, modelTupleHash)`
    ([section 9](../../09-data-architecture.md#cache-identity-and-lifetime)),
-   never the cover decision.
+   never the cover decision. Enforce the sliding-minute uncached-post cap
+   (`DecisionSettings.classificationCapPerMinute`, returning non-retriable
+   `UndecidedReason.capReached` when exhausted), predictive admission drop
+   (`remainingMs < lastDecodeMs` active under default `keepVisibleCacheOnly`
+   and disabled under `dimWhenReady`), and native post-timeout suppression
+   (`UndecidedReason.lateCacheOnly` under `keepVisibleCacheOnly` vs normal
+   `PresentationCommand(dim)` under `dimWhenReady`). Maintain the single-writer
+   process-wide `InferenceRuntimeStatsAccumulator` inside
+   `SafariWebExtensionHandler` (`.appex` on both iOS/iPadOS and macOS; `072m`
+   XPC contract stays unchanged) with zero timers, zero extra hot-path syscalls
+   (reading `statsResetGeneration` directly from `DecisionSettingsRecord` on
+   each request), loading existing `Sensitive/inference-stats-g<N>.json` at
+   most once per `.appex` PID (on cold singleton init or lazily before the
+   PID's first flush, zero per-request reads, so flushed totals survive
+   `.appex` recycling on both iOS/iPadOS and macOS), piggybacked
+   `prefetchedEnteredViewportDelta` consumption (discarding deltas attached to
+   stale-revision messages), and best-effort coalesced atomic flush to
+   generation-scoped `Sensitive/inference-stats-g<N>.json` (`>= 30 s` or `>= 50`
+   events, local `.appex` LRU cache-drop memory pressure, in-process model
+   unload on iOS/iPadOS, or `.appex` `SIGTERM`; adopting `N+1` in memory on the
+   next message with zero filesystem ops and pruning older `g<M>` files only on
+   flush, while silently ignoring lock-time `257` or `ENOSPC` without failing
+   inference or transitioning to `Paused(locked)`. On macOS, `.appex` counts
+   only events it observes directly — local LRU cache drops via `.appex`'s
+   memory-pressure source and `ModelUnavailable(memory)` replies returned over
+   `InferencePort` — without claiming to intercept silent idle unloads inside
+   `072m`'s XPC service;
+   [ADR-0097](../../adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)).
    Follow [active-tab scheduling](../../30-inference-placement.md#active-tab-scheduling)
    and handle native `Warmup(token)` / handler scheduling (while `075` wires
    browser `Activated` from `042`/`050`): on

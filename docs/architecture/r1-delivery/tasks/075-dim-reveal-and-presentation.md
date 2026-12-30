@@ -27,21 +27,37 @@ status: Planned
    `Window` snapshot (visually ordered by `boundingClientRect.top`) inside
    every `ItemBatch` (splitting any outbound batch before serialized JSON
    exceeds `native_batch.max_bytes` = `32,768 B`, even if item count is `<= 8`).
-   Send visible sightings first; then, one post at a
-   time, one per message, and only when no visible work waits or runs, the
-   three posts below the viewport, and the next posts below, up to the
-   window, only when that work is idle too. Send each sighting's ID and
-   relative `remainingMs` deadline (enforced in the background script and
-   converted to `ContinuousClock.Instant` in Swift; decoupled from cold-start
-   `Warmup(token)` so visible items still in the viewport when cold `Warmup`
-   completes receive a fresh `5,000 ms` `ADR-0057` decision window while the
-   popup shows `Warming up` (`SiteStatus.Paused(warmingUp)`) during warmup), default
-   mobile `ItemBatch` responses to returning all ready cache hits plus at most
-   one uncached decode (`deferred` for remaining eligible items in the batch so
-   ready items never wait past 5 s behind a second decode), apply a decision
-   for a post below the viewport as soon as it arrives (so the post scrolls in
-   dimmed or not), cache late post-timeout decisions without dimming a post
-   already visible past `timeout`, and synchronously strip dimming via `WeakMap`
+   Send up to `maxVisibleItems` visible sightings first; then, when
+   `windowItems > 0`, one post at a time, one per message, and only when no
+   visible work waits or runs, the nearest `min(lookaheadItems, windowItems)`
+   posts below the viewport, and the next posts below, up to `windowItems`,
+   only when that work is idle too (sending zero off-screen items when
+   `windowItems == 0`). Piggyback `prefetchedEnteredViewportDelta` on existing
+   `ItemBatch`/`Window` messages (zero extra native messages; bind any pending
+   local delta to the `decisionSettingsRevision` under which it was observed
+   and discard it whenever `decisionSettingsRevision` advances on any refresh
+   action — `updateWaitSettings`, `reEvaluateCached`, `reClassify`, or
+   `stopAndReveal` — so pre-reset deltas cannot leak into a new stats
+   generation). Send each
+   sighting's ID and relative `remainingMs` deadline (up to `timeoutMs`,
+   enforced in the background script and converted to `ContinuousClock.Instant`
+   in Swift; decoupled from cold-start `Warmup(token)` so visible items still
+   in the viewport when cold `Warmup` completes receive a fresh `timeoutMs`
+   decision window while the popup shows `Warming up`
+   (`SiteStatus.Paused(warmingUp)`) during warmup), treat `UndecidedReason.capReached`
+   and `UndecidedReason.lateCacheOnly` as non-retriable fail-open outcomes
+   (zero retry spin-loops), default mobile `ItemBatch` responses to returning
+   all ready cache hits plus at most one uncached decode (`deferred` for
+   remaining eligible items in the batch so ready items never wait past
+   `timeoutMs` behind a second decode), apply a decision for a post below the
+   viewport as soon as it arrives (so the post scrolls in dimmed or not),
+   enforce `lateDecisionAction` (under default `keepVisibleCacheOnly`, cache
+   late post-timeout decisions without dimming a post already visible past
+   `timeoutMs`; under `dimWhenReady`, allow late in-flight completion to dim
+   while sighting ID, generation, effective revision, and manual-reveal
+   precedence stay current per
+   [ADR-0097](../../adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)),
+   and synchronously strip dimming via `WeakMap`
    whenever a recycled DOM container's `itemId` or `contentRevision` changes
    or whenever the content script catches `Extension context invalidated` / a
    dropped background channel (`fail-open`,
@@ -75,7 +91,9 @@ status: Planned
    dimming clears on last-filter disable/removal —
    `reEvaluateCached` — prompting content scripts to re-submit visible items
    for `dim` or `clearDim` commands while checking the session Reveal set
-   before re-dimming any item per `REQ-REVEAL-PRECEDENCE` — `reClassify` —
+   before re-dimming any item per `REQ-REVEAL-PRECEDENCE` (and emitting
+   `clearDim` fail-open without silently decoding whenever `cacheEntries == 0`
+   or an item is absent from cache so no obsolete dim remains) — `reClassify` —
    synchronously dispatching `revealAll` while preserving manual reveals in
    `browser.storage.session` before re-sending visible items under the new
    `filterRevision` so timed-out or removed-filter posts never stay dimmed —

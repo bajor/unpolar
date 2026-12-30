@@ -62,6 +62,7 @@ public struct ItemBatchRequest: Hashable, Sendable {
     public let expectedEffectiveRevision: EffectiveStateRevision
     public let window: WindowSnapshot
     public let items: [BatchItem]
+    public let prefetchedEnteredViewportDelta: Int
 
     public init(
         requestId: RequestId,
@@ -71,6 +72,7 @@ public struct ItemBatchRequest: Hashable, Sendable {
         expectedEffectiveRevision: EffectiveStateRevision,
         window: WindowSnapshot,
         items: [BatchItem],
+        prefetchedEnteredViewportDelta: Int = 0,
         limits: ResolvedContractLimits = ContractLimits.fixtureDefaults
     ) throws(ContractDecodeError) {
         guard !items.isEmpty, items.count <= limits.nativeBatchMaxItems else {
@@ -87,6 +89,15 @@ public struct ItemBatchRequest: Hashable, Sendable {
                 detail: "Piggybacked window token must match ItemBatch activation token."
             )
         }
+        guard prefetchedEnteredViewportDelta >= 0,
+            prefetchedEnteredViewportDelta <= Int(Int32.max)
+        else {
+            throw ContractDecodeError(
+                code: .invalidNumber,
+                field: "prefetchedEnteredViewportDelta",
+                detail: "prefetchedEnteredViewportDelta must be in [0, \(Int32.max)]."
+            )
+        }
         self.requestId = requestId
         self.token = token
         self.siteId = siteId
@@ -94,6 +105,7 @@ public struct ItemBatchRequest: Hashable, Sendable {
         self.expectedEffectiveRevision = expectedEffectiveRevision
         self.window = window
         self.items = items
+        self.prefetchedEnteredViewportDelta = prefetchedEnteredViewportDelta
     }
 }
 
@@ -132,10 +144,25 @@ public struct ItemBatchResponse: Hashable, Sendable {
 public struct WindowUpdateRequest: Hashable, Sendable {
     public let requestId: RequestId
     public let window: WindowSnapshot
+    public let prefetchedEnteredViewportDelta: Int
 
-    public init(requestId: RequestId, window: WindowSnapshot) {
+    public init(
+        requestId: RequestId,
+        window: WindowSnapshot,
+        prefetchedEnteredViewportDelta: Int = 0
+    ) throws(ContractDecodeError) {
+        guard prefetchedEnteredViewportDelta >= 0,
+            prefetchedEnteredViewportDelta <= Int(Int32.max)
+        else {
+            throw ContractDecodeError(
+                code: .invalidNumber,
+                field: "prefetchedEnteredViewportDelta",
+                detail: "prefetchedEnteredViewportDelta must be in [0, \(Int32.max)]."
+            )
+        }
         self.requestId = requestId
         self.window = window
+        self.prefetchedEnteredViewportDelta = prefetchedEnteredViewportDelta
     }
 }
 

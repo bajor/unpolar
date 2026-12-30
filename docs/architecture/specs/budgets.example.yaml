@@ -61,26 +61,34 @@ sustained_battery_run:
   power: battery
   ios_energy_method: power_profiler_and_saturated_33_8
   macos_energy_method: iops_power_sources_and_power_profiler_with_caffeinate
-classification_cap_per_minute: 60  # [design choice] initial guardrail cap (refined against 33.6/079)
+classification_cap_per_minute: 60  # default per-minute uncached-post cap (user-configurable 10..120 in decision_wait, ADR-0097)
 native_batch:
   max_items: 8
   max_bytes: 32768               # [design choice] 32 KiB per-batch native transport cap (verified in 079)
 # Active-tab scheduling (docs/30-inference-placement.md#active-tab-scheduling):
 # design-choice bounds, checked by PERF-06, not measured budgets.
 scheduler:
-  max_visible_items: 16  # visible IDs in one Window snapshot (29.9.1)
+  max_visible_items: 16  # wire cap and default for visible IDs in one Window snapshot (user-configurable 1..16 in decision_wait, ADR-0097)
   max_outstanding_per_activation: 2
   max_outstanding_total: 4
-# Per-post wait (docs/29-device-performance.md#2991-per-post-wait-deadline-window-and-decision-cache):
-# the bounds of the user's DecisionSettings, owner decision 2026-12-06
-# (ADR-0057); the window replaces max_pending_items.
+# Per-post wait & tuning stats (docs/29-device-performance.md#2991-per-post-wait-deadline-window-and-decision-cache):
+# bounds of device-local DecisionSettings under Settings -> Advanced
+# (ADR-0057, amended 2026-12-30 by ADR-0097).
 decision_wait:
-  timeout_ms: {default: 5000, min: 3000, max: 30000, step: 1000}
+  timeout_ms: {default: 5000, min: 1000, max: 60000, step: 1000}
   load_warmup_timeout_ms: 15000  # separate from per-post timeout so cold load never livelocks (ADR-0064)
-  window_items: {default: 10, min: 1, max: 10}  # posts below the viewport (min(N, mountedBelowCount) on virtualized feeds)
-  lookahead_items: 3  # nearest posts below, right after visible work (2026-12-09)
-  # The cache's bytes are bounded by ledger entry result-cache, not here.
-  cache_entries: {default: 2000, min: 100, max: 10000}
+  late_decision_action:
+    default: keep_visible_cache_only
+    allowed: [keep_visible_cache_only, dim_when_ready]
+  window_items: {default: 10, min: 0, max: 20, step: 1}  # posts below viewport (0 disables off-screen prefetch; min(N, mountedBelowCount) on virtualized feeds)
+  lookahead_items: {default: 3, min: 0, max: 10, step: 1}  # priority posts right below viewport; invariant lookahead_items <= window_items
+  max_visible_items: {default: 16, min: 1, max: 16, step: 1}  # max visible posts admitted per viewport snapshot
+  classification_cap_per_minute: {default: 60, min: 10, max: 120, step: 5}  # uncached posts/min cap; returns non-retriable capReached
+  # The cache's bytes are bounded by ledger entry result-cache (2.0 MiB), not here.
+  cache_entries: {default: 2000, min: 0, max: 10000, ui_step: 100}  # any integer 0..10000 (lossless v1 migration); ui_step is UI stepper only; 0 disables cache
+  stats_flush:
+    min_interval_seconds: 30  # coalesced flush cadence in SafariWebExtensionHandler (zero timers, ADR-0097)
+    min_events: 50            # flush on request boundary once >= 50 events accumulated since last flush
 # Runtime governor thresholds (section 29.9)
 governor:
   consecutive_slow_items_max: 3  # slow-item trigger N before step-down in section 29.9 / task 076

@@ -70,14 +70,26 @@ status: Planned
    `FilterRevision`, `DecisionSettings`, `DeviceSiteState`, `PreparationStamp`)
    while screen-locked to fail-open `SiteStatus.Paused(locked)` without stepping
    down the OOM governor.
-   Include the latency step-down rule ([section 29.9](../../29-device-performance.md#299-runtime-governor))
+   Include the latency step-down rule ([section 29.9](../../29-device-performance.md#299-runtime-governor),
+   [ADR-0097](../../adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md))
    when `governor.consecutive_slow_items_max` (`3` consecutive items in
-   `perf/budgets.yaml`) exceed the slow-item latency threshold (Level 1: visible
-   items + `lookahead_items = 3`; Level 2: visible items only, skipping
-   off-screen prefetch; Level 3: one item per native message; then pause). The
-   handler applies each level at admission
+   `perf/budgets.yaml`) exceed `max(item_latency_p95_max_ms, decisionSettings.timeoutMs)`
+   (`max(5_000, timeoutMs)`): admission keys off the active governor level
+   number — **Level 1** caps off-screen work to
+   `min(3, lookaheadItems, windowItems)`, **Level 2** drops all off-screen
+   prefetch (visible items only), **Level 3** sends one item per native
+   message, then pause — and each step-down skips immediately past any level
+   that yields zero reduction under current `DecisionSettings` (for example,
+   `windowItems == lookaheadItems == 2` jumps directly from Level 0 to Level 2;
+   `windowItems == 0` with `maxVisibleItems > 1` jumps directly from Level 0 to
+   Level 3; `windowItems == 0` with `maxVisibleItems == 1` jumps directly to
+   `Paused`). The handler
+   applies the selected level at admission
    ([section 29.9.1](../../29-device-performance.md#2991-per-post-wait-deadline-window-and-decision-cache)
-   item 3).
+   item 3) and increments `governorStepDownCount`, `memoryCacheDropCount`
+   (`.appex`-observable cache drops and `ModelUnavailable(memory)` replies),
+   and `thermalOrLowPowerPauseCount` in `.appex`'s in-memory
+   `InferenceRuntimeStatsAccumulator`.
 3. Fail an item open on a decode failure or a non-finite readout, clear the
    context, and retry once at the next level.
 

@@ -44,9 +44,28 @@ and A5 covers `gen-acknowledgements`.
 - **B4.** Given the bounded LRU probability cache (`PERF-06`), when filled past
   its entry cap or `2.0 MiB` byte cap, then a cache hit promotes the entry to
   most-recently-used, least-recently-used entries evict first, lowering the
-  entry limit in settings trims excess entries at once, and keys differ across
-  `siteId`, `contextRevision`, `normalizationRevision`, `questionDigest`,
-  `language`, and `modelTupleHash`.
+  entry limit in settings trims excess entries at once (and setting
+  `cacheEntries = 0` disables caching and clears resident entries immediately),
+  and keys differ across `siteId`, `contextRevision`, `normalizationRevision`,
+  `questionDigest`, `language`, and `modelTupleHash`.
+- **B5.** Given `DecisionSettings` v2 and `InferenceRuntimeStatsAccumulator` in
+  `SafariWebExtensionHandler` ([ADR-0097](../../adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)),
+  when uncached posts reach `classificationCapPerMinute`, then excess uncached
+  items return non-retriable `capReached` while cache hits still succeed;
+  under `keepVisibleCacheOnly`, predictive drop (`remainingMs < lastDecodeMs`)
+  and native `lateCacheOnly` suppression hold, whereas under `dimWhenReady`
+  predictive drop is disabled for `remainingMs > 0` and late completions return
+  normal dim commands; and accumulated counters flush coalesced with zero
+  timers to generation-scoped `Sensitive/inference-stats-g<N>.json` (reading
+  `statsResetGeneration` from `DecisionSettingsRecord` with zero extra hot-path
+  file reads; preserving previously flushed `g<N>` totals across `.appex`
+  process recycling via at most one load per PID; adopting `N+1` in memory on
+  the next message while leaving stale `g<M>` files untouched until the next
+  coalesced flush prunes them so generation adoption performs zero filesystem
+  ops and an interleaved in-flight `g<N>` flush can never overwrite or
+  resurrect `g<N+1>` after **Reset stats** or `041a` local reset; and silently
+  ignoring lock-time `257` without failing inference or triggering
+  `Paused(locked)`).
 
 ## Architecture checks
 
@@ -78,7 +97,7 @@ On disposable branches:
 ## Acceptance
 
 The [protocol's acceptance](../bdd-follow-ups.md#acceptance) holds for B1 to
-B4, A1 to A5 and the deviations above. The port's rules that only the
+B5, A1 to A5 and the deviations above. The port's rules that only the
 active filter of the request's domain is asked, up to three questions per item on
 iPhone and iPad and up to nine on the Mac ([ADR-0066](../../adr/0066-three-ios-nine-macos-questions.md)), and
 that the probability cache is keyed by the model tuple have no observation

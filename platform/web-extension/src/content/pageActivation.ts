@@ -12,7 +12,7 @@ import {
   type EffectiveStateRevision,
   type PageStateResponseMessage,
   type SiteStateChangedMessage,
-  decodeSiteStateChangedObject,
+  decodeDefaultSiteStateChangedObject,
   isOlderRevision,
   revisionsEqual,
 } from "@unpolar/shared-contracts";
@@ -176,7 +176,7 @@ export function createPageActivationController(
   };
 
   const handleRuntimeMessage = (raw: unknown): boolean => {
-    const dec = disposed ? null : decodeSiteStateChangedObject(raw);
+    const dec = disposed ? null : decodeDefaultSiteStateChangedObject(raw);
     if (dec === null || !dec.ok || (dec.value.siteId !== null && dec.value.siteId !== siteId)) {
       return false;
     }

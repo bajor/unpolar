@@ -3,15 +3,23 @@ import SharedContracts
 /// Explicit schema version and file-name constants for `filter-settings` stores (`030`, `058`).
 public enum FilterSettingsStoreSchema: Sendable {
     public static let currentVersion = 1
+    public static let decisionSettingsV1SchemaVersion = 1
+    public static let decisionSettingsSchemaVersion = 2
+    public static let inferenceStatsSchemaVersion = 1
     public static let subdirectoryName = "Sensitive"
     public static let userPreferencesFileName = "user-preferences.v1.json"
     public static let filterRevisionFileName = "filter-revision.v1.json"
     public static let decisionSettingsFileName = "decision-settings.v1.json"
     public static let deviceSiteStateFileName = "device-site-state.v1.json"
+    public static let inferenceStatsFilePrefix = "inference-stats-g"
     public static let maxSavedFilters = 1024
     public static let maxSiteChoices = 256
     public static let maxSeenSiteIds = 256
     public static let maxQuestionsPerFilter = 9
+
+    public static func inferenceStatsFileName(generation: Int64) -> String {
+        "\(inferenceStatsFilePrefix)\(generation).json"
+    }
 }
 
 /// Process role selecting write coordination behavior (`ADR-0064` decision 10).
@@ -254,51 +262,51 @@ public struct FilterRevisionRecord: Equatable, Hashable, Sendable {
     }
 }
 
-/// Device-local `DecisionSettings` entity (`filter-settings` owner, `ADR-0057`).
+/// Device-local `DecisionSettings` entity (`filter-settings` owner, `ADR-0057`, `ADR-0097`).
 public struct DecisionSettingsRecord: Equatable, Hashable, Sendable {
     public let schemaVersion: Int
     public let decisionSettingsRevision: Int64
+    public let statsResetGeneration: Int64
     public let waitSettings: DecisionWaitSettingsDTO
 
     public init(
-        schemaVersion: Int = FilterSettingsStoreSchema.currentVersion,
+        schemaVersion: Int = FilterSettingsStoreSchema.decisionSettingsSchemaVersion,
         decisionSettingsRevision: Int64,
+        statsResetGeneration: Int64 = 0,
         waitSettings: DecisionWaitSettingsDTO
     ) throws(FilterSettingsStoreError) {
-        guard schemaVersion == FilterSettingsStoreSchema.currentVersion else {
+        guard schemaVersion == FilterSettingsStoreSchema.decisionSettingsSchemaVersion else {
             throw .unsupportedSchemaVersion(schemaVersion)
         }
         guard decisionSettingsRevision >= 0,
-            decisionSettingsRevision <= EffectiveStateRevision.maxSafeRevision
+            decisionSettingsRevision <= EffectiveStateRevision.maxSafeRevision,
+            statsResetGeneration >= 0,
+            statsResetGeneration <= EffectiveStateRevision.maxSafeRevision
         else {
             throw .corrupt
         }
         self.schemaVersion = schemaVersion
         self.decisionSettingsRevision = decisionSettingsRevision
+        self.statsResetGeneration = statsResetGeneration
         self.waitSettings = waitSettings
     }
 
     public static func cleanDefaultAfterReset(
-        previousRevision: Int64
+        previousRevision: Int64,
+        previousStatsResetGeneration: Int64 = 0
     ) throws(FilterSettingsStoreError) -> DecisionSettingsRecord {
-        guard previousRevision >= 0, previousRevision < EffectiveStateRevision.maxSafeRevision else {
-            throw .corrupt
-        }
-        let defaults: DecisionWaitSettingsDTO
-        do {
-            defaults = try DecisionWaitSettingsDTO(
-                timeoutMs: 5000,
-                windowItems: 10,
-                lookaheadItems: 3,
-                cacheEntries: 2000
-            )
-        } catch {
+        guard previousRevision >= 0,
+            previousRevision < EffectiveStateRevision.maxSafeRevision,
+            previousStatsResetGeneration >= 0,
+            previousStatsResetGeneration < EffectiveStateRevision.maxSafeRevision
+        else {
             throw .corrupt
         }
         return try DecisionSettingsRecord(
-            schemaVersion: FilterSettingsStoreSchema.currentVersion,
+            schemaVersion: FilterSettingsStoreSchema.decisionSettingsSchemaVersion,
             decisionSettingsRevision: previousRevision + 1,
-            waitSettings: defaults
+            statsResetGeneration: previousStatsResetGeneration + 1,
+            waitSettings: DecisionWaitSettingsDTO.r1Default
         )
     }
 }

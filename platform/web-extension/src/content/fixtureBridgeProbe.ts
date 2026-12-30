@@ -59,6 +59,8 @@ function upsertMarker(doc: ProbeDocumentLike, id: string, text: string, tag = "p
   c.appendChild(el);
 }
 
+const s = String;
+
 function qParam(search: string | undefined, key: string, fb: string): string {
   const v = typeof search === "string" ? new URLSearchParams(search).get(key) : null;
   return v !== null && PROBE_RUN_RE.test(v) ? v : fb;
@@ -76,13 +78,12 @@ async function runPageActivationCanary(
   let reads = 0;
   let post = 0;
   let obs = 0;
-  let ctrl = 0;
   let tore = false;
   const ctrlId = "u042-ctrl";
   const show = (st: ReturnType<ReturnType<typeof createPageActivationController>["getState"]>) => {
     const rev =
       (st.mode === "active" ? st.effectiveRevision : st.lastRevision)?.preferencesRevision ?? -1;
-    const t = `unpolar-042-state:${st.mode}:rev=${String(rev)}:reads=${String(reads)}:obs=${String(obs)}:ctrl=${String(ctrl)}:post=${String(post)}:bg=${bg}`;
+    const t = `unpolar-042-state:${st.mode}:rev=${s(rev)}:reads=${s(reads)}:obs=${s(obs)}:ctrl=${s(obs)}:post=${s(post)}:bg=${bg}`;
     upsertMarker(doc, ACTIVATION_MARKER_ID, t);
     return t;
   };
@@ -97,14 +98,14 @@ async function runPageActivationCanary(
     win: typeof window !== "undefined" ? window : undefined,
     host: {
       startObservation: () => {
-        obs = ctrl = 1;
+        obs = 1;
         doc.querySelectorAll?.("article");
         reads += 1;
         if (tore) post += 1;
         upsertMarker(doc, ctrlId, "unpolar-042-control");
         return {
           stopAndTeardown: () => {
-            obs = ctrl = 0;
+            obs = 0;
             tore = true;
             doc.getElementById?.(ctrlId)?.remove?.();
           },
@@ -135,7 +136,7 @@ async function runLifecycleCanary(
     if (m?.type === "SiteStateChanged") {
       const k = m.status?.kind ?? "unknown";
       mark(
-        `unpolar-023-state:${k === "on" ? "active" : "inert"}:rev=${String(m.effectiveRevision?.preferencesRevision ?? -1)}:${k}:${m.transition ?? "none"}`,
+        `unpolar-023-state:${k === "on" ? "active" : "inert"}:rev=${s(m.effectiveRevision?.preferencesRevision ?? -1)}:${k}:${m.transition ?? "none"}`,
       );
     }
     return undefined;

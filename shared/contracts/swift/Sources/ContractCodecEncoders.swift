@@ -25,11 +25,15 @@ extension ContractCodec {
         case .warmup(let msg): return encodeWarmupRequestFields(msg)
         case .itemBatch(let msg): return encodeItemBatchRequestFields(msg)
         case .window(let msg):
-            return [
+            var fields: [String: PureJSONValue] = [
                 "requestId": .string(msg.requestId.rawValue),
                 "type": .string("Window"),
                 "window": encodeWindow(msg.window),
             ]
+            if msg.prefetchedEnteredViewportDelta > 0 {
+                fields["prefetchedEnteredViewportDelta"] = .int(Int64(msg.prefetchedEnteredViewportDelta))
+            }
+            return fields
         case .supersede(let msg):
             return [
                 "requestId": .string(msg.requestId.rawValue),
@@ -73,7 +77,7 @@ extension ContractCodec {
     }
 
     private static func encodeItemBatchRequestFields(_ msg: ItemBatchRequest) -> [String: PureJSONValue] {
-        [
+        var fields: [String: PureJSONValue] = [
             "domain": .string(msg.domain.rawValue),
             "expectedEffectiveRevision": encodeRevision(msg.expectedEffectiveRevision),
             "items": .array(msg.items.map(encodeBatchItem)),
@@ -83,6 +87,10 @@ extension ContractCodec {
             "type": .string("ItemBatch"),
             "window": encodeWindow(msg.window),
         ]
+        if msg.prefetchedEnteredViewportDelta > 0 {
+            fields["prefetchedEnteredViewportDelta"] = .int(Int64(msg.prefetchedEnteredViewportDelta))
+        }
+        return fields
     }
 
     private static func encodeGetSiteStatusRequestFields(
@@ -328,7 +336,10 @@ extension ContractCodec {
     static func encodeWaitSettings(_ wait: DecisionWaitSettingsDTO) -> PureJSONValue {
         .object([
             "cacheEntries": .int(Int64(wait.cacheEntries)),
+            "classificationCapPerMinute": .int(Int64(wait.classificationCapPerMinute)),
+            "lateDecisionAction": .string(wait.lateDecisionAction.rawValue),
             "lookaheadItems": .int(Int64(wait.lookaheadItems)),
+            "maxVisibleItems": .int(Int64(wait.maxVisibleItems)),
             "timeoutMs": .int(Int64(wait.timeoutMs)),
             "windowItems": .int(Int64(wait.windowItems)),
         ])

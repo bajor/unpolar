@@ -3,19 +3,24 @@
  * and `SiteStateChanged` (Tasks 021 & 042, CON-01, PERF-04).
  */
 
-import { type ContractResult, contractErr, contractOk } from "./contractCore.js";
+import { type ContractResult, contractOk } from "./contractCore.js";
 import type { ExtensionMessage } from "./messages.js";
 import {
-  DEFAULT_WAIT_LIMITS,
   SITE_STATE_TRANSITIONS,
+  type DecisionWaitSettingsDTO,
   type WaitLimits,
   validateIdentifier,
 } from "./primitives.js";
 import {
+  ENVELOPE_KEYS,
+  E_INV,
+  E_TYPE,
+  ce,
   decPlainRevision,
   decPlainStatus,
   decPlainToken,
   decPlainWait,
+  decPlainWaitDefault,
   parsePlainEnvelope,
   reqPlainBool,
   reqPlainEnum,
@@ -38,7 +43,18 @@ export type SiteStateChangedMessage = Extract<
 export type ContentCodecLimits = WaitLimits & { readonly questionsMaxMacOS: number };
 
 export const DEFAULT_CONTENT_LIMITS: ContentCodecLimits = {
-  ...DEFAULT_WAIT_LIMITS,
+  timeoutMsMin: 1000,
+  timeoutMsMax: 60000,
+  timeoutMsStep: 1000,
+  windowMaxBelowItems: 20,
+  lookaheadItemsMax: 10,
+  windowMaxVisibleItems: 16,
+  classificationCapPerMinuteMin: 10,
+  classificationCapPerMinuteMax: 120,
+  classificationCapPerMinuteStep: 5,
+  cacheEntriesMin: 0,
+  cacheEntriesMax: 10000,
+  cacheEntriesStep: 100,
   questionsMaxMacOS: 9,
 };
 
@@ -52,22 +68,13 @@ const F_SESS = "pageSessionId";
 const F_RESUB = "reSubmitVisibleItems";
 const F_TR = "transition";
 
-const ENVELOPE = [
-  F_ACTIVE_Q,
-  F_EFF_REV,
-  "requestId",
-  "requiredCapabilities",
-  "schemaVersion",
-  F_SITE,
-  F_STATUS,
-  "type",
-  F_WAIT,
-] as const;
+const ENVELOPE = [...ENVELOPE_KEYS, F_ACTIVE_Q, F_EFF_REV, F_SITE, F_STATUS, F_WAIT] as const;
 
 function decodeContentObj<T extends PageStateResponseMessage | SiteStateChangedMessage>(
   raw: unknown,
   isPage: boolean,
-  limits: ContentCodecLimits,
+  maxQ: number,
+  decWait: (v: unknown) => ContractResult<DecisionWaitSettingsDTO>,
 ): ContractResult<T> {
   const expectedType = isPage ? "PageStateResponse" : "SiteStateChanged";
   const allowed = isPage ? [...ENVELOPE, F_TOK, F_SESS] : [...ENVELOPE, F_RESUB, F_TR];
@@ -78,22 +85,20 @@ function decodeContentObj<T extends PageStateResponseMessage | SiteStateChangedM
   const siteId = isPage
     ? reqPlainSlug(obj, F_SITE)
     : reqPlainNullable(obj, F_SITE, (v) =>
-        typeof v === "string"
-          ? validateIdentifier(v, F_SITE, 64, true)
-          : contractErr("invalid_type", F_SITE, F_SITE),
+        typeof v === "string" ? validateIdentifier(v, F_SITE, 64, true) : ce(E_TYPE, F_SITE),
       );
   if (!siteId.ok) return siteId;
   const pageSessionId = isPage ? reqPlainId(obj, F_SESS) : null;
   if (pageSessionId !== null && !pageSessionId.ok) return pageSessionId;
   const status = decPlainStatus(obj[F_STATUS], F_STATUS);
   if (!status.ok) return status;
-  const aq = reqPlainIntRange(obj, F_ACTIVE_Q, 0, limits.questionsMaxMacOS);
+  const aq = reqPlainIntRange(obj, F_ACTIVE_Q, 0, maxQ);
   if (!aq.ok) return aq;
   const rev = decPlainRevision(obj[F_EFF_REV], F_EFF_REV);
   if (!rev.ok) return rev;
   const tr = isPage ? null : reqPlainEnum(obj, F_TR, SITE_STATE_TRANSITIONS);
   if (tr !== null && !tr.ok) return tr;
-  const wait = decPlainWait(obj[F_WAIT], F_WAIT, limits);
+  const wait = decWait(obj[F_WAIT]);
   if (!wait.ok) return wait;
   const base = {
     schemaVersion,
@@ -121,18 +126,36 @@ function decodeContentObj<T extends PageStateResponseMessage | SiteStateChangedM
   const trVal = tr !== null ? tr.value : "stopAndReveal";
   const expectRs = trVal === "reEvaluateCached" || trVal === "reClassify";
   return rs.value !== expectRs
-    ? contractErr("invariant_violation", F_RESUB, F_RESUB)
+    ? ce(E_INV, F_RESUB)
     : contractOk({ ...base, transition: trVal, reSubmitVisibleItems: rs.value } as T);
 }
+
+/** Strictly decode a plain JS object into a `PageStateResponse` using default R1 limits (`PERF-04`). */
+export const decodeDefaultPageStateResponseObject = (
+  raw: unknown,
+): ContractResult<PageStateResponseMessage> =>
+  decodeContentObj(raw, true, 9, (v) => decPlainWaitDefault(v, F_WAIT));
+
+/** Strictly decode a plain JS object into a `SiteStateChanged` using default R1 limits (`PERF-04`). */
+export const decodeDefaultSiteStateChangedObject = (
+  raw: unknown,
+): ContractResult<SiteStateChangedMessage> =>
+  decodeContentObj(raw, false, 9, (v) => decPlainWaitDefault(v, F_WAIT));
 
 /** Strictly decode a plain JS object into a `PageStateResponse` (`CON-01`, `PERF-04`). */
 export const decodePageStateResponseObject = (
   raw: unknown,
-  limits: ContentCodecLimits = DEFAULT_CONTENT_LIMITS,
-): ContractResult<PageStateResponseMessage> => decodeContentObj(raw, true, limits);
+  limits?: ContentCodecLimits,
+): ContractResult<PageStateResponseMessage> =>
+  decodeContentObj(raw, true, limits?.questionsMaxMacOS ?? 9, (v) =>
+    decPlainWait(v, F_WAIT, limits),
+  );
 
 /** Strictly decode a plain JS object into a `SiteStateChanged` (`CON-01`, `PERF-04`). */
 export const decodeSiteStateChangedObject = (
   raw: unknown,
-  limits: ContentCodecLimits = DEFAULT_CONTENT_LIMITS,
-): ContractResult<SiteStateChangedMessage> => decodeContentObj(raw, false, limits);
+  limits?: ContentCodecLimits,
+): ContractResult<SiteStateChangedMessage> =>
+  decodeContentObj(raw, false, limits?.questionsMaxMacOS ?? 9, (v) =>
+    decPlainWait(v, F_WAIT, limits),
+  );

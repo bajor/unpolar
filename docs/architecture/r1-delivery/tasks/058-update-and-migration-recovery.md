@@ -21,7 +21,9 @@ status: Planned
 1. Declare the actual supported schema/message versions and fixture upgrade paths.
    For a first release, use explicit development fixtures, not invented prior customers.
 2. Exercise interrupted atomic revision-file upgrades (`FilterRevision`,
-   `DecisionSettings`, `UserPreferences`, `DeviceSiteState`, `ConsentRecord`),
+   `DecisionSettings` including lossless `schemaVersion: 1 -> 2` migration per
+   [ADR-0097](../../adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md),
+   `UserPreferences`, `DeviceSiteState`, `ConsentRecord`),
    app/extension version boundaries, changed consent documents and the 5-field
    `PreparationStamp` of a bundled model after an update (verifying a routine
    app-build-only update stays `Usable` while a stamp-bound field change yields

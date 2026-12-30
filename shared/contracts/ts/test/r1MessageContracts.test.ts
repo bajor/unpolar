@@ -13,6 +13,7 @@ import {
   R1_MESSAGE_FIELD_REGISTRY,
   type ContractLimitSpec,
   type NativeRequestMessage,
+  createDecisionWaitSettingsDTO,
   createEffectiveStateRevision,
   decodeContractMessage,
   decodeControlNativeResponseObject,
@@ -530,5 +531,160 @@ describe("020 R1 message contracts CON-01 @task-020", () => {
     expect(revisionsEqual(rev1, rev2)).toBe(false);
     expect(isOlderRevision(rev1, rev2)).toBe(true);
     expect(isOlderRevision(rev2, rev1)).toBe(false);
+  });
+
+  // @entry-shared-contracts-20261230-02
+  it("A2 040a v2 waitSettings bounds, below<=20, remainingMs<=60000, prefetch delta, and new UndecidedReason cases @task-040a @REQ-AGENCY @REQ-EFFICIENCY", () => {
+    const validMin = createDecisionWaitSettingsDTO({
+      timeoutMs: 1000,
+      lateDecisionAction: "dimWhenReady",
+      windowItems: 0,
+      lookaheadItems: 0,
+      maxVisibleItems: 1,
+      classificationCapPerMinute: 10,
+      cacheEntries: 0,
+    });
+    expect(validMin.ok).toBe(true);
+
+    const validNonMultipleCache = createDecisionWaitSettingsDTO({
+      timeoutMs: 60000,
+      lateDecisionAction: "keepVisibleCacheOnly",
+      windowItems: 20,
+      lookaheadItems: 10,
+      maxVisibleItems: 16,
+      classificationCapPerMinute: 120,
+      cacheEntries: 150,
+    });
+    expect(validNonMultipleCache.ok).toBe(true);
+
+    const invalidCases: readonly Record<string, unknown>[] = [
+      {
+        timeoutMs: 0,
+        lateDecisionAction: "keepVisibleCacheOnly",
+        windowItems: 10,
+        lookaheadItems: 3,
+        maxVisibleItems: 16,
+        classificationCapPerMinute: 60,
+        cacheEntries: 2000,
+      },
+      {
+        timeoutMs: 5500,
+        lateDecisionAction: "keepVisibleCacheOnly",
+        windowItems: 10,
+        lookaheadItems: 3,
+        maxVisibleItems: 16,
+        classificationCapPerMinute: 60,
+        cacheEntries: 2000,
+      },
+      {
+        timeoutMs: 5000,
+        lateDecisionAction: "keepVisibleCacheOnly",
+        windowItems: 2,
+        lookaheadItems: 3,
+        maxVisibleItems: 16,
+        classificationCapPerMinute: 60,
+        cacheEntries: 2000,
+      },
+      {
+        timeoutMs: 5000,
+        lateDecisionAction: "keepVisibleCacheOnly",
+        windowItems: 21,
+        lookaheadItems: 3,
+        maxVisibleItems: 16,
+        classificationCapPerMinute: 60,
+        cacheEntries: 2000,
+      },
+      {
+        timeoutMs: 5000,
+        lateDecisionAction: "keepVisibleCacheOnly",
+        windowItems: 10,
+        lookaheadItems: 3,
+        maxVisibleItems: 0,
+        classificationCapPerMinute: 60,
+        cacheEntries: 2000,
+      },
+      {
+        timeoutMs: 5000,
+        lateDecisionAction: "keepVisibleCacheOnly",
+        windowItems: 10,
+        lookaheadItems: 3,
+        maxVisibleItems: 16,
+        classificationCapPerMinute: 62,
+        cacheEntries: 2000,
+      },
+      {
+        timeoutMs: 5000,
+        lateDecisionAction: "keepVisibleCacheOnly",
+        windowItems: 10,
+        lookaheadItems: 3,
+        maxVisibleItems: 16,
+        classificationCapPerMinute: 60,
+        cacheEntries: 10001,
+      },
+      {
+        timeoutMs: 5000,
+        lateDecisionAction: "bogusAction",
+        windowItems: 10,
+        lookaheadItems: 3,
+        maxVisibleItems: 16,
+        classificationCapPerMinute: 60,
+        cacheEntries: 2000,
+      },
+    ];
+    for (const candidate of invalidCases) {
+      expect(
+        createDecisionWaitSettingsDTO(
+          candidate as unknown as Parameters<typeof createDecisionWaitSettingsDTO>[0],
+        ).ok,
+      ).toBe(false);
+    }
+
+    // Golden v2 fixtures decode and re-encode canonically
+    for (const relPath of [
+      "valid/get_site_status_response_v2_custom.json",
+      "valid/item_batch_v2_bounds.json",
+      "valid/item_batch_response_v2_reasons.json",
+      "valid/window_update_prefetch_delta.json",
+    ]) {
+      const raw = readFixtureBytes(relPath);
+      const decoded = decodeContractMessage(raw);
+      expect(decoded.ok, `Expected ${relPath} to decode`).toBe(true);
+      if (decoded.ok) {
+        expect(encodeContractMessage(decoded.value)).toEqual(raw);
+      }
+    }
+
+    // Negative prefetchedEnteredViewportDelta, below.length == 21, and remainingMs == 60001 fail closed
+    const winRaw = JSON.parse(
+      readFileSync(resolve(FIXTURES_DIR, "valid/window_update_prefetch_delta.json"), "utf8"),
+    ) as Record<string, unknown>;
+    expect(
+      decodeContractMessage(
+        encodeStrictUtf8(JSON.stringify({ ...winRaw, prefetchedEnteredViewportDelta: -1 })),
+      ).ok,
+    ).toBe(false);
+    const batchRaw = JSON.parse(
+      readFileSync(resolve(FIXTURES_DIR, "valid/item_batch_v2_bounds.json"), "utf8"),
+    ) as Record<string, unknown>;
+    const badBelow = Array.from({ length: 21 }, (_, i) => `below-${String(i + 1)}`);
+    const winObj = batchRaw["window"] as Record<string, unknown>;
+    expect(
+      decodeContractMessage(
+        encodeStrictUtf8(
+          JSON.stringify({ ...batchRaw, ["window"]: { ...winObj, below: badBelow } }),
+        ),
+      ).ok,
+    ).toBe(false);
+    const itemsArr = batchRaw["items"] as readonly Record<string, unknown>[];
+    expect(
+      decodeContractMessage(
+        encodeStrictUtf8(
+          JSON.stringify({
+            ...batchRaw,
+            items: [{ ...itemsArr[0], remainingMs: 60001 }],
+          }),
+        ),
+      ).ok,
+    ).toBe(false);
   });
 });

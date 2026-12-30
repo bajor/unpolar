@@ -47,8 +47,11 @@ function makeStatusResponse(
     modelReadiness: { kind: "ready" },
     waitSettings: {
       timeoutMs: 5000,
+      lateDecisionAction: "keepVisibleCacheOnly",
       windowItems: 10,
       lookaheadItems: 3,
+      maxVisibleItems: 16,
+      classificationCapPerMinute: 60,
       cacheEntries: 2000,
     },
     sites: [

@@ -16,9 +16,14 @@ public enum MarkSeenCommandResult: Equatable, Sendable {
     case storageFailure(FilterSettingsStoreError)
 }
 
-/// Result of persisting a device-local `DecisionSettingsCommand` from the containing app (`040`, `B6`).
+/// Result of persisting a device-local `DecisionSettingsCommand` from the containing app (`040`, `040a`).
 public enum DecisionSettingsCommandResult: Equatable, Sendable {
-    case committed(revision: Int64, waitSettings: DecisionWaitSettingsDTO, changed: Bool)
+    case committed(
+        revision: Int64,
+        statsResetGeneration: Int64,
+        waitSettings: DecisionWaitSettingsDTO,
+        changed: Bool
+    )
     case rejected(DecisionSettingsRejection, currentRevision: Int64)
     case storageFailure(FilterSettingsStoreError)
 }
@@ -27,15 +32,18 @@ public enum DecisionSettingsCommandResult: Equatable, Sendable {
 public struct AuthoritativeSiteStatus: Equatable, Sendable {
     public let effectiveRevision: EffectiveStateRevision
     public let waitSettings: DecisionWaitSettingsDTO
+    public let statsResetGeneration: Int64?
     public let snapshot: SiteStatusSnapshot
 
     public init(
         effectiveRevision: EffectiveStateRevision,
         waitSettings: DecisionWaitSettingsDTO,
+        statsResetGeneration: Int64? = 0,
         snapshot: SiteStatusSnapshot
     ) {
         self.effectiveRevision = effectiveRevision
         self.waitSettings = waitSettings
+        self.statsResetGeneration = statsResetGeneration
         self.snapshot = snapshot
     }
 }
@@ -174,12 +182,7 @@ public struct PreferencesStateAuthority: Sendable {
             decisionSettingsRevision: decisionState.record?.decisionSettingsRevision ?? 0,
             modelGeneration: max(0, modelGeneration)
         )
-        let waitSettings: DecisionWaitSettingsDTO
-        if let stored = decisionState.record?.waitSettings {
-            waitSettings = stored
-        } else {
-            waitSettings = try Self.defaultWaitSettings()
-        }
+        let waitSettings = decisionState.record?.waitSettings ?? DecisionWaitSettingsDTO.r1Default
         let accessMap = Dictionary(
             safariAccess.map { ($0.siteId, $0.access) }, uniquingKeysWith: { _, latest in latest }
         )
@@ -201,9 +204,12 @@ public struct PreferencesStateAuthority: Sendable {
                 settingsPendingSiteIds: settingsPendingSiteIds
             )
         )
+        let statsResetGeneration: Int64? =
+            decisionState.health == .healthy ? (decisionState.record?.statsResetGeneration ?? 0) : nil
         return AuthoritativeSiteStatus(
             effectiveRevision: revision,
             waitSettings: waitSettings,
+            statsResetGeneration: statsResetGeneration,
             snapshot: snapshot
         )
     }
@@ -255,17 +261,12 @@ public struct PreferencesStateAuthority: Sendable {
     }
 
     private static func defaultWaitSettings() throws(ContractDecodeError) -> DecisionWaitSettingsDTO {
-        try DecisionWaitSettingsDTO(
-            timeoutMs: 5000,
-            windowItems: 10,
-            lookaheadItems: 3,
-            cacheEntries: 2000
-        )
+        DecisionWaitSettingsDTO.r1Default
     }
 }
 
 extension PreferencesStateAuthority {
-    /// Commits device-local `DecisionSettings` exclusively from the containing app (`040`, `B6`).
+    /// Commits device-local `DecisionSettings` exclusively from the containing app (`040`, `040a`).
     /// Rejects non-app writers, out-of-range values, and stale `expectedRevision` conflicts without writing.
     public func apply(
         _ command: DecisionSettingsCommand,
@@ -287,6 +288,7 @@ extension PreferencesStateAuthority {
         role: FilterSettingsWriteRole
     ) -> DecisionSettingsCommandResult {
         let currentRevision = current?.decisionSettingsRevision ?? 0
+        let currentStatsGen = current?.statsResetGeneration ?? 0
         guard role == .containingApp else {
             return .rejected(.forbiddenRole, currentRevision: currentRevision)
         }
@@ -294,7 +296,12 @@ extension PreferencesStateAuthority {
         case .rejected(let rejection):
             return .rejected(rejection, currentRevision: currentRevision)
         case .unchanged(let waitSettings):
-            return .committed(revision: currentRevision, waitSettings: waitSettings, changed: false)
+            return .committed(
+                revision: currentRevision,
+                statsResetGeneration: currentStatsGen,
+                waitSettings: waitSettings,
+                changed: false
+            )
         case .updated(let next):
             return persistDecisionSettings(
                 next,
@@ -315,6 +322,7 @@ extension PreferencesStateAuthority {
         case .success(let committed):
             return .committed(
                 revision: committed.decisionSettingsRevision,
+                statsResetGeneration: committed.statsResetGeneration,
                 waitSettings: committed.waitSettings,
                 changed: true
             )

@@ -249,10 +249,16 @@ Safari; rule 3 does not depend on it.
 `perf/budgets.yaml` ([example](specs/budgets.example.yaml)).
 
 1. **Pending.** The background holds only the active tab's eligible
-   sightings. It sends visible posts first; then, one at a time and only
-   when no visible work waits or runs, the lookahead, the nearest three
-   posts below the viewport or N if smaller, and then the other posts
-   below, within N and the governor's limit ([29.9.1](29-device-performance.md#2991-per-post-wait-deadline-window-and-decision-cache)).
+   sightings (up to `maxVisibleItems` visible and `windowItems` below the
+   viewport; `windowItems == 0` sends zero off-screen work). It sends visible
+   posts first; then, one at a time and only when no visible work waits or
+   runs, the lookahead (`min(lookaheadItems, windowItems)` nearest posts below
+   the viewport), and then the other posts below, within `windowItems` and the
+   governor's limit ([29.9.1](29-device-performance.md#2991-per-post-wait-deadline-window-and-decision-cache),
+   [ADR-0097](adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)).
+   Each `ItemBatch` or standalone `Window` piggybacks `prefetchedEnteredViewportDelta`
+   (default `0`, zero extra native messages) so the handler can report prefetch
+   hit rate in local tuning stats.
 2. **Outstanding.** At most `max_outstanding_per_activation` (2) native
    messages of the current token, each of at most `native_batch.max_items`
    (8) items, and at most `max_outstanding_total` (4) messages of any token.
@@ -284,10 +290,14 @@ Safari; rule 3 does not depend on it.
 
 1. The handler keeps the newest token it received in any message; a token of
    the same background instance with a lower counter does not replace it.
-2. Before starting an item, the executor checks the probability cache, the
-   token, the deadline, the window and the governor's level, in that order, and returns `deferred`
-   what a further decode would make late (29.9.1). None of them decodes or
-   writes an in-flight marker (30.6).
+2. Before starting an item, the executor checks the probability cache (skipped
+   when `cacheEntries == 0`), the token, the window, the governor's level, the
+   sliding-minute uncached-post cap (`classificationCapPerMinute`, returning
+   non-retriable `capReached` when exhausted), and the deadline (predictive
+   `remainingMs < lastDecodeMs` drop runs under default `keepVisibleCacheOnly`
+   and is disabled under `dimWhenReady`, [ADR-0097](adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)),
+   in that order, and returns `deferred` what a further decode would make late
+   (29.9.1). None of them decodes or writes an in-flight marker (30.6).
 3. In R1, the item running when `Supersede` arrives finishes (`llama_decode` is not interrupted mid-call) and enters the cache; in R2+, cooperative `cancel_flag` triggers `ggml_abort_callback` -> `Dirty` -> `UNPOLAR_STATUS_CANCELLED` ([ADR-0085](adr/0085-r2-modularity-ffi-abi-type-level-formal-and-perf-hardening.md)). The cache key holds the
    canonical `(siteId, itemDigest, contextRevision, normalizationRevision, questionDigest, language, modelTupleHash)`
    and no tab or activation token, so a later request for the same item on the
@@ -789,8 +799,8 @@ is unavailable. This check uses no model decode or network call.
    stamp matches its build, and keeps them while the process lives. Control messages
    (`GetSiteStatus`, `SetSiteFiltering`, `SetFiltering`, `MarkSeen`, `Supersede`) run outside
    the serial inference executor (preventing executor-side queueing; under Safari's verified `sendNativeMessage` serialization in 30.9 item 11, popup `GetSiteStatus` reads `Paused(warmingUp)` immediately from JS `background`'s local `warmingUp` flag while queued native control calls wait at most one decode during `ItemBatch` or the active `Warmup`), and once `Warmup`
-   finishes, visible items still in the viewport receive a fresh `5,000 ms` decision
-   window (per [ADR-0064](adr/0064-architecture-review-hardening.md) decision 5).
+   finishes, visible items still in the viewport receive a fresh `timeoutMs` decision
+   window (`5,000 ms` R1 default; [section 29.9.1](29-device-performance.md#2991-per-post-wait-deadline-window-and-decision-cache), [ADR-0064](adr/0064-architecture-review-hardening.md), [ADR-0097](adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)).
 2. Cost of a cold start **[measured, M-2026-12-09]**: pico 4.9 s for the first load of a
    session (cold page cache) and 0.30 s later on the floor Mac; on `floor-ipad`,
    cold `mmap` load of `pico-t` in the Safari handler measured `766.55 ms`

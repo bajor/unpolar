@@ -59,8 +59,11 @@ import { TestDocument, loadLocaleI18n } from "./fixtures/popupTestHarness.js";
 
 const DEFAULT_WAIT = {
   timeoutMs: 5000,
+  lateDecisionAction: "keepVisibleCacheOnly",
   windowItems: 10,
   lookaheadItems: 3,
+  maxVisibleItems: 16,
+  classificationCapPerMinute: 60,
   cacheEntries: 2000,
 } as const;
 

@@ -70,6 +70,91 @@ struct FilterSettingsAtomicFileIO: Sendable {
         return performAtomicCAS(spec, sensitiveDir: sensitiveDir)
     }
 
+    func readExactFile(named exactName: String) -> Result<[UInt8]?, FilterSettingsStoreError> {
+        guard case .available(let root) = locationProvider() else {
+            return .failure(unavailableError())
+        }
+        let url = sensitiveDirectoryURL(in: root).appendingPathComponent(exactName, isDirectory: false)
+        return readFilePosix(at: url)
+    }
+
+    func writeExactFileAtomically(
+        named exactName: String,
+        bytes: [UInt8],
+        role: FilterSettingsWriteRole
+    ) -> Result<Void, FilterSettingsStoreError> {
+        guard case .available(let root) = locationProvider() else {
+            return .failure(unavailableError())
+        }
+        let sensitiveDir = sensitiveDirectoryURL(in: root)
+        let writeOp: @Sendable (URL) -> Result<Bool, FilterSettingsStoreError> = { dir in
+            if let dirErr = ensureSensitiveDirectory(dir) {
+                return .failure(dirErr)
+            }
+            let tempURL = dir.appendingPathComponent(
+                ".\(exactName).tmp.\(UUID().uuidString)",
+                isDirectory: false
+            )
+            if let writeErr = writeTempFileAndSync(bytes: bytes, to: tempURL) {
+                _ = Darwin.unlink(tempURL.path)
+                return .failure(writeErr)
+            }
+            let dstURL = dir.appendingPathComponent(exactName, isDirectory: false)
+            guard Darwin.rename(tempURL.path, dstURL.path) == 0 else {
+                let code = errno
+                _ = Darwin.unlink(tempURL.path)
+                return .failure(mapPosixErrno(code))
+            }
+            if let syncErr = syncDirectory(dir) {
+                return .failure(syncErr)
+            }
+            return .success(true)
+        }
+        let outcome =
+            role == .containingApp
+            ? executeContainingAppWrite(sensitiveDir: sensitiveDir, operation: writeOp)
+            : writeOp(sensitiveDir)
+        switch outcome {
+        case .success: return .success(Void())
+        case .failure(let error): return .failure(error)
+        }
+    }
+
+    func pruneGenerationFiles(prefix: String, belowGeneration minKept: Int64) {
+        guard case .available(let root) = locationProvider() else { return }
+        let sensitiveDir = sensitiveDirectoryURL(in: root)
+        guard let dir = Darwin.opendir(sensitiveDir.path) else { return }
+        defer { _ = Darwin.closedir(dir) }
+        var unlinkedAny = false
+        while let entry = Darwin.readdir(dir) {
+            let name = withUnsafePointer(to: &entry.pointee.d_name) { ptr in
+                ptr.withMemoryRebound(to: CChar.self, capacity: Int(MAXNAMLEN) + 1) { String(cString: $0) }
+            }
+            guard let gen = Self.parseGenerationNumber(fileName: name, prefix: prefix),
+                gen >= 0, gen < minKept
+            else { continue }
+            if Darwin.unlink(sensitiveDir.appendingPathComponent(name, isDirectory: false).path) == 0 {
+                unlinkedAny = true
+            }
+        }
+        if unlinkedAny {
+            _ = syncDirectory(sensitiveDir)
+        }
+    }
+
+    private static func parseGenerationNumber(fileName: String, prefix: String) -> Int64? {
+        if fileName.hasPrefix(prefix), fileName.hasSuffix(".json") {
+            return Int64(fileName.dropFirst(prefix.count).dropLast(5))
+        }
+        let stagedPrefix = "." + prefix
+        guard fileName.hasPrefix(stagedPrefix),
+            let tmpRange = fileName.range(of: ".json.tmp.")
+        else { return nil }
+        let genStart = fileName.index(fileName.startIndex, offsetBy: stagedPrefix.count)
+        guard genStart < tmpRange.lowerBound else { return nil }
+        return Int64(fileName[genStart..<tmpRange.lowerBound])
+    }
+
     static func openFileDescriptorCount(inside directory: URL) -> Int {
         let prefix = directory.standardizedFileURL.resolvingSymlinksInPath().path
         let limit = min(Int(getdtablesize()), 4096)

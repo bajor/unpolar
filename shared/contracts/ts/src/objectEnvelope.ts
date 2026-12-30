@@ -155,6 +155,7 @@ function toWireObjectValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(toWireObjectValue);
   return Object.fromEntries(
     Object.entries(value as Readonly<Record<string, unknown>>)
+      .filter(([k, v]) => v !== undefined && !(k === "prefetchedEnteredViewportDelta" && v === 0))
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
       .map(([k, v]) => [k === "windowSnapshot" ? "window" : k, toWireObjectValue(v)] as const),
   );

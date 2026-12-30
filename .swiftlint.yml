@@ -116,7 +116,7 @@ custom_rules:
   priv03_no_sensitive_printable_conformance:
     name: "PRIV-03 No CustomStringConvertible on sensitive storage types"
     included: "(?:^|/)(?:features|platform|shared)/.*\\.swift$"
-    regex: "\\b(?:struct|enum|class|actor|extension)\\s+(?:ConsentRecord|ConsentStoreComposition\\.Record|UserPreferences|UserPreferencesRecord|FilterSettingsStoreComposition\\.PreferencesRecord|StoredDomainFilter|FilterSettingsStoreComposition\\.DomainFilter|FilterRevision|FilterRevisionRecord|FilterSettingsStoreComposition\\.FilterRecord|DecisionSettings|DecisionSettingsRecord|FilterSettingsStoreComposition\\.DecisionRecord|DeviceSiteState|DeviceSiteStateRecord|FilterSettingsStoreComposition\\.SiteStateRecord|PreparationStamp|PreparationStampRecord|ModelManagementStoreComposition\\.StampRecord)\\b[^{]*\\b(?:CustomStringConvertible|CustomDebugStringConvertible|CustomReflectable|TextOutputStreamable)\\b"
+    regex: "\\b(?:struct|enum|class|actor|extension)\\s+(?:ConsentRecord|ConsentStoreComposition\\.Record|UserPreferences|UserPreferencesRecord|FilterSettingsStoreComposition\\.PreferencesRecord|StoredDomainFilter|FilterSettingsStoreComposition\\.DomainFilter|FilterRevision|FilterRevisionRecord|FilterSettingsStoreComposition\\.FilterRecord|DecisionSettings|DecisionSettingsRecord|FilterSettingsStoreComposition\\.DecisionRecord|DeviceSiteState|DeviceSiteStateRecord|FilterSettingsStoreComposition\\.SiteStateRecord|InferenceRuntimeStats|FilterSettingsStoreComposition\\.RuntimeStats|PreparationStamp|PreparationStampRecord|ModelManagementStoreComposition\\.StampRecord)\\b[^{]*\\b(?:CustomStringConvertible|CustomDebugStringConvertible|CustomReflectable|TextOutputStreamable)\\b"
     match_kinds:
       - keyword
       - identifier

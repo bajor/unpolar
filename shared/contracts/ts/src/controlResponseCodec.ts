@@ -4,10 +4,11 @@
  */
 
 import { type ContractResult, contractErr, contractOk } from "./contractCore.js";
-import { type ContentCodecLimits, DEFAULT_CONTENT_LIMITS } from "./contentCodec.js";
+import type { ContentCodecLimits } from "./contentCodec.js";
 import type { NativeResponseMessage } from "./messages.js";
 import { CONSENT_STATUSES, REVISION_CONFLICT_REASONS, type SiteStatusEntry } from "./primitives.js";
 import {
+  ENVELOPE_KEYS,
   decPlainReadiness,
   decPlainRevision,
   decPlainSiteIds,
@@ -29,11 +30,9 @@ export type ControlNativeResponseMessage = Extract<
   { readonly type: "GetSiteStatusResponse" | "SetFilteringResponse" | "MarkSeenAck" }
 >;
 
-const ENVELOPE = ["requestId", "requiredCapabilities", "schemaVersion", "type"] as const;
-
 export const CONTROL_NATIVE_RESPONSE_FIELD_REGISTRY: Readonly<Record<string, readonly string[]>> = {
   GetSiteStatusResponse: [
-    ...ENVELOPE,
+    ...ENVELOPE_KEYS,
     "consentStatus",
     "effectiveRevision",
     "globalFilteringEnabled",
@@ -41,14 +40,14 @@ export const CONTROL_NATIVE_RESPONSE_FIELD_REGISTRY: Readonly<Record<string, rea
     "sites",
     "waitSettings",
   ],
-  SetFilteringResponse: [...ENVELOPE, "committed", "conflictReason", "effectiveRevision"],
-  MarkSeenAck: [...ENVELOPE, "markedSiteIds"],
+  SetFilteringResponse: [...ENVELOPE_KEYS, "committed", "conflictReason", "effectiveRevision"],
+  MarkSeenAck: [...ENVELOPE_KEYS, "markedSiteIds"],
 };
 
 /** Strictly decode a plain JS object into a control-plane `NativeResponseMessage` (`CON-01`, `PERF-04`). */
 export function decodeControlNativeResponseObject(
   raw: unknown,
-  limits: ContentCodecLimits = DEFAULT_CONTENT_LIMITS,
+  limits?: ContentCodecLimits,
 ): ContractResult<ControlNativeResponseMessage> {
   const env = parsePlainEnvelope(raw, CONTROL_NATIVE_RESPONSE_FIELD_REGISTRY);
   if (!env.ok) return env;
@@ -99,7 +98,7 @@ export function decodeControlNativeResponseObject(
     if (!sId.ok) return sId;
     const status = decPlainStatus(e.value["status"], "status");
     if (!status.ok) return status;
-    const aq = reqPlainIntRange(e.value, "activeQuestions", 0, limits.questionsMaxMacOS);
+    const aq = reqPlainIntRange(e.value, "activeQuestions", 0, limits?.questionsMaxMacOS ?? 9);
     if (!aq.ok) return aq;
     const isNew = reqPlainBool(e.value, "isNew");
     return isNew.ok

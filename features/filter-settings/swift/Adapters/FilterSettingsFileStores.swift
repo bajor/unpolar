@@ -310,7 +310,8 @@ public struct DecisionSettingsFileStore: Sendable {
         case .success(.present(let existing)):
             guard
                 let clean = try? DecisionSettingsRecord.cleanDefaultAfterReset(
-                    previousRevision: existing.decisionSettingsRevision
+                    previousRevision: existing.decisionSettingsRevision,
+                    previousStatsResetGeneration: existing.statsResetGeneration
                 )
             else {
                 return .failure(.corrupt)

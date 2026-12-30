@@ -3,7 +3,18 @@ id: "078"
 trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["071b"]
-status: Planned
+status: Done
+completed_at: 2026-12-29
+completed_commit: "61c4e37ed8b656e6b4f5a9532fdc108533eb35fb"
+completed_ref: "https://entire.com/gh/bajor/-/trails/311/changes/unpolar-inference/41"
+completed_commits:
+  - "e9786daabe6891a3dbb7044189eb25917a556823"
+  - "61c4e37ed8b656e6b4f5a9532fdc108533eb35fb"
+  - "a1d4b42178d736e3536a8084be1030970ee3f229"
+completed_refs:
+  - "https://entire.com/gh/bajor/-/trails/310/changes/unpolar-inference/40"
+  - "https://entire.com/gh/bajor/-/trails/311/changes/unpolar-inference/41"
+  - "https://github.com/bajor/unpolar-inference/releases/tag/bundled-manifests-r1-c6-r1"
 ---
 # 078. Run the qualifying tier of the decision-runtime spike
 

@@ -86,14 +86,22 @@ public struct ResolvedContractLimits: Equatable, Hashable, Sendable {
     public let nativeBatchMaxBytes: Int
     public let windowMaxVisibleItems: Int
     public let windowMaxBelowItems: Int
+    public let windowItemsDefault: Int
+    public let lookaheadItemsMax: Int
+    public let lookaheadItemsDefault: Int
     public let timeoutMsMin: Int
     public let timeoutMsMax: Int
     public let timeoutMsDefault: Int
     public let timeoutMsStep: Int
     public let loadWarmupTimeoutMsMacOS: Int
+    public let classificationCapPerMinuteMin: Int
+    public let classificationCapPerMinuteMax: Int
+    public let classificationCapPerMinuteDefault: Int
+    public let classificationCapPerMinuteStep: Int
     public let cacheEntriesMin: Int
     public let cacheEntriesMax: Int
     public let cacheEntriesDefault: Int
+    public let cacheEntriesStep: Int
     public let questionsMaxIOS: Int
     public let questionsMaxMacOS: Int
     public let questionCharsMax: Int
@@ -117,15 +125,23 @@ public enum ContractLimits: Sendable {
         ContractLimitSpec(name: "native_batch_max_items", value: 8, qualification: budgets),
         ContractLimitSpec(name: "native_batch_max_bytes", value: 32768, qualification: budgets),
         ContractLimitSpec(name: "window_max_visible_items", value: 16, qualification: budgets),
-        ContractLimitSpec(name: "window_max_below_items", value: 10, qualification: budgets),
-        ContractLimitSpec(name: "timeout_ms_min", value: 3000, qualification: budgets),
-        ContractLimitSpec(name: "timeout_ms_max", value: 30000, qualification: budgets),
+        ContractLimitSpec(name: "window_max_below_items", value: 20, qualification: budgets),
+        ContractLimitSpec(name: "window_items_default", value: 10, qualification: budgets),
+        ContractLimitSpec(name: "lookahead_items_max", value: 10, qualification: budgets),
+        ContractLimitSpec(name: "lookahead_items_default", value: 3, qualification: budgets),
+        ContractLimitSpec(name: "timeout_ms_min", value: 1000, qualification: budgets),
+        ContractLimitSpec(name: "timeout_ms_max", value: 60000, qualification: budgets),
         ContractLimitSpec(name: "timeout_ms_default", value: 5000, qualification: budgets),
         ContractLimitSpec(name: "timeout_ms_step", value: 1000, qualification: budgets),
         ContractLimitSpec(name: "load_warmup_timeout_ms_macos", value: 15000, qualification: budgets),
-        ContractLimitSpec(name: "cache_entries_min", value: 100, qualification: budgets),
+        ContractLimitSpec(name: "classification_cap_per_minute_min", value: 10, qualification: budgets),
+        ContractLimitSpec(name: "classification_cap_per_minute_max", value: 120, qualification: budgets),
+        ContractLimitSpec(name: "classification_cap_per_minute_default", value: 60, qualification: budgets),
+        ContractLimitSpec(name: "classification_cap_per_minute_step", value: 5, qualification: budgets),
+        ContractLimitSpec(name: "cache_entries_min", value: 0, qualification: budgets),
         ContractLimitSpec(name: "cache_entries_max", value: 10000, qualification: budgets),
         ContractLimitSpec(name: "cache_entries_default", value: 2000, qualification: budgets),
+        ContractLimitSpec(name: "cache_entries_step", value: 100, qualification: budgets),
         ContractLimitSpec(name: "questions_max_ios", value: 3, qualification: adr0066),
         ContractLimitSpec(name: "questions_max_macos", value: 9, qualification: adr0066),
         ContractLimitSpec(name: "question_chars_max", value: 300, qualification: budgets),
@@ -209,6 +225,20 @@ public enum ContractLimits: Sendable {
         return spec.value
     }
 
+    private static func nonNegativeLimit(
+        _ name: String,
+        from merged: [String: ContractLimitSpec]
+    ) throws(ContractDecodeError) -> Int {
+        guard let spec = merged[name], spec.value >= 0 else {
+            throw ContractDecodeError(
+                code: .invalidNumber,
+                field: name,
+                detail: "Contract limit '\(name)' must be a non-negative integer."
+            )
+        }
+        return spec.value
+    }
+
     private static func buildResolvedLimits(
         _ merged: [String: ContractLimitSpec]
     ) throws(ContractDecodeError) -> ResolvedContractLimits {
@@ -219,14 +249,26 @@ public enum ContractLimits: Sendable {
             nativeBatchMaxBytes: try positiveLimit("native_batch_max_bytes", from: merged),
             windowMaxVisibleItems: try positiveLimit("window_max_visible_items", from: merged),
             windowMaxBelowItems: try positiveLimit("window_max_below_items", from: merged),
+            windowItemsDefault: try nonNegativeLimit("window_items_default", from: merged),
+            lookaheadItemsMax: try nonNegativeLimit("lookahead_items_max", from: merged),
+            lookaheadItemsDefault: try nonNegativeLimit("lookahead_items_default", from: merged),
             timeoutMsMin: try positiveLimit("timeout_ms_min", from: merged),
             timeoutMsMax: try positiveLimit("timeout_ms_max", from: merged),
             timeoutMsDefault: try positiveLimit("timeout_ms_default", from: merged),
             timeoutMsStep: try positiveLimit("timeout_ms_step", from: merged),
             loadWarmupTimeoutMsMacOS: try positiveLimit("load_warmup_timeout_ms_macos", from: merged),
-            cacheEntriesMin: try positiveLimit("cache_entries_min", from: merged),
+            classificationCapPerMinuteMin: try positiveLimit(
+                "classification_cap_per_minute_min", from: merged),
+            classificationCapPerMinuteMax: try positiveLimit(
+                "classification_cap_per_minute_max", from: merged),
+            classificationCapPerMinuteDefault: try positiveLimit(
+                "classification_cap_per_minute_default", from: merged),
+            classificationCapPerMinuteStep: try positiveLimit(
+                "classification_cap_per_minute_step", from: merged),
+            cacheEntriesMin: try nonNegativeLimit("cache_entries_min", from: merged),
             cacheEntriesMax: try positiveLimit("cache_entries_max", from: merged),
-            cacheEntriesDefault: try positiveLimit("cache_entries_default", from: merged),
+            cacheEntriesDefault: try nonNegativeLimit("cache_entries_default", from: merged),
+            cacheEntriesStep: try positiveLimit("cache_entries_step", from: merged),
             questionsMaxIOS: try positiveLimit("questions_max_ios", from: merged),
             questionsMaxMacOS: try positiveLimit("questions_max_macos", from: merged),
             questionCharsMax: try positiveLimit("question_chars_max", from: merged),
@@ -297,15 +339,16 @@ public enum ContractBoundaryPolicy: Sendable {
             "schemaVersion", "token", "type",
         ],
         "ItemBatch": [
-            "domain", "expectedEffectiveRevision", "items", "requestId", "requiredCapabilities",
-            "schemaVersion", "siteId", "token", "type", "window",
+            "domain", "expectedEffectiveRevision", "items", "prefetchedEnteredViewportDelta",
+            "requestId", "requiredCapabilities", "schemaVersion", "siteId", "token", "type", "window",
         ],
         "ItemBatchResponse": [
             "effectiveRevision", "requestId", "requiredCapabilities", "results",
             "schemaVersion", "stateTransition", "token", "type",
         ],
         "Window": [
-            "requestId", "requiredCapabilities", "schemaVersion", "type", "window",
+            "prefetchedEnteredViewportDelta", "requestId", "requiredCapabilities", "schemaVersion",
+            "type", "window",
         ],
         "WindowAck": [
             "acceptedSequence", "requestId", "requiredCapabilities", "schemaVersion", "token", "type",

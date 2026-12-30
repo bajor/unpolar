@@ -140,11 +140,13 @@ extension ContractCodec {
         case "ItemBatchResponse":
             return .nativeResponse(.itemBatch(try decodeItemBatchResponse(obj, limits: limits)))
         case "Window":
+            let delta = try decodeOptionalPrefetchedDelta(obj)
             return .nativeRequest(
                 .window(
-                    WindowUpdateRequest(
+                    try WindowUpdateRequest(
                         requestId: try RequestId(try requireString(obj, key: "requestId")),
-                        window: try decodeWindow(obj["window"], field: "window", limits: limits)
+                        window: try decodeWindow(obj["window"], field: "window", limits: limits),
+                        prefetchedEnteredViewportDelta: delta
                     )
                 )
             )

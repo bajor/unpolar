@@ -54,12 +54,20 @@ Every behavioral check carries `@task-076`; B1 to B4 also carry
   cleared and the item is retried once at the next level.
 - **B5.** Given each step-down level, when items are decided, then every
   active filter of the site is still asked with its whole question.
-- **B6.** Given a fixture per-item latency budget, when
-  `governor.consecutive_slow_items_max` (`3`) consecutive items exceed it and
-  later items keep exceeding it, then the governor steps down one level (Level 1
-  keeps `lookahead_items = 3`, Level 2 drops off-screen lookahead, Level 3
-  sends one item per native message) and then
-  pauses, items stay visible and the extension shows why.
+- **B6.** Given a fixture per-item latency budget and `DecisionSettings`, when
+  `governor.consecutive_slow_items_max` (`3`) consecutive items exceed
+  `max(item_latency_p95_max_ms, decisionSettings.timeoutMs)` and later items
+  keep exceeding it, then the governor steps down to the next level that
+  reduces work — keyed by level number (**Level 1** caps off-screen work to
+  `min(3, lookaheadItems, windowItems)`, **Level 2** drops all off-screen
+  prefetch, **Level 3** sends one item per native message, then pause; skipping
+  no-op levels so `windowItems == lookaheadItems == 2` jumps straight from
+  Level 0 to Level 2 disabling prefetch, `windowItems == 0` with
+  `maxVisibleItems > 1` jumps straight to Level 3, and `windowItems == 0` with
+  `maxVisibleItems == 1` jumps straight to `Paused`) — items stay visible, the
+  extension shows why, and raising `timeoutMs` above `5 s` does not trigger premature step-downs at `5 s` while
+  incrementing the in-memory throttle stats counters
+  ([ADR-0097](../../adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)).
 
 ## Architecture checks
 

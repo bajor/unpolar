@@ -20,7 +20,7 @@ public struct AppSiteRowViewState: Identifiable, Equatable, Sendable {
 }
 
 /// Authoritative Settings screen snapshot read directly from `ConsentAuthority` and
-/// `PreferencesStateAuthority` (`040`, `A1`, `B1`–`B6`).
+/// `PreferencesStateAuthority` (`040`, `040a`, `A1`, `B1`–`B6`).
 public struct AppSiteSettingsSnapshot: Equatable, Sendable {
     public let catalogEmpty: Bool
     public let effectiveRevision: EffectiveStateRevision
@@ -29,6 +29,8 @@ public struct AppSiteSettingsSnapshot: Equatable, Sendable {
     public let isGlobalFilteringDisabled: Bool
     public let modelReadiness: ModelReadiness
     public let waitSettings: DecisionWaitSettingsDTO
+    public let statsResetGeneration: Int64?
+    public let isWaitSettingsDefault: Bool
     public let sites: [AppSiteRowViewState]
     public let hasUnknownSafariAccess: Bool
 }
@@ -41,11 +43,15 @@ public enum AppSettingsConflictKind: Equatable, Sendable {
     case storageError
 }
 
-/// User-facing rejection surfaced when a device-local `DecisionSettings` edit is refused (`B6`).
+/// User-facing rejection surfaced when a device-local `DecisionSettings` edit is refused (`040`, `040a`).
 public enum AppDecisionSettingsErrorKind: Equatable, Sendable {
     case invalidNumber
     case timeoutOutOfRange(minSeconds: Int, maxSeconds: Int, stepSeconds: Int)
     case windowOutOfRange(min: Int, max: Int)
+    case lookaheadOutOfRange(min: Int, max: Int)
+    case lookaheadExceedsWindow(lookahead: Int, window: Int)
+    case maxVisibleOutOfRange(min: Int, max: Int)
+    case classificationCapOutOfRange(min: Int, max: Int, step: Int)
     case cacheEntriesOutOfRange(min: Int, max: Int)
     case staleRevision(committedRevision: Int64)
     case storageError
@@ -54,22 +60,28 @@ public enum AppDecisionSettingsErrorKind: Equatable, Sendable {
 private struct AppSiteSettingsSnapshotSource: Sendable {
     let consentAuthority: ConsentStoreComposition.Authority
     let preferencesAuthority: FilterSettingsStoreComposition.StateAuthority
+    let inferenceStatsStore: FilterSettingsStoreComposition.StatsStore
     let modelReadinessProvider: @Sendable () -> ModelReadiness
     let safariAccessProvider: @Sendable (SiteCatalog) -> [SiteSafariAccess]
 }
 
-/// Authoritative containing-app Settings controller wired through `FilterSettingsStoreComposition` (`040`, `A1`, `A3`).
+/// Authoritative containing-app Settings controller wired through `FilterSettingsStoreComposition` (`040`, `040a`).
 /// Compiled only into app targets (`platform/apple/shared/UI`), never `.appex` targets (`M5`).
 /// Holds zero app-private preference copies and never displays requested state before the store commits (`B3`).
 @MainActor
 public final class AppSiteSettingsController: ObservableObject {
     let bounds: FilterSettingsStoreComposition.DecisionBounds = .r1Default
     @Published public private(set) var snapshot: AppSiteSettingsSnapshot
+    @Published public private(set) var tuningSummary: FilterSettingsStoreComposition.TuningSummary
     @Published public private(set) var preferencesAlert: AppSettingsConflictKind?
     @Published public private(set) var decisionSettingsError: AppDecisionSettingsErrorKind?
 
     @Published public var timeoutSecondsInput: String
+    @Published public var lateDecisionActionInput: LateDecisionAction
     @Published public var windowItemsInput: String
+    @Published public var lookaheadItemsInput: String
+    @Published public var maxVisibleItemsInput: String
+    @Published public var classificationCapInput: String
     @Published public var cacheEntriesInput: String
 
     private let source: AppSiteSettingsSnapshotSource
@@ -80,6 +92,7 @@ public final class AppSiteSettingsController: ObservableObject {
     public init(
         consentAuthority: ConsentStoreComposition.Authority,
         preferencesAuthority: FilterSettingsStoreComposition.StateAuthority,
+        inferenceStatsStore: FilterSettingsStoreComposition.StatsStore,
         modelReadinessProvider: @escaping @Sendable () -> ModelReadiness,
         safariAccessProvider: @escaping @Sendable (SiteCatalog) -> [SiteSafariAccess],
         onPreferencesCommittedHook: (@Sendable (Int64) -> Void)? = nil
@@ -87,6 +100,7 @@ public final class AppSiteSettingsController: ObservableObject {
         let source = AppSiteSettingsSnapshotSource(
             consentAuthority: consentAuthority,
             preferencesAuthority: preferencesAuthority,
+            inferenceStatsStore: inferenceStatsStore,
             modelReadinessProvider: modelReadinessProvider,
             safariAccessProvider: safariAccessProvider
         )
@@ -99,8 +113,17 @@ public final class AppSiteSettingsController: ObservableObject {
 
         let initial = AppSiteSettingsSnapshotBuilder.evaluate(source)
         self.snapshot = initial
+        self.tuningSummary = AppSiteSettingsSnapshotBuilder.loadTuningSummary(
+            store: inferenceStatsStore,
+            generation: initial.statsResetGeneration,
+            waitSettings: initial.waitSettings
+        )
         self.timeoutSecondsInput = String(initial.waitSettings.timeoutMs / 1000)
+        self.lateDecisionActionInput = initial.waitSettings.lateDecisionAction
         self.windowItemsInput = String(initial.waitSettings.windowItems)
+        self.lookaheadItemsInput = String(initial.waitSettings.lookaheadItems)
+        self.maxVisibleItemsInput = String(initial.waitSettings.maxVisibleItems)
+        self.classificationCapInput = String(initial.waitSettings.classificationCapPerMinute)
         self.cacheEntriesInput = String(initial.waitSettings.cacheEntries)
     }
 
@@ -110,11 +133,51 @@ public final class AppSiteSettingsController: ObservableObject {
         markVisibleSitesSeen()
     }
 
+    /// Loads authoritative committed wait settings and local Tuning Stats on Advanced appearance (`040a`).
+    public func loadAdvancedOnAppear() {
+        refresh(syncDraftInputs: true)
+    }
+
     /// Re-reads the shared App Group `Sensitive/` store and refreshes committed Settings state (`B2`).
     public func refresh(syncDraftInputs: Bool = true) {
-        snapshot = AppSiteSettingsSnapshotBuilder.evaluate(source)
+        let next = AppSiteSettingsSnapshotBuilder.evaluate(source)
+        snapshot = next
+        tuningSummary = AppSiteSettingsSnapshotBuilder.loadTuningSummary(
+            store: source.inferenceStatsStore,
+            generation: next.statsResetGeneration,
+            waitSettings: next.waitSettings
+        )
         if syncDraftInputs {
             syncInputsFromCommittedWaitSettings()
+        }
+    }
+
+    /// Reloads generation-scoped `Sensitive/inference-stats-g<N>.json` and re-evaluates pure hints (`040a` B5).
+    public func refreshTuningStats() {
+        refresh(syncDraftInputs: false)
+    }
+
+    /// Atomically advances `statsResetGeneration` in `DecisionSettingsRecord`, best-effort unlinks older
+    /// `Sensitive/inference-stats-g<M>.json` files, and refreshes the displayed zeroed counters (`040a` B5).
+    public func resetTuningStats() {
+        let outcome = source.preferencesAuthority.apply(
+            .resetTuningStats(expectedRevision: snapshot.effectiveRevision.decisionSettingsRevision),
+            role: FilterSettingsStoreComposition.containingAppRole
+        )
+        switch outcome {
+        case .committed(_, let nextGen, _, _):
+            source.inferenceStatsStore.pruneOlderGenerations(below: nextGen)
+            decisionSettingsError = nil
+            refresh(syncDraftInputs: false)
+        case .rejected(let rejection, let currentRevision):
+            decisionSettingsError = AppSiteSettingsSnapshotBuilder.mapDecisionRejection(
+                rejection,
+                currentRevision: currentRevision
+            )
+            refresh(syncDraftInputs: false)
+        case .storageFailure:
+            decisionSettingsError = .storageError
+            refresh(syncDraftInputs: false)
         }
     }
 
@@ -148,14 +211,14 @@ public final class AppSiteSettingsController: ObservableObject {
         )
     }
 
-    /// Validates and persists draft numeric `DecisionSettings` inputs via `DecisionSettingsTransition` (`B6`).
+    /// Validates and persists all 7 draft `DecisionSettings` inputs via `DecisionSettingsTransition` (`040a` B2).
     public func saveDraftDecisionSettings() {
-        let trimmedTimeout = timeoutSecondsInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedWindow = windowItemsInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedCache = cacheEntriesInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let timeoutSeconds = Int(trimmedTimeout),
-            let windowItems = Int(trimmedWindow),
-            let cacheEntries = Int(trimmedCache)
+        guard let timeoutSeconds = parseIntInput(timeoutSecondsInput),
+            let windowItems = parseIntInput(windowItemsInput),
+            let lookaheadItems = parseIntInput(lookaheadItemsInput),
+            let maxVisibleItems = parseIntInput(maxVisibleItemsInput),
+            let classificationCap = parseIntInput(classificationCapInput),
+            let cacheEntries = parseIntInput(cacheEntriesInput)
         else {
             decisionSettingsError = .invalidNumber
             refresh(syncDraftInputs: false)
@@ -163,16 +226,24 @@ public final class AppSiteSettingsController: ObservableObject {
         }
         applyDecisionSettings(
             timeoutSeconds: timeoutSeconds,
+            lateDecisionAction: lateDecisionActionInput,
             windowItems: windowItems,
+            lookaheadItems: lookaheadItems,
+            maxVisibleItems: maxVisibleItems,
+            classificationCapPerMinute: classificationCap,
             cacheEntries: cacheEntries
         )
     }
 
-    /// Persists explicit numeric `DecisionSettings` values via `DecisionSettingsTransition` (`B6`).
+    /// Persists explicit `DecisionSettings` v2 values via `DecisionSettingsTransition` (`040`, `040a` B2).
     /// Uses overflow-safe multiplication so arbitrary user input never traps (`H1`).
     public func applyDecisionSettings(
         timeoutSeconds: Int,
+        lateDecisionAction: LateDecisionAction = .keepVisibleCacheOnly,
         windowItems: Int,
+        lookaheadItems: Int? = nil,
+        maxVisibleItems: Int? = nil,
+        classificationCapPerMinute: Int? = nil,
         cacheEntries: Int
     ) {
         let (timeoutMs, overflow) = timeoutSeconds.multipliedReportingOverflow(by: 1000)
@@ -185,13 +256,102 @@ public final class AppSiteSettingsController: ObservableObject {
             refresh(syncDraftInputs: false)
             return
         }
-        let outcome = source.preferencesAuthority.apply(
-            .setDecisionSettings(
+        let resolvedLookahead = lookaheadItems ?? min(snapshot.waitSettings.lookaheadItems, windowItems)
+        let resolvedMaxVisible = maxVisibleItems ?? snapshot.waitSettings.maxVisibleItems
+        let resolvedCap = classificationCapPerMinute ?? snapshot.waitSettings.classificationCapPerMinute
+        commitDecisionCommand(
+            .updateDecisionSettings(
                 timeoutMs: timeoutMs,
+                lateDecisionAction: lateDecisionAction,
                 windowItems: windowItems,
+                lookaheadItems: resolvedLookahead,
+                maxVisibleItems: resolvedMaxVisible,
+                classificationCapPerMinute: resolvedCap,
                 cacheEntries: cacheEntries,
                 expectedRevision: snapshot.effectiveRevision.decisionSettingsRevision
-            ),
+            )
+        )
+    }
+
+    /// Restores all 7 `DecisionSettings` values to R1 defaults after explicit user confirmation (`040a` B3).
+    public func confirmResetDecisionSettingsToDefaults() {
+        commitDecisionCommand(
+            .resetToDefaults(expectedRevision: snapshot.effectiveRevision.decisionSettingsRevision)
+        )
+    }
+}
+
+extension AppSiteSettingsController {
+    public func stepTimeoutSeconds(by delta: Int) {
+        let current = parseIntInput(timeoutSecondsInput) ?? (snapshot.waitSettings.timeoutMs / 1000)
+        let next = Self.clampedStep(
+            current: current, delta: delta, min: bounds.timeoutSecondsMin, max: bounds.timeoutSecondsMax
+        )
+        timeoutSecondsInput = String(next)
+    }
+
+    public func stepWindowItems(by delta: Int) {
+        let current = parseIntInput(windowItemsInput) ?? snapshot.waitSettings.windowItems
+        let nextWindow = Self.clampedStep(
+            current: current, delta: delta, min: bounds.windowItemsMin, max: bounds.windowItemsMax
+        )
+        windowItemsInput = String(nextWindow)
+        let currentLookahead = parseIntInput(lookaheadItemsInput) ?? snapshot.waitSettings.lookaheadItems
+        if currentLookahead > nextWindow {
+            lookaheadItemsInput = String(nextWindow)
+        }
+    }
+
+    public func stepLookaheadItems(by delta: Int) {
+        let rawWindow = parseIntInput(windowItemsInput) ?? snapshot.waitSettings.windowItems
+        let clampedWindow = min(bounds.windowItemsMax, max(bounds.windowItemsMin, rawWindow))
+        let maxAllowed = min(bounds.lookaheadItemsMax, clampedWindow)
+        let current = parseIntInput(lookaheadItemsInput) ?? snapshot.waitSettings.lookaheadItems
+        let next = Self.clampedStep(
+            current: current, delta: delta, min: bounds.lookaheadItemsMin, max: maxAllowed
+        )
+        lookaheadItemsInput = String(next)
+    }
+
+    public func stepMaxVisibleItems(by delta: Int) {
+        let current = parseIntInput(maxVisibleItemsInput) ?? snapshot.waitSettings.maxVisibleItems
+        let next = Self.clampedStep(
+            current: current, delta: delta, min: bounds.maxVisibleItemsMin, max: bounds.maxVisibleItemsMax
+        )
+        maxVisibleItemsInput = String(next)
+    }
+
+    public func stepClassificationCap(by delta: Int) {
+        let current =
+            parseIntInput(classificationCapInput) ?? snapshot.waitSettings.classificationCapPerMinute
+        let next = Self.clampedStep(
+            current: current,
+            delta: delta,
+            min: bounds.classificationCapPerMinuteMin,
+            max: bounds.classificationCapPerMinuteMax
+        )
+        classificationCapInput = String(next)
+    }
+
+    public func stepCacheEntries(by delta: Int) {
+        let current = parseIntInput(cacheEntriesInput) ?? snapshot.waitSettings.cacheEntries
+        let next = Self.clampedStep(
+            current: current, delta: delta, min: bounds.cacheEntriesMin, max: bounds.cacheEntriesMax
+        )
+        cacheEntriesInput = String(next)
+    }
+
+    private static func clampedStep(current: Int, delta: Int, min minVal: Int, max maxVal: Int) -> Int {
+        let (sum, overflow) = current.addingReportingOverflow(delta)
+        if overflow {
+            return delta >= 0 ? maxVal : minVal
+        }
+        return min(maxVal, max(minVal, sum))
+    }
+
+    private func commitDecisionCommand(_ command: FilterSettingsStoreComposition.DecisionCommand) {
+        let outcome = source.preferencesAuthority.apply(
+            command,
             role: FilterSettingsStoreComposition.containingAppRole
         )
         switch outcome {
@@ -208,36 +368,6 @@ public final class AppSiteSettingsController: ObservableObject {
             decisionSettingsError = .storageError
             refresh(syncDraftInputs: false)
         }
-    }
-
-    public func stepTimeoutSeconds(by delta: Int) {
-        let current = snapshot.waitSettings.timeoutMs / 1000
-        let next = min(bounds.timeoutSecondsMax, max(bounds.timeoutSecondsMin, current + delta))
-        applyDecisionSettings(
-            timeoutSeconds: next,
-            windowItems: snapshot.waitSettings.windowItems,
-            cacheEntries: snapshot.waitSettings.cacheEntries
-        )
-    }
-
-    public func stepWindowItems(by delta: Int) {
-        let current = snapshot.waitSettings.windowItems
-        let next = min(bounds.windowItemsMax, max(bounds.windowItemsMin, current + delta))
-        applyDecisionSettings(
-            timeoutSeconds: snapshot.waitSettings.timeoutMs / 1000,
-            windowItems: next,
-            cacheEntries: snapshot.waitSettings.cacheEntries
-        )
-    }
-
-    public func stepCacheEntries(by delta: Int) {
-        let current = snapshot.waitSettings.cacheEntries
-        let next = min(bounds.cacheEntriesMax, max(bounds.cacheEntriesMin, current + delta))
-        applyDecisionSettings(
-            timeoutSeconds: snapshot.waitSettings.timeoutMs / 1000,
-            windowItems: snapshot.waitSettings.windowItems,
-            cacheEntries: next
-        )
     }
 
     private func applyPreferencesCommand(_ command: FilterSettingsStoreComposition.Command) {
@@ -261,15 +391,23 @@ public final class AppSiteSettingsController: ObservableObject {
         #endif
     }
 
+    private func parseIntInput(_ raw: String) -> Int? {
+        Int(raw.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
     private func syncInputsFromCommittedWaitSettings() {
         timeoutSecondsInput = String(snapshot.waitSettings.timeoutMs / 1000)
+        lateDecisionActionInput = snapshot.waitSettings.lateDecisionAction
         windowItemsInput = String(snapshot.waitSettings.windowItems)
+        lookaheadItemsInput = String(snapshot.waitSettings.lookaheadItems)
+        maxVisibleItemsInput = String(snapshot.waitSettings.maxVisibleItems)
+        classificationCapInput = String(snapshot.waitSettings.classificationCapPerMinute)
         cacheEntriesInput = String(snapshot.waitSettings.cacheEntries)
     }
 }
 
 extension UnpolarAppComposition {
-    /// Creates the containing app's authoritative Settings controller (`040`, `DEP-01`).
+    /// Creates the containing app's authoritative Settings controller (`040`, `040a`, `DEP-01`).
     /// Lives in `platform/apple/shared/UI` so app-only Settings & DEBUG hooks never link into `.appex` (`M5`).
     @MainActor
     public static func makeSiteSettingsController(
@@ -311,6 +449,7 @@ extension UnpolarAppComposition {
         return AppSiteSettingsController(
             consentAuthority: consentAuthority,
             preferencesAuthority: preferencesAuthority,
+            inferenceStatsStore: stores.filterSettings.inferenceStats,
             modelReadinessProvider: resolvedReadiness,
             safariAccessProvider: resolvedAccess,
             onPreferencesCommittedHook: commitHook
@@ -407,6 +546,36 @@ private enum AppSiteSettingsSnapshotBuilder {
         }
     }
 
+    static func loadTuningSummary(
+        store: FilterSettingsStoreComposition.StatsStore,
+        generation: Int64?,
+        waitSettings: DecisionWaitSettingsDTO
+    ) -> FilterSettingsStoreComposition.TuningSummary {
+        guard let generation else {
+            return FilterSettingsStoreComposition.AdviceEngine.summarize(
+                stats: FilterSettingsStoreComposition.RuntimeStats.empty(
+                    resetGeneration: 0,
+                    cacheCapacityEntries: waitSettings.cacheEntries
+                ),
+                settings: waitSettings
+            )
+        }
+        let stats: FilterSettingsStoreComposition.RuntimeStats
+        switch store.read(generation: generation) {
+        case .success(.present(let loaded)):
+            stats = loaded
+        case .success(.absent), .failure:
+            stats = FilterSettingsStoreComposition.RuntimeStats.empty(
+                resetGeneration: generation,
+                cacheCapacityEntries: waitSettings.cacheEntries
+            )
+        }
+        return FilterSettingsStoreComposition.AdviceEngine.summarize(
+            stats: stats,
+            settings: waitSettings
+        )
+    }
+
     static func mapCommandAlert(
         _ result: FilterSettingsStoreComposition.CommandResult
     ) -> AppSettingsConflictKind? {
@@ -440,6 +609,14 @@ private enum AppSiteSettingsSnapshotBuilder {
             )
         case .windowOutOfRange(_, let minVal, let maxVal):
             return .windowOutOfRange(min: minVal, max: maxVal)
+        case .lookaheadOutOfRange(_, let minVal, let maxVal):
+            return .lookaheadOutOfRange(min: minVal, max: maxVal)
+        case .lookaheadExceedsWindow(let lookahead, let window):
+            return .lookaheadExceedsWindow(lookahead: lookahead, window: window)
+        case .maxVisibleOutOfRange(_, let minVal, let maxVal):
+            return .maxVisibleOutOfRange(min: minVal, max: maxVal)
+        case .classificationCapOutOfRange(_, let minVal, let maxVal, let stepVal):
+            return .classificationCapOutOfRange(min: minVal, max: maxVal, step: stepVal)
         case .cacheEntriesOutOfRange(_, let minVal, let maxVal):
             return .cacheEntriesOutOfRange(min: minVal, max: maxVal)
         case .staleRevision:
@@ -492,6 +669,10 @@ private enum AppSiteSettingsSnapshotBuilder {
             isGlobalFilteringDisabled: globalDisabled,
             modelReadiness: evaluated.snapshot.modelReadiness,
             waitSettings: evaluated.waitSettings,
+            statsResetGeneration: evaluated.statsResetGeneration,
+            isWaitSettingsDefault: FilterSettingsStoreComposition.DecisionBounds.r1Default.isDefault(
+                evaluated.waitSettings
+            ),
             sites: rows,
             hasUnknownSafariAccess: rows.contains { $0.safariAccess == .unknown }
         )
@@ -510,7 +691,6 @@ private enum AppSiteSettingsSnapshotBuilder {
 
     private static func fallbackStorageErrorSnapshot(catalog: SiteCatalog) -> AppSiteSettingsSnapshot {
         let zeroRevision: EffectiveStateRevision
-        let defaultWait: DecisionWaitSettingsDTO
         do {
             zeroRevision = try EffectiveStateRevision(
                 preferencesRevision: 0,
@@ -519,12 +699,10 @@ private enum AppSiteSettingsSnapshotBuilder {
                 decisionSettingsRevision: 0,
                 modelGeneration: 0
             )
-            defaultWait = try FilterSettingsStoreComposition.DecisionBounds.r1Default.defaultWaitSettings()
         } catch {
-            preconditionFailure(
-                "Default zero EffectiveStateRevision and DecisionWaitSettingsDTO must construct."
-            )
+            preconditionFailure("Default zero EffectiveStateRevision must construct.")
         }
+        let defaultWait = DecisionWaitSettingsDTO.r1Default
         let rows = catalog.sites.map { site in
             AppSiteRowViewState(
                 siteId: site.siteId,
@@ -549,6 +727,8 @@ private enum AppSiteSettingsSnapshotBuilder {
             isGlobalFilteringDisabled: true,
             modelReadiness: .needsPreparation,
             waitSettings: defaultWait,
+            statsResetGeneration: nil,
+            isWaitSettingsDefault: true,
             sites: rows,
             hasUnknownSafariAccess: !rows.isEmpty
         )

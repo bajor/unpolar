@@ -65,14 +65,39 @@ extension ContractCodec {
         limits: ResolvedContractLimits
     ) throws(ContractDecodeError) -> DecisionWaitSettingsDTO {
         let obj = try requireObject(value, field: field)
-        try requireExactKeys(obj, allowed: ["cacheEntries", "lookaheadItems", "timeoutMs", "windowItems"])
+        try requireExactKeys(
+            obj,
+            allowed: [
+                "cacheEntries", "classificationCapPerMinute", "lateDecisionAction",
+                "lookaheadItems", "maxVisibleItems", "timeoutMs", "windowItems",
+            ]
+        )
         return try DecisionWaitSettingsDTO(
             timeoutMs: try requireInt(obj, key: "timeoutMs"),
+            lateDecisionAction: try requireEnum(obj, key: "lateDecisionAction", as: LateDecisionAction.self),
             windowItems: try requireInt(obj, key: "windowItems"),
             lookaheadItems: try requireInt(obj, key: "lookaheadItems"),
+            maxVisibleItems: try requireInt(obj, key: "maxVisibleItems"),
+            classificationCapPerMinute: try requireInt(obj, key: "classificationCapPerMinute"),
             cacheEntries: try requireInt(obj, key: "cacheEntries"),
             limits: limits
         )
+    }
+
+    static func decodeOptionalPrefetchedDelta(
+        _ obj: [String: PureJSONValue]
+    ) throws(ContractDecodeError) -> Int {
+        guard let raw = obj["prefetchedEnteredViewportDelta"] else {
+            return 0
+        }
+        guard case .int(let number) = raw, let delta = Int(exactly: number) else {
+            throw ContractDecodeError(
+                code: .invalidType,
+                field: "prefetchedEnteredViewportDelta",
+                detail: "Expected integer for 'prefetchedEnteredViewportDelta'."
+            )
+        }
+        return delta
     }
 
     static func decodeWindow(
@@ -376,6 +401,7 @@ extension ContractCodec {
             ),
             window: try decodeWindow(obj["window"], field: "window", limits: limits),
             items: items,
+            prefetchedEnteredViewportDelta: try decodeOptionalPrefetchedDelta(obj),
             limits: limits
         )
     }

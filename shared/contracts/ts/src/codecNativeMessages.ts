@@ -51,6 +51,14 @@ function hasDuplicateSiteId(items: readonly { readonly siteId: string }[]): bool
   return new Set(items.map((e) => e.siteId)).size !== items.length;
 }
 
+const MAX_PREFETCH_DELTA = 2147483647;
+
+function decodeOptionalPrefetchedDelta(obj: JsonObject): ContractResult<number> {
+  const raw = obj["prefetchedEnteredViewportDelta"];
+  if (raw === undefined) return contractOk(0);
+  return requireIntRange(obj, "prefetchedEnteredViewportDelta", 0, MAX_PREFETCH_DELTA);
+}
+
 export function decodeNativeRequestBody(
   msgType: string,
   obj: JsonObject,
@@ -111,6 +119,8 @@ export function decodeNativeRequestBody(
       }
       const items = mapResults(rawItems.value, (el) => decodeBatchItem(el, limits));
       if (!items.ok) return items;
+      const delta = decodeOptionalPrefetchedDelta(obj);
+      if (!delta.ok) return delta;
       return contractOk({
         ...header,
         type: "ItemBatch",
@@ -120,11 +130,20 @@ export function decodeNativeRequestBody(
         expectedEffectiveRevision: rev.value,
         windowSnapshot: win.value,
         items: items.value,
+        ...(delta.value > 0 ? { prefetchedEnteredViewportDelta: delta.value } : {}),
       });
     }
     case "Window": {
       const win = decodeWindow(obj["window"], "window", limits);
-      return win.ok ? contractOk({ ...header, type: "Window", windowSnapshot: win.value }) : win;
+      if (!win.ok) return win;
+      const delta = decodeOptionalPrefetchedDelta(obj);
+      if (!delta.ok) return delta;
+      return contractOk({
+        ...header,
+        type: "Window",
+        windowSnapshot: win.value,
+        ...(delta.value > 0 ? { prefetchedEnteredViewportDelta: delta.value } : {}),
+      });
     }
     case "Supersede": {
       const token = decodeToken(obj["token"], "token");

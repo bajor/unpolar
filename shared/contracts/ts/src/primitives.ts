@@ -134,7 +134,7 @@ export function validateThreshold(value: number): ContractResult<number> {
 
 export function validateRemainingMs(
   milliseconds: number,
-  maxTimeoutMs = 30000,
+  maxTimeoutMs = 60000,
 ): ContractResult<number> {
   if (!Number.isSafeInteger(milliseconds) || milliseconds < 0 || milliseconds > maxTimeoutMs) {
     return contractErr(
@@ -410,54 +410,109 @@ export type PluginHealth =
 export const CONSENT_STATUSES = ["missing", "current", "outdated"] as const;
 export type ConsentStatus = (typeof CONSENT_STATUSES)[number];
 
+export const LATE_DECISION_ACTIONS = ["keepVisibleCacheOnly", "dimWhenReady"] as const;
+export type LateDecisionAction = (typeof LATE_DECISION_ACTIONS)[number];
+
 export interface DecisionWaitSettingsDTO {
   readonly timeoutMs: number;
+  readonly lateDecisionAction: LateDecisionAction;
   readonly windowItems: number;
   readonly lookaheadItems: number;
+  readonly maxVisibleItems: number;
+  readonly classificationCapPerMinute: number;
   readonly cacheEntries: number;
 }
 
-function inIntRange(v: number, min: number, max: number): boolean {
-  return Number.isSafeInteger(v) && v >= min && v <= max;
-}
+export const WAIT_ACTION_KEY = "lateDecisionAction";
+export const WAIT_INT_KEYS = [
+  "timeoutMs",
+  "windowItems",
+  "lookaheadItems",
+  "maxVisibleItems",
+  "classificationCapPerMinute",
+  "cacheEntries",
+] as const;
 
 export interface WaitLimits {
   readonly timeoutMsMin: number;
   readonly timeoutMsMax: number;
   readonly timeoutMsStep: number;
   readonly windowMaxBelowItems: number;
+  readonly lookaheadItemsMax: number;
+  readonly windowMaxVisibleItems: number;
+  readonly classificationCapPerMinuteMin: number;
+  readonly classificationCapPerMinuteMax: number;
+  readonly classificationCapPerMinuteStep: number;
   readonly cacheEntriesMin: number;
   readonly cacheEntriesMax: number;
+  readonly cacheEntriesStep: number;
 }
 
 export const DEFAULT_WAIT_LIMITS: WaitLimits = {
-  timeoutMsMin: 3000,
-  timeoutMsMax: 30000,
+  timeoutMsMin: 1000,
+  timeoutMsMax: 60000,
   timeoutMsStep: 1000,
-  windowMaxBelowItems: 10,
-  cacheEntriesMin: 100,
+  windowMaxBelowItems: 20,
+  lookaheadItemsMax: 10,
+  windowMaxVisibleItems: 16,
+  classificationCapPerMinuteMin: 10,
+  classificationCapPerMinuteMax: 120,
+  classificationCapPerMinuteStep: 5,
+  cacheEntriesMin: 0,
   cacheEntriesMax: 10000,
+  cacheEntriesStep: 100,
 };
+
+type WaitRule = readonly [number, number, number];
+
+function checkWaitRules(
+  input: DecisionWaitSettingsDTO,
+  rules: readonly WaitRule[],
+): ContractResult<DecisionWaitSettingsDTO> {
+  if (!(LATE_DECISION_ACTIONS as readonly string[]).includes(input.lateDecisionAction)) {
+    return contractErr("invalid_enum", WAIT_ACTION_KEY, WAIT_ACTION_KEY);
+  }
+  const bad = WAIT_INT_KEYS.find((k, i) => {
+    const [lo, hi, st] = rules[i] ?? [0, -1, 1];
+    const v = input[k];
+    return !Number.isSafeInteger(v) || v < lo || v > hi || (v - lo) % st !== 0;
+  });
+  return bad !== undefined
+    ? contractErr("invalid_number", bad, bad)
+    : contractOk(Object.freeze({ ...input }));
+}
+
+export function validateDefaultDecisionWaitSettings(
+  input: DecisionWaitSettingsDTO,
+): ContractResult<DecisionWaitSettingsDTO> {
+  return checkWaitRules(input, [
+    [1000, 60000, 1000],
+    [0, 20, 1],
+    [0, Math.min(10, input.windowItems), 1],
+    [1, 16, 1],
+    [10, 120, 5],
+    [0, 10000, 1],
+  ]);
+}
 
 export function createDecisionWaitSettingsDTO(
   input: DecisionWaitSettingsDTO,
-  limits: WaitLimits = DEFAULT_WAIT_LIMITS,
+  l?: WaitLimits,
 ): ContractResult<DecisionWaitSettingsDTO> {
-  const { timeoutMs, windowItems, lookaheadItems, cacheEntries } = input;
-  const bad =
-    !inIntRange(timeoutMs, limits.timeoutMsMin, limits.timeoutMsMax) ||
-    (timeoutMs - limits.timeoutMsMin) % limits.timeoutMsStep !== 0
-      ? "timeoutMs"
-      : !inIntRange(windowItems, 1, limits.windowMaxBelowItems)
-        ? "windowItems"
-        : !inIntRange(lookaheadItems, 1, windowItems)
-          ? "lookaheadItems"
-          : !inIntRange(cacheEntries, limits.cacheEntriesMin, limits.cacheEntriesMax)
-            ? "cacheEntries"
-            : null;
-  return bad !== null
-    ? contractErr("invalid_number", bad, bad)
-    : contractOk(Object.freeze({ ...input }));
+  return l
+    ? checkWaitRules(input, [
+        [l.timeoutMsMin, l.timeoutMsMax, l.timeoutMsStep],
+        [0, l.windowMaxBelowItems, 1],
+        [0, Math.min(l.lookaheadItemsMax, input.windowItems), 1],
+        [1, l.windowMaxVisibleItems, 1],
+        [
+          l.classificationCapPerMinuteMin,
+          l.classificationCapPerMinuteMax,
+          l.classificationCapPerMinuteStep,
+        ],
+        [l.cacheEntriesMin, l.cacheEntriesMax, 1],
+      ])
+    : validateDefaultDecisionWaitSettings(input);
 }
 
 export const OBSERVATION_UNAVAILABLE_REASONS = [
@@ -484,6 +539,8 @@ export const UNDECIDED_REASONS = [
   "superseded",
   "staleRevision",
   "unavailable",
+  "capReached",
+  "lateCacheOnly",
 ] as const;
 export type UndecidedReason = (typeof UNDECIDED_REASONS)[number];
 

@@ -38,8 +38,10 @@ struct UnpolarMacOSApp: App {
         }
 
         Settings {
-            UnpolarSettingsView(controller: settingsController)
-                .frame(minWidth: 480, minHeight: 460)
+            NavigationStack {
+                UnpolarSettingsView(controller: settingsController)
+            }
+            .frame(minWidth: 520, minHeight: 540)
         }
     }
 }

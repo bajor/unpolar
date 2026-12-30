@@ -176,6 +176,7 @@ public struct AppGroupStore: Sendable {
         "filter-revision.v1",
         "decision-settings.v1",
         "device-site-state.v1",
+        "inference-stats-g",
         "preparation-stamp.v1",
     ]
 

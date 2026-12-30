@@ -65,12 +65,16 @@ moment the R1 app shell exists (`041a`).
    - **Safari setup & empty-filter handoff:** post-agreement screen shows
      inline iOS/iPadOS Safari setup instructions (zero private URL schemes) and
      leads to the Filters empty state.
-   - **Sites & `DecisionSettings`:** global filtering switch, `DecisionSettings`
-     controls (timeout, window, cache + tap info buttons), and live-catalog
-     site rows matching the currently generated `shared/contracts/sites/catalog.json`
-     (empty-catalog state before `045a`, or bundled sites on by default once
-     `045a` has landed) plus per-site toggle persistence under the `020a`
-     fixture catalog configuration persist cleanly across app relaunch.
+   - **Sites & Advanced `DecisionSettings` (`040`, `040a`):** global filtering
+     switch, live-catalog site rows matching the currently generated
+     `shared/contracts/sites/catalog.json` (empty-catalog state before `045a`,
+     or bundled sites on by default once `045a` has landed) plus per-site toggle
+     persistence under the `020a` fixture catalog configuration, and navigating
+     **Settings → Advanced** (`Default` / `Custom`) to verify all 7
+     `DecisionSettings` controls + tap info buttons, confirmation-gated
+     **Reset to defaults** (cancel preserves custom values; confirm restores
+     defaults), and **Tuning Stats** empty/reset state persist cleanly across
+     app relaunch.
    - **Legal & About:** renders active agreement + version, local consent
      record summary, local-inference AI Notice, and generated Acknowledgements.
    - **Withdrawal & confirmed local reset:** withdrawing agreement refuses

@@ -14,8 +14,11 @@ import {
 } from "./contractCore.js";
 import {
   DEGRADED_REASONS,
+  LATE_DECISION_ACTIONS,
   MODEL_UNAVAILABLE_REASONS,
   PAUSED_REASONS,
+  WAIT_ACTION_KEY,
+  WAIT_INT_KEYS,
   type ActivationToken,
   type DecisionWaitSettingsDTO,
   type EffectiveStateRevision,
@@ -41,7 +44,7 @@ const REVISION_KEYS = [
   "preferencesRevision",
 ] as const;
 
-const WAIT_KEYS = ["cacheEntries", "lookaheadItems", "timeoutMs", "windowItems"] as const;
+const WAIT_KEYS = [...WAIT_INT_KEYS, WAIT_ACTION_KEY] as const;
 
 export function rejectForbiddenKeys(obj: JsonObject, isRoot: boolean): ContractResult<true> {
   const keys = Object.keys(obj).sort();
@@ -270,16 +273,28 @@ export function decodeWaitSettings(
 ): ContractResult<DecisionWaitSettingsDTO> {
   const obj = requireObjectWithKeys(value, field, WAIT_KEYS);
   if (!obj.ok) return obj;
-  const nums = mapResults(WAIT_KEYS, (k) => requireInt(obj.value, k));
+  const lateAction = requireEnum(obj.value, WAIT_ACTION_KEY, LATE_DECISION_ACTIONS);
+  if (!lateAction.ok) return lateAction;
+  const nums = mapResults(WAIT_INT_KEYS, (k) => requireInt(obj.value, k));
   if (!nums.ok) return nums;
-  const [cacheEntries, lookaheadItems, timeoutMs, windowItems] = nums.value as readonly [
-    number,
-    number,
-    number,
-    number,
-  ];
+  const [
+    timeoutMs,
+    windowItems,
+    lookaheadItems,
+    maxVisibleItems,
+    classificationCapPerMinute,
+    cacheEntries,
+  ] = nums.value as readonly [number, number, number, number, number, number];
   return createDecisionWaitSettingsDTO(
-    { timeoutMs, windowItems, lookaheadItems, cacheEntries },
+    {
+      timeoutMs,
+      lateDecisionAction: lateAction.value,
+      windowItems,
+      lookaheadItems,
+      maxVisibleItems,
+      classificationCapPerMinute,
+      cacheEntries,
+    },
     limits,
   );
 }

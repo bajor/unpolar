@@ -77,14 +77,22 @@ export interface ResolvedContractLimits {
   readonly nativeBatchMaxBytes: number;
   readonly windowMaxVisibleItems: number;
   readonly windowMaxBelowItems: number;
+  readonly windowItemsDefault: number;
+  readonly lookaheadItemsMax: number;
+  readonly lookaheadItemsDefault: number;
   readonly timeoutMsMin: number;
   readonly timeoutMsMax: number;
   readonly timeoutMsDefault: number;
   readonly timeoutMsStep: number;
   readonly loadWarmupTimeoutMsMacOS: number;
+  readonly classificationCapPerMinuteMin: number;
+  readonly classificationCapPerMinuteMax: number;
+  readonly classificationCapPerMinuteDefault: number;
+  readonly classificationCapPerMinuteStep: number;
   readonly cacheEntriesMin: number;
   readonly cacheEntriesMax: number;
   readonly cacheEntriesDefault: number;
+  readonly cacheEntriesStep: number;
   readonly questionsMaxIOS: number;
   readonly questionsMaxMacOS: number;
   readonly questionCharsMax: number;
@@ -102,15 +110,23 @@ export const FIXTURE_CONTRACT_LIMITS: ResolvedContractLimits = {
   nativeBatchMaxItems: 8,
   nativeBatchMaxBytes: 32768,
   windowMaxVisibleItems: 16,
-  windowMaxBelowItems: 10,
-  timeoutMsMin: 3000,
-  timeoutMsMax: 30000,
+  windowMaxBelowItems: 20,
+  windowItemsDefault: 10,
+  lookaheadItemsMax: 10,
+  lookaheadItemsDefault: 3,
+  timeoutMsMin: 1000,
+  timeoutMsMax: 60000,
   timeoutMsDefault: 5000,
   timeoutMsStep: 1000,
   loadWarmupTimeoutMsMacOS: 15000,
-  cacheEntriesMin: 100,
+  classificationCapPerMinuteMin: 10,
+  classificationCapPerMinuteMax: 120,
+  classificationCapPerMinuteDefault: 60,
+  classificationCapPerMinuteStep: 5,
+  cacheEntriesMin: 0,
   cacheEntriesMax: 10000,
   cacheEntriesDefault: 2000,
+  cacheEntriesStep: 100,
   questionsMaxIOS: 3,
   questionsMaxMacOS: 9,
   questionCharsMax: 300,

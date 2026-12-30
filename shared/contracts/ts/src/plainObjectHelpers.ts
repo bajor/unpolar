@@ -19,8 +19,11 @@ import {
 import {
   DEGRADED_REASONS,
   EFFECTIVE_REVISION_KEYS,
+  LATE_DECISION_ACTIONS,
   MODEL_UNAVAILABLE_REASONS,
   PAUSED_REASONS,
+  WAIT_ACTION_KEY,
+  WAIT_INT_KEYS,
   type ActivationToken,
   type DecisionWaitSettingsDTO,
   type EffectiveStateRevision,
@@ -32,6 +35,7 @@ import {
   createDecisionWaitSettingsDTO,
   createEffectiveStateRevision,
   hasUnpairedSurrogate,
+  validateDefaultDecisionWaitSettings,
   validateIdentifier,
   validateOrigin,
 } from "./primitives.js";
@@ -40,13 +44,13 @@ import { parseContractSchemaVersion } from "./schemaVersion.js";
 export type PlainObj = Readonly<Record<string, unknown>>;
 
 const E_MISS: ContractDecodeErrorCode = "missing_field";
-const E_TYPE: ContractDecodeErrorCode = "invalid_type";
+export const E_TYPE: ContractDecodeErrorCode = "invalid_type";
 const E_NUM: ContractDecodeErrorCode = "invalid_number";
-const E_ENUM: ContractDecodeErrorCode = "invalid_enum";
+export const E_ENUM: ContractDecodeErrorCode = "invalid_enum";
 const E_UTF8: ContractDecodeErrorCode = "invalid_utf8";
-const E_INV: ContractDecodeErrorCode = "invariant_violation";
+export const E_INV: ContractDecodeErrorCode = "invariant_violation";
 
-const ce = (code: ContractDecodeErrorCode, f: string): ContractResult<never> =>
+export const ce = (code: ContractDecodeErrorCode, f: string): ContractResult<never> =>
   contractErr(code, f, f);
 
 function isPlainObject(v: unknown): v is PlainObj {
@@ -63,6 +67,7 @@ const F_CAPS = "requiredCapabilities";
 const F_VER = "schemaVersion";
 const F_ROOT = "root";
 const F_KIND = "kind";
+export const ENVELOPE_KEYS = ["requestId", F_CAPS, F_VER, "type"] as const;
 
 function checkTree(v: unknown, d: number, n0: number): ContractResult<number> {
   const n = n0 + 1;
@@ -245,7 +250,7 @@ export function parsePlainEnvelope(
     : reqId;
 }
 
-const WAIT_KEYS = ["cacheEntries", "lookaheadItems", "timeoutMs", "windowItems"] as const;
+const WAIT_KEYS = [...WAIT_INT_KEYS, WAIT_ACTION_KEY] as const;
 
 function decIntRecord(
   v: unknown,
@@ -263,16 +268,31 @@ export function decPlainRevision(v: unknown, f: string): ContractResult<Effectiv
   return r.ok ? createEffectiveStateRevision(r.value as unknown as EffectiveStateRevision) : r;
 }
 
-export function decPlainWait(
+export function decPlainWaitWith(
   v: unknown,
   f: string,
-  limits: WaitLimits,
+  validate: (dto: DecisionWaitSettingsDTO) => ContractResult<DecisionWaitSettingsDTO>,
 ): ContractResult<DecisionWaitSettingsDTO> {
-  const r = decIntRecord(v, f, WAIT_KEYS);
-  return r.ok
-    ? createDecisionWaitSettingsDTO(r.value as unknown as DecisionWaitSettingsDTO, limits)
-    : r;
+  const o = reqPlainObjKeys(v, f, WAIT_KEYS);
+  if (!o.ok) return o;
+  const act = reqPlainEnum(o.value, WAIT_ACTION_KEY, LATE_DECISION_ACTIONS);
+  if (!act.ok) return act;
+  const nums = mapPlain(WAIT_INT_KEYS, (k) => reqPlainInt(o.value, k));
+  return nums.ok ? validate(o.value as unknown as DecisionWaitSettingsDTO) : nums;
 }
+
+export const decPlainWaitDefault = (
+  v: unknown,
+  f: string,
+): ContractResult<DecisionWaitSettingsDTO> =>
+  decPlainWaitWith(v, f, validateDefaultDecisionWaitSettings);
+
+export const decPlainWait = (
+  v: unknown,
+  f: string,
+  limits?: WaitLimits,
+): ContractResult<DecisionWaitSettingsDTO> =>
+  decPlainWaitWith(v, f, (dto) => createDecisionWaitSettingsDTO(dto, limits));
 
 export function decPlainToken(v: unknown, f: string): ContractResult<ActivationToken> {
   const o = reqPlainObjKeys(v, f, ["counter", "instanceId"]);
