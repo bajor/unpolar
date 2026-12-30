@@ -86,6 +86,23 @@
             }
         }
 
+        private static func applyTask071aLaunchAction(args: [String]) -> String? {
+            if args.contains("--unpolar-071a-cleanup") {
+                return "unpolar-071a-app:cleaned:leftover=\(BundledModelMmapCanary.cleanup())"
+            }
+            if args.contains("--unpolar-071a-mmap-audit") {
+                let report = BundledModelMmapCanary.runProcessAudit(processRole: "app")
+                return BundledModelMmapCanary.encodeJSON(report, prefix: "unpolar-071a-app")
+            }
+            if args.contains("--unpolar-071a-dump-ext") {
+                guard let extReport = BundledModelMmapCanary.readExtensionReport() else {
+                    return "unpolar-071a-ext:missing"
+                }
+                return BundledModelMmapCanary.encodeJSON(extReport, prefix: "unpolar-071a-ext")
+            }
+            return nil
+        }
+
         private static func applyTask031LaunchAction(args: [String]) -> String? {
             if args.contains("--unpolar-031-cleanup") {
                 return "unpolar-031-app:cleaned:leftover=\(ProtectedStorageCanary.cleanup())"
@@ -114,6 +131,9 @@
 
         private static func applyInitialLaunchAction() -> String {
             let args = ProcessInfo.processInfo.arguments
+            if let task071aResult = applyTask071aLaunchAction(args: args) {
+                return task071aResult
+            }
             if let task031Result = applyTask031LaunchAction(args: args) {
                 return task031Result
             }

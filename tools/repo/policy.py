@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 from collections.abc import Sequence
@@ -619,8 +620,11 @@ def _compute_plan_outputs(
         docs_only=docs_only,
         enabled=device_lab_enabled,
     )
+    from .bundled_models import BUNDLED_MODELS_LOCK_REL
     from .r1_performance import is_perf_gated_change
 
+    lock_file = root / BUNDLED_MODELS_LOCK_REL
+    bundled_lock_sha = hashlib.sha256(lock_file.read_bytes()).hexdigest()[:16] if lock_file.is_file() else "none"
     run_perf_evidence = eligibility.eligible and (
         event_name == "workflow_dispatch"
         or not selection.changed_files
@@ -636,6 +640,7 @@ def _compute_plan_outputs(
         device_lab_enabled=eligibility.enabled,
         run_device_lab=eligibility.run_device_lab,
         run_perf_evidence=run_perf_evidence,
+        bundled_models_lock_sha256=bundled_lock_sha,
     )
     return list(selection.changed_files), outputs, []
 

@@ -541,7 +541,7 @@ def _discover_optional_lock_inputs(
             for model in models if isinstance(models, list) else []:
                 if not isinstance(model, dict):
                     continue
-                model_id = _parse_optional_str(model.get("id"))
+                model_id = _parse_optional_str(model.get("license_id")) or _parse_optional_str(model.get("id"))
                 if model_id:
                     discovered.append(
                         AdoptedInput(
@@ -549,6 +549,16 @@ def _discover_optional_lock_inputs(
                             identifier=model_id,
                             lookup_keys=(model_id, _normalize_id(model_id)),
                             expected_revision=_parse_optional_str(model.get("revision")),
+                        )
+                    )
+                tokenizer_id = _parse_optional_str(model.get("tokenizer_id"))
+                if tokenizer_id:
+                    discovered.append(
+                        AdoptedInput(
+                            origin=BUNDLED_MODELS_LOCK_REL,
+                            identifier=tokenizer_id,
+                            lookup_keys=(tokenizer_id, _normalize_id(tokenizer_id)),
+                            expected_revision=_parse_optional_str(model.get("vocab_revision")),
                         )
                     )
 

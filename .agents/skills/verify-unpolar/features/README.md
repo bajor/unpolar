@@ -11,4 +11,5 @@ feature files here when delivered (finalized in task `061`).
 | Consent acceptance and withdrawal | `not_yet_built` (`032`, `041`) | Pending card delivery | — |
 | Site controls (`x`, `instagram`) | `not_yet_built` (`037`, `042`) | Pending card delivery | — |
 | Filter editor and Try it | `not_yet_built` (`073`, `074`) | Pending card delivery | — |
-| Local on-device inference and bundled models | `not_yet_built` (`071a`, `072a`, `075`) | Pending card delivery | — |
+| Bundled platform default models (`MODEL-02`) | Active (`071a`) | `make fetch-models`, `make model-size-built`, `make apple-test` | [bundled-default-models.md](bundled-default-models.md) |
+| Local on-device inference (`DecisionKit`) | `not_yet_built` (`072a`, `075`) | Pending card delivery | — |

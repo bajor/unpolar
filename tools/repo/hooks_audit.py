@@ -18,6 +18,7 @@ MAKEFILE_TARGET_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*:")
 PINNED_USES_RE = re.compile(r"^([^@\s]+)@[0-9a-f]{40}$")
 ALLOWED_STEP_USES_REPOS: frozenset[str] = frozenset(
     {
+        "actions/cache",
         "actions/checkout",
         "actions/upload-artifact",
         "actions/download-artifact",

@@ -276,20 +276,40 @@ struct UnpolarMacOSSkeletonTests {
         }
     #endif
 
-    @Test("UnpolarBundledModel framework has native macOS Versions/A layout and zero GGUF weights")
-    func bundledModelFrameworkHasVersionedMacOSLayoutAndNoWeights() {
-        #expect(BundledModelBundle.manifestURL != nil)
-        #expect(BundledModelBundle.bundledWeightURLs().isEmpty)
-
-        let frameworkURL = BundledModelBundle.bundle.bundleURL
-        let versionsA = frameworkURL.appendingPathComponent("Versions/A/Resources")
-        #expect(FileManager.default.fileExists(atPath: versionsA.path))
-    }
-
     @Test("Embedded persistent XPC service bundle exists under Contents/XPCServices")
     func embeddedXPCServiceBundleExistsInsideApp() {
         let xpcURL = Bundle.main.bundleURL
             .appendingPathComponent("Contents/XPCServices/app.unpolar.macos.inference-xpc.xpc")
         #expect(FileManager.default.fileExists(atPath: xpcURL.path))
+    }
+}
+
+@Suite("Unpolar macOS bundled model @task-071a")
+struct UnpolarMacOSBundledModelUnitTests {
+    /// @task-071a @REQ-MODEL-ATOMIC @REQ-MODEL-CHOICE @REQ-DEVICE-FLOOR
+    /// @entry-platform-apple-20261230-01 @entry-platform-apple-macos-20261230-01
+    @Test(
+        "UnpolarBundledModel framework has native macOS Versions/A layout and maps single pico GGUF @task-071a"
+    )
+    func bundledModelFrameworkHasVersionedMacOSLayoutAndMapsSingleDefault() throws {
+        #expect(BundledModelBundle.manifestURL != nil)
+        let manifest = try #require(BundledModelBundle.loadManifest())
+        #expect(manifest.status == "bundled")
+        #expect(manifest.profile == "macos-decision")
+        #expect(manifest.modelId == "basal-omni-pico-q8_0")
+        #expect(manifest.capMiB == 858)
+
+        let weights = BundledModelBundle.bundledWeightURLs()
+        #expect(weights.map(\.lastPathComponent) == ["basal-omni-pico-Q8_0.gguf"])
+
+        let mapped = try BundledModelBundle.probeReadOnlyMappedWeight()
+        #expect(mapped.filename == "basal-omni-pico-Q8_0.gguf")
+        #expect(mapped.byteCount == 811_843_104)
+        #expect(mapped.magicHeaderASCII == "GGUF")
+        #expect(mapped.isInsideBundledFramework)
+
+        let frameworkURL = BundledModelBundle.bundle.bundleURL
+        let versionsA = frameworkURL.appendingPathComponent("Versions/A/Resources")
+        #expect(FileManager.default.fileExists(atPath: versionsA.path))
     }
 }

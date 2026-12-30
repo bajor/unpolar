@@ -1,0 +1,9 @@
+$(SRCROOT)/build/bundled-models/macos-decision/BundledModelManifest.json
+$(SRCROOT)/build/bundled-models/macos-decision/CALIBRATION.gguf.json
+$(SRCROOT)/build/bundled-models/macos-decision/basal-omni-pico-Q8_0.gguf
+$(SRCROOT)/build/bundled-models/macos-decision/basal.json
+$(SRCROOT)/build/bundled-models/macos-decision/chat_template.jinja
+$(SRCROOT)/build/bundled-models/macos-decision/macos-decision.provenance.json
+$(SRCROOT)/build/bundled-models/macos-decision/macos-decision.release.json
+$(SRCROOT)/build/bundled-models/macos-decision/tokenizer.json
+$(SRCROOT)/build/bundled-models/macos-decision/tokenizer_config.json

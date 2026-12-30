@@ -19,10 +19,25 @@ struct UnpolarIOSSkeletonTests {
         #expect(try AppGroupContainerResolver.containerEntryCount(in: tempDir) == 0)
     }
 
-    @Test("UnpolarBundledModel framework exposes manifest and ships zero GGUF weights")
-    func bundledModelFrameworkHasManifestAndNoWeights() {
+    /// @task-071a @REQ-MODEL-ATOMIC @REQ-MODEL-CHOICE @REQ-DEVICE-FLOOR
+    /// @entry-platform-apple-20261230-01 @entry-platform-apple-ios-20261230-01
+    @Test("UnpolarBundledModel framework exposes single iOS pico-t GGUF and maps it read-only @task-071a")
+    func bundledModelFrameworkHasManifestAndMapsSingleIOSDefault() throws {
         #expect(BundledModelBundle.manifestURL != nil)
-        #expect(BundledModelBundle.bundledWeightURLs().isEmpty)
+        let manifest = try #require(BundledModelBundle.loadManifest())
+        #expect(manifest.status == "bundled")
+        #expect(manifest.profile == "ios-decision")
+        #expect(manifest.modelId == "pico-t-q8_0")
+        #expect(manifest.capMiB == 572)
+
+        let weights = BundledModelBundle.bundledWeightURLs()
+        #expect(weights.map(\.lastPathComponent) == ["pico-t-Q8_0.gguf"])
+
+        let mapped = try BundledModelBundle.probeReadOnlyMappedWeight()
+        #expect(mapped.filename == "pico-t-Q8_0.gguf")
+        #expect(mapped.byteCount == 575_628_192)
+        #expect(mapped.magicHeaderASCII == "GGUF")
+        #expect(mapped.isInsideBundledFramework)
     }
 
     @Test("Extension handler reply stays inert with filtering off @REQ-FREE @REQ-NO-COLLECTION")
