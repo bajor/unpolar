@@ -746,6 +746,116 @@ inputs:
     notices:
       - platform/apple/shared/legal/MPL-2.0.txt
 
+  - id: basal-omni-pico-q8_0
+    kind: model
+    scope: app
+    lockfile: perf/bundled-models.lock.json
+    source: https://huggingface.co/Remek/basal-omni-pico-GGUF
+    revision: f13a8cd528e446dc705131373371e0755e3ad1cf
+    license: Apache-2.0
+    lineage:
+      - Remek/basal-omni-pico
+      - Qwen/Qwen3.5-0.8B-Base
+    shipped: true
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-30"
+      basis: published_permissive_license_checked
+      source_document: https://huggingface.co/Remek/basal-omni-pico-GGUF/blob/f13a8cd528e446dc705131373371e0755e3ad1cf/README.md
+      notes: Apache-2.0 licensed stock Q8_0 GGUF decision model and calibration table fine-tuned from Apache-2.0 Qwen/Qwen3.5-0.8B-Base; commercial distribution permitted with Apache-2.0 notice and Qwen attribution preserved (docs/architecture/14-licensing-strategy.md, task 071a).
+    uses:
+      - Bundled R1 macOS default decision model (macos-decision, basal-omni-pico-Q8_0.gguf and CALIBRATION.gguf.json, MODEL-02, task 071a)
+    notices:
+      - Apache-2.0 Notice (basal-omni-pico-GGUF and Qwen3.5-0.8B-Base)
+    notice_text: |
+      basal-omni-pico-Q8_0 (Remek/basal-omni-pico-GGUF, revision f13a8cd528e446dc705131373371e0755e3ad1cf)
+      Licensed under the Apache License, Version 2.0.
+      Derived from Remek/basal-omni-pico and Qwen/Qwen3.5-0.8B-Base (Apache License, Version 2.0).
+
+  - id: basal-omni-pico-tokenizer
+    kind: tokenizer
+    scope: app
+    lockfile: perf/bundled-models.lock.json
+    source: https://huggingface.co/Remek/basal-omni-pico
+    revision: f598459767ba6c7a1a911ba839011fe49f10957f
+    license: Apache-2.0
+    lineage:
+      - Qwen/Qwen3.5-0.8B-Base
+    shipped: true
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-30"
+      basis: published_permissive_license_checked
+      source_document: https://huggingface.co/Remek/basal-omni-pico/blob/f598459767ba6c7a1a911ba839011fe49f10957f/README.md
+      notes: Apache-2.0 licensed tokenizer, chat template, and basal format-2 metadata published alongside Remek/basal-omni-pico (derived from Qwen/Qwen3.5-0.8B-Base, Apache-2.0); commercial distribution permitted with Apache-2.0 notice and Qwen attribution preserved (task 071a).
+    uses:
+      - Bundled R1 macOS default tokenizer, tokenizer_config.json, basal.json, and chat_template.jinja (macos-decision, task 071a)
+    notices:
+      - Apache-2.0 Notice (basal-omni-pico tokenizer and Qwen3.5-0.8B-Base)
+    notice_text: |
+      basal-omni-pico tokenizer, basal.json, and chat_template.jinja (Remek/basal-omni-pico, revision f598459767ba6c7a1a911ba839011fe49f10957f)
+      Licensed under the Apache License, Version 2.0.
+      Derived from Qwen/Qwen3.5-0.8B-Base (Apache License, Version 2.0).
+
+  - id: pico-t-q8_0
+    kind: model
+    scope: app
+    lockfile: perf/bundled-models.lock.json
+    source: https://github.com/bajor/unpolar-inference
+    tag: picot-f13a8cd5-e2c70b02ac52-r1
+    revision: b516d552157f7f1cc7dab420c40be731fe468769
+    license: Apache-2.0
+    derived_from: basal-omni-pico-q8_0
+    lineage:
+      - Remek/basal-omni-pico-GGUF
+      - Remek/basal-omni-pico
+      - Qwen/Qwen3.5-0.8B-Base
+    shipped: true
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-30"
+      basis: project_derived_from_approved_parent
+      source_document: https://github.com/bajor/unpolar-inference/releases/tag/picot-f13a8cd5-e2c70b02ac52-r1
+      notes: Corpus-free 40,000-token EN/PL vocabulary trim of approved Apache-2.0 Remek/basal-omni-pico-GGUF (Q8_0) produced by github.com/bajor/unpolar-inference (cards 071, 071b, 078); inherits Apache-2.0 with parent and Qwen attributions preserved (docs/architecture/14-licensing-strategy.md, task 071a).
+    uses:
+      - Bundled R1 iOS/iPadOS default decision model (ios-decision, pico-t-Q8_0.gguf, MODEL-02, task 071a)
+    notices:
+      - Apache-2.0 Notice (pico-t derived from basal-omni-pico and Qwen3.5-0.8B-Base)
+    notice_text: |
+      pico-t-Q8_0 (github.com/bajor/unpolar-inference, release picot-f13a8cd5-e2c70b02ac52-r1)
+      Corpus-free vocabulary-trimmed derivative of Remek/basal-omni-pico-GGUF (revision f13a8cd528e446dc705131373371e0755e3ad1cf)
+      and Qwen/Qwen3.5-0.8B-Base.
+      Licensed under the Apache License, Version 2.0.
+
+  - id: pico-t-tokenizer
+    kind: tokenizer
+    scope: app
+    lockfile: perf/bundled-models.lock.json
+    source: https://github.com/bajor/unpolar-inference
+    tag: picot-f13a8cd5-e2c70b02ac52-r1
+    revision: b516d552157f7f1cc7dab420c40be731fe468769
+    license: Apache-2.0
+    derived_from: basal-omni-pico-tokenizer
+    lineage:
+      - Remek/basal-omni-pico
+      - Qwen/Qwen3.5-0.8B-Base
+    shipped: true
+    status: approved
+    commercial_use_review:
+      verified_date: "2026-12-30"
+      basis: project_derived_from_approved_parent
+      source_document: https://github.com/bajor/unpolar-inference/releases/tag/picot-f13a8cd5-e2c70b02ac52-r1
+      notes: Corpus-free 40,000-token EN/PL trimmed BPE tokenizer derived from approved Apache-2.0 Remek/basal-omni-pico (Qwen/Qwen3.5-0.8B-Base) by github.com/bajor/unpolar-inference (cards 071, 071b, 078); Apache-2.0 notice and Qwen attribution preserved (task 071a).
+    uses:
+      - Bundled R1 iOS/iPadOS default trimmed tokenizer (ios-decision, pico-t-tokenizer.json, task 071a)
+    notices:
+      - Apache-2.0 Notice (pico-t trimmed tokenizer derived from basal-omni-pico and Qwen3.5-0.8B-Base)
+    notice_text: |
+      pico-t-tokenizer.json (github.com/bajor/unpolar-inference, release picot-f13a8cd5-e2c70b02ac52-r1)
+      40,000-token EN/PL trimmed BPE tokenizer derived from Remek/basal-omni-pico (revision f598459767ba6c7a1a911ba839011fe49f10957f)
+      and Qwen/Qwen3.5-0.8B-Base.
+      Licensed under the Apache License, Version 2.0.
+
   - id: basal-2.0-mini
     kind: model
     scope: app

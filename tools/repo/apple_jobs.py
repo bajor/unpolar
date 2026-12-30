@@ -30,6 +30,7 @@ from .apple_verify import (
     check_xcodeproj_drift,
     resolve_apple_build_root,
 )
+from .bundled_models import BUNDLED_MODELS_LOCK_REL, fetch_bundled_models
 from .device_lab import DEVICE_LAB_ENABLED
 from .git_ops import run_git
 from .web_extension import build_and_check_web_extension
@@ -469,6 +470,10 @@ def _preflight_apple_job(
         web_res = build_and_check_web_extension(root)
         if not web_res.ok:
             return commit, dirty, parsed_selectors, list(web_res.errors)
+    if (root / BUNDLED_MODELS_LOCK_REL).is_file():
+        _, fetch_errs = fetch_bundled_models(root)
+        if fetch_errs:
+            return commit, dirty, parsed_selectors, fetch_errs
     return commit, dirty, parsed_selectors, []
 
 

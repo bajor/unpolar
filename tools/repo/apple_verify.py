@@ -35,6 +35,8 @@ from .apple_audit_policy import (
     scan_binary_symbols,
     scan_shared_settings_and_logs,
 )
+from .bundled_models import BundledModelPlatform, prepare_bundled_models_for_apple
+from .model_size_audit import inspect_built_model_archive
 from .ownership import load_module_registry
 from .toolchain import (
     XCODEGEN_VER_RE,
@@ -553,8 +555,6 @@ def _inspect_macos_products(products_dir: Path, *, is_release: bool, forbid_llam
         errors.append(
             "APPLE-01: macOS UnpolarBundledModel.framework missing Versions/A/Resources/BundledModelManifest.json"
         )
-    for gguf in app.rglob("*.gguf"):
-        errors.append(f"REL-01: unscheduled model weight in macOS skeleton product: {gguf.name}")
 
     allowed_ent = MACOS_RELEASE_ALLOWED_ENTITLEMENTS if is_release else MACOS_DEBUG_ALLOWED_ENTITLEMENTS
     for bundle in (app, ext, xpc):
@@ -668,8 +668,6 @@ def _inspect_ios_products(products_dir: Path, *, is_release: bool, forbid_llama_
         errors.append("ITMS-90206: iOS .appex must not contain nested Frameworks/")
     if not (fw / "BundledModelManifest.json").is_file():
         errors.append("APPLE-01: iOS UnpolarBundledModel.framework missing BundledModelManifest.json")
-    for gguf in app.rglob("*.gguf"):
-        errors.append(f"REL-01: unscheduled model weight in iOS skeleton product: {gguf.name}")
 
     for ios_bin in (app / "Unpolar", ext / "UnpolarSafariExtension"):
         errors.extend(
@@ -784,6 +782,10 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
         web_res = build_and_check_web_extension(root)
         if not web_res.ok:
             return AppleVerifyResult(web_res.errors, "", "", "")
+
+    bundled_lock, fetch_errs = prepare_bundled_models_for_apple(root)
+    if fetch_errs:
+        return AppleVerifyResult(tuple(fetch_errs), "", "", "")
 
     dd = derived_data or resolve_apple_build_root(root)
     dd.mkdir(parents=True, exist_ok=True)
@@ -947,13 +949,19 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
 
     forbid_llama, reg_errs = resolve_forbid_llama_policy(root)
     errors.extend(reg_errs)
-    for prod_name, is_rel, fn in (
-        ("Debug", False, _inspect_macos_products),
-        ("Release", True, _inspect_macos_products),
-        ("Debug-iphonesimulator", False, _inspect_ios_products),
-        ("Release-iphonesimulator", True, _inspect_ios_products),
+    for prod_name, is_rel, plat, fn in (
+        ("Debug", False, BundledModelPlatform.MACOS, _inspect_macos_products),
+        ("Release", True, BundledModelPlatform.MACOS, _inspect_macos_products),
+        ("Debug-iphonesimulator", False, BundledModelPlatform.IOS, _inspect_ios_products),
+        ("Release-iphonesimulator", True, BundledModelPlatform.IOS, _inspect_ios_products),
     ):
         errors.extend(fn(products / prod_name, is_release=is_rel, forbid_llama_symbols=forbid_llama))
+        if bundled_lock is not None:
+            errors.extend(
+                inspect_built_model_archive(
+                    products / prod_name / "Unpolar.app", platform=plat, lock=bundled_lock, verify_sha256=is_rel
+                ).errors
+            )
     errors.extend(
         scan_shared_settings_and_logs(
             root,

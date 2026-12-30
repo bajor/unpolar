@@ -1,0 +1,10 @@
+$(SRCROOT)/build/bundled-models/ios-decision/BundledModelManifest.json
+$(SRCROOT)/build/bundled-models/ios-decision/CALIBRATION.gguf.json
+$(SRCROOT)/build/bundled-models/ios-decision/basal.json
+$(SRCROOT)/build/bundled-models/ios-decision/chat_template.jinja
+$(SRCROOT)/build/bundled-models/ios-decision/ios-decision.provenance.json
+$(SRCROOT)/build/bundled-models/ios-decision/ios-decision.release.json
+$(SRCROOT)/build/bundled-models/ios-decision/pico-t-Q8_0.gguf
+$(SRCROOT)/build/bundled-models/ios-decision/pico-t-derivation-record.json
+$(SRCROOT)/build/bundled-models/ios-decision/pico-t-tokenizer.json
+$(SRCROOT)/build/bundled-models/ios-decision/tokenizer_config.json

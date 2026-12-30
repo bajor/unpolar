@@ -205,25 +205,33 @@
             self.appGroupOverride = appGroupOverride
         }
 
+        private func dispatchCanaryStatusRequest(
+            requestId: String,
+            statusReq: GetSiteStatusRequest
+        ) -> NativeBridgeOutcome? {
+            if let mmapOutcome = BundledModelMmapCanary.handleExtensionRequest(
+                requestId: requestId, request: statusReq, appGroupOverride: appGroupOverride
+            ) {
+                return mmapOutcome
+            }
+            if let protOutcome = ProtectedStorageCanary.handleExtensionRequest(
+                requestId: requestId, request: statusReq, appGroupOverride: appGroupOverride
+            ) {
+                return protOutcome
+            }
+            return StoreQualificationCanary.handleExtensionRequest(
+                requestId: requestId, request: statusReq, appGroupOverride: appGroupOverride
+            )
+        }
+
         public func execute(
             _ request: NativeRequest,
             profileIdentifier: UUID?
         ) -> NativeBridgeOutcome {
             let reqId = SyntheticNativeBridgeEffectSink.requestId(of: request).rawValue
             if case .getSiteStatus(let statusReq) = request {
-                if let protOutcome = ProtectedStorageCanary.handleExtensionRequest(
-                    requestId: reqId,
-                    request: statusReq,
-                    appGroupOverride: appGroupOverride
-                ) {
-                    return protOutcome
-                }
-                if let storeOutcome = StoreQualificationCanary.handleExtensionRequest(
-                    requestId: reqId,
-                    request: statusReq,
-                    appGroupOverride: appGroupOverride
-                ) {
-                    return storeOutcome
+                if let outcome = dispatchCanaryStatusRequest(requestId: reqId, statusReq: statusReq) {
+                    return outcome
                 }
             }
             let state = LifecycleCanaryStore.readState(appGroupOverride: appGroupOverride)

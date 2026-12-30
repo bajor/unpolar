@@ -146,6 +146,9 @@ def _inspect_packaging_tree(root: Path) -> list[str]:
             errors.append(f"{rel}: missing SystemBootTime reason 35F9.1")
 
     for weight in root.rglob("*.gguf"):
+        rel_parts = weight.relative_to(root).parts
+        if rel_parts and rel_parts[0] in ("build", ".build"):
+            continue
         errors.append(f"unscheduled model weight present in R1 skeleton: {weight.relative_to(root).as_posix()}")
 
     return errors

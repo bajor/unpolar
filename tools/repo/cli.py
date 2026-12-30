@@ -23,6 +23,10 @@ from .architecture_sync import DEFAULT_REPOSITORY_URL, LOCK_FILENAME, check_arch
 from .behavioral_coverage import CoverageMode, check_behavioral_coverage, run_python_tests
 from .behavioral_runners import execute_unittest_in_process
 from .behavioral_tags import BehavioralTest, TestLanguage, TestRunner
+from .bundled_models import (
+    configure_fetch_artifact_parser,
+    run_fetch_artifact_cli,
+)
 from .changelog import check_changelog
 from .ci_gate import git_hook_scrub_vars, run_ci_gate_from_env, staged_apple_paths_require_check
 from .device_lab import FloorDevice, WorkflowSurface, run_device_lab, select_device_lab_targets
@@ -41,6 +45,10 @@ from .licenses import (
     configure_gen_acknowledgements_parser,
     run_check_licenses_cli,
     run_gen_acknowledgements_cli,
+)
+from .model_size_audit import (
+    configure_model_size_built_parser,
+    run_model_size_built_cli,
 )
 from .module_check import configure_module_check_parser, run_module_check_cli
 from .mutation import register_mutation_cli
@@ -228,6 +236,18 @@ def _build_parser() -> argparse.ArgumentParser:
     configure_check_security_parser(sub.add_parser("check-security", help="Verify R1 SEC-01 security baseline (011)"))
     configure_check_privacy_parser(sub.add_parser("check-privacy", help="Verify PRIV-03 protected storage (031)"))
     configure_traceability_parser(sub.add_parser("check-traceability", help="Verify TRACE-01 and TINV-01 inventory"))
+    configure_fetch_artifact_parser(
+        sub.add_parser(
+            "fetch-artifact",
+            help="Fetch, SHA-256 verify, LIC-01 check, and stage pinned R1 bundled models (Task 071a)",
+        )
+    )
+    configure_model_size_built_parser(
+        sub.add_parser(
+            "model-size-built",
+            help="Verify built iOS/macOS app archives against MODEL-02 caps and ITMS-90206 layout (Task 071a)",
+        )
+    )
 
     p_policy = sub.add_parser("policy-gate", help="Check protected paths (POL-01, PKG-01, SKL-02)")
     p_policy.add_argument("--base", required=True)
@@ -862,6 +882,8 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "check-changelog": _cmd_check_changelog,
     "check-behavioral-coverage": _cmd_check_behavioral_coverage,
     "check-traceability": run_traceability_cli,
+    "fetch-artifact": run_fetch_artifact_cli,
+    "model-size-built": run_model_size_built_cli,
     "run-python-tests": _cmd_run_python_tests,
     "_exec-unittest": _cmd_exec_unittest,
     "check-ownership": _cmd_check_ownership,

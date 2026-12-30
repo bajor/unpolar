@@ -38,6 +38,7 @@ jobs:
       device_lab_enabled: ${{ steps.scope.outputs.device_lab_enabled }}
       run_device_lab: ${{ steps.scope.outputs.run_device_lab }}
       run_perf_evidence: ${{ steps.scope.outputs.run_perf_evidence }}
+      bundled_models_lock_sha256: ${{ steps.scope.outputs.bundled_models_lock_sha256 }}
       run_consent: ${{ steps.scope.outputs.run_consent }}
       run_filter_settings: ${{ steps.scope.outputs.run_filter_settings }}
       run_content_filtering: ${{ steps.scope.outputs.run_content_filtering }}
@@ -643,7 +644,7 @@ jobs:
           path: build/results/perf/**/*
           if-no-files-found: error
   check-apple:
-    name: make apple-test and check-apple (APL-01 DEV-01; manual macos-26 advisory)
+    name: make apple-test, check-apple and model-size-built (APL-01 DEV-01 MODEL-02; manual macos-26 advisory)
     needs:
       - plan
       - check-fast-portable
@@ -670,6 +671,14 @@ jobs:
         run: make sync-ts
       - name: Sync macOS Apple CLI tools (swiftlint, xcodegen)
         run: make sync-macos-tools
+      - name: Restore bundled model cache (071a)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/unpolar/bundled-models
+          key: unpolar-bundled-models-${{ needs.plan.outputs.bundled_models_lock_sha256 }}
+          restore-keys: unpolar-bundled-models-
+      - name: Fetch and verify pinned platform default models (MODEL-01, LIC-01)
+        run: make fetch-models
       - id: apple-test
         name: Run explicit-destination Apple build and test suites (APL-01)
         env:
@@ -684,6 +693,8 @@ jobs:
           if-no-files-found: error
       - name: Build and verify Apple target skeletons (warnings as errors)
         run: make check-apple
+      - name: Verify built iOS and macOS model bundles and caps (MODEL-02)
+        run: make model-size-built
       - id: ux-reports
         name: Generate per-app UX verification reports (P10)
         run: make check-ux-reports
@@ -733,6 +744,14 @@ jobs:
         run: make sync-ts
       - name: Sync macOS Apple CLI tools (swiftlint, xcodegen)
         run: make sync-macos-tools
+      - name: Restore bundled model cache (071a)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/unpolar/bundled-models
+          key: unpolar-bundled-models-${{ needs.plan.outputs.bundled_models_lock_sha256 }}
+          restore-keys: unpolar-bundled-models-
+      - name: Fetch and verify pinned platform default models (MODEL-01, LIC-01)
+        run: make fetch-models
       - id: apple-smoke
         name: Run observable Apple smoke journeys (SMK-01)
         env:

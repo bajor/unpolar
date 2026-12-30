@@ -21,6 +21,7 @@ from .mutation import REGISTERED_MUTATION_TARGETS
 from .ownership import ModuleEntry, ModuleRegistry
 from .release_cut import is_module_in_target_release
 
+CACHE_ACTION = "actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9"
 UPLOAD_ARTIFACT_ACTION = "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9"
 DOWNLOAD_ARTIFACT_ACTION = "actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131"
 SETUP_NODE_ACTION = "actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38"
@@ -29,6 +30,7 @@ HYGIENE_REUSABLE_ACTION = f"bajor/github-workflows/.github/workflows/hygiene.yml
 NODE_VERSION = "24"
 
 ACTION_VERSION_COMMENTS: dict[str, str] = {
+    CACHE_ACTION: "v6.1.0",
     CHECKOUT_ACTION: "v7.0.1",
     SETUP_UV_ACTION: "v10.4.2",
     SETUP_NODE_ACTION: "v6",
@@ -126,6 +128,30 @@ def _macos_apple_tools_setup_steps() -> list[dict[str, Any]]:
     ]
 
 
+def _bundled_models_setup_steps(*, from_plan: bool) -> list[dict[str, Any]]:
+    """Restore GitHub Actions bundled-model cache and fetch/verify digest-pinned R1 default models (071a)."""
+    cache_key = (
+        "unpolar-bundled-models-${{ needs.plan.outputs.bundled_models_lock_sha256 }}"
+        if from_plan
+        else "unpolar-bundled-models-nightly-${{ github.sha }}"
+    )
+    return [
+        {
+            "name": "Restore bundled model cache (071a)",
+            "uses": CACHE_ACTION,
+            "with": {
+                "path": "~/.cache/unpolar/bundled-models",
+                "key": cache_key,
+                "restore-keys": "unpolar-bundled-models-",
+            },
+        },
+        {
+            "name": "Fetch and verify pinned platform default models (MODEL-01, LIC-01)",
+            "run": "make fetch-models",
+        },
+    ]
+
+
 def _build_plan_job(module_jobs: tuple[ModuleJobSpec, ...]) -> dict[str, Any]:
     outputs: dict[str, str] = {
         "base_sha": "${{ steps.scope.outputs.base_sha }}",
@@ -144,6 +170,7 @@ def _build_plan_job(module_jobs: tuple[ModuleJobSpec, ...]) -> dict[str, Any]:
         "device_lab_enabled": "${{ steps.scope.outputs.device_lab_enabled }}",
         "run_device_lab": "${{ steps.scope.outputs.run_device_lab }}",
         "run_perf_evidence": "${{ steps.scope.outputs.run_perf_evidence }}",
+        "bundled_models_lock_sha256": "${{ steps.scope.outputs.bundled_models_lock_sha256 }}",
     }
     seen_mods: set[str] = set()
     for spec in module_jobs:
@@ -481,7 +508,7 @@ def _xcresult_upload_step(*, step_id: str, title: str, artifact_prefix: str) -> 
 def _build_check_apple_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str, Any]:
     suffix, if_expr = _apple_advisory_gate(macos_ci_advisory=macos_ci_advisory)
     return {
-        "name": f"make apple-test and check-apple (APL-01 DEV-01{suffix})",
+        "name": f"make apple-test, check-apple and model-size-built (APL-01 DEV-01 MODEL-02{suffix})",
         "needs": ["plan", "check-fast-portable", "hygiene", "check-fast-swift"],
         "if": if_expr,
         "runs-on": "macos-26",
@@ -489,6 +516,7 @@ def _build_check_apple_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str
         "steps": [
             *_uv_setup_steps(with_ts=has_ts),
             *_macos_apple_tools_setup_steps(),
+            *_bundled_models_setup_steps(from_plan=True),
             {
                 "id": "apple-test",
                 "name": "Run explicit-destination Apple build and test suites (APL-01)",
@@ -501,6 +529,7 @@ def _build_check_apple_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str
                 artifact_prefix="xcresult-apl-01",
             ),
             {"name": "Build and verify Apple target skeletons (warnings as errors)", "run": "make check-apple"},
+            {"name": "Verify built iOS and macOS model bundles and caps (MODEL-02)", "run": "make model-size-built"},
             {
                 "id": "ux-reports",
                 "name": "Generate per-app UX verification reports (P10)",
@@ -532,6 +561,7 @@ def _build_apple_smoke_job(*, macos_ci_advisory: bool, has_ts: bool) -> dict[str
         "steps": [
             *_uv_setup_steps(with_ts=has_ts),
             *_macos_apple_tools_setup_steps(),
+            *_bundled_models_setup_steps(from_plan=True),
             {
                 "id": "apple-smoke",
                 "name": "Run observable Apple smoke journeys (SMK-01)",
@@ -687,6 +717,7 @@ def build_nightly_workflow_doc(
             "steps": [
                 *_uv_setup_steps(with_ts=has_ts),
                 *_macos_apple_tools_setup_steps(),
+                *_bundled_models_setup_steps(from_plan=False),
                 {"name": "Run AST-based per-app typography check", "run": "make visual-check"},
                 *_visual_report_steps(),
             ],
@@ -786,15 +817,20 @@ def build_nightly_workflow_doc(
     if has_swift:
         suffix = "; manual macos-26 advisory" if macos_ci_advisory else ""
         macos_job: dict[str, Any] = {
-            "name": f"nightly macOS verification (FMT-01 LINT-01 TYPE-01 PROP-01 APL-01 SMK-01 DEV-01{suffix})",
+            "name": f"nightly macOS verification (FMT-01 LINT-01 TYPE-01 PROP-01 APL-01 SMK-01 DEV-01 MODEL-02{suffix})",
             "runs-on": "macos-26",
             "timeout-minutes": 90,
             "steps": [
                 *_uv_setup_steps(fetch_depth=0, with_ts=has_ts),
                 *_macos_apple_tools_setup_steps(),
+                *_bundled_models_setup_steps(from_plan=False),
                 {
                     "name": "Run full macOS checks (nightly property budget)",
                     "run": "make check-all-macos PROP_BUDGET=nightly",
+                },
+                {
+                    "name": "Verify built iOS and macOS model bundles and caps (MODEL-02)",
+                    "run": "make model-size-built",
                 },
                 {
                     "id": "nightly-apple-smoke",
