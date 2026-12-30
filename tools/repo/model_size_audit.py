@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import struct
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,6 +51,54 @@ class BuiltArchiveModelReport:
             "headroom_mib": round(self.headroom_mib, 2),
             "errors": list(self.errors),
         }
+
+
+MH_DYLIB = 6
+_THIN_MACHO_FORMATS: dict[bytes, str] = {
+    b"\xfe\xed\xfa\xce": ">IIII",
+    b"\xce\xfa\xed\xfe": "<IIII",
+    b"\xfe\xed\xfa\xcf": ">IIII",
+    b"\xcf\xfa\xed\xfe": "<IIII",
+}
+
+
+def _is_thin_macho_dylib(header: bytes) -> bool:
+    if len(header) < 16:
+        return False
+    fmt = _THIN_MACHO_FORMATS.get(header[:4])
+    if fmt is None:
+        return False
+    _, _, _, filetype = struct.unpack(fmt, header[:16])
+    return filetype == MH_DYLIB
+
+
+def _is_macho_dylib(binary: Path) -> bool:
+    """Verify binary is a valid Mach-O MH_DYLIB (thin or universal fat archive)."""
+    try:
+        with binary.open("rb") as fh:
+            head = fh.read(16)
+            if _is_thin_macho_dylib(head):
+                return True
+            if len(head) < 8 or head[:4] not in (b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf"):
+                return False
+            is_fat64 = head[:4] == b"\xca\xfe\xba\xbf"
+            (nfat_arch,) = struct.unpack(">I", head[4:8])
+            if nfat_arch == 0 or nfat_arch > 16:
+                return False
+            entry_size = 32 if is_fat64 else 20
+            fh.seek(8)
+            table = fh.read(nfat_arch * entry_size)
+            if len(table) != nfat_arch * entry_size:
+                return False
+            for idx in range(nfat_arch):
+                entry = table[idx * entry_size : (idx + 1) * entry_size]
+                slice_off = struct.unpack(">Q", entry[8:16])[0] if is_fat64 else struct.unpack(">I", entry[8:12])[0]
+                fh.seek(slice_off)
+                if not _is_thin_macho_dylib(fh.read(16)):
+                    return False
+            return True
+    except OSError:
+        return False
 
 
 def _unique_gguf_files(app_path: Path) -> list[Path]:
@@ -143,6 +192,11 @@ def inspect_built_model_archive(
         if fw_bin.is_symlink() or not fw_bin.is_file():
             errors.append(
                 f"MODEL-02: {platform.value} UnpolarBundledModel.framework missing compiled Mach-O stub '{fw_bin.name}'"
+            )
+        elif not _is_macho_dylib(fw_bin):
+            errors.append(
+                f"MODEL-02: {platform.value} UnpolarBundledModel.framework binary '{fw_bin.name}' "
+                "must be a compiled Mach-O dylib (MH_DYLIB)"
             )
         if platform is BundledModelPlatform.MACOS:
             for symlink_rel in ("Versions/Current", "Resources", "UnpolarBundledModel"):

@@ -8,6 +8,7 @@ import http.server
 import json
 import os
 import shutil
+import struct
 import subprocess
 import tempfile
 import threading
@@ -241,13 +242,14 @@ def _build_fake_app_archive(
     staged_profile_dir: Path,
 ) -> Path:
     app = dest_root / f"{platform.value}-Unpolar.app"
+    macho_dylib_header = struct.pack("<IIII", 0xFEEDFACF, 0x0100000C, 0, 6)
     if platform is BundledModelPlatform.IOS:
         ext = app / "PlugIns" / "UnpolarSafariExtension.appex"
         fw = app / "Frameworks" / "UnpolarBundledModel.framework"
         fw_res = fw
         ext.mkdir(parents=True, exist_ok=True)
         fw.mkdir(parents=True, exist_ok=True)
-        (fw / "UnpolarBundledModel").write_bytes(b"\xcf\xfa\xed\xfe")
+        (fw / "UnpolarBundledModel").write_bytes(macho_dylib_header)
     else:
         ext = app / "Contents" / "PlugIns" / "UnpolarSafariExtension.appex"
         xpc = app / "Contents" / "XPCServices" / "app.unpolar.macos.inference-xpc.xpc"
@@ -257,7 +259,7 @@ def _build_fake_app_archive(
         ext.mkdir(parents=True, exist_ok=True)
         xpc.mkdir(parents=True, exist_ok=True)
         fw_res.mkdir(parents=True, exist_ok=True)
-        (ver_a / "UnpolarBundledModel").write_bytes(b"\xcf\xfa\xed\xfe")
+        (ver_a / "UnpolarBundledModel").write_bytes(macho_dylib_header)
         (fw / "Versions" / "Current").symlink_to("A")
         (fw / "Resources").symlink_to("Versions/Current/Resources")
         (fw / "UnpolarBundledModel").symlink_to("Versions/Current/UnpolarBundledModel")
@@ -633,6 +635,26 @@ class BundledModelsTests(unittest.TestCase):
                 dl_res = inspect_built_model_archive(dir_link_ios, platform=BundledModelPlatform.IOS, lock=lock)
                 self.assertFalse(dl_res.ok)
                 self.assertTrue(any("must be a physical directory" in e for e in dl_res.errors), dl_res.errors)
+
+                # Seeded deviation 7: non-Mach-O or non-MH_DYLIB framework binary -> MUST FAIL.
+                text_stub_ios = _build_fake_app_archive(
+                    tmp_path / "text-stub-ios",
+                    platform=BundledModelPlatform.IOS,
+                    staged_profile_dir=out_dir / "ios-decision",
+                )
+                (text_stub_ios / "Frameworks/UnpolarBundledModel.framework/UnpolarBundledModel").write_bytes(
+                    b"Not a Mach-O dylib"
+                )
+                text_stub_res = inspect_built_model_archive(text_stub_ios, platform=BundledModelPlatform.IOS, lock=lock)
+                self.assertFalse(text_stub_res.ok)
+                self.assertTrue(any("MH_DYLIB" in e for e in text_stub_res.errors), text_stub_res.errors)
+
+                (text_stub_ios / "Frameworks/UnpolarBundledModel.framework/UnpolarBundledModel").write_bytes(
+                    struct.pack("<IIII", 0xFEEDFACF, 0x0100000C, 0, 2)
+                )
+                exec_stub_res = inspect_built_model_archive(text_stub_ios, platform=BundledModelPlatform.IOS, lock=lock)
+                self.assertFalse(exec_stub_res.ok)
+                self.assertTrue(any("MH_DYLIB" in e for e in exec_stub_res.errors), exec_stub_res.errors)
 
                 # Seeded deviation 5: sparse >572 MiB (iOS) and >858 MiB (macOS) GGUF files -> MUST FAIL cap check.
                 over_ios = _build_fake_app_archive(
