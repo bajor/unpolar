@@ -1,0 +1,13 @@
+/plan Respond in English. Edit no files (read-only audit).
+
+Perform the final independent pre-push code review for R1 ticket 045a (Bundle X and Instagram) in github.com/bajor/unpolar on exact HEAD 59ccda7b299799dceb4131772a2b23751344d824.
+
+Inspect:
+1. /tmp/045a-rereview-2-evidence.txt
+2. git diff 34af3934191bf5a6e731f62389292bf1a2af4a2f..59ccda7b299799dceb4131772a2b23751344d824 (the fix commits resolving all 4 remaining findings from the prior review plus final physical floor-mobile PERF-09 measurements) and any other changed files as needed.
+
+Verify:
+1. All 4 findings from the prior review (popup off broadcast to active tab, 020a SafariFixtureHost /fixture-045a/ routes + arm/disarm launch flags + physical Safari XCUITest, host-local needsSafariAccess isolation, and live URL reading on Instagram SPA route changes) are cleanly resolved with zero regressions.
+2. Hard R1 guardrails intact: zero fixture leaks into Release, zero handwritten site IDs/hosts in production TS/Swift sources (SITE-01), zero LINT-01 inline suppressions, zero removed tests (TINV-01), PERF-04 caps satisfied, physical floor-mobile PERF-09 records match exact HEAD code_tree_hash.
+
+Keep the report concise, list any remaining High/Medium findings with exact file:line references, and end with a single explicit line: VERDICT: PASS or VERDICT: FAIL.
