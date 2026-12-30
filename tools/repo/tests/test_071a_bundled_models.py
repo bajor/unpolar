@@ -45,7 +45,6 @@ def _build_synthetic_fixture_repo(
     *,
     server_url: str,
     serve_dir: Path,
-    include_licenses: bool = True,
     exclude_ios_license: bool = False,
 ) -> tuple[Path, Path]:
     repo = tmp_root / "repo"
@@ -78,6 +77,7 @@ def _build_synthetic_fixture_repo(
     def _finish_profile(
         profile: str,
         model_path: str,
+        provenance_path: str,
         tuple_sha: str,
         manifest_name: str,
         raw_map: dict[str, tuple[str, bytes]],
@@ -97,6 +97,7 @@ def _build_synthetic_fixture_repo(
                 {
                     "profile": profile,
                     "model_path": model_path,
+                    "provenance_path": provenance_path,
                     "tuple_sha256": tuple_sha,
                 }
             ],
@@ -124,6 +125,7 @@ def _build_synthetic_fixture_repo(
     mac_entries = _finish_profile(
         "macos-decision",
         "basal-omni-pico-Q8_0.gguf",
+        "macos-decision.provenance.json",
         mac_tuple,
         "macos-decision.release.json",
         mac_files_raw,
@@ -131,6 +133,7 @@ def _build_synthetic_fixture_repo(
     ios_entries = _finish_profile(
         "ios-decision",
         "pico-t-Q8_0.gguf",
+        "ios-decision.provenance.json",
         ios_tuple,
         "ios-decision.release.json",
         ios_files_raw,
@@ -179,66 +182,52 @@ def _build_synthetic_fixture_repo(
     lock_path.write_text(json.dumps(lock_doc, indent=2) + "\n", encoding="utf-8")
 
     inputs: list[dict[str, Any]] = []
-    if include_licenses:
-        for entry_id, kind, rev, src in (
-            (
-                "basal-omni-pico-q8_0",
-                "model",
-                "f13a8cd528e446dc705131373371e0755e3ad1cf",
-                "https://huggingface.co/Remek/basal-omni-pico-GGUF",
-            ),
-            (
-                "basal-omni-pico-tokenizer",
-                "tokenizer",
-                "f598459767ba6c7a1a911ba839011fe49f10957f",
-                "https://huggingface.co/Remek/basal-omni-pico",
-            ),
-            (
-                "pico-t-q8_0",
-                "model",
-                "b516d552157f7f1cc7dab420c40be731fe468769",
-                "https://github.com/bajor/unpolar-inference",
-            ),
-            (
-                "pico-t-tokenizer",
-                "tokenizer",
-                "b516d552157f7f1cc7dab420c40be731fe468769",
-                "https://github.com/bajor/unpolar-inference",
-            ),
-        ):
-            if exclude_ios_license and entry_id == "pico-t-q8_0":
-                continue
-            inputs.append(
-                {
-                    "id": entry_id,
-                    "kind": kind,
-                    "scope": "app",
-                    "source": src,
-                    "revision": rev,
-                    "license": "Apache-2.0",
-                    "shipped": True,
-                    "status": "approved",
-                    "commercial_use_review": {
-                        "verified_date": "2026-12-30",
-                        "basis": "published_permissive_license_checked",
-                        "source_document": src,
-                        "notes": "Synthetic test fixture approval.",
-                    },
-                    "notices": ["Apache-2.0 Notice"],
-                    "notice_text": "Apache-2.0 test notice.",
-                }
-            )
-    else:
+    for entry_id, kind, rev, src in (
+        (
+            "basal-omni-pico-q8_0",
+            "model",
+            "f13a8cd528e446dc705131373371e0755e3ad1cf",
+            "https://huggingface.co/Remek/basal-omni-pico-GGUF",
+        ),
+        (
+            "basal-omni-pico-tokenizer",
+            "tokenizer",
+            "f598459767ba6c7a1a911ba839011fe49f10957f",
+            "https://huggingface.co/Remek/basal-omni-pico",
+        ),
+        (
+            "pico-t-q8_0",
+            "model",
+            "b516d552157f7f1cc7dab420c40be731fe468769",
+            "https://github.com/bajor/unpolar-inference",
+        ),
+        (
+            "pico-t-tokenizer",
+            "tokenizer",
+            "b516d552157f7f1cc7dab420c40be731fe468769",
+            "https://github.com/bajor/unpolar-inference",
+        ),
+    ):
+        if exclude_ios_license and entry_id == "pico-t-q8_0":
+            continue
         inputs.append(
             {
-                "id": "dummy-excluded",
-                "kind": "model",
+                "id": entry_id,
+                "kind": kind,
                 "scope": "app",
-                "source": "https://example.com/excluded",
+                "source": src,
+                "revision": rev,
                 "license": "Apache-2.0",
-                "shipped": False,
-                "status": "excluded",
-                "reason": "Excluded synthetic fixture.",
+                "shipped": True,
+                "status": "approved",
+                "commercial_use_review": {
+                    "verified_date": "2026-12-30",
+                    "basis": "published_permissive_license_checked",
+                    "source_document": src,
+                    "notes": "Synthetic test fixture approval.",
+                },
+                "notices": ["Apache-2.0 Notice"],
+                "notice_text": "Apache-2.0 test notice.",
             }
         )
     (repo / "licenses.yaml").write_text(yaml.safe_dump({"schema": 1, "inputs": inputs}), encoding="utf-8")
@@ -297,7 +286,6 @@ class BundledModelsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="test-071a-b1-") as tmp:
             tmp_path = Path(tmp)
             serve_dir = tmp_path / "www"
-            serve_dir.mkdir()
             handler = functools.partial(_QuietHandler, directory=str(serve_dir))
             server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
             port = server.server_address[1]
@@ -385,6 +373,64 @@ class BundledModelsTests(unittest.TestCase):
                     allow_loopback_http=True,
                 )
                 self.assertTrue(any("LIC-01" in err and "pico-t-q8_0" in err for err in lic_errs), lic_errs)
+
+                # Regression: profile/platform binding rejects macos-decision declaring platform='ios'.
+                bad_platform_lock = tmp_path / "bad-platform.lock.json"
+                bad_platform_doc = json.loads(lock_path.read_text(encoding="utf-8"))
+                spoofed_mac = dict(bad_platform_doc["models"][1])
+                spoofed_mac["profile"] = "macos-decision"
+                bad_platform_doc["models"][0] = spoofed_mac
+                bad_platform_lock.write_text(json.dumps(bad_platform_doc), encoding="utf-8")
+                _, plat_errs = load_bundled_models_lock(bad_platform_lock, allow_loopback_http=True)
+                self.assertTrue(any("must declare platform 'macos'" in err for err in plat_errs), plat_errs)
+
+                # Regression: tokenizer license row cannot substitute for model weight approval.
+                sub_lock_path = tmp_path / "sub-lic.lock.json"
+                sub_doc = json.loads(lock_path.read_text(encoding="utf-8"))
+                sub_doc["models"][1]["license_id"] = "pico-t-tokenizer"
+                sub_lock_path.write_text(json.dumps(sub_doc), encoding="utf-8")
+                sub_lock, sub_load_errs = load_bundled_models_lock(sub_lock_path, allow_loopback_http=True)
+                self.assertEqual(sub_load_errs, [], sub_load_errs)
+                assert sub_lock is not None
+                sub_lic_errs = verify_lock_licenses(repo, sub_lock.profiles)
+                self.assertTrue(any("distinct model and tokenizer" in err for err in sub_lic_errs), sub_lic_errs)
+                self.assertTrue(any("must be 'model'" in err for err in sub_lic_errs), sub_lic_errs)
+
+                # Regression: oversized HTTP response aborts before writing unbounded bytes.
+                oversized_path = serve_dir / "ios-decision" / "basal.json"
+                oversized_path.write_bytes(b"{" + b"x" * 2048 + b"}")
+                _, oversize_errs = fetch_bundled_models(
+                    repo,
+                    lock_path=lock_path,
+                    profile="ios-decision",
+                    cache_dir=tmp_path / "cache-oversize",
+                    out_dir=tmp_path / "out-oversize",
+                    allow_loopback_http=True,
+                )
+                self.assertTrue(any("exceeded locked size" in err for err in oversize_errs), oversize_errs)
+
+                # Regression: release manifest omitting GGUF/provenance from blobs[] MUST FAIL.
+                bad_manifest_path = serve_dir / "macos-decision" / "macos-decision.release.json"
+                bad_manifest_doc = json.loads(bad_manifest_path.read_text(encoding="utf-8"))
+                bad_manifest_doc["blobs"] = [b for b in bad_manifest_doc["blobs"] if b["path"] == "basal.json"]
+                bad_manifest_bytes = json.dumps(bad_manifest_doc, sort_keys=True).encode("utf-8")
+                bad_manifest_path.write_bytes(bad_manifest_bytes)
+                bad_manifest_lock = tmp_path / "bad-manifest.lock.json"
+                bm_doc = json.loads(lock_path.read_text(encoding="utf-8"))
+                for f_entry in bm_doc["models"][0]["files"]:
+                    if f_entry["path"] == "macos-decision.release.json":
+                        f_entry["bytes"] = len(bad_manifest_bytes)
+                        f_entry["sha256"] = _sha256_bytes(bad_manifest_bytes)
+                bad_manifest_lock.write_text(json.dumps(bm_doc), encoding="utf-8")
+                _, bm_errs = fetch_bundled_models(
+                    repo,
+                    lock_path=bad_manifest_lock,
+                    profile="macos-decision",
+                    cache_dir=tmp_path / "cache-bad-manifest",
+                    out_dir=tmp_path / "out-bad-manifest",
+                    allow_loopback_http=True,
+                )
+                self.assertTrue(any("blobs[] missing required entry" in err for err in bm_errs), bm_errs)
             finally:
                 server.shutdown()
                 server.server_close()
@@ -394,7 +440,6 @@ class BundledModelsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="test-071a-b2-") as tmp:
             tmp_path = Path(tmp)
             serve_dir = tmp_path / "www"
-            serve_dir.mkdir()
             handler = functools.partial(_QuietHandler, directory=str(serve_dir))
             server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
             port = server.server_address[1]
@@ -492,7 +537,23 @@ class BundledModelsTests(unittest.TestCase):
                 self.assertFalse(wrong_res.ok)
                 self.assertTrue(any("wrong-platform model" in e for e in wrong_res.errors), wrong_res.errors)
 
-                # Seeded deviation 4: sparse >572 MiB (iOS) and >858 MiB (macOS) GGUF files -> MUST FAIL cap check.
+                # Seeded deviation 4: uppercase .GGUF duplicate -> MUST FAIL (case-insensitive audit).
+                upper_dup_ios = _build_fake_app_archive(
+                    tmp_path / "upper-dup-ios",
+                    platform=BundledModelPlatform.IOS,
+                    staged_profile_dir=out_dir / "ios-decision",
+                )
+                shutil.copy2(
+                    out_dir / "ios-decision/pico-t-Q8_0.gguf",
+                    upper_dup_ios / "Frameworks/UnpolarBundledModel.framework/EXTRA.GGUF",
+                )
+                upper_dup_res = inspect_built_model_archive(upper_dup_ios, platform=BundledModelPlatform.IOS, lock=lock)
+                self.assertFalse(upper_dup_res.ok)
+                self.assertTrue(
+                    any("duplicates model weights" in e for e in upper_dup_res.errors), upper_dup_res.errors
+                )
+
+                # Seeded deviation 5: sparse >572 MiB (iOS) and >858 MiB (macOS) GGUF files -> MUST FAIL cap check.
                 over_ios = _build_fake_app_archive(
                     tmp_path / "over-ios",
                     platform=BundledModelPlatform.IOS,
@@ -500,9 +561,7 @@ class BundledModelsTests(unittest.TestCase):
                 )
                 with (over_ios / "Frameworks/UnpolarBundledModel.framework/pico-t-Q8_0.gguf").open("wb") as fh:
                     fh.truncate((572 * MIB_BYTES) + 4096)
-                over_ios_res = inspect_built_model_archive(
-                    over_ios, platform=BundledModelPlatform.IOS, lock=lock, verify_sha256=False
-                )
+                over_ios_res = inspect_built_model_archive(over_ios, platform=BundledModelPlatform.IOS, lock=lock)
                 self.assertFalse(over_ios_res.ok)
                 self.assertTrue(any("exceeds 572 MiB cap" in e for e in over_ios_res.errors), over_ios_res.errors)
 
@@ -516,9 +575,7 @@ class BundledModelsTests(unittest.TestCase):
                     / "Contents/Frameworks/UnpolarBundledModel.framework/Versions/A/Resources/basal-omni-pico-Q8_0.gguf"
                 ).open("wb") as fh:
                     fh.truncate((858 * MIB_BYTES) + 4096)
-                over_mac_res = inspect_built_model_archive(
-                    over_mac, platform=BundledModelPlatform.MACOS, lock=lock, verify_sha256=False
-                )
+                over_mac_res = inspect_built_model_archive(over_mac, platform=BundledModelPlatform.MACOS, lock=lock)
                 self.assertFalse(over_mac_res.ok)
                 self.assertTrue(any("exceeds 858 MiB cap" in e for e in over_mac_res.errors), over_mac_res.errors)
             finally:
@@ -541,6 +598,19 @@ class BundledModelsTests(unittest.TestCase):
             "f13a8cd528e446dc705131373371e0755e3ad1cf",
         ):
             self.assertIn(required_marker, ack_text)
+
+        # Verify both UnpolarIOS and UnpolarMacOS package ACKNOWLEDGEMENTS.md as an app resource.
+        proj = yaml.safe_load((REPO_ROOT / "project.yml").read_text(encoding="utf-8"))
+        for target_name in ("UnpolarIOS", "UnpolarMacOS"):
+            sources = proj["targets"][target_name]["sources"]
+            ack_sources = [
+                src
+                for src in sources
+                if isinstance(src, dict)
+                and src.get("path") == str(DEFAULT_ACKNOWLEDGEMENTS_REL)
+                and src.get("buildPhase") == "resources"
+            ]
+            self.assertEqual(len(ack_sources), 1, f"{target_name} missing packaged ACKNOWLEDGEMENTS.md resource")
 
         # Verify copy-bundled-model-resources.sh copies profile resources and honors UNPOLAR_SKIP_BUNDLED_WEIGHTS=1.
         copy_script = REPO_ROOT / "platform/apple/shared/BundledModel/copy-bundled-model-resources.sh"

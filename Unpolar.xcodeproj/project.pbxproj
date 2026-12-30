@@ -105,6 +105,7 @@
 		A8ED4B016DCA97C2A3F2553A /* ConsentComposition in Frameworks */ = {isa = PBXBuildFile; productRef = A8735C946817412F009624E6 /* ConsentComposition */; };
 		AA419E8F832C8FF6E97EEF16 /* UnpolarAppComposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3828FBDCF43258DA6ABC5784 /* UnpolarAppComposition.swift */; };
 		AAF1140DEB704A9FE8CF9FD9 /* SafariFixtureHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 807F1A35FF1F109C87E8BD95 /* SafariFixtureHost.swift */; };
+		ABF976604F0340C6B8E92655 /* ACKNOWLEDGEMENTS.md in Resources */ = {isa = PBXBuildFile; fileRef = D293A8E561902B4CE2D5DD56 /* ACKNOWLEDGEMENTS.md */; };
 		AE526875E38738141B5408D3 /* AppGroupStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6AC119A1B02F5E8A35D14CB /* AppGroupStore.swift */; };
 		AFB4DCB293ED267DB30B6689 /* SafariLifecycleCanaryRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1285503037A018919F9811D3 /* SafariLifecycleCanaryRunner.swift */; };
 		B06740702E71F0A3486A73D1 /* UnpolarBundledModelmacOS.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 0544FF39151EA85A78CE4779 /* UnpolarBundledModelmacOS.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -150,6 +151,7 @@
 		EF866B76D1940F0DCF0FAE18 /* SharedContracts in Frameworks */ = {isa = PBXBuildFile; productRef = 42F3793E7376FAFAD2682368 /* SharedContracts */; };
 		F190A0A0BF0C9D8AB2E9DF17 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 2A2CE7D28086550CF06AEBE6 /* PrivacyInfo.xcprivacy */; };
 		F1D197CD95D056A9AB4276D4 /* NativeBridgeTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06150F407071AC37ACDB792C /* NativeBridgeTypes.swift */; };
+		F2019914FCAEB5212A90C3E1 /* ACKNOWLEDGEMENTS.md in Resources */ = {isa = PBXBuildFile; fileRef = D293A8E561902B4CE2D5DD56 /* ACKNOWLEDGEMENTS.md */; };
 		F50808C90400BE6E081E799F /* ConsentComposition in Frameworks */ = {isa = PBXBuildFile; productRef = 1D50455B211548A892957C96 /* ConsentComposition */; };
 		F5B2A1AEA8ACEAD565F9811F /* PreInferenceFixtureStub.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2146CBB8D985D3B590951E2 /* PreInferenceFixtureStub.swift */; };
 		F6DBDC6081C22220DFD16E00 /* UnpolarMacOSSkeletonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43F88F57394C30753C537694 /* UnpolarMacOSSkeletonTests.swift */; };
@@ -383,6 +385,7 @@
 		C6AC119A1B02F5E8A35D14CB /* AppGroupStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroupStore.swift; sourceTree = "<group>"; };
 		CEEE3C2ED71B35AF50572745 /* unpolar */ = {isa = PBXFileReference; lastKnownFileType = folder; name = unpolar; path = .; sourceTree = SOURCE_ROOT; };
 		CFB238060E5E8C573A078AD8 /* UnpolarIOSTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = UnpolarIOSTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		D293A8E561902B4CE2D5DD56 /* ACKNOWLEDGEMENTS.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = ACKNOWLEDGEMENTS.md; sourceTree = "<group>"; };
 		DB57FE86149973E449834226 /* UnpolarIOSUXAccessibilityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarIOSUXAccessibilityTests.swift; sourceTree = "<group>"; };
 		E1AC1684A05096BB7CC89750 /* UnpolarInertStatusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnpolarInertStatusView.swift; sourceTree = "<group>"; };
 		E21A71E4F5E90EE8C0655457 /* AppGroupContainerResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroupContainerResolver.swift; sourceTree = "<group>"; };
@@ -641,6 +644,7 @@
 			children = (
 				B909AAAE0CE74E0FAFF92EA9 /* BundledModel */,
 				817F46083F3A2D5C689E8E39 /* Composition */,
+				CD30E8552DF7B90076B08E55 /* legal */,
 				B54442AE13BE818D64D58AB9 /* Resources */,
 				FFD0673AF11EF3ACBD15CADE /* store */,
 				17FAF33A8E1E4B1B79F1CD7B /* UI */,
@@ -704,6 +708,14 @@
 				956B3313449C2A2BD0541A58 /* UnpolarIOSApp.swift */,
 			);
 			path = App;
+			sourceTree = "<group>";
+		};
+		CD30E8552DF7B90076B08E55 /* legal */ = {
+			isa = PBXGroup;
+			children = (
+				D293A8E561902B4CE2D5DD56 /* ACKNOWLEDGEMENTS.md */,
+			);
+			path = legal;
 			sourceTree = "<group>";
 		};
 		E64EA1E4F40A5DFF5CD69552 /* perf */ = {
@@ -1132,6 +1144,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F2019914FCAEB5212A90C3E1 /* ACKNOWLEDGEMENTS.md in Resources */,
 				3BBD8A6B2781EE618AA6D03F /* Assets.xcassets in Resources */,
 				F9FB02EDBE985185D03444A2 /* Localizable.xcstrings in Resources */,
 				1DF35ED2BC59DB673764A262 /* PrivacyInfo.xcprivacy in Resources */,
@@ -1159,6 +1172,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				ABF976604F0340C6B8E92655 /* ACKNOWLEDGEMENTS.md in Resources */,
 				484B592CC470AD2B9F91B94C /* Assets.xcassets in Resources */,
 				30FD5DC68CB5E3421FFEE593 /* Localizable.xcstrings in Resources */,
 				F190A0A0BF0C9D8AB2E9DF17 /* PrivacyInfo.xcprivacy in Resources */,
@@ -1223,7 +1237,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "#!/bin/sh\nset -eu\n\n# Cross-volume-safe APFS clonefile packaging for UnpolarBundledModel.framework (Tasks 018 & 071a).\n# Populates strictly one platform default model per archive from build/bundled-models/<profile>/\n# (fetched and verified by `tools/repo fetch-artifact --from-lock perf/bundled-models.lock.json`).\nSRC_DIR=\"${SRCROOT}/platform/apple/shared/BundledModel\"\nDST_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nPROFILE=\"${UNPOLAR_BUNDLED_MODEL_PROFILE:-}\"\n\ncopy_clonefile() {\n    src=\"$1\"\n    dst=\"$2\"\n    rm -f \"${dst}\"\n    cp -c \"${src}\" \"${dst}\" 2>/dev/null || cp \"${src}\" \"${dst}\"\n    chmod 0644 \"${dst}\"\n}\n\nmkdir -p \"${DST_DIR}\"\n\nif [ -z \"${PROFILE}\" ]; then\n    copy_clonefile \"${SRC_DIR}/BundledModelManifest.json\" \"${DST_DIR}/BundledModelManifest.json\"\n    if [ \"${UNPOLAR_SKIP_BUNDLED_WEIGHTS:-0}\" = \"1\" ]; then\n        exit 0\n    fi\n    exit 0\nfi\n\nSTAGED_DIR=\"${SRCROOT}/build/bundled-models/${PROFILE}\"\nif [ ! -f \"${STAGED_DIR}/BundledModelManifest.json\" ]; then\n    echo \"MODEL-02: missing staged bundled model directory '${STAGED_DIR}'. Run: tools/repo fetch-artifact --from-lock perf/bundled-models.lock.json\" >&2\n    exit 1\nfi\n\ncase \"${PROFILE}\" in\n    ios-decision)\n        WEIGHT_FILE=\"pico-t-Q8_0.gguf\"\n        META_FILES=\"BundledModelManifest.json CALIBRATION.gguf.json basal.json chat_template.jinja ios-decision.provenance.json ios-decision.release.json pico-t-derivation-record.json pico-t-tokenizer.json tokenizer_config.json\"\n        ;;\n    macos-decision)\n        WEIGHT_FILE=\"basal-omni-pico-Q8_0.gguf\"\n        META_FILES=\"BundledModelManifest.json CALIBRATION.gguf.json basal.json chat_template.jinja macos-decision.provenance.json macos-decision.release.json tokenizer.json tokenizer_config.json\"\n        ;;\n    *)\n        echo \"MODEL-02: unsupported UNPOLAR_BUNDLED_MODEL_PROFILE '${PROFILE}'\" >&2\n        exit 1\n        ;;\nesac\n\nfor rel in ${META_FILES}; do\n    if [ ! -f \"${STAGED_DIR}/${rel}\" ]; then\n        echo \"MODEL-02: missing required staged file '${STAGED_DIR}/${rel}'\" >&2\n        exit 1\n    fi\n    copy_clonefile \"${STAGED_DIR}/${rel}\" \"${DST_DIR}/${rel}\"\ndone\n\nif [ \"${UNPOLAR_SKIP_BUNDLED_WEIGHTS:-0}\" = \"1\" ]; then\n    exit 0\nfi\n\nif [ ! -f \"${STAGED_DIR}/${WEIGHT_FILE}\" ]; then\n    echo \"MODEL-02: missing required staged GGUF weight '${STAGED_DIR}/${WEIGHT_FILE}'\" >&2\n    exit 1\nfi\ncopy_clonefile \"${STAGED_DIR}/${WEIGHT_FILE}\" \"${DST_DIR}/${WEIGHT_FILE}\"\n";
+			shellScript = "#!/bin/sh\nset -eu\n\n# Cross-volume-safe APFS clonefile packaging for UnpolarBundledModel.framework (Tasks 018 & 071a).\n# Populates strictly one platform default model per archive from build/bundled-models/<profile>/\n# (fetched and verified by `tools/repo fetch-artifact --from-lock perf/bundled-models.lock.json`).\nSRC_DIR=\"${SRCROOT}/platform/apple/shared/BundledModel\"\nDST_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nPROFILE=\"${UNPOLAR_BUNDLED_MODEL_PROFILE:-}\"\n\ncopy_clonefile() {\n    src=\"$1\"\n    dst=\"$2\"\n    rm -f \"${dst}\"\n    cp -c \"${src}\" \"${dst}\" 2>/dev/null || cp \"${src}\" \"${dst}\"\n    chmod 0644 \"${dst}\"\n}\n\nmkdir -p \"${DST_DIR}\"\n\nif [ -z \"${PROFILE}\" ]; then\n    copy_clonefile \"${SRC_DIR}/BundledModelManifest.json\" \"${DST_DIR}/BundledModelManifest.json\"\n    exit 0\nfi\n\nSTAGED_DIR=\"${SRCROOT}/build/bundled-models/${PROFILE}\"\nif [ ! -f \"${STAGED_DIR}/BundledModelManifest.json\" ]; then\n    echo \"MODEL-02: missing staged bundled model directory '${STAGED_DIR}'. Run: tools/repo fetch-artifact --from-lock perf/bundled-models.lock.json\" >&2\n    exit 1\nfi\n\ncase \"${PROFILE}\" in\n    ios-decision)\n        WEIGHT_FILE=\"pico-t-Q8_0.gguf\"\n        META_FILES=\"BundledModelManifest.json CALIBRATION.gguf.json basal.json chat_template.jinja ios-decision.provenance.json ios-decision.release.json pico-t-derivation-record.json pico-t-tokenizer.json tokenizer_config.json\"\n        ;;\n    macos-decision)\n        WEIGHT_FILE=\"basal-omni-pico-Q8_0.gguf\"\n        META_FILES=\"BundledModelManifest.json CALIBRATION.gguf.json basal.json chat_template.jinja macos-decision.provenance.json macos-decision.release.json tokenizer.json tokenizer_config.json\"\n        ;;\n    *)\n        echo \"MODEL-02: unsupported UNPOLAR_BUNDLED_MODEL_PROFILE '${PROFILE}'\" >&2\n        exit 1\n        ;;\nesac\n\nfor rel in ${META_FILES}; do\n    if [ ! -f \"${STAGED_DIR}/${rel}\" ]; then\n        echo \"MODEL-02: missing required staged file '${STAGED_DIR}/${rel}'\" >&2\n        exit 1\n    fi\n    copy_clonefile \"${STAGED_DIR}/${rel}\" \"${DST_DIR}/${rel}\"\ndone\n\nif [ \"${UNPOLAR_SKIP_BUNDLED_WEIGHTS:-0}\" = \"1\" ]; then\n    exit 0\nfi\n\nif [ ! -f \"${STAGED_DIR}/${WEIGHT_FILE}\" ]; then\n    echo \"MODEL-02: missing required staged GGUF weight '${STAGED_DIR}/${WEIGHT_FILE}'\" >&2\n    exit 1\nfi\ncopy_clonefile \"${STAGED_DIR}/${WEIGHT_FILE}\" \"${DST_DIR}/${WEIGHT_FILE}\"\n";
 		};
 		A1C30D39033F3DD880B538A5 /* Copy Bundled Model Resources */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -1243,7 +1257,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "#!/bin/sh\nset -eu\n\n# Cross-volume-safe APFS clonefile packaging for UnpolarBundledModel.framework (Tasks 018 & 071a).\n# Populates strictly one platform default model per archive from build/bundled-models/<profile>/\n# (fetched and verified by `tools/repo fetch-artifact --from-lock perf/bundled-models.lock.json`).\nSRC_DIR=\"${SRCROOT}/platform/apple/shared/BundledModel\"\nDST_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nPROFILE=\"${UNPOLAR_BUNDLED_MODEL_PROFILE:-}\"\n\ncopy_clonefile() {\n    src=\"$1\"\n    dst=\"$2\"\n    rm -f \"${dst}\"\n    cp -c \"${src}\" \"${dst}\" 2>/dev/null || cp \"${src}\" \"${dst}\"\n    chmod 0644 \"${dst}\"\n}\n\nmkdir -p \"${DST_DIR}\"\n\nif [ -z \"${PROFILE}\" ]; then\n    copy_clonefile \"${SRC_DIR}/BundledModelManifest.json\" \"${DST_DIR}/BundledModelManifest.json\"\n    if [ \"${UNPOLAR_SKIP_BUNDLED_WEIGHTS:-0}\" = \"1\" ]; then\n        exit 0\n    fi\n    exit 0\nfi\n\nSTAGED_DIR=\"${SRCROOT}/build/bundled-models/${PROFILE}\"\nif [ ! -f \"${STAGED_DIR}/BundledModelManifest.json\" ]; then\n    echo \"MODEL-02: missing staged bundled model directory '${STAGED_DIR}'. Run: tools/repo fetch-artifact --from-lock perf/bundled-models.lock.json\" >&2\n    exit 1\nfi\n\ncase \"${PROFILE}\" in\n    ios-decision)\n        WEIGHT_FILE=\"pico-t-Q8_0.gguf\"\n        META_FILES=\"BundledModelManifest.json CALIBRATION.gguf.json basal.json chat_template.jinja ios-decision.provenance.json ios-decision.release.json pico-t-derivation-record.json pico-t-tokenizer.json tokenizer_config.json\"\n        ;;\n    macos-decision)\n        WEIGHT_FILE=\"basal-omni-pico-Q8_0.gguf\"\n        META_FILES=\"BundledModelManifest.json CALIBRATION.gguf.json basal.json chat_template.jinja macos-decision.provenance.json macos-decision.release.json tokenizer.json tokenizer_config.json\"\n        ;;\n    *)\n        echo \"MODEL-02: unsupported UNPOLAR_BUNDLED_MODEL_PROFILE '${PROFILE}'\" >&2\n        exit 1\n        ;;\nesac\n\nfor rel in ${META_FILES}; do\n    if [ ! -f \"${STAGED_DIR}/${rel}\" ]; then\n        echo \"MODEL-02: missing required staged file '${STAGED_DIR}/${rel}'\" >&2\n        exit 1\n    fi\n    copy_clonefile \"${STAGED_DIR}/${rel}\" \"${DST_DIR}/${rel}\"\ndone\n\nif [ \"${UNPOLAR_SKIP_BUNDLED_WEIGHTS:-0}\" = \"1\" ]; then\n    exit 0\nfi\n\nif [ ! -f \"${STAGED_DIR}/${WEIGHT_FILE}\" ]; then\n    echo \"MODEL-02: missing required staged GGUF weight '${STAGED_DIR}/${WEIGHT_FILE}'\" >&2\n    exit 1\nfi\ncopy_clonefile \"${STAGED_DIR}/${WEIGHT_FILE}\" \"${DST_DIR}/${WEIGHT_FILE}\"\n";
+			shellScript = "#!/bin/sh\nset -eu\n\n# Cross-volume-safe APFS clonefile packaging for UnpolarBundledModel.framework (Tasks 018 & 071a).\n# Populates strictly one platform default model per archive from build/bundled-models/<profile>/\n# (fetched and verified by `tools/repo fetch-artifact --from-lock perf/bundled-models.lock.json`).\nSRC_DIR=\"${SRCROOT}/platform/apple/shared/BundledModel\"\nDST_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}\"\nPROFILE=\"${UNPOLAR_BUNDLED_MODEL_PROFILE:-}\"\n\ncopy_clonefile() {\n    src=\"$1\"\n    dst=\"$2\"\n    rm -f \"${dst}\"\n    cp -c \"${src}\" \"${dst}\" 2>/dev/null || cp \"${src}\" \"${dst}\"\n    chmod 0644 \"${dst}\"\n}\n\nmkdir -p \"${DST_DIR}\"\n\nif [ -z \"${PROFILE}\" ]; then\n    copy_clonefile \"${SRC_DIR}/BundledModelManifest.json\" \"${DST_DIR}/BundledModelManifest.json\"\n    exit 0\nfi\n\nSTAGED_DIR=\"${SRCROOT}/build/bundled-models/${PROFILE}\"\nif [ ! -f \"${STAGED_DIR}/BundledModelManifest.json\" ]; then\n    echo \"MODEL-02: missing staged bundled model directory '${STAGED_DIR}'. Run: tools/repo fetch-artifact --from-lock perf/bundled-models.lock.json\" >&2\n    exit 1\nfi\n\ncase \"${PROFILE}\" in\n    ios-decision)\n        WEIGHT_FILE=\"pico-t-Q8_0.gguf\"\n        META_FILES=\"BundledModelManifest.json CALIBRATION.gguf.json basal.json chat_template.jinja ios-decision.provenance.json ios-decision.release.json pico-t-derivation-record.json pico-t-tokenizer.json tokenizer_config.json\"\n        ;;\n    macos-decision)\n        WEIGHT_FILE=\"basal-omni-pico-Q8_0.gguf\"\n        META_FILES=\"BundledModelManifest.json CALIBRATION.gguf.json basal.json chat_template.jinja macos-decision.provenance.json macos-decision.release.json tokenizer.json tokenizer_config.json\"\n        ;;\n    *)\n        echo \"MODEL-02: unsupported UNPOLAR_BUNDLED_MODEL_PROFILE '${PROFILE}'\" >&2\n        exit 1\n        ;;\nesac\n\nfor rel in ${META_FILES}; do\n    if [ ! -f \"${STAGED_DIR}/${rel}\" ]; then\n        echo \"MODEL-02: missing required staged file '${STAGED_DIR}/${rel}'\" >&2\n        exit 1\n    fi\n    copy_clonefile \"${STAGED_DIR}/${rel}\" \"${DST_DIR}/${rel}\"\ndone\n\nif [ \"${UNPOLAR_SKIP_BUNDLED_WEIGHTS:-0}\" = \"1\" ]; then\n    exit 0\nfi\n\nif [ ! -f \"${STAGED_DIR}/${WEIGHT_FILE}\" ]; then\n    echo \"MODEL-02: missing required staged GGUF weight '${STAGED_DIR}/${WEIGHT_FILE}'\" >&2\n    exit 1\nfi\ncopy_clonefile \"${STAGED_DIR}/${WEIGHT_FILE}\" \"${DST_DIR}/${WEIGHT_FILE}\"\n";
 		};
 		F8F7FC67A7FEC61AE563DE36 /* Copy Web Extension Resources */ = {
 			isa = PBXShellScriptBuildPhase;

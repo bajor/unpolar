@@ -311,5 +311,10 @@ struct UnpolarMacOSBundledModelUnitTests {
         let frameworkURL = BundledModelBundle.bundle.bundleURL
         let versionsA = frameworkURL.appendingPathComponent("Versions/A/Resources")
         #expect(FileManager.default.fileExists(atPath: versionsA.path))
+
+        let ackURL = try #require(Bundle.main.url(forResource: "ACKNOWLEDGEMENTS", withExtension: "md"))
+        let ackText = try String(contentsOf: ackURL, encoding: .utf8)
+        #expect(ackText.contains("### basal-omni-pico-q8_0"))
+        #expect(ackText.contains("### basal-omni-pico-tokenizer"))
     }
 }

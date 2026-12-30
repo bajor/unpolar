@@ -177,6 +177,8 @@ targets:
       - path: platform/apple/shared/Resources
       - path: shared/contracts/sites/catalog.json
         buildPhase: resources
+      - path: platform/apple/shared/legal/ACKNOWLEDGEMENTS.md
+        buildPhase: resources
     dependencies:
       - target: UnpolarBundledModeliOS
         embed: true
@@ -353,6 +355,8 @@ targets:
       - path: platform/apple/shared/UI
       - path: platform/apple/shared/Resources
       - path: shared/contracts/sites/catalog.json
+        buildPhase: resources
+      - path: platform/apple/shared/legal/ACKNOWLEDGEMENTS.md
         buildPhase: resources
     dependencies:
       - target: UnpolarBundledModelmacOS

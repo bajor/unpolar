@@ -88,7 +88,7 @@
 
         private static func applyTask071aLaunchAction(args: [String]) -> String? {
             if args.contains("--unpolar-071a-cleanup") {
-                return "unpolar-071a-app:cleaned:leftover=\(BundledModelMmapCanary.cleanup())"
+                return "unpolar-071a-app:cleaned:leftover=\(LifecycleCanaryStore.cleanup())"
             }
             if args.contains("--unpolar-071a-mmap-audit") {
                 let report = BundledModelMmapCanary.runProcessAudit(processRole: "app")

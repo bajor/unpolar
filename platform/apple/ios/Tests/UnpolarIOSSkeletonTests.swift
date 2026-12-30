@@ -38,6 +38,11 @@ struct UnpolarIOSSkeletonTests {
         #expect(mapped.byteCount == 575_628_192)
         #expect(mapped.magicHeaderASCII == "GGUF")
         #expect(mapped.isInsideBundledFramework)
+
+        let ackURL = try #require(Bundle.main.url(forResource: "ACKNOWLEDGEMENTS", withExtension: "md"))
+        let ackText = try String(contentsOf: ackURL, encoding: .utf8)
+        #expect(ackText.contains("### pico-t-q8_0"))
+        #expect(ackText.contains("### pico-t-tokenizer"))
     }
 
     @Test("Extension handler reply stays inert with filtering off @REQ-FREE @REQ-NO-COLLECTION")
