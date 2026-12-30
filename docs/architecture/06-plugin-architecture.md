@@ -578,20 +578,26 @@ a durable authorization change** (`REQ-SITE-CHOICE`, `REQ-INFORMED-CONSENT`).
    `stopAndReveal` (on disablement, withdrawal, or `activeQuestions == 0`),
    `reEvaluateCached` (threshold/hiding-answer edits — prompting content
    scripts to re-submit visible items for `dim` or `clearDim` from cached
-   probabilities without inference), `reClassify` (question/answer/model
+   probabilities without inference; when `cacheEntries == 0` or an item is
+   absent from cache, emit `clearDim` fail-open without silently decoding so
+   no obsolete dim remains), `reClassify` (question/answer/model
    changes — synchronously dispatching `revealAll` while preserving manual
    reveals in `browser.storage.session` before re-sending visible items under
-   the new `filterRevision`), or `updateWaitSettings` (updating timeouts and
-   window bounds without clearing the probability cache). Every `GetSiteStatus`
-   answer carries the device's timeout and lookahead window
-   ([section 29.9.1](29-device-performance.md#2991-per-post-wait-deadline-window-and-decision-cache)).
+   the new `filterRevision`), or `updateWaitSettings` (propagating the unified
+   `DecisionWaitSettingsDTO` without clearing the probability cache except
+   trimming/clearing when `cacheEntries` shrinks or equals `0`). Every
+   `GetSiteStatus` answer carries the device's `DecisionWaitSettingsDTO`
+   ([section 29.9.1](29-device-performance.md#2991-per-post-wait-deadline-window-and-decision-cache),
+   [ADR-0097](adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)).
    **Immediately before presenting a decision or applying a dim**, the native
    handler re-reads durable App Group `EffectiveStateRevision` after decode and
    before returning any `ItemDecision` (suppressing stale dims and returning
    `StaleRevision`/`Unauthorized` with `stopAndReveal` — native decides last),
    and the content script presentation guard verifies `effectiveRevision`,
    `activationToken`, `pageSessionId`, `contentRevision`, manual-reveal
-   precedence, deadline, and `refreshPending == false` before mutating the DOM
+   precedence, deadline (enforced under default `keepVisibleCacheOnly` alongside
+   native `lateCacheOnly`, and bypassed only when `lateDecisionAction == dimWhenReady`),
+   and `refreshPending == false` before mutating the DOM
    ([section 7](07-module-catalog-contracts.md#state-machines-and-side-effect-authority)).
    Stopping page extraction, preventing stale inference or dimming, and
    preventing durable writes are separate invariants with separate mechanisms

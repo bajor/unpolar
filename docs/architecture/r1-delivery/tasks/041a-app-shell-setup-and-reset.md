@@ -2,7 +2,7 @@
 id: "041a"
 trail: E
 repository: github.com/bajor/unpolar
-depends_on: ["040", "041"]
+depends_on: ["040a", "041"]
 status: Planned
 ---
 # 041a. Build the app shell, Safari setup guide, model-prep UX and local reset
@@ -52,9 +52,14 @@ all local filters and settings.
    [section 31.5](../../31-privacy-consent-and-legal-notices.md#315-notices-and-consent-before-first-use)
    item 2 and [section 9](../../09-data-architecture.md#erasure-retention-and-undo)) that
    atomically overwrites every device-local `FilterRevision`,
-   `DecisionSettings`, `UserPreferences` and `DeviceSiteState` file in the App
-   Group `Sensitive/` container with a clean empty default state whose persisted
-   revision counter is `previousRevision + 1` (removing prior sensitive data
+   `DecisionSettings` (incrementing `statsResetGeneration` alongside
+   `previousRevision + 1`), `UserPreferences` and `DeviceSiteState` file in the
+   App Group `Sensitive/` container with a clean empty default state whose
+   persisted revision counter is `previousRevision + 1` — and best-effort
+   unlinks prior `Sensitive/inference-stats-g*.json` files (so any interleaved
+   in-flight `.appex` flush for an older generation can never resurrect stats,
+   [ADR-0097](../../adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)) —
+   (removing prior sensitive data
    via atomic rename while preserving monotonic revision watermarks across app
    and extension restarts — never deleting counters or resetting them back to
    `0` so live extension caches cannot treat post-reset state as older/equal;

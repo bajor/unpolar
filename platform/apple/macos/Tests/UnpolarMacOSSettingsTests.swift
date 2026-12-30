@@ -86,34 +86,48 @@ struct UnpolarMacOSSettingsTests {
 
         let alphaId = try UnpolarAppComposition.SiteIdentifier("alpha")
         controller.setSiteFiltering(siteId: alphaId, enabled: false)
-        controller.applyDecisionSettings(timeoutSeconds: 5, windowItems: 3, cacheEntries: 2000)
+        controller.applyDecisionSettings(
+            timeoutSeconds: 5, lateDecisionAction: .dimWhenReady, windowItems: 3, lookaheadItems: 2,
+            maxVisibleItems: 8, classificationCapPerMinute: 45, cacheEntries: 150
+        )
 
         let popupStatus = popupBridge.handleSafariMessageObject(
             Self.popupStatusReq("req-040-mac-b6"), sender: Self.sender)
         let effectiveRev = popupStatus["effectiveRevision"] as? [String: Int]
-        let waitSettings = popupStatus["waitSettings"] as? [String: Int]
+        let waitSettings = popupStatus["waitSettings"] as? [String: Any]
         #expect(effectiveRev?["preferencesRevision"] == 1)
         #expect(effectiveRev?["decisionSettingsRevision"] == 1)
-        #expect(waitSettings?["windowItems"] == 3)
-        #expect(waitSettings?["lookaheadItems"] == 3)
+        #expect(waitSettings?["windowItems"] as? Int == 3)
+        #expect(waitSettings?["lookaheadItems"] as? Int == 2)
+        #expect(waitSettings?["lateDecisionAction"] as? String == "dimWhenReady")
+        #expect(waitSettings?["maxVisibleItems"] as? Int == 8)
+        #expect(waitSettings?["classificationCapPerMinute"] as? Int == 45)
+        #expect(waitSettings?["cacheEntries"] as? Int == 150)
 
         let relaunched = UnpolarAppComposition.makeSiteSettingsController(
             currentDocuments: docs, catalog: catalog, modelReadinessProvider: { .ready },
             appGroupOverride: dir
         )
         #expect(relaunched.snapshot.waitSettings.windowItems == 3)
+        #expect(!relaunched.snapshot.isWaitSettingsDefault)
         #expect(relaunched.snapshot.effectiveRevision.preferencesRevision == 1)
+        relaunched.confirmResetDecisionSettingsToDefaults()
+        #expect(relaunched.snapshot.isWaitSettingsDefault)
+        #expect(relaunched.snapshot.effectiveRevision.decisionSettingsRevision == 2)
         #expect(try FileManager.default.contentsOfDirectory(atPath: dir.path) == ["Sensitive"])
+        Self.assertZeroPrivateCopy(excluding: dir, defaultsKeysBefore: defaultsKeysBefore)
+    }
 
+    private static func assertZeroPrivateCopy(excluding dir: URL, defaultsKeysBefore: Set<String>) {
         let privateDirs = [
             FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
             FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first,
             FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
         ].compactMap(\.self)
         #expect(AppGroupStore.auditPrivateContainer(directories: privateDirs, excluding: dir).isEmpty)
-        let addedDefaultKeys = Set(UserDefaults.standard.dictionaryRepresentation().keys)
+        let addedKeys = Set(UserDefaults.standard.dictionaryRepresentation().keys)
             .subtracting(defaultsKeysBefore)
-        let leakedKeys = addedDefaultKeys.filter { key in
+        let leakedKeys = addedKeys.filter { key in
             let lowered = key.lowercased()
             return lowered.contains("unpolar") || lowered.contains("site")
         }

@@ -25,7 +25,13 @@ status: Planned
    [ADR-0064](../../adr/0064-architecture-review-hardening.md) decision 10):
    filter editing and "Try it" on typed text, the preparation and read-only
    mapping of bundled defaults from `UnpolarBundledModel.framework`, the
-   preparation stamp, the probability cache and the in-flight marker. Verify
+   preparation stamp, `Sensitive/inference-stats-g<N>.json` (confirming
+   `isExcludedFromBackup` on all platforms, `NSFileProtectionComplete` on
+   iOS/iPadOS, zero wall-clock timestamps / browsing text / domains / filter
+   names, best-effort lock-error-257 exemption from `Paused(locked)`, and
+   keeping `RuntimeState/` strictly for the crash marker,
+   [ADR-0097](../../adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)),
+   the probability cache and the in-flight marker. Verify
    zero SQLite WAL/lock files exist in the R1 extension container. Filters are
    sensitive data (PRIV-03).
 2. Exercise locked/unavailable protected storage and failure paths. Verify no

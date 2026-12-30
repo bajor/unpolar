@@ -6,6 +6,7 @@
 import { type ContractResult, contractErr, contractOk } from "./contractCore.js";
 import type { ExtensionMessage } from "./messages.js";
 import {
+  ENVELOPE_KEYS,
   decPlainHealth,
   parsePlainEnvelope,
   reqPlainId,
@@ -18,14 +19,12 @@ export type InboundExtensionMessage = Extract<
   { readonly type: "GetPageState" | "ReportPluginHealth" | "RevealItem" | "GetRevealedItems" }
 >;
 
-const ENVELOPE = ["requestId", "requiredCapabilities", "schemaVersion", "type"] as const;
-
 export const INBOUND_EXTENSION_MESSAGE_FIELD_REGISTRY: Readonly<Record<string, readonly string[]>> =
   {
-    GetPageState: [...ENVELOPE, "origin", "pageSessionId", "siteId"],
-    ReportPluginHealth: [...ENVELOPE, "health", "pageSessionId", "siteId"],
-    RevealItem: [...ENVELOPE, "itemId", "origin", "pageSessionId", "siteId"],
-    GetRevealedItems: [...ENVELOPE, "origin", "siteId"],
+    GetPageState: [...ENVELOPE_KEYS, "origin", "pageSessionId", "siteId"],
+    ReportPluginHealth: [...ENVELOPE_KEYS, "health", "pageSessionId", "siteId"],
+    RevealItem: [...ENVELOPE_KEYS, "itemId", "origin", "pageSessionId", "siteId"],
+    GetRevealedItems: [...ENVELOPE_KEYS, "origin", "siteId"],
   };
 
 /** Strictly decode a plain JS object into an inbound content->background `ExtensionMessage` (`CON-01`, `PERF-04`). */

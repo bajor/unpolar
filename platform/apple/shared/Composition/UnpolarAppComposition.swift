@@ -95,6 +95,7 @@ public enum UnpolarAppComposition {
     public typealias FilterRecord = FilterSettingsStoreComposition.FilterRecord
     public typealias DomainFilter = FilterSettingsStoreComposition.DomainFilter
     public typealias FilterStoreSchema = FilterSettingsStoreComposition.Schema
+    public typealias TuningHint = FilterSettingsStoreComposition.TuningHint
 
     public static func makeInertSnapshot(
         appGroupOverride: URL? = nil,

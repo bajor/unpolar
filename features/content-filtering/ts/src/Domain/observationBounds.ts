@@ -16,19 +16,17 @@ export interface ObservationBounds {
   readonly maxRetainedSnapshots: number;
 }
 
-const DEFAULT_LOOKAHEAD_ITEMS = 3;
-
 export const DEFAULT_OBSERVATION_BOUNDS: ObservationBounds = Object.freeze({
   storageCharLimit: FIXTURE_CONTRACT_LIMITS.storageCharLimit,
   itemTextByteCap: FIXTURE_CONTRACT_LIMITS.itemTextByteCap,
   maxVisibleItems: FIXTURE_CONTRACT_LIMITS.windowMaxVisibleItems,
-  maxBelowItems: FIXTURE_CONTRACT_LIMITS.windowMaxBelowItems,
-  lookaheadItems: DEFAULT_LOOKAHEAD_ITEMS,
+  maxBelowItems: FIXTURE_CONTRACT_LIMITS.windowItemsDefault,
+  lookaheadItems: FIXTURE_CONTRACT_LIMITS.lookaheadItemsDefault,
   nativeBatchMaxItems: FIXTURE_CONTRACT_LIMITS.nativeBatchMaxItems,
   nativeBatchMaxBytes: FIXTURE_CONTRACT_LIMITS.nativeBatchMaxBytes,
   defaultTimeoutMs: FIXTURE_CONTRACT_LIMITS.timeoutMsDefault,
   maxRetainedSnapshots:
-    FIXTURE_CONTRACT_LIMITS.windowMaxVisibleItems + FIXTURE_CONTRACT_LIMITS.windowMaxBelowItems,
+    FIXTURE_CONTRACT_LIMITS.windowMaxVisibleItems + FIXTURE_CONTRACT_LIMITS.windowItemsDefault,
 });
 
 function clampInt(value: number, min: number, max: number): number {
@@ -52,23 +50,25 @@ export function resolveObservationBounds(
     DEFAULT_OBSERVATION_BOUNDS.itemTextByteCap,
   );
   const maxVisibleItems = clampInt(
-    overrides?.maxVisibleItems ?? DEFAULT_OBSERVATION_BOUNDS.maxVisibleItems,
+    overrides?.maxVisibleItems ??
+      waitSettings?.maxVisibleItems ??
+      DEFAULT_OBSERVATION_BOUNDS.maxVisibleItems,
     1,
-    DEFAULT_OBSERVATION_BOUNDS.maxVisibleItems,
+    FIXTURE_CONTRACT_LIMITS.windowMaxVisibleItems,
   );
   const maxBelowItems = clampInt(
     overrides?.maxBelowItems ??
       waitSettings?.windowItems ??
       DEFAULT_OBSERVATION_BOUNDS.maxBelowItems,
-    1,
-    DEFAULT_OBSERVATION_BOUNDS.maxBelowItems,
+    0,
+    FIXTURE_CONTRACT_LIMITS.windowMaxBelowItems,
   );
   const lookaheadItems = clampInt(
     overrides?.lookaheadItems ??
       waitSettings?.lookaheadItems ??
       DEFAULT_OBSERVATION_BOUNDS.lookaheadItems,
-    1,
-    maxBelowItems,
+    0,
+    Math.min(FIXTURE_CONTRACT_LIMITS.lookaheadItemsMax, maxBelowItems),
   );
   const nativeBatchMaxItems = clampInt(
     overrides?.nativeBatchMaxItems ?? DEFAULT_OBSERVATION_BOUNDS.nativeBatchMaxItems,

@@ -578,8 +578,8 @@ and from the product ledger.
 | Before a model load: first evict the result cache if resident, then refuse unconditionally when `incremental_load_reservation_bytes > cap_bytes`; on first load require both `current_footprint + incremental_load_reservation_bytes <= cap_bytes` (`124 MiB` iOS `.appex`, `730 MiB` macOS XPC service) and available memory (`os_proc_available_memory()` on iOS/iPadOS; on macOS XPC service `DispatchSource.makeMemoryPressureSource` and `task_vm_info.limit_bytes_remaining` when non-zero and not `UINT64_MAX`) `>= 1.3 * incremental_load_reservation_bytes`; on reload after unload in the same PID, `os_proc_available_memory() >= 1.3 * incremental_load_reservation_bytes` admits reload only while `current_footprint <= 20 MiB` (post-unload fragmentation ceiling vs measured `5.70 MiB` in `33.4`, rejecting real leaks above `20 MiB`) | Skip ML for this request; report `ModelUnavailable(memory)` ("Paused: on-device model unavailable (memory). Nothing is dimmed.") |
 | Between items: `os_proc_available_memory() < 34 MiB` (iOS/iPadOS), `DispatchSource.makeMemoryPressureSource` `.warning` (iOS/iPadOS `.appex` and macOS XPC service), or footprint above `cap_mib - 4 MiB` | Drop the result cache ([ADR-0064](adr/0064-architecture-review-hardening.md), [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)) |
 | Between items: `os_proc_available_memory() < 20 MiB` (iOS/iPadOS), footprint at or above `cap_mib`, or a `DispatchSource.makeMemoryPressureSource` `.critical` event (iOS/iPadOS `.appex` and macOS XPC service; neither has `UIApplication`) | Unload the model ([ADR-0064](adr/0064-architecture-review-hardening.md), [ADR-0072](adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md)) |
-| A new process finds an in-flight OOM/crash marker of a process that died during inference (excluding lock-screen/suspension kills, 30.6) | Step down one level: to the visible items and the lookahead (29.9.1), then to visible items only, then one item per native message; two such deaths within 60 s pause ML for the page |
-| Per-item latency above budget for `governor.consecutive_slow_items_max` (`3` consecutive items in `perf/budgets.yaml`) | Step down one level as above; then pause. Never skip a filter, shorten a question or cut the state (30.5) |
+| A new process finds an in-flight OOM/crash marker of a process that died during inference (excluding lock-screen/suspension kills, 30.6) | Step down one level: Level 1 caps off-screen work to `min(3, lookaheadItems, windowItems)` (29.9.1), Level 2 drops all off-screen prefetch (visible only), Level 3 sends one item per native message (skipping any level that is already a no-op under current `DecisionSettings`, [ADR-0097](adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)); two such deaths within 60 s pause ML for the page |
+| Per-item latency above `max(item_latency_p95_max_ms, decisionSettings.timeoutMs)` (`max(5,000 ms, timeoutMs)`) for `governor.consecutive_slow_items_max` (`3` consecutive items in `perf/budgets.yaml`) | Step down one effective level as above (skipping no-op levels); then pause. Never skip a filter, shorten a question or cut the state (30.5). `PERF-10` still qualifies devices strictly at `5,000 ms` using R1 defaults ([ADR-0097](adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)) |
 | Thermal state serious or critical; Low Power Mode on | Pause inference (no Low Power Mode opt-in override in R1) |
 | Model larger than the profile cap | `ArtifactValidation` rejects it; never loaded (MODEL-03) |
 
@@ -676,29 +676,37 @@ cap come from `perf/budgets.yaml`.
 
 ### 29.9.1 Per-post wait: deadline, window and decision cache
 
-**[user requirement, 2026-12-06, 2026-12-07 and 2026-12-09; design choice where marked]** Three
-settings bound how long a post waits for its decision and what a scroll costs
-([ADR-0057](adr/0057-five-seconds-per-post.md)). They are `DecisionSettings`
-of `filter-settings`, kept on each device and never synced, and Settings
-shows them with their defaults. `decision_wait` in `perf/budgets.yaml` holds
-the bounds ([example](specs/budgets.example.yaml)); a value outside them
-cannot be constructed.
+**[user requirement, 2026-12-06, 2026-12-07, 2026-12-09 and 2026-12-30; design choice where marked]** Seven
+device-local settings bound how long a post waits, how late completions behave,
+how many posts are computed, and cache size
+([ADR-0057](adr/0057-five-seconds-per-post.md), amended by
+[ADR-0097](adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)).
+They are `DecisionSettings` (`schemaVersion: 2`, lossless migration from v1) of
+`filter-settings`, kept on each device and never synced, housed under
+Settings → **Advanced** (`NavigationLink` showing `Default` / `Custom`) with
+accessible `(i)` help sheets and a confirmation-gated **Reset to defaults**
+button. `decision_wait` in `perf/budgets.yaml` holds the bounds
+([example](specs/budgets.example.yaml)); invalid values cannot be constructed.
 
 | Setting | Default | Range | What it bounds |
 |---|---|---|---|
-| Timeout | 5 s | 3 to 30 s, in 1 s steps **[design choice]** | Latest time to start work on a sighting |
-| Window | 10 posts | 1 **[design choice]** to 10 | How many posts below the viewport may get work after the visible posts: the nearest 3, or N if smaller, right after them, the rest only while the engine is idle |
-| Cache size | 2,000 entries **[design choice]** | 100 to 10,000 **[design choice]**, and never over 2.0 MiB | How many asked questions the handler remembers |
+| Timeout (`timeoutMs`) | 5 s | 1 to 60 s, step 1 s **[design choice]** | Per-sighting deadline (`remainingMs`) and on-time vs late boundary |
+| After timeout (`lateDecisionAction`) | `keepVisibleCacheOnly` | `keepVisibleCacheOnly` \| `dimWhenReady` | Whether an in-flight decode finishing past `timeoutMs` only caches (default) or still dims the visible sighting |
+| Off-screen window (`windowItems`) | 10 posts | 0 to 20, step 1 **[design choice]** | Max posts below viewport eligible after visible posts (`0` disables off-screen prefetch) |
+| Priority lookahead (`lookaheadItems`) | 3 posts | 0 to 10 (`<= windowItems`) **[design choice]** | Nearest off-screen posts prioritized right after visible posts; remaining `windowItems` use idle capacity |
+| Visible posts per pass (`maxVisibleItems`) | 16 posts | 1 to 16, step 1 **[design choice]** | Max visible posts admitted per `Window` snapshot |
+| Per-minute cap (`classificationCapPerMinute`) | 60 posts/min | 10 to 120, step 5 **[design choice]** | Sliding-minute cap on uncached posts entering inference (cache hits excluded; returns non-retriable `capReached`) |
+| Cache size (`cacheEntries`) | 2,000 entries **[design choice]** | 0 to 10,000 (any integer; UI stepper `100`; `<= 2.0 MiB`) | Max entries remembered by the handler (`0` disables caching and clears resident cache immediately) |
 
-1. **Eligible sightings [user requirement, 2026-12-09].** The active page's
-   eligible posts are its visible posts and the next N posts below the
-   viewport in page order, N being the window. They are ranked: first the
-   visible posts, by the order in which they entered the viewport, newest
-   first; right after them the lookahead, the nearest `lookahead_items` (3)
-   posts below the viewport, or N if it is smaller, so a post the user
-   scrolls to already has its decision; then the other posts below, which
-   get work only while no visible or lookahead work waits or runs and the
-   governor has not stepped down (29.9) **[design choice]**. The content script
+1. **Eligible sightings [user requirement, 2026-12-09 and 2026-12-30].** The active page's
+   eligible posts are up to `maxVisibleItems` visible posts and up to `windowItems` (N)
+   posts below the viewport in page order (`windowItems == 0` sends zero off-screen work).
+   They are ranked: first the visible posts, by the order in which they entered the
+   viewport, newest first; right after them the lookahead, the nearest
+   `min(lookaheadItems, windowItems)` posts below the viewport (`0` means idle-only
+   off-screen prefetch), so a post the user scrolls to already has its decision; then
+   the other posts below up to `windowItems`, which get work only while no visible or
+   lookahead work waits or runs and the governor has not stepped down (29.9) **[design choice]**. The content script
    orders a page's items by visual layout position (`boundingClientRect.top`,
    breaking ties by `left` then `compareDocumentPosition`) read from
    `IntersectionObserverEntry.boundingClientRect` without forced reflows — not
@@ -715,9 +723,11 @@ cannot be constructed.
    Refreshing the list alone never extends a deadline or retries an
    expired sighting. On `Activated` the page starts a new list.
 2. **Pending and in flight.** Every `ItemBatch` message piggybacks the
-   compact `Window(token, sequence, visible, below)` snapshot (at most 16
-   visible + 10 below IDs, carrying no post text), eliminating cross-message
-   ordering deadlocks between `Window` and `ItemBatch`
+   compact `Window(token, sequence, visible, below)` snapshot (at most `16`
+   visible + `20` below IDs, carrying no post text) plus optional
+   `prefetchedEnteredViewportDelta` (default `0`, zero extra messages,
+   [ADR-0097](adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)),
+   eliminating cross-message ordering deadlocks between `Window` and `ItemBatch`
    ([ADR-0064](adr/0064-architecture-review-hardening.md)). Standalone
    `Window(token, sequence, visible, below)` updates are sent only when
    eligibility or priority changes while no `ItemBatch` is being dispatched
@@ -737,7 +747,7 @@ cannot be constructed.
    Visible work arriving during an off-screen decode goes next, as soon as
    the current decode finishes.
 3. **Admission checks, control bypass, and decoupled model load.** The handler checks the
-   cache first. Model loading is decoupled from per-post admission deadlines:
+   cache first (bypassed when `cacheEntries == 0`). Model loading is decoupled from per-post admission deadlines:
    `Activated` sends a dedicated native `Warmup(token)` message: on iOS/iPadOS
    its `NSExtensionContext` stays open during a cold load (never returning
    before loading completes, using a short ~3 s synchronous cap because task
@@ -751,22 +761,32 @@ cannot be constructed.
    serialization, popup `GetSiteStatus` shows `Paused(warmingUp)` immediately
    from JS `background`'s local `warmingUp` flag, while queued native control
    calls wait at most one decode during `ItemBatch` or the active `Warmup`). Visible items still in the viewport when cold `Warmup(token)`
-   finishes receive a fresh `5,000 ms` decision window (not consumed by
+   finishes receive a fresh `timeoutMs` decision window (not consumed by
    one-time cold shader/model load, while the popup displays `Warming up`
    (`Paused(warmingUp)`) during warmup); a first sighting also ensures loading proceeds under
    `load_warmup_timeout_ms`, preventing cold-start livelock when
    `cold_load_ms + decode_ms > timeout_ms`
    ([ADR-0064](adr/0064-architecture-review-hardening.md)). Handler state
-   (`DecisionEngine`, LRU cache, serial executor, `latestActivationToken`) lives
+   (`DecisionEngine`, LRU cache, serial executor, `latestActivationToken`,
+   per-minute post cap, stats accumulator) lives
    in a process-wide `static let shared` singleton so new `beginRequest(with:)`
    instances reuse resident state. Once the model is resident, before starting a decode the handler checks the activation,
-   window and remaining monotonic deadline. It drops queued work if its
-   deadline passed or if the last decode already took longer than the time
-   left. At the governor's first step-down (29.9) it answers a post of
-   `below` past the lookahead `expired` without a decode, and at the second
-   every post of `below` **[design choice]**. On the first resident decode
-   use the profile's measured decode cost (without cold load). A decode that
-   started finishes.
+   window, per-minute uncached-post cap (`classificationCapPerMinute`, returning
+   non-retriable `UndecidedReason.capReached` when exhausted), and remaining
+   monotonic deadline. It always drops queued work if `remainingMs <= 0`;
+   predictive drop (`remainingMs < lastDecodeMs`, using the profile's measured
+   decode cost on the first resident decode) runs under default
+   `lateDecisionAction == .keepVisibleCacheOnly` and is disabled under
+   `.dimWhenReady` ([ADR-0097](adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)).
+   At governor **Level 1** (29.9) it answers posts of `below` past
+   `min(3, lookaheadItems, windowItems)` `expired` without a decode, at
+   **Level 2** every post of `below`, and at **Level 3** at most one visible
+   item per native message (step-down skips immediately past any level that
+   produces zero reduction under current settings: e.g., `windowItems ==
+   lookaheadItems == 2` jumps straight from Level 0 to Level 2; `windowItems ==
+   0` with `maxVisibleItems > 1` jumps to Level 3; `windowItems == 0` with
+   `maxVisibleItems == 1` jumps straight to `Paused`) **[design choice]**.
+   A decode that started finishes.
 4. **Reply early.** Safari takes one reply per message. On mobile
    (`ios-decision`), default to returning all ready cache hits plus **at most one
    uncached decode** per `ItemBatch` response (returning the remaining eligible
@@ -780,23 +800,34 @@ cannot be constructed.
    needs no new work. An undecided off-screen post that enters the viewport
    gets visible priority and checks the same probability cache, including
    results of prefetch.
-6. **Presentation after the timeout.** A decision that completes after a
-   visible post's deadline passed enters the probability cache (for scroll
-   back or re-entry) but does **not** dim a post the user has already been
-   reading past `timeout` ([ADR-0057](adr/0057-five-seconds-per-post.md),
-   [ADR-0064](adr/0064-architecture-review-hardening.md)). A reply for an old
-   sighting cannot change presentation, with one exception, which is this
+6. **Presentation after the timeout.** Under default
+   `lateDecisionAction == .keepVisibleCacheOnly`, a decision completing after a
+   visible post's `timeoutMs` enters the probability cache (unless
+   `cacheEntries == 0`) and returns `UndecidedReason.lateCacheOnly` without
+   dimming the visible post ([ADR-0057](adr/0057-five-seconds-per-post.md),
+   [ADR-0064](adr/0064-architecture-review-hardening.md)). Under user-selected
+   `lateDecisionAction == .dimWhenReady` ([ADR-0097](adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)),
+   the native handler returns the normal `PresentationCommand(dim)` and the
+   page-side guard bypasses only the `timeout_ms` deadline check while still
+   enforcing current sighting ID, post/page generation, combined effective
+   revision, and manual-reveal precedence (`REQ-REVEAL-PRECEDENCE`). A reply for
+   an old sighting cannot change presentation, with one exception, which is this
    rule's only home: a decision for a post's off-screen sighting applies as
    soon as it arrives while that sighting, or the visible sighting that
    directly followed it when the post entered the viewport and before that
-   visible sighting's timeout expired, is current and the post generation is
-   current, so the post scrolls into view already dimmed or not
-   **[user requirement, 2026-12-09]**. It never applies after the post has
-   left the viewport and the window. A post decided below the viewport sends
-   no item when it enters it. `item_latency_p95_max_ms` (`5,000 ms`) measures
-   per-item decode time; worst-case 5-answer Polish filter latency at up to 3
-   questions on `floor-mobile` and up to 9 on `floor-mac` is verified in card
-   079 ([ADR-0065](adr/0065-single-mobile-floor-device.md),
+   visible sighting's timeout expired (or after expiry under `.dimWhenReady`),
+   is current and the post generation is current, so the post scrolls into view
+   already dimmed or not **[user requirement, 2026-12-09 and 2026-12-30]**. It
+   never applies after the post has left the viewport and the window. A post
+   decided below the viewport sends no item when it enters it (background
+   binds its local `prefetchedEnteredViewportDelta` counter to the
+   `decisionSettingsRevision` under which it was observed and discards it
+   whenever `decisionSettingsRevision` advances on any refresh action —
+   `updateWaitSettings`, `reEvaluateCached`, `reClassify`, or `stopAndReveal` —
+   while `.appex` ignores deltas on stale-revision messages). `item_latency_p95_max_ms` (`5,000 ms`)
+   measures per-item decode time at R1 defaults; worst-case 5-answer Polish
+   filter latency at up to 3 questions on `floor-mobile` and up to 9 on
+   `floor-mac` is verified in card 079 ([ADR-0065](adr/0065-single-mobile-floor-device.md),
    [ADR-0066](adr/0066-three-ios-nine-macos-questions.md)).
 
 7. **The cache.** The probability cache of
@@ -805,10 +836,14 @@ cannot be constructed.
    value-type layout (32-byte combined SHA-256 key, fixed `[Float; 5]`
    probabilities and `UInt32` intrusive prev/next indices in a contiguous
    array, ~72–96 bytes per entry, under 1.0 MiB at 10,000 entries;
-   [ADR-0064](adr/0064-architecture-review-hardening.md)). Every decode's
+   [ADR-0064](adr/0064-architecture-review-hardening.md)). When `cacheEntries == 0`,
+   the cache is disabled and cleared immediately; otherwise every decode's
    probabilities enter it, whether its post ends up dimmed or not, on screen
    or below it, and whether or not its reply is still presented
-   **[user requirement, 2026-12-09]**. A hit moves its entry to the front; a
+   **[user requirement, 2026-12-09]**. On any `reEvaluateCached` cache miss
+   (whether due to `cacheEntries == 0`, eviction, or `.appex` recycling), the
+   handler emits `clearDim` fail-open without silently decoding
+   ([section 6](06-plugin-architecture.md#activation-on-a-page)). A hit moves its entry to the front; a
    new entry goes to the front, and when the list holds the user's size, or
    its own count of key, value and per-entry bytes would pass the 2.0 MiB of
    ledger entry `result-cache`, entries leave from the back. Lowering the
@@ -817,7 +852,7 @@ cannot be constructed.
    full cache checks the byte bound.
 8. **Where the settings are read.** The handler reads `DecisionSettings`
    from its atomic App Group revision file with each native message. The
-   background gets the timeout and the window in the native answer to the
+   background gets the unified `DecisionWaitSettingsDTO` in the native answer to the
    combined revision check of
    [section 6](06-plugin-architecture.md#activation-on-a-page) item 4, which runs
    on visibility change, window focus/tab activation (qualified on macOS;
@@ -848,12 +883,45 @@ memory or latency pressure the governor's first step-down (29.9) stops the posts
 below beyond the lookahead, and the next stops the lookahead too, whatever N is;
 the user's minimum of 1 does not bound it.
 
-## 29.10 Field data without telemetry
+## 29.10 Field data without telemetry and local tuning statistics
 
 No performance data leaves the device through unpolar. Xcode Organizer shows
 energy, hang and launch reports from users who opted in to share analytics with
 developers through Apple. MetricKit payloads, including memory exceptions, may
 be shown on a local diagnostics screen; they are not uploaded.
+
+**[user requirement, 2026-12-30; ADR-0097]** To help users tune Settings →
+**Advanced** without draining battery or performance, `SafariWebExtensionHandler`
+(`.appex`, sole writer on both iOS/iPadOS and macOS; `072m` XPC service stays
+unchanged) maintains a fixed ~256 B in-memory accumulator
+(`InferenceRuntimeStats`: 8-bucket latency histogram `<0.5 s` to `>=15 s`,
+decode count/sum, on-time/late-dim-sent/late-not-dimmed/expired, cache
+hits/misses/evictions/size, off-screen prefetched vs scrolled-into-view via
+piggybacked `prefetchedEnteredViewportDelta`, visible waited on uncached, and
+governor/minute-cap/memory/thermal/Low Power throttle counters observable by
+`.appex`) using only the `ContinuousClock` durations already measured on the
+hot path (zero timers, zero extra hot-path syscalls, zero per-post disk writes,
+zero wall-clock timestamps, zero text/domains). `.appex` loads existing
+`Sensitive/inference-stats-g<N>.json` at most once per PID (on cold singleton
+init or lazily before its first flush, zero per-request reads) so flushed
+totals survive `.appex` process recycling (including macOS `.appex` recycles
+while `072m` XPC stays warm), reads `statsResetGeneration` directly from
+`DecisionSettingsRecord` (already read per request), and flushes atomically
+(`temp + rename(2)`) to generation-scoped App Group
+`Sensitive/inference-stats-g<resetGeneration>.json` (`isExcludedFromBackup` on
+all platforms, `NSFileProtectionComplete` on iOS/iPadOS) only when dirty on
+natural boundaries (`>= 30 s` or `>= 50` events per `decision_wait.stats_flush`,
+local `.appex` LRU cache-drop pressure, in-process model unload on iOS/iPadOS,
+or `.appex` `SIGTERM`), silently ignoring lock-time error `257` or `ENOSPC`
+without failing inference or transitioning to `Paused(locked)`. **Reset stats** (and `041a` local reset)
+atomically increments `statsResetGeneration` inside `DecisionSettingsRecord`
+and best-effort unlinks older `g<M>` files; Settings reads only `g<current>`,
+so an in-flight `.appex` flush at `g<N>` can never overwrite or resurrect reset
+stats. On its next message, `.appex` adopts `N+1` in memory (zero extra
+filesystem ops, discarding pre-reset `prefetchedEnteredViewportDelta`) and
+prunes older `g<M>` files only on its next coalesced flush. Pure domain
+functions compute p50/p95 and up to 2 localized hints once `decodedCount >= 20`
+([ADR-0097](adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)).
 
 **Acceptance:** the handler caps and the product ledger exist in
 `perf/budgets.yaml` and `perf/memory-ledger.yaml`, and the model caps,

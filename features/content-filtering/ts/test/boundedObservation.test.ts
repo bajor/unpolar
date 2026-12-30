@@ -843,4 +843,45 @@ describe("Task 044 bounded browser observation (044-bdd)", () => {
     expect(postEl.getAttribute("data-unpolar-dimmed")).toBeNull();
     expect(commentEl.getAttribute("data-unpolar-dimmed")).toBeNull();
   });
+
+  it("@task-040a @REQ-EFFICIENCY @entry-content-filtering-20261230-02 respects v2 waitSettings windowItems=0 and maxVisibleItems=2", () => {
+    const feed = createSyntheticFeedHarness();
+    const batches: ItemBatchRequestMessage[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      feed.insertItem(`post-040a-${String(i)}`, `Synthetic post ${String(i)}`, i * 150, "rev-1");
+    }
+
+    const session = createBoundedObservationAdapter({
+      siteId: "fixture-loopback",
+      domain: "fixture.example",
+      url: TEST_URL,
+      pageSessionId: "sess-040a-bounds",
+      effectiveRevision: TEST_REVISION,
+      activationToken: TEST_TOKEN,
+      waitSettings: {
+        timeoutMs: 5000,
+        lateDecisionAction: "keepVisibleCacheOnly",
+        windowItems: 0,
+        lookaheadItems: 0,
+        maxVisibleItems: 2,
+        classificationCapPerMinute: 60,
+        cacheEntries: 2000,
+      },
+      plugin: feed.plugin,
+      document: feed.document,
+      observerFactories: feed.observerFactories,
+      dispatchBatch: (b) => {
+        batches.push(b);
+      },
+      nowMs: () => 5_000,
+    });
+
+    session.start();
+    feed.scrollToViewport(0, 600);
+    expect(batches.length).toBeGreaterThan(0);
+    const lastWindow = batches.at(-1)?.windowSnapshot;
+    expect(lastWindow?.below).toEqual([]);
+    expect((lastWindow?.visible.length ?? 0) <= 2).toBe(true);
+    session.stopAndTeardown();
+  });
 });

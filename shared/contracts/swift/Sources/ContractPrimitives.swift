@@ -418,7 +418,7 @@ public struct Threshold: Hashable, Comparable, Sendable {
 public struct RemainingMs: Hashable, Comparable, Sendable {
     public let milliseconds: Int
 
-    public init(_ milliseconds: Int, maxTimeoutMs: Int = 30000) throws(ContractDecodeError) {
+    public init(_ milliseconds: Int, maxTimeoutMs: Int = 60000) throws(ContractDecodeError) {
         guard milliseconds >= 0, milliseconds <= maxTimeoutMs else {
             throw ContractDecodeError(
                 code: .invalidNumber,

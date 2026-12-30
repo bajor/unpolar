@@ -53,13 +53,15 @@ GitHub Actions CI).
      surfaces Safari extension state (`SFSafariExtensionManager`), exposes the
      Safari extension preferences action, and hands off to the Filters empty
      state.
-   - **Sites & `DecisionSettings`:** global filtering switch, `DecisionSettings`
-     controls (timeout, window, cache + hover/keyboard info popovers), and
-     live-catalog site rows matching the currently generated
+   - **Sites & Advanced `DecisionSettings` (`040`, `040a`):** global filtering
+     switch, live-catalog site rows matching the currently generated
      `shared/contracts/sites/catalog.json` (empty-catalog state before `045a`,
-     or bundled sites on by default once `045a` has landed) plus per-site
-     toggle persistence under the `020a` fixture catalog configuration persist
-     across app relaunch.
+     or bundled sites on by default once `045a` has landed) plus per-site toggle
+     persistence under the `020a` fixture catalog configuration, and navigating
+     **Settings → Advanced** (`Default` / `Custom`) to verify all 7
+     `DecisionSettings` controls + hover/keyboard info popovers,
+     confirmation-gated **Reset to defaults** (cancel vs confirm), and
+     **Tuning Stats** empty/reset state persist across app relaunch.
    - **Legal & About:** displays active agreement + version, consent summary,
      local-inference AI Notice, and generated Acknowledgements.
    - **Withdrawal & confirmed local reset:** withdrawing agreement refuses

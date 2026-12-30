@@ -34,9 +34,10 @@ Every behavioral check carries `@task-075`; B1 to B4 also carry
   Instagram fixture page (ADR-0062, ADR-0066), when the page shows it, then it
   is dimmed with that filter's and question's name and a reveal control; when
   a virtualized DOM container is recycled for a new `itemId` or
-  `contentRevision`, dimming is stripped synchronously via `WeakMap`, and a
-  late post-timeout decision is cached without dimming a post already visible
-  past `timeout` (ADR-0064 decisions 5 and 12).
+  `contentRevision`, dimming is stripped synchronously via `WeakMap`, and under
+  default `lateDecisionAction == keepVisibleCacheOnly` a late post-timeout
+  decision is cached without dimming a post already visible past `timeoutMs`
+  (ADR-0064 decisions 5 and 12; ADR-0097).
 - **B2.** Given a dimmed item, when the user reveals it and reloads the page
   within the session, then it stays revealed; when revealed in a Safari
   Private Browsing tab (`incognito === true`) and that tab closes (`tabs.onRemoved`),
@@ -71,13 +72,16 @@ Every behavioral check carries `@task-075`; B1 to B4 also carry
   `twitter.com` use the single `x.com` filter while `instagram.com` uses its
   own filter (ADR-0062, ADR-0064 decision 13).
 - **B10.** Given a virtualized feed of items ordered by
-  `boundingClientRect.top` with lookahead `3` and below-viewport `window = 10`
-  from `DecisionSettings`, when the scheduler runs, then visible items dispatch
-  first, followed one-by-one by the `min(3, N, mountedBelowCount)` lookahead
-  items and then idle prefetch up to `window = 10` (cancelling off-window queued
-  items), an off-screen pre-computed decision applies on scroll-in without a
-  second native query, and changing `DecisionSettings` propagates via
-  `updateWaitSettings` (`@unit`).
+  `boundingClientRect.top` with configurable `maxVisibleItems`,
+  `lookaheadItems`, and `windowItems` from `DecisionSettings`, when the
+  scheduler runs at R1 defaults (`maxVisible = 16`, `lookahead = 3`,
+  `window = 10`), then visible items dispatch first, followed one-by-one by the
+  `min(lookaheadItems, windowItems, mountedBelowCount)` lookahead items and
+  then idle prefetch up to `windowItems` (cancelling off-window queued items);
+  an off-screen pre-computed decision applies on scroll-in without a second
+  native query while incrementing `prefetchedEnteredViewportDelta` piggybacked
+  on the next existing `ItemBatch`/`Window` message; and changing
+  `DecisionSettings` propagates via `updateWaitSettings` (`@unit`).
 - **B11.** Given a dimmed item whose native timeout clock has `remainingMs`
   still pending when the tab goes invisible and later returns, when timeout
   expiry or pause-state deferral runs, then background tracks reveal state in
@@ -96,6 +100,14 @@ Every behavioral check carries `@task-075`; B1 to B4 also carry
   reveals in `browser.storage.session`; and given an invalidated extension
   context, clicking Reveal removes dim synchronously and triggers `revealAll`
   (`@REQ-USER-FILTERS`, `@REQ-AGENCY`).
+- **B14.** Given `DecisionSettings` v2 overrides ([ADR-0097](../../adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)):
+  (a) with `lateDecisionAction == dimWhenReady`, an in-flight decision
+  completing past `timeoutMs` dims the post if its sighting ID, generation,
+  effective revision, and non-revealed state stay current (still refusing to
+  dim a manually revealed or stale-generation post); (b) with `windowItems = 0`,
+  zero off-screen items are observed or dispatched; (c) when native returns
+  `UndecidedReason.capReached`, background does not retry or spin-loop within
+  the sighting (`@REQ-EFFICIENCY`, `@unit`).
 
 ## Architecture checks
 
@@ -124,8 +136,12 @@ On disposable branches:
 - Keep stale dim overlays when the 5-field `combined effective revision` advances: B12 fails.
 - Leave dimmed items visible only after manual reveal or fail to clear dimming via `stopAndReveal` when `activeQuestions -> 0`: B13 fails.
 
+- Requeue or spin-loop on `UndecidedReason.capReached`, dispatch off-screen
+  work when `windowItems == 0`, or ignore `lateDecisionAction == dimWhenReady`
+  (or bypass manual-reveal/generation guards under it): B14 fails.
+
 ## Acceptance
 
 The [protocol's acceptance](../bdd-follow-ups.md#acceptance) holds for B1 to
-B13, A1, A2 and the deviations above. B8 checks task 072a's handler rules,
+B14, A1, A2 and the deviations above. B8 checks task 072a's handler rules,
 which have no observation point before this task sends activation tokens.

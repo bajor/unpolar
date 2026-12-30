@@ -39,9 +39,12 @@ status: Planned
    plain-language summary (including that filters can reveal political views,
    model results can be wrong, and all supported sites start on until turned
    off), the generated all-on site onboarding, where the user turns off any
-   site, and qualified Safari access guidance. Explain that the filters stay on
-   the device and are sensitive, and what device backups contain, without
-   anonymity claims.
+   site, and qualified Safari access guidance. Explain that filters, settings,
+   and aggregate device-local performance tuning counters (containing zero
+   browsing text, domains, filter names, or timestamps,
+   [ADR-0097](../../adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md))
+   stay on the device and are sensitive/erased by local reset, and what device
+   backups contain, without anonymity claims.
 4. State plainly, in both languages, that this R1 release collects no user
    data, has no paid features, account, or subscription, and that unpolar
    never syncs through iCloud or runs subscriptions or background developer

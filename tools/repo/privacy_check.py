@@ -32,6 +32,8 @@ SENSITIVE_STORAGE_TYPES: tuple[str, ...] = (
     "DeviceSiteState",
     "DeviceSiteStateRecord",
     "FilterSettingsStoreComposition.SiteStateRecord",
+    "InferenceRuntimeStats",
+    "FilterSettingsStoreComposition.RuntimeStats",
     "PreparationStamp",
     "PreparationStampRecord",
     "ModelManagementStoreComposition.StampRecord",
@@ -43,6 +45,7 @@ SENSITIVE_STORE_STEMS: tuple[tuple[str, str], ...] = (
     ("filter-revision.v1", "FilterRevision"),
     ("decision-settings.v1", "DecisionSettings"),
     ("device-site-state.v1", "DeviceSiteState"),
+    ("inference-stats-g", "InferenceRuntimeStats"),
     ("preparation-stamp.v1", "PreparationStamp"),
 )
 

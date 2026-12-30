@@ -17,8 +17,15 @@ public enum FilterSettingsStoreComposition: Sendable {
     public typealias DomainFilter = StoredDomainFilter
     public typealias DecisionRecord = DecisionSettingsRecord
     public typealias SiteStateRecord = DeviceSiteStateRecord
+    public typealias RuntimeStats = InferenceRuntimeStats
+    public typealias StatsStore = InferenceStatsFileStore
+    public typealias TuningHint = TuningAdviceHint
+    public typealias TuningSummary = TuningStatsSummary
+    public typealias AdviceEngine = TuningAdviceEngine
     public typealias Command = PreferencesCommand
     public typealias CommandResult = PreferencesCommandResult
+    public typealias DecisionCommand = DecisionSettingsCommand
+    public typealias DecisionCommandResult = DecisionSettingsCommandResult
     public typealias DecisionRejection = DecisionSettingsRejection
     public typealias DecisionBounds = DecisionWaitBounds
     public typealias SitePresentation = SiteSettingsPresentation
@@ -35,12 +42,14 @@ public enum FilterSettingsStoreComposition: Sendable {
         public let filterRevision: FilterRevisionFileStore
         public let decisionSettings: DecisionSettingsFileStore
         public let deviceSiteState: DeviceSiteStateFileStore
+        public let inferenceStats: InferenceStatsFileStore
 
         public init(locationProvider: @escaping @Sendable () -> FilterSettingsContainerLocation) {
             self.userPreferences = UserPreferencesFileStore(locationProvider: locationProvider)
             self.filterRevision = FilterRevisionFileStore(locationProvider: locationProvider)
             self.decisionSettings = DecisionSettingsFileStore(locationProvider: locationProvider)
             self.deviceSiteState = DeviceSiteStateFileStore(locationProvider: locationProvider)
+            self.inferenceStats = InferenceStatsFileStore(locationProvider: locationProvider)
         }
 
         public func preferencesAuthority(catalog: SiteCatalog) -> PreferencesStateAuthority {

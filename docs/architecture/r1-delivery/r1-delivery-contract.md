@@ -216,8 +216,11 @@ has collection, redaction of stored content, sync or export.
     questions on iOS/iPadOS and 9 on macOS (`ADR-0066`), 2–5 answers per
     question, valid proper hiding subset, threshold 0.05–0.95 step 0.05
     (`ADR-0060`), `timeout_ms: 5000`, `load_warmup_timeout_ms: 15000`,
-    `window_items: 10`, `lookahead_items: 3`, `cache_entries: 2000`
-    (`ADR-0057`, `ADR-0064`).
+    `late_decision_action: keep_visible_cache_only`, `window_items: 10`,
+    `lookahead_items: 3`, `max_visible_items: 16`,
+    `classification_cap_per_minute: 60`, `cache_entries: 2000` under Settings →
+    **Advanced** with confirmation-gated **Reset to defaults** and local
+    `Sensitive/` **Tuning Stats** (`ADR-0057`, `ADR-0064`, `ADR-0097`).
   - Excluded from R1 UI: imported site paste UI and model import/rollback
     UI (R2 and later). No release has minus/undo controls, a collection
     choice prompt, a collected-data screen, sync controls or a training

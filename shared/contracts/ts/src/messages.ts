@@ -47,10 +47,12 @@ export type NativeRequestMessage = MessageEnvelopeHeader &
         readonly expectedEffectiveRevision: EffectiveStateRevision;
         readonly windowSnapshot: WindowSnapshot;
         readonly items: readonly BatchItem[];
+        readonly prefetchedEnteredViewportDelta?: number | undefined;
       }
     | {
         readonly type: "Window";
         readonly windowSnapshot: WindowSnapshot;
+        readonly prefetchedEnteredViewportDelta?: number | undefined;
       }
     | {
         readonly type: "Supersede";

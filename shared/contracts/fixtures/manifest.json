@@ -37,13 +37,28 @@
       "kind": "message"
     },
     {
+      "name": "get_site_status_response_v2_custom",
+      "path": "valid/get_site_status_response_v2_custom.json",
+      "kind": "message"
+    },
+    {
       "name": "item_batch",
       "path": "valid/item_batch.json",
       "kind": "message"
     },
     {
+      "name": "item_batch_v2_bounds",
+      "path": "valid/item_batch_v2_bounds.json",
+      "kind": "message"
+    },
+    {
       "name": "item_batch_response",
       "path": "valid/item_batch_response.json",
+      "kind": "message"
+    },
+    {
+      "name": "item_batch_response_v2_reasons",
+      "path": "valid/item_batch_response_v2_reasons.json",
       "kind": "message"
     },
     {
@@ -154,6 +169,11 @@
     {
       "name": "window_update",
       "path": "valid/window_update.json",
+      "kind": "message"
+    },
+    {
+      "name": "window_update_prefetch_delta",
+      "path": "valid/window_update_prefetch_delta.json",
       "kind": "message"
     },
     {

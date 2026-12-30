@@ -18,8 +18,15 @@ final class UnpolarIOSSiteSettingsTests: XCTestCase {
         try SiteSettingsJourneyRunner.runSafariAccessGuidance(platform: .ios)
     }
 
-    /// @task-040 @REQ-EFFICIENCY @entry-platform-apple-20261228-01 @entry-platform-apple-ios-20261228-01
+    /// @task-040 @task-040a @REQ-AGENCY @REQ-EFFICIENCY
+    /// @entry-platform-apple-20261228-01 @entry-platform-apple-ios-20261228-01
+    /// @entry-platform-apple-20261230-03 @entry-platform-apple-ios-20261230-02
     @MainActor func testB6DecisionSettingsValidationPersistenceAndInfoSheets() throws {
         try SiteSettingsJourneyRunner.runDecisionSettingsValidationAndInfo(platform: .ios)
+    }
+
+    /// @task-040a @REQ-EFFICIENCY @entry-platform-apple-20261230-03 @entry-platform-apple-ios-20261230-02
+    @MainActor func test040aB5TuningStatsAndGenerationScopedReset() throws {
+        try SiteSettingsJourneyRunner.runTuningStatsAndReset(platform: .ios)
     }
 }

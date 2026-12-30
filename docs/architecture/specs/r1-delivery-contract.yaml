@@ -30,7 +30,7 @@ r1_core_obligations:
     owner_repositories: [github.com/bajor/unpolar]
     acceptance_case: Fresh install presets zero filters; the user controls global and per-site filtering and can disable or delete any filter without an author-imposed censor.
     gates: [FILTER-01, SITE-01, SMK-01, SMK-02, BDD-01]
-    tasks: ["038", "039", "040", "041b", "041c", "073", "074", "074a", "074b", "075"]
+    tasks: ["038", "039", "040", "040a", "041b", "041c", "073", "074", "074a", "074b", "075"]
   - req_id: REQ-SITE-CHOICE
     portion: bundled plugins
     owner_module: content-filtering
@@ -56,9 +56,9 @@ r1_core_obligations:
     portion: filters
     owner_module: filter-settings
     owner_repositories: [github.com/bajor/unpolar]
-    acceptance_case: Every R1 sensitive store (ConsentRecord, FilterRevision, DecisionSettings, UserPreferences, DeviceSiteState, PreparationStamp) lives in App Group Sensitive/ with isExcludedFromBackup and iOS/iPadOS NSFileProtectionComplete, has no printable description, and fails open as Paused(locked) when locked.
+    acceptance_case: Every authoritative R1 sensitive store (ConsentRecord, FilterRevision, DecisionSettings, UserPreferences, DeviceSiteState, PreparationStamp) and optional local Tuning Stats file (Sensitive/inference-stats-g<N>.json) lives in App Group Sensitive/ with isExcludedFromBackup (and iOS/iPadOS NSFileProtectionComplete) and no printable description; lock error 257 on an authoritative store fails open as Paused(locked), while optional stats I/O silently ignores lock error 257/ENOSPC without failing inference (ADR-0097).
     gates: [PRIV-03, SEC-01, SMK-01]
-    tasks: ["030", "031", "032", "038", "057", "073"]
+    tasks: ["030", "031", "032", "038", "040a", "057", "073"]
   - req_id: REQ-INFORMED-CONSENT
     portion: R1 local-inference mandatory agreement before first use
     owner_module: consent
@@ -167,7 +167,7 @@ r1_group_i_obligations:
     acceptance_case: Sustained per-post p95 stays at or below 5000 ms (1 and 3 questions on floor-mobile; 1, 3, and 9 on floor-mac); peak footprint stays within 124 MiB iOS handler cap (< 115 MiB admitted >= 8 GB mobile floor real-load gate (ADR-0085) 078p) and 730 MiB macOS persistent XPC service cap (all binary MiB, ADR-0072); page work, active-tab scheduling, lookahead, window, cache, and governor stay within declared budgets.
     shipped_model_assets: [pico-t, basal-omni-pico-Q8_0]
     gates: [PERF-01, PERF-02, PERF-03, PERF-04, PERF-05, PERF-06, PERF-08, PERF-09, PERF-10, PERF-11, BUDGET-03, HIST-01, HIST-02]
-    tasks: [P09, "017a", "019", "026a", "044", "069p", "069", "069a", "073a", "076", "078", "078a", "078b", "078c", "079", "063"]
+    tasks: [P09, "017a", "019", "026a", "040a", "044", "069p", "069", "069a", "073a", "076", "078", "078a", "078b", "078c", "079", "063"]
 
 # The historical key groups work excluded from R1. Later release labels
 # constrain eligibility without enabling those releases or a paid product tier.
@@ -523,7 +523,7 @@ bootstrap_gate_introduction:
     rationale: Requires real TypeScript extension bundles and build metafiles to enforce script byte caps.
   - gate_id: CON-01
     introducing_card: "020"
-    consuming_cards: ["021", "032", "038", "072a"]
+    consuming_cards: ["021", "032", "038", "040a", "072a"]
     prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
     rationale: Requires both Swift and TypeScript contract targets to round-trip shared/contracts golden fixtures.
   - gate_id: APL-01
@@ -548,7 +548,7 @@ bootstrap_gate_introduction:
     rationale: Requires runnable app targets (018) plus verified local physical floor-mobile (iPad Air M3) and floor-mac devices (017a) enforced locally via device-perf skill and pre-push hook (ADR-0092).
   - gate_id: PRIV-03
     introducing_card: "031"
-    consuming_cards: ["032", "038", "057", "063"]
+    consuming_cards: ["032", "038", "040a", "057", "063"]
     prerequisites: {kind: real_target, needs_real_target: true, needs_physical_canary: false}
     rationale: Requires real App Group Sensitive/ storage targets (030-031) to verify NSFileProtectionComplete and backup exclusion.
   - gate_id: LEGAL-01
@@ -781,7 +781,7 @@ r1_ui_states_and_defaults:
   questions_per_domain_filter: {ios_ipados_max: 3, macos_max: 9}
   answers_per_question: {min: 2, max: 5}
   threshold_range: {min: 0.05, max: 0.95, step: 0.05, rule: sum_of_hiding_answers_strictly_greater_than_threshold}
-  decision_settings_defaults: {timeout_ms: 5000, load_warmup_timeout_ms: 15000, window_items: 10, lookahead_items: 3, cache_entries: 2000}
+  decision_settings_defaults: {timeout_ms: 5000, load_warmup_timeout_ms: 15000, late_decision_action: keep_visible_cache_only, window_items: 10, lookahead_items: 3, max_visible_items: 16, classification_cap_per_minute: 60, cache_entries: 2000}
   site_status_precedence_r1:
     - Paused(locked)
     - Paused(storageError)

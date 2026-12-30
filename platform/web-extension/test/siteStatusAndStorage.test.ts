@@ -29,8 +29,11 @@ const ZERO_REVISION = {
 
 const DEFAULT_WAIT = {
   timeoutMs: 5000,
+  lateDecisionAction: "keepVisibleCacheOnly",
   windowItems: 10,
   lookaheadItems: 3,
+  maxVisibleItems: 16,
+  classificationCapPerMinute: 60,
   cacheEntries: 2000,
 } as const;
 
@@ -335,5 +338,26 @@ describe("038 Background plugin health, warmingUp fallback, and A2 native-only s
     expect(removedListenerRegistered).toBe(true);
     expect(storageReads).toBe(0);
     expect(storageWrites).toBe(0);
+  });
+
+  it("cold warmingUp fallback emits complete 7-field DecisionWaitSettingsDTO v2 defaults @task-040a @REQ-EFFICIENCY @entry-platform-web-extension-20261230-02", async () => {
+    const transport = createSafariNativeTransport(undefined, {
+      invokeNative: () => Promise.reject(new Error("should_not_call_native")),
+    });
+    const coordinator = createSiteStatusCoordinator({
+      transport,
+      instanceId: "bg-040a-wait-defaults",
+      getTabPluginHealth: () => ({ kind: "ok" }),
+    });
+    coordinator.setWarmingUp(true);
+    const reply = await coordinator.querySiteStatus({
+      requestId: "req-040a-wait-defaults",
+      safariAccess: [{ siteId: "alpha", access: "granted" }],
+      tabId: 1,
+    });
+    expect(reply.kind).toBe("ok");
+    if (reply.kind === "ok" && reply.value.type === "GetSiteStatusResponse") {
+      expect(reply.value.waitSettings).toEqual(DEFAULT_WAIT);
+    }
   });
 });

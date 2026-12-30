@@ -21,8 +21,12 @@ status: Planned
 ## Deliver
 
 1. Verify the owner's `item_latency_p95_max_ms`, 5,000 ms per item at p95
-   in step 2's scroll session after its first three minutes, on every
-   required device ([ADR-0057](../../adr/0057-five-seconds-per-post.md),
+   in step 2's scroll session after its first three minutes at R1 defaults
+   (`timeout = 5 s`, `lateDecisionAction = keepVisibleCacheOnly`,
+   `window = 10`, `lookahead = 3`, `maxVisible = 16`, `capPerMinute = 60`,
+   `cache = 2,000`; [ADR-0057](../../adr/0057-five-seconds-per-post.md),
+   [ADR-0097](../../adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md)),
+   on every required device (
    [ADR-0072](../../adr/0072-r1-mib-accounting-picot-quant-gate-ios-load-and-macos-xpc.md):
    all memory reported in binary **MiB** against `124 MiB` iOS `.appex` cap,
    `078p`'s mandatory admitted >= 8 GB mobile floor `< 115 MiB` / `ru_majflt` real-load gate,

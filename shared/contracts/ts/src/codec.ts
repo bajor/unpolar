@@ -195,9 +195,9 @@ function toPureJson(value: unknown): PureJsonValue {
   if (Array.isArray(value)) {
     return Object.freeze({ kind: "array", value: Object.freeze(value.map(toPureJson)) });
   }
-  const entries = Object.entries(value as Readonly<Record<string, unknown>>).map(
-    ([k, v]) => [k === "windowSnapshot" ? "window" : k, toPureJson(v)] as const,
-  );
+  const entries = Object.entries(value as Readonly<Record<string, unknown>>)
+    .filter(([k, v]) => v !== undefined && !(k === "prefetchedEnteredViewportDelta" && v === 0))
+    .map(([k, v]) => [k === "windowSnapshot" ? "window" : k, toPureJson(v)] as const);
   return Object.freeze({ kind: "object", value: Object.freeze(Object.fromEntries(entries)) });
 }
 

@@ -269,7 +269,8 @@ Group C + D + E + F (github.com/bajor/unpolar):
   [017]+[017a]-->[030]+[020a]-->[031]+[020]-->[032]
   [036g]+[020a]-->[037]
   [032]+[037]+[023]-->[038]+[P12]-->[039]/[041]
-  [038]-->[042]-->[044]   and   [039]-->[040]+[041]-->[041a]-->[041b]-->[041c]
+  [038]-->[042]-->[044]
+  [039]-->[040]-->[040a]+[041]-->[041a]-->[041b]-->[041c]
   [044]+[045]+[040]-->[045a]+[041]-->[050]
 
 Sites track (github.com/bajor/unpolar-sites, after M06):
@@ -286,7 +287,7 @@ Group I (github.com/bajor/unpolar-inference, after M06):
   [066a]+[071b]-->[071c]-->[071d]+[078p]+[078b]-->[071e]-->[071f]
 
 Product integration & Group H (unpolar + unpolar-website):
-  [078]+[022]-->[071a]+[078b]+[039]-->[072a]-->[072m]
+  [078]+[022]-->[071a]+[078b]+[039]+[040a]-->[072a]-->[072m]
   [072a]+[045a]-->[073]-->[073a]  and  [073]+[041a]-->[074]+[050]-->[075]
   [074]+[041b]-->[074a]+[041c]+[072m]-->[074b]
   [075]-->[050b]   and   [075]+[072m]-->[076]
@@ -415,6 +416,7 @@ comparisons for R1 launch/idle/extension regressions.
 - [038 Preference revisions and status](tasks/038-preference-revisions-and-status.md); inline spec [038-bdd](tasks/038-bdd-preference-revisions-and-status.md)
 - [039 Extension popup](tasks/039-extension-popup.md); inline spec [039-bdd](tasks/039-bdd-extension-popup.md)
 - [040 App site settings](tasks/040-app-site-settings.md); inline spec [040-bdd](tasks/040-bdd-app-site-settings.md)
+- [040a Advanced inference settings, confirmation-gated reset to defaults, and local Tuning Stats](tasks/040a-advanced-settings-and-tuning-stats-ui.md); inline spec [040a-bdd](tasks/040a-bdd-advanced-settings-and-tuning-stats-ui.md)
 - [041 Agreement and withdrawal UI](tasks/041-agreement-and-withdrawal-ui.md); inline spec [041-bdd](tasks/041-bdd-agreement-and-withdrawal-ui.md)
 - [041a App shell, Safari setup guide, model-prep UX and local reset](tasks/041a-app-shell-setup-and-reset.md)
 - [041b Local `npx e2e` iOS app E2E suite and `pre-push` hook (SMK-02, ADR-0079)](tasks/041b-ios-app-e2e-shell-and-pre-push-hook.md)

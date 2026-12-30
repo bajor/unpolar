@@ -54,7 +54,7 @@ component_ownership:
     role: "Inert-start DOM extraction and generation-bound presentation adapter"
     writes_authoritative_store: false
     authorizes_page_work: false
-    notes: "Starts inert; attaches observers and reads DOM only after GetPageState returns On backed by a fresh native GetSiteStatus check and activeQuestions > 0; guards every DOM dim with revision, activationToken, pageSessionId, contentRevision, manual-reveal precedence, deadline, and refreshPending == false."
+    notes: "Starts inert; attaches observers and reads DOM only after GetPageState returns On backed by a fresh native GetSiteStatus check and activeQuestions > 0; guards every DOM dim with revision, activationToken, pageSessionId, contentRevision, manual-reveal precedence, timeout_ms deadline (unless lateDecisionAction == dimWhenReady per ADR-0097), and refreshPending == false."
 
 immediate_checks:
   before_reading_page:
@@ -65,7 +65,7 @@ immediate_checks:
   before_presenting_decision:
     name: "Native post-decode pre-reply durable revision re-check plus page-side presentation guard"
     last_native_authority_check: "Inside SafariWebExtensionHandler immediately after inference decode and before emitting any ItemDecision or PresentationCommand(dim), re-read durable App Group EffectiveStateRevision and authorization (AgreementState == current, filtering on, site on). Any mismatch suppresses dimming and returns StaleRevision/Unauthorized with current authoritative state and stopAndReveal."
-    page_side_presentation_guard: "Immediately before mutating DOM to apply PresentationCommand(dim), content script host verifies effectiveRevision, activationToken, pageSessionId, contentRevision, manual-reveal precedence (REQ-REVEAL-PRECEDENCE), timeout_ms deadline, and refreshPending == false; any mismatch discards the command as Stale."
+    page_side_presentation_guard: "Immediately before mutating DOM to apply PresentationCommand(dim), content script host verifies effectiveRevision, activationToken, pageSessionId, contentRevision, manual-reveal precedence (REQ-REVEAL-PRECEDENCE), timeout_ms deadline (enforced under default lateDecisionAction == keepVisibleCacheOnly alongside native UndecidedReason.lateCacheOnly, and bypassed only when the user explicitly selected lateDecisionAction == dimWhenReady per ADR-0097), and refreshPending == false; any mismatch discards the command as Stale."
     native_check_decides_last: true
     authority: native_handler
     gates: [SITE-01, LEGAL-01, PERF-06]
@@ -125,7 +125,7 @@ lifecycle_cases:
       - tabs.onActivated
       - window.focus
     native_control_messages_bound: "At most 1 coalesced GetSiteStatus control check per visibility/focus/tab-activation return; 0 per-item status messages."
-    stale_response_behavior: "While GetSiteStatus is in flight, returning pages apply no new dimming; on revision advance, stopAndReveal immediately reveals dimmed items and detaches observers, reEvaluateCached re-evaluates cached probabilities without inference, reClassify dispatches revealAll (preserving manual reveals) before re-submitting visible items, and updateWaitSettings updates timeouts/windows without wiping cache."
+    stale_response_behavior: "While GetSiteStatus is in flight, returning pages apply no new dimming; on revision advance, stopAndReveal immediately reveals dimmed items and detaches observers, reEvaluateCached re-evaluates cached probabilities without inference, reClassify dispatches revealAll (preserving manual reveals) before re-submitting visible items, and updateWaitSettings propagates DecisionWaitSettingsDTO (timeout, lateDecisionAction, window, lookahead, maxVisible, per-minute cap, cache size) without wiping cache (except trimming or clearing when cacheEntries shrinks/equals 0)."
     gates: [SITE-01, LEGAL-01, PERF-06]
     closing_experiment:
       task: "023"
@@ -169,7 +169,7 @@ interleavings:
 
   - id: before_presentation_or_commit
     phase: "Disablement or agreement withdrawal committed after decode completed and before page DOM presentation"
-    deciding_authority: "Native pre-reply durable revision check decides last before issuing any dim decision; content script presentation guard enforces revision, activationToken, pageSessionId, contentRevision, reveal precedence, deadline, and refreshPending == false immediately before DOM mutation"
+    deciding_authority: "Native pre-reply durable revision check decides last before issuing any dim decision; content script page_side_presentation_guard enforces revision, activationToken, pageSessionId, contentRevision, reveal precedence, timeout_ms deadline (unless lateDecisionAction == dimWhenReady per ADR-0097), and refreshPending == false immediately before DOM mutation"
     native_pre_decision_check_decides_last: true
     expected_page_behavior: "For popup changes, SiteStateChanged(stopAndReveal) advances page state to inert so any late PresentationCommand(dim) from the older revision is rejected as Stale. For app-side changes while a reply is already crossing IPC, pending focus/visibility refresh blocks new dimming until GetSiteStatus returns the newer revision and stopAndReveal clears any dimmed item immediately."
     durable_write_behavior: "No release makes a browsing-content durable write (ADR-0081); settings writes keep their atomic pre-commit check, which is independent of stopping DOM extraction or page presentation."
@@ -184,7 +184,7 @@ separated_concerns:
 
   - id: prevent_stale_inference_or_dimming
     summary: "Preventing native inference execution or DOM dimming under stale authorization or revision"
-    mechanism: "Every ItemBatch/Warmup/Window carries expectedEffectiveRevision and activationToken; native handler verifies durable App Group EffectiveStateRevision before starting decode and again immediately before returning any ItemDecision/dim (returning StaleRevision + stopAndReveal on mismatch), and content script checks effectiveRevision, activationToken, pageSessionId, contentRevision, manual-reveal state, deadline, and refreshPending == false immediately before DOM mutation."
+    mechanism: "Every ItemBatch/Warmup/Window carries expectedEffectiveRevision and activationToken; native handler verifies durable App Group EffectiveStateRevision before starting decode and again immediately before returning any ItemDecision/dim (returning StaleRevision + stopAndReveal on mismatch), and content script applies page_side_presentation_guard (effectiveRevision, activationToken, pageSessionId, contentRevision, manual-reveal state, timeout_ms deadline unless lateDecisionAction == dimWhenReady per ADR-0097, and refreshPending == false) immediately before DOM mutation."
     gates: [SITE-01, LEGAL-01, PERF-06]
     proves_other_concerns: false
     why_separate: "Rejecting stale inference or dimming in the native handler or presentation guard does not by itself prove the content script detached its DOM observers or stopped extracting items."

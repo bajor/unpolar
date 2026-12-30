@@ -156,9 +156,11 @@ struct UnpolarIOSSettingsTests {
         Self.assertZeroPrivatePreferenceCopy(excluding: dir, defaultsKeysBefore: defaultsKeysBefore)
     }
 
-    /// @task-040 @REQ-EFFICIENCY @entry-platform-apple-20261228-01 @entry-platform-apple-ios-20261228-01
+    /// @task-040 @task-040a @REQ-EFFICIENCY @REQ-AGENCY
+    /// @entry-platform-apple-20261228-01 @entry-platform-apple-ios-20261228-01
+    /// @entry-platform-apple-20261230-03 @entry-platform-apple-ios-20261230-02
     @MainActor
-    @Test("B6 H1: Controller refuses overflow timeout input without trapping and persists valid window=3")
+    @Test("B6/B2/B3 H1: Controller enforces all 7 v2 bounds and confirmation reset")
     func decisionSettingsOverflowRefusalAndCommit() throws {
         let dir = try Self.makeTempDir("b6-h1")
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -170,26 +172,145 @@ struct UnpolarIOSSettingsTests {
             appGroupOverride: dir
         )
 
-        // H1 regression: 9223372036854776 fits in Int64 but overflows * 1000; must refuse without trapping.
-        controller.timeoutSecondsInput = "9223372036854776"
-        controller.windowItemsInput = "10"
-        controller.cacheEntriesInput = "2000"
+        #expect(controller.snapshot.isWaitSettingsDefault == true)
+        #expect(controller.tuningSummary.isEmpty && controller.tuningSummary.hints.isEmpty)
+
+        Self.fillDraft(controller, timeout: "9223372036854776", window: "10", look: "3", maxVis: "16")
         controller.saveDraftDecisionSettings()
-        #expect(
-            controller.decisionSettingsError
-                == .timeoutOutOfRange(minSeconds: 3, maxSeconds: 30, stepSeconds: 1)
+        let overflowErr = AppDecisionSettingsErrorKind.timeoutOutOfRange(
+            minSeconds: 1, maxSeconds: 60, stepSeconds: 1
         )
+        #expect(controller.decisionSettingsError == overflowErr)
         #expect(controller.snapshot.effectiveRevision.decisionSettingsRevision == 0)
 
+        controller.timeoutSecondsInput = String(Int.max)
+        controller.stepTimeoutSeconds(by: 1)
+        #expect(controller.timeoutSecondsInput == "60")
+        controller.timeoutSecondsInput = String(Int.min)
+        controller.stepTimeoutSeconds(by: -1)
+        #expect(controller.timeoutSecondsInput == "1")
+
         controller.timeoutSecondsInput = "5"
-        controller.windowItemsInput = "3"
-        controller.cacheEntriesInput = "2000"
+        controller.lateDecisionActionInput = .dimWhenReady
+        controller.windowItemsInput = "8"
+        controller.stepTimeoutSeconds(by: 1)
+        #expect(
+            controller.lateDecisionActionInput == .dimWhenReady && controller.windowItemsInput == "8"
+                && controller.timeoutSecondsInput == "6"
+                && controller.snapshot.effectiveRevision.decisionSettingsRevision == 0
+        )
+
+        Self.fillDraft(controller, timeout: "5", window: "2", look: "3", maxVis: "16")
         controller.saveDraftDecisionSettings()
-        #expect(controller.decisionSettingsError == nil)
-        #expect(controller.snapshot.effectiveRevision.decisionSettingsRevision == 1)
-        #expect(controller.snapshot.waitSettings.windowItems == 3)
-        #expect(controller.snapshot.waitSettings.lookaheadItems == 3)
+        #expect(controller.decisionSettingsError == .lookaheadExceedsWindow(lookahead: 3, window: 2))
+
+        Self.fillDraft(
+            controller, timeout: "12", window: "3", look: "2", maxVis: "8", cap: "45", cache: "150",
+            dimWhenReady: true
+        )
+        controller.saveDraftDecisionSettings()
+        let snap1 = controller.snapshot
+        #expect(controller.decisionSettingsError == nil && !snap1.isWaitSettingsDefault)
+        #expect(snap1.effectiveRevision.decisionSettingsRevision == 1)
+        #expect(snap1.waitSettings.lateDecisionAction == .dimWhenReady)
+        #expect(snap1.waitSettings.cacheEntries == 150)
+
+        controller.confirmResetDecisionSettingsToDefaults()
+        let snap2 = controller.snapshot
+        #expect(snap2.effectiveRevision.decisionSettingsRevision == 2 && snap2.isWaitSettingsDefault)
+        #expect(snap2.waitSettings.timeoutMs == 5000)
     }
+
+    /// @task-040a @REQ-EFFICIENCY @REQ-AGENCY
+    /// @entry-platform-apple-20261230-03 @entry-platform-apple-ios-20261230-02
+    @MainActor
+    @Test("B5: Local Tuning Stats render, reset across generations, and resolve info/hint copy")
+    func localTuningStatsAndLocalizedInfoCopy() throws {
+        let dir = try Self.makeTempDir("040a-b5")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let controller = UnpolarAppComposition.makeSiteSettingsController(
+            currentDocuments: try Self.makeDocs(),
+            catalog: try Self.makeFixtureCatalog(),
+            modelReadinessProvider: { .ready },
+            appGroupOverride: dir
+        )
+
+        let sensitiveDir = dir.appendingPathComponent("Sensitive", isDirectory: true)
+        try FileManager.default.createDirectory(at: sensitiveDir, withIntermediateDirectories: true)
+        let statsJSON = Self.seededTuningStatsJSON
+        let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: dir)
+        let g0URL = sensitiveDir.appendingPathComponent("inference-stats-g0.json")
+        try Data(statsJSON.utf8).write(to: g0URL)
+        controller.refreshTuningStats()
+        #expect(!controller.tuningSummary.isEmpty && controller.tuningSummary.hints.count == 2)
+        let readStats = try stores.filterSettings.inferenceStats.read(generation: 0).get()
+        if case .present(let loadedStats) = readStats {
+            let writeRes = stores.filterSettings.inferenceStats.write(loadedStats, role: .extensionHandler)
+            #expect(writeRes == .success(loadedStats))
+        }
+        guard case .success(let audit) = stores.appGroup.inspectLayout() else {
+            Issue.record("Expected AppGroup layout audit success")
+            return
+        }
+        let statsAudit = try #require(
+            audit.sensitiveEntries.first { $0.relativePath == "Sensitive/inference-stats-g0.json" }
+        )
+        #expect(statsAudit.isExcludedFromBackup)
+        #if !targetEnvironment(simulator)
+            #expect(statsAudit.fileProtectionClass == FileProtectionType.complete.rawValue)
+        #endif
+
+        controller.resetTuningStats()
+        #expect(controller.snapshot.statsResetGeneration == 1 && controller.tuningSummary.isEmpty)
+        try Data(statsJSON.utf8).write(to: g0URL)
+        controller.refreshTuningStats()
+        #expect(controller.tuningSummary.isEmpty)
+
+        let badURL = sensitiveDir.appendingPathComponent("decision-settings.v1.r00000000000000000009.json")
+        try Data("{corrupt".utf8).write(to: badURL)
+        controller.refreshTuningStats()
+        #expect(controller.snapshot.statsResetGeneration == nil && controller.tuningSummary.isEmpty)
+
+        for topic in DecisionSettingInfoTopic.allCases {
+            #expect(!UnpolarSettingsLocalization.infoTitle(for: topic).isEmpty)
+            #expect(!UnpolarSettingsLocalization.infoBody(for: topic).isEmpty)
+        }
+        for hint in UnpolarAppComposition.TuningHint.allCases {
+            #expect(!UnpolarSettingsLocalization.tuningHintMessage(for: hint).isEmpty)
+        }
+    }
+}
+
+extension UnpolarIOSSettingsTests {
+    @MainActor
+    private static func fillDraft(
+        _ controller: AppSiteSettingsController,
+        timeout: String,
+        window: String,
+        look: String,
+        maxVis: String,
+        cap: String = "60",
+        cache: String = "2000",
+        dimWhenReady: Bool = false
+    ) {
+        controller.timeoutSecondsInput = timeout
+        controller.windowItemsInput = window
+        controller.lookaheadItemsInput = look
+        controller.maxVisibleItemsInput = maxVis
+        controller.classificationCapInput = cap
+        controller.cacheEntriesInput = cache
+        if dimWhenReady { controller.lateDecisionActionInput = .dimWhenReady }
+    }
+
+    private static let seededTuningStatsJSON =
+        #"{"cacheCapacityEntries":2000,"cacheCurrentEntries":400,"cacheEvictions":30,"#
+        + #""cacheHits":10,"cacheMisses":25,"capPerMinuteDeferCount":6,"decodedCount":25,"#
+        + #""expiredBeforeStartCount":2,"governorStepDownCount":4,"lateCacheOnlyCount":8,"#
+        + #""lateDimmedCount":3,"latencyBuckets":[0,2,4,4,4,6,4,1],"memoryCacheDropCount":2,"#
+        + #""onTimeCount":14,"prefetchedEnteredViewportCount":2,"prefetchedOffScreenCount":20,"#
+        + #""resetGeneration":0,"schemaVersion":1,"thermalOrLowPowerPauseCount":1,"#
+        + #""totalDecodeMs":135000,"visibleWaitedForDecodeCount":12}"#
 }
 
 /// @task-045a @REQ-SITE-CHOICE @entry-platform-apple-20261229-03 @entry-platform-apple-ios-20261229-02

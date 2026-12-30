@@ -474,3 +474,85 @@ struct R1ContractBoundaryHardeningTests {
         }
     }
 }
+
+/// @task-040a @REQ-AGENCY @REQ-EFFICIENCY @entry-shared-contracts-20261230-02
+@Suite("040a v2 DecisionWait and Prefetch Contracts @task-040a")
+struct DecisionWaitV2ContractTests {
+    /// @task-040a @REQ-AGENCY @REQ-EFFICIENCY @entry-shared-contracts-20261230-02
+    @Test("A2 040a v2 waitSettings bounds and remainingMs<=60000 in Swift @task-040a")
+    func v2DecisionWaitBoundsInSwift() throws {
+        let minDTO = try DecisionWaitSettingsDTO(
+            timeoutMs: 1000, lateDecisionAction: .dimWhenReady, windowItems: 0,
+            lookaheadItems: 0, maxVisibleItems: 1, classificationCapPerMinute: 10, cacheEntries: 0
+        )
+        #expect(minDTO.lateDecisionAction == .dimWhenReady && minDTO.cacheEntries == 0)
+
+        let nonMultipleCache = try DecisionWaitSettingsDTO(
+            timeoutMs: 60_000, lateDecisionAction: .keepVisibleCacheOnly, windowItems: 20,
+            lookaheadItems: 10, maxVisibleItems: 16, classificationCapPerMinute: 120, cacheEntries: 150
+        )
+        #expect(nonMultipleCache.cacheEntries == 150)
+
+        #expect(throws: ContractDecodeError.self) {
+            _ = try DecisionWaitSettingsDTO(
+                timeoutMs: 0, windowItems: 10, lookaheadItems: 3, cacheEntries: 2000
+            )
+        }
+        #expect(throws: ContractDecodeError.self) {
+            _ = try DecisionWaitSettingsDTO(
+                timeoutMs: 5000, windowItems: 2, lookaheadItems: 3, cacheEntries: 2000
+            )
+        }
+        #expect(throws: ContractDecodeError.self) {
+            _ = try DecisionWaitSettingsDTO(
+                timeoutMs: 5000, windowItems: 10, lookaheadItems: 3, maxVisibleItems: 0,
+                classificationCapPerMinute: 60, cacheEntries: 2000
+            )
+        }
+        #expect(throws: ContractDecodeError.self) {
+            _ = try DecisionWaitSettingsDTO(
+                timeoutMs: 5000, windowItems: 10, lookaheadItems: 3, maxVisibleItems: 16,
+                classificationCapPerMinute: 62, cacheEntries: 2000
+            )
+        }
+        #expect(throws: ContractDecodeError.self) { _ = try RemainingMs(60_001) }
+        _ = try RemainingMs(60_000)
+    }
+
+    /// @task-040a @REQ-AGENCY @REQ-EFFICIENCY @entry-shared-contracts-20261230-02
+    @Test("A2 040a v2 fixtures, prefetch delta, and new UndecidedReason cases @task-040a")
+    func v2FixturesAndPrefetchDeltaRoundTripInSwift() throws {
+        let v2Fixtures = [
+            "valid/get_site_status_response_v2_custom.json",
+            "valid/item_batch_v2_bounds.json",
+            "valid/item_batch_response_v2_reasons.json",
+            "valid/window_update_prefetch_delta.json",
+        ]
+        for relPath in v2Fixtures {
+            let raw = Array(try Data(contentsOf: sharedFixturesDir().appendingPathComponent(relPath)))
+            let decoded = try ContractCodec.decodeMessage(utf8Bytes: raw)
+            #expect(ContractCodec.encodeMessage(decoded) == raw, "Round-trip mismatch for \(relPath)")
+        }
+
+        let reasonsPath = sharedFixturesDir().appendingPathComponent(
+            "valid/item_batch_response_v2_reasons.json"
+        )
+        let reasonsMsg = try ContractCodec.decodeMessage(utf8Bytes: Array(try Data(contentsOf: reasonsPath)))
+        guard case .nativeResponse(.itemBatch(let batchResp)) = reasonsMsg.body else {
+            Issue.record("Expected ItemBatchResponse")
+            return
+        }
+        #expect(batchResp.results.map(\.decision) == [.undecided(.capReached), .undecided(.lateCacheOnly)])
+
+        let winPath = sharedFixturesDir().appendingPathComponent("valid/window_update_prefetch_delta.json")
+        let winRaw = try String(contentsOf: winPath, encoding: .utf8)
+        let negativeDelta = winRaw.replacingOccurrences(
+            of: "\"prefetchedEnteredViewportDelta\":2",
+            with: "\"prefetchedEnteredViewportDelta\":-1"
+        )
+        #expect(negativeDelta != winRaw)
+        #expect(throws: ContractDecodeError.self) {
+            _ = try ContractCodec.decodeMessage(utf8Bytes: Array(negativeDelta.utf8))
+        }
+    }
+}

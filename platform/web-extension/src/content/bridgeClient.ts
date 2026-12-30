@@ -6,7 +6,7 @@
 import {
   CURRENT_CONTRACT_SCHEMA_VERSION,
   type ExtensionMessage,
-  decodePageStateResponseObject,
+  decodeDefaultPageStateResponseObject,
   formatContractSchemaVersion,
 } from "@unpolar/shared-contracts";
 
@@ -73,7 +73,7 @@ function validatePageStateReply(
       1,
     );
   }
-  const decoded = decodePageStateResponseObject(rawReply);
+  const decoded = decodeDefaultPageStateResponseObject(rawReply);
   if (!decoded.ok) return failedOutcome(REJ, mapContractDecodeError(decoded.error, reqId), 1);
   if (decoded.value.requestId !== reqId || decoded.value.pageSessionId !== sessionId) {
     return fail(REJ, "correlation_mismatch", "requestId", reqId, 1);

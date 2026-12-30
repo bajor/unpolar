@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "repository": "https://github.com/bajor/unpolar-architecture.git",
-  "commit": "f55ea5ebf96d4fa0743f482bcb8aa2336594e875",
+  "commit": "fd85ce3de8516c1109649b207fb45009654ae5ca",
   "source_dir": "docs",
   "target_dir": "docs/architecture",
-  "file_count": 702,
-  "tree_sha256": "7ca7b79b33e89e9401ab0b9258b85d9f3e268afca0f6ccceaaeb0253ff24fa5c",
+  "file_count": 705,
+  "tree_sha256": "c63219aaa35340c20604033a353dd42baae784a388e427924f58337be58aaa91",
   "upstream_external_targets": [
     ".agents/skills/implement-next-r1-ticket/SKILL.md",
     ".agents/skills/verify-performance-sync/SKILL.md",
@@ -33,15 +33,15 @@
     },
     {
       "path": "02-product-business-architecture.md",
-      "sha256": "d694a7eca60d6b7b95a5c32d014dddd23d17c8c727408f8b2d533081dfebed33"
+      "sha256": "fd8b3aa3c7e5ea48489ae48932781bb721de7a9d35d0f84cdc3d7414252e6473"
     },
     {
       "path": "03-system-context.md",
-      "sha256": "c6c6460f9a0348246886a9f84d1ef629cdcc391454766b61172ed36730de6e7b"
+      "sha256": "6fd45559bec0e5ad4be9d5b48300a7f0d9e4538f97b01bb417c10c560ac4ed84"
     },
     {
       "path": "04-component-architecture.md",
-      "sha256": "dfb302ecf6eb22eecb44593dde5674bda06644cbe708d12e2d854b3c5a2e3c11"
+      "sha256": "b12dd29b220b229927a3a179cc2fec359df5df02f0ac57fdd5dfd206f69b5137"
     },
     {
       "path": "05-monorepo.md",
@@ -49,11 +49,11 @@
     },
     {
       "path": "06-plugin-architecture.md",
-      "sha256": "6f4536f1f9c49e1094c84b89a0ff13538008f398daab99339859b509ef72cc99"
+      "sha256": "3d47bac3da6c0981b2e22cba0e21f508eb8e8524700c143abb038d739b9caa5b"
     },
     {
       "path": "07-module-catalog-contracts.md",
-      "sha256": "c8d69ed24d3431096d5eb2c5d4ff68d480829131f32e8f6305bceb06bd54dd04"
+      "sha256": "5a8c285adada16280cf46ad0cc1ad33dbf448fbae733dfa39b010139e0500e0e"
     },
     {
       "path": "08-ml-architecture.md",
@@ -61,7 +61,7 @@
     },
     {
       "path": "09-data-architecture.md",
-      "sha256": "716675cc9133cf84777916e086709137f76135cb8b1e9568e95b270f6570c40b"
+      "sha256": "e70075663b1e319c8d289b3164c0bde4feebb757cab07e77e25b69aa937e2ada"
     },
     {
       "path": "10-critical-data-flows.md",
@@ -89,7 +89,7 @@
     },
     {
       "path": "20-enforcement.md",
-      "sha256": "c2022fd70e5caa60d7560a1d2434e425fe4807631e6729b2550a79cacde1026c"
+      "sha256": "d38e697fb373a6af83ba2aeab3a69ab3ba25eee7572b524495ad0c3b8b7f7554"
     },
     {
       "path": "21-skills.md",
@@ -117,15 +117,15 @@
     },
     {
       "path": "29-device-performance.md",
-      "sha256": "2680778e92a0c3a88a5abaa5cf89dc55c6f6763dcb48521cf6698f0911d83fb0"
+      "sha256": "da1bb553b7db3f0e12905f1a004db6afa75c27a7f266254fb7f5128cb8d38139"
     },
     {
       "path": "30-inference-placement.md",
-      "sha256": "39c24d049a505dc3ed8c1c3c5a5a0d8add117a53301a7a9cff25d5643e1adab7"
+      "sha256": "a36ce79444d81ce1f44faebc255657926a826715c1dd0bd0257932be5b3731f6"
     },
     {
       "path": "31-privacy-consent-and-legal-notices.md",
-      "sha256": "224fae01374ff5ea182ae5e4db228ec48c4de58cd301041e47713957a0566903"
+      "sha256": "c5ded2d1187bd27158d85f0fb4f5d88a2f07082bdc8f8a330962de1d581adf7d"
     },
     {
       "path": "32-secure-training-model-delivery.md",
@@ -321,7 +321,7 @@
     },
     {
       "path": "adr/0057-five-seconds-per-post.md",
-      "sha256": "6345240e4a8bdb4aea1bf1e00b788f2db19b89a3e16f6e4123caf6537b1b257a"
+      "sha256": "49276eaa4d1022742b674a00f1b6bdf60ea052d1d57a06f89e1a67b39b741a81"
     },
     {
       "path": "adr/0058-premium-collection-and-training.md",
@@ -349,7 +349,7 @@
     },
     {
       "path": "adr/0064-architecture-review-hardening.md",
-      "sha256": "a70bce6d22bad9694d774c3576ecbf49bd20dd6017dc12701b5a000e843f28bd"
+      "sha256": "e6e808e1e3baeb3a6c6932c17ded42596c71420c93062c51a099bbcb53086844"
     },
     {
       "path": "adr/0065-single-mobile-floor-device.md",
@@ -478,6 +478,10 @@
     {
       "path": "adr/0096-r2-r3-formal-engine-classification-parity-verification.md",
       "sha256": "fa9b60e73131822f86812ae1d4c1962a55ef1c2c8add6bdd42bc46b17f4e3577"
+    },
+    {
+      "path": "adr/0097-r1-advanced-inference-settings-and-local-tuning-stats.md",
+      "sha256": "3bce8f720c098ff9cd8d924a76293cee97ce8e3563eda456c04c599e27a37639"
     },
     {
       "path": "context/glossary.md",
@@ -1025,11 +1029,11 @@
     },
     {
       "path": "r1-delivery/HANDOFF.md",
-      "sha256": "f58cf617450549361cd35efc0df64f84600d4dbc4a3d92642d1c8c3919f8f611"
+      "sha256": "b4b06a0c5c2012660a9e618f0a060ac79d70e4bee28b64b1a9e465e3f3cfb65c"
     },
     {
       "path": "r1-delivery/README.md",
-      "sha256": "f998e7fff8a1a04e68e66d99f7b867bc7c57c53f5e43d6a7c23bc890218588e5"
+      "sha256": "7d9af03549ea1040f2e024b8fbfa30f0ad102ec7127011f4f233b1dd64ca6ffd"
     },
     {
       "path": "r1-delivery/agent-protocol.md",
@@ -1045,7 +1049,7 @@
     },
     {
       "path": "r1-delivery/r1-delivery-contract.md",
-      "sha256": "f2ab6989182222ab751239f1b82e4d0e389bd3c5b270e68d65c864143429fde4"
+      "sha256": "4687e7ee0f60f156574f2c2f134774f2fc87a9dc29c97dfefbc47d1fb470114b"
     },
     {
       "path": "r1-delivery/tasks/001-bdd-r1-delivery-contract.md",
@@ -1440,8 +1444,16 @@
       "sha256": "7dec2f2f2745b9a69a84ef5a53d0b23bdb927f0e59a1ce4f35099ed1129b1d1f"
     },
     {
+      "path": "r1-delivery/tasks/040a-advanced-settings-and-tuning-stats-ui.md",
+      "sha256": "f8cf38122db781ce5363214351838be98e4745d72875e874311f9fc62b19efb4"
+    },
+    {
+      "path": "r1-delivery/tasks/040a-bdd-advanced-settings-and-tuning-stats-ui.md",
+      "sha256": "84528a593bb6ea4c7cf671c415b2845bf5d527664e19785fb613caac1071b465"
+    },
+    {
       "path": "r1-delivery/tasks/041-agreement-and-withdrawal-ui.md",
-      "sha256": "e7e905acbb8943cab316c0f58a1948a3044d02842ce65ead7d2e140bb83f52c8"
+      "sha256": "083f78e0c543f46031ac006167dde7cdae5d96f865970bfa422ff26d94cc5cf6"
     },
     {
       "path": "r1-delivery/tasks/041-bdd-agreement-and-withdrawal-ui.md",
@@ -1449,15 +1461,15 @@
     },
     {
       "path": "r1-delivery/tasks/041a-app-shell-setup-and-reset.md",
-      "sha256": "76d3366218db9141931365aa332b86cefb6b63dcc15439cfbd1fa9c1629caf65"
+      "sha256": "dd80a796f8619ba2a0f1479a49a8c283ab9b850714678ddb300f128cf621506d"
     },
     {
       "path": "r1-delivery/tasks/041b-ios-app-e2e-shell-and-pre-push-hook.md",
-      "sha256": "087378c6329a90a056892742dd6234a00edc87f7421b170b644caf4e05ef1165"
+      "sha256": "3e8cbf86cda9df28950dc8bcfb34ff946ca71662bc7d008af450cfeff7fefc60"
     },
     {
       "path": "r1-delivery/tasks/041c-macos-app-e2e-shell-pre-push.md",
-      "sha256": "d59f21becd4c5065d9e58bcb1bf997518094e17dd5c8a6d3bc62e8b7b0d0b8e5"
+      "sha256": "9b77e22caa9720d4505933a847ca11a99d6d5fd88e128be3cdc76bd9fd189ed4"
     },
     {
       "path": "r1-delivery/tasks/042-bdd-page-activation-and-refresh.md",
@@ -1573,7 +1585,7 @@
     },
     {
       "path": "r1-delivery/tasks/057-storage-and-privacy-audit.md",
-      "sha256": "3891e4a024f700e2ac6a3a327a99561a31b2854f991de6355ab0d6520607f79c"
+      "sha256": "f001e645e852626e23751bc41abbf5975cc104f7b62d0fdcf0281aad1d2950e2"
     },
     {
       "path": "r1-delivery/tasks/058-bdd-update-and-migration-recovery.md",
@@ -1581,7 +1593,7 @@
     },
     {
       "path": "r1-delivery/tasks/058-update-and-migration-recovery.md",
-      "sha256": "2b175befd34694d3b3887b67461739c36c2e712aed93f932a1d8670a8d36af5a"
+      "sha256": "cbdf0b0a3060bd6749ee80044fd3754739d0a3b0e44bb895f23b901ad3dd1eb3"
     },
     {
       "path": "r1-delivery/tasks/059-bdd-collection-performance-qualification.md",
@@ -1881,11 +1893,11 @@
     },
     {
       "path": "r1-delivery/tasks/072a-bdd-pin-engine-and-serve-port.md",
-      "sha256": "6eb6e926eb6d2e44fa1954170354f522d01bd1b09a171fef896337d3df53df30"
+      "sha256": "fa2f46bc43be5d1cb493d292ad54ac9b8958451146a3b8a696e6c49a35447193"
     },
     {
       "path": "r1-delivery/tasks/072a-pin-engine-and-serve-port.md",
-      "sha256": "ae190f346e52b61280018ad1253780f03a047548e51e4d686715c4db7f90e0a0"
+      "sha256": "d8d85868ccedb07d574bb65457881d1eb6754d815652c88d15fc67126bad136b"
     },
     {
       "path": "r1-delivery/tasks/072m-bdd-macos-persistent-xpc-inference-service.md",
@@ -1929,19 +1941,19 @@
     },
     {
       "path": "r1-delivery/tasks/075-bdd-dim-reveal-and-presentation.md",
-      "sha256": "a8aa9726d1ddaf58c3cd166dce1f4cc9a22d3e562a41437a5e9bccc117167e8a"
+      "sha256": "f95e96be00f1ebd0ee4a643f86ebcaa954709938aebf5d72a20019046dc6d51b"
     },
     {
       "path": "r1-delivery/tasks/075-dim-reveal-and-presentation.md",
-      "sha256": "4289f4dd348698f533e9265f67d90a1e3993088d8e913da9163e3014da227647"
+      "sha256": "d11e72cda1b92ffd3a2d942cda77d75257e9e8c329b5d0ed544655278783a733"
     },
     {
       "path": "r1-delivery/tasks/076-bdd-memory-guard-and-governor.md",
-      "sha256": "c9e0020cbb53469f19ad0628ba270c0b49af26901e23e46626faa3fa0ca98603"
+      "sha256": "bd194ce7349ba9874490341c0135a15419b507626cae84829e4ab01e9c48a537"
     },
     {
       "path": "r1-delivery/tasks/076-memory-guard-and-governor.md",
-      "sha256": "be666a1bc38b78a7d57994cf4c953ac645cee7ef3c34fe2fdae7900a550a8719"
+      "sha256": "ee9d8dafc1d38a60e429ebb667d5f02d5e3bbffae3ae6383f3ccf4d8b694ed9f"
     },
     {
       "path": "r1-delivery/tasks/077-bdd-model-import-and-rollback.md",
@@ -1957,7 +1969,7 @@
     },
     {
       "path": "r1-delivery/tasks/078-decision-runtime-qualification.md",
-      "sha256": "1237a891a97aacb60f7f4a2966ab10f363d18c7e925be2188e3a591d6b7752c7"
+      "sha256": "141696161df017186ed48744cdc3d0788e5f49b805cc13cfb82f6084a56621e8"
     },
     {
       "path": "r1-delivery/tasks/078a-bdd-measure-every-push.md",
@@ -2005,7 +2017,7 @@
     },
     {
       "path": "r1-delivery/tasks/079-inference-performance-qualification.md",
-      "sha256": "31d33bff2e2e98be7d96129a25cd112b62465cec6f44a2fef2989a471869cc56"
+      "sha256": "7369861a076ce6790ced1c733ef6f6df3785cd2f914d276a6483b2f1fc6138e5"
     },
     {
       "path": "r1-delivery/tasks/080-bdd-site-document-contract.md",
@@ -2705,7 +2717,7 @@
     },
     {
       "path": "specs/budgets.example.yaml",
-      "sha256": "d0baa4005b18612804c44b0c6a405ab967119a288431eee5a11ff081977f3d60"
+      "sha256": "a793c590b7b95da7d3fcb6c6280db65e29cec93057a9b339467c214ece843cb5"
     },
     {
       "path": "specs/ci.example.yml",
@@ -2789,7 +2801,7 @@
     },
     {
       "path": "specs/r1-delivery-contract.yaml",
-      "sha256": "ce14754b56764c2bb4f2c7714c563c020ad26a85379d9628ddb93602db173c90"
+      "sha256": "43d714fed7313af0d62c4382e282fe3fd4869b6a21f770f7220edd76ba1c1c97"
     },
     {
       "path": "specs/r2-delivery-contract.yaml",
@@ -2821,7 +2833,7 @@
     },
     {
       "path": "specs/state-freshness-contract.yaml",
-      "sha256": "b0b493072d988d97f7f6f2216e4cf32bdeae94d8629489a8a935dfc8f563433d"
+      "sha256": "ba4f25e7a03758b7dd13521443be74c5acd68c5f0c62c37bc55eb5ea61e451ae"
     },
     {
       "path": "specs/supported-tokenizers.example.yaml",

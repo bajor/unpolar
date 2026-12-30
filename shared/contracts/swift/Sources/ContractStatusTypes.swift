@@ -83,19 +83,77 @@ public enum ConsentStatus: String, Equatable, Hashable, Sendable, CaseIterable {
     case outdated
 }
 
-/// Bounded wait/window/cache settings mirrored into extension status responses (`perf/budgets.yaml`).
+/// Closed policy for handling an in-flight visible-post decision completing after `timeoutMs` (`ADR-0097`).
+public enum LateDecisionAction: String, Equatable, Hashable, Sendable, CaseIterable {
+    case keepVisibleCacheOnly
+    case dimWhenReady
+}
+
+/// Bounded wait/window/queue/cache settings mirrored into extension status responses (`perf/budgets.yaml`, `ADR-0097`).
 public struct DecisionWaitSettingsDTO: Hashable, Sendable {
     public let timeoutMs: Int
+    public let lateDecisionAction: LateDecisionAction
     public let windowItems: Int
     public let lookaheadItems: Int
+    public let maxVisibleItems: Int
+    public let classificationCapPerMinute: Int
     public let cacheEntries: Int
 
     public init(
         timeoutMs: Int,
+        lateDecisionAction: LateDecisionAction = .keepVisibleCacheOnly,
         windowItems: Int,
         lookaheadItems: Int,
+        maxVisibleItems: Int = 16,
+        classificationCapPerMinute: Int = 60,
         cacheEntries: Int,
         limits: ResolvedContractLimits = ContractLimits.fixtureDefaults
+    ) throws(ContractDecodeError) {
+        try Self.validateTimeoutAndWindow(
+            timeoutMs: timeoutMs,
+            windowItems: windowItems,
+            lookaheadItems: lookaheadItems,
+            limits: limits
+        )
+        try Self.validateQueueAndCache(
+            maxVisibleItems: maxVisibleItems,
+            classificationCapPerMinute: classificationCapPerMinute,
+            cacheEntries: cacheEntries,
+            limits: limits
+        )
+        self.timeoutMs = timeoutMs
+        self.lateDecisionAction = lateDecisionAction
+        self.windowItems = windowItems
+        self.lookaheadItems = lookaheadItems
+        self.maxVisibleItems = maxVisibleItems
+        self.classificationCapPerMinute = classificationCapPerMinute
+        self.cacheEntries = cacheEntries
+    }
+
+    public static let r1Default: DecisionWaitSettingsDTO = {
+        let lim = ContractLimits.fixtureDefaults
+        guard
+            let dto = try? DecisionWaitSettingsDTO(
+                timeoutMs: lim.timeoutMsDefault,
+                lateDecisionAction: .keepVisibleCacheOnly,
+                windowItems: lim.windowItemsDefault,
+                lookaheadItems: lim.lookaheadItemsDefault,
+                maxVisibleItems: lim.windowMaxVisibleItems,
+                classificationCapPerMinute: lim.classificationCapPerMinuteDefault,
+                cacheEntries: lim.cacheEntriesDefault,
+                limits: lim
+            )
+        else {
+            preconditionFailure("Default R1 DecisionWaitSettingsDTO must always construct.")
+        }
+        return dto
+    }()
+
+    private static func validateTimeoutAndWindow(
+        timeoutMs: Int,
+        windowItems: Int,
+        lookaheadItems: Int,
+        limits: ResolvedContractLimits
     ) throws(ContractDecodeError) {
         guard timeoutMs >= limits.timeoutMsMin,
             timeoutMs <= limits.timeoutMsMax,
@@ -107,31 +165,60 @@ public struct DecisionWaitSettingsDTO: Hashable, Sendable {
                 detail: "timeoutMs out of range [\(limits.timeoutMsMin), \(limits.timeoutMsMax)]."
             )
         }
-        guard windowItems >= 1, windowItems <= limits.windowMaxBelowItems else {
+        guard windowItems >= 0, windowItems <= limits.windowMaxBelowItems else {
             throw ContractDecodeError(
                 code: .invalidNumber,
                 field: "windowItems",
-                detail: "windowItems must be in [1, \(limits.windowMaxBelowItems)]."
+                detail: "windowItems must be in [0, \(limits.windowMaxBelowItems)]."
             )
         }
-        guard lookaheadItems >= 1, lookaheadItems <= windowItems else {
+        let maxLookahead = min(limits.lookaheadItemsMax, windowItems)
+        guard lookaheadItems >= 0, lookaheadItems <= maxLookahead else {
             throw ContractDecodeError(
                 code: .invalidNumber,
                 field: "lookaheadItems",
-                detail: "lookaheadItems must be in [1, \(windowItems)]."
+                detail: "lookaheadItems must be in [0, \(maxLookahead)]."
             )
         }
-        guard cacheEntries >= limits.cacheEntriesMin, cacheEntries <= limits.cacheEntriesMax else {
+    }
+
+    private static func validateQueueAndCache(
+        maxVisibleItems: Int,
+        classificationCapPerMinute: Int,
+        cacheEntries: Int,
+        limits: ResolvedContractLimits
+    ) throws(ContractDecodeError) {
+        guard maxVisibleItems >= 1, maxVisibleItems <= limits.windowMaxVisibleItems else {
+            throw ContractDecodeError(
+                code: .invalidNumber,
+                field: "maxVisibleItems",
+                detail: "maxVisibleItems must be in [1, \(limits.windowMaxVisibleItems)]."
+            )
+        }
+        guard classificationCapPerMinute >= limits.classificationCapPerMinuteMin,
+            classificationCapPerMinute <= limits.classificationCapPerMinuteMax,
+            (classificationCapPerMinute - limits.classificationCapPerMinuteMin)
+                % limits.classificationCapPerMinuteStep == 0
+        else {
+            let minCap = limits.classificationCapPerMinuteMin
+            let maxCap = limits.classificationCapPerMinuteMax
+            let stepCap = limits.classificationCapPerMinuteStep
+            throw ContractDecodeError(
+                code: .invalidNumber,
+                field: "classificationCapPerMinute",
+                detail: "classificationCapPerMinute must be in [\(minCap), \(maxCap)] step \(stepCap)."
+            )
+        }
+        guard cacheEntries >= limits.cacheEntriesMin,
+            cacheEntries <= limits.cacheEntriesMax
+        else {
             throw ContractDecodeError(
                 code: .invalidNumber,
                 field: "cacheEntries",
-                detail: "cacheEntries must be in [\(limits.cacheEntriesMin), \(limits.cacheEntriesMax)]."
+                detail:
+                    "cacheEntries must be in [\(limits.cacheEntriesMin), \(limits.cacheEntriesMax)]."
             )
         }
-        self.timeoutMs = timeoutMs
-        self.windowItems = windowItems
-        self.lookaheadItems = lookaheadItems
-        self.cacheEntries = cacheEntries
     }
 }
 
@@ -198,6 +285,8 @@ public enum UndecidedReason: String, Equatable, Hashable, Sendable, CaseIterable
     case superseded
     case staleRevision
     case unavailable
+    case capReached
+    case lateCacheOnly
 }
 
 /// Pure per-item decision returned by native inference.

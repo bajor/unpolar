@@ -2,16 +2,20 @@ import FilterSettingsComposition
 import Foundation
 import SharedContracts
 
-/// Accessible info topics for the three device-local `DecisionSettings` controls (`040`, `ADR-0057`, `B6`).
-public enum DecisionSettingInfoTopic: String, Identifiable, Equatable, Hashable, Sendable {
+/// Accessible info topics for all seven device-local `DecisionSettings` controls (`040`, `040a`, `ADR-0097`).
+public enum DecisionSettingInfoTopic: String, Identifiable, Equatable, Hashable, Sendable, CaseIterable {
     case timeout
+    case lateDecisionAction
     case window
+    case lookahead
+    case maxVisible
+    case classificationCap
     case cache
 
     public var id: String { rawValue }
 }
 
-/// Localized EN/PL string formatters backed exclusively by `Localizable.xcstrings` (`040`, section 6 item 6).
+/// Localized EN/PL string formatters backed exclusively by `Localizable.xcstrings` (`040`, `040a`).
 /// Matches the extension popup's `_locales/{en,pl}/messages.json` wording 1:1.
 public enum UnpolarSettingsLocalization: Sendable {
     private static func localized(_ key: String.LocalizationValue) -> String {
@@ -76,6 +80,15 @@ public enum UnpolarSettingsLocalization: Sendable {
         }
     }
 
+    public static func lateDecisionActionLabel(for action: LateDecisionAction) -> String {
+        switch action {
+        case .keepVisibleCacheOnly:
+            return localized("settings.decision_wait.late_action.keep_visible")
+        case .dimWhenReady:
+            return localized("settings.decision_wait.late_action.dim_when_ready")
+        }
+    }
+
     public static func decisionErrorMessage(for error: AppDecisionSettingsErrorKind) -> String {
         switch error {
         case .invalidNumber:
@@ -87,6 +100,22 @@ public enum UnpolarSettingsLocalization: Sendable {
             )
         case .windowOutOfRange(let minVal, let maxVal):
             return String(format: localized("settings.decision_wait.error.window_range"), minVal, maxVal)
+        case .lookaheadOutOfRange(let minVal, let maxVal):
+            return String(
+                format: localized("settings.decision_wait.error.lookahead_range"), minVal, maxVal)
+        case .lookaheadExceedsWindow(let lookahead, let window):
+            return String(
+                format: localized("settings.decision_wait.error.lookahead_exceeds_window"),
+                lookahead, window
+            )
+        case .maxVisibleOutOfRange(let minVal, let maxVal):
+            return String(
+                format: localized("settings.decision_wait.error.max_visible_range"), minVal, maxVal)
+        case .classificationCapOutOfRange(let minVal, let maxVal, let stepVal):
+            return String(
+                format: localized("settings.decision_wait.error.cap_range"),
+                minVal, maxVal, stepVal
+            )
         case .cacheEntriesOutOfRange(let minVal, let maxVal):
             return String(format: localized("settings.decision_wait.error.cache_range"), minVal, maxVal)
         case .staleRevision(let rev):
@@ -100,8 +129,16 @@ public enum UnpolarSettingsLocalization: Sendable {
         switch topic {
         case .timeout:
             return localized("settings.decision_wait.timeout.info_title")
+        case .lateDecisionAction:
+            return localized("settings.decision_wait.late_action.info_title")
         case .window:
             return localized("settings.decision_wait.window.info_title")
+        case .lookahead:
+            return localized("settings.decision_wait.lookahead.info_title")
+        case .maxVisible:
+            return localized("settings.decision_wait.max_visible.info_title")
+        case .classificationCap:
+            return localized("settings.decision_wait.cap.info_title")
         case .cache:
             return localized("settings.decision_wait.cache.info_title")
         }
@@ -111,11 +148,95 @@ public enum UnpolarSettingsLocalization: Sendable {
         switch topic {
         case .timeout:
             return localized("settings.decision_wait.timeout.info_body")
+        case .lateDecisionAction:
+            return localized("settings.decision_wait.late_action.info_body")
         case .window:
             return localized("settings.decision_wait.window.info_body")
+        case .lookahead:
+            return localized("settings.decision_wait.lookahead.info_body")
+        case .maxVisible:
+            return localized("settings.decision_wait.max_visible.info_body")
+        case .classificationCap:
+            return localized("settings.decision_wait.cap.info_body")
         case .cache:
             return localized("settings.decision_wait.cache.info_body")
         }
+    }
+
+    public static func tuningHintMessage(for hint: FilterSettingsStoreComposition.TuningHint) -> String {
+        switch hint {
+        case .raiseTimeoutOrDimLate:
+            return localized("settings.tuning_stats.hint.raise_timeout_or_dim_late")
+        case .lowerOffScreenWindow:
+            return localized("settings.tuning_stats.hint.lower_off_screen_window")
+        case .increaseLookahead:
+            return localized("settings.tuning_stats.hint.increase_lookahead")
+        case .increaseCacheSize:
+            return localized("settings.tuning_stats.hint.increase_cache_size")
+        case .raisePerMinuteCap:
+            return localized("settings.tuning_stats.hint.raise_per_minute_cap")
+        case .reduceLoadForThrottles:
+            return localized("settings.tuning_stats.hint.reduce_load_for_throttles")
+        }
+    }
+
+    public static func speedLine(_ summary: FilterSettingsStoreComposition.TuningSummary) -> String {
+        String(
+            format: localized("settings.tuning_stats.speed_format"),
+            formatMs(summary.estimatedP50Ms),
+            formatMs(summary.estimatedP95Ms),
+            formatMs(summary.meanDecodeMs),
+            summary.decodedCount
+        )
+    }
+
+    public static func timelinessLine(_ summary: FilterSettingsStoreComposition.TuningSummary) -> String {
+        String(
+            format: localized("settings.tuning_stats.timeliness_format"),
+            summary.onTimeCount,
+            summary.lateDimmedCount,
+            summary.lateCacheOnlyCount,
+            summary.expiredBeforeStartCount
+        )
+    }
+
+    public static func cacheLine(_ summary: FilterSettingsStoreComposition.TuningSummary) -> String {
+        String(
+            format: localized("settings.tuning_stats.cache_format"),
+            formatPercent(summary.cacheHitRatePercent),
+            summary.cacheCurrentEntries,
+            summary.cacheCapacityEntries,
+            summary.cacheEvictions
+        )
+    }
+
+    public static func prefetchLine(_ summary: FilterSettingsStoreComposition.TuningSummary) -> String {
+        String(
+            format: localized("settings.tuning_stats.prefetch_format"),
+            summary.prefetchedOffScreenCount,
+            formatPercent(summary.scrolledIntoViewPercent),
+            summary.visibleWaitedForDecodeCount
+        )
+    }
+
+    public static func throttlesLine(_ summary: FilterSettingsStoreComposition.TuningSummary) -> String {
+        String(
+            format: localized("settings.tuning_stats.throttles_format"),
+            summary.governorStepDownCount,
+            summary.capPerMinuteDeferCount,
+            summary.memoryCacheDropCount,
+            summary.thermalOrLowPowerPauseCount
+        )
+    }
+
+    private static func formatMs(_ value: Int?) -> String {
+        guard let value else { return "—" }
+        return "\(value) ms"
+    }
+
+    private static func formatPercent(_ value: Int?) -> String {
+        guard let value else { return "—" }
+        return "\(value)%"
     }
 
     private static func pausedLine(for reason: PausedReason) -> String {
