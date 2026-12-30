@@ -73,7 +73,7 @@ def _parse_thin_macho_dylib_cputype(header: bytes, slice_size: int) -> int | Non
         return None
     fields = struct.unpack(fmt, header[:header_size])
     cputype, filetype, ncmds, sizeofcmds = fields[1], fields[3], fields[4], fields[5]
-    if filetype != MH_DYLIB or ncmds == 0 or sizeofcmds == 0:
+    if filetype != MH_DYLIB or ncmds == 0 or sizeofcmds == 0 or ncmds * 8 > sizeofcmds:
         return None
     if header_size + sizeofcmds > slice_size:
         return None
