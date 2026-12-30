@@ -122,7 +122,25 @@ def inspect_built_model_archive(
         errors.extend(_check_nested_frameworks(xpc, "macOS .xpc"))
 
     if fw.is_dir():
-        if not fw_bin.is_file():
+        fw_dir_chain: tuple[Path, ...] = (
+            (app_path / "Frameworks", fw)
+            if platform is BundledModelPlatform.IOS
+            else (
+                app_path / "Contents",
+                app_path / "Contents" / "Frameworks",
+                fw,
+                fw / "Versions",
+                fw / "Versions" / "A",
+                fw_res,
+            )
+        )
+        for dir_node in fw_dir_chain:
+            if dir_node.is_symlink() or not dir_node.is_dir():
+                errors.append(
+                    f"MODEL-02: {platform.value} framework directory '{dir_node.relative_to(app_path).as_posix()}' "
+                    "must be a physical directory (not a symlink)"
+                )
+        if fw_bin.is_symlink() or not fw_bin.is_file():
             errors.append(
                 f"MODEL-02: {platform.value} UnpolarBundledModel.framework missing compiled Mach-O stub '{fw_bin.name}'"
             )
@@ -132,8 +150,22 @@ def inspect_built_model_archive(
                     errors.append(
                         f"MODEL-02: macOS UnpolarBundledModel.framework missing versioned symlink '{symlink_rel}'"
                     )
-        if not (fw_res / "BundledModelManifest.json").is_file():
-            errors.append(f"MODEL-02: {platform.value} UnpolarBundledModel.framework missing BundledModelManifest.json")
+        manifest_entry = fw_res / "BundledModelManifest.json"
+        if manifest_entry.is_symlink() or not manifest_entry.is_file():
+            errors.append(
+                f"MODEL-02: {platform.value} UnpolarBundledModel.framework missing physical BundledModelManifest.json"
+            )
+        if fw_res.is_dir() and not fw_res.is_symlink():
+            extra_gguf_entries = [
+                entry.name
+                for entry in sorted(fw_res.iterdir())
+                if entry.suffix.lower() == ".gguf" and (entry.name != spec.model_filename or entry.is_symlink())
+            ]
+            if extra_gguf_entries:
+                errors.append(
+                    f"MODEL-02: {platform.value} UnpolarBundledModel.framework contains disallowed .gguf entries: "
+                    f"{extra_gguf_entries}"
+                )
 
     physical_ggufs = _unique_gguf_files(app_path)
     total_gguf_bytes = sum(p.stat().st_size for p in physical_ggufs)
