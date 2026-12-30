@@ -657,10 +657,11 @@ class BundledModelsTests(unittest.TestCase):
                 self.assertFalse(exec_stub_res.ok)
                 self.assertTrue(any("MH_DYLIB" in e for e in exec_stub_res.errors), exec_stub_res.errors)
 
-                # Truncated 16-byte header and missing load commands -> MUST FAIL.
+                # Truncated 16-byte header, missing load commands, and impossible ncmds > sizeofcmds/8 -> MUST FAIL.
                 for bad_stub in (
                     struct.pack("<IIII", 0xFEEDFACF, 0x0100000C, 0, 6),
                     struct.pack("<IIIIIIII", 0xFEEDFACF, 0x0100000C, 0, 6, 1, 32, 0, 0),
+                    struct.pack("<IIIIIIII", 0xFEEDFACF, 0x0100000C, 0, 6, 4, 24, 0, 0) + (b"\x00" * 24),
                     # Fat archive with mismatched CPU type in table entry vs slice header:
                     struct.pack(">II", 0xCAFEBABE, 1)
                     + struct.pack(">IIIII", 18, 0, 28, 64, 12)
