@@ -38,7 +38,11 @@
             guard requestId.hasPrefix("req-023-"), requestId.contains("mmap071a") else {
                 return nil
             }
-            let report = runProcessAudit(processRole: "extension", appGroupOverride: appGroupOverride)
+            let report = runProcessAudit(
+                processRole: "extension",
+                runTag: requestId,
+                appGroupOverride: appGroupOverride
+            )
             writeExtensionReport(report, appGroupOverride: appGroupOverride)
             return encodeExtensionOutcome(report: report, request: request)
         }
@@ -52,6 +56,7 @@
 
         public static func runProcessAudit(
             processRole: String,
+            runTag: String? = nil,
             appGroupOverride: URL? = nil
         ) -> BundledModelMmapReport {
             let manifest = BundledModelBundle.loadManifest()
@@ -65,10 +70,11 @@
                     && audit.enumerationSucceeded
                     && audit.ggufCount == 0
                     && audit.ggufBytes == 0
-                let detail =
+                let baseDetail =
                     passed
                     ? "mmap_ok"
                     : (!audit.enumerationSucceeded ? "app_group_enumeration_failed" : "mmap_audit_failed")
+                let detail = runTag.map { "\(baseDetail):\($0)" } ?? baseDetail
                 return BundledModelMmapReport(
                     processRole: processRole,
                     pid: getpid(),

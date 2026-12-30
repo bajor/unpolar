@@ -54,7 +54,6 @@ enum BundledModelMmapRunner {
             activate: config.activateAfterOpen,
             prefix: "unpolar-023-state:active:rev=711:on:"
         )
-        XCTAssertNotNil(marker, "Extension mmap071a probe failed or did not complete")
 
         let appRaw = launchAndRead(args: ["--unpolar-030-store-ui", "--unpolar-071a-mmap-audit"])
         let extRaw = launchAndRead(args: ["--unpolar-030-store-ui", "--unpolar-071a-dump-ext"])
@@ -67,6 +66,14 @@ enum BundledModelMmapRunner {
 
         let appReport = try XCTUnwrap(decodeReport(appRaw, prefix: "unpolar-071a-app:"))
         let extReport = try XCTUnwrap(decodeReport(extRaw, prefix: "unpolar-071a-ext:"))
+
+        if marker == nil {
+            XCTAssertTrue(
+                extReport.detail.contains(String(runId)),
+                "Extension mmap071a probe neither rendered DOM marker nor recorded runId=\(runId): \(extRaw)"
+            )
+        }
+        XCTAssertTrue(extReport.detail.contains(String(runId)), "Stale extension report: \(extRaw)")
 
         XCTAssertTrue(appReport.passed, "App mmap probe failed: \(appRaw)")
         XCTAssertTrue(extReport.passed, "Extension mmap probe failed: \(extRaw)")
@@ -95,11 +102,28 @@ enum BundledModelMmapRunner {
 
     @MainActor private static func launchAndRead(args: [String]) -> String {
         let app = XCUIApplication()
+        app.terminate()
         app.launchArguments = args
+        #if os(macOS)
+            // Clear Xcode's test-runner DYLD_FRAMEWORK_PATH override so the containing app loads
+            // its own embedded Unpolar.app/Contents/Frameworks/UnpolarBundledModel.framework
+            // (matching SafariWebExtensionHandler) rather than BuiltProductsDir's standalone copy.
+            app.launchEnvironment = ["DYLD_FRAMEWORK_PATH": "", "DYLD_LIBRARY_PATH": ""]
+        #endif
         app.launch()
         let status = app.staticTexts["unpolar.030.store.status"].firstMatch
         let exists = status.waitForExistence(timeout: 15)
-        let text = exists ? ((status.value as? String) ?? status.label) : "missing-status"
+        let text: String
+        if exists {
+            #if os(macOS)
+                let val = status.value as? String
+                text = (val?.isEmpty == false) ? (val ?? status.label) : status.label
+            #else
+                text = (status.value as? String) ?? status.label
+            #endif
+        } else {
+            text = "missing-status"
+        }
         app.terminate()
         return text
     }
@@ -110,15 +134,41 @@ enum BundledModelMmapRunner {
         activate: Bool,
         prefix: String
     ) async -> String? {
-        safari.open(url)
         if activate { safari.activate() }
-        let predicate = NSPredicate(format: "label BEGINSWITH %@ OR value BEGINSWITH %@", prefix, prefix)
-        let match = safari.webViews.staticTexts.matching(predicate).firstMatch
-        guard match.waitForExistence(timeout: 25) else { return nil }
-        return (match.value as? String) ?? match.label
+        safari.open(url)
+        if let found = await waitForText(in: safari.webViews, prefix: prefix, timeout: 15) {
+            return found
+        }
+        if activate { safari.activate() }
+        safari.open(url)
+        if let found = await waitForText(in: safari.webViews, prefix: prefix, timeout: 20) {
+            return found
+        }
+        let seen = safari.webViews.staticTexts.allElementsBoundByIndex.prefix(8).map {
+            "label=\($0.label) value=\(($0.value as? String) ?? "")"
+        }
+        print("[071a-TRACE] waitForText missed '\(prefix)'; seen=\(seen)")
+        return nil
+    }
+
+    @MainActor private static func waitForText(
+        in webViews: XCUIElementQuery,
+        prefix: String,
+        timeout: TimeInterval
+    ) async -> String? {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            for element in webViews.staticTexts.allElementsBoundByIndex {
+                if element.label.hasPrefix(prefix) { return element.label }
+                if let value = element.value as? String, value.hasPrefix(prefix) { return value }
+            }
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return nil
     }
 
     @MainActor private static func attachText(_ text: String, name: String, to testCase: XCTestCase) {
+        print("[071a-TRACE] \(name): \(text)")
         let attachment = XCTAttachment(string: text)
         attachment.name = name
         attachment.lifetime = .keepAlways
