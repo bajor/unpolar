@@ -34,7 +34,12 @@ struct UnpolarIOSApp: App {
                         UnpolarOnboardingSitesView(controller: agreementController)
                     }
                 case .complete:
-                    UnpolarInertStatusView(snapshot: snapshot) {
+                    UnpolarInertStatusView(
+                        snapshot: UnpolarAppSnapshot(
+                            appGroupStatus: snapshot.appGroupStatus,
+                            consentStatus: agreementController.authorization.wireConsentStatus
+                        )
+                    ) {
                         showingSettings = true
                     }
                 }

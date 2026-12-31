@@ -21,7 +21,7 @@ public struct UnpolarSettingsView: View {
         private static let macOSSafariExtensionBundleId = "app.unpolar.macos.safari"
     #endif
     @ObservedObject private var controller: AppSiteSettingsController
-    private let agreementController: AppAgreementController
+    @ObservedObject private var agreementController: AppAgreementController
     private let onAgreementWithdrawn: (() -> Void)?
     #if os(macOS)
         @State private var safariPreferencesOpenFailed = false
@@ -60,11 +60,13 @@ public struct UnpolarSettingsView: View {
             isPresented: $showingWithdrawConfirmation
         ) {
             Button("agreement.withdraw.confirm_action", role: .destructive) {
-                agreementController.withdrawAgreement()
+                let withdrawn = agreementController.withdrawAgreement()
                 controller.refresh(syncDraftInputs: false)
                 accessibilityFocus = .withdrawAgreement
                 keyboardFocus = .withdrawAgreement
-                onAgreementWithdrawn?()
+                if withdrawn {
+                    onAgreementWithdrawn?()
+                }
             }
             .accessibilityIdentifier("unpolar.settings.agreement.withdrawConfirm")
 
@@ -189,6 +191,17 @@ public struct UnpolarSettingsView: View {
 extension UnpolarSettingsView {
     private var agreementSection: some View {
         Section {
+            if let error = agreementController.agreementError {
+                Text(
+                    error == .legalBundleUnavailable
+                        ? "agreement.error.bundle_unavailable"
+                        : "agreement.error.withdraw_failed"
+                )
+                .unpolarFont(.note)
+                .fontWeight(.semibold)
+                .accessibilityIdentifier("unpolar.settings.agreement.errorBanner")
+            }
+
             Text(UnpolarAgreementLocalization.versionLine(agreementController.activeAgreementVersion))
                 .unpolarFont(.note)
                 .foregroundStyle(.secondary)

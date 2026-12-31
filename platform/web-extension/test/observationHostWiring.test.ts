@@ -48,8 +48,10 @@ function createLocalSyntheticFeed() {
     text: string;
     top: number;
     isConnected: boolean;
+    attrs: Map<string, string>;
     setAttribute(name: string, value: string): void;
     removeAttribute(name: string): void;
+    getAttribute(name: string): string | null;
   }
   const nodes: LocalNode[] = [];
   let bodyWholeReads = 0;
@@ -174,14 +176,28 @@ function createLocalSyntheticFeed() {
       },
     },
     insertItem(itemId: string, text: string, top: number) {
+      const attrs = new Map<string, string>();
       nodes.push({
         itemId,
         text,
         top,
         isConnected: true,
-        setAttribute: () => undefined,
-        removeAttribute: () => undefined,
+        attrs,
+        setAttribute: (name, value) => {
+          attrs.set(name, value);
+        },
+        removeAttribute: (name) => {
+          attrs.delete(name);
+        },
+        getAttribute: (name) => attrs.get(name) ?? null,
       });
+    },
+    getItemNode(itemId: string): Element | null {
+      const found = nodes.find((n) => n.itemId === itemId);
+      return found ? (found as unknown as Element) : null;
+    },
+    getItemAttr(itemId: string, name: string): string | null {
+      return nodes.find((n) => n.itemId === itemId)?.getAttribute(name) ?? null;
     },
     notifyMutations() {
       for (const fn of [...mutObservers]) fn();
@@ -213,8 +229,8 @@ function createLocalSyntheticFeed() {
   };
 }
 
-function createWiredEnv(initialStatus: "on" | "off" | "needsSafariAccess") {
-  let siteStatus: "on" | "off" | "needsSafariAccess" = initialStatus;
+function createWiredEnv(initialStatus: "on" | "off" | "needsSafariAccess" | "agreementMissing") {
+  let siteStatus: "on" | "off" | "needsSafariAccess" | "agreementMissing" = initialStatus;
   let revNum = 1;
   const nativeRequests: NativeRequestMessage[] = [];
   const runtimeListeners = new Set<RuntimeMessageListener>();
@@ -233,7 +249,7 @@ function createWiredEnv(initialStatus: "on" | "off" | "needsSafariAccess") {
         requiredCapabilities: [],
         requestId: req.requestId,
         type: "GetSiteStatusResponse",
-        consentStatus: "current",
+        consentStatus: siteStatus === "agreementMissing" ? "missing" : "current",
         globalFilteringEnabled: true,
         modelReadiness: { kind: "ready" },
         effectiveRevision: makeRevision(revNum),
@@ -246,7 +262,9 @@ function createWiredEnv(initialStatus: "on" | "off" | "needsSafariAccess") {
                 ? { kind: "on" }
                 : siteStatus === "off"
                   ? { kind: "off" }
-                  : { kind: "needsSafariAccess" },
+                  : siteStatus === "agreementMissing"
+                    ? { kind: "paused", reason: "agreementMissing" }
+                    : { kind: "needsSafariAccess" },
             activeQuestions: 2,
             isNew: false,
           },
@@ -270,7 +288,7 @@ function createWiredEnv(initialStatus: "on" | "off" | "needsSafariAccess") {
           contentRevision: item.contentRevision,
           decision: { kind: "visible", observations: [] },
         })),
-        stateTransition: null,
+        stateTransition: siteStatus === "agreementMissing" ? "stopAndReveal" : null,
       };
       return Promise.resolve(encodeContractMessageObject(resp));
     }
@@ -374,7 +392,7 @@ function createWiredEnv(initialStatus: "on" | "off" | "needsSafariAccess") {
     lifecycleDoc,
     lifecycleWin,
     nativeRequests,
-    setStatus(next: "on" | "off" | "needsSafariAccess") {
+    setStatus(next: "on" | "off" | "needsSafariAccess" | "agreementMissing") {
       siteStatus = next;
       revNum += 1;
     },
@@ -510,6 +528,70 @@ describe("Task 044 web-extension observation host wiring (044-bdd)", () => {
     });
     expect(feed.metrics.activeObservers).toBe(0);
     expect(host.innerHost.getActiveSession()).toBeNull();
+
+    controller.dispose();
+  });
+
+  it("@task-041 @REQ-INFORMED-CONSENT @entry-platform-web-extension-20261231-01 B5: withdrawing agreement reveals an already-dimmed page on focus and stops further requests", async () => {
+    const env = createWiredEnv("on");
+    const feed = createLocalSyntheticFeed();
+    feed.insertItem("dimmed-post-1", "Synthetic dimmed post text", 20);
+    const strippedNodes: Element[] = [];
+
+    const host = createContentObservationHost({
+      plugin: feed.plugin,
+      document: feed.document,
+      url: new URL(`${FIXTURE_ORIGIN}/feed`),
+      domain: "127.0.0.1",
+      observerFactories: feed.observerFactories,
+      onStripDim: (node) => {
+        strippedNodes.push(node);
+      },
+      api: env.pageApi,
+    });
+    const controller = createPageActivationController({
+      siteId: FIXTURE_SITE_ID,
+      origin: FIXTURE_ORIGIN,
+      pageSessionId: "sess-041-b5-withdraw",
+      host,
+      api: env.pageApi,
+      doc: env.lifecycleDoc,
+      win: env.lifecycleWin,
+    });
+
+    expect((await controller.start()).mode).toBe("active");
+    feed.scrollToViewport(0, 600);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(feed.metrics.activeObservers).toBe(3);
+
+    // Mark an already-observed item as dimmed on the open Safari page before consent withdrawal.
+    const dimmedNode = feed.getItemNode("dimmed-post-1");
+    expect(dimmedNode).not.toBeNull();
+    const activeSession = host.innerHost.getActiveSession();
+    expect(activeSession).not.toBeNull();
+    expect(activeSession?.markContainerDimmed(dimmedNode as Element)).toBe(true);
+    expect(feed.getItemAttr("dimmed-post-1", "data-unpolar-dimmed")).toBe("true");
+
+    // Withdraw agreement in native storage; on page focus, refresh receives paused(agreementMissing)
+    // and immediately tears down observation, stripping data-unpolar-dimmed synchronously and halting ItemBatch traffic.
+    const batchesBeforeWithdraw = env.nativeRequests.filter((r) => r.type === "ItemBatch").length;
+    env.setStatus("agreementMissing");
+    env.lifecycleWin.dispatch("focus");
+    await new Promise((resolve) => setTimeout(resolve, 15));
+
+    expect(controller.getState().mode).toBe("inert");
+    expect(feed.metrics.activeObservers).toBe(0);
+    expect(host.innerHost.getActiveSession()).toBeNull();
+    expect(strippedNodes).toHaveLength(1);
+    expect(feed.getItemAttr("dimmed-post-1", "data-unpolar-dimmed")).toBeNull();
+
+    feed.insertItem("post-after-withdraw", "Must never be read after withdrawal", 140);
+    feed.notifyMutations();
+    feed.scrollToViewport(0, 600);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(env.nativeRequests.filter((r) => r.type === "ItemBatch").length).toBe(
+      batchesBeforeWithdraw,
+    );
 
     controller.dispose();
   });

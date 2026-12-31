@@ -138,30 +138,37 @@ public struct UnpolarAgreementView: View {
                     }
                     .padding(.vertical, 4)
                 } else {
-                    DisclosureGroup(
-                        isExpanded: Binding(
-                            get: { expandedDocuments[doc.descriptor.kind, default: false] },
-                            set: { isExpanded in
-                                expandedDocuments[doc.descriptor.kind] = isExpanded
+                    let isExpanded = expandedDocuments[doc.descriptor.kind, default: false]
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button {
+                            expandedDocuments[doc.descriptor.kind] = !isExpanded
+                        } label: {
+                            HStack {
+                                Text(UnpolarAgreementLocalization.documentTitle(for: doc.descriptor.kind))
+                                    .unpolarFont(.text)
+                                    .fontWeight(.semibold)
+                                Spacer()
+                                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                                    .accessibilityHidden(true)
                             }
-                        )
-                    ) {
-                        Text(doc.bodyMarkdown)
-                            .unpolarFont(.note)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 6)
-                            .accessibilityIdentifier(
-                                "unpolar.agreement.doc.\(doc.descriptor.kind.rawValue).body")
-                    } label: {
-                        Text(UnpolarAgreementLocalization.documentTitle(for: doc.descriptor.kind))
-                            .unpolarFont(.text)
-                            .fontWeight(.semibold)
-                            .accessibilityIdentifier(
-                                "unpolar.agreement.doc.\(doc.descriptor.kind.rawValue).title")
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier(
+                            "unpolar.agreement.doc.\(doc.descriptor.kind.rawValue).title"
+                        )
+
+                        if isExpanded {
+                            Text(doc.bodyMarkdown)
+                                .unpolarFont(.note)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, 4)
+                                .accessibilityIdentifier(
+                                    "unpolar.agreement.doc.\(doc.descriptor.kind.rawValue).body")
+                        }
                     }
-                    .accessibilityIdentifier(
-                        "unpolar.agreement.doc.\(doc.descriptor.kind.rawValue).title"
-                    )
+                    .padding(.vertical, 2)
                 }
             }
         }
