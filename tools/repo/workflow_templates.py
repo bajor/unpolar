@@ -714,11 +714,21 @@ def build_nightly_workflow_doc(
         "check-visual": {
             "name": "nightly typography and visual review check (STYLE-01; advisory)",
             "runs-on": "macos-26",
-            "timeout-minutes": 30,
+            "timeout-minutes": 45,
             "steps": [
                 *_uv_setup_steps(with_ts=has_ts),
                 *_macos_apple_tools_setup_steps(),
                 *_bundled_models_setup_steps(from_plan=False),
+                *(
+                    [
+                        {
+                            "name": "Build and verify web-extension resources (PERF-04, SITE-01)",
+                            "run": "make check-web-extension",
+                        }
+                    ]
+                    if has_ts
+                    else []
+                ),
                 {"name": "Run AST-based per-app typography check", "run": "make visual-check"},
                 *_visual_report_steps(),
             ],
