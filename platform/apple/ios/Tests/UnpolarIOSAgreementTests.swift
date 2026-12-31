@@ -17,17 +17,12 @@ struct UnpolarIOSAgreementTests {
 
         let catalog = try Self.makeTwoSiteCatalog()
         let controller = UnpolarAppComposition.makeAgreementController(
-            catalog: catalog,
-            selectedLanguage: .english,
-            clockUtcProvider: { "2026-12-31T12:00:00Z" },
-            appVersionProvider: { "0.1.0" },
+            catalog: catalog, selectedLanguage: .english,
+            clockUtcProvider: { "2026-12-31T12:00:00Z" }, appVersionProvider: { "0.1.0" },
             appGroupOverride: dir
         )
-        let bridge = UnpolarAppComposition.makeSiteStatusBridgeHandler(
-            currentDocuments: R1LegalBundle.currentDocumentSet(),
-            catalog: catalog,
-            modelReadinessProvider: { .ready },
-            appGroupOverride: dir
+        let bridge = UnpolarAppComposition.makeLiveExtensionBridgeHandler(
+            currentDocuments: R1LegalBundle.currentDocumentSet(), catalog: catalog, appGroupOverride: dir
         )
 
         #expect(controller.stage == .agreement && !controller.hasTickedAcceptance && !controller.canAccept)
@@ -36,25 +31,25 @@ struct UnpolarIOSAgreementTests {
         #expect(b1Status["consentStatus"] as? String == "missing")
         let b1Sites = try #require(b1Status["sites"] as? [[String: Any]])
         #expect(
-            b1Sites.allSatisfy { site in
-                let statusObj = site["status"] as? [String: Any]
-                return statusObj?["kind"] as? String == "paused"
-                    && statusObj?["reason"] as? String == "agreementMissing"
-            }
-        )
+            b1Sites.allSatisfy {
+                ($0["status"] as? [String: Any])?["reason"] as? String == "agreementMissing"
+            })
 
         controller.declineAgreement()
         #expect(controller.declinedNoticeVisible && !controller.isAuthorized)
         let b2Set = bridge.handleSafariMessageObject(
             [
-                "schemaVersion": "1.0.0", "requiredCapabilities": [],
-                "requestId": "req-041-b2", "type": "SetFiltering",
-                "enabled": false, "expectedRevision": 0,
+                "schemaVersion": "1.0.0", "requiredCapabilities": [], "requestId": "req-041-b2",
+                "type": "SetFiltering", "enabled": false, "expectedRevision": 0,
             ],
             sender: Self.sender
         )
         #expect(
             b2Set["committed"] as? Bool == false && b2Set["conflictReason"] as? String == "agreementMissing")
+        let b2Batch = bridge.handleSafariMessageObject(
+            Self.itemBatchReq("req-041-b2-batch", consentRevision: 0), sender: Self.sender
+        )
+        #expect(b2Batch["stateTransition"] as? String == "stopAndReveal")
 
         controller.hasTickedAcceptance = true
         #expect(controller.canAccept)
@@ -134,11 +129,16 @@ struct UnpolarIOSAgreementTests {
         controller.acceptAgreement()
         #expect(controller.onboardingSites.count == 2 && controller.onboardingSites.allSatisfy(\.enabled))
 
+        let relaunched = UnpolarAppComposition.makeAgreementController(
+            catalog: catalog, selectedLanguage: .english, appGroupOverride: dir
+        )
+        #expect(relaunched.stage == .onboardingSites)
+
         let alphaId = try UnpolarAppComposition.SiteIdentifier("alpha")
-        controller.setOnboardingSiteEnabled(siteId: alphaId, enabled: false)
-        #expect(controller.enabledOnboardingSiteNames == ["Beta"])
+        relaunched.setOnboardingSiteEnabled(siteId: alphaId, enabled: false)
+        #expect(relaunched.enabledOnboardingSiteNames == ["Beta"])
         let guidance = UnpolarAgreementLocalization.onboardingSafariEnabledSitesLine(
-            controller.enabledOnboardingSiteNames
+            relaunched.enabledOnboardingSiteNames
         )
         #expect(guidance.contains("Beta") && !guidance.contains("Alpha"))
 
@@ -146,8 +146,13 @@ struct UnpolarIOSAgreementTests {
         let b8Sites = try #require(b8Status["sites"] as? [[String: Any]])
         #expect(Self.siteKind(in: b8Sites, siteId: "alpha") == "off")
         #expect(Self.siteKind(in: b8Sites, siteId: "beta") == "on")
-        controller.finishOnboarding()
-        #expect(controller.stage == .complete)
+        relaunched.finishOnboarding()
+        #expect(relaunched.stage == .complete)
+        #expect(
+            UnpolarAppComposition.makeAgreementController(
+                catalog: catalog, selectedLanguage: .english, appGroupOverride: dir
+            ).stage == .complete
+        )
     }
 
     /// @task-041 @REQ-INFORMED-CONSENT @entry-platform-apple-20261231-01 @entry-platform-apple-ios-20261231-01
@@ -162,12 +167,6 @@ struct UnpolarIOSAgreementTests {
         let controller = UnpolarAppComposition.makeAgreementController(
             catalog: catalog, selectedLanguage: .english, appGroupOverride: dir
         )
-        let bridge = UnpolarAppComposition.makeSiteStatusBridgeHandler(
-            currentDocuments: R1LegalBundle.currentDocumentSet(),
-            catalog: catalog,
-            modelReadinessProvider: { .ready },
-            appGroupOverride: dir
-        )
 
         controller.hasTickedAcceptance = true
         controller.acceptAgreement()
@@ -177,12 +176,19 @@ struct UnpolarIOSAgreementTests {
         controller.finishOnboarding()
         try Self.seedBetaFilter(in: stores)
 
-        controller.withdrawAgreement()
-        #expect(controller.stage == .agreement && !controller.isAuthorized)
+        let withdrawn = controller.withdrawAgreement()
+        #expect(withdrawn && controller.stage == .agreement && !controller.isAuthorized)
 
-        let b5Status = bridge.handleSafariMessageObject(Self.statusReq("req-041-b5"), sender: Self.sender)
+        let liveExtensionBridge = UnpolarAppComposition.makeLiveExtensionBridgeHandler(
+            currentDocuments: R1LegalBundle.currentDocumentSet(),
+            catalog: catalog,
+            appGroupOverride: dir
+        )
+        let b5Status = liveExtensionBridge.handleSafariMessageObject(
+            Self.statusReq("req-041-b5"), sender: Self.sender
+        )
         #expect(b5Status["consentStatus"] as? String == "missing")
-        let b5Batch = bridge.handleSafariMessageObject(
+        let b5Batch = liveExtensionBridge.handleSafariMessageObject(
             Self.itemBatchReq(
                 "req-041-b5-batch", consentRevision: 1, preferencesRevision: 1, filterRevision: 1),
             sender: Self.sender
@@ -223,6 +229,93 @@ struct UnpolarIOSAgreementTests {
 }
 
 extension UnpolarIOSAgreementTests {
+    /// @task-041 @REQ-INFORMED-CONSENT @REQ-SITE-CHOICE
+    /// @entry-platform-apple-20261231-01 @entry-platform-apple-ios-20261231-01
+    @MainActor
+    @Test("B5: Unverifiable legal bundle blocks use and failed withdrawal returns false")
+    func failClosedBundleAndFailedWithdrawal() throws {
+        let dir = try Self.makeTempDir("fail-closed")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let catalog = try Self.makeTwoSiteCatalog()
+        let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: dir)
+        let controller = UnpolarAppComposition.makeAgreementController(
+            catalog: catalog, selectedLanguage: .english, appGroupOverride: dir
+        )
+        controller.hasTickedAcceptance = true
+        controller.acceptAgreement()
+        controller.finishOnboarding()
+
+        let unverifiable = AppAgreementController(
+            consentStore: stores.consent,
+            consentAuthority: stores.consentAuthority(currentDocuments: R1LegalBundle.currentDocumentSet()),
+            preferencesAuthority: stores.preferencesAuthority(catalog: catalog),
+            preferencesStore: stores.filterSettings.userPreferences,
+            importedSitesStore: stores.filterSettings.importedSites,
+            legalBundle: nil,
+            selectedLanguage: .english,
+            onboardingScopeIdentifier: dir.path
+        )
+        #expect(!unverifiable.isAuthorized && unverifiable.stage == .agreement)
+        #expect(unverifiable.agreementError == .legalBundleUnavailable && !unverifiable.canAccept)
+
+        let blockedFile = dir.appendingPathComponent("not-a-directory")
+        try Data("x".utf8).write(to: blockedFile)
+        let brokenController = UnpolarAppComposition.makeAgreementController(
+            catalog: catalog, selectedLanguage: .english, appGroupOverride: blockedFile
+        )
+        #expect(!brokenController.withdrawAgreement())
+        #expect(brokenController.agreementError == .storageError)
+    }
+
+    /// @task-041 @REQ-INFORMED-CONSENT @REQ-SITE-CHOICE
+    /// @entry-platform-apple-20261231-01 @entry-platform-apple-ios-20261231-01
+    @MainActor
+    @Test("B6 B8: Reacceptance onboarding uses active inventory and saved per-site switches")
+    func reacceptanceOnboardingUsesActiveInventoryAndSavedSwitches() throws {
+        let dir = try Self.makeTempDir("inventory")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let catalog = try Self.makeTwoSiteCatalog()
+        let controller = UnpolarAppComposition.makeAgreementController(
+            catalog: catalog, selectedLanguage: .english, appGroupOverride: dir
+        )
+        controller.hasTickedAcceptance = true
+        controller.acceptAgreement()
+        controller.finishOnboarding()
+
+        let settings = UnpolarAppComposition.makeSiteSettingsController(
+            currentDocuments: R1LegalBundle.currentDocumentSet(),
+            catalog: catalog,
+            modelReadinessProvider: { .ready },
+            appGroupOverride: dir
+        )
+        settings.pastedDocumentInput = #"""
+            {"format":1,"name":"Custom News","matches":["https://news.example/*"],"items":[{"container":"article.post","text":[".headline"]}]}
+            """#
+        settings.validatePastedDocument()
+        settings.confirmPendingImport()
+
+        let alphaId = try UnpolarAppComposition.SiteIdentifier("alpha")
+        let betaId = try UnpolarAppComposition.SiteIdentifier("beta")
+        let alphaRow = try #require(settings.snapshot.sites.first(where: { $0.siteId == alphaId }))
+        settings.requestRemoveSite(alphaRow)
+        settings.confirmRemoveSite()
+        settings.setSiteFiltering(siteId: betaId, enabled: false)
+        settings.setGlobalFiltering(enabled: false)
+
+        #expect(controller.withdrawAgreement())
+        controller.hasTickedAcceptance = true
+        controller.acceptAgreement()
+        #expect(!controller.onboardingSites.contains(where: { $0.siteId == alphaId }))
+        let betaRow = try #require(controller.onboardingSites.first(where: { $0.siteId == betaId }))
+        #expect(!betaRow.enabled)
+        let importedRow = try #require(controller.onboardingSites.first(where: { $0.isImported }))
+        #expect(importedRow.name == "Custom News" && importedRow.reads.contains("article.post"))
+        #expect(
+            importedRow.reads.contains(".headline")
+                && controller.enabledOnboardingSiteNames == ["Custom News"])
+    }
     private static let sender = NativeBridgeSenderContext(
         originSignal: .unavailableOnSafariNativeBoundary, declaredOrigin: nil, profileIdentifier: nil
     )
@@ -349,29 +442,106 @@ extension UnpolarIOSAgreementTests {
     }
 
     private static func assertAllDocumentsComplyWithB10(_ documents: [R1LoadedLegalDocument]) {
+        for doc in documents {
+            let violations = validateDocumentR1Compliance(
+                body: doc.bodyMarkdown,
+                language: doc.descriptor.language,
+                kind: doc.descriptor.kind
+            )
+            #expect(
+                violations.isEmpty,
+                "B10 violations in \(doc.descriptor.documentId): \(violations.joined(separator: "; "))"
+            )
+        }
+
+        // Seeded deviations: contradictory iCloud, Premium, telemetry, or collection claims must fail.
+        let enPrivacy = documents.first { $0.descriptor.documentId == "en-privacy-policy" }!.bodyMarkdown
+        let plPrivacy = documents.first { $0.descriptor.documentId == "pl-privacy-policy" }!.bodyMarkdown
+        for contradiction in [
+            "Enable iCloud sync in Settings.",
+            "Subscribe to Premium for extra features.",
+            "Anonymous telemetry helps improve quality.",
+            "We collect your posts for analytics.",
+        ] {
+            #expect(
+                !validateDocumentR1Compliance(
+                    body: enPrivacy + "\n" + contradiction,
+                    language: .english,
+                    kind: .privacyPolicy
+                ).isEmpty,
+                "Seeded EN contradiction must be rejected: \(contradiction)"
+            )
+        }
+        for contradiction in [
+            "Włącz synchronizację iCloud w Ustawieniach.",
+            "Subskrypcja Premium odblokowuje dodatkowe funkcje.",
+            "Anonimowa telemetria pomaga rozwijać aplikację.",
+            "Zbieramy Twoje wpisy do analizy.",
+        ] {
+            #expect(
+                !validateDocumentR1Compliance(
+                    body: plPrivacy + "\n" + contradiction,
+                    language: .polish,
+                    kind: .privacyPolicy
+                ).isEmpty,
+                "Seeded PL contradiction must be rejected: \(contradiction)"
+            )
+        }
+    }
+
+    private static func validateDocumentR1Compliance(
+        body: String,
+        language: R1LegalLanguage,
+        kind: R1LegalDocumentKind
+    ) -> [String] {
+        var violations: [String] = []
+        let lower = body.lowercased()
+        if !body.contains("Maciej Bajor") || !body.contains("maciekbajor@gmail.com") {
+            violations.append("missing owner legal identity")
+        }
         let forbiddenTokens = [
             "anonym", "anonim", "premium", "ok sample", "redaction", "personal model",
             "model import", "rollback", "cloudkit", "storekit", "export",
+            "enable icloud sync", "włącz synchronizację icloud",
+            "subscribe to", "subskrypcja ", "anonymous telemetry", "anonimowa telemetria",
+            "we collect your", "zbieramy twoje",
         ]
-        for doc in documents {
-            let text = doc.bodyMarkdown
-            let lower = text.lowercased()
-            #expect(text.contains("Maciej Bajor") && text.contains("maciekbajor@gmail.com"))
-            if doc.descriptor.language == .english {
-                #expect(text.contains("Poland"))
-                #expect(lower.contains("this r1 release collects no user data"))
-                #expect(lower.contains("no paid features, account, or subscription"))
-                #expect(lower.contains("never sync") && lower.contains("icloud"))
-            } else {
-                #expect(text.contains("Polska"))
-                #expect(lower.contains("to wydanie r1 nie zbiera żadnych danych użytkownika"))
-                #expect(lower.contains("nie ma płatnych funkcji, konta ani subskrypcji"))
-                #expect(lower.contains("nigdy nie synchronizuj") && lower.contains("icloud"))
-            }
-            for forbidden in forbiddenTokens {
-                #expect(
-                    !lower.contains(forbidden), "Forbidden '\(forbidden)' in \(doc.descriptor.documentId)")
-            }
+        violations.append(
+            contentsOf: forbiddenTokens.filter { lower.contains($0) }.map { "forbidden '\($0)'" })
+        violations.append(
+            contentsOf: validateRequiredLanguageClauses(
+                body: body, lower: lower, language: language, kind: kind))
+        return violations
+    }
+
+    private static func validateRequiredLanguageClauses(
+        body: String,
+        lower: String,
+        language: R1LegalLanguage,
+        kind: R1LegalDocumentKind
+    ) -> [String] {
+        let requiredBody = language == .english ? ["Poland"] : ["Polska"]
+        var requiredLower =
+            language == .english
+            ? [
+                "this r1 release collects no user data",
+                "no paid features, account, or subscription",
+                "never sync", "icloud",
+            ]
+            : [
+                "to wydanie r1 nie zbiera żadnych danych użytkownika",
+                "nie ma płatnych funkcji, konta ani subskrypcji",
+                "nigdy nie synchronizuj", "icloud",
+            ]
+        if kind == .privacyPolicy {
+            requiredLower.append(
+                contentsOf: language == .english
+                    ? ["sites, filters, and every other setting stay on the device"]
+                    : ["strony, filtry i wszystkie pozostałe ustawienia pozostają na urządzeniu"]
+            )
         }
+        let missingBody = requiredBody.filter { !body.contains($0) }.map { "missing '\($0)'" }
+        let missingLower = requiredLower.filter { !lower.contains($0) }.map { "missing '\($0)'" }
+        return missingBody + missingLower
     }
 }

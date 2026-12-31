@@ -24,29 +24,40 @@ struct UnpolarMacOSAgreementTests {
             appVersionProvider: { "0.1.0" },
             appGroupOverride: dir
         )
-        let bridge = UnpolarAppComposition.makeSiteStatusBridgeHandler(
-            currentDocuments: R1LegalBundle.currentDocumentSet(),
-            catalog: catalog,
-            modelReadinessProvider: { .ready },
-            appGroupOverride: dir
-        )
 
         #expect(controller.stage == .agreement && !controller.hasTickedAcceptance && !controller.canAccept)
         controller.declineAgreement()
         #expect(controller.declinedNoticeVisible && !controller.isAuthorized)
-        let declined = bridge.handleSafariMessageObject(Self.statusReq("req-mac-041-b2"), sender: Self.sender)
+        let liveExtensionBridge = UnpolarAppComposition.makeLiveExtensionBridgeHandler(
+            currentDocuments: R1LegalBundle.currentDocumentSet(),
+            catalog: catalog,
+            appGroupOverride: dir
+        )
+        let declined = liveExtensionBridge.handleSafariMessageObject(
+            Self.statusReq("req-mac-041-b2"), sender: Self.sender
+        )
         #expect(declined["consentStatus"] as? String == "missing")
+        let declinedBatch = liveExtensionBridge.handleSafariMessageObject(
+            Self.itemBatchReq("req-mac-041-b2-batch", consentRevision: 0), sender: Self.sender
+        )
+        #expect(declinedBatch["stateTransition"] as? String == "stopAndReveal")
 
         controller.hasTickedAcceptance = true
         controller.acceptAgreement()
         #expect(controller.isAuthorized && controller.stage == .onboardingSites)
         #expect(controller.recordSummary?.documentDigestHex == R1LegalBundle.expectedCompositeDigestHex)
 
+        // Unfinished onboarding resumes on relaunch before Continue.
+        let resumed = UnpolarAppComposition.makeAgreementController(
+            catalog: catalog, selectedLanguage: .english, appGroupOverride: dir
+        )
+        #expect(resumed.stage == .onboardingSites)
+
         let alphaId = try UnpolarAppComposition.SiteIdentifier("alpha")
-        controller.setOnboardingSiteEnabled(siteId: alphaId, enabled: false)
-        #expect(controller.enabledOnboardingSiteNames == ["Beta"])
-        controller.finishOnboarding()
-        #expect(controller.stage == .complete)
+        resumed.setOnboardingSiteEnabled(siteId: alphaId, enabled: false)
+        #expect(resumed.enabledOnboardingSiteNames == ["Beta"])
+        resumed.finishOnboarding()
+        #expect(resumed.stage == .complete)
     }
 
     /// @task-041 @REQ-INFORMED-CONSENT
@@ -62,12 +73,6 @@ struct UnpolarMacOSAgreementTests {
         let controller = UnpolarAppComposition.makeAgreementController(
             catalog: catalog, selectedLanguage: .english, appGroupOverride: dir
         )
-        let bridge = UnpolarAppComposition.makeSiteStatusBridgeHandler(
-            currentDocuments: R1LegalBundle.currentDocumentSet(),
-            catalog: catalog,
-            modelReadinessProvider: { .ready },
-            appGroupOverride: dir
-        )
         controller.hasTickedAcceptance = true
         controller.acceptAgreement()
         controller.finishOnboarding()
@@ -77,8 +82,7 @@ struct UnpolarMacOSAgreementTests {
             agreementVersion: "r1-2027-02-01",
             documents: [
                 try UnpolarAppComposition.ConsentDocument(
-                    documentId: "en-terms-of-use",
-                    version: "2.0",
+                    documentId: "en-terms-of-use", version: "2.0",
                     sha256: try UnpolarAppComposition.Digest(String(repeating: "e", count: 64))
                 )
             ]
@@ -88,12 +92,18 @@ struct UnpolarMacOSAgreementTests {
         )
         #expect(outdated.isOutdated && outdated.stage == .agreement && !outdated.isAuthorized)
 
-        controller.withdrawAgreement()
-        #expect(controller.stage == .agreement && !controller.isAuthorized)
-        let afterWithdraw = bridge.handleSafariMessageObject(
+        #expect(controller.withdrawAgreement() && controller.stage == .agreement && !controller.isAuthorized)
+        let liveBridge = UnpolarAppComposition.makeLiveExtensionBridgeHandler(
+            currentDocuments: R1LegalBundle.currentDocumentSet(), catalog: catalog, appGroupOverride: dir
+        )
+        let afterWithdraw = liveBridge.handleSafariMessageObject(
             Self.statusReq("req-mac-041-b5"), sender: Self.sender
         )
         #expect(afterWithdraw["consentStatus"] as? String == "missing")
+        let withdrawnBatch = liveBridge.handleSafariMessageObject(
+            Self.itemBatchReq("req-mac-041-b5-batch", consentRevision: 1), sender: Self.sender
+        )
+        #expect(withdrawnBatch["stateTransition"] as? String == "stopAndReveal")
         guard case .present(let filterRec) = try stores.filterSettings.filterRevision.read().get() else {
             Issue.record("B5 violation: local filters erased on macOS withdrawal")
             return
@@ -167,6 +177,35 @@ extension UnpolarMacOSAgreementTests {
             "pluginHealth": [
                 ["siteId": "alpha", "health": ["kind": "ok"]],
                 ["siteId": "beta", "health": ["kind": "ok"]],
+            ],
+        ]
+    }
+
+    private static func itemBatchReq(_ id: String, consentRevision: Int64) -> [String: Any] {
+        [
+            "schemaVersion": "1.0.0", "requiredCapabilities": [],
+            "requestId": id, "type": "ItemBatch",
+            "token": ["instanceId": "bg-mac-041", "counter": 1],
+            "siteId": "alpha", "domain": "alpha.example",
+            "expectedEffectiveRevision": [
+                "preferencesRevision": 0, "consentRevision": consentRevision,
+                "filterRevision": 0, "decisionSettingsRevision": 0,
+                "modelGeneration": 0, "importedSiteRevision": 0,
+            ],
+            "window": [
+                "token": ["instanceId": "bg-mac-041", "counter": 1],
+                "sequence": 1, "visible": ["s-1"], "below": [],
+            ],
+            "items": [
+                [
+                    "itemId": "post-1", "sightingId": "s-1", "contentRevision": 1,
+                    "domBindingId": "dom-1", "remainingMs": 4500, "isVisible": true,
+                    "item": [
+                        "stateText": "Synthetic post text",
+                        "itemDigest": String(repeating: "a", count: 64),
+                        "contextRevision": 1, "normalizationRevision": 1,
+                    ],
+                ]
             ],
         ]
     }

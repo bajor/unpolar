@@ -24,7 +24,13 @@ public struct UnpolarInertStatusView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("unpolar.inert.status.body")
-            if snapshot.consentStatus == .missing {
+            if snapshot.consentStatus == .current {
+                Text("agreement.status.accepted")
+                    .unpolarFont(.note)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .accessibilityIdentifier("unpolar.inert.consent")
+            } else {
                 Text("app.skeleton.consent")
                     .unpolarFont(.note)
                     .foregroundStyle(.secondary)

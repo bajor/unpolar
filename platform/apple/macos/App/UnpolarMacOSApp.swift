@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 @main
@@ -30,7 +31,12 @@ struct UnpolarMacOSApp: App {
                 case .onboardingSites:
                     UnpolarOnboardingSitesView(controller: agreementController)
                 case .complete:
-                    UnpolarInertStatusView(snapshot: snapshot) {
+                    UnpolarInertStatusView(
+                        snapshot: UnpolarAppSnapshot(
+                            appGroupStatus: snapshot.appGroupStatus,
+                            consentStatus: agreementController.authorization.wireConsentStatus
+                        )
+                    ) {
                         showingSettings = true
                     }
                 }
@@ -62,7 +68,20 @@ struct UnpolarMacOSApp: App {
                         agreementController: agreementController
                     )
                 } else {
-                    UnpolarAgreementView(controller: agreementController)
+                    VStack(spacing: 12) {
+                        Text("agreement.macos_settings.redirect")
+                            .unpolarFont(.text)
+                            .multilineTextAlignment(.center)
+                            .accessibilityIdentifier("unpolar.macos.settings.agreementRedirect")
+                        Button("agreement.macos_settings.show_main") {
+                            NSApp.activate(ignoringOtherApps: true)
+                            NSApp.windows.first(where: { $0.canBecomeMain })?.makeKeyAndOrderFront(nil)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .unpolarFont(.text)
+                        .accessibilityIdentifier("unpolar.macos.settings.showAgreementWindow")
+                    }
+                    .padding(24)
                 }
             }
             .frame(minWidth: 520, minHeight: 540)

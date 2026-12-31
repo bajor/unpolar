@@ -57,7 +57,8 @@ XCODEGEN_ARCHIVE_URL = (
 XCODEGEN_ARCHIVE_SHA256 = "cfa4e1ee82fc4c95bf7bd8f7db1fda6bd073605c76a8d5cbce50c54a81867eb2"
 XCODEGEN_BUNDLE_BIN_REL = Path(f"xcodegen.artifactbundle/xcodegen-{XCODEGEN_VERSION}-macosx/bin/xcodegen")
 SIMULATOR_DISCOVERY_ATTEMPTS = 4
-IOS_SIMULATOR_TEST_TIMEOUT_SECS = 1200
+IOS_SIMULATOR_TEST_TIMEOUT_SECS = 600
+MACOS_XCUITEST_TIMEOUT_SECS = 1200
 
 
 @dataclass(frozen=True)
@@ -792,7 +793,7 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
     proj = str(root / XCODEPROJ_REL)
 
     run_macos_xcuitest = _macos_automation_mode_ready(root)
-    macos_commands: list[tuple[str, list[str]]] = []
+    macos_commands: list[tuple[str, list[str], int]] = []
     if run_macos_xcuitest:
         macos_skip_flags = [f"-skip-testing:UnpolarMacOSUITests/{test_id}" for test_id in DEVICE_ONLY_MACOS_TESTS]
         macos_commands.append(
@@ -813,6 +814,7 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
                     *macos_skip_flags,
                     "test",
                 ],
+                MACOS_XCUITEST_TIMEOUT_SECS,
             )
         )
     else:
@@ -833,6 +835,7 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
                     str(dd),
                     "build-for-testing",
                 ],
+                360,
             )
         )
         macos_commands.append(
@@ -853,6 +856,7 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
                     "test-without-building",
                     "-only-testing:UnpolarMacOSTests",
                 ],
+                360,
             )
         )
     macos_commands.append(
@@ -872,12 +876,13 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
                 str(dd),
                 "build",
             ],
+            360,
         )
     )
 
     log_chunks: list[str] = []
-    for label, cmd in macos_commands:
-        proc = _run(cmd, cwd=root, timeout=IOS_SIMULATOR_TEST_TIMEOUT_SECS)
+    for label, cmd, cmd_timeout in macos_commands:
+        proc = _run(cmd, cwd=root, timeout=cmd_timeout)
         combined = f"{proc.stdout}\n{proc.stderr}"
         log_chunks.append(combined)
         if proc.returncode != 0:

@@ -84,13 +84,28 @@ extension AgreementJourneyRunner {
     @MainActor private static func verifyFreshAgreementAndDecline(app: XCUIApplication) {
         let agreementRoot = app.descendants(matching: .any)["unpolar.agreement.root"].firstMatch
         ensureExists(agreementRoot, timeout: 15, "Missing agreement root on fresh launch")
-        for docKind in ["summary", "terms-of-use", "privacy-policy", "ai-notice"] {
+        let summaryBody = app.staticTexts["unpolar.agreement.doc.summary.body"].firstMatch
+        scrollToElement(app, element: summaryBody)
+        ensureExists(summaryBody, "A3: Missing readable summary body")
+        XCTAssertTrue(
+            readText(summaryBody).lowercased().contains("maciej bajor"),
+            "A3: Summary body must render owner legal identity"
+        )
+        for docKind in ["terms-of-use", "privacy-policy", "ai-notice"] {
             let titleId = "unpolar.agreement.doc.\(docKind).title"
             let titleEl = app.descendants(matching: .any)[titleId].firstMatch
-            if !titleEl.exists {
-                scrollToElement(app, element: titleEl)
-            }
+            scrollToElement(app, element: titleEl)
             ensureExists(titleEl, "A3: Missing agreement document title '\(docKind)'")
+            clickOrTap(titleEl)
+            let bodyEl = app.staticTexts["unpolar.agreement.doc.\(docKind).body"].firstMatch
+            scrollToElement(app, element: bodyEl)
+            ensureExists(bodyEl, "A3: Missing readable agreement body '\(docKind)'")
+            XCTAssertTrue(
+                readText(bodyEl).lowercased().contains("maciej bajor"),
+                "A3: Document '\(docKind)' body must be readable via accessibility"
+            )
+            scrollToElement(app, element: titleEl)
+            clickOrTap(titleEl)
         }
 
         let acceptToggle = findToggle(app, id: "unpolar.agreement.acceptToggle")
@@ -113,8 +128,22 @@ extension AgreementJourneyRunner {
         let onboardingRoot = app.descendants(matching: .any)["unpolar.onboarding.root"].firstMatch
         ensureExists(onboardingRoot, timeout: 15, "B6/B8: Expected onboarding sites screen after accepting")
 
+        let sitesFooter = app.staticTexts["unpolar.onboarding.sitesFooter"].firstMatch
+        scrollToElement(app, element: sitesFooter)
+        ensureExists(sitesFooter, "B6: Missing onboarding sites footer")
+        let footerLower = readText(sitesFooter).lowercased()
+        XCTAssertTrue(footerLower.contains("starts on"), "B6: Onboarding footer missing R1 default-on copy")
+        XCTAssertFalse(footerLower.contains("anonym"), "B6: Onboarding must not claim anonymity")
+        XCTAssertFalse(footerLower.contains("collect"), "B6: Onboarding must not mention collection")
+        XCTAssertFalse(footerLower.contains("premium"), "B6: Onboarding must not mention paid features")
+        XCTAssertFalse(
+            app.switches.matching(NSPredicate(format: "label CONTAINS[c] 'collect'")).firstMatch.exists,
+            "B6: Onboarding must expose zero collection controls"
+        )
+
         let alphaToggle = findToggle(app, id: "unpolar.onboarding.site.toggle.alpha")
         let betaToggle = findToggle(app, id: "unpolar.onboarding.site.toggle.beta")
+        scrollToElement(app, element: alphaToggle)
         ensureExists(alphaToggle, "B6: Missing Alpha onboarding toggle")
         ensureExists(betaToggle, "B6: Missing Beta onboarding toggle")
         XCTAssertTrue(isToggleOn(alphaToggle), "B6: Alpha must start on")
@@ -129,6 +158,13 @@ extension AgreementJourneyRunner {
         XCTAssertFalse(guidanceText.contains("Alpha"), "B8: Guidance must omit Alpha, got '\(guidanceText)'")
 
         tapButton(app, id: "unpolar.onboarding.continueButton")
+
+        let acceptedStatus = app.staticTexts["unpolar.inert.consent"].firstMatch
+        ensureExists(acceptedStatus, timeout: 15, "Expected post-onboarding consent status")
+        XCTAssertTrue(
+            readText(acceptedStatus).contains("Agreement accepted"),
+            "Post-onboarding screen must reflect accepted agreement, got '\(readText(acceptedStatus))'"
+        )
     }
 
     @MainActor private static func verifySettingsCommitAndWithdraw(app: XCUIApplication) {
