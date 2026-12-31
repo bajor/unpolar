@@ -235,6 +235,41 @@ extension AppSiteSettingsSnapshotBuilder {
             }
         }
 
+        static func applyAgreementFixtureSeeds(
+            appGroupOverride: URL?,
+            arguments: [String],
+            consentStore: ConsentStoreComposition.Store,
+            consentAuthority: ConsentStoreComposition.Authority
+        ) {
+            guard arguments.contains("--unpolar-fixture-mode") else { return }
+            seedSensitiveFiles(appGroupOverride: appGroupOverride, arguments: arguments)
+            if arguments.contains("--unpolar-fixture-outdated-consent") {
+                seedOutdatedConsentIfAbsent(in: consentStore)
+                return
+            }
+            guard arguments.contains("--unpolar-fixture-accept-consent") else { return }
+            if case .denied = consentAuthority.currentAuthorization() {
+                _ = consentAuthority.accept(recordedAtUtc: "2026-12-28T10:00:00Z", appVersion: "0.1.0")
+            }
+        }
+
+        private static func seedOutdatedConsentIfAbsent(in consentStore: ConsentStoreComposition.Store) {
+            guard case .success(.absent) = consentStore.read() else { return }
+            guard let outdatedDigest = try? SHA256Digest(String(repeating: "1", count: 64)) else { return }
+            guard
+                let outdatedRecord = try? ConsentStoreComposition.Record(
+                    schemaVersion: ConsentStoreComposition.Schema.currentVersion,
+                    consentRevision: 1,
+                    decision: .accepted,
+                    documentVersion: "r1-2026-01-01",
+                    documentDigest: outdatedDigest,
+                    recordedAtUtc: "2026-01-01T00:00:00Z",
+                    appVersion: "0.1.0"
+                )
+            else { return }
+            _ = consentStore.write(outdatedRecord, expectedRevision: 0, role: .containingApp)
+        }
+
         static func makeExtensionCommitHook(
             preferencesAuthority: FilterSettingsStoreComposition.StateAuthority,
             arguments: [String]
@@ -291,8 +326,11 @@ extension AppSiteSettingsSnapshotBuilder {
             return map
         }
 
-        static func cleanupSandboxSubdirIfRequested(arguments: [String]) {
-            guard arguments.contains("--unpolar-fixture-cleanup-on-done"),
+        static func cleanupSandboxSubdirIfRequested(
+            arguments: [String],
+            flag: String = "--unpolar-fixture-cleanup-on-done"
+        ) {
+            guard arguments.contains(flag),
                 let target = resolveSandboxAppGroupOverride(arguments: arguments)
             else {
                 return

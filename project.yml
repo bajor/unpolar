@@ -185,6 +185,24 @@ targets:
         buildPhase: resources
       - path: platform/apple/shared/legal/ACKNOWLEDGEMENTS.md
         buildPhase: resources
+      - path: platform/apple/shared/legal/en-summary.md
+        buildPhase: resources
+      - path: platform/apple/shared/legal/en-privacy-policy.md
+        buildPhase: resources
+      - path: platform/apple/shared/legal/en-terms-of-use.md
+        buildPhase: resources
+      - path: platform/apple/shared/legal/en-ai-notice.md
+        buildPhase: resources
+      - path: platform/apple/shared/legal/pl-summary.md
+        buildPhase: resources
+      - path: platform/apple/shared/legal/pl-privacy-policy.md
+        buildPhase: resources
+      - path: platform/apple/shared/legal/pl-terms-of-use.md
+        buildPhase: resources
+      - path: platform/apple/shared/legal/pl-ai-notice.md
+        buildPhase: resources
+      - path: platform/apple/shared/legal/legal-manifest.json
+        buildPhase: resources
     dependencies:
       - target: UnpolarBundledModeliOS
         embed: true
@@ -369,6 +387,24 @@ targets:
       - path: platform/apple/shared/ai-instructions/urls.json
         buildPhase: resources
       - path: platform/apple/shared/legal/ACKNOWLEDGEMENTS.md
+        buildPhase: resources
+      - path: platform/apple/shared/legal/en-summary.md
+        buildPhase: resources
+      - path: platform/apple/shared/legal/en-privacy-policy.md
+        buildPhase: resources
+      - path: platform/apple/shared/legal/en-terms-of-use.md
+        buildPhase: resources
+      - path: platform/apple/shared/legal/en-ai-notice.md
+        buildPhase: resources
+      - path: platform/apple/shared/legal/pl-summary.md
+        buildPhase: resources
+      - path: platform/apple/shared/legal/pl-privacy-policy.md
+        buildPhase: resources
+      - path: platform/apple/shared/legal/pl-terms-of-use.md
+        buildPhase: resources
+      - path: platform/apple/shared/legal/pl-ai-notice.md
+        buildPhase: resources
+      - path: platform/apple/shared/legal/legal-manifest.json
         buildPhase: resources
     dependencies:
       - target: UnpolarBundledModelmacOS

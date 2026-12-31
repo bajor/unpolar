@@ -1,0 +1,13 @@
+# unpolar R1 — Plain-Language Summary
+
+**Agreement version:** `r1-2026-12-31` (document version `1.0`)
+**Developer:** Maciej Bajor (Poland) — contact: `maciekbajor@gmail.com`
+
+Before you use unpolar, here is what the app does on your device:
+
+- **Supported sites and defaults:** unpolar reads item body text only on active supported sites — the bundled `X` and `Instagram` defaults (which you can remove or restore at any time) and any declarative JSON site document you paste into the app — that are turned on and allowed in Safari. Every supported site, including one an update adds, is on until you turn it off, and a site turned off stays off. unpolar does not review, fetch, or auto-update pasted site documents. On a site with no active filter, unpolar dims nothing.
+- **Your filters and political views:** You write your own filter questions and thresholds; unpolar sets none for you. The filters you write can reveal your political views, so unpolar protects them on this device as sensitive special-category data. Every dimmed item shows which filter covered it.
+- **No data collection, free, local-only:** This R1 release collects no user data and has no paid features, account, or subscription. The developer receives nothing, unpolar stores nothing you browse, and unpolar never runs subscriptions or background developer collection. Every site switch, filter, pasted site document, setting, and aggregate device-local performance tuning counter (containing zero browsing text, domains, filter names, or timestamps) stays on the device where it was set and never syncs through iCloud.
+- **Device storage and backups:** Your filters, site choices, pasted site documents, settings, and local tuning counters stay in this device's App Group container and are excluded from iCloud Backup and computer backups (`isExcludedFromBackup`). On iPhone and iPad they are protected by iOS Data Protection `complete` (readable only while unlocked). On Mac, local files are protected by FileVault only if you have turned FileVault on.
+- **Model results and reveal:** All classification runs locally on this device. Model results are probabilities that can be wrong and are not judgments about facts or people. Any dimmed item can always be revealed.
+- **Withdrawal and local deletion:** You can withdraw this agreement at any time in Settings. Withdrawing stops extension reading and filtering immediately on subsequent requests (and already-dimmed open Safari pages reveal when Safari returns to the foreground, focus, or visibility refresh) without silently erasing your local filters or settings. To delete all local filters, settings, and tuning counters, use the separate local reset control in Settings.

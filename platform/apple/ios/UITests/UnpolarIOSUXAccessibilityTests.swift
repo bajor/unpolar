@@ -98,6 +98,12 @@ final class UnpolarIOSUXAccessibilityTests: XCTestCase {
 
     @MainActor private func collectInteractiveElements(app: XCUIApplication) -> [CapturedElement] {
         var captured: [CapturedElement] = []
+        let labeledSwitchFrames = app.switches.allElementsBoundByIndex.compactMap { elem -> CGRect? in
+            guard elem.exists, !elem.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return nil
+            }
+            return elem.frame
+        }
         let interactiveQueries: [(String, XCUIElementQuery)] = [
             ("button", app.buttons),
             ("switch", app.switches),
@@ -107,6 +113,12 @@ final class UnpolarIOSUXAccessibilityTests: XCTestCase {
         for (kind, query) in interactiveQueries {
             for element in query.allElementsBoundByIndex where element.exists {
                 let label = element.label.trimmingCharacters(in: .whitespacesAndNewlines)
+                let isNestedBackingSwitch =
+                    kind == "switch" && element.identifier.isEmpty && label.isEmpty
+                    && labeledSwitchFrames.contains(where: { $0.intersects(element.frame) })
+                if isNestedBackingSwitch {
+                    continue
+                }
                 XCTAssertFalse(
                     label.isEmpty,
                     "Discoverability violation: interactive iOS \(kind) '\(element.identifier)' "
