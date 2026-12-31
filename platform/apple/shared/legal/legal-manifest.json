@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "release": "R1",
+  "agreementVersion": "r1-2026-12-31",
+  "compositeDigest": "60bae60150c49fb83ecdbcfd7ce2e61355d6fa1f7b50ca6a9f15402f20d50ceb",
+  "ownerLegalIdentity": {
+    "name": "Maciej Bajor",
+    "country": "Poland",
+    "contactEmail": "maciekbajor@gmail.com"
+  },
+  "documents": [
+    {
+      "documentId": "en-ai-notice",
+      "language": "en",
+      "kind": "ai-notice",
+      "filename": "en-ai-notice.md",
+      "version": "1.0",
+      "sha256": "759444ba66149e016c359fa748415f29bf79be013991918617807b65871628f3",
+      "bytes": 1190
+    },
+    {
+      "documentId": "en-privacy-policy",
+      "language": "en",
+      "kind": "privacy-policy",
+      "filename": "en-privacy-policy.md",
+      "version": "1.0",
+      "sha256": "0b6b171903e28f06df9d3eb5b6c8f867e5b4800562ed115acf81a19dcc836a50",
+      "bytes": 4092
+    },
+    {
+      "documentId": "en-summary",
+      "language": "en",
+      "kind": "summary",
+      "filename": "en-summary.md",
+      "version": "1.0",
+      "sha256": "7a1dfde69b2a447cd6df48edc62ade5c7301c23151603ad25049636aa81d0e70",
+      "bytes": 2715
+    },
+    {
+      "documentId": "en-terms-of-use",
+      "language": "en",
+      "kind": "terms-of-use",
+      "filename": "en-terms-of-use.md",
+      "version": "1.0",
+      "sha256": "af37066ea3a507156d57725051ee51489756bf3ba4cce53ed487ac8c1005fc8c",
+      "bytes": 2534
+    },
+    {
+      "documentId": "pl-ai-notice",
+      "language": "pl",
+      "kind": "ai-notice",
+      "filename": "pl-ai-notice.md",
+      "version": "1.0",
+      "sha256": "b4d346260407b4902ed2a9c4b5b8298abb4ee46518ded0a470ac604509a9c64f",
+      "bytes": 1422
+    },
+    {
+      "documentId": "pl-privacy-policy",
+      "language": "pl",
+      "kind": "privacy-policy",
+      "filename": "pl-privacy-policy.md",
+      "version": "1.0",
+      "sha256": "7f4421cb0c113b77044f67de9d8f5ddec262dca8dc3372be8bdca999d481f385",
+      "bytes": 4674
+    },
+    {
+      "documentId": "pl-summary",
+      "language": "pl",
+      "kind": "summary",
+      "filename": "pl-summary.md",
+      "version": "1.0",
+      "sha256": "88b12c6b9c4998d9e2b69546c755a45fab1a732aa2d4f6498dddca8c02cbccde",
+      "bytes": 3267
+    },
+    {
+      "documentId": "pl-terms-of-use",
+      "language": "pl",
+      "kind": "terms-of-use",
+      "filename": "pl-terms-of-use.md",
+      "version": "1.0",
+      "sha256": "e00128ae13792251730a0001ae8261b9117d4b279396f31fa0611d2dd5a467eb",
+      "bytes": 3083
+    }
+  ]
+}

@@ -10,24 +10,34 @@ private enum SettingsFocusTarget: Hashable {
     case site(String)
     case refreshButton
     case advancedLink
+    case withdrawAgreement
 }
 
-/// Native R1 Settings view composing `filter-settings` site switches and a single `Advanced`
-/// destination (`040`, `040a`, `040a-bdd` B1, `STYLE-01`, `ios-app-ux`, `macos-app-ux`).
+/// Native R1 Settings view composing `filter-settings` site switches, `Advanced`,
+/// and `consent` agreement review/withdrawal (`040`, `040a`, `041`, `STYLE-01`, `ios-app-ux`, `macos-app-ux`).
 /// ux-screen: site-switches
 public struct UnpolarSettingsView: View {
     #if os(macOS)
         private static let macOSSafariExtensionBundleId = "app.unpolar.macos.safari"
     #endif
     @ObservedObject private var controller: AppSiteSettingsController
+    private let agreementController: AppAgreementController?
+    private let onAgreementWithdrawn: (() -> Void)?
     #if os(macOS)
         @State private var safariPreferencesOpenFailed = false
     #endif
+    @State private var showingWithdrawConfirmation = false
     @AccessibilityFocusState private var accessibilityFocus: SettingsFocusTarget?
     @FocusState private var keyboardFocus: SettingsFocusTarget?
 
-    public init(controller: AppSiteSettingsController) {
+    public init(
+        controller: AppSiteSettingsController,
+        agreementController: AppAgreementController? = nil,
+        onAgreementWithdrawn: (() -> Void)? = nil
+    ) {
         self.controller = controller
+        self.agreementController = agreementController
+        self.onAgreementWithdrawn = onAgreementWithdrawn
     }
 
     public var body: some View {
@@ -35,14 +45,39 @@ public struct UnpolarSettingsView: View {
             sitesSection
             UnpolarSiteImportSectionView(controller: controller)
             advancedSection
+            if let agreementController {
+                agreementSection(agreementController)
+            }
         }
         .formStyle(.grouped)
         .navigationTitle(Text("settings.title"))
         .accessibilityIdentifier("unpolar.settings.root")
         .onAppear {
             controller.loadOnAppear()
+            agreementController?.loadOnAppear()
         }
         .modifier(UnpolarSiteManagementAlertsModifier(controller: controller))
+        .alert(
+            Text("agreement.withdraw.confirm_title"),
+            isPresented: $showingWithdrawConfirmation
+        ) {
+            Button("agreement.withdraw.confirm_action", role: .destructive) {
+                agreementController?.withdrawAgreement()
+                controller.refresh(syncDraftInputs: false)
+                accessibilityFocus = .withdrawAgreement
+                keyboardFocus = .withdrawAgreement
+                onAgreementWithdrawn?()
+            }
+            .accessibilityIdentifier("unpolar.settings.agreement.withdrawConfirm")
+
+            Button("settings.import.preview.cancel", role: .cancel) {
+                accessibilityFocus = .withdrawAgreement
+                keyboardFocus = .withdrawAgreement
+            }
+            .accessibilityIdentifier("unpolar.settings.agreement.withdrawCancel")
+        } message: {
+            Text("agreement.withdraw.confirm_message")
+        }
     }
 
     private var sitesSection: some View {
@@ -149,6 +184,50 @@ public struct UnpolarSettingsView: View {
             Text("settings.advanced.section_title")
                 .unpolarFont(.text)
                 .fontWeight(.semibold)
+        }
+    }
+}
+
+extension UnpolarSettingsView {
+    private func agreementSection(_ agreement: AppAgreementController) -> some View {
+        Section {
+            Text(UnpolarAgreementLocalization.versionLine(agreement.activeAgreementVersion))
+                .unpolarFont(.note)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("unpolar.settings.agreement.version")
+
+            Text(UnpolarAgreementLocalization.digestLine(agreement.activeCompositeDigestHex))
+                .unpolarFont(.note)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("unpolar.settings.agreement.digest")
+
+            NavigationLink {
+                UnpolarAgreementReviewView(controller: agreement)
+            } label: {
+                Text("agreement.settings.review_link")
+                    .unpolarFont(.text)
+            }
+            .accessibilityIdentifier("unpolar.settings.agreement.reviewLink")
+
+            if agreement.isAuthorized {
+                Button("agreement.withdraw.button", role: .destructive) {
+                    showingWithdrawConfirmation = true
+                }
+                .unpolarFont(.text)
+                .accessibilityIdentifier("unpolar.settings.agreement.withdrawButton")
+                .accessibilityFocused($accessibilityFocus, equals: .withdrawAgreement)
+                .focused($keyboardFocus, equals: .withdrawAgreement)
+            }
+        } header: {
+            Text("agreement.settings.section_title")
+                .unpolarFont(.text)
+                .fontWeight(.semibold)
+                .accessibilityIdentifier("unpolar.settings.agreement.section")
+        } footer: {
+            Text("agreement.settings.footer")
+                .unpolarFont(.note)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("unpolar.settings.agreement.footer")
         }
     }
 
@@ -273,26 +352,36 @@ public struct UnpolarSettingsView: View {
 /// Shared modal container wrapping `UnpolarSettingsView` with a native Done action for iOS/iPadOS and macOS.
 public struct UnpolarSettingsSheetContainer: View {
     private let controller: AppSiteSettingsController
+    private let agreementController: AppAgreementController?
     private let onDismiss: () -> Void
 
-    public init(controller: AppSiteSettingsController, onDismiss: @escaping () -> Void) {
+    public init(
+        controller: AppSiteSettingsController,
+        agreementController: AppAgreementController? = nil,
+        onDismiss: @escaping () -> Void
+    ) {
         self.controller = controller
+        self.agreementController = agreementController
         self.onDismiss = onDismiss
     }
 
     public var body: some View {
         NavigationStack {
-            UnpolarSettingsView(controller: controller)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("settings.info.done") {
-                            UnpolarAppComposition.cleanupFixtureSandboxIfRequested()
-                            onDismiss()
-                        }
-                        .unpolarFont(.text)
-                        .accessibilityIdentifier("unpolar.settings.done")
+            UnpolarSettingsView(
+                controller: controller,
+                agreementController: agreementController,
+                onAgreementWithdrawn: onDismiss
+            )
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("settings.info.done") {
+                        UnpolarAppComposition.cleanupFixtureSandboxIfRequested()
+                        onDismiss()
                     }
+                    .unpolarFont(.text)
+                    .accessibilityIdentifier("unpolar.settings.done")
                 }
+            }
         }
         #if os(macOS)
             .frame(minWidth: 540, minHeight: 680)

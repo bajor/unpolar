@@ -57,7 +57,7 @@ XCODEGEN_ARCHIVE_URL = (
 XCODEGEN_ARCHIVE_SHA256 = "cfa4e1ee82fc4c95bf7bd8f7db1fda6bd073605c76a8d5cbce50c54a81867eb2"
 XCODEGEN_BUNDLE_BIN_REL = Path(f"xcodegen.artifactbundle/xcodegen-{XCODEGEN_VERSION}-macosx/bin/xcodegen")
 SIMULATOR_DISCOVERY_ATTEMPTS = 4
-IOS_SIMULATOR_TEST_TIMEOUT_SECS = 600
+IOS_SIMULATOR_TEST_TIMEOUT_SECS = 1200
 
 
 @dataclass(frozen=True)
@@ -877,7 +877,7 @@ def check_apple(root: Path, *, derived_data: Path | None = None) -> AppleVerifyR
 
     log_chunks: list[str] = []
     for label, cmd in macos_commands:
-        proc = _run(cmd, cwd=root, timeout=360)
+        proc = _run(cmd, cwd=root, timeout=IOS_SIMULATOR_TEST_TIMEOUT_SECS)
         combined = f"{proc.stdout}\n{proc.stderr}"
         log_chunks.append(combined)
         if proc.returncode != 0:

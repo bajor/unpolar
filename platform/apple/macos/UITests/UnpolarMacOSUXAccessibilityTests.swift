@@ -115,6 +115,12 @@ final class UnpolarMacOSUXAccessibilityTests: XCTestCase {
                 if element.identifier.hasPrefix("_XCUI:") || element.identifier.hasPrefix("_NS:") {
                     continue
                 }
+                let isAppKitOverlayScroller =
+                    kind == "button" && element.identifier.isEmpty && label.isEmpty
+                    && !element.isEnabled && element.frame.width <= 16
+                if isAppKitOverlayScroller {
+                    continue
+                }
                 XCTAssertFalse(
                     label.isEmpty,
                     "Discoverability violation: interactive macOS \(kind) '\(element.identifier)' "

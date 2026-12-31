@@ -195,22 +195,8 @@ public enum UnpolarAppComposition {
         return .empty
     }
 
-    // ponytail: Replace the placeholder document digest when task 041 ships the canonical R1 agreement bundle.
     public static func defaultR1AgreementDocuments() -> ConsentStoreComposition.DocumentSet {
-        do {
-            return try ConsentStoreComposition.DocumentSet(
-                agreementVersion: "r1-2026-12",
-                documents: [
-                    try ConsentStoreComposition.Document(
-                        documentId: "privacy",
-                        version: "1.0",
-                        sha256: try SHA256Digest(String(repeating: "0", count: 64))
-                    )
-                ]
-            )
-        } catch {
-            preconditionFailure("Default R1 agreement document placeholder must always construct.")
-        }
+        R1LegalBundle.currentDocumentSet()
     }
 
     public static func makeLiveExtensionEffectSink(

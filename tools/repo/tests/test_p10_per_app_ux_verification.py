@@ -231,9 +231,14 @@ def _copy_ux_fixture(
         ignore=shutil.ignore_patterns("dist", "node_modules"),
     )
     if blank_r1_screens:
-        settings_view = fixture / "platform/apple/shared/UI/UnpolarSettingsView.swift"
-        if settings_view.exists():
-            settings_view.unlink()
+        for view_name in (
+            "UnpolarSettingsView.swift",
+            "UnpolarOnboardingSitesView.swift",
+            "UnpolarAgreementView.swift",
+        ):
+            view_path = fixture / "platform/apple/shared/UI" / view_name
+            if view_path.exists():
+                view_path.unlink()
         shared_popup = fixture / "platform/web-extension/static/popup.html"
         if shared_popup.exists():
             shared_popup.write_text("<!DOCTYPE html><html lang='en'><body></body></html>\n", encoding="utf-8")
@@ -330,7 +335,7 @@ def _assert_b1_fails_custom_toggle(
     tc.assertEqual(len(matching), 1, report["checks"])
 
 
-BUILT_R1_INFERENCE_NEEDS: frozenset[str] = frozenset({"site-switches", "decision-wait-settings"})
+BUILT_R1_INFERENCE_NEEDS: frozenset[str] = frozenset({"agreement", "site-switches", "decision-wait-settings"})
 
 
 def _assert_b5_unbuilt_needs_not_present(tc: unittest.TestCase, report: dict[str, Any]) -> None:
