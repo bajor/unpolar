@@ -27,7 +27,7 @@ Sites, filters, and every other setting stay on the device where they were set a
 ## 4. Withdrawal and Local Deletion
 
 - **Withdraw agreement:** You can withdraw this agreement at any time in Settings. Withdrawal immediately revokes local filtering authorization so subsequent Safari extension requests refuse reading and filtering; already-dimmed open Safari pages reveal when Safari returns to the foreground, focus, or visibility refresh. Withdrawing does not silently erase your saved filters or settings.
-- **Delete local data:** You can erase all local filters, site choices, pasted site documents, settings, and local tuning counters on this device using the dedicated local reset control in Settings, or by uninstalling the app.
+- **Delete local data:** You can erase all local filters, site choices, pasted site documents, settings, and local tuning counters on this device using the dedicated local reset control in Settings. On iPhone and iPad, deleting the app also removes its local App Group container; on Mac, moving the app to Trash removes the app bundle but does not automatically erase the separate App Group container, so use the local reset control in Settings before deleting the app on Mac.
 
 ## 5. Your Rights and Policy Updates
 

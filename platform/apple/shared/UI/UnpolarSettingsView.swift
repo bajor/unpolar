@@ -220,7 +220,15 @@ extension UnpolarSettingsView {
             }
             .accessibilityIdentifier("unpolar.settings.agreement.reviewLink")
 
-            if agreementController.isAuthorized {
+            NavigationLink {
+                UnpolarAcknowledgementsView()
+            } label: {
+                Text("agreement.settings.acknowledgements_link")
+                    .unpolarFont(.text)
+            }
+            .accessibilityIdentifier("unpolar.settings.agreement.acknowledgementsLink")
+
+            if agreementController.isAuthorized || agreementController.withdrawalFailedPendingRetry {
                 Button("agreement.withdraw.button", role: .destructive) {
                     showingWithdrawConfirmation = true
                 }

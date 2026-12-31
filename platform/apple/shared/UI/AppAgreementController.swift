@@ -26,7 +26,7 @@ public struct OnboardingSiteRow: Identifiable, Equatable, Sendable {
     public var id: String { siteId.rawValue }
 }
 
-/// Presentation stage derived from `ConsentAuthority`, verified legal bundle, and pending onboarding (`A2`).
+/// Presentation stage derived from `ConsentAuthority`, verified legal bundle, and onboarding completion (`A2`).
 public enum AppAgreementStage: Equatable, Sendable {
     case agreement
     case onboardingSites
@@ -40,9 +40,10 @@ public enum AppAgreementErrorKind: Equatable, Sendable {
     case storageError
 }
 
-/// Lightweight UI-only tracker remembering whether post-agreement site onboarding was interrupted
-/// before the user tapped Continue. Never acts as a consent store (`A2`).
-struct OnboardingPendingTracker: Sendable {
+/// UI-only completion tracker persisting the `consentRevision` for which the user tapped Continue
+/// on site onboarding. Never acts as a consent store (`A2`), and defaults to incomplete so an app
+/// termination right after `consentAuthority.accept(...)` always resumes onboarding on relaunch.
+struct OnboardingCompletionTracker: Sendable {
     private let key: String
 
     init(scopeIdentifier: String) {
@@ -50,10 +51,10 @@ struct OnboardingPendingTracker: Sendable {
             .prefix(8)
             .map { String(format: "%02x", $0) }
             .joined()
-        self.key = "app.unpolar.onboarding.pendingConsentRevision.\(digest)"
+        self.key = "app.unpolar.onboarding.completedConsentRevision.\(digest)"
     }
 
-    func markPending(consentRevision: Int64) {
+    func markCompleted(consentRevision: Int64) {
         UserDefaults.standard.set(Int(consentRevision), forKey: key)
     }
 
@@ -61,7 +62,7 @@ struct OnboardingPendingTracker: Sendable {
         UserDefaults.standard.removeObject(forKey: key)
     }
 
-    func isPending(consentRevision: Int64) -> Bool {
+    func isCompleted(consentRevision: Int64) -> Bool {
         guard let stored = UserDefaults.standard.object(forKey: key) as? Int else {
             return false
         }
@@ -80,6 +81,7 @@ public final class AppAgreementController: ObservableObject {
     @Published public private(set) var onboardingSites: [OnboardingSiteRow]
     @Published public private(set) var declinedNoticeVisible: Bool = false
     @Published public private(set) var agreementError: AppAgreementErrorKind?
+    @Published public private(set) var withdrawalFailedPendingRetry: Bool = false
     @Published public var selectedLanguage: R1LegalLanguage
     @Published public var hasTickedAcceptance: Bool = false
 
@@ -90,9 +92,10 @@ public final class AppAgreementController: ObservableObject {
     private let preferencesAuthority: FilterSettingsStoreComposition.StateAuthority
     private let preferencesStore: FilterSettingsStoreComposition.PreferencesStore
     private let importedSitesStore: FilterSettingsStoreComposition.ImportedSitesStore
-    private let onboardingTracker: OnboardingPendingTracker
+    private let onboardingTracker: OnboardingCompletionTracker
     private let clockUtcProvider: @Sendable () -> String
     private let appVersionProvider: @Sendable () -> String
+    private var onboardingLoadFailed: Bool = false
     private var onStateChanged: (() -> Void)?
 
     public init(
@@ -114,27 +117,31 @@ public final class AppAgreementController: ObservableObject {
         self.importedSitesStore = importedSitesStore
         self.legalBundle = legalBundle
         self.selectedLanguage = selectedLanguage
-        self.onboardingTracker = OnboardingPendingTracker(scopeIdentifier: onboardingScopeIdentifier)
+        self.onboardingTracker = OnboardingCompletionTracker(scopeIdentifier: onboardingScopeIdentifier)
         self.clockUtcProvider = clockUtcProvider
         self.appVersionProvider = appVersionProvider
 
         let initialAuth = consentAuthority.currentAuthorization()
-        let initialSites = Self.loadOnboardingSites(
+        let loaded = Self.loadOnboardingSites(
             catalog: preferencesAuthority.catalog,
             preferencesStore: preferencesStore,
             importedSitesStore: importedSitesStore
         )
         self.authorization = initialAuth
         self.recordSummary = Self.readRecordSummary(from: consentStore)
-        self.onboardingSites = initialSites
+        self.onboardingSites = loaded.rows
+        self.onboardingLoadFailed = loaded.loadFailed
         if legalBundle == nil {
             self.agreementError = .legalBundleUnavailable
             self.stage = .agreement
         } else if initialAuth.isAuthorized {
-            let resumeOnboarding =
-                onboardingTracker.isPending(consentRevision: initialAuth.consentRevision)
-                && !initialSites.isEmpty
-            self.stage = resumeOnboarding ? .onboardingSites : .complete
+            let needsOnboarding =
+                !onboardingTracker.isCompleted(consentRevision: initialAuth.consentRevision)
+                && (!loaded.rows.isEmpty || loaded.loadFailed)
+            self.stage = needsOnboarding ? .onboardingSites : .complete
+            if needsOnboarding && loaded.loadFailed {
+                self.agreementError = .storageError
+            }
         } else {
             self.stage = .agreement
         }
@@ -153,7 +160,11 @@ public final class AppAgreementController: ObservableObject {
     }
 
     public var canFinishOnboarding: Bool {
-        isAuthorized && agreementError == nil
+        isAuthorized && agreementError == nil && !onboardingLoadFailed
+    }
+
+    public var hasEnabledImportedOnboardingSites: Bool {
+        onboardingSites.contains { $0.isImported && $0.enabled }
     }
 
     public var activeAgreementVersion: String {
@@ -181,36 +192,51 @@ public final class AppAgreementController: ObservableObject {
     public func loadOnAppear() {
         refresh()
     }
+}
 
+extension AppAgreementController {
     /// Re-reads the authoritative `ConsentAuthority` and active site inventory (`A2`).
     public func refresh() {
         let live = consentAuthority.currentAuthorization()
         let nextSummary = Self.readRecordSummary(from: consentStore)
-        let nextSites = Self.loadOnboardingSites(
+        let loaded = Self.loadOnboardingSites(
             catalog: preferencesAuthority.catalog,
             preferencesStore: preferencesStore,
             importedSitesStore: importedSitesStore
         )
         if authorization != live { authorization = live }
         if recordSummary != nextSummary { recordSummary = nextSummary }
-        if onboardingSites != nextSites { onboardingSites = nextSites }
-        if legalBundle == nil, agreementError != .legalBundleUnavailable {
-            agreementError = .legalBundleUnavailable
-        }
-        let nextStage = resolvedStage(for: live, sites: nextSites)
+        if onboardingSites != loaded.rows { onboardingSites = loaded.rows }
+        onboardingLoadFailed = loaded.loadFailed
+        syncErrorStateAfterRefresh(loadFailed: loaded.loadFailed)
+        let nextStage = resolvedStage(for: live, sites: loaded.rows, loadFailed: loaded.loadFailed)
         if stage != nextStage { stage = nextStage }
         if nextStage == .agreement, hasTickedAcceptance { hasTickedAcceptance = false }
     }
 
+    private func syncErrorStateAfterRefresh(loadFailed: Bool) {
+        if legalBundle == nil {
+            if agreementError != .legalBundleUnavailable { agreementError = .legalBundleUnavailable }
+            return
+        }
+        if loadFailed {
+            if agreementError != .storageError { agreementError = .storageError }
+        } else if !withdrawalFailedPendingRetry && agreementError == .storageError {
+            agreementError = nil
+        }
+    }
+
     private func resolvedStage(
         for live: ConsentStoreComposition.AuthorizationOutcome,
-        sites: [OnboardingSiteRow]
+        sites: [OnboardingSiteRow],
+        loadFailed: Bool
     ) -> AppAgreementStage {
         guard legalBundle != nil, live.isAuthorized else { return .agreement }
-        if onboardingTracker.isPending(consentRevision: live.consentRevision) && !sites.isEmpty {
+        let completed = onboardingTracker.isCompleted(consentRevision: live.consentRevision)
+        if !completed && (!sites.isEmpty || loadFailed) {
             return .onboardingSites
         }
-        return stage == .agreement ? .complete : stage
+        return .complete
     }
 
     /// Records explicit user acceptance bound to the exact packaged document digests (`B3`).
@@ -227,20 +253,22 @@ public final class AppAgreementController: ObservableObject {
         )
         switch result {
         case .success:
-            agreementError = nil
+            withdrawalFailedPendingRetry = false
             declinedNoticeVisible = false
             authorization = consentAuthority.currentAuthorization()
             recordSummary = Self.readRecordSummary(from: consentStore)
-            onboardingSites = Self.loadOnboardingSites(
+            let loaded = Self.loadOnboardingSites(
                 catalog: preferencesAuthority.catalog,
                 preferencesStore: preferencesStore,
                 importedSitesStore: importedSitesStore
             )
-            if onboardingSites.isEmpty {
-                onboardingTracker.clear()
+            onboardingSites = loaded.rows
+            onboardingLoadFailed = loaded.loadFailed
+            agreementError = loaded.loadFailed ? .storageError : nil
+            if loaded.rows.isEmpty && !loaded.loadFailed {
+                onboardingTracker.markCompleted(consentRevision: authorization.consentRevision)
                 stage = .complete
             } else {
-                onboardingTracker.markPending(consentRevision: authorization.consentRevision)
                 stage = .onboardingSites
             }
             onStateChanged?()
@@ -274,19 +302,21 @@ public final class AppAgreementController: ObservableObject {
             .setSiteFiltering(siteId: siteId, enabled: enabled, expectedRevision: expectedRev),
             role: FilterSettingsStoreComposition.containingAppRole
         )
+        let loaded = Self.loadOnboardingSites(
+            catalog: preferencesAuthority.catalog,
+            preferencesStore: preferencesStore,
+            importedSitesStore: importedSitesStore
+        )
+        onboardingSites = loaded.rows
+        onboardingLoadFailed = loaded.loadFailed
         switch result {
         case .committed:
-            agreementError = nil
+            agreementError = loaded.loadFailed ? .storageError : nil
         case .conflict:
             agreementError = .sitePreferenceConflict
         case .storageFailure:
             agreementError = .storageError
         }
-        onboardingSites = Self.loadOnboardingSites(
-            catalog: preferencesAuthority.catalog,
-            preferencesStore: preferencesStore,
-            importedSitesStore: importedSitesStore
-        )
         onStateChanged?()
     }
 
@@ -296,7 +326,7 @@ public final class AppAgreementController: ObservableObject {
             if !isAuthorized { refresh() }
             return
         }
-        onboardingTracker.clear()
+        onboardingTracker.markCompleted(consentRevision: authorization.consentRevision)
         stage = .complete
         onStateChanged?()
         #if DEBUG
@@ -319,6 +349,7 @@ public final class AppAgreementController: ObservableObject {
         switch result {
         case .success:
             agreementError = nil
+            withdrawalFailedPendingRetry = false
             declinedNoticeVisible = false
             hasTickedAcceptance = false
             onboardingTracker.clear()
@@ -335,6 +366,7 @@ public final class AppAgreementController: ObservableObject {
             return true
         case .failure:
             agreementError = .storageError
+            withdrawalFailedPendingRetry = true
             authorization = consentAuthority.currentAuthorization()
             recordSummary = Self.readRecordSummary(from: consentStore)
             return false
@@ -363,39 +395,46 @@ extension AppAgreementController {
         catalog: SiteCatalog,
         preferencesStore: FilterSettingsStoreComposition.PreferencesStore,
         importedSitesStore: FilterSettingsStoreComposition.ImportedSitesStore
-    ) -> [OnboardingSiteRow] {
+    ) -> (rows: [OnboardingSiteRow], loadFailed: Bool) {
+        var loadFailed = false
         let savedChoices: [SiteId: Bool]
-        if case .success(.present(let prefs)) = preferencesStore.read() {
+        switch preferencesStore.read() {
+        case .success(.present(let prefs)):
             savedChoices = Dictionary(
                 uniqueKeysWithValues: prefs.siteChoices.map { ($0.siteId, $0.enabled) }
             )
-        } else {
+        case .success(.absent):
             savedChoices = [:]
+        case .failure:
+            savedChoices = [:]
+            loadFailed = true
         }
 
-        let removedBundled: Set<SiteId>
-        let importedDocs: [FilterSettingsStoreComposition.ImportedSiteEntry]
-        if case .success(.present(let importedRev)) = importedSitesStore.read() {
-            removedBundled = Set(importedRev.removedBundledSiteIds)
-            importedDocs = importedRev.documents
-        } else {
-            removedBundled = []
-            importedDocs = []
+        let importedRecord: FilterSettingsStoreComposition.ImportedSitesRecord?
+        switch importedSitesStore.read() {
+        case .success(.present(let record)):
+            importedRecord = record
+        case .success(.absent):
+            importedRecord = nil
+        case .failure:
+            importedRecord = nil
+            loadFailed = true
         }
 
-        let bundledRows = catalog.sites
-            .filter { !removedBundled.contains($0.siteId) }
-            .map { entry in
-                OnboardingSiteRow(
-                    siteId: entry.siteId,
-                    name: entry.name,
-                    reads: entry.reads,
-                    isImported: false,
-                    enabled: savedChoices[entry.siteId] ?? true
-                )
-            }
-
-        let importedRows = importedDocs.map { doc in
+        let activeBundled = FilterSettingsStoreComposition.ImportedSitesRecord.activeBundledSites(
+            catalog: catalog,
+            importedSites: importedRecord
+        )
+        let bundledRows = activeBundled.map { entry in
+            OnboardingSiteRow(
+                siteId: entry.siteId,
+                name: entry.name,
+                reads: entry.reads,
+                isImported: false,
+                enabled: savedChoices[entry.siteId] ?? true
+            )
+        }
+        let importedRows = (importedRecord?.documents ?? []).map { doc in
             OnboardingSiteRow(
                 siteId: doc.siteId,
                 name: doc.name,
@@ -404,8 +443,7 @@ extension AppAgreementController {
                 enabled: savedChoices[doc.siteId] ?? true
             )
         }
-
-        return bundledRows + importedRows
+        return (bundledRows + importedRows, loadFailed)
     }
 
     private static func importedSiteReadSummary(
@@ -466,10 +504,11 @@ extension UnpolarAppComposition {
         )
         let verifiedBundle = try? R1LegalBundle.loadVerifiedBundle(bundle: bundle)
         let resolvedDocs =
-            currentDocuments ?? verifiedBundle?.documentSet ?? defaultR1AgreementDocuments()
+            currentDocuments ?? verifiedBundle?.documentSet ?? R1LegalBundle.unverifiableSentinelDocumentSet()
         let resolvedCatalog = catalog ?? resolveAgreementCatalog(bundle: bundle, arguments: arguments)
         let consentAuthority = stores.consentAuthority(currentDocuments: resolvedDocs)
         let preferencesAuthority = stores.preferencesAuthority(catalog: resolvedCatalog)
+        let scopeId = effectiveOverride?.path ?? "default"
         #if DEBUG
             UnpolarFixtureSettingsSupport.applyAgreementFixtureSeeds(
                 appGroupOverride: effectiveOverride,
@@ -477,6 +516,16 @@ extension UnpolarAppComposition {
                 consentStore: stores.consent,
                 consentAuthority: consentAuthority
             )
+            let seedAccepted =
+                arguments.contains("--unpolar-fixture-mode")
+                && arguments.contains("--unpolar-fixture-accept-consent")
+            if seedAccepted {
+                let auth = consentAuthority.currentAuthorization()
+                if auth.isAuthorized {
+                    OnboardingCompletionTracker(scopeIdentifier: scopeId)
+                        .markCompleted(consentRevision: auth.consentRevision)
+                }
+            }
         #endif
         return AppAgreementController(
             consentStore: stores.consent,
@@ -486,7 +535,7 @@ extension UnpolarAppComposition {
             importedSitesStore: stores.filterSettings.importedSites,
             legalBundle: verifiedBundle,
             selectedLanguage: selectedLanguage ?? R1LegalLanguage.preferred(),
-            onboardingScopeIdentifier: effectiveOverride?.path ?? "default",
+            onboardingScopeIdentifier: scopeId,
             clockUtcProvider: clockUtcProvider,
             appVersionProvider: appVersionProvider
         )

@@ -100,8 +100,12 @@ struct UnpolarMacOSAgreementTests {
             Self.statusReq("req-mac-041-b5"), sender: Self.sender
         )
         #expect(afterWithdraw["consentStatus"] as? String == "missing")
+        let withdrawnRev = try #require(
+            (afterWithdraw["effectiveRevision"] as? [String: Any])?["consentRevision"] as? Int
+        )
         let withdrawnBatch = liveBridge.handleSafariMessageObject(
-            Self.itemBatchReq("req-mac-041-b5-batch", consentRevision: 1), sender: Self.sender
+            Self.itemBatchReq("req-mac-041-b5-batch", consentRevision: Int64(withdrawnRev)),
+            sender: Self.sender
         )
         #expect(withdrawnBatch["stateTransition"] as? String == "stopAndReveal")
         guard case .present(let filterRec) = try stores.filterSettings.filterRevision.read().get() else {

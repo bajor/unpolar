@@ -300,6 +300,36 @@ public struct UnpolarAgreementReviewView: View {
     }
 }
 
+/// Read-only view displaying the packaged `ACKNOWLEDGEMENTS.md` notices (`31.5` item 7, `31.6`, `LIC-01`).
+public struct UnpolarAcknowledgementsView: View {
+    private let acknowledgementsText: String?
+
+    public init(bundle: Bundle = .main) {
+        self.acknowledgementsText = R1LegalBundle.loadAcknowledgementsText(bundle: bundle)
+    }
+
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if let acknowledgementsText {
+                    Text(acknowledgementsText)
+                        .unpolarFont(.note)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("unpolar.acknowledgements.body")
+                } else {
+                    Text("agreement.acknowledgements.unavailable")
+                        .unpolarFont(.note)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("unpolar.acknowledgements.unavailable")
+                }
+            }
+            .padding(20)
+        }
+        .navigationTitle(Text("agreement.acknowledgements.title"))
+        .accessibilityIdentifier("unpolar.acknowledgements.root")
+    }
+}
+
 /// Localized formatters for agreement, onboarding, and withdrawal screens (`041`, EN/PL parity).
 public enum UnpolarAgreementLocalization: Sendable {
     private static func localized(_ key: String.LocalizationValue) -> String {

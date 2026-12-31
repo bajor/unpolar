@@ -131,15 +131,11 @@ extension AgreementJourneyRunner {
         let sitesFooter = app.staticTexts["unpolar.onboarding.sitesFooter"].firstMatch
         scrollToElement(app, element: sitesFooter)
         ensureExists(sitesFooter, "B6: Missing onboarding sites footer")
-        let footerLower = readText(sitesFooter).lowercased()
-        XCTAssertTrue(footerLower.contains("starts on"), "B6: Onboarding footer missing R1 default-on copy")
-        XCTAssertFalse(footerLower.contains("anonym"), "B6: Onboarding must not claim anonymity")
-        XCTAssertFalse(footerLower.contains("collect"), "B6: Onboarding must not mention collection")
-        XCTAssertFalse(footerLower.contains("premium"), "B6: Onboarding must not mention paid features")
-        XCTAssertFalse(
-            app.switches.matching(NSPredicate(format: "label CONTAINS[c] 'collect'")).firstMatch.exists,
-            "B6: Onboarding must expose zero collection controls"
+        XCTAssertTrue(
+            readText(sitesFooter).lowercased().contains("starts on"),
+            "B6: Onboarding footer missing R1 default-on copy"
         )
+        assertOnboardingTreeFreeOfForbiddenClaims(app)
 
         let alphaToggle = findToggle(app, id: "unpolar.onboarding.site.toggle.alpha")
         let betaToggle = findToggle(app, id: "unpolar.onboarding.site.toggle.beta")
@@ -181,6 +177,11 @@ extension AgreementJourneyRunner {
             "B8: Alpha must remain committed Off in Settings"
         )
 
+        let ackLink = app.descendants(matching: .any)["unpolar.settings.agreement.acknowledgementsLink"]
+            .firstMatch
+        scrollToElement(app, element: ackLink)
+        ensureExists(ackLink, "Missing Acknowledgements link in Settings")
+
         tapButton(app, id: "unpolar.settings.agreement.withdrawButton")
         let confirmBtn = app.buttons["unpolar.settings.agreement.withdrawConfirm"].firstMatch
         ensureExists(confirmBtn, "B5: Missing Withdraw confirmation button")
@@ -192,6 +193,24 @@ extension AgreementJourneyRunner {
         scrollToElement(app, element: toggleAfter)
         XCTAssertFalse(
             isToggleOn(toggleAfter), "B5: Acceptance toggle must reset to unticked after withdrawal")
+    }
+
+    @MainActor private static func assertOnboardingTreeFreeOfForbiddenClaims(_ app: XCUIApplication) {
+        let forbidden = ["anonym", "collect", "icloud", "premium", "subscription", "export", "purchase"]
+        let elements =
+            app.staticTexts.allElementsBoundByIndex
+            + app.buttons.allElementsBoundByIndex
+            + app.switches.allElementsBoundByIndex
+        for element in elements {
+            let text = readText(element).lowercased()
+            let label = element.label.lowercased()
+            for token in forbidden {
+                XCTAssertFalse(
+                    text.contains(token) || label.contains(token),
+                    "B6: Forbidden R2-R8/banned token '\(token)' found in onboarding element '\(label)' / '\(text)'"
+                )
+            }
+        }
     }
 
     private static func baseArgs(sandboxSubdir: String) -> [String] {

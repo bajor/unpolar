@@ -207,7 +207,14 @@ public enum UnpolarAppComposition {
         arguments: [String] = ProcessInfo.processInfo.arguments
     ) -> SiteStatusNativeBridgeEffectSink {
         let stores = makeR1Stores(appGroupOverride: appGroupOverride, arguments: arguments)
-        let resolvedDocs = currentDocuments ?? defaultR1AgreementDocuments()
+        let resolvedDocs: ConsentStoreComposition.DocumentSet
+        if let explicitDocs = currentDocuments {
+            resolvedDocs = explicitDocs
+        } else if let verified = try? R1LegalBundle.loadVerifiedBundle(bundle: bundle) {
+            resolvedDocs = verified.documentSet
+        } else {
+            resolvedDocs = R1LegalBundle.unverifiableSentinelDocumentSet()
+        }
         let resolvedCatalog = catalog ?? loadBundledSiteCatalog(bundle: bundle)
         return SiteStatusNativeBridgeEffectSink(
             consentAuthority: stores.consentAuthority(currentDocuments: resolvedDocs),
