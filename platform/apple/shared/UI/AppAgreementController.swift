@@ -182,7 +182,10 @@ public final class AppAgreementController: ObservableObject {
             refresh()
             return
         }
-        let expectedRev = currentPreferencesRevision()
+        let expectedRev =
+            (try? preferencesAuthority.currentEffectiveRevision(
+                consentRevision: authorization.consentRevision
+            ))?.preferencesRevision ?? 0
         let result = preferencesAuthority.apply(
             .setSiteFiltering(siteId: siteId, enabled: enabled, expectedRevision: expectedRev),
             role: FilterSettingsStoreComposition.containingAppRole
@@ -238,12 +241,6 @@ public final class AppAgreementController: ObservableObject {
             agreementError = .storageError
             authorization = consentAuthority.currentAuthorization()
         }
-    }
-
-    private func currentPreferencesRevision() -> Int64 {
-        (try? preferencesAuthority.currentEffectiveRevision(
-            consentRevision: authorization.consentRevision
-        ))?.preferencesRevision ?? 0
     }
 
     private static func readRecordSummary(
@@ -312,7 +309,6 @@ extension UnpolarAppComposition {
     public static func makeAgreementController(
         bundle: Bundle = .main,
         currentDocuments: ConsentStoreComposition.DocumentSet? = nil,
-        legalBundleOverride: R1LegalDocumentBundle? = nil,
         catalog: SiteCatalog? = nil,
         selectedLanguage: R1LegalLanguage? = nil,
         clockUtcProvider: @escaping @Sendable () -> String = AppAgreementController.defaultUTCNow,
@@ -332,7 +328,7 @@ extension UnpolarAppComposition {
         let stores = makeR1Stores(
             appGroupOverride: effectiveOverride, arguments: arguments, psl: resolvedPSL
         )
-        let verifiedBundle = legalBundleOverride ?? (try? R1LegalBundle.loadVerifiedBundle(bundle: bundle))
+        let verifiedBundle = try? R1LegalBundle.loadVerifiedBundle(bundle: bundle)
         let resolvedDocs =
             currentDocuments ?? verifiedBundle?.documentSet ?? defaultR1AgreementDocuments()
         let resolvedCatalog = catalog ?? resolveAgreementCatalog(bundle: bundle, arguments: arguments)

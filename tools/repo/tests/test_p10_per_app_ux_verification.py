@@ -236,9 +236,7 @@ def _copy_ux_fixture(
             "UnpolarOnboardingSitesView.swift",
             "UnpolarAgreementView.swift",
         ):
-            view_path = fixture / "platform/apple/shared/UI" / view_name
-            if view_path.exists():
-                view_path.unlink()
+            (fixture / "platform/apple/shared/UI" / view_name).unlink(missing_ok=True)
         shared_popup = fixture / "platform/web-extension/static/popup.html"
         if shared_popup.exists():
             shared_popup.write_text("<!DOCTYPE html><html lang='en'><body></body></html>\n", encoding="utf-8")

@@ -4,11 +4,6 @@ import XCTest
 /// Shared accessibility-tree XCUITest journey runner for task 041 across iOS/iPadOS and macOS
 /// (`041-bdd` B1–B6, B8, A3). Drives the real containing app through native accessibility APIs.
 enum AgreementJourneyRunner {
-    enum Platform {
-        case ios
-        case macos
-    }
-
     private static let twoSiteCatalogJSON = #"""
         {
           "schema": 1,
@@ -42,30 +37,28 @@ enum AgreementJourneyRunner {
         """#
 
     /// B1, B2, B3, B5, B6, B8, A3: Fresh agreement, decline, accept, onboarding site toggle + guidance, withdraw.
-    @MainActor static func runFreshDeclineAcceptOnboardingAndWithdraw(platform: Platform) throws {
+    @MainActor static func runFreshDeclineAcceptOnboardingAndWithdraw() throws {
         let sandboxSubdir = "unpolar-041-ui-full-\(UUID().uuidString)"
         let app = launchApp(
-            args: baseArgs(sandboxSubdir: sandboxSubdir) + ["--unpolar-fixture-cleanup-on-withdraw"],
-            platform: platform
+            args: baseArgs(sandboxSubdir: sandboxSubdir) + ["--unpolar-fixture-cleanup-on-withdraw"]
         )
         defer { app.terminate() }
 
-        verifyFreshAgreementAndDecline(app: app, platform: platform)
-        toggleControl(app, id: "unpolar.agreement.acceptToggle", platform: platform)
-        tapButton(app, id: "unpolar.agreement.acceptButton", platform: platform)
-        verifyOnboardingAndSafariGuidance(app: app, platform: platform)
-        verifySettingsCommitAndWithdraw(app: app, platform: platform)
+        verifyFreshAgreementAndDecline(app: app)
+        toggleControl(app, id: "unpolar.agreement.acceptToggle")
+        tapButton(app, id: "unpolar.agreement.acceptButton")
+        verifyOnboardingAndSafariGuidance(app: app)
+        verifySettingsCommitAndWithdraw(app: app)
     }
 
     /// B4: Outdated consent record shows the agreement again with outdated banner until re-accepted.
-    @MainActor static func runOutdatedDocumentRePrompts(platform: Platform) throws {
+    @MainActor static func runOutdatedDocumentRePrompts() throws {
         let sandboxSubdir = "unpolar-041-ui-outdated-\(UUID().uuidString)"
         let app = launchApp(
             args: baseArgs(sandboxSubdir: sandboxSubdir) + [
                 "--unpolar-fixture-outdated-consent",
                 "--unpolar-fixture-cleanup-on-continue",
-            ],
-            platform: platform
+            ]
         )
         defer { app.terminate() }
 
@@ -76,54 +69,47 @@ enum AgreementJourneyRunner {
             "B4: Outdated agreement must block main app until accepted"
         )
 
-        toggleControl(app, id: "unpolar.agreement.acceptToggle", platform: platform)
-        tapButton(app, id: "unpolar.agreement.acceptButton", platform: platform)
+        toggleControl(app, id: "unpolar.agreement.acceptToggle")
+        tapButton(app, id: "unpolar.agreement.acceptButton")
         ensureExists(
             app.descendants(matching: .any)["unpolar.onboarding.root"].firstMatch,
             timeout: 15,
             "B4: Re-accepting updated agreement must proceed to onboarding"
         )
-        tapButton(app, id: "unpolar.onboarding.continueButton", platform: platform)
+        tapButton(app, id: "unpolar.onboarding.continueButton")
     }
 }
 
 extension AgreementJourneyRunner {
-    @MainActor private static func verifyFreshAgreementAndDecline(
-        app: XCUIApplication,
-        platform: Platform
-    ) {
+    @MainActor private static func verifyFreshAgreementAndDecline(app: XCUIApplication) {
         let agreementRoot = app.descendants(matching: .any)["unpolar.agreement.root"].firstMatch
         ensureExists(agreementRoot, timeout: 15, "Missing agreement root on fresh launch")
         for docKind in ["summary", "terms-of-use", "privacy-policy", "ai-notice"] {
             let titleId = "unpolar.agreement.doc.\(docKind).title"
             let titleEl = app.descendants(matching: .any)[titleId].firstMatch
             if !titleEl.exists {
-                scrollToElement(app, element: titleEl, id: titleId, platform: platform)
+                scrollToElement(app, element: titleEl)
             }
             ensureExists(titleEl, "A3: Missing agreement document title '\(docKind)'")
         }
 
         let acceptToggle = findToggle(app, id: "unpolar.agreement.acceptToggle")
-        scrollToElement(app, element: acceptToggle, id: "unpolar.agreement.acceptToggle", platform: platform)
+        scrollToElement(app, element: acceptToggle)
         ensureExists(acceptToggle, "A3: Missing acceptance toggle")
         XCTAssertFalse(isToggleOn(acceptToggle), "B1: Acceptance toggle must start unticked")
 
         let acceptBtn = app.buttons["unpolar.agreement.acceptButton"].firstMatch
-        scrollToElement(app, element: acceptBtn, id: "unpolar.agreement.acceptButton", platform: platform)
+        scrollToElement(app, element: acceptBtn)
         ensureExists(acceptBtn, "Missing Accept button")
         XCTAssertFalse(acceptBtn.isEnabled, "B1: Accept button must stay disabled while unticked")
 
-        tapButton(app, id: "unpolar.agreement.declineButton", platform: platform)
+        tapButton(app, id: "unpolar.agreement.declineButton")
         let declinedBanner = app.staticTexts["unpolar.agreement.declinedBanner"].firstMatch
-        scrollToElement(
-            app, element: declinedBanner, id: "unpolar.agreement.declinedBanner", platform: platform)
+        scrollToElement(app, element: declinedBanner)
         ensureExists(declinedBanner, "B2: Expected declined notice banner")
     }
 
-    @MainActor private static func verifyOnboardingAndSafariGuidance(
-        app: XCUIApplication,
-        platform: Platform
-    ) {
+    @MainActor private static func verifyOnboardingAndSafariGuidance(app: XCUIApplication) {
         let onboardingRoot = app.descendants(matching: .any)["unpolar.onboarding.root"].firstMatch
         ensureExists(onboardingRoot, timeout: 15, "B6/B8: Expected onboarding sites screen after accepting")
 
@@ -134,46 +120,40 @@ extension AgreementJourneyRunner {
         XCTAssertTrue(isToggleOn(alphaToggle), "B6: Alpha must start on")
         XCTAssertTrue(isToggleOn(betaToggle), "B6: Beta must start on")
 
-        toggleControl(app, id: "unpolar.onboarding.site.toggle.alpha", platform: platform)
+        toggleControl(app, id: "unpolar.onboarding.site.toggle.alpha")
         let enabledSitesEl = app.staticTexts["unpolar.onboarding.safariGuidance.enabledSites"].firstMatch
-        scrollToElement(
-            app, element: enabledSitesEl, id: "unpolar.onboarding.safariGuidance.enabledSites",
-            platform: platform
-        )
+        scrollToElement(app, element: enabledSitesEl)
         ensureExists(enabledSitesEl, "B8: Missing enabled sites Safari guidance")
-        let guidanceText = readText(enabledSitesEl, platform: platform)
+        let guidanceText = readText(enabledSitesEl)
         XCTAssertTrue(guidanceText.contains("Beta"), "B8: Guidance must name Beta, got '\(guidanceText)'")
         XCTAssertFalse(guidanceText.contains("Alpha"), "B8: Guidance must omit Alpha, got '\(guidanceText)'")
 
-        tapButton(app, id: "unpolar.onboarding.continueButton", platform: platform)
+        tapButton(app, id: "unpolar.onboarding.continueButton")
     }
 
-    @MainActor private static func verifySettingsCommitAndWithdraw(
-        app: XCUIApplication,
-        platform: Platform
-    ) {
-        tapButton(app, id: "unpolar.settings.open", platform: platform)
+    @MainActor private static func verifySettingsCommitAndWithdraw(app: XCUIApplication) {
+        tapButton(app, id: "unpolar.settings.open")
         ensureExists(
             app.descendants(matching: .any)["unpolar.settings.root"].firstMatch, timeout: 15,
             "Missing Settings")
 
         let alphaStatus = app.staticTexts["unpolar.sites.status.alpha"].firstMatch
-        scrollToElement(app, element: alphaStatus, id: "unpolar.sites.status.alpha", platform: platform)
+        scrollToElement(app, element: alphaStatus)
         ensureExists(alphaStatus, "B8: Missing Alpha status in Settings")
         XCTAssertTrue(
-            readText(alphaStatus, platform: platform).contains("Off"),
+            readText(alphaStatus).contains("Off"),
             "B8: Alpha must remain committed Off in Settings"
         )
 
-        tapButton(app, id: "unpolar.settings.agreement.withdrawButton", platform: platform)
+        tapButton(app, id: "unpolar.settings.agreement.withdrawButton")
         let confirmBtn = app.buttons["unpolar.settings.agreement.withdrawConfirm"].firstMatch
         ensureExists(confirmBtn, "B5: Missing Withdraw confirmation button")
-        clickOrTap(confirmBtn, platform: platform)
+        clickOrTap(confirmBtn)
 
         let agreementRoot = app.descendants(matching: .any)["unpolar.agreement.root"].firstMatch
         ensureExists(agreementRoot, timeout: 15, "B5: Expected Agreement screen immediately after withdrawal")
         let toggleAfter = findToggle(app, id: "unpolar.agreement.acceptToggle")
-        scrollToElement(app, element: toggleAfter, id: "unpolar.agreement.acceptToggle", platform: platform)
+        scrollToElement(app, element: toggleAfter)
         XCTAssertFalse(
             isToggleOn(toggleAfter), "B5: Acceptance toggle must reset to unticked after withdrawal")
     }
@@ -190,14 +170,12 @@ extension AgreementJourneyRunner {
         ]
     }
 
-    @MainActor private static func launchApp(args: [String], platform: Platform) -> XCUIApplication {
+    @MainActor private static func launchApp(args: [String]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = args
         app.launch()
         #if os(macOS)
             app.activate()
-        #else
-            _ = platform
         #endif
         return app
     }
@@ -224,30 +202,32 @@ extension AgreementJourneyRunner {
         return false
     }
 
-    @MainActor private static func readText(_ element: XCUIElement, platform: Platform) -> String {
-        platform == .macos ? ((element.value as? String) ?? element.label) : element.label
+    @MainActor private static func readText(_ element: XCUIElement) -> String {
+        #if os(macOS)
+            return (element.value as? String) ?? element.label
+        #else
+            return element.label
+        #endif
     }
 
-    @MainActor private static func clickOrTap(_ element: XCUIElement, platform: Platform) {
+    @MainActor private static func clickOrTap(_ element: XCUIElement) {
         #if os(macOS)
-            _ = platform
             element.click()
         #else
-            _ = platform
             element.tap()
         #endif
     }
 
-    @MainActor private static func tapButton(_ app: XCUIApplication, id: String, platform: Platform) {
+    @MainActor private static func tapButton(_ app: XCUIApplication, id: String) {
         let btn = app.buttons[id].firstMatch
-        scrollToElement(app, element: btn, id: id, platform: platform)
+        scrollToElement(app, element: btn)
         ensureExists(btn, "Missing button '\(id)'")
-        clickOrTap(btn, platform: platform)
+        clickOrTap(btn)
     }
 
-    @MainActor private static func toggleControl(_ app: XCUIApplication, id: String, platform: Platform) {
+    @MainActor private static func toggleControl(_ app: XCUIApplication, id: String) {
         let target = findToggle(app, id: id)
-        scrollToElement(app, element: target, id: id, platform: platform)
+        scrollToElement(app, element: target)
         ensureExists(target, "Missing toggle '\(id)'")
         #if os(macOS)
             target.click()
@@ -263,23 +243,8 @@ extension AgreementJourneyRunner {
         #endif
     }
 
-    @MainActor private static func scrollToElement(
-        _ app: XCUIApplication,
-        element: XCUIElement,
-        id: String,
-        platform: Platform
-    ) {
-        _ = id
-        _ = platform
-        #if os(iOS)
-            scrollIOSToElement(app, element: element)
-        #else
-            scrollMacOSToElement(app, element: element)
-        #endif
-    }
-
     #if os(iOS)
-        @MainActor private static func scrollIOSToElement(_ app: XCUIApplication, element: XCUIElement) {
+        @MainActor private static func scrollToElement(_ app: XCUIApplication, element: XCUIElement) {
             if element.exists && element.isHittable { return }
             let container: XCUIElement =
                 app.scrollViews.firstMatch.exists
@@ -295,7 +260,7 @@ extension AgreementJourneyRunner {
             }
         }
     #else
-        @MainActor private static func scrollMacOSToElement(_ app: XCUIApplication, element: XCUIElement) {
+        @MainActor private static func scrollToElement(_ app: XCUIApplication, element: XCUIElement) {
             let scrollView = app.scrollViews.firstMatch
             guard scrollView.exists else { return }
             if element.exists && element.isHittable { return }
