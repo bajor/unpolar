@@ -214,10 +214,10 @@ module-check-local:
 	if [ "$(DRY_RUN)" = "1" ]; then set -- "$$@" --dry-run; fi; \
 	$(REPO_PY) "$$@"
 
-module-check: $(if $(filter swift,$(_EFFECTIVE_MODULE_LANG)),mac-preflight)
 ifeq ($(and $(filter 1,$(_SHOULD_OFFLOAD)),$(filter typescript python,$(_EFFECTIVE_MODULE_LANG))),)
-	@$(MAKE) module-check-local
+module-check: $(if $(filter swift,$(_EFFECTIVE_MODULE_LANG)),mac-preflight) module-check-local
 else
+module-check:
 	@$(HOST_PY) tools/rex-offload -- sh -c 'uv sync --frozen --no-install-project --link-mode=copy --quiet && pnpm install --frozen-lockfile --silent && make module-check-local MODULE="$$1" MODULE_LANG="$$2" PROP_BUDGET="$$3" DRY_RUN="$$4"' _ "$(MODULE)" "$(_EFFECTIVE_MODULE_LANG)" "$(PROP_BUDGET)" "$(DRY_RUN)"
 endif
 
@@ -231,21 +231,21 @@ module-mutation-local:
 	if [ "$(DRY_RUN)" = "1" ]; then set -- "$$@" --dry-run; fi; \
 	$(REPO_PY) "$$@"
 
-module-mutation: $(if $(filter swift,$(_EFFECTIVE_MODULE_LANG)),mac-preflight)
 ifeq ($(and $(filter 1,$(_SHOULD_OFFLOAD)),$(filter typescript,$(_EFFECTIVE_MODULE_LANG))),)
-	@$(MAKE) module-mutation-local
+module-mutation: $(if $(filter swift,$(_EFFECTIVE_MODULE_LANG)),mac-preflight) module-mutation-local
 else
+module-mutation:
 	@$(HOST_PY) tools/rex-offload -- sh -c 'uv sync --frozen --no-install-project --link-mode=copy --quiet && pnpm install --frozen-lockfile --silent && make module-mutation-local MODULE="$$1" MODULE_LANG="typescript" DRY_RUN="$$2"' _ "$(MODULE)" "$(DRY_RUN)"
 endif
 
 check-formal-canary-local:
 	@$(REPO_PY) tools/repo check-formal-canary
 
-check-formal-canary:
 ifeq ($(_SHOULD_OFFLOAD),1)
+check-formal-canary:
 	@$(HOST_PY) tools/rex-offload -- sh -c 'uv sync --frozen --no-install-project --link-mode=copy --quiet && make check-formal-canary-local'
 else
-	@$(MAKE) check-formal-canary-local
+check-formal-canary: check-formal-canary-local
 endif
 
 changed-files:
@@ -327,11 +327,11 @@ check-ts-local:
 	@$(REPO_PY) tools/repo check-web-extension
 	@PROP_BUDGET="$(PROP_BUDGET)" pnpm run test
 
-check-ts:
 ifeq ($(_SHOULD_OFFLOAD),1)
+check-ts:
 	@$(HOST_PY) tools/rex-offload -- sh -c 'pnpm install --frozen-lockfile --silent && make check-ts-local PROP_BUDGET="$$1"' _ "$(PROP_BUDGET)"
 else
-	@$(MAKE) check-ts-local
+check-ts: check-ts-local
 endif
 
 check-graph:
@@ -426,11 +426,11 @@ check-fast-portable-local: preflight
 		-u GITHUB_EVENT_NAME -u GITHUB_REF -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT \
 		UNPOLAR_IN_TEST=1 $(REPO_PY) tools/repo run-python-tests --results-dir build/results
 
-check-fast-portable:
 ifeq ($(_SHOULD_OFFLOAD),1)
+check-fast-portable:
 	@$(HOST_PY) tools/rex-offload -- sh -c 'uv sync --frozen --no-install-project --link-mode=copy --quiet && pnpm install --frozen-lockfile --silent && make check-fast-portable-local BASE_SHA="$$1"' _ "$(BASE_SHA)"
 else
-	@$(MAKE) check-fast-portable-local
+check-fast-portable: check-fast-portable-local
 endif
 
 check-fast-staged:
@@ -478,11 +478,11 @@ check-behavioral-coverage-local:
 	if [ -n "$(COMMIT)" ]; then set -- "$$@" --commit "$(COMMIT)"; fi; \
 	$(REPO_PY) "$$@"
 
-check-behavioral-coverage:
 ifeq ($(and $(filter 1,$(_SHOULD_OFFLOAD)),$(if $(strip $(REUSE_RESULTS)),,yes)),yes)
+check-behavioral-coverage:
 	@$(HOST_PY) tools/rex-offload -- sh -c 'uv sync --frozen --no-install-project --link-mode=copy --quiet && make check-behavioral-coverage-local BASE_SHA="$$1" COMMIT="$$2"' _ "$(BASE_SHA)" "$(COMMIT)"
 else
-	@$(MAKE) check-behavioral-coverage-local
+check-behavioral-coverage: check-behavioral-coverage-local
 endif
 
 check-behavioral-evidence:
@@ -626,11 +626,11 @@ check-workflows-local:
 	@$(REPO_PY) tools/repo check-workflows \
 		$(if $(filter 0,$(INSTALL_ACTIONLINT)),--no-install-actionlint)
 
-check-workflows:
 ifeq ($(_SHOULD_OFFLOAD),1)
+check-workflows:
 	@$(HOST_PY) tools/rex-offload -- sh -c 'uv sync --frozen --no-install-project --link-mode=copy --quiet && make check-workflows-local INSTALL_ACTIONLINT="$$1"' _ "$(INSTALL_ACTIONLINT)"
 else
-	@$(MAKE) check-workflows-local
+check-workflows: check-workflows-local
 endif
 
 check-fast:
@@ -652,12 +652,12 @@ check-all-portable-local: check-fast-portable-local
 	@$(MAKE) check-hygiene BASE_SHA="$(BASE_SHA)"
 	@$(MAKE) check-workflows-local
 
-check-all-portable:
 ifeq ($(_SHOULD_OFFLOAD),1)
+check-all-portable:
 	@$(HOST_PY) tools/rex-offload -- sh -c 'uv sync --frozen --no-install-project --link-mode=copy --quiet && pnpm install --frozen-lockfile --silent && make check-all-portable-local BASE_SHA="$$1" PROP_BUDGET="$$2" COMMIT="$$3"' _ "$(BASE_SHA)" "$(PROP_BUDGET)" "$(COMMIT)"
 	@if [ -z "$(BASE_SHA)" ]; then $(REPO_PY) tools/repo check-hygiene --staged; fi
 else
-	@$(MAKE) check-all-portable-local
+check-all-portable: check-all-portable-local
 endif
 
 check-all-macos:
@@ -690,7 +690,7 @@ check: check-all-portable
 test: check
 
 mac-preflight:
-	@$(HOST_PY) tools/rex-offload --mac-preflight
+	@if [ -n "$(_IS_DARWIN)" ]; then $(HOST_PY) tools/rex-offload --mac-preflight; fi
 
 offload-check-host:
 	@$(HOST_PY) tools/rex-offload --check
