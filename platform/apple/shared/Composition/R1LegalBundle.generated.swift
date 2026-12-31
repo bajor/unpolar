@@ -85,7 +85,7 @@ public struct R1LegalDocumentBundle: Equatable, Sendable {
 public enum R1LegalBundle: Sendable {
     public static let agreementVersion = "r1-2026-12-31"
     public static let expectedCompositeDigestHex =
-        "60bae60150c49fb83ecdbcfd7ce2e61355d6fa1f7b50ca6a9f15402f20d50ceb"
+        "27bea090889904840dfaa303d6073042ebe23f4bca71fcd2723a6503d2611df4"
 
     public static let descriptors: [R1LegalDocumentDescriptor] = [
         R1LegalDocumentDescriptor(
@@ -104,7 +104,7 @@ public enum R1LegalBundle: Sendable {
             resourceName: "en-privacy-policy",
             resourceExtension: "md",
             version: "1.0",
-            sha256Hex: "0b6b171903e28f06df9d3eb5b6c8f867e5b4800562ed115acf81a19dcc836a50"
+            sha256Hex: "f8d69eb14c91e4c335a0d405c41339bb0499482251d38bfb45920136c1edefe9"
         ),
         R1LegalDocumentDescriptor(
             documentId: "en-summary",
@@ -140,7 +140,7 @@ public enum R1LegalBundle: Sendable {
             resourceName: "pl-privacy-policy",
             resourceExtension: "md",
             version: "1.0",
-            sha256Hex: "7f4421cb0c113b77044f67de9d8f5ddec262dca8dc3372be8bdca999d481f385"
+            sha256Hex: "431ba93cc0c6221262561f1032460186c6c60a46b6df9314b8447b88c7f0cae8"
         ),
         R1LegalDocumentDescriptor(
             documentId: "pl-summary",
@@ -186,21 +186,52 @@ public enum R1LegalBundle: Sendable {
         }
     }
 
-    /// Loads every packaged EN and PL legal document from `bundle` and verifies exact SHA-256 digests (`A1`).
+    /// Fail-closed sentinel document set used when packaged legal texts cannot be verified (`041`).
+    public static func unverifiableSentinelDocumentSet() -> ConsentStoreComposition.DocumentSet {
+        do {
+            return try ConsentStoreComposition.DocumentSet(
+                agreementVersion: "unverifiable-legal-bundle",
+                documents: [
+                    try ConsentStoreComposition.Document(
+                        documentId: "unverifiable",
+                        version: "0",
+                        sha256: try SHA256Digest(String(repeating: "0", count: 64))
+                    )
+                ]
+            )
+        } catch {
+            preconditionFailure("Unverifiable sentinel document set must always construct.")
+        }
+    }
+
+    /// Loads packaged `ACKNOWLEDGEMENTS.md` from `bundle` or its containing app bundle (`31.5`, `31.6`).
+    public static func loadAcknowledgementsText(bundle: Bundle = .main) -> String? {
+        guard
+            let url = resolveResourceURL(
+                name: "ACKNOWLEDGEMENTS",
+                extension: "md",
+                in: bundle
+            ),
+            let data = try? Data(contentsOf: url),
+            let text = String(data: data, encoding: .utf8)
+        else { return nil }
+        return text
+    }
+
+    /// Loads every packaged EN and PL legal document from `bundle` (or containing `.app` when run from `.appex`)
+    /// and verifies exact SHA-256 digests (`A1`, fail-closed).
     public static func loadVerifiedBundle(
         bundle: Bundle = .main
     ) throws(R1LegalBundleError) -> R1LegalDocumentBundle {
         var loaded: [R1LoadedLegalDocument] = []
         loaded.reserveCapacity(descriptors.count)
-        let candidateBundles = [bundle] + Bundle.allBundles.filter { $0 != bundle }
         for descriptor in descriptors {
             guard
-                let resourceURL = candidateBundles.lazy.compactMap({
-                    $0.url(
-                        forResource: descriptor.resourceName,
-                        withExtension: descriptor.resourceExtension
-                    )
-                }).first,
+                let resourceURL = resolveResourceURL(
+                    name: descriptor.resourceName,
+                    extension: descriptor.resourceExtension,
+                    in: bundle
+                ),
                 let data = try? Data(contentsOf: resourceURL)
             else {
                 throw .missingResource(
@@ -232,5 +263,25 @@ public enum R1LegalBundle: Sendable {
             documentSet: currentDocumentSet(),
             documents: loaded
         )
+    }
+
+    private static func resolveResourceURL(
+        name: String,
+        extension ext: String,
+        in bundle: Bundle
+    ) -> URL? {
+        if let direct = bundle.url(forResource: name, withExtension: ext) {
+            return direct
+        }
+        guard bundle.bundleURL.pathExtension == "appex" else {
+            return nil
+        }
+        let parent = bundle.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+        let filename = "\(name).\(ext)"
+        let candidates = [
+            parent.appendingPathComponent(filename),
+            parent.appendingPathComponent("Resources/\(filename)"),
+        ]
+        return candidates.first { FileManager.default.isReadableFile(atPath: $0.path) }
     }
 }

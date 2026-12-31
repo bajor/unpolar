@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "release": "R1",
   "agreementVersion": "r1-2026-12-31",
-  "compositeDigest": "60bae60150c49fb83ecdbcfd7ce2e61355d6fa1f7b50ca6a9f15402f20d50ceb",
+  "compositeDigest": "27bea090889904840dfaa303d6073042ebe23f4bca71fcd2723a6503d2611df4",
   "ownerLegalIdentity": {
     "name": "Maciej Bajor",
     "country": "Poland",
@@ -24,8 +24,8 @@
       "kind": "privacy-policy",
       "filename": "en-privacy-policy.md",
       "version": "1.0",
-      "sha256": "0b6b171903e28f06df9d3eb5b6c8f867e5b4800562ed115acf81a19dcc836a50",
-      "bytes": 4092
+      "sha256": "f8d69eb14c91e4c335a0d405c41339bb0499482251d38bfb45920136c1edefe9",
+      "bytes": 4342
     },
     {
       "documentId": "en-summary",
@@ -60,8 +60,8 @@
       "kind": "privacy-policy",
       "filename": "pl-privacy-policy.md",
       "version": "1.0",
-      "sha256": "7f4421cb0c113b77044f67de9d8f5ddec262dca8dc3372be8bdca999d481f385",
-      "bytes": 4674
+      "sha256": "431ba93cc0c6221262561f1032460186c6c60a46b6df9314b8447b88c7f0cae8",
+      "bytes": 4958
     },
     {
       "documentId": "pl-summary",

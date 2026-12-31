@@ -188,13 +188,17 @@ struct UnpolarIOSAgreementTests {
             Self.statusReq("req-041-b5"), sender: Self.sender
         )
         #expect(b5Status["consentStatus"] as? String == "missing")
-        let b5Batch = liveExtensionBridge.handleSafariMessageObject(
+        let b5Rev = try #require(
+            (b5Status["effectiveRevision"] as? [String: Any])?["consentRevision"] as? Int
+        )
+        #expect(b5Rev == 2)
+        let b5CurrentRevBatch = liveExtensionBridge.handleSafariMessageObject(
             Self.itemBatchReq(
-                "req-041-b5-batch", consentRevision: 1, preferencesRevision: 1, filterRevision: 1),
+                "req-041-b5-batch-current", consentRevision: Int64(b5Rev), preferencesRevision: 1,
+                filterRevision: 1),
             sender: Self.sender
         )
-        #expect(b5Batch["stateTransition"] as? String == "stopAndReveal")
-        #expect((b5Batch["effectiveRevision"] as? [String: Int])?["consentRevision"] == 2)
+        #expect(b5CurrentRevBatch["stateTransition"] as? String == "stopAndReveal")
 
         guard case .present(let filterRec) = try stores.filterSettings.filterRevision.read().get() else {
             Issue.record("B5 violation: local FilterRevision was erased on withdrawal")
@@ -222,6 +226,7 @@ struct UnpolarIOSAgreementTests {
         )
         #expect(manifestJSON["agreementVersion"] as? String == R1LegalBundle.agreementVersion)
         #expect(manifestJSON["compositeDigest"] as? String == R1LegalBundle.expectedCompositeDigestHex)
+        #expect((R1LegalBundle.loadAcknowledgementsText() ?? "").contains("unpolar"))
 
         try Self.assertSummaryClauses(verified)
         Self.assertAllDocumentsComplyWithB10(verified.documents)
@@ -232,9 +237,11 @@ extension UnpolarIOSAgreementTests {
     /// @task-041 @REQ-INFORMED-CONSENT @REQ-SITE-CHOICE
     /// @entry-platform-apple-20261231-01 @entry-platform-apple-ios-20261231-01
     @MainActor
-    @Test("B5: Unverifiable legal bundle blocks use and failed withdrawal returns false")
+    @Test("B5: Unverifiable legal bundle fails closed in app and bridge, failed withdrawal stays retryable")
     func failClosedBundleAndFailedWithdrawal() throws {
         let dir = try Self.makeTempDir("fail-closed")
+        let emptyBundleDir = dir.appendingPathComponent("empty.bundle", isDirectory: true)
+        try FileManager.default.createDirectory(at: emptyBundleDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let catalog = try Self.makeTwoSiteCatalog()
@@ -246,6 +253,7 @@ extension UnpolarIOSAgreementTests {
         controller.acceptAgreement()
         controller.finishOnboarding()
 
+        let emptyBundle = try #require(Bundle(url: emptyBundleDir))
         let unverifiable = AppAgreementController(
             consentStore: stores.consent,
             consentAuthority: stores.consentAuthority(currentDocuments: R1LegalBundle.currentDocumentSet()),
@@ -259,6 +267,18 @@ extension UnpolarIOSAgreementTests {
         #expect(!unverifiable.isAuthorized && unverifiable.stage == .agreement)
         #expect(unverifiable.agreementError == .legalBundleUnavailable && !unverifiable.canAccept)
 
+        let bridgeWithMissingBundle = UnpolarAppComposition.makeLiveExtensionBridgeHandler(
+            bundle: emptyBundle, catalog: catalog, appGroupOverride: dir
+        )
+        let deniedStatus = bridgeWithMissingBundle.handleSafariMessageObject(
+            Self.statusReq("req-041-unverifiable"), sender: Self.sender
+        )
+        #expect(deniedStatus["consentStatus"] as? String != "current")
+        let deniedBatch = bridgeWithMissingBundle.handleSafariMessageObject(
+            Self.itemBatchReq("req-041-unverifiable-batch", consentRevision: 1), sender: Self.sender
+        )
+        #expect(deniedBatch["stateTransition"] as? String == "stopAndReveal")
+
         let blockedFile = dir.appendingPathComponent("not-a-directory")
         try Data("x".utf8).write(to: blockedFile)
         let brokenController = UnpolarAppComposition.makeAgreementController(
@@ -266,6 +286,40 @@ extension UnpolarIOSAgreementTests {
         )
         #expect(!brokenController.withdrawAgreement())
         #expect(brokenController.agreementError == .storageError)
+        #expect(brokenController.withdrawalFailedPendingRetry)
+    }
+
+    /// @task-041 @REQ-INFORMED-CONSENT @REQ-SITE-CHOICE
+    /// @entry-platform-apple-20261231-01 @entry-platform-apple-ios-20261231-01
+    @MainActor
+    @Test("B8: Unreadable saved site choices block onboarding Continue until storage recovers")
+    func unreadableSiteChoicesBlockOnboardingContinue() throws {
+        let dir = try Self.makeTempDir("corrupt-prefs")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let catalog = try Self.makeTwoSiteCatalog()
+        let controller = UnpolarAppComposition.makeAgreementController(
+            catalog: catalog, selectedLanguage: .english, appGroupOverride: dir
+        )
+        controller.hasTickedAcceptance = true
+        controller.acceptAgreement()
+
+        let sensitiveDir = dir.appendingPathComponent("Sensitive", isDirectory: true)
+        let corruptPrefs = sensitiveDir.appendingPathComponent(
+            "user-preferences.v1.r00000000000000000001.json"
+        )
+        try Data("{corrupt-json".utf8).write(to: corruptPrefs)
+
+        controller.refresh()
+        #expect(controller.stage == .onboardingSites)
+        #expect(controller.agreementError == .storageError)
+        #expect(!controller.canFinishOnboarding)
+        controller.finishOnboarding()
+        #expect(controller.stage == .onboardingSites)
+
+        try FileManager.default.removeItem(at: corruptPrefs)
+        controller.refresh()
+        #expect(controller.canFinishOnboarding && controller.agreementError == nil)
     }
 
     /// @task-041 @REQ-INFORMED-CONSENT @REQ-SITE-CHOICE
@@ -454,37 +508,38 @@ extension UnpolarIOSAgreementTests {
             )
         }
 
-        // Seeded deviations: contradictory iCloud, Premium, telemetry, or collection claims must fail.
-        let enPrivacy = documents.first { $0.descriptor.documentId == "en-privacy-policy" }!.bodyMarkdown
-        let plPrivacy = documents.first { $0.descriptor.documentId == "pl-privacy-policy" }!.bodyMarkdown
+        // Seeded deviations: affirmative iCloud, paid/purchase, telemetry, or collection offers
+        // in both privacy policies and plain-language summaries must be rejected in EN and PL.
+        let enSummary = documents.first { $0.descriptor.documentId == "en-summary" }!.bodyMarkdown
+        let plSummary = documents.first { $0.descriptor.documentId == "pl-summary" }!.bodyMarkdown
         for contradiction in [
-            "Enable iCloud sync in Settings.",
-            "Subscribe to Premium for extra features.",
+            "Site choices sync via iCloud.",
+            "A one-time purchase unlocks more filters.",
             "Anonymous telemetry helps improve quality.",
             "We collect your posts for analytics.",
         ] {
             #expect(
                 !validateDocumentR1Compliance(
-                    body: enPrivacy + "\n" + contradiction,
+                    body: enSummary + "\n" + contradiction,
                     language: .english,
-                    kind: .privacyPolicy
+                    kind: .summary
                 ).isEmpty,
-                "Seeded EN contradiction must be rejected: \(contradiction)"
+                "Seeded EN summary contradiction must be rejected: \(contradiction)"
             )
         }
         for contradiction in [
-            "Włącz synchronizację iCloud w Ustawieniach.",
-            "Subskrypcja Premium odblokowuje dodatkowe funkcje.",
+            "Wybory stron synchronizują się przez iCloud.",
+            "Jednorazowy zakup odblokowuje więcej filtrów.",
             "Anonimowa telemetria pomaga rozwijać aplikację.",
             "Zbieramy Twoje wpisy do analizy.",
         ] {
             #expect(
                 !validateDocumentR1Compliance(
-                    body: plPrivacy + "\n" + contradiction,
+                    body: plSummary + "\n" + contradiction,
                     language: .polish,
-                    kind: .privacyPolicy
+                    kind: .summary
                 ).isEmpty,
-                "Seeded PL contradiction must be rejected: \(contradiction)"
+                "Seeded PL summary contradiction must be rejected: \(contradiction)"
             )
         }
     }
@@ -502,16 +557,40 @@ extension UnpolarIOSAgreementTests {
         let forbiddenTokens = [
             "anonym", "anonim", "premium", "ok sample", "redaction", "personal model",
             "model import", "rollback", "cloudkit", "storekit", "export",
-            "enable icloud sync", "włącz synchronizację icloud",
-            "subscribe to", "subskrypcja ", "anonymous telemetry", "anonimowa telemetria",
-            "we collect your", "zbieramy twoje",
         ]
         violations.append(
             contentsOf: forbiddenTokens.filter { lower.contains($0) }.map { "forbidden '\($0)'" })
+        violations.append(contentsOf: findAffirmativeContradictions(in: lower, language: language))
         violations.append(
             contentsOf: validateRequiredLanguageClauses(
                 body: body, lower: lower, language: language, kind: kind))
         return violations
+    }
+
+    private static func findAffirmativeContradictions(
+        in lowerBody: String,
+        language: R1LegalLanguage
+    ) -> [String] {
+        let negations =
+            language == .english
+            ? ["never ", "no ", "not ", "zero ", "without ", "excluded "]
+            : ["nigdy ", "nie ", "brak ", "bez ", "żadn", "wyłączon", "bezpłatn"]
+        let sensitiveTopics =
+            language == .english
+            ? ["icloud", "purchase", "subscri", "paid ", "telemetry", "collect"]
+            : ["icloud", "zakup", "subskryp", "płatn", "telemetri", "zbier"]
+        var findings: [String] = []
+        let clauses = lowerBody.components(separatedBy: CharacterSet(charactersIn: ".\n;"))
+        for clause in clauses {
+            let trimmed = clause.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, !trimmed.hasPrefix("#") else { continue }
+            let hasNegation = negations.contains { trimmed.contains($0) }
+            if hasNegation { continue }
+            for topic in sensitiveTopics where trimmed.contains(topic) {
+                findings.append("affirmative '\(topic)' claim without negation: \(trimmed.prefix(60))")
+            }
+        }
+        return findings
     }
 
     private static func validateRequiredLanguageClauses(

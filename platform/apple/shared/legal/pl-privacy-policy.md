@@ -27,7 +27,7 @@ Strony, filtry i wszystkie pozostałe ustawienia pozostają na urządzeniu, na k
 ## 4. Wycofanie zgody i usuwanie danych lokalnych
 
 - **Wycofanie umowy:** Możesz wycofać tę umowę w dowolnym momencie w Ustawieniach. Wycofanie natychmiast cofa autoryzację lokalnego filtrowania, więc kolejne żądania rozszerzenia Safari odmawiają czytania i filtrowania; już przyciemnione otwarte strony w Safari odsłonią się po powrocie Safari na pierwszy plan, odzyskaniu fokusu lub odświeżeniu widoczności. Wycofanie nie usuwa po cichu zapisanych filtrów ani ustawień.
-- **Usuwanie danych lokalnych:** Możesz usunąć wszystkie lokalne filtry, wybory stron, wklejone dokumenty stron, ustawienia i lokalne liczniki strojenia za pomocą dedykowanej funkcji lokalnego resetu w Ustawieniach lub odinstalowując aplikację.
+- **Usuwanie danych lokalnych:** Możesz usunąć wszystkie lokalne filtry, wybory stron, wklejone dokumenty stron, ustawienia i lokalne liczniki strojenia na tym urządzeniu za pomocą dedykowanej funkcji lokalnego resetu w Ustawieniach. Na iPhonie i iPadzie usunięcie aplikacji usuwa również jej lokalny kontener App Group; na Macu przeniesienie aplikacji do Kosza usuwa pakiet aplikacji, ale nie usuwa automatycznie osobnego kontenera App Group, dlatego przed usunięciem aplikacji na Macu użyj lokalnego resetu w Ustawieniach.
 
 ## 5. Twoje prawa i zmiany polityki
 

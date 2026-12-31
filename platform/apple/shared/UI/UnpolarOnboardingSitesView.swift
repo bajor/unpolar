@@ -46,6 +46,11 @@ public struct UnpolarOnboardingSitesView: View {
                     .unpolarFont(.note)
                     .fontWeight(.semibold)
                     .accessibilityIdentifier("unpolar.onboarding.errorBanner")
+                Button("agreement.onboarding.retry_button") {
+                    controller.loadOnAppear()
+                }
+                .unpolarFont(.note)
+                .accessibilityIdentifier("unpolar.onboarding.retryButton")
             }
             ForEach(controller.onboardingSites) { site in
                 VStack(alignment: .leading, spacing: 4) {
@@ -108,6 +113,13 @@ public struct UnpolarOnboardingSitesView: View {
                 .unpolarFont(.note)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("unpolar.onboarding.safariGuidance.steps")
+
+            if controller.hasEnabledImportedOnboardingSites {
+                Text("agreement.onboarding.safari_imported_guidance")
+                    .unpolarFont(.note)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("unpolar.onboarding.safariGuidance.importedSites")
+            }
 
             #if os(macOS)
                 Button("settings.safari_access.open_macos") {

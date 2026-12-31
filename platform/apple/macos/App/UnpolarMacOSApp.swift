@@ -1,8 +1,31 @@
 import AppKit
 import SwiftUI
 
+private struct MacOSSettingsAgreementRedirectView: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("agreement.macos_settings.redirect")
+                .unpolarFont(.text)
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("unpolar.macos.settings.agreementRedirect")
+            Button("agreement.macos_settings.show_main") {
+                openWindow(id: UnpolarMacOSApp.mainWindowSceneID)
+                NSApp.activate(ignoringOtherApps: true)
+            }
+            .buttonStyle(.borderedProminent)
+            .unpolarFont(.text)
+            .accessibilityIdentifier("unpolar.macos.settings.showAgreementWindow")
+        }
+        .padding(24)
+    }
+}
+
 @main
 struct UnpolarMacOSApp: App {
+    static let mainWindowSceneID = "main"
+
     private let snapshot: UnpolarAppSnapshot
     @StateObject private var agreementController: AppAgreementController
     @StateObject private var settingsController: AppSiteSettingsController
@@ -23,7 +46,7 @@ struct UnpolarMacOSApp: App {
     }
 
     var body: some Scene {
-        WindowGroup {
+        Window("unpolar", id: Self.mainWindowSceneID) {
             VStack {
                 switch agreementController.stage {
                 case .agreement:
@@ -62,26 +85,13 @@ struct UnpolarMacOSApp: App {
 
         Settings {
             NavigationStack {
-                if agreementController.isAuthorized {
+                if agreementController.isAuthorized || agreementController.withdrawalFailedPendingRetry {
                     UnpolarSettingsView(
                         controller: settingsController,
                         agreementController: agreementController
                     )
                 } else {
-                    VStack(spacing: 12) {
-                        Text("agreement.macos_settings.redirect")
-                            .unpolarFont(.text)
-                            .multilineTextAlignment(.center)
-                            .accessibilityIdentifier("unpolar.macos.settings.agreementRedirect")
-                        Button("agreement.macos_settings.show_main") {
-                            NSApp.activate(ignoringOtherApps: true)
-                            NSApp.windows.first(where: { $0.canBecomeMain })?.makeKeyAndOrderFront(nil)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .unpolarFont(.text)
-                        .accessibilityIdentifier("unpolar.macos.settings.showAgreementWindow")
-                    }
-                    .padding(24)
+                    MacOSSettingsAgreementRedirectView()
                 }
             }
             .frame(minWidth: 520, minHeight: 540)
