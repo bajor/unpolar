@@ -36,8 +36,10 @@ public enum AppAgreementStage: Equatable, Sendable {
 /// User-facing error surfaced if agreement persistence, site onboarding, or legal verification fails (`041`).
 public enum AppAgreementErrorKind: Equatable, Sendable {
     case legalBundleUnavailable
+    case consentStorageError
+    case withdrawFailed
+    case sitePreferencesUnreadable
     case sitePreferenceConflict
-    case storageError
 }
 
 /// UI-only completion tracker persisting the `consentRevision` for which the user tapped Continue
@@ -140,7 +142,7 @@ public final class AppAgreementController: ObservableObject {
                 && (!loaded.rows.isEmpty || loaded.loadFailed)
             self.stage = needsOnboarding ? .onboardingSites : .complete
             if needsOnboarding && loaded.loadFailed {
-                self.agreementError = .storageError
+                self.agreementError = .sitePreferencesUnreadable
             }
         } else {
             self.stage = .agreement
@@ -219,9 +221,19 @@ extension AppAgreementController {
             if agreementError != .legalBundleUnavailable { agreementError = .legalBundleUnavailable }
             return
         }
+        if withdrawalFailedPendingRetry {
+            if agreementError != .withdrawFailed { agreementError = .withdrawFailed }
+            return
+        }
         if loadFailed {
-            if agreementError != .storageError { agreementError = .storageError }
-        } else if !withdrawalFailedPendingRetry && agreementError == .storageError {
+            if agreementError != .sitePreferencesUnreadable {
+                agreementError = .sitePreferencesUnreadable
+            }
+            return
+        }
+        let isRecoverableSiteError =
+            agreementError == .sitePreferencesUnreadable || agreementError == .sitePreferenceConflict
+        if isRecoverableSiteError {
             agreementError = nil
         }
     }
@@ -264,7 +276,7 @@ extension AppAgreementController {
             )
             onboardingSites = loaded.rows
             onboardingLoadFailed = loaded.loadFailed
-            agreementError = loaded.loadFailed ? .storageError : nil
+            agreementError = loaded.loadFailed ? .sitePreferencesUnreadable : nil
             if loaded.rows.isEmpty && !loaded.loadFailed {
                 onboardingTracker.markCompleted(consentRevision: authorization.consentRevision)
                 stage = .complete
@@ -273,7 +285,7 @@ extension AppAgreementController {
             }
             onStateChanged?()
         case .failure:
-            agreementError = .storageError
+            agreementError = .consentStorageError
             authorization = consentAuthority.currentAuthorization()
         }
     }
@@ -311,11 +323,11 @@ extension AppAgreementController {
         onboardingLoadFailed = loaded.loadFailed
         switch result {
         case .committed:
-            agreementError = loaded.loadFailed ? .storageError : nil
+            agreementError = loaded.loadFailed ? .sitePreferencesUnreadable : nil
         case .conflict:
             agreementError = .sitePreferenceConflict
         case .storageFailure:
-            agreementError = .storageError
+            agreementError = .sitePreferencesUnreadable
         }
         onStateChanged?()
     }
@@ -365,7 +377,7 @@ extension AppAgreementController {
             #endif
             return true
         case .failure:
-            agreementError = .storageError
+            agreementError = .withdrawFailed
             withdrawalFailedPendingRetry = true
             authorization = consentAuthority.currentAuthorization()
             recordSummary = Self.readRecordSummary(from: consentStore)

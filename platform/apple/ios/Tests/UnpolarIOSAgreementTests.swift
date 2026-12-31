@@ -285,14 +285,14 @@ extension UnpolarIOSAgreementTests {
             catalog: catalog, selectedLanguage: .english, appGroupOverride: blockedFile
         )
         #expect(!brokenController.withdrawAgreement())
-        #expect(brokenController.agreementError == .storageError)
+        #expect(brokenController.agreementError == .withdrawFailed)
         #expect(brokenController.withdrawalFailedPendingRetry)
     }
 
     /// @task-041 @REQ-INFORMED-CONSENT @REQ-SITE-CHOICE
     /// @entry-platform-apple-20261231-01 @entry-platform-apple-ios-20261231-01
     @MainActor
-    @Test("B8: Unreadable saved site choices block onboarding Continue until storage recovers")
+    @Test("B8: Unreadable site choices and preference conflicts block Continue until refresh resolves them")
     func unreadableSiteChoicesBlockOnboardingContinue() throws {
         let dir = try Self.makeTempDir("corrupt-prefs")
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -312,7 +312,8 @@ extension UnpolarIOSAgreementTests {
 
         controller.refresh()
         #expect(controller.stage == .onboardingSites)
-        #expect(controller.agreementError == .storageError)
+        #expect(controller.agreementError == .sitePreferencesUnreadable)
+        #expect(!controller.withdrawalFailedPendingRetry)
         #expect(!controller.canFinishOnboarding)
         controller.finishOnboarding()
         #expect(controller.stage == .onboardingSites)
@@ -320,6 +321,13 @@ extension UnpolarIOSAgreementTests {
         try FileManager.default.removeItem(at: corruptPrefs)
         controller.refresh()
         #expect(controller.canFinishOnboarding && controller.agreementError == nil)
+
+        // F2: Refreshing after a site-preference conflict clears the conflict so Continue re-enables.
+        let unknownSite = try UnpolarAppComposition.SiteIdentifier("missing-site")
+        controller.setOnboardingSiteEnabled(siteId: unknownSite, enabled: false)
+        #expect(controller.agreementError == .sitePreferenceConflict && !controller.canFinishOnboarding)
+        controller.loadOnAppear()
+        #expect(controller.agreementError == nil && controller.canFinishOnboarding)
     }
 
     /// @task-041 @REQ-INFORMED-CONSENT @REQ-SITE-CHOICE

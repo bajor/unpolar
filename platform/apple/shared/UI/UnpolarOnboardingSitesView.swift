@@ -42,7 +42,7 @@ public struct UnpolarOnboardingSitesView: View {
     private var sitesSection: some View {
         Section {
             if let error = controller.agreementError {
-                Text(onboardingErrorKey(for: error))
+                Text(UnpolarAgreementLocalization.errorKey(for: error))
                     .unpolarFont(.note)
                     .fontWeight(.semibold)
                     .accessibilityIdentifier("unpolar.onboarding.errorBanner")
@@ -160,17 +160,6 @@ public struct UnpolarOnboardingSitesView: View {
             .accessibilityIdentifier("unpolar.onboarding.continueButton")
             .accessibilityFocused($accessibilityFocus, equals: .continueButton)
             .focused($keyboardFocus, equals: .continueButton)
-        }
-    }
-
-    private func onboardingErrorKey(for error: AppAgreementErrorKind) -> LocalizedStringKey {
-        switch error {
-        case .legalBundleUnavailable:
-            return "agreement.error.bundle_unavailable"
-        case .sitePreferenceConflict:
-            return "agreement.error.site_conflict"
-        case .storageError:
-            return "agreement.error.storage"
         }
     }
 }
