@@ -28,6 +28,7 @@ from .visual_review_audit import (
     audit_swift_sources,
     evaluate_captured_screenshot,
 )
+from .web_extension import build_and_check_web_extension
 
 AppPlatform = Literal["ios", "macos"]
 VisualRoute = Literal["simulator", "device", "macos"]
@@ -301,7 +302,7 @@ def _run_ios_simulator_capture(
             route_errors.append(
                 f"simctl boot {form_factor} failed (rc={boot_proc.returncode}): {boot_proc.stderr.strip()}"
             )
-        status_proc = _run_cmd([*simctl, "bootstatus", udid, "-b"], cwd=root, timeout=120)
+        status_proc = _run_cmd([*simctl, "bootstatus", udid, "-b"], cwd=root, timeout=300)
         if status_proc.returncode != 0:
             route_errors.append(
                 f"simctl bootstatus {form_factor} failed (rc={status_proc.returncode}): {status_proc.stderr.strip()}"
@@ -311,7 +312,7 @@ def _run_ios_simulator_capture(
                 ("light", "UnpolarIOSUITests/UnpolarIOSVisualCaptureTests/testCaptureInertShellLight"),
                 ("dark", "UnpolarIOSUITests/UnpolarIOSVisualCaptureTests/testCaptureInertShellDark"),
             ):
-                ui_proc = _run_cmd([*simctl, "ui", udid, "appearance", appearance], cwd=root, timeout=20)
+                ui_proc = _run_cmd([*simctl, "ui", udid, "appearance", appearance], cwd=root, timeout=60)
                 if ui_proc.returncode != 0:
                     route_errors.append(
                         f"simctl ui {form_factor} appearance {appearance} failed (rc={ui_proc.returncode}): "
@@ -350,7 +351,12 @@ def _run_ios_simulator_capture(
                     route_errors.append(err)
                 files_by_stem.update(exported)
         finally:
-            _run_cmd([*simctl, "ui", udid, "appearance", "light"], cwd=root, timeout=20)
+            _run_cmd([*simctl, "ui", udid, "appearance", "light"], cwd=root, timeout=30)
+            shutdown_proc = _run_cmd([*simctl, "shutdown", udid], cwd=root, timeout=60)
+            if shutdown_proc.returncode != 0 and "Shutdown" not in shutdown_proc.stderr:
+                route_errors.append(
+                    f"simctl shutdown {form_factor} failed (rc={shutdown_proc.returncode}): {shutdown_proc.stderr.strip()}"
+                )
 
         errors.extend(route_errors)
         route_records.append(
@@ -521,6 +527,20 @@ def run_visual_review(
         route_records.append({"route": "captures-dir", "capture_mode": "captured-png", "status": "pass"})
     elif routes:
         active_captures_dir.mkdir(parents=True, exist_ok=True)
+        needs_xcodebuild = (app == "ios" and "simulator" in routes) or (app == "macos" and "macos" in routes)
+        web_ext_ok = True
+        if needs_xcodebuild:
+            web_res = build_and_check_web_extension(root)
+            if not web_res.ok:
+                web_ext_ok = False
+                detail = "; ".join(web_res.errors) or "make check-web-extension failed"
+                sanitized = sanitize_evidence_text(
+                    f"web-extension build failed before visual capture: {detail}", extra_roots=extra_roots
+                )
+                capture_errors.append(sanitized)
+                route_records.append(
+                    {"route": "web-extension-dist", "capture_mode": "build", "status": "fail", "detail": sanitized}
+                )
         if app == "ios":
             if "device" in routes:
                 _, ipad_label, ipad_err = _select_ipad_air_m3_device(root)
@@ -533,7 +553,7 @@ def run_visual_review(
                     {"route": "device", "capture_mode": "physical", "status": "unavailable", "detail": err_msg}
                 )
                 capture_errors.append(err_msg)
-            if "simulator" in routes:
+            if "simulator" in routes and web_ext_ok:
                 sim_files, sim_routes, sim_errors = _run_ios_simulator_capture(
                     root,
                     active_captures_dir,
@@ -542,7 +562,7 @@ def run_visual_review(
                 files_by_stem.update(sim_files)
                 route_records.extend(sim_routes)
                 capture_errors.extend(sim_errors)
-        elif app == "macos" and "macos" in routes:
+        elif app == "macos" and "macos" in routes and web_ext_ok:
             files_by_stem, route_records, capture_errors = _run_macos_capture(
                 root,
                 active_captures_dir,

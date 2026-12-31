@@ -531,3 +531,88 @@ class P12PerAppVisualReviewTests(unittest.TestCase):
                 bad_proc, bad_report = _run_visual_helper(fixed_fixture, "ios", Path(tmp) / f"out-fixed-{label}")
                 self.assertEqual(bad_proc.returncode, 1, label)
                 self.assertTrue(any(f["criterion"] == "no-truncated-text" for f in bad_report["findings"]), label)
+
+    def test_nightly_visual_review_builds_web_extension_before_capture(self) -> None:
+        """Regression test: Nightly STYLE-01 builds platform/web-extension/dist before capture and reports shutdown failures."""
+        nightly_text = (REPO_ROOT / ".github/workflows/nightly.yml").read_text(encoding="utf-8")
+        self.assertIn("make check-web-extension", nightly_text)
+        self.assertLess(nightly_text.index("make check-web-extension"), nightly_text.index("make check-visual-reports"))
+
+        from unittest import mock
+
+        from tools.repo import visual_review_runtime as vrr
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = _copy_visual_fixture(Path(tmp), "web-ext-prebuild")
+            call_order: list[str] = []
+
+            def fake_web_ext_ok(_root: Path) -> object:
+                call_order.append("web_ext")
+                return mock.Mock(ok=True, errors=[])
+
+            def fake_macos_capture(
+                *_args: object, **_kwargs: object
+            ) -> tuple[dict[str, Path], list[dict[str, object]], list[str]]:
+                call_order.append("macos_capture")
+                return {}, [{"route": "macos", "capture_mode": "native-macos", "status": "pass"}], []
+
+            # (a) Successful prebuild runs before native capture even without a package.json guard.
+            with (
+                mock.patch.object(vrr, "build_and_check_web_extension", side_effect=fake_web_ext_ok),
+                mock.patch.object(vrr, "_run_macos_capture", side_effect=fake_macos_capture),
+            ):
+                vrr.run_visual_review(
+                    fixture,
+                    vrr.VisualAuditPolicy(app="macos", skill_name="macos-app-visual"),
+                    output_dir=Path(tmp) / "out-ok",
+                    routes=("macos",),
+                )
+            self.assertEqual(call_order, ["web_ext", "macos_capture"])
+
+            # (b) Failed prebuild stops before xcodebuild capture and records route failure.
+            call_order.clear()
+            with (
+                mock.patch.object(
+                    vrr,
+                    "build_and_check_web_extension",
+                    return_value=mock.Mock(ok=False, errors=["missing dist"]),
+                ),
+                mock.patch.object(vrr, "_run_macos_capture", side_effect=fake_macos_capture) as m_cap,
+            ):
+                rc, rep = vrr.run_visual_review(
+                    fixture,
+                    vrr.VisualAuditPolicy(app="macos", skill_name="macos-app-visual"),
+                    output_dir=Path(tmp) / "out-fail",
+                    routes=("macos",),
+                )
+            self.assertEqual(rc, 1)
+            self.assertEqual(rep["overall_status"], "fail")
+            m_cap.assert_not_called()
+            self.assertTrue(any("missing dist" in e for e in rep.get("capture_errors", [])))
+
+            # (c) iOS simulator capture runs simctl shutdown in finally and reports non-zero shutdown failures.
+            sim_cmds: list[list[str]] = []
+
+            def fake_run_cmd(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+                sim_cmds.append(cmd)
+                if "shutdown" in cmd:
+                    return subprocess.CompletedProcess(args=cmd, returncode=1, stdout="", stderr="shutdown timeout")
+                return subprocess.CompletedProcess(args=cmd, returncode=0, stdout="", stderr="")
+
+            with (
+                mock.patch.object(
+                    vrr,
+                    "_select_ios_simulator_pair",
+                    return_value=(("u-iphone", "iPhone Air", "iOS 26.5"), ("u-ipad", "iPad Air", "iOS 26.5")),
+                ),
+                mock.patch.object(vrr, "_run_cmd", side_effect=fake_run_cmd),
+                mock.patch.object(vrr, "_run_xcodebuild_capture", return_value=({}, None)),
+            ):
+                _, routes, errs = vrr._run_ios_simulator_capture(
+                    fixture,
+                    Path(tmp) / "ios-caps",
+                    extra_roots=(fixture,),
+                )
+            self.assertTrue(any("shutdown" in c and "u-iphone" in c for c in sim_cmds))
+            self.assertTrue(any("simctl shutdown iphone failed" in e for e in errs))
+            self.assertEqual(routes[0]["status"], "fail")
