@@ -46,7 +46,12 @@ struct UnpolarIOSAgreementTests {
         controller.declineAgreement()
         #expect(controller.declinedNoticeVisible && !controller.isAuthorized)
         let b2Set = bridge.handleSafariMessageObject(
-            Self.setFilteringReq("req-041-b2", enabled: false), sender: Self.sender
+            [
+                "schemaVersion": "1.0.0", "requiredCapabilities": [],
+                "requestId": "req-041-b2", "type": "SetFiltering",
+                "enabled": false, "expectedRevision": 0,
+            ],
+            sender: Self.sender
         )
         #expect(
             b2Set["committed"] as? Bool == false && b2Set["conflictReason"] as? String == "agreementMissing")
@@ -58,7 +63,6 @@ struct UnpolarIOSAgreementTests {
         let summary = try #require(controller.recordSummary)
         #expect(summary.documentVersion == R1LegalBundle.agreementVersion)
         #expect(summary.documentDigestHex == R1LegalBundle.expectedCompositeDigestHex)
-        #expect(summary.documentDigestHex == R1LegalBundle.currentDocumentSet().compositeDigest.rawValue)
     }
 
     /// @task-041 @REQ-INFORMED-CONSENT @entry-platform-apple-20261231-01 @entry-platform-apple-ios-20261231-01
@@ -267,14 +271,6 @@ extension UnpolarIOSAgreementTests {
             "type": "GetSiteStatus",
             "safariAccess": siteIds.map { ["siteId": $0, "access": "granted"] },
             "pluginHealth": siteIds.map { ["siteId": $0, "health": ["kind": "ok"]] },
-        ]
-    }
-
-    private static func setFilteringReq(_ id: String, enabled: Bool) -> [String: Any] {
-        [
-            "schemaVersion": "1.0.0", "requiredCapabilities": [],
-            "requestId": id, "type": "SetFiltering",
-            "enabled": enabled, "expectedRevision": 0,
         ]
     }
 

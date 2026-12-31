@@ -11,12 +11,12 @@ final class UnpolarIOSAgreementUITests: XCTestCase {
     /// @task-041 @REQ-INFORMED-CONSENT @REQ-SITE-CHOICE
     /// @entry-platform-apple-20261231-01 @entry-platform-apple-ios-20261231-01
     @MainActor func testB1ToB3B5B6B8A3FreshDeclineAcceptOnboardingAndWithdraw() throws {
-        try AgreementJourneyRunner.runFreshDeclineAcceptOnboardingAndWithdraw(platform: .ios)
+        try AgreementJourneyRunner.runFreshDeclineAcceptOnboardingAndWithdraw()
     }
 
     /// @task-041 @REQ-INFORMED-CONSENT
     /// @entry-platform-apple-20261231-01 @entry-platform-apple-ios-20261231-01
     @MainActor func testB4OutdatedDocumentRePromptsBeforeFiltering() throws {
-        try AgreementJourneyRunner.runOutdatedDocumentRePrompts(platform: .ios)
+        try AgreementJourneyRunner.runOutdatedDocumentRePrompts()
     }
 }

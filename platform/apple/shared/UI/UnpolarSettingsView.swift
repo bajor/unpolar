@@ -21,7 +21,7 @@ public struct UnpolarSettingsView: View {
         private static let macOSSafariExtensionBundleId = "app.unpolar.macos.safari"
     #endif
     @ObservedObject private var controller: AppSiteSettingsController
-    private let agreementController: AppAgreementController?
+    private let agreementController: AppAgreementController
     private let onAgreementWithdrawn: (() -> Void)?
     #if os(macOS)
         @State private var safariPreferencesOpenFailed = false
@@ -32,7 +32,7 @@ public struct UnpolarSettingsView: View {
 
     public init(
         controller: AppSiteSettingsController,
-        agreementController: AppAgreementController? = nil,
+        agreementController: AppAgreementController,
         onAgreementWithdrawn: (() -> Void)? = nil
     ) {
         self.controller = controller
@@ -45,16 +45,14 @@ public struct UnpolarSettingsView: View {
             sitesSection
             UnpolarSiteImportSectionView(controller: controller)
             advancedSection
-            if let agreementController {
-                agreementSection(agreementController)
-            }
+            agreementSection
         }
         .formStyle(.grouped)
         .navigationTitle(Text("settings.title"))
         .accessibilityIdentifier("unpolar.settings.root")
         .onAppear {
             controller.loadOnAppear()
-            agreementController?.loadOnAppear()
+            agreementController.loadOnAppear()
         }
         .modifier(UnpolarSiteManagementAlertsModifier(controller: controller))
         .alert(
@@ -62,7 +60,7 @@ public struct UnpolarSettingsView: View {
             isPresented: $showingWithdrawConfirmation
         ) {
             Button("agreement.withdraw.confirm_action", role: .destructive) {
-                agreementController?.withdrawAgreement()
+                agreementController.withdrawAgreement()
                 controller.refresh(syncDraftInputs: false)
                 accessibilityFocus = .withdrawAgreement
                 keyboardFocus = .withdrawAgreement
@@ -189,27 +187,27 @@ public struct UnpolarSettingsView: View {
 }
 
 extension UnpolarSettingsView {
-    private func agreementSection(_ agreement: AppAgreementController) -> some View {
+    private var agreementSection: some View {
         Section {
-            Text(UnpolarAgreementLocalization.versionLine(agreement.activeAgreementVersion))
+            Text(UnpolarAgreementLocalization.versionLine(agreementController.activeAgreementVersion))
                 .unpolarFont(.note)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("unpolar.settings.agreement.version")
 
-            Text(UnpolarAgreementLocalization.digestLine(agreement.activeCompositeDigestHex))
+            Text(UnpolarAgreementLocalization.digestLine(agreementController.activeCompositeDigestHex))
                 .unpolarFont(.note)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("unpolar.settings.agreement.digest")
 
             NavigationLink {
-                UnpolarAgreementReviewView(controller: agreement)
+                UnpolarAgreementReviewView(controller: agreementController)
             } label: {
                 Text("agreement.settings.review_link")
                     .unpolarFont(.text)
             }
             .accessibilityIdentifier("unpolar.settings.agreement.reviewLink")
 
-            if agreement.isAuthorized {
+            if agreementController.isAuthorized {
                 Button("agreement.withdraw.button", role: .destructive) {
                     showingWithdrawConfirmation = true
                 }
@@ -352,12 +350,12 @@ extension UnpolarSettingsView {
 /// Shared modal container wrapping `UnpolarSettingsView` with a native Done action for iOS/iPadOS and macOS.
 public struct UnpolarSettingsSheetContainer: View {
     private let controller: AppSiteSettingsController
-    private let agreementController: AppAgreementController?
+    private let agreementController: AppAgreementController
     private let onDismiss: () -> Void
 
     public init(
         controller: AppSiteSettingsController,
-        agreementController: AppAgreementController? = nil,
+        agreementController: AppAgreementController,
         onDismiss: @escaping () -> Void
     ) {
         self.controller = controller
