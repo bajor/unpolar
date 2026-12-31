@@ -47,11 +47,15 @@ SKILLS_SOURCE ?=
 REF ?=
 PERF_REPO ?= $(UNPOLAR_PERFORMANCE_REPO)
 REPORT_COMMIT ?= HEAD
+_IS_DARWIN := $(filter Darwin,$(shell (uname -s || /usr/bin/uname -s || /bin/uname -s) 2>/dev/null))
+_SHOULD_OFFLOAD := $(if $(and $(_IS_DARWIN),$(strip $(UNPOLAR_LINUX_HOST)),$(if $(filter 1,$(UNPOLAR_LOCAL_ONLY)),,yes),$(if $(filter 1,$(STAGED)),,yes)),1,0)
 
-.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens gen-sites check-sites check-pins check-pins-remote check-ai-instruction-urls check-ai-instruction-urls-live visual-check check-release generate-project fetch-models model-size-built impact module-check module-mutation check-formal-canary changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts check-graph check-licenses check-security check-privacy check-memory-ledger check-budgets check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows device-lab-select check-device-lab check-r1-performance check-pre-push-perf check-perf-reports check-ux-reports check-visual-reports check-apple apple-test apple-smoke check-fast check check-all-portable check-all-macos check-all test
+export UNPOLAR_OFFLOAD_CMD = $(value CMD)
+
+.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens gen-sites check-sites check-pins check-pins-remote check-ai-instruction-urls check-ai-instruction-urls-live visual-check check-release generate-project fetch-models model-size-built impact module-check-local module-check module-mutation-local module-mutation check-formal-canary-local check-formal-canary changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts-local check-ts check-graph check-licenses check-security check-privacy check-memory-ledger check-budgets check-fast-portable-local check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage-local check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows-local check-workflows device-lab-select check-device-lab check-r1-performance check-pre-push-perf check-perf-reports check-ux-reports check-visual-reports check-apple apple-test apple-smoke check-fast check check-all-portable-local check-all-portable check-all-macos check-all test mac-preflight offload-check-host offload-fast-portable offload-ts offload-all-portable offload-cmd
 
 help:
-	@echo "Targets: bootstrap, sync-ts, sync-macos-tools, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, gen-arch-diagram, check-arch-diagram, gen-tokens, check-tokens, gen-sites, check-sites, check-pins, check-pins-remote, visual-check, check-release, generate-project, fetch-models, model-size-built, impact, module-check, module-mutation, check-formal-canary, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-privacy, check-memory-ledger, check-budgets, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-pre-push-perf, check-perf-reports, check-ux-reports, check-visual-reports, check-apple, apple-test, apple-smoke, check, check-all-portable, check-all-macos, check-all, test"
+	@echo "Targets: bootstrap, sync-ts, sync-macos-tools, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, gen-arch-diagram, check-arch-diagram, gen-tokens, check-tokens, gen-sites, check-sites, check-pins, check-pins-remote, visual-check, check-release, generate-project, fetch-models, model-size-built, impact, module-check, module-mutation, check-formal-canary, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-privacy, check-memory-ledger, check-budgets, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-pre-push-perf, check-perf-reports, check-ux-reports, check-visual-reports, check-apple, apple-test, apple-smoke, check, check-all-portable, check-all-macos, check-all, test, offload-check-host, offload-fast-portable, offload-ts, offload-all-portable, offload-cmd"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -199,7 +203,7 @@ impact:
 	if [ -n "$(FORMAT)" ]; then set -- "$$@" --format "$(FORMAT)"; fi; \
 	$(REPO_PY) "$$@"
 
-module-check:
+module-check-local:
 	@mod_lang="$(_EFFECTIVE_MODULE_LANG)"; \
 	if [ -z "$(MODULE)" ] || [ -z "$$mod_lang" ]; then \
 		echo "module-check: MODULE=<id> and LANG=<swift|typescript|python> are required" >&2; \
@@ -210,7 +214,14 @@ module-check:
 	if [ "$(DRY_RUN)" = "1" ]; then set -- "$$@" --dry-run; fi; \
 	$(REPO_PY) "$$@"
 
-module-mutation:
+module-check: $(if $(filter swift,$(_EFFECTIVE_MODULE_LANG)),mac-preflight)
+ifeq ($(and $(filter 1,$(_SHOULD_OFFLOAD)),$(filter typescript python,$(_EFFECTIVE_MODULE_LANG))),)
+	@$(MAKE) module-check-local
+else
+	@$(HOST_PY) tools/rex-offload -- sh -c 'uv sync --frozen --no-install-project --link-mode=copy --quiet && pnpm install --frozen-lockfile --silent && make module-check-local MODULE="$$1" MODULE_LANG="$$2" PROP_BUDGET="$$3" DRY_RUN="$$4"' _ "$(MODULE)" "$(_EFFECTIVE_MODULE_LANG)" "$(PROP_BUDGET)" "$(DRY_RUN)"
+endif
+
+module-mutation-local:
 	@mod_lang="$(_EFFECTIVE_MODULE_LANG)"; \
 	if [ -z "$(MODULE)" ] || [ -z "$$mod_lang" ]; then \
 		echo "module-mutation: MODULE=<id> and LANG=<typescript|swift> are required" >&2; \
@@ -220,8 +231,22 @@ module-mutation:
 	if [ "$(DRY_RUN)" = "1" ]; then set -- "$$@" --dry-run; fi; \
 	$(REPO_PY) "$$@"
 
-check-formal-canary:
+module-mutation: $(if $(filter swift,$(_EFFECTIVE_MODULE_LANG)),mac-preflight)
+ifeq ($(and $(filter 1,$(_SHOULD_OFFLOAD)),$(filter typescript,$(_EFFECTIVE_MODULE_LANG))),)
+	@$(MAKE) module-mutation-local
+else
+	@$(HOST_PY) tools/rex-offload -- sh -c 'uv sync --frozen --no-install-project --link-mode=copy --quiet && pnpm install --frozen-lockfile --silent && make module-mutation-local MODULE="$$1" MODULE_LANG="typescript" DRY_RUN="$$2"' _ "$(MODULE)" "$(DRY_RUN)"
+endif
+
+check-formal-canary-local:
 	@$(REPO_PY) tools/repo check-formal-canary
+
+check-formal-canary:
+ifeq ($(_SHOULD_OFFLOAD),1)
+	@$(HOST_PY) tools/rex-offload -- sh -c 'uv sync --frozen --no-install-project --link-mode=copy --quiet && make check-formal-canary-local'
+else
+	@$(MAKE) check-formal-canary-local
+endif
 
 changed-files:
 	@set -- tools/repo affected --changed-files; \
@@ -291,7 +316,7 @@ check-web-extension:
 		$(REPO_PY) tools/repo check-web-extension; \
 	fi
 
-check-ts:
+check-ts-local:
 	@if [ ! -f package.json ]; then \
 		echo "TYPE-01: missing root package.json for make check-ts" >&2; \
 		exit 1; \
@@ -301,6 +326,13 @@ check-ts:
 	@pnpm run typecheck
 	@$(REPO_PY) tools/repo check-web-extension
 	@PROP_BUDGET="$(PROP_BUDGET)" pnpm run test
+
+check-ts:
+ifeq ($(_SHOULD_OFFLOAD),1)
+	@$(HOST_PY) tools/rex-offload -- sh -c 'pnpm install --frozen-lockfile --silent && make check-ts-local PROP_BUDGET="$$1"' _ "$(PROP_BUDGET)"
+else
+	@$(MAKE) check-ts-local
+endif
 
 check-graph:
 	@if [ "$(STAGED)" = "1" ]; then \
@@ -358,7 +390,7 @@ check-fast-swift:
 		$(REPO_PY) tools/repo check-source-quality --swift-tools; \
 	fi
 
-check-fast-portable: preflight
+check-fast-portable-local: preflight
 	@$(REPO_PY) tools/repo sync-architecture --check
 	@$(REPO_PY) tools/repo check-ownership
 	@$(REPO_PY) tools/repo check-release
@@ -393,6 +425,13 @@ check-fast-portable: preflight
 		-u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u STAGED \
 		-u GITHUB_EVENT_NAME -u GITHUB_REF -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT \
 		UNPOLAR_IN_TEST=1 $(REPO_PY) tools/repo run-python-tests --results-dir build/results
+
+check-fast-portable:
+ifeq ($(_SHOULD_OFFLOAD),1)
+	@$(HOST_PY) tools/rex-offload -- sh -c 'uv sync --frozen --no-install-project --link-mode=copy --quiet && pnpm install --frozen-lockfile --silent && make check-fast-portable-local BASE_SHA="$$1"' _ "$(BASE_SHA)"
+else
+	@$(MAKE) check-fast-portable-local
+endif
 
 check-fast-staged:
 	@$(REPO_PY) tools/repo sync-architecture --check
@@ -432,12 +471,19 @@ check-changelog:
 		$(REPO_PY) tools/repo check-changelog; \
 	fi
 
-check-behavioral-coverage:
+check-behavioral-coverage-local:
 	@set -- tools/repo check-behavioral-coverage; \
 	if [ -n "$(REUSE_RESULTS)" ]; then set -- "$$@" --reuse-results "$(REUSE_RESULTS)"; fi; \
 	if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
 	if [ -n "$(COMMIT)" ]; then set -- "$$@" --commit "$(COMMIT)"; fi; \
 	$(REPO_PY) "$$@"
+
+check-behavioral-coverage:
+ifeq ($(and $(filter 1,$(_SHOULD_OFFLOAD)),$(if $(strip $(REUSE_RESULTS)),,yes)),yes)
+	@$(HOST_PY) tools/rex-offload -- sh -c 'uv sync --frozen --no-install-project --link-mode=copy --quiet && make check-behavioral-coverage-local BASE_SHA="$$1" COMMIT="$$2"' _ "$(BASE_SHA)" "$(COMMIT)"
+else
+	@$(MAKE) check-behavioral-coverage-local
+endif
 
 check-behavioral-evidence:
 	@set -- tools/repo check-behavioral-coverage --verify-results; \
@@ -461,7 +507,7 @@ check-device-lab:
 	if [ -n "$(COMMIT)" ]; then set -- "$$@" --commit "$(COMMIT)"; fi; \
 	$(REPO_PY) "$$@"
 
-check-r1-performance:
+check-r1-performance: mac-preflight
 	@set -- tools/repo check-r1-performance; \
 	if [ -n "$(RECORDS)" ]; then set -- "$$@" --records "$(RECORDS)"; fi; \
 	if [ -n "$(DEVICE_CLASS)" ]; then set -- "$$@" --device "$(DEVICE_CLASS)"; fi; \
@@ -528,7 +574,7 @@ check-visual-reports:
 	fi; \
 	test "$$ios_rc" -eq 0 && test "$$macos_rc" -eq 0
 
-check-swift:
+check-swift: mac-preflight
 	@if [ "$$(uname -s)" != "Darwin" ]; then \
 		echo "TYPE-01/PROP-01: make check-swift requires macOS (Darwin); never passes as a stub on Linux" >&2; \
 		exit 1; \
@@ -537,10 +583,10 @@ check-swift:
 	if [ -n "$(PROP_BUDGET)" ]; then set -- "$$@" --prop-budget "$(PROP_BUDGET)"; fi; \
 	$(REPO_PY) "$$@"
 
-check-apple:
+check-apple: mac-preflight
 	@$(REPO_PY) tools/repo check-apple
 
-apple-test:
+apple-test: mac-preflight
 	@set -- tools/repo apple-test --target "$(TARGET)"; \
 	if [ -n "$(COMMIT)" ]; then set -- "$$@" --commit "$(COMMIT)"; fi; \
 	if [ "$(origin SELECTOR)" = "command line" ] || [ -n "$(SELECTOR)" ]; then set -- "$$@" --selector "$(SELECTOR)"; fi; \
@@ -549,7 +595,7 @@ apple-test:
 	if [ -n "$(XCRESULT_ROOT)" ]; then set -- "$$@" --xcresult-root "$(XCRESULT_ROOT)"; fi; \
 	$(REPO_PY) "$$@"
 
-apple-smoke:
+apple-smoke: mac-preflight
 	@set -- tools/repo apple-smoke --target "$(TARGET)"; \
 	if [ -n "$(COMMIT)" ]; then set -- "$$@" --commit "$(COMMIT)"; fi; \
 	if [ "$(origin SELECTOR)" = "command line" ] || [ -n "$(SELECTOR)" ]; then set -- "$$@" --selector "$(SELECTOR)"; fi; \
@@ -576,9 +622,16 @@ check-hygiene:
 		$(REPO_PY) tools/repo check-hygiene; \
 	fi
 
-check-workflows:
+check-workflows-local:
 	@$(REPO_PY) tools/repo check-workflows \
 		$(if $(filter 0,$(INSTALL_ACTIONLINT)),--no-install-actionlint)
+
+check-workflows:
+ifeq ($(_SHOULD_OFFLOAD),1)
+	@$(HOST_PY) tools/rex-offload -- sh -c 'uv sync --frozen --no-install-project --link-mode=copy --quiet && make check-workflows-local INSTALL_ACTIONLINT="$$1"' _ "$(INSTALL_ACTIONLINT)"
+else
+	@$(MAKE) check-workflows-local
+endif
 
 check-fast:
 	@if [ "$(STAGED)" = "1" ]; then \
@@ -591,13 +644,21 @@ check-fast:
 		fi; \
 	fi
 
-check-all-portable: check-fast-portable
+check-all-portable-local: check-fast-portable-local
 	@if [ -f package.json ]; then \
-		$(MAKE) check-ts PROP_BUDGET="$(PROP_BUDGET)"; \
+		$(MAKE) check-ts-local PROP_BUDGET="$(PROP_BUDGET)"; \
 	fi
-	@$(MAKE) check-repo BASE_SHA="$(BASE_SHA)" REUSE_RESULTS=build/results/python-unittest.json
+	@$(MAKE) check-repo BASE_SHA="$(BASE_SHA)" COMMIT="$(COMMIT)" REUSE_RESULTS=build/results/python-unittest.json
 	@$(MAKE) check-hygiene BASE_SHA="$(BASE_SHA)"
-	@$(MAKE) check-workflows
+	@$(MAKE) check-workflows-local
+
+check-all-portable:
+ifeq ($(_SHOULD_OFFLOAD),1)
+	@$(HOST_PY) tools/rex-offload -- sh -c 'uv sync --frozen --no-install-project --link-mode=copy --quiet && pnpm install --frozen-lockfile --silent && make check-all-portable-local BASE_SHA="$$1" PROP_BUDGET="$$2" COMMIT="$$3"' _ "$(BASE_SHA)" "$(PROP_BUDGET)" "$(COMMIT)"
+	@if [ -z "$(BASE_SHA)" ]; then $(REPO_PY) tools/repo check-hygiene --staged; fi
+else
+	@$(MAKE) check-all-portable-local
+endif
 
 check-all-macos:
 	@if [ "$$(uname -s)" != "Darwin" ]; then \
@@ -627,3 +688,21 @@ check: check-all-portable
 	fi
 
 test: check
+
+mac-preflight:
+	@$(HOST_PY) tools/rex-offload --mac-preflight
+
+offload-check-host:
+	@$(HOST_PY) tools/rex-offload --check
+
+offload-fast-portable:
+	@$(HOST_PY) tools/rex-offload -- sh -c 'uv sync --frozen --no-install-project --link-mode=copy --quiet && pnpm install --frozen-lockfile --silent && make check-fast-portable-local'
+
+offload-ts:
+	@$(HOST_PY) tools/rex-offload -- sh -c 'pnpm install --frozen-lockfile --silent && make check-ts-local'
+
+offload-all-portable:
+	@$(HOST_PY) tools/rex-offload -- sh -c 'uv sync --frozen --no-install-project --link-mode=copy --quiet && pnpm install --frozen-lockfile --silent && make check-all-portable-local'
+
+offload-cmd:
+	@$(HOST_PY) tools/rex-offload --cmd-env UNPOLAR_OFFLOAD_CMD
