@@ -76,14 +76,10 @@ public struct UnpolarAgreementView: View {
                 .accessibilityIdentifier("unpolar.agreement.outdatedBanner")
         }
         if let error = controller.agreementError {
-            Text(
-                error == .legalBundleUnavailable
-                    ? "agreement.error.bundle_unavailable"
-                    : "agreement.error.storage"
-            )
-            .unpolarFont(.note)
-            .fontWeight(.semibold)
-            .accessibilityIdentifier("unpolar.agreement.errorBanner")
+            Text(UnpolarAgreementLocalization.errorKey(for: error))
+                .unpolarFont(.note)
+                .fontWeight(.semibold)
+                .accessibilityIdentifier("unpolar.agreement.errorBanner")
         }
     }
 
@@ -355,6 +351,21 @@ public enum UnpolarAgreementLocalization: Sendable {
 
     public static func recordedAtLine(recordedAtUtc: String, appVersion: String) -> String {
         String(format: localized("agreement.recorded_at_format"), recordedAtUtc, appVersion)
+    }
+
+    public static func errorKey(for error: AppAgreementErrorKind) -> LocalizedStringKey {
+        switch error {
+        case .legalBundleUnavailable:
+            return "agreement.error.bundle_unavailable"
+        case .consentStorageError:
+            return "agreement.error.storage"
+        case .withdrawFailed:
+            return "agreement.error.withdraw_failed"
+        case .sitePreferencesUnreadable:
+            return "agreement.error.site_preferences_unreadable"
+        case .sitePreferenceConflict:
+            return "agreement.error.site_conflict"
+        }
     }
 
     public static func onboardingSafariEnabledSitesLine(_ siteNames: [String]) -> String {

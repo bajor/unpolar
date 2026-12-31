@@ -192,14 +192,10 @@ extension UnpolarSettingsView {
     private var agreementSection: some View {
         Section {
             if let error = agreementController.agreementError {
-                Text(
-                    error == .legalBundleUnavailable
-                        ? "agreement.error.bundle_unavailable"
-                        : "agreement.error.withdraw_failed"
-                )
-                .unpolarFont(.note)
-                .fontWeight(.semibold)
-                .accessibilityIdentifier("unpolar.settings.agreement.errorBanner")
+                Text(UnpolarAgreementLocalization.errorKey(for: error))
+                    .unpolarFont(.note)
+                    .fontWeight(.semibold)
+                    .accessibilityIdentifier("unpolar.settings.agreement.errorBanner")
             }
 
             Text(UnpolarAgreementLocalization.versionLine(agreementController.activeAgreementVersion))
