@@ -229,6 +229,12 @@ rules:
   gate: CHG-01
   command: make check
   stage: P B
+- id: root-work-18a
+  file: AGENTS.md
+  section: While you work
+  rule: 'Mac-free Rust, Rex Linux auto-offload, and Mac disk preflight (`ADR-0100`): Never install or run local Rust tools (`rustc`, `cargo`, `rustup`, `rust-analyzer`, `rust-analyzer-mcp`) on `floor-mac`; Linux-testable checks (`make check-ts`, `make check-all-portable`, `make offload-*`, `tools/rex-offload`) auto-offload to `linux-opt-host` over Rex when `UNPOLAR_LINUX_HOST` is set, while Apple-native Xcode/Swift/Safari/physical-device checks stay on `floor-mac` and run `tools/rex-offload --mac-preflight` first (enforcing zero local Rust and auto-pruning `> 12h` stale caches/artifacts when free disk space is `< 15 GiB`, failing closed `< 5 GiB`).'
+  classification: judgment
+  skill: verify-r1-boundaries
 - id: root-work-19
   file: AGENTS.md
   section: While you work

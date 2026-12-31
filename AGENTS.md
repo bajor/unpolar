@@ -114,6 +114,15 @@ REL-01; never import later-release modules to implement an earlier milestone.
   Fix the code, or stop and report the conflict.
 - Every new non-docs component lands with its own `CHANGELOG.md` in the format
   of `docs/architecture/11-versioning-architecture.md` (`CHG-01`, task `P07`).
+- Mac-free Rust, Rex Linux auto-offload, and Mac disk preflight (`ADR-0100`):
+  Never install or run local Rust tools (`rustc`, `cargo`, `rustup`,
+  `rust-analyzer`, `rust-analyzer-mcp`) on `floor-mac`; Linux-testable checks
+  (`make check-ts`, `make check-all-portable`, `make offload-*`,
+  `tools/rex-offload`) auto-offload to `linux-opt-host` over Rex when
+  `UNPOLAR_LINUX_HOST` is set, while Apple-native Xcode/Swift/Safari/physical-device
+  checks stay on `floor-mac` and run `tools/rex-offload --mac-preflight` first
+  (enforcing zero local Rust and auto-pruning `> 12h` stale caches/artifacts
+  when free disk space is `< 15 GiB`, failing closed `< 5 GiB`).
 - Generic skills in `.agents/skills/` are pinned copies. Do not edit them; change
   them in `github.com/bajor/skills` and run `make skills-sync`.
 - `github.com/bajor/unpolar-architecture` stays permanently alive as the project
@@ -270,6 +279,10 @@ REL-01; never import later-release modules to implement an earlier milestone.
 | `make check-arch-diagram` | Advisory/nightly `DIAG-01` byte-equality check for `docs/diagrams/architecture.svg` |
 | `make check-all` | Everything, as on `main`; on Linux the Apple-only tasks are listed as left out and run on macOS |
 | `make check-all-portable` | Tasks that need no Apple framework (Linux nightly) |
+| `make offload-fast-portable` | Offload `make check-fast-portable` from macOS to `linux-opt-host` over Rex (`$UNPOLAR_LINUX_HOST`, `ADR-0100`) |
+| `make offload-ts` | Offload `make check-ts` from macOS to `linux-opt-host` over Rex (`$UNPOLAR_LINUX_HOST`, `ADR-0100`) |
+| `make offload-all-portable` | Offload `make check-all-portable` from macOS to `linux-opt-host` over Rex (`$UNPOLAR_LINUX_HOST`, `ADR-0100`) |
+| `make offload-cmd CMD='...'` | Offload an arbitrary Linux-testable command to `linux-opt-host` over Rex (`ADR-0100`) |
 | `make skills-sync REF=<commit>` | Update vendored generic skills |
 
 <!-- entire-agent:begin -->
