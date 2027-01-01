@@ -223,8 +223,8 @@ public final class ExtensionEngineController: Sendable {
         timeoutMs: UInt64,
         shouldProceed: @Sendable () -> Bool
     ) -> ModelReadiness {
-        let totalBudgetNs = timeoutMs * 1_000_000
-        let deadlineNs = DispatchTime.now().uptimeNanoseconds &+ totalBudgetNs
+        let startNs = DispatchTime.now().uptimeNanoseconds
+        let deadlineNs = startNs &+ (timeoutMs * 1_000_000)
         CFNotificationCenterPostNotification(
             CFNotificationCenterGetDarwinNotifyCenter(),
             CFNotificationName(Self.extensionEngineLoadingNotificationName as CFString),
@@ -232,8 +232,9 @@ public final class ExtensionEngineController: Sendable {
             nil,
             true
         )
-        let lockWaitMs = min(timeoutMs, 2_000)
-        guard residencyLock.acquire(timeoutMs: lockWaitMs) else {
+        let lockDeadlineNs =
+            timeoutMs == 0 ? startNs &+ (2_000 * 1_000_000) : min(deadlineNs, startNs &+ (2_000 * 1_000_000))
+        guard residencyLock.acquire(untilDeadlineNs: lockDeadlineNs) else {
             return .warmingUp
         }
         guard shouldProceed() else {
@@ -244,11 +245,13 @@ public final class ExtensionEngineController: Sendable {
         let remainingMs: UInt64
         if timeoutMs == 0 {
             remainingMs = 0
-        } else if nowNs >= deadlineNs {
-            residencyLock.release()
-            return .warmingUp
         } else {
-            remainingMs = max(1, (deadlineNs - nowNs) / 1_000_000)
+            let remainingWholeMs = nowNs < deadlineNs ? (deadlineNs - nowNs) / 1_000_000 : 0
+            guard remainingWholeMs > 0 else {
+                residencyLock.release()
+                return .warmingUp
+            }
+            remainingMs = remainingWholeMs
         }
         let readiness = backend.loadPrepared(
             descriptor: target.descriptor,

@@ -559,6 +559,10 @@ extension ExtensionInferenceRuntime {
                 results.append(try makeUndecidedResult(item, reason: .staleRevision))
                 continue
             }
+            if admissionLock.withLock({ $0.pendingPressureUnloadCount > 0 }) {
+                results.append(try makeUndecidedResult(item, reason: .deferred))
+                continue
+            }
             results.append(
                 try evaluateSingleBatchItem(
                     item: item, input: input, loadedTuple: loadedTuple, loopState: &loopState
@@ -612,6 +616,9 @@ extension ExtensionInferenceRuntime {
         case .success(let tuple):
             return .loaded(tuple)
         case .failure(let status):
+            if let early = try preflightQueuedBatch(input) {
+                return .outcome(early)
+            }
             return .outcome(try makeLoadFailureOutcome(input, status: status))
         }
     }

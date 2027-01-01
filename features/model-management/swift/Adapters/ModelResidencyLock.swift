@@ -44,10 +44,10 @@ final class CrossProcessModelResidencyLock: Sendable {
     }
 
     /// Bounded polling acquire used by `.appex` after posting the Darwin yield notification.
-    func acquire(timeoutMs: UInt64) -> Bool {
+    /// Caps each sleep slice to the remaining time before `deadlineNs` so total wait never overshoots.
+    func acquire(untilDeadlineNs deadlineNs: UInt64) -> Bool {
         if isHeldBySelf { return true }
         guard let lockURL = lockFileURLProvider() else { return true }
-        let deadlineNs = DispatchTime.now().uptimeNanoseconds &+ (timeoutMs * 1_000_000)
         while true {
             switch tryOpenExclusive(lockURL) {
             case .acquired(let descriptor):
@@ -56,10 +56,12 @@ final class CrossProcessModelResidencyLock: Sendable {
             case .failed:
                 return false
             case .busy:
-                if DispatchTime.now().uptimeNanoseconds >= deadlineNs {
+                let nowNs = DispatchTime.now().uptimeNanoseconds
+                if nowNs >= deadlineNs {
                     return false
                 }
-                usleep(10_000)
+                let remainingUs = max(1, (deadlineNs - nowNs) / 1_000)
+                usleep(useconds_t(min(UInt64(10_000), remainingUs)))
             }
         }
     }
