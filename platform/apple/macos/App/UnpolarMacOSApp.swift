@@ -83,8 +83,8 @@ struct UnpolarMacOSApp: App {
                 #endif
             }
             .frame(minWidth: 360, minHeight: 260)
-            .task {
-                guard !isFixtureLaunch else { return }
+            .task(id: agreementController.isAuthorized) {
+                guard !isFixtureLaunch, agreementController.isAuthorized else { return }
                 _ = await modelCoordinator.prepareIfNeeded()
                 settingsController.refresh()
             }
