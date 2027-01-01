@@ -238,7 +238,7 @@ def _check_profile_ledger_contract_parity(
     contract_profile: Any,
     ledger_profiles: Any,
 ) -> list[str]:
-    """Verify perf/memory-ledger.yaml decision-engine charge matches pinned contract/profiles.yaml (PERF-03)."""
+    """Verify memory ledger decision-engine charge matches pinned contract/profiles.yaml (PERF-03)."""
     if not isinstance(contract_profile, dict) or not isinstance(ledger_profiles, dict):
         return []
     lprof = ledger_profiles.get(profile_id)

@@ -275,6 +275,8 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
         shutil.copy2(REPO_ROOT / legal_rel, repo / legal_rel)
     shutil.copy2(REPO_ROOT / "perf/budgets.yaml", repo / "perf/budgets.yaml")
     shutil.copy2(REPO_ROOT / "perf/memory-ledger.yaml", repo / "perf/memory-ledger.yaml")
+    if (REPO_ROOT / "perf/evidence").is_dir():
+        shutil.copytree(REPO_ROOT / "perf/evidence", repo / "perf/evidence", dirs_exist_ok=True)
     shutil.copytree(REPO_ROOT / "shared/contracts/ts", repo / "shared/contracts/ts")
     shutil.copytree(
         REPO_ROOT / "features/content-filtering/ts",
