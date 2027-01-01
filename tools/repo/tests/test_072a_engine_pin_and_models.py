@@ -362,6 +362,27 @@ class Task072aEnginePinAndModelChecksTests(unittest.TestCase):
             self.assertTrue(bad_ledger.errors, "Expected PERF-03 failure when decision-engine is missing")
             self.assertTrue(any("decision-engine" in err for err in bad_ledger.errors), bad_ledger.errors)
 
+            # Marking decision-engine charge='mapped' (bypassing cap sum) must also fail PERF-03!
+            shutil.copy2(REPO_ROOT / "perf/memory-ledger.yaml", ws / "perf/memory-ledger.yaml")
+            (ws / "perf/evidence").mkdir(parents=True, exist_ok=True)
+            shutil.copy2(
+                REPO_ROOT / "perf/evidence/072a-ios-appex-3pid-footprint.json",
+                ws / "perf/evidence/072a-ios-appex-3pid-footprint.json",
+            )
+            mapped_text = (
+                (ws / "perf/memory-ledger.yaml")
+                .read_text(encoding="utf-8")
+                .replace(
+                    "        kind: runtime\n        charge: steady",
+                    "        kind: runtime\n        charge: mapped",
+                    1,
+                )
+            )
+            (ws / "perf/memory-ledger.yaml").write_text(mapped_text, encoding="utf-8")
+            bad_mapped = perf_validators.check_memory_ledger(ws)
+            self.assertTrue(bad_mapped.errors, "Expected PERF-03 failure when decision-engine.charge == mapped")
+            self.assertTrue(any("steady" in err for err in bad_mapped.errors), bad_mapped.errors)
+
     def test_a4_no_format2_prompt_rules_copied_into_unpolar(self) -> None:
         """A4: Format-2 prompt templates and llama.cpp sources live only in DecisionKit, never copied here. @task-072a"""
         forbidden = ("<|im_start|>", "<|im_end|>", "llama_init_from_model", "llama_decode")

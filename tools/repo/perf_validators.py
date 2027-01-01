@@ -248,6 +248,10 @@ def _validate_ledger_profile(
         None,
     )
     if engine_entry is not None:
+        if str(engine_entry.get("charge", "")).strip() != "steady":
+            errors.append(
+                f"PERF-03: {profile_id}.decision-engine.charge must be 'steady' so the pinned engine peak enters cap accounting"
+            )
         if baseline_entry is not None and baseline_entry.get("max_bytes") != 0:
             errors.append(
                 f"PERF-03: {profile_id}.handler-baseline.max_bytes must be 0 when 'decision-engine' is present "

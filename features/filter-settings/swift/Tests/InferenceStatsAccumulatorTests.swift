@@ -146,6 +146,9 @@ struct InferenceStatsAccumulatorTests {
         #expect(store.read(generation: 0) == .success(.absent))
 
         pid2.syncGeneration(2)
+        // Stale snapshot generation (1 != 2) must be dropped atomically even when isCurrentRevision == true.
+        pid2.recordPrefetchedEnteredViewport(delta: 11, isCurrentRevision: true, expectedGeneration: 1)
+        pid2.recordPrefetchedEnteredViewport(delta: 3, isCurrentRevision: true, expectedGeneration: 2)
         pid2.recordDecode(durationMs: 220, timeliness: .onTime, isVisible: true)
         #expect(pid2.flushNowIfDirty())
 
@@ -155,5 +158,6 @@ struct InferenceStatsAccumulatorTests {
         }
         #expect(merged.decodedCount == 2)
         #expect(merged.memoryCacheDropCount == 1)
+        #expect(merged.prefetchedEnteredViewportCount == 3)
     }
 }

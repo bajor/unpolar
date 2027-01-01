@@ -277,11 +277,21 @@ public final class InferenceRuntimeStatsAccumulator: Sendable {
         }
     }
 
-    /// Consumes piggybacked `prefetchedEnteredViewportDelta` ONLY when the request revision is current (`ADR-0097`).
-    public func recordPrefetchedEnteredViewport(delta: Int, isCurrentRevision: Bool) {
+    /// Consumes piggybacked `prefetchedEnteredViewportDelta` ONLY when the request revision is current
+    /// and (when supplied) the accumulator is still on the exact snapshot `expectedGeneration` (`ADR-0097`).
+    public func recordPrefetchedEnteredViewport(
+        delta: Int,
+        isCurrentRevision: Bool,
+        expectedGeneration: Int64? = nil
+    ) {
         guard isCurrentRevision, delta > 0 else { return }
         let now = monotonicSecondsProvider()
         stateLock.withLock { state in
+            if let expectedGeneration {
+                guard state.hasObservedGeneration && state.resetGeneration == expectedGeneration else {
+                    return
+                }
+            }
             state.prefetchedEnteredViewportCount += Int64(delta)
             state.markDirty(events: delta, now: now)
         }
@@ -388,7 +398,7 @@ extension InferenceRuntimeStatsAccumulator {
 
     private func loadPersistedBaselineIfNeeded(targetGen: Int64) -> Bool {
         let readResult = store.read(generation: targetGen)
-        stateLock.withLock { state in
+        let baselineReady: Bool = stateLock.withLock { state in
             state.persistedBaselineReadCount += 1
             switch readResult {
             case .success(.present(let persisted)):
@@ -396,17 +406,19 @@ extension InferenceRuntimeStatsAccumulator {
                     state.mergePersisted(persisted)
                     state.hasLoadedPersistedForPID = true
                 }
+                return true
             case .success(.absent), .failure(.corrupt), .failure(.unsupportedSchemaVersion):
                 if state.resetGeneration == targetGen {
                     state.hasLoadedPersistedForPID = true
                 }
+                return true
             case .failure:
-                break
+                // Incomplete reads (locked, noSpace, ioFailure, containerUnavailable) must not overwrite
+                // persisted totals; keep counters dirty and retry on the next flush boundary (`B5`).
+                return false
             }
         }
-        if case .failure(.locked) = readResult { return false }
-        if case .failure(.noSpace) = readResult { return false }
-        return true
+        return baselineReady
     }
 
     private struct FlushPrecheck {
