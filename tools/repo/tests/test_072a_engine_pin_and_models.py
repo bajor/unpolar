@@ -267,6 +267,89 @@ class Task072aEnginePinAndModelChecksTests(unittest.TestCase):
             self.assertFalse(bad_trav.ok)
             self.assertTrue(any("unsafe" in err or "escapes" in err for err in bad_trav.errors))
 
+    def test_b2_conformance_starts_decisions_serve_with_no_calibration_and_runs_selfcheck(self) -> None:
+        """B2: DEC-01 check-conformance passes --no-calibration to decisions serve and runs basal-selfcheck. @task-072a"""
+        with tempfile.TemporaryDirectory(prefix="unpolar-072a-conformance-") as td:
+            root_tmp = Path(td)
+            ws = root_tmp / "ws"
+            staged, contract_dir = _seed_minimal_workspace(ws)
+            log_file = root_tmp / "serve_calls.jsonl"
+            sc_log_file = root_tmp / "selfcheck_calls.jsonl"
+            mac_ref = root_tmp / "mac.ref.json"
+            ios_ref = root_tmp / "ios.ref.json"
+            mac_ref.write_text('{"requests": []}\n', encoding="utf-8")
+            ios_ref.write_text('{"requests": []}\n', encoding="utf-8")
+            fake_ref = _write_executable_stub(root_tmp / "decisions-reference", "import sys\nsys.exit(0)\n")
+            fake_decisions = _write_executable_stub(
+                root_tmp / "decisions",
+                "import http.server, json, signal, sys\n"
+                "args = sys.argv[1:]\n"
+                f"with open({str(log_file)!r}, 'a', encoding='utf-8') as fh:\n"
+                "    fh.write(json.dumps(args) + '\\n')\n"
+                "if args and args[0] == 'check':\n"
+                "    sys.exit(0)\n"
+                "if args and args[0] == 'serve':\n"
+                "    port = int(args[args.index('--port') + 1])\n"
+                "    class Handler(http.server.BaseHTTPRequestHandler):\n"
+                "        def log_message(self, *a): pass\n"
+                "        def do_GET(self):\n"
+                "            self.send_response(200)\n"
+                "            self.send_header('Content-Type', 'application/json')\n"
+                "            self.end_headers()\n"
+                '            self.wfile.write(b\'{"models": [{"id": "stub"}]}\')\n'
+                "        def do_POST(self):\n"
+                "            length = int(self.headers.get('Content-Length', '0'))\n"
+                "            _ = self.rfile.read(length)\n"
+                "            self.send_response(200)\n"
+                "            self.send_header('Content-Type', 'application/json')\n"
+                "            self.end_headers()\n"
+                '            self.wfile.write(b\'{"answers": {"q": {"probabilities": {"a": 0.7, "b": 0.3}}}}\')\n'
+                "    srv = http.server.HTTPServer(('127.0.0.1', port), Handler)\n"
+                "    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))\n"
+                "    srv.serve_forever()\n"
+                "sys.exit(1)\n",
+            )
+            fake_selfcheck = _write_executable_stub(
+                root_tmp / "basal-selfcheck",
+                "import json, sys\n"
+                f"with open({str(sc_log_file)!r}, 'a', encoding='utf-8') as fh:\n"
+                "    fh.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+                "sys.exit(0)\n",
+            )
+            prev_bin = os.environ.get("BASAL_SELFCHECK_BIN")
+            os.environ["BASAL_SELFCHECK_BIN"] = str(fake_selfcheck)
+            try:
+                res = model_checks.check_conformance(
+                    REPO_ROOT,
+                    staged_dir=staged,
+                    decisions_bin=fake_decisions,
+                    reference_bin=fake_ref,
+                    contract_dir=contract_dir,
+                    macos_reference=mac_ref,
+                    ios_reference=ios_ref,
+                    skip_fetch=True,
+                )
+            finally:
+                if prev_bin is None:
+                    os.environ.pop("BASAL_SELFCHECK_BIN", None)
+                else:
+                    os.environ["BASAL_SELFCHECK_BIN"] = prev_bin
+
+            self.assertTrue(res.ok, f"Expected DEC-01 conformance OK, got: {res.errors}")
+            self.assertIn("DEC-01: OK", res.summary)
+            self.assertIn("serve=basal-selfcheck", res.summary)
+            calls = [json.loads(line) for line in log_file.read_text(encoding="utf-8").splitlines()]
+            serve_calls = [c for c in calls if c and c[0] == "serve"]
+            self.assertEqual(len(serve_calls), 2)
+            for sc in serve_calls:
+                self.assertIn("--no-calibration", sc)
+            sc_calls = [json.loads(line) for line in sc_log_file.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual(len(sc_calls), 2)
+            self.assertEqual(
+                {c[c.index("--reference") + 1] for c in sc_calls},
+                {str(mac_ref), str(ios_ref)},
+            )
+
     def test_a1_dep01_rejects_decisionkit_outside_model_management_and_basalruntime_in_domain(self) -> None:
         """A1: DEP-01 fails DecisionKit imports outside model-management and BasalRuntime in Domain. @task-072a"""
         with tempfile.TemporaryDirectory(prefix="unpolar-072a-a1-") as td:

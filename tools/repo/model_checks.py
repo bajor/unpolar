@@ -657,6 +657,7 @@ def check_conformance(
     allow_smoke_only: bool = False,
     macos_reference: Path | None = None,
     ios_reference: Path | None = None,
+    skip_fetch: bool = False,
 ) -> ModelCheckResult:
     """Run DEC-01 conformance (`decisions serve` + required `basal-selfcheck --reference`; optional `--allow-smoke-only`)."""
     lock, dk_pin, prep_errs = _prepare_lock_and_pin(root, lock_path=lock_path, inference_repo=inference_repo)
@@ -664,9 +665,10 @@ def check_conformance(
         return ModelCheckResult("DEC-01", tuple(prep_errs), (), "")
 
     resolved_staged = (staged_dir or (root / DEFAULT_STAGED_DIR_REL)).resolve()
-    _, fetch_errs = fetch_bundled_models(root, lock_path=lock_path, profile="all", out_dir=resolved_staged)
-    if fetch_errs:
-        return ModelCheckResult("DEC-01", tuple(fetch_errs), (), "")
+    if not skip_fetch:
+        _, fetch_errs = fetch_bundled_models(root, lock_path=lock_path, profile="all", out_dir=resolved_staged)
+        if fetch_errs:
+            return ModelCheckResult("DEC-01", tuple(fetch_errs), (), "")
 
     tools, tool_errs = _build_pinned_decision_tools(
         root,
@@ -775,6 +777,7 @@ def _run_conformance_for_profile(
             str(port),
             "--ready-file",
             str(ready_file),
+            "--no-calibration",
         ]
         with stderr_log.open("w", encoding="utf-8") as err_fh:
             proc = subprocess.Popen(
@@ -872,6 +875,7 @@ def configure_check_artifact_parser(parser: argparse.ArgumentParser) -> None:
 
 def configure_check_conformance_parser(parser: argparse.ArgumentParser) -> None:
     """Register CLI flags for `tools/repo check-conformance`."""
+    parser.add_argument("--skip-fetch", action="store_true", help="Skip fetching models before running conformance")
     parser.add_argument(
         "--allow-smoke-only",
         action="store_true",
@@ -964,5 +968,6 @@ def run_check_conformance_cli(root: Path, args: argparse.Namespace) -> int:
         allow_smoke_only=args.allow_smoke_only,
         macos_reference=_opt_path(root, args.macos_reference),
         ios_reference=_opt_path(root, args.ios_reference),
+        skip_fetch=args.skip_fetch,
     )
     return _emit_model_result(res, as_json=args.json)
