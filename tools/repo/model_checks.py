@@ -655,8 +655,10 @@ def check_conformance(
     reference_bin: Path | None = None,
     contract_dir: Path | None = None,
     allow_smoke_only: bool = False,
+    macos_reference: Path | None = None,
+    ios_reference: Path | None = None,
 ) -> ModelCheckResult:
-    """Run DEC-01 conformance (`decisions serve` + required `basal-selfcheck`; optional `--allow-smoke-only`)."""
+    """Run DEC-01 conformance (`decisions serve` + required `basal-selfcheck --reference`; optional `--allow-smoke-only`)."""
     lock, dk_pin, prep_errs = _prepare_lock_and_pin(root, lock_path=lock_path, inference_repo=inference_repo)
     if prep_errs or lock is None or dk_pin is None:
         return ModelCheckResult("DEC-01", tuple(prep_errs), (), "")
@@ -678,6 +680,12 @@ def check_conformance(
         return ModelCheckResult("DEC-01", tuple(tool_errs), (), "")
 
     by_profile = lock.by_profile()
+    ref_overrides: dict[str, Path | None] = {
+        "macos-decision": macos_reference
+        or (Path(os.environ["BASAL_SELFCHECK_MACOS_REF"]) if os.environ.get("BASAL_SELFCHECK_MACOS_REF") else None),
+        "ios-decision": ios_reference
+        or (Path(os.environ["BASAL_SELFCHECK_IOS_REF"]) if os.environ.get("BASAL_SELFCHECK_IOS_REF") else None),
+    }
     errors: list[str] = []
     selfcheck_mode = "smoke-probe"
     checked_profiles: list[str] = []
@@ -692,6 +700,7 @@ def check_conformance(
             resolved_staged=resolved_staged,
             tools=tools,
             allow_smoke_only=allow_smoke_only,
+            selfcheck_reference=ref_overrides[profile_id],
         )
         errors.extend(p_errs)
         selfcheck_mode = p_mode
@@ -738,6 +747,7 @@ def _run_conformance_for_profile(
     resolved_staged: Path,
     tools: PinnedDecisionTools,
     allow_smoke_only: bool,
+    selfcheck_reference: Path | None,
 ) -> tuple[list[str], str]:
     model_dir = resolved_staged / profile_id
     manifest_path, _ = _resolve_profile_manifest(spec, staged_root=resolved_staged)
@@ -777,19 +787,36 @@ def _run_conformance_for_profile(
                         errors.append(f"DEC-01 ({profile_id}): decisions serve stderr tail: {stderr_tail}")
                 selfcheck_bin = os.environ.get("BASAL_SELFCHECK_BIN") or shutil.which("basal-selfcheck")
                 if not errors and selfcheck_bin:
-                    selfcheck_mode = "basal-selfcheck"
-                    sc_proc = subprocess.run(
-                        [selfcheck_bin, "--url", f"http://127.0.0.1:{port}"],
-                        capture_output=True,
-                        text=True,
-                        timeout=300,
-                        check=False,
-                    )
-                    if sc_proc.returncode != 0:
-                        detail = (sc_proc.stderr or sc_proc.stdout).strip()[-600:]
-                        errors.append(
-                            f"DEC-01 ({profile_id}): basal-selfcheck failed (exit {sc_proc.returncode}): {detail}"
+                    if selfcheck_reference is None or not selfcheck_reference.is_file():
+                        env_var = (
+                            "BASAL_SELFCHECK_MACOS_REF" if profile_id == "macos-decision" else "BASAL_SELFCHECK_IOS_REF"
                         )
+                        if not allow_smoke_only:
+                            errors.append(
+                                f"DEC-01 ({profile_id}): basal-selfcheck requires --reference file "
+                                f"(set {env_var} or pass --{'macos' if profile_id == 'macos-decision' else 'ios'}-reference; "
+                                "for trimmed ios-decision pico-t generate it independently via basal-selfcheck --make-reference)"
+                            )
+                    else:
+                        selfcheck_mode = "basal-selfcheck"
+                        sc_proc = subprocess.run(
+                            [
+                                selfcheck_bin,
+                                "--url",
+                                f"http://127.0.0.1:{port}",
+                                "--reference",
+                                str(selfcheck_reference),
+                            ],
+                            capture_output=True,
+                            text=True,
+                            timeout=300,
+                            check=False,
+                        )
+                        if sc_proc.returncode != 0:
+                            detail = (sc_proc.stderr or sc_proc.stdout).strip()[-600:]
+                            errors.append(
+                                f"DEC-01 ({profile_id}): basal-selfcheck failed (exit {sc_proc.returncode}): {detail}"
+                            )
                 elif not errors and not allow_smoke_only:
                     errors.append(
                         f"DEC-01 ({profile_id}): basal-selfcheck is not installed (set BASAL_SELFCHECK_BIN or pass "
@@ -845,6 +872,18 @@ def configure_check_conformance_parser(parser: argparse.ArgumentParser) -> None:
         "--allow-smoke-only",
         action="store_true",
         help="Allow incomplete smoke-probe run when basal-selfcheck is not installed",
+    )
+    parser.add_argument(
+        "--macos-reference",
+        type=Path,
+        default=None,
+        help="Path to stock pico basal-selfcheck --reference JSON for macos-decision",
+    )
+    parser.add_argument(
+        "--ios-reference",
+        type=Path,
+        default=None,
+        help="Path to pico-t basal-selfcheck --reference JSON for ios-decision",
     )
     _add_common_model_flags(parser)
 
@@ -919,5 +958,7 @@ def run_check_conformance_cli(root: Path, args: argparse.Namespace) -> int:
         reference_bin=_opt_path(root, args.reference_bin),
         contract_dir=_opt_path(root, args.contract_dir),
         allow_smoke_only=args.allow_smoke_only,
+        macos_reference=_opt_path(root, args.macos_reference),
+        ios_reference=_opt_path(root, args.ios_reference),
     )
     return _emit_model_result(res, as_json=args.json)
