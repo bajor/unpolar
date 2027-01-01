@@ -391,15 +391,19 @@ def _select_ios_simulator(root: Path) -> tuple[str | None, str | None]:
     return sim_udid, sim_label
 
 
-def _select_ipad_air_m3_device(root: Path) -> tuple[str | None, str | None, str | None]:
+def _select_floor_mobile_device(root: Path) -> tuple[str | None, str | None, str | None]:
     descriptor, err = detect_floor_device(root, FloorDevice.FLOOR_MOBILE)
     if err or descriptor is None:
-        return None, None, err or f"Required physical device {REQUIRED_MOBILE_PRODUCT_TYPE} is unavailable."
+        return None, None, err or "Required physical floor-mobile (iPhone Air or fallback iPad Air M3) is unavailable."
+    marketing = "iPhone Air" if descriptor.device_model == "iPhone18,4" else "iPad Air M3"
     label = (
-        f"iPad Air M3 ({descriptor.device_model}, {descriptor.os_version['name']} "
+        f"{marketing} ({descriptor.device_model}, {descriptor.os_version['name']} "
         f"{descriptor.os_version['version']}, {descriptor.transport})"
     )
     return descriptor.xcode_destination, label, None
+
+
+_select_ipad_air_m3_device = _select_floor_mobile_device
 
 
 def _export_xcresult_attachments(root: Path, xcresult: Path, capture_dir: Path) -> str | None:
@@ -496,11 +500,12 @@ def run_runtime_capture(
         route_meta: dict[str, Any] = {"route": "simulator", "target": sim_name or "iOS Simulator"}
         proc = _run_cmd(cmd, cwd=root, timeout=600, detach_tty=True)
     elif app == "ios" and route == "device":
-        dev_dest, dev_label, dev_err = _select_ipad_air_m3_device(root)
+        dev_dest, dev_label, dev_err = _select_floor_mobile_device(root)
         resolved_team = _resolve_development_team(None)
         if not dev_dest or not resolved_team:
             msg = sanitize_evidence_text(
-                dev_err or "Paired iPad Air M3 or Apple Development Team ID unavailable.",
+                dev_err
+                or "Paired floor-mobile (iPhone Air or fallback iPad Air M3) or Apple Development Team ID unavailable.",
                 extra_roots=extra_roots,
             )
             return (

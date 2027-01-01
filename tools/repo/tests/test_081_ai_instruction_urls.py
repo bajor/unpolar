@@ -21,7 +21,7 @@ class Test081AiInstructionUrls(unittest.TestCase):
     """@task-081 @REQ-IMPORTED-SITES URL-01 offline and fake-HTTP verification."""
 
     def test_b11_live_repo_manifest_passes_offline(self) -> None:
-        """@task-081 @REQ-IMPORTED-SITES @entry-platform-apple-20261230-04 B11: repo urls.json passes offline lockfile/schema/target checks."""
+        """@task-081 @REQ-IMPORTED-SITES @entry-platform-apple-20261230-04 @entry-platform-apple-20270101-02 B11: repo urls.json passes offline lockfile/schema/target checks."""
         res = check_ai_instruction_urls(REPO_ROOT, live=False)
         self.assertTrue(res.ok, f"Expected URL-01 offline check to pass, got: {res.errors}")
         self.assertGreaterEqual(len(res.checked_urls), 5)

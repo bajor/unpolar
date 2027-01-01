@@ -2,7 +2,7 @@
 type: ADR
 status: Accepted
 amends: "0064 and 0065 (informational R1 PERF-09 regression deltas and iPad-only physical PERF-09 / perf-check)"
-amended_by: "0078 (simulator fallback for functional device checks; PERF-09 / perf-check stay physical)"
+amended_by: "0078 (simulator fallback for functional device checks; PERF-09 / perf-check stay physical), 0099 (floor-mobile prefers physical iPhone Air iPhone18,4 first, then physical iPad Air M3 iPad15,3; single mobile device)"
 ---
 # ADR-0073: Informational R1 regression deltas and iPad-only PERF-09 / perf-check
 

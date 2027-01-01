@@ -52,8 +52,10 @@ tree and read authorization from the extension's native handler.
 - **B6.** Given the onboarding, when its site list and texts are read, then
   every site is on, no text claims anonymity, and no control exists for, and
   no wording offers or announces, collection, marks, OK samples, redaction,
-  personal models, imported sites, model import/rollback, exports, iCloud
-  sync or Premium (ADR-0064 decision 15, ADR-0081).
+  personal models, model import/rollback, exports, iCloud sync or Premium
+  (while accurately describing R1's user-pasted declarative site documents
+  per [ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md);
+  ADR-0064 decision 15, ADR-0081).
 - **B7.** *(Moved to task `041a`)* Local-settings/filter reset reachability on
   withdrawn or outdated agreement is verified directly inside `041a`.
 - **B8.** Given the onboarding over a fixture catalog of two sites, when the

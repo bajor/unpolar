@@ -3,7 +3,10 @@ id: "080a"
 trail: J
 repository: github.com/bajor/unpolar
 depends_on: ["038", "045a", "080"]
-status: Planned
+status: Done
+completed_at: 2026-12-30
+completed_commit: "9933de564a111f2fe179545ac0798895dae84aaa"
+completed_ref: "https://entire.com/gh/bajor/-/trails/333/changes/unpolar/59"
 ---
 # 080a. Validate site documents in the app and keep their revision
 

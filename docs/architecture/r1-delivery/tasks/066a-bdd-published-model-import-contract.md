@@ -34,8 +34,12 @@ Every behavioral check carries `@task-066a`; B5 also carries `@REQ-MODEL-CHOICE`
   change with the raise, then it passes.
 - **B3.** Given a fixture history in which a `VERSION` raise merges to
   `main`, when the pipeline's tagging step runs, then it creates the next
-  MAJOR release tag `vMAJOR.MINOR.0` with no product step involved; given
-  a merge without a raise, then it creates no tag.
+  MAJOR release tag `vMAJOR.0.0` with no product step involved; given a
+  shipped-path merge that keeps `contract/VERSION` unchanged, then it
+  creates the next MINOR release tag `vMAJOR.MINOR.0`; given a docs-only
+  merge that touches no shipped path, then it creates no tag (reconciled
+  with task [078b](078b-release-from-every-green-main.md),
+  [ADR-0064](../../adr/0064-architecture-review-hardening.md)).
 - **B4.** Given `contract/profiles.yaml`, when it is read, then every
   profile has a model artifact cap, and each `{value, cites}` envelope
   value, engine ledger entry and engine peak is either `null` or names a
@@ -61,7 +65,7 @@ Every behavioral check carries `@task-066a`; B5 also carries `@REQ-MODEL-CHOICE`
 On disposable branches:
 
 - Leave `profiles.yaml` out of the version check: B2 fails.
-- Tag on every merge to `main`: B3 fails.
+- Tag on a docs-only merge to `main`: B3 fails.
 - Remove `contract/**` from the protected paths: A1 fails.
 
 ## Acceptance

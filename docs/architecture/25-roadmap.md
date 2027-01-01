@@ -316,13 +316,17 @@ The release identifiers are **R1**, **R2**, **R3**, **R4**, **R5**, **R6**, **R7
   strictly local off-app AI pair-to-question labeling (`ATTR-01`), and strictly
   local off-app personal fine-tuning with local generalization & teacher
   verification guard (`MEAS-04`, zero external LLM APIs and zero pipeline uploads).
-- **R8 (sketch)** (after R7, gated by `R8-01`, `ADR-0088`, `ADR-0089`, `ADR-0091`): optional one-time
-  paid (never subscription) convenience automation of the exact same public R7
-  export + personalized fine-tuning pipeline (`PAID-01`) using strictly local
-  self-hosted open-weights teacher models for data labeling and fine-tuned
-  model verification (zero third-party LLM API calls), with explicit per-run
-  GDPR Art. 9 transfer consent, encrypted transit, default-deny egress-restricted ephemeral
-  execution, and immediate zero-retention purge (`EPH-01`).
+- **R8 (sketch)** (after R7, gated by `R8-SEC-06` and `R8-01`, `ADR-0088`, `ADR-0089`, `ADR-0091`): security-first
+  optional one-time paid (never subscription) convenience automation of the
+  exact same public R7 export + personalized fine-tuning pipeline (`PAID-01`),
+  anchored by five foundational security analyses (`R8-SEC-01`..`R8-SEC-05`)
+  that spawn concrete follow-up implementation tickets (`R8-SEC-IMPL-*`,
+  materialized in `R8-SEC-06` and adversarially verified in `R8-SEC-07`), using
+  strictly local self-hosted open-weights teacher models for data labeling and
+  fine-tuned model verification (zero third-party LLM API calls), with explicit
+  per-run GDPR Art. 9 transfer consent, encrypted transit, default-deny
+  egress-restricted ephemeral execution, and immediate zero-retention purge
+  (`EPH-01`).
 **[design choice]** In ADR-0001 to ADR-0048, apart from amendment notes
 dated 2026-12-01 or later, and in a document or trail dated before
 2026-12-01, "R2" means scope now listed under R1, and "R3" meant the earlier

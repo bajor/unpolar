@@ -27,7 +27,8 @@ Post-R1 delivery is split into seven clean releases
   `ENG-02a`, `ENG-03` with `tok-bpe-bytelevel`, `ENG-04` GGUF loader + Apple
   adapters + Linux `cargo check`, `ENG-04b` Qwen3.5 hybrid graph + sliced
   `lm_head` + `GraphProvider` + `DebugTap`, `ENG-04c` layer-by-layer `DebugTap`
-  parity verification, `ENG-05`, `ENG-05b` `unpolar` cutover, `ENG-06`), engine formal
+  parity verification, `ENG-CLI-01`..`ENG-CLI-03` dev-only `unpolar-dev` CLI
+  tools, `ENG-05`, `ENG-05b` `unpolar` cutover, `ENG-06`), engine formal
   verification (`FV-01`..`FV-03`, correctness-first CI + split `ASan`/`UBSan`/`TSan`),
   formal same-model classification parity (`CLASS-R2-01`, gate `CLASS-01` +
   `verify-engine-classification` skill,
@@ -101,16 +102,19 @@ Post-R1 delivery is split into seven clean releases
   `MEAS-04`, zero external LLM APIs and zero pipeline uploads) in
   `github.com/bajor/unpolar-post-training`
   ([ADR-0087](../adr/0087-r5-local-opt-in-collection-ai-attribution-and-generalization-guard.md)).
-- **R8 — sketch (Optional one-time paid automated personalized training —
-  after R7, gated by `R8-01`):** optional **one-time pay-per-run** (never a
-  subscription, zero paywalling of core or R1–R7 DIY capabilities) convenience
-  automation of the exact same public R7 export + personalized fine-tuning
-  pipeline (`R8-01` hard design/pricing/legal gate, `R8-02` pinned headless
-  runner parity in `unpolar-post-training`, `R8-03` ephemeral managed service
-  & zero-retention purge in `unpolar-premium`, `R8-04` isolated `paid-training`
-  checkout/preview/per-run GDPR Art. 9 consent/upload/delivery client in
-  `unpolar`, and `R8-05` E2E parity, purge audit & release sign-off;
-  `PAID-01`, `EPH-01`,
+- **R8 — sketch (Security-first optional one-time paid automated personalized
+  training — after R7, gated by `R8-SEC-06` and `R8-01`):** optional
+  **one-time pay-per-run** (never a subscription, zero paywalling of core or
+  R1–R7 DIY capabilities) convenience automation of the exact same public R7
+  export + personalized fine-tuning pipeline, anchored by its core **R8
+  security analysis -> dynamic implementation backlog -> verification track
+  (`R8-SEC-01`..`R8-SEC-07`)**: five foundational security analyses
+  (`R8-SEC-01`..`R8-SEC-05`) that author concrete follow-up implementation
+  tickets (`R8-SEC-IMPL-*`), materialized and wired into the R8 DAG by owner
+  gate `R8-SEC-06` before `R8-01` locks pricing/schemas/DPIA, followed by
+  `R8-02`..`R8-04` (+ materialized `R8-SEC-IMPL-*` cards), adversarial red-team
+  & forensic zero-retention audit gate `R8-SEC-07`, and `R8-05` release
+  sign-off (`PAID-01`, `EPH-01`,
   [ADR-0088](../adr/0088-r6-optional-paid-one-time-automated-personalized-training.md)).
 Until R1's release no card here runs
 ([ADR-0055](../adr/0055-inference-only.md)). R2 focuses on the project's own Rust engine of track ENG **[user requirement,
@@ -161,7 +165,8 @@ card `P2-01` and loops L3 and L4 remain withdrawn; R7 ([ADR-0087](../adr/0087-r5
 introduces the free, local-only opt-in pair collection, AI attribution, and
 generalization-guarded fine-tuning track (`R7-01`..`R7-07`), and R8 ([ADR-0088](../adr/0088-r6-optional-paid-one-time-automated-personalized-training.md))
 sketches an optional one-time paid automation of that exact R7 pipeline
-(`R8-01`..`R8-05`).
+anchored by its security analysis and verification track (`R8-SEC-01`..`R8-SEC-07`
++ dynamically spawned `R8-SEC-IMPL-*` cards, plus `R8-01`..`R8-05`).
 
 **[design choice, 2026-12-01 UTC]** This is an executable planning backlog
 for R2–R8 ([ADR-0049](../adr/0049-training-ships-in-r2.md), [ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md), [ADR-0084](../adr/0084-r2-engine-first-type-design-and-hardening.md)). It is not evidence
@@ -334,8 +339,9 @@ differences:
    starts before both `R4-08` and `BYOM-01` close
    ([ADR-0071](../adr/0071-r2-custom-model-import-and-free-local-collection-export.md)).
    No R6 card starts before R5 ships, no R7 card starts before R6 ships
-   and `R7-01` is owner-approved, and no R8 card starts before R7 ships and
-   `R8-01` is owner-approved. No release has subscriptions, background
+   and `R7-01` is owner-approved, and no R8 implementation card starts before
+   R7 ships, `R8-SEC-01`..`R8-SEC-06` close (materializing the `R8-SEC-IMPL-*`
+   security backlog), and `R8-01` is owner-approved. No release has subscriptions, background
    developer telemetry/collection, iCloud sync, or in-app training, and R1–R7
    have zero paid/billing/upload code
    ([ADR-0081](../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
@@ -376,7 +382,7 @@ product-side measurement records live under `performance/measurements/` (not
 | Engine Arch Sync (R2, start) | ARCH-SYNC-R2-01 (`verify-engine-arch-sync` skill syncing `unpolar-inference` -> `unpolar-performance`) | `github.com/bajor/unpolar-inference`; runs at the beginning of R2 immediately after R1 `065a` and gates `ENG-02a` / `ENG-05` (`ENG-01` does not wait on it; `ADR-0084`, `ADR-0085`, gate `ARCH-SYNC-01`) |
 | Bombadil (R2 and R5, start) | BMB-R2-01 (does Bombadil drive Safari; if so, plan its tests), BMB-R5-01 (the same check again at the start of R5 alongside imported sites `080`–`082a`) | `github.com/bajor/unpolar-architecture`; BMB-R2-01 runs at the beginning of R2 immediately after R1 `065a`, BMB-R5-01 at the beginning of R5 after R2 ships; no card waits for either |
 | Perf Gate (R2, engine & guardrails) | PERF-R2-02 (engine configuration matrix, `PERF-13`), OPT-GUARD-R2-01 (autonomous hill-climbing guardrails `OPT-GUARD-01`), RULESET-R2-01 (GitHub Branch Rulesets on `main`/`opt/**`, `tools/check_rulesets.py`, Linux cgroups v2 `MemoryMax=10G`, owner gate), and DEV-REACH-R2-01 (cross-host physical device reachability & Mac-vs-Linux `execution_host` preflight `DEV-REACH-01`) | `github.com/bajor/unpolar-inference` (`PERF-R2-02`, `OPT-GUARD-R2-01`) and `github.com/bajor/unpolar-architecture` (`RULESET-R2-01`, `DEV-REACH-R2-01`); gating `REL-R2-01` and `R3-00a` (`ADR-0076`, `ADR-0084`, `ADR-0085`, `ADR-0094`, `ADR-0095`) |
-| ENG (R2, own engine; R6 CUDA) | ENG-01 (owner-gated physical iPad Rust memory spike) to ENG-05b (`unpolar` cutover), ENG-02a (Rust type-level design & typestates), ENG-04b (Qwen3.5 hybrid graph, sliced `lm_head`, `GraphProvider` & `DebugTap`), ENG-04c (layer-by-layer `DebugTap` switchover parity), ENG-06 (REL-01 fixture); R6: ENG-R6-01 (full `windows-cuda`/`linux-cuda` builds) | `github.com/bajor/unpolar-inference` (ENG-05b, ENG-06: `github.com/bajor/unpolar`); two-level `ModelExecutor` + `unpolar-ggml-spi` + `unpolar-ggml-runtime` on existing kernels, pragmatic type-level design (`ENG-02a`), two-domain Static Arena + dual-threshold integer `verify_plan` + TLS fail-open `TrackingSystemAlloc` + backend-aware `libmalloc` guard (`ADR-0080`, `ADR-0084`, `ADR-0085`), versioned cross-platform `unpolar-ffi` C ABI, declarative build configurator with `ggml.patches[]` (`<= 5` + `verify_test`, `BUILD-01`), dev-only `unpolar-testkit` + `dev-check`, independent `tok-bpe-bytelevel` tokenizer with 256 B `.uvocab` v1 + Single Vocab Ownership (`TOK-02`), and Apple backend adapters + Linux portability check |
+| ENG (R2, own engine; R6 CUDA) | ENG-01 (owner-gated physical iPad Rust memory spike) to ENG-05b (`unpolar` cutover), ENG-02a (Rust type-level design & typestates), ENG-04b (Qwen3.5 hybrid graph, sliced `lm_head`, `GraphProvider` & `DebugTap`), ENG-04c (layer-by-layer `DebugTap` switchover parity), ENG-CLI-01..ENG-CLI-03 (dev-only `unpolar-dev` CLI + `verify-engine-dev` skill via `create-verification-skill`/`maintain-verification-skill`: doctor/fixtures/GGUF/arena planner, `.uvocab`/tokenizer tracer/prompt-fit, graph/eval/profile/`debug-tap-diff`), ENG-06 (REL-01 fixture); R6: ENG-R6-01 (full `windows-cuda`/`linux-cuda` builds) | `github.com/bajor/unpolar-inference` (ENG-05b, ENG-06: `github.com/bajor/unpolar`); two-level `ModelExecutor` + `unpolar-ggml-spi` + `unpolar-ggml-runtime` on existing kernels, pragmatic type-level design (`ENG-02a`), two-domain Static Arena + dual-threshold integer `verify_plan` + TLS fail-open `TrackingSystemAlloc` + backend-aware `libmalloc` guard (`ADR-0080`, `ADR-0084`, `ADR-0085`), versioned cross-platform `unpolar-ffi` C ABI, declarative build configurator with `ggml.patches[]` (`<= 5` + `verify_test`, `BUILD-01`), dev-only `unpolar-testkit` + `dev-check`, independent `tok-bpe-bytelevel` tokenizer with 256 B `.uvocab` v1 + Single Vocab Ownership (`TOK-02`), and Apple backend adapters + Linux portability check |
 | FV (R2 engine; R5 product) | FV-01 to FV-03 and CLASS-R2-01 (R2 engine); FV-04 (R5 product) | `github.com/bajor/unpolar-inference` (`FV-01`..`FV-03`, `CLASS-R2-01`, with `unpolar-performance` TCB split), `github.com/bajor/unpolar` (`FV-04`); two-domain Static Arena `verify_plan` + `unpolar-arena`, TLS fail-open `TrackingSystemAlloc` + bounded-delta `libmalloc` guard, `formal/hardware-tcb.yaml` + blocking `TCB-01`, parametric small-`N` `Kani`/`Miri`/split `ASan`/`UBSan`/`TSan`/`cargo-fuzz` (`FORM-02`), 3-model `TLA+` (`FORM-01`), formal same-model classification parity (`CLASS-01` + `verify-engine-classification`, [ADR-0096](../adr/0096-r2-r3-formal-engine-classification-parity-verification.md)), and anti-drift skills (`ADR-0080`, `ADR-0084`, `ADR-0085`, `ADR-0096`) |
 | Release Closure (R2) | REL-R2-01 (R2 sign-off, distribution channel, exit gates, R3 unlock) | `github.com/bajor/unpolar`; runs after `ENG-05b` and `O15` (`owner_gate: true`) |
 | R3-CORE (R3, Apple-first engine opt core) | R3-00a (Linux supervisor `next-ticket-r3` & host provisioning, `[L]`), R3-00b (OSIE pre-triage & `N=4` parallel analysis completion, `[L]`), R3-01 (hard R3 catalog freeze & Apple profiling gate, `[M]`, owner approval), R3-02..R3-05 (CPU GEMM/ISA, 18-layer GDN/fusions, memory/zero-init/KV-GDN, P-core threadpool/prefix/prefetch screened on Linux, `[L]`), R3-07b (authoritative Apple Mac + iPad physical `PERF-13` + `078p` frontier promotion, bisect & 3-repo docs, `[M]`, owner gate), R3-08 (R3 Apple release sign-off, performance report, `unpolar-performance` & R4 unlock, `[M]`, owner gate) | `github.com/bajor/unpolar-architecture` (R3-00a, R3-01), `github.com/bajor/open-source-inference-engines` (R3-00b), `github.com/bajor/unpolar-inference` (R3-02..R3-05, R3-07b), `github.com/bajor/unpolar` (R3-08) |
@@ -390,6 +396,7 @@ product-side measurement records live under `performance/measurements/` (not
 | D (R6) | D-01, D-02 and D-03 | `github.com/bajor/unpolar-post-training` for D-01, `github.com/bajor/unpolar` for D-02 and D-03; the owner creates the public Hugging Face repositories |
 | R7-COL (R7) | R7-01 (hard R7 design gate, owner approval) to R7-04 | `github.com/bajor/unpolar-architecture` (R7-01), `github.com/bajor/unpolar` (R7-02..R7-04: opt-in toggle, subtle dislike icon + random previous OK post + active filter snapshot, bounded cap `N` store, user-only Data Collection UI with readiness indicator at `>= M_min`, local self-export + "Copy AI instructions" under `URL-01`) |
 | R7-FT (R7) | R7-05 to R7-07 | `github.com/bajor/unpolar-post-training` (R7-05 strictly local off-app AI pair-to-question labeling `ATTR-01`, R7-06 multi-domain generalization & local teacher verification guard `MEAS-04`, R7-07 E2E strictly local off-app personal fine-tuning workflow + `decisions qualify` + offline import — zero external LLM APIs and zero pipeline uploads) |
+| R8-SEC (R8, sketch — crux of R8) | R8-SEC-01..R8-SEC-05 (five security analyses that spawn follow-up `R8-SEC-IMPL-*` tickets), R8-SEC-06 (owner gate: synthesis & backlog expansion), materialized `R8-SEC-IMPL-*` cards, and R8-SEC-07 (owner gate: security closure, red-team & forensic zero-retention audit) | `github.com/bajor/unpolar-architecture` (`R8-SEC-01`..`R8-SEC-06`), `github.com/bajor/unpolar-premium` (`R8-SEC-07`), and target repos assigned to each `R8-SEC-IMPL-*` card materialized in `R8-SEC-06` |
 | R8-SVC (R8, sketch) | R8-01 (hard R8 design/pricing/legal gate, owner approval) to R8-03 | `github.com/bajor/unpolar-architecture` (R8-01), `github.com/bajor/unpolar-post-training` (R8-02 pinned headless parity runner `PAID-01`), `github.com/bajor/unpolar-premium` (R8-03 ephemeral managed automation backend & zero-retention purge `PAID-01`/`EPH-01`; external service, never a build dependency of `unpolar`) |
 | R8-APP (R8, sketch) | R8-04 to R8-05 (owner release gate) | `github.com/bajor/unpolar` (R8-04 isolated `paid-training` one-time checkout, per-run GDPR Art. 9 transfer consent, TLS upload & `ModelArtifactSource` handoff; R8-05 E2E parity, purge audit & release qualification) |
 
@@ -433,6 +440,10 @@ R2 (Engine-first before mid-2027 -- unblocked from BYOM-01, ADR-0084/0085):
                     [O12] + [ENG-05b] + [078c] -> [O14] -> [O15]
                     [ENG-05b]+[O15]+[OPT-GUARD]+[RULESET]+[DEV-REACH]
                                                        --> [REL-R2-01]
+   R2 dev-only CLI helpers (parallel, non-blocking for ENG-05/REL-R2-01):
+   [ENG-02a]+[FV-02]+[ENG-04] ------> [ENG-CLI-01] (doctor/gguf/arena)
+   [ENG-CLI-01]+[ENG-03] -----------> [ENG-CLI-02] (uvocab/tok/prompt-fit)
+   [ENG-CLI-02]+[ENG-04b]+[ENG-04c] -> [ENG-CLI-03] (graph/eval/profile/tap)
    |
    +--> R3 (Apple-first engine opt from OSIE, ADR-0091/0094/0095;
         [L]=linux-opt-host, [M]=floor-mac; zero Win/Android variants in R3):
@@ -510,17 +521,36 @@ R7 (opt-in local pair collection, AI attribution & gen guard, after R6):
               +---------------> [R7-04] <---------------+
                                 (export + URL-01)
 
-R8 (sketch: optional one-time paid auto personalized training, after R7):
-[R7-04] + [R7-07] --> [R8-01] (HARD R8 DESIGN GATE, owner approval)
-                         |
-                         +--> [R8-02] (public R7 pipeline parity, PAID-01)
-                         |       |
-                         |       v
-                         +--> [R8-03] (ephemeral backend & purge, EPH-01)
-                         |       |  \
-                         |       v   \
-                         +--> [R8-04] +--> [R8-05] (E2E parity & sign-off)
-                              (app checkout/upload)
+R8 (sketch: security-first optional one-time paid auto training, after R7):
+[R7-04] + [R7-07] --> [R8-SEC-01] (threat model & payment/data unlinkability)
+                           |
+    +--------------+-------+-------+--------------+
+    v              v               v              v
+[R8-SEC-02]    [R8-SEC-03]     [R8-SEC-04]    [R8-SEC-05]
+(E2E crypto)   (TEE/enclave)   (0-retention)  (abuse/adv ML)
+    |              |               |              |
+    +--------------+-------+-------+--------------+
+                           v
+                      [R8-SEC-06] (OWNER GATE: security synthesis &
+                           |       materialize R8-SEC-IMPL-* cards)
+                           v
+                       [R8-01] (HARD R8 DESIGN GATE: pricing, schemas, DPIA)
+                           |
+         +-----------------+-----------------+
+         v                 |                 v
+      [R8-02]              |         [R8-SEC-IMPL-*] (spawned by R8-SEC-01..06
+      (R7 parity)          |          and wired into R8-02..04 & R8-SEC-07)
+         |                 |                 |
+         v                 v                 |
+      [R8-03] --------> [R8-04]              |
+      (ephemeral svc)   (app client)         |
+         \                 |                 /
+          +----------------+----------------+
+                           v
+                      [R8-SEC-07] (OWNER GATE: security impl verification,
+                           |       red-team & forensic zero-retention audit)
+                           v
+                       [R8-05] (E2E parity, legal & release sign-off)
 
 Not drawn: imported sites (080..082a) moved to R1 per ADR-0098. Card 071
 stays in R1 inference; late R1 071c creates unpolar-post-training solely for
@@ -636,6 +666,9 @@ llama.cpp and `BasalRuntime` in R2, before the mid-2027 milestone
 - [ENG-04 GGUF v3 `mmap` loader, `unpolar-ggml-runtime`, Apple backend adapters, threadpool/QoS, and Linux portability check](tasks/ENG-04-pluggable-backend-adapters-apple-and-cuda.md)
 - [ENG-04b Qwen3.5 hybrid forward graph, 2-slot GDN+KV state layout, sliced `lm_head`, `GraphProvider`, `DebugTap`, `TelemetrySink`, and raw-logit parity](tasks/ENG-04b-qwen35-hybrid-graph-and-sliced-lm-head.md)
 - [ENG-04c Layer-by-layer `DebugTap` tensor parity verification before R2 engine switchover](tasks/ENG-04c-debug-tap-layer-by-layer-parity-verification.md)
+- [ENG-CLI-01 Dev CLI (`unpolar-dev`): toolchain `doctor`, synthetic `gen-fixture`, zero-weight `inspect-gguf`, and Static Arena `plan-arena`](tasks/ENG-CLI-01-dev-cli-doctor-fixtures-gguf-and-arena-planner.md)
+- [ENG-CLI-02 Dev CLI (`unpolar-dev`): `.uvocab` v1 inspector, interactive tokenizer tracer / HF-diff, and EN+PL `prompt-fit` debugger](tasks/ENG-CLI-02-dev-cli-uvocab-tokenizer-tracer-and-prompt-fit.md)
+- [ENG-CLI-03 Dev CLI (`unpolar-dev`): `ggml` graph & placement inspector (`inspect-graph`), pure-Rust `eval`, 7-phase `profile`, and standalone `debug-tap-diff`](tasks/ENG-CLI-03-dev-cli-graph-inspector-eval-profiler-and-debug-tap-diff.md)
 - [ENG-05 Replace llama.cpp with the project's own Rust engine on existing kernels](tasks/ENG-05-replace-llama-cpp-with-the-rust-engine.md) **(owner gate)**
 - [ENG-05b Product cutover in `unpolar`: MAJOR `DecisionKit` bump, `BasalRuntime` removal, macOS XPC & `.uvocab` v1 provisioning](tasks/ENG-05b-unpolar-rust-engine-cutover-and-uvocab.md) **(owner gate)**
 - [ENG-06 An R2 release cannot hold llama.cpp (REL-01 fixture)](tasks/ENG-06-r2-release-holds-no-llama-cpp.md)
@@ -817,20 +850,36 @@ features, zero developer collection, zero iCloud sync, zero in-app training
 - [R7-06 R7 fine-tuning generalization and anti-forgetting guard (`MEAS-04`)](tasks/R7-06-r7-fine-tuning-generalization-and-anti-forgetting-guard.md)
 - [R7-07 R7 end-to-end strictly local (off-app) personal fine-tuning workflow, qualification, and offline import guide](tasks/R7-07-r7-end-to-end-user-finetuning-workflow-and-qualification.md)
 
-### R8. Optional one-time paid automated personalized training (R8 — sketch)
+### R8. Security-first optional one-time paid automated personalized training (R8 — sketch)
 
-**[user requirement, 2026-12-26 UTC; Sketch / Deferred to R8; [ADR-0088](../adr/0088-r6-optional-paid-one-time-automated-personalized-training.md)]**
+**[user requirement, 2026-12-26 UTC; security analysis track added 2026-12-31 UTC; Sketch / Deferred to R8; [ADR-0088](../adr/0088-r6-optional-paid-one-time-automated-personalized-training.md)]**
 Opens sketch Release **R8** strictly after R7, amending `ADR-0081`'s blanket
 paid-feature ban exclusively to offer an optional **one-time pay-per-run**
 (never a subscription) convenience automation of the exact same public R7
-export + personalized fine-tuning workflow (`PAID-01`, `EPH-01`), gated by
-hard owner design card `R8-01` (all core and R1–R7 DIY capabilities remain
-permanently free and open source):
+export + personalized fine-tuning workflow (`PAID-01`, `EPH-01`). Because R8 is
+the sole optional release where sensitive GDPR Art. 9 user data is transmitted
+to developer-operated servers (R1–R7 keep zero developer collection, zero
+automatic upload, and zero external developer/cloud pipeline processing of app
+user data or personal exports), its security track (`R8-SEC-01`..`R8-SEC-07`)
+is the crux of R8:
+five open-ended security analyses (`R8-SEC-01`..`R8-SEC-05`) author concrete
+follow-up implementation tickets (`R8-SEC-IMPL-*`), materialized and wired into
+the R8 DAG by owner gate `R8-SEC-06` before `R8-01` locks pricing/schemas/DPIA,
+and verified adversarially in `R8-SEC-07` before `R8-05` ships (all core and
+R1–R7 DIY capabilities remain permanently free and open source):
 
+- [R8-SEC-01 Security analysis: end-to-end threat model, trust boundaries, payment-to-data unlinkability, and scrub placement (`EPH-01`)](tasks/R8-SEC-01-r8-security-threat-model-and-payment-data-unlinkability.md) *(spawns `R8-SEC-IMPL-*` drafts)*
+- [R8-SEC-02 Security analysis: end-to-end cryptographic ingress, attestation-bound encryption, and encrypted personalized-model delivery (`EPH-01`)](tasks/R8-SEC-02-r8-security-e2e-cryptographic-ingress-and-model-delivery.md) *(spawns `R8-SEC-IMPL-*` drafts)*
+- [R8-SEC-03 Security analysis: confidential compute, single-tenant worker isolation, reproducible builds, and operator exclusion (`EPH-01`)](tasks/R8-SEC-03-r8-security-confidential-compute-isolation-and-operator-exclusion.md) *(spawns `R8-SEC-IMPL-*` drafts)*
+- [R8-SEC-04 Security analysis: zero-retention lifecycle, cryptographic erasure, volatile execution, and forensic non-recoverability (`EPH-01`)](tasks/R8-SEC-04-r8-security-zero-retention-cryptographic-erasure-and-forensics.md) *(spawns `R8-SEC-IMPL-*` drafts)*
+- [R8-SEC-05 Security analysis: adversarial ML, malicious-input hardening, supply-chain integrity, and payment/compute abuse defense (`EPH-01`, `PAID-01`)](tasks/R8-SEC-05-r8-security-adversarial-ml-input-hardening-and-abuse-defense.md) *(spawns `R8-SEC-IMPL-*` drafts)*
+- [R8-SEC-06 Security synthesis, owner architecture lock, and follow-up implementation backlog expansion (`EPH-01`)](tasks/R8-SEC-06-r8-security-synthesis-and-implementation-backlog-expansion.md) **(HARD R8 SECURITY GATE, owner gate — materializes `R8-SEC-IMPL-*` cards)**
 - [R8-01 R8 design gate: one-time pricing, payment rail, ephemeral service architecture, and legal/privacy clearance](tasks/R8-01-r8-design-gate-payment-rail-privacy-and-ephemeral-service.md) **(HARD R8 BLOCKER, owner gate)**
 - [R8-02 R8 reproducible headless container & parity contract for the public R7 fine-tuning pipeline (`PAID-01`)](tasks/R8-02-r8-headless-containerized-r7-pipeline-parity.md)
 - [R8-03 R8 ephemeral managed training automation service, one-time payment verification, and zero-retention purge (`PAID-01`, `EPH-01`)](tasks/R8-03-r8-ephemeral-managed-training-orchestrator-and-purge.md)
 - [R8-04 R8 in-app one-time checkout, per-run consented upload, job status, and local model import (`PAID-01`, `EPH-01`, `FREE-01`)](tasks/R8-04-r8-app-one-time-checkout-consented-upload-and-delivery.md)
+- *(Open slot — populated by `R8-SEC-06`)* Concrete `R8-SEC-IMPL-*` security implementation & verification cards derived from `R8-SEC-01`..`R8-SEC-05`
+- [R8-SEC-07 Security implementation closure, adversarial red-team, attestation, and forensic zero-retention audit (`EPH-01`, `SEC-01`)](tasks/R8-SEC-07-r8-security-implementation-verification-red-team-and-purge-audit.md) **(HARD R8 PRE-RELEASE SECURITY GATE, owner gate)**
 - [R8-05 R8 end-to-end parity, zero-retention purge audit, legal sign-off, and release qualification (`PAID-01`, `EPH-01`, `LEGAL-01`, `APP-01`)](tasks/R8-05-r8-end-to-end-parity-privacy-and-release-qualification.md) **(owner gate)**
 
 ## Later loops

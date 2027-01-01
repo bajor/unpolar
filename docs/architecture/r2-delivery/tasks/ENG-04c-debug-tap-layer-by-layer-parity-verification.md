@@ -63,8 +63,20 @@ against the pinned `llama.cpp b12110` reference across every hybrid layer (all
      (`perf/debug-tap-ref-b12110-{floor-mobile,floor-mac}.jsonl`, kept outside
      `contract/` and listed under `POL-01` in `docs/20-enforcement.md` /
      `POL-R2-01` so reference updates never trigger a `MODEL-08` MAJOR bump)
-     for regression checks during `ENG-05` switchover and `O12` graph
-     optimizations after `llama.cpp` is removed.
+     strictly conforming to `debug_tap.snapshot_record_schema` in
+     [`qwen35-gguf-contract.yaml`](../../specs/qwen35-gguf-contract.yaml)
+     (`capture_partition_fields = (model_sha256, profile, backend,
+     device_model, kernel_tag)`, `capture_key`, `alignment_key`,
+     profile-/backend-independent `replay_input_fields` carrying
+     `prompt_language`, `prefix_reuse_strategy`, `initial_cache_state`,
+     `session_id`, `prompt_order_index`, post-NFC `input_token_ids`,
+     `state_end`, `question_token_spans`, `option_code_ids`, `n_ubatch`,
+     `n_batch`, plus `shape`, `slice_spec`, aligned raw `values_f32`,
+     `l2_norm`, `min`, `max`, `nan_inf_count`), so standalone post-`ENG-05`
+     `debug-tap-diff` (`ENG-CLI-03`) and `O12` graph optimizations replay
+     identical inputs, prefix-cache state, and EN↔PL session transitions and
+     compute exact pairwise `max_abs_diff`, `l2_rel_err`, and `cosine_sim`
+     after `llama.cpp` is removed.
 3. Verify `BUILD-01` release isolation: confirm that `cargo xtask check-config`
    and `cargo xtask verify-artifact` reject any release profile
    (`ios-decision`, `macos-decision`, `macos-cpu-ref`) that enables

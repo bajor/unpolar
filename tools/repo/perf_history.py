@@ -25,7 +25,7 @@ REQUIRED_FLOOR_DEVICE_NAMES: tuple[str, ...] = (
     FloorDevice.FLOOR_MOBILE.value,
     FloorDevice.FLOOR_MAC.value,
 )
-# ADR-0073: R1 PERF-09 and perf-check require floor-mobile (iPad Air M3) only; floor-mac is optional.
+# ADR-0073 & ADR-0099: R1 PERF-09 and perf-check require one floor-mobile device (iPhone Air first, iPad Air M3 fallback); floor-mac is optional.
 R1_REQUIRED_PERF_DEVICES: tuple[str, ...] = (FloorDevice.FLOOR_MOBILE.value,)
 PASSING_OUTCOMES: frozenset[str] = frozenset({"pass", "baseline"})
 VALID_RECORD_OUTCOMES: frozenset[str] = frozenset({"pass", "fail", "blocked", "baseline", "none"})

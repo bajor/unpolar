@@ -177,11 +177,14 @@ with actual targets, entitlements and packages:
 - Record simulator devices and runtimes and the help-confirmed `devicectl`
   physical-device inventory. Never substitute the latest OS or a simulator for
   a required physical row in the scheduled and release tiers. During local
-  ticket delivery, functional checks fall back to the Mac's iOS Simulator when
-  the iPad Air M3 is unavailable; the checks listed in point 2 of
+  ticket delivery, physical `floor-mobile` tries `iPhone Air` (`iPhone18,4`)
+  first and falls back to `iPad Air M3` (`iPad15,3`) on a single device
+  ([ADR-0099](adr/0099-mobile-floor-preference-iphone-air-then-ipad-air-m3.md));
+  functional checks fall back to the Mac's iOS Simulator only when neither
+  physical device is available, while the checks listed in point 2 of
   [ADR-0078](adr/0078-simulator-fallback-for-functional-device-checks.md) do not.
-- PRs run approved fast simulator and Mac scenarios. Under [ADR-0065](adr/0065-single-mobile-floor-device.md), scheduled and release tiers split explicitly between required physical rows and simulator rows:
-  - **Required physical (`@device`) rows:** current supported OS on `floor-mobile` (`iPad Air M3`, portrait and landscape) and `floor-mac` (`MacBook Air M4`), plus macOS/Safari combinations and hardware accessibility checks. A missing required physical row blocks that tier.
+- PRs run approved fast simulator and Mac scenarios. Under [ADR-0065](adr/0065-single-mobile-floor-device.md) and [ADR-0099](adr/0099-mobile-floor-preference-iphone-air-then-ipad-air-m3.md), scheduled and release tiers split explicitly between required physical rows and simulator rows:
+  - **Required physical (`@device`) rows:** current supported OS on one `floor-mobile` device (`iPhone Air` first, `iPad Air M3` fallback, portrait and landscape) and `floor-mac` (`MacBook Air M4`), plus macOS/Safari combinations and hardware accessibility checks. A missing required physical row blocks that tier.
   - **Simulator rows:** minimum supported deployment target OS (`26.0`, where physical downgrade is unavailable) and iPhone compact-screen layout/orientation verification (consistent with `P12`).
 - Pairing, Developer Mode, signing and supported host/runtime combinations are
   prerequisites. macOS UI tests need an appropriate GUI session. Serialize
@@ -259,3 +262,21 @@ deliberate-failure demonstrations: wrong destination, empty tests, crash,
 stale screenshot, empty trace export and a seeded performance defect must
 produce nonpassing results. None of these has run yet; they are acceptance
 work for tasks `017a`, `022`, and `P17` in [the R1 backlog](r1-delivery/README.md).
+
+## 22.6 Mac-only boundary and Rex Linux offload (`ADR-0100`)
+
+**[owner decision, 2026-12-31, [ADR-0100](adr/0100-mac-free-rust-and-rex-linux-offload.md)]**
+Reserve `floor-mac` strictly for the Apple-native workflows above (`xcodebuild`,
+Apple Swift/iOS/iPadOS/macOS SDK builds and tests, Safari extensions, Metal,
+iOS Simulator, physical `floor-mobile` devices, and Apple signing/release).
+Keep zero local Rust toolchain (`rustc`, `cargo`, `rustup`, `rust-analyzer`,
+`rust-analyzer-mcp`) on `floor-mac`, and offload all Rust workloads and all
+Linux-testable checks (Python, Node/TypeScript/pnpm/Vitest/ESLint, static site
+builds, architecture/contract validation, and portable repo checks) to
+`linux-opt-host` over Rex (`$UNPOLAR_LINUX_HOST`) via
+[linux-offload](../.agents/skills/linux-offload/SKILL.md) and each repository's
+`tools/rex-offload` / `Makefile` auto-offload targets. Before running
+Apple-native builds or tests on `floor-mac`, run `tools/rex-offload
+--mac-preflight` (verifying zero local Rust and auto-pruning stale `> 12h`
+artifacts/caches whenever free disk space drops below `15 GiB`, failing closed
+under `5 GiB`).

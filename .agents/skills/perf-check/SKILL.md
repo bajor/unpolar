@@ -1,6 +1,6 @@
 ---
 name: perf-check
-description: Use on main, nightly, release, perf/*, and bump/* runs (or before finishing any change touching platform/apple, perf/, or device_perf modules) to run physical benchmarks on floor-mobile (iPad Air M3; floor-mac optional in R1 per ADR-0073), record append-only history under performance/measurements/, compare against matching baselines, report R1 slowdown deltas informationally (without blocking merges until R2 PERF-R2-01), investigate past-threshold deltas with cause and sanitized performance/profiles/ call paths, and run bounded indirect-risk exploration. Never reports pass for a missing floor-mobile measurement and never defers floor-mobile to CI.
+description: Use on main, nightly, release, perf/*, and bump/* runs (or before finishing any change touching platform/apple, perf/, or device_perf modules) to run physical benchmarks on floor-mobile (single device: iPhone Air first, iPad Air M3 fallback per ADR-0099; floor-mac optional in R1 per ADR-0073), record append-only history under performance/measurements/, compare against matching baselines, report R1 slowdown deltas informationally (without blocking merges until R2 PERF-R2-01), investigate past-threshold deltas with cause and sanitized performance/profiles/ call paths, and run bounded indirect-risk exploration. Never reports pass for a missing floor-mobile measurement and never defers floor-mobile to CI.
 ---
 
 # perf-check
@@ -11,13 +11,13 @@ Product-local R1 verification skill for `github.com/bajor/unpolar` (gate `PERF-0
 
 | Profile | Physical device (R1 `PERF-09` status) | Peak footprint cap (MiB) | Delivered R1 workload |
 |---|---|---:|---|
-| `ios-decision` | `floor-mobile` (`iPad Air M3`, `iPad15,3`, **required**, USB or local network) | `124 MiB` (`180 MiB` Jetsam limit) | `launch_idle` (`app_launch_cold_ms`, `app_launch_warm_ms`, `app_idle_memory_mib`) |
+| `ios-decision` | `floor-mobile` (single device: `iPhone Air` `iPhone18,4` first, `iPad Air M3` `iPad15,3` fallback per ADR-0099, **required**, USB or local network) | `124 MiB` (`180 MiB` Jetsam limit) | `launch_idle` (`app_launch_cold_ms`, `app_launch_warm_ms`, `app_idle_memory_mib`) |
 | `macos-decision` | `floor-mac` (`Mac16,12`, **optional in R1** per ADR-0073; macOS unit+UI tests stay in GitHub Actions `macos-26` CI) | `730 MiB` (persistent XPC service) | `launch_idle` (`app_launch_cold_ms`, `app_launch_warm_ms`, `app_idle_memory_mib`) |
 
 - **Gated branches/runs:** `main`, `nightly`, `release`, `perf/*`, and `bump/*`.
 - **R1 informational slowdown policy (ADR-0073):** In R1, slowdown deltas past `max_regression_pct` are recorded and reported informationally (requiring `cause` attribution) and **never block merging**. Merge-blocking enforcement on larger regressions past `max_regression_pct` (while still allowing small deviations within tolerance) moves to R2 card `PERF-R2-01`.
 - **Exclusions:** `docs-only` changes (every changed path owned exclusively by module `docs`) report `PERF-09: not-applicable` and require zero device runs. Never blocks local `pre-push` on ordinary feature PRs.
-- **No simulator substitution, no iPhone testing, no CI deferral:** If `floor-mobile` (`iPad Air M3`) is unavailable, locked, or missing signing on a perf-gated run, report **blocked** and fail the run. Never report pass for a missing `floor-mobile` measurement.
+- **No simulator substitution, no CI deferral:** If neither physical `iPhone Air` (`iPhone18,4`) nor physical `iPad Air M3` (`iPad15,3`) is available, unlocked, and signed on a perf-gated run, report **blocked** and fail the run. Never report pass for a missing `floor-mobile` measurement.
 
 ## Launch
 
@@ -29,7 +29,7 @@ Benchmarks build and launch the real `Unpolar.app` bundle via `xcodebuild test` 
 # .venv/bin/python tools/repo perf-run --device floor-mac --workload launch_idle
 ```
 
-- Preconditions: `floor-mobile` (`iPad Air M3`) unlocked with Auto-Lock off and **Settings -> Developer -> Enable UI Automation** ON; Apple Development signing available (never store Team IDs, signing identities, or device UDIDs in tracked files). Optional `floor-mac` runs require an unlocked macOS GUI session and `automationmodetool enable-automationmode-without-authentication`.
+- Preconditions: active `floor-mobile` (`iPhone Air` first, `iPad Air M3` fallback) unlocked with Auto-Lock off and **Settings -> Developer -> Enable UI Automation** ON; Apple Development signing available (never store Team IDs, signing identities, or device UDIDs in tracked files). Optional `floor-mac` runs require an unlocked macOS GUI session and `automationmodetool enable-automationmode-without-authentication`.
 - Each invocation acquires `/tmp/unpolar-device-locks/<device>.lock` exclusively, preventing concurrent runs against the same physical device.
 
 ## Doctor
@@ -41,8 +41,8 @@ Run these read-only checks before driving physical devices or whenever a run loo
 make check-r1-performance
 ```
 
-- Exit `0` (`PERF-09 doctor OK`): `floor-mobile` (`iPad Air M3`) is reachable, unlocked, and matched with Xcode/Swift versions.
-- Exit `2` (`PERF-09: BLOCKED`): `floor-mobile` is unavailable, locked, or missing automation/signing prerequisites. Stop immediately and report **blocked**; never substitute an iOS Simulator or iPhone, and never claim a pass.
+- Exit `0` (`PERF-09 doctor OK`): active `floor-mobile` (`iPhone Air` first, `iPad Air M3` fallback) is reachable, unlocked, and matched with Xcode/Swift versions.
+- Exit `2` (`PERF-09: BLOCKED`): neither `iPhone Air` nor `iPad Air M3` is available/unlocked, or automation/signing prerequisites are missing. Stop immediately and report **blocked**; never substitute an iOS Simulator, and never claim a pass.
 
 ## Drive
 
@@ -58,9 +58,9 @@ Follow these steps in exact order on every perf-gated run:
    make check-fast
    ```
    Confirms `PERF-03` ledger, `PERF-09` budgets/distribution, `OWN-01`, `SKL-01`, and `HYG-01` pass before spending device cycles.
-3. **Doctor on required `floor-mobile` (`iPad Air M3`):**
+3. **Doctor on required `floor-mobile` (`iPhone Air` first, `iPad Air M3` fallback):**
    Run `--device floor-mobile --doctor`. If it exits `2`, stop and report **blocked** (fail the gated run; do not skip `floor-mobile` or defer to CI). `floor-mac` is optional in R1 per ADR-0073.
-4. **Capture physical measurements on `floor-mobile` (`iPad Air M3`):**
+4. **Capture physical measurements on `floor-mobile` (`iPhone Air` first, `iPad Air M3` fallback):**
    Run `tools/repo perf-run --device floor-mobile --workload launch_idle` (and optionally `--device floor-mac` when desired).
    - Each command writes one append-only JSON record to `performance/measurements/` tied to `measured_commit`, `code_tree_hash` (excluding `performance/measurements/` and `performance/profiles/`), and `build_digest`, with all P01a record fields (`metric`, `statistic`, `unit`, `value`, `command`, `threshold_pct`, `baseline_record`, `baseline_value`).
    - Baseline selection picks the newest accepted `main` record with identical `device_class`, `os_version`, `tool_versions`, and `workload`. If OS or tool versions changed, the run explicitly records a new baseline (`baseline_record: null`) with no comparison.
@@ -93,7 +93,7 @@ Follow these steps in exact order on every perf-gated run:
 - **Append-only measurement records:** `performance/measurements/<YYYY-MM-DD>-<HHMMSS>Z-<device>-<workload>-<sha7>.json` (registered under `docs` evidence module `id: performance`, `path: performance`).
 - **Sanitized call-path profiles:** `performance/profiles/<record-stem>.txt` (when a profile is inspected for a past-threshold delta; profile files are not measurement records).
 - **Proof standards:**
-  - Every measurement runs the real signed `Unpolar.app` on physical `floor-mobile` (`iPad15,3`, required; optional `floor-mac`, `Mac16,12`) via `LaunchIdleSmokeBenchmarks`.
+  - Every measurement runs the real signed `Unpolar.app` on physical `floor-mobile` (`iPhone18,4` first, `iPad15,3` fallback, required; optional `floor-mac`, `Mac16,12`) via `LaunchIdleSmokeBenchmarks`.
   - Records and profiles must pass `A1` identifier/path hygiene: zero device UDIDs, CoreDevice hostnames, Team IDs, signing identities, `/Users/...` or `/home/...` paths, emails, UUIDs, or hex memory addresses.
   - Evidence-only commits touching only `performance/measurements/` and `performance/profiles/` preserve `code_tree_hash` and keep the committed record valid.
 
@@ -118,7 +118,7 @@ Include this table in the final response or trail description:
 | Check | Result |
 |---|---|
 | Scope decision | `applicable` (`<branch/event>`) or `not-applicable` (`docs-only`) |
-| `floor-mobile` (`iPad15,3`, required) | `pass` / `informational-regression` / `new baseline` / `blocked` (`<record path>`, deltas) |
+| `floor-mobile` (`iPhone18,4` / `iPad15,3`, required) | `pass` / `informational-regression` / `new baseline` / `blocked` (`<record path>`, deltas) |
 | `floor-mac` (`Mac16,12`, optional in R1) | `skipped (optional in R1, ADR-0073)` or `<record path>`, deltas |
 | Past-threshold `cause` & profiles | `<attributed commit + profile path>` or `none` |
 | Indirect-risk exploration (29.8.1 §4) | `<hypothesis, command/observation, outcome>` |
@@ -127,5 +127,5 @@ Include this table in the final response or trail description:
 ## Never / Stop Conditions
 
 - Never widen tolerances, edit `perf/budgets.yaml` to pass, replace a failing baseline with the candidate, delete or rewrite a record under `performance/measurements/`, or reuse a baseline across OS or tool version changes.
-- Never substitute an iOS Simulator or an iPhone for `floor-mobile`, and never report pass when a required physical device or measurement is missing.
+- Never substitute an iOS Simulator for `floor-mobile`, and never report pass when a required physical device or measurement is missing.
 - Never store device UDIDs, hostnames, Team IDs, signing identities, emails, UUIDs, or file paths inside `performance/`.

@@ -61,7 +61,7 @@ device_pool:
   floor-mobile:
     platform: ios-ipados
     owned: true
-    one_of: [floor-ipad, floor-iphone]  # ADR-0065: either satisfies the mobile floor
+    one_of: [floor-iphone, floor-ipad]  # ADR-0065 & ADR-0099: prefer iPhone Air first, iPad Air M3 fallback (single device)
   floor-mobile-second:
     platform: ios-ipados
     owned: true

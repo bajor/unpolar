@@ -199,7 +199,7 @@ promotion_and_documentation:
     target_branch: "main"
     execution_host: "floor-mac"  # verified via DEV-REACH-01 (Mac + iPad only in R3; zero Windows/Android variants tested in R3)
     execution_hosts:
-      - "floor-mobile (iPad Air M3, iOS/iPadOS ARM64 CPU + iOS-only 078p < 115 MiB)"
+      - "floor-mobile (iPhone Air first, iPad Air M3 fallback; iOS/iPadOS ARM64 CPU + iOS-only 078p < 115 MiB)"
       - "floor-mac (Mac16,12, macOS Metal + macos-cpu-ref)"
     runner_policy: "local-only physical devices (ADR-0092: zero self-hosted GH runners)"
     required_gates: [PERF-13, TCB-01, MODEL-05, CLASS-01, MOD-01, BUILD-01, FORM-01, FORM-02, OPT-01, DEV-REACH-01]
@@ -209,7 +209,7 @@ promotion_and_documentation:
     promotion_branch: "promote/r4-<YYYY-MM-DD>"  # R4-05 Vulkan/Android optimization pass
     target_branch: "main"
     execution_hosts:
-      - "floor-mobile (iPad Air M3, iOS/iPadOS ARM64 CPU + iOS-only 078p < 115 MiB)"
+      - "floor-mobile (iPhone Air first, iPad Air M3 fallback; iOS/iPadOS ARM64 CPU + iOS-only 078p < 115 MiB)"
       - "floor-mac (Mac16,12, macOS Metal + macos-cpu-ref)"
       - "floor-linux (no-dGPU Linux x86_64 laptop, distinct from RTX 2060 screening server)"
       - "floor-windows (no-dGPU Windows 11 x64 laptop)"

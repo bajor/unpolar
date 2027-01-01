@@ -19,6 +19,9 @@ for free themselves (`REQ-PAID-PARITY-OPEN-PIPELINE`, `PAID-01`).
 ## Read first
 
 - [Task R8-01](R8-01-r8-design-gate-payment-rail-privacy-and-ephemeral-service.md)
+  and [Task R8-SEC-06](R8-SEC-06-r8-security-synthesis-and-implementation-backlog-expansion.md)
+  (R8 security invariants and any `R8-SEC-IMPL-*` cards targeting
+  `unpolar-post-training`)
 - [Task R7-07](R7-07-r7-end-to-end-user-finetuning-workflow-and-qualification.md)
 - [ADR-0082](../../adr/0082-dense-models-only-no-moe.md),
   [ADR-0087](../../adr/0087-r5-local-opt-in-collection-ai-attribution-and-generalization-guard.md),
@@ -36,8 +39,11 @@ for free themselves (`REQ-PAID-PARITY-OPEN-PIPELINE`, `PAID-01`).
      profile tuple required as a `MEAS-04` baseline (e.g., `pico-t` for
      `ios-decision`), shared-pin `labeling_teacher` and `verification_teacher`
      weights, `MEAS-04` evaluation suites, `decisions qualify` binary, and
-     pinned `scrub` redaction config + pre-installed NaturalLanguage assets with zero `NLTagger.requestAssets` calls at job
-     time without fetching anything from the internet)
+     topology-specific pinned `scrub` redaction assets (portable Linux
+     redaction assets + `PRIV-01` parity fixtures for all-Linux, or
+     pre-installed NaturalLanguage assets with zero `NLTagger.requestAssets`
+     calls at job time strictly if an operator-excluded macOS stage is selected
+     in `R8-01`, without fetching anything from the internet)
      that reads an `r6-local-export.schema.json` bundle and runs the exact
      offline, zero-external-LLM-API public R7 `local-training finetune-user`
      steps (exposing zero cloud attribution backend or external LLM API flags
@@ -79,7 +85,11 @@ for free themselves (`REQ-PAID-PARITY-OPEN-PIPELINE`, `PAID-01`).
      (with a seeded outbound-socket attempt failing), and zero hidden flags or
      proprietary code paths.
    - Ensure zero raw user post text, filter text, or vocabulary token strings /
-     frequency tables are written into structured job logs or telemetry output.
+     frequency tables are written into structured job logs or telemetry output,
+     and integrate all `unpolar-post-training` security hardening controls
+     materialized in `R8-SEC-06` (reproducible image digests, unsafe
+     deserialization ban, teacher prompt-injection guards, and volatile
+     scratch handling).
 
 ## Verification and acceptance
 

@@ -2,6 +2,7 @@
 type: ADR
 status: Accepted
 amends: "0065 and 0073 (simulator fallback for functional device checks; measurement and hardware checks stay physical)"
+amended_by: "0099 (physical floor-mobile tries iPhone Air iPhone18,4 first, then iPad Air M3 iPad15,3; falls back to simulator for functional checks only when neither is available)"
 ---
 # ADR-0078: Simulator fallback for functional device checks
 

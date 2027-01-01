@@ -52,22 +52,23 @@ devices:
       - "sysctl -n hw.model matches Mac*"
       - "launchctl managername == Aqua (when GUI/Safari/Metal session required)"
   floor-mobile:
-    os: ipados
+    os: ios_or_ipados
     arch: arm64
-    device_class: floor-ipad
-    marketing_name: "iPad Air M3"
+    device_class: floor-iphone
+    marketing_name: "iPhone Air (fallback: iPad Air M3)"
+    priority_order: ["iPhone18,4", "iPad15,3"]
     role: authoritative_ios_floor
     can_execute_agents: false
     lock_name: "floor-mobile"
     native_driver_hosts: ["floor-mac"]
     local_probe_from_driver_host:
-      - "xcrun devicectl list devices --json-output (pairingState=paired, developerModeStatus=enabled, unlockedSinceBoot=true, isSimulator=false)"
+      - "xcrun devicectl list devices --json-output (prefer iPhone18,4 first, fallback iPad15,3; pairingState=paired, developerModeStatus=enabled, unlockedSinceBoot=true, isSimulator=false)"
       - "DDI usable=true and contentIsCompatible=true"
   floor-mobile-second:
-    os: ios
+    os: ipados_or_ios
     arch: arm64
-    device_class: floor-iphone
-    marketing_name: "iPhone 17"
+    device_class: floor-ipad
+    marketing_name: "iPad Air M3 (when iPhone Air is active floor-mobile)"
     role: optional_ios_second_device
     can_execute_agents: false
     optional_unless_pol01_waiver: true
@@ -75,6 +76,8 @@ devices:
     native_driver_hosts: ["floor-mac"]
     local_probe_from_driver_host:
       - "xcrun devicectl list devices --json-output (pairingState=paired, developerModeStatus=enabled, unlockedSinceBoot=true, isSimulator=false)"
+  # Also serves as the mandatory Rex offload host ($UNPOLAR_LINUX_HOST) for all
+  # Rust workloads and all Linux-testable checks offloaded from floor-mac (ADR-0100).
   linux-opt-host:
     os: linux
     arch: x86_64

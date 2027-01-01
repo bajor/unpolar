@@ -3,7 +3,10 @@ id: "082"
 trail: J
 repository: github.com/bajor/unpolar-sites
 depends_on: ["080"]
-status: Planned
+status: Done
+completed_at: 2026-12-30
+completed_commit: "8974d87d2fcca535b07071fa74cf05e5fee9152f"
+completed_ref: "https://entire.com/gh/bajor/-/trails/325/changes/unpolar-sites/13"
 ---
 # 082. Build the site-document engine
 

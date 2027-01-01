@@ -142,14 +142,22 @@ two-process centered option-logit parity against `llama.cpp b12110` before
    `UnpolarEngine` / `UnpolarReference` vs `LlamaRuntime` linkage) and run real
    `DecisionKit` sanitizer coverage (moved from `FV-02` where the real forward
    graph did not yet exist):
-   - Define the frozen reference fixture schema under `POL-01`-protected
+   - Emit and validate the frozen reference fixtures under `POL-01`-protected
      **`perf/parity-ref-b12110-{floor-mobile,floor-mac}.jsonl`** (kept outside
      `contract/` so parity fixture refreshes do not force a `MODEL-08` MAJOR
-     bump) and the `decisions check-parity` CLI subcommand feeding identical
-     post-NFC `token_ids` to compare Rust outputs against `llama.cpp b12110`
-     across `DEC-01` golden vectors, `n_ubatch`/`n_batch` chunk boundaries
-     (`63/64/65/511/512/513` tokens), and multi-question (`1/3/9`) + EN↔PL
-     `LangSwitchReprefill` switches.
+     bump) strictly conforming to `reference_anchor.parity_record_key_schema`
+     in [`engine-classification-parity.example.yaml`](../../specs/engine-classification-parity.example.yaml)
+     (`partition_fields: [model_sha256, profile, backend]`,
+     `item_execution_key: [corpus_id, item_id, filter_id, lang, prompt_sha256,
+     n_batch, n_ubatch, seq_copy_count, session_step_index]`, and
+     `require_exact_pre_logit_fields: [token_ids, state_end, option_code_ids]`,
+     so `CLASS-R2-01` and `ENG-CLI-03` `unpolar-dev eval --compare-ref` share
+     one unambiguous row key from the first Apple capture) and the `decisions
+     check-parity` CLI subcommand feeding identical post-NFC `token_ids` to
+     compare Rust outputs against `llama.cpp b12110` across `DEC-01` golden
+     vectors, `n_ubatch`/`n_batch` chunk boundaries (`63/64/65/511/512/513`
+     tokens), and multi-question (`1/3/9`) + EN↔PL `LangSwitchReprefill`
+     switches.
    - Enforce **centered option-logit parity**
      `|(z_i - mean(z))_rust - (z_i - mean(z))_ref|` (eliminating constant
      softmax-invariant logit shifts) and report same-device/same-kernel parity

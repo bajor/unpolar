@@ -6,7 +6,7 @@ This directory is the maintained feature map for `ios-app-visual` (`UnpolarIOS` 
 
 - Run `.venv/bin/python platform/apple/ios/.agents/skills/ios-app-visual/scripts/visual_review.py --doctor` and confirm `visual_check_ok == true` and `xcodeproj_present == true`.
 - Never review screenshots if `make visual-check` (`STYLE-01`) fails; fix typography/token violations first.
-- Capture iPhone (iOS Simulator allowed per `ADR-0065`) and iPad (physical `iPad Air M3` or `iPad Air 11-inch (M3)` Simulator recorded as `simulated` per `ADR-0078`) across light and dark mode and default (`L`) vs largest accessibility text size (`AccessibilityXXXL`).
+- Capture iPhone and iPad (using physical `floor-mobile` — `iPhone Air` first, `iPad Air M3` fallback per `ADR-0099` — or iOS Simulator recorded as `simulated` per `ADR-0078`) across light and dark mode and default (`L`) vs largest accessibility text size (`AccessibilityXXXL`).
 - Never delete proof artifacts under `build/visual-verification/ios/` during cleanup.
 
 ## Driving conventions

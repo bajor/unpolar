@@ -5,7 +5,7 @@ description: "Visual review of unpolar iOS/iPadOS app screenshots and Safari Web
 
 # ios-app-visual
 
-Per-app visual review skill for the iOS/iPadOS app (`UnpolarIOS` + `UnpolarIOSSafariExtension`, task `P12`, `SKL-02`). Runs `make visual-check` first, captures every existing R1 screen and the Safari extension popup across iPhone (iOS Simulator allowed per `ADR-0065`) and iPad (latest installed `iPad Air` Simulator recorded as `simulated` per `ADR-0078` when physical `iPad Air M3` is unavailable), light and dark mode, default (`L`) and largest accessibility text size (`AccessibilityXXXL` / `32px`), generates blurred squint-test copies, and emits one structured visual report (`ios-app-visual-report.json` + `ios-app-visual-report.md`).
+Per-app visual review skill for the iOS/iPadOS app (`UnpolarIOS` + `UnpolarIOSSafariExtension`, task `P12`, `SKL-02`). Runs `make visual-check` first, captures every existing R1 screen and the Safari extension popup across iPhone and iPad (using iOS Simulators recorded as `simulated` per `ADR-0078` when physical capture is unavailable), light and dark mode, default (`L`) and largest accessibility text size (`AccessibilityXXXL` / `32px`), generates blurred squint-test copies, and emits one structured visual report (`ios-app-visual-report.json` + `ios-app-visual-report.md`).
 
 > **Scope boundary:** This skill reviews **visual design and layout** against the six P12 criteria only. UX behavior, native-first control justification, and accessibility-tree journeys belong exclusively to `ios-app-ux` (task `P10`). Do not invent style rules beyond the six P12 criteria.
 
@@ -21,7 +21,7 @@ Run `ios-app-visual` from the repository root (or from `platform/apple/ios/`):
 
 - **Pre-gate (`make visual-check`):** Always executes `STYLE-01` `visual-check` for `ios` first. Any failure immediately stops the review before capturing or evaluating any screenshot and exits non-zero.
 - **Simulator capture route (`--routes simulator`):** Selects the latest available iOS 26+ `iPhone` (`iPhone Air` / `iPhone 17`) and `iPad` (`iPad Air`) Simulators from `xcodebuild -showdestinations`, toggles `/usr/bin/xcrun simctl ui <udid> appearance light|dark` (restoring `light` in cleanup), executes `UnpolarIOSUITests/UnpolarIOSVisualCaptureTests` for `UICTContentSizeCategoryL` and `UICTContentSizeCategoryAccessibilityXXXL` plus hosted `UnpolarIOSTests/UnpolarIOSPopupVisualTests` against the real bundled `UnpolarSafariExtension.appex` popup at `16px` and `32px` root in light/dark mode, and generates `squint-*.png` blurred copies while retaining all proof artifacts.
-- **Physical device route (`--routes device`):** Physical `iPad Air M3` (`iPad15,3`) visual capture is not implemented in R1 and fails closed; use `--routes simulator` for the `ADR-0078` simulated iPhone/iPad capture.
+- **Physical device route (`--routes device`):** Physical `floor-mobile` visual capture is not implemented in R1 and fails closed; use `--routes simulator` for the `ADR-0078` simulated iPhone/iPad capture.
 - **Static-source / pre-captured mode:** Pass `--routes static` on Linux CI (or `--captures-dir <dir>` to evaluate pre-captured PNGs and metrics JSON deterministically).
 - **Isolation:** Disposable simulators use isolated names and temp App Group directories (`--unpolar-fixture-mode --unpolar-app-group-temp-dir=<tmp>`) and never mutate user simulators.
 
@@ -33,7 +33,7 @@ Run the read-only doctor check before capturing screenshots:
 .venv/bin/python platform/apple/ios/.agents/skills/ios-app-visual/scripts/visual_review.py --doctor
 ```
 
-Confirms `Unpolar.xcodeproj` exists, `STYLE-01` `visual-check` passes for `ios`, an iOS Simulator runtime with iPhone and iPad device types is available, and reports physical `iPad Air M3` availability (`ADR-0078` simulator fallback note when offline).
+Confirms `Unpolar.xcodeproj` exists, `STYLE-01` `visual-check` passes for `ios`, an iOS Simulator runtime with iPhone and iPad device types is available, and reports physical `floor-mobile` (`iPhone Air` first, `iPad Air M3` fallback per `ADR-0099`) availability (`ADR-0078` simulator fallback note when offline).
 
 ## Drive
 
@@ -71,7 +71,7 @@ Restore each simulator's appearance to `light`, terminate only the app instance 
 
 | Command | Purpose |
 |---|---|
-| `.venv/bin/python platform/apple/ios/.agents/skills/ios-app-visual/scripts/visual_review.py --doctor` | Read-only check of `Unpolar.xcodeproj`, `visual-check`, iOS Simulator runtime/types, and `iPad Air M3` |
+| `.venv/bin/python platform/apple/ios/.agents/skills/ios-app-visual/scripts/visual_review.py --doctor` | Read-only check of `Unpolar.xcodeproj`, `visual-check`, iOS Simulator runtime/types, and `floor-mobile` (`iPhone Air` / `iPad Air M3`) |
 | `.venv/bin/python platform/apple/ios/.agents/skills/ios-app-visual/scripts/visual_review.py --routes static --output-dir build/visual-verification/ios` | Deterministic pre-gate + AST visual audit (CI / portable host) |
 | `.venv/bin/python platform/apple/ios/.agents/skills/ios-app-visual/scripts/visual_review.py --routes simulator --output-dir build/visual-verification/ios` | Full iPhone + iPad Simulator + popup screenshot capture, squint blur, and visual review |
 
@@ -80,4 +80,4 @@ Restore each simulator's appearance to `light`, terminate only the app instance 
 - Stop immediately if `make visual-check` fails; never review screenshots after a failing `visual-check`.
 - Never replace `ios-app-ux` (task `P10`) behavior checks with visual review, and never cite behavior rules in findings.
 - Do not invent style rules beyond the six P12 criteria.
-- Never run physical device captures on an iPhone (`ADR-0065`).
+- When physical hardware is checked, select at most one `floor-mobile` device (`iPhone Air` first, `iPad Air M3` fallback per `ADR-0099`).

@@ -21,8 +21,11 @@ Local-Teacher Verification Report, and enforces verified zero-retention purge
 
 ## Read first
 
-- [Task R8-01](R8-01-r8-design-gate-payment-rail-privacy-and-ephemeral-service.md)
-  and [Task R8-02](R8-02-r8-headless-containerized-r7-pipeline-parity.md)
+- [Task R8-01](R8-01-r8-design-gate-payment-rail-privacy-and-ephemeral-service.md),
+  [Task R8-02](R8-02-r8-headless-containerized-r7-pipeline-parity.md),
+  and [Task R8-SEC-06](R8-SEC-06-r8-security-synthesis-and-implementation-backlog-expansion.md)
+  (R8 security invariants and all `R8-SEC-IMPL-*` cards targeting
+  `unpolar-premium`)
 - [ADR-0088](../../adr/0088-r6-optional-paid-one-time-automated-personalized-training.md)
 - [PAID-01, EPH-01 and OSS-01 in the gate catalog](../../20-enforcement.md#203-gate-catalog)
 - [Section 31.9: Processing authority](../../31-privacy-consent-and-legal-notices.md#319-processing-authority-and-external-admission)
@@ -40,26 +43,30 @@ Local-Teacher Verification Report, and enforces verified zero-retention purge
    - Accept TLS 1.3 encrypted `r6-local-export.schema.json` uploads with exact
      SHA-256 digest verification and strict payload bounds matching
      `r7-training-job.schema.json`.
-   - Dispatch an isolated single-user ephemeral worker enforcing a
-     **default-deny outbound network firewall/policy** following `R8-01`
-     (allowlisting strictly the internal orchestrator callback channel for
-     progress/artifact return and, if two-stage Linux GPU + macOS topology is
-     used, the authenticated per-job inter-stage channel — zero public internet
-     access and zero connections outside that allowlist, plus verified
-     VM/snapshot wipe/reset between jobs if macOS hosts are used for
-     `scrub`/`qualify`/`package`) executing **only** the pinned public `R8-02`
-     offline, zero-external-LLM-API runner from `github.com/bajor/unpolar-post-training` with
-     mandatory `local-training scrub` and the complete `R8-01` digest-verified
-     pre-staged artifact set (starting dense primary weights plus every
-     pre-shipped starting profile tuple required as a `MEAS-04` baseline such
-     as `pico-t`, shared-pin `LIC-01` `labeling_teacher` and
+   - Dispatch an isolated single-user ephemeral worker enforcing **verified
+     operator exclusion during execution on every plaintext-processing host or
+     stage** (`R8-SEC-03`/`R8-SEC-06`) and a **default-deny outbound network
+     firewall/policy** following `R8-01` (allowlisting strictly the internal
+     orchestrator callback channel for progress/artifact return and, if
+     two-stage Linux GPU + operator-excluded macOS topology is used, the
+     authenticated per-job inter-stage channel — zero public internet access
+     and zero connections outside that allowlist, plus verified VM/snapshot
+     wipe/reset between jobs on any macOS stage admitted by `R8-SEC-06`/`R8-01`)
+     executing **only** the pinned public `R8-02` offline,
+     zero-external-LLM-API runner from `github.com/bajor/unpolar-post-training`
+     with mandatory `local-training scrub` and the complete `R8-01`
+     digest-verified pre-staged artifact set (starting dense primary weights
+     plus every pre-shipped starting profile tuple required as a `MEAS-04`
+     baseline such as `pico-t`, shared-pin `LIC-01` `labeling_teacher` and
      `verification_teacher` weights per `R7-01`, `MEAS-04` evaluation suites,
-     `decisions qualify` binary, and pinned `scrub` redaction config +
-     pre-installed OS NaturalLanguage assets with zero
-     `NLTagger.requestAssets` calls at job time — sealed in the worker image or staged via the internal orchestrator channel so the worker
-     fetches zero bytes from the public internet) — **zero external
-     third-party LLM API calls**, zero shared volumes across jobs, zero access
-     to R6 project corpora, and zero reuse of customer pairs.
+     `decisions qualify` binary, and topology-specific pinned `scrub` redaction
+     assets — portable Linux redaction assets for all-Linux, or pre-installed
+     OS NaturalLanguage assets with zero `NLTagger.requestAssets` calls at job
+     time strictly if a macOS stage is selected — sealed in the worker image or
+     staged via the internal orchestrator channel so the worker fetches zero
+     bytes from the public internet) — **zero external third-party LLM API
+     calls**, zero shared volumes across jobs, zero access to R6 project
+     corpora, and zero reuse of customer pairs.
 3. **Verified delivery, GDPR Art. 7(3) mid-run cancellation & bounded-ephemeral purge (`EPH-01`):**
    - Expose status polling, mid-run cancellation/withdrawal (GDPR Art. 7(3),
      aborting the worker immediately and triggering immediate input/intermediate
@@ -71,7 +78,11 @@ Local-Teacher Verification Report, and enforces verified zero-retention purge
      temporary weights immediately upon job completion, failure, or mid-run
      cancellation (zero post-run retention), and purge the delivered artifact
      immediately after verified download or expiry of the short bounded TTL
-     locked in `R8-01`, writing a content-free purge audit record.
+     locked in `R8-01`, writing a content-free purge audit record, and enforce
+     every ingress-encryption, unlinkability, compute-isolation, operator-lockout,
+     dead-man's-switch, and zero-retention control materialized by `R8-SEC-06`
+     (verified adversarially in
+     [R8-SEC-07](R8-SEC-07-r8-security-implementation-verification-red-team-and-purge-audit.md)).
 
 ## Verification and acceptance
 

@@ -20,7 +20,7 @@ make model-size-built
 
 ## Physical Device Cross-Process `mmap` Check (`B3`, `@device`)
 
-On physical `floor-mobile` (`iPad Air M3`) and `floor-mac`, run
+On physical `floor-mobile` (`iPhone Air` first, `iPad Air M3` fallback per `ADR-0099`) and `floor-mac`, run
 `UnpolarIOSBundledModelTests/testB3ContainingAppAndExtensionMmapSameReadOnlyBundledModelOnIPadOS`
 and
 `UnpolarMacOSBundledModelTests/testB3ContainingAppAndExtensionMmapSameReadOnlyBundledModelOnMacOS`
