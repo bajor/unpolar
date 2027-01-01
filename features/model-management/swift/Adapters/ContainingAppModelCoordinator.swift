@@ -81,6 +81,8 @@ public actor ContainingAppModelCoordinator {
     private let previewAdapter: DecisionKitInferenceAdapter
     private let promptFitAdapter: DecisionKitPromptFitAdapter?
     private let idleUnloadNanoseconds: UInt64
+    private let residencyLock: CrossProcessModelResidencyLock
+    private let extensionYieldRequested = OSAllocatedUnfairLock<Bool>(initialState: false)
     private var idleUnloadTask: Task<Void, Never>?
     private var cachedDescriptor: BundledModelDescriptor?
     private let darwinObserver = OSAllocatedUnfairLock<DarwinEngineLoadObserver?>(initialState: nil)
@@ -99,9 +101,12 @@ public actor ContainingAppModelCoordinator {
         self.previewAdapter = previewAdapter
         self.promptFitAdapter = promptFitAdapter
         self.idleUnloadNanoseconds = idleUnloadNanoseconds
+        self.residencyLock = CrossProcessModelResidencyLock { stampStore.containerRootURL() }
+        let yieldFlag = self.extensionYieldRequested
         let observer = DarwinEngineLoadObserver(
             name: ExtensionEngineController.extensionEngineLoadingNotificationName
         ) { [weak self] in
+            yieldFlag.withLock { $0 = true }
             Task { await self?.unloadPreviewNow() }
         }
         darwinObserver.withLock { $0 = observer }
@@ -109,6 +114,7 @@ public actor ContainingAppModelCoordinator {
 
     deinit {
         darwinObserver.withLock { $0 = nil }
+        residencyLock.release()
     }
 
     public var isPreviewLoaded: Bool {
@@ -247,6 +253,7 @@ public actor ContainingAppModelCoordinator {
         questions: [SharedContracts.PromptQuestion],
         autoPrepareIfNeeded: Bool = false
     ) -> [InferenceObservationOutcome] {
+        extensionYieldRequested.withLock { $0 = false }
         guard
             let descriptor = resolveDescriptor(),
             let stamp = resolveUsableStamp(for: descriptor, autoPrepareIfNeeded: autoPrepareIfNeeded),
@@ -263,7 +270,11 @@ public actor ContainingAppModelCoordinator {
             ) { session in
                 questions.map { session.askWithMetadata(question: $0) }
             }) ?? unavailableOutcomes(count: questions.count, reason: .inferenceFailed)
-        scheduleIdleUnload()
+        if extensionYieldRequested.withLock({ $0 }) {
+            unloadPreviewInternal()
+        } else {
+            scheduleIdleUnload()
+        }
         return outcomes
     }
 
@@ -272,13 +283,17 @@ public actor ContainingAppModelCoordinator {
         stamp: DecisionContract.PreparationStamp
     ) -> Bool {
         if previewAdapter.isLoaded && previewAdapter.loadedModelTuple == descriptor.modelTuple {
-            return true
+            return residencyLock.isHeldBySelf || residencyLock.tryAcquireNonBlocking()
+        }
+        guard residencyLock.tryAcquireNonBlocking() else {
+            return false
         }
         do {
             let request = try descriptor.makeLoadRequest(preparationStamp: stamp)
             try previewAdapter.load(request: request, productTuple: descriptor.modelTuple)
             return true
         } catch {
+            residencyLock.release()
             return false
         }
     }
@@ -368,6 +383,8 @@ extension ContainingAppModelCoordinator {
         idleUnloadTask?.cancel()
         idleUnloadTask = nil
         previewAdapter.unload()
+        residencyLock.release()
+        extensionYieldRequested.withLock { $0 = false }
     }
 }
 

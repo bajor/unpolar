@@ -295,6 +295,23 @@ extension EnginePinAndPortTests {
 
         await coordinator.handleSceneDidEnterBackground()
         #expect(!(await coordinator.isPreviewLoaded))
+
+        // While ExtensionEngineController holds residency lock, preview refuses to overlap.
+        #expect(await coordinator.prepareIfNeeded() == .ready(descriptor.activeModelIdentity))
+        let extController = ExtensionEngineController.makeDeterministic(
+            descriptorProvider: { descriptor }, stampStore: store)
+        #expect(extController.warmup(timeoutMs: 1_000) == .ready)
+        let blockedPreview = await coordinator.runPreview(
+            item: item,
+            siteId: try SiteId("x"),
+            maxStateTokens: 600,
+            questions: [question],
+            autoPrepareIfNeeded: false
+        )
+        #expect(blockedPreview.count == 1)
+        #expect(
+            blockedPreview[0].observation == SharedContracts.FilterObservation.unavailable(.modelNotReady))
+        extController.unload()
     }
 
     @Test(

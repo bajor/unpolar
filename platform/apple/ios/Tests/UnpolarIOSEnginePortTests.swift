@@ -141,7 +141,7 @@ struct UnpolarIOSEnginePortTests {
         try verifyFlushedLateStats(harness: harness)
     }
 
-    @Test("B3 cold-load consent withdrawal stops batch before decode @task-072a")
+    @Test("B3 cold-load consent withdrawal stops batch and stale Warmup skips load @task-072a")
     func coldLoadConsentWithdrawalStopsBatchBeforeDecode() throws {
         let docs = UnpolarAppComposition.defaultR1AgreementDocuments()
         let harness = try makeHarness("coldrevoke") { stores in
@@ -150,6 +150,12 @@ struct UnpolarIOSEnginePortTests {
         }
         defer { try? FileManager.default.removeItem(at: harness.dir) }
         try UnpolarAppComposition.writePreparedStamp(for: harness.descriptor, into: harness.stores)
+
+        let staleWarmup = try send(
+            harness.handler, makeWarmupDict(id: "req-warmup-stale", consentRev: harness.consentRev + 5)
+        )
+        #expect(!harness.runtime.isEngineLoaded)
+        #expect((staleWarmup["readiness"] as? [String: Any])?["kind"] as? String == "ready")
 
         let item = BatchItemSpec(
             itemId: "p-rev", text: "BUY NOW", digestHex: Self.artifactSha, remainingMs: 5000)
@@ -161,6 +167,52 @@ struct UnpolarIOSEnginePortTests {
         #expect(resp["stateTransition"] as? String == "stopAndReveal")
         #expect(firstDecision(resp)?["reason"] as? String == "staleRevision")
         #expect(harness.askCalls.withLock { $0 } == 0)
+    }
+
+    @Test("B3 Safari update journey: routine build keeps filtering, stamp change pauses @task-072a")
+    func safariUpdateJourneyRoutineVsStampChangeAndRecovery() throws {
+        let harness = try makeHarness("b3-upgrade")
+        defer { try? FileManager.default.removeItem(at: harness.dir) }
+        try UnpolarAppComposition.writePreparedStamp(for: harness.descriptor, into: harness.stores)
+        let item = BatchItemSpec(
+            itemId: "p-up", text: "BUY NOW", digestHex: Self.artifactSha, remainingMs: 5000)
+
+        do {
+            let build2 = try makeSiblingHandler(
+                stores: harness.stores, catalog: harness.catalog, descriptor: harness.descriptor)
+            let b2Status = try send(build2, makeGetSiteStatusDict(id: "req-b2-status"))
+            #expect((b2Status["modelReadiness"] as? [String: Any])?["kind"] as? String == "ready")
+            let b2Batch = try send(
+                build2,
+                makeBatchDict(
+                    id: "req-b2-batch", consentRev: harness.consentRev, decisionRev: 0, items: [item]))
+            #expect(firstDecision(b2Batch)?["kind"] as? String == "covered")
+        }
+
+        let bumpedDesc = try UnpolarAppComposition.makeSyntheticBundledDescriptor(
+            artifactDigest: try UnpolarAppComposition.Digest(String(repeating: "b", count: 64)),
+            runtimeBinaryDigest: try UnpolarAppComposition.Digest(Self.runtimeSha),
+            tokenizerDigest: try UnpolarAppComposition.Digest(Self.tokenizerSha)
+        )
+        let build3 = try makeSiblingHandler(
+            stores: harness.stores, catalog: harness.catalog, descriptor: bumpedDesc)
+        let b3Status = try send(build3, makeGetSiteStatusDict(id: "req-b3-status"))
+        #expect((b3Status["modelReadiness"] as? [String: Any])?["kind"] as? String == "needsPreparation")
+        let b3Batch = try send(
+            build3,
+            makeBatchDict(id: "req-b3-batch", consentRev: harness.consentRev, decisionRev: 0, items: [item]))
+        #expect(b3Batch["stateTransition"] as? String == "stopAndReveal")
+        #expect(firstDecision(b3Batch)?["reason"] as? String == "unavailable")
+
+        try UnpolarAppComposition.writePreparedStamp(
+            for: bumpedDesc, into: harness.stores, revision: 2, expectedRevision: 1)
+        let okStatus = try send(build3, makeGetSiteStatusDict(id: "req-b3-ok-status"))
+        #expect((okStatus["modelReadiness"] as? [String: Any])?["kind"] as? String == "ready")
+        let okBatch = try send(
+            build3,
+            makeBatchDict(
+                id: "req-b3-ok-batch", consentRev: harness.consentRev, decisionRev: 0, items: [item]))
+        #expect(firstDecision(okBatch)?["kind"] as? String == "covered")
     }
 }
 
@@ -337,6 +389,29 @@ extension UnpolarIOSEnginePortTests {
         let outcome = handler.handle(utf8Bytes: Array(data), sender: Self.sender)
         #expect(outcome.isValidCon01Reply)
         return NativeBridgeHandler.encodeOutcomeForSafari(outcome)
+    }
+
+    private func makeSiblingHandler(
+        stores: UnpolarR1Stores,
+        catalog: UnpolarAppComposition.Catalog,
+        descriptor: UnpolarAppComposition.BundledDescriptor
+    ) throws -> NativeBridgeHandler {
+        let docs = UnpolarAppComposition.defaultR1AgreementDocuments()
+        let runtime = try makeRuntime(
+            stores: stores,
+            descriptor: descriptor,
+            askCalls: OSAllocatedUnfairLock(initialState: 0),
+            costMs: OSAllocatedUnfairLock<Int64>(initialState: 50)
+        )
+        let sink = SiteStatusNativeBridgeEffectSink(
+            consentAuthority: stores.consentAuthority(currentDocuments: docs),
+            preferencesAuthority: stores.preferencesAuthority(catalog: catalog),
+            modelReadinessProvider: { runtime.currentModelReadiness() },
+            modelGenerationProvider: { 0 },
+            filterStores: stores.filterSettings,
+            extensionRuntime: runtime
+        )
+        return NativeBridgeHandler(effectSink: sink, originPolicy: .safariNativeExtensionBoundary)
     }
 
     private func makeWindowDict(id: String, delta: Int) -> [String: Any] {

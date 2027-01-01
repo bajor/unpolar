@@ -139,3 +139,91 @@ public struct ExtensionBatchContext: Sendable {
         self.modelGeneration = modelGeneration
     }
 }
+
+struct DecisionSettingsSnapshot {
+    let record: FilterSettingsStoreComposition.DecisionRecord
+    let observedGeneration: Int64?
+    let wasReadSuccessful: Bool
+}
+
+extension ExtensionInferenceRuntime {
+    func readDecisionSettings(
+        from stores: FilterSettingsStoreComposition.Stores
+    ) -> DecisionSettingsSnapshot {
+        switch stores.decisionSettings.read() {
+        case .success(.present(let record)):
+            return DecisionSettingsSnapshot(
+                record: record, observedGeneration: record.statsResetGeneration, wasReadSuccessful: true)
+        case .success(.absent):
+            return DecisionSettingsSnapshot(
+                record: makeDefaultDecisionRecord(), observedGeneration: 0, wasReadSuccessful: true)
+        case .failure:
+            return DecisionSettingsSnapshot(
+                record: makeDefaultDecisionRecord(), observedGeneration: nil, wasReadSuccessful: false)
+        }
+    }
+
+    func makeDefaultDecisionRecord() -> FilterSettingsStoreComposition.DecisionRecord {
+        guard
+            let defaultWait = try? FilterSettingsStoreComposition.DecisionBounds.r1Default
+                .defaultWaitSettings(),
+            let fallback = try? FilterSettingsStoreComposition.DecisionRecord(
+                decisionSettingsRevision: 0,
+                statsResetGeneration: 0,
+                waitSettings: defaultWait
+            )
+        else {
+            preconditionFailure("R1 default DecisionSettingsRecord must always construct")
+        }
+        return fallback
+    }
+
+    func readFilterRecord(
+        from stores: FilterSettingsStoreComposition.Stores
+    ) -> FilterSettingsStoreComposition.FilterRecord? {
+        if case .success(.present(let record)) = stores.filterRevision.read() {
+            return record
+        }
+        return nil
+    }
+
+    func makeUndecidedResult(
+        _ item: BatchItem,
+        reason: UndecidedReason
+    ) throws(ContractDecodeError) -> BatchItemResult {
+        try BatchItemResult(
+            itemId: item.itemId,
+            sightingId: item.sightingId,
+            contentRevision: item.contentRevision,
+            decision: .undecided(reason)
+        )
+    }
+
+    func makeUndecidedResults(
+        _ items: [BatchItem],
+        reason: UndecidedReason
+    ) throws(ContractDecodeError) -> [BatchItemResult] {
+        var results: [BatchItemResult] = []
+        results.reserveCapacity(items.count)
+        for item in items {
+            results.append(try makeUndecidedResult(item, reason: reason))
+        }
+        return results
+    }
+
+    func makeUniformBatchResponse(
+        req: ItemBatchRequest,
+        effectiveRevision: EffectiveStateRevision,
+        reason: UndecidedReason,
+        stateTransition: SiteStateTransition?
+    ) throws(ContractDecodeError) -> ItemBatchResponse {
+        let results = try makeUndecidedResults(req.items, reason: reason)
+        return try ItemBatchResponse(
+            requestId: req.requestId,
+            token: req.token,
+            effectiveRevision: effectiveRevision,
+            results: results,
+            stateTransition: stateTransition
+        )
+    }
+}

@@ -14,6 +14,7 @@ import yaml
 
 from .git_ops import list_index_files, read_staged_blobs_batch
 from .ownership import load_module_registry
+from .pins import DECISIONKIT_IDENTITY, PACKAGE_RESOLVED_REL
 
 MIB_BYTES = 1_048_576
 BUDGETS_REL = Path("perf/budgets.yaml")
@@ -186,6 +187,11 @@ def _validate_ledger_entry(
     return 0, 0, is_baseline, errors, unmeasured
 
 
+def _has_pinned_decisionkit(root: Path, *, staged: bool) -> bool:
+    raw = _read_repo_text(root, Path(PACKAGE_RESOLVED_REL), staged=staged)
+    return raw is not None and f'"{DECISIONKIT_IDENTITY}"' in raw
+
+
 def _validate_ledger_profile(
     profile_id: str,
     raw_profile: Any,
@@ -193,6 +199,9 @@ def _validate_ledger_profile(
     *,
     known_modules: set[str],
     mode: BudgetValidationMode,
+    root: Path,
+    index_files: set[str] | None,
+    require_engine_charge: bool = False,
 ) -> tuple[list[str], list[str], int]:
     if not isinstance(raw_profile, dict):
         return [f"PERF-03: {LEDGER_REL.as_posix()} missing profile '{profile_id}'"], [], 0
@@ -230,16 +239,36 @@ def _validate_ledger_profile(
     if not has_handler_baseline:
         errors.append(f"PERF-03: {profile_id} is missing required 'handler-baseline' entry")
 
-    if "decision-engine" in seen_ids:
-        baseline_entry = next(
-            (e for e in entries if isinstance(e, dict) and str(e.get("id", "")).strip() == "handler-baseline"),
-            None,
-        )
+    baseline_entry = next(
+        (e for e in entries if isinstance(e, dict) and str(e.get("id", "")).strip() == "handler-baseline"),
+        None,
+    )
+    engine_entry = next(
+        (e for e in entries if isinstance(e, dict) and str(e.get("id", "")).strip() == "decision-engine"),
+        None,
+    )
+    if engine_entry is not None:
         if baseline_entry is not None and baseline_entry.get("max_bytes") != 0:
             errors.append(
                 f"PERF-03: {profile_id}.handler-baseline.max_bytes must be 0 when 'decision-engine' is present "
                 "(engine_peak_mib already includes the runtime baseline; preserve measured_standalone_bytes)"
             )
+        ev_path = engine_entry.get("evidence_path")
+        if (
+            isinstance(ev_path, str)
+            and ev_path.strip()
+            and not _path_exists_in_repo(root, ev_path.strip(), index_files=index_files)
+        ):
+            errors.append(f"PERF-03: {profile_id}.decision-engine.evidence_path '{ev_path}' does not exist")
+        eng_max = engine_entry.get("max_bytes")
+        eng_sum = engine_entry.get("ledger_sum_bytes")
+        eng_inc = engine_entry.get("incremental_load_reservation_bytes")
+        if isinstance(eng_max, int) and isinstance(eng_sum, int) and eng_max < eng_sum:
+            errors.append(
+                f"PERF-03: {profile_id}.decision-engine.max_bytes ({eng_max}) must be >= ledger_sum_bytes ({eng_sum})"
+            )
+        if not isinstance(eng_inc, int) or isinstance(eng_inc, bool) or eng_inc <= 0:
+            errors.append(f"PERF-03: {profile_id}.decision-engine.incremental_load_reservation_bytes must be positive")
 
     engine_peak = raw_profile.get("engine_peak_bytes", 0)
     if isinstance(engine_peak, bool) or not isinstance(engine_peak, int) or engine_peak < 0:
@@ -249,6 +278,21 @@ def _validate_ledger_profile(
         errors.append(
             f"PERF-03: {profile_id} must not set both 'decision-engine' entry and non-zero 'engine_peak_bytes'"
         )
+
+    baseline_zeroed = baseline_entry is not None and baseline_entry.get("max_bytes") == 0
+    if require_engine_charge or baseline_zeroed:
+        has_engine_bytes = False
+        if engine_entry is not None:
+            em = engine_entry.get("max_bytes")
+            es = engine_entry.get("ledger_sum_bytes")
+            has_engine_bytes = (isinstance(em, int) and not isinstance(em, bool) and em > 0) or (
+                em is None and isinstance(es, int) and not isinstance(es, bool) and es > 0
+            )
+        if not has_engine_bytes and engine_peak <= 0:
+            errors.append(
+                f"PERF-03: {profile_id} must declare a non-zero 'decision-engine' entry or 'engine_peak_bytes' "
+                "when DecisionKit is pinned or handler-baseline.max_bytes is 0"
+            )
 
     total_bytes = steady_bytes + engine_peak + max_transient_bytes
     cap_bytes = expected_cap_mib * MIB_BYTES
@@ -296,6 +340,8 @@ def check_memory_ledger(
 
     unmeasured: list[str] = []
     profile_totals: list[str] = []
+    index_files = set(list_index_files(root)) if staged else None
+    require_engine_charge = _has_pinned_decisionkit(root, staged=staged)
     for profile_id, (_, expected_cap) in PROFILE_CAPS_MIB.items():
         p_errs, p_unm, total_bytes = _validate_ledger_profile(
             profile_id,
@@ -303,6 +349,9 @@ def check_memory_ledger(
             expected_cap,
             known_modules=known_modules if validate_owners else set(),
             mode=mode,
+            root=root,
+            index_files=index_files,
+            require_engine_charge=require_engine_charge,
         )
         errors.extend(p_errs)
         unmeasured.extend(p_unm)

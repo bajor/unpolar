@@ -78,6 +78,7 @@ public final class ExtensionEngineController: Sendable {
     private let descriptorProvider: @Sendable () -> BundledModelDescriptor?
     private let stampStore: PreparationStampFileStore
     private let backend: any ExtensionEngineBackend
+    private let residencyLock: CrossProcessModelResidencyLock
 
     public init(
         descriptorProvider: @escaping @Sendable () -> BundledModelDescriptor?,
@@ -87,6 +88,7 @@ public final class ExtensionEngineController: Sendable {
         self.descriptorProvider = descriptorProvider
         self.stampStore = stampStore
         self.backend = LiveExtensionEngineBackend(adapter: inferenceAdapter)
+        self.residencyLock = CrossProcessModelResidencyLock { stampStore.containerRootURL() }
     }
 
     private init(
@@ -97,6 +99,11 @@ public final class ExtensionEngineController: Sendable {
         self.descriptorProvider = descriptorProvider
         self.stampStore = stampStore
         self.backend = backend
+        self.residencyLock = CrossProcessModelResidencyLock { stampStore.containerRootURL() }
+    }
+
+    deinit {
+        residencyLock.release()
     }
 
     /// Creates an `ExtensionEngineController` backed by a deterministic in-process backend for
@@ -214,11 +221,19 @@ public final class ExtensionEngineController: Sendable {
             nil,
             true
         )
-        return backend.loadPrepared(
+        let lockWaitMs = min(max(timeoutMs, 200), 2_000)
+        guard residencyLock.acquire(timeoutMs: lockWaitMs) else {
+            return .warmingUp
+        }
+        let readiness = backend.loadPrepared(
             descriptor: target.descriptor,
             stamp: target.stamp,
             timeoutMs: timeoutMs
         )
+        if readiness != .ready {
+            residencyLock.release()
+        }
+        return readiness
     }
 
     /// Delegates strictly to `InferencePort` for prefilled-state inference.
@@ -244,6 +259,7 @@ public final class ExtensionEngineController: Sendable {
 
     public func unload() {
         backend.unload()
+        residencyLock.release()
     }
 
     public func footprintSnapshot() -> ExtensionEngineFootprint {

@@ -32,6 +32,12 @@ public struct PreparationStampFileStore: Sendable {
         self.locationProvider = { .available(containerURL) }
     }
 
+    /// Returns the App Group container root when available (never inside `Sensitive/`).
+    public func containerRootURL() -> URL? {
+        guard case .available(let root) = locationProvider() else { return nil }
+        return root
+    }
+
     public func read() -> Result<PreparationStampReadResult, PreparationStampStoreError> {
         guard case .available(let root) = locationProvider() else {
             return .failure(unavailableError())

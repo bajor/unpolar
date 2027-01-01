@@ -688,7 +688,7 @@ check-all-macos:
 		$(MAKE) check-fast-swift && \
 		{ [ ! -f Package.swift ] || $(MAKE) check-swift PROP_BUDGET="$(PROP_BUDGET)"; } && \
 		{ [ ! -f project.yml ] || $(MAKE) check-apple; } && \
-		{ [ ! -f perf/bundled-models.lock.json ] || $(MAKE) check-models; }; \
+		{ [ ! -f perf/bundled-models.lock.json ] || { if [ "$(CI)" = "true" ]; then $(MAKE) check-models PROFILE=ios-decision; else $(MAKE) check-models; fi; }; }; \
 	fi
 
 check-all:
