@@ -210,13 +210,13 @@ extension AppAgreementController {
         if recordSummary != nextSummary { recordSummary = nextSummary }
         if onboardingSites != loaded.rows { onboardingSites = loaded.rows }
         onboardingLoadFailed = loaded.loadFailed
-        syncErrorStateAfterRefresh(loadFailed: loaded.loadFailed)
         let nextStage = resolvedStage(for: live, sites: loaded.rows, loadFailed: loaded.loadFailed)
+        syncErrorStateAfterRefresh(loadFailed: loaded.loadFailed, targetStage: nextStage)
         if stage != nextStage { stage = nextStage }
         if nextStage == .agreement, hasTickedAcceptance { hasTickedAcceptance = false }
     }
 
-    private func syncErrorStateAfterRefresh(loadFailed: Bool) {
+    private func syncErrorStateAfterRefresh(loadFailed: Bool, targetStage: AppAgreementStage) {
         if legalBundle == nil {
             if agreementError != .legalBundleUnavailable { agreementError = .legalBundleUnavailable }
             return
@@ -225,7 +225,7 @@ extension AppAgreementController {
             if agreementError != .withdrawFailed { agreementError = .withdrawFailed }
             return
         }
-        if loadFailed {
+        if loadFailed && targetStage == .onboardingSites {
             if agreementError != .sitePreferencesUnreadable {
                 agreementError = .sitePreferencesUnreadable
             }

@@ -301,16 +301,19 @@ extension UnpolarIOSAgreementTests {
         let controller = UnpolarAppComposition.makeAgreementController(
             catalog: catalog, selectedLanguage: .english, appGroupOverride: dir
         )
-        controller.hasTickedAcceptance = true
-        controller.acceptAgreement()
-
         let sensitiveDir = dir.appendingPathComponent("Sensitive", isDirectory: true)
+        try FileManager.default.createDirectory(at: sensitiveDir, withIntermediateDirectories: true)
         let corruptPrefs = sensitiveDir.appendingPathComponent(
             "user-preferences.v1.r00000000000000000001.json"
         )
         try Data("{corrupt-json".utf8).write(to: corruptPrefs)
 
+        // F3: Corrupt site preferences must not show an onboarding-only error on the Agreement screen.
         controller.refresh()
+        #expect(controller.stage == .agreement && controller.agreementError == nil)
+
+        controller.hasTickedAcceptance = true
+        controller.acceptAgreement()
         #expect(controller.stage == .onboardingSites)
         #expect(controller.agreementError == .sitePreferencesUnreadable)
         #expect(!controller.withdrawalFailedPendingRetry)
@@ -328,6 +331,10 @@ extension UnpolarIOSAgreementTests {
         #expect(controller.agreementError == .sitePreferenceConflict && !controller.canFinishOnboarding)
         controller.loadOnAppear()
         #expect(controller.agreementError == nil && controller.canFinishOnboarding)
+        #expect(
+            UnpolarAgreementLocalization.errorKey(for: .withdrawFailed)
+                != UnpolarAgreementLocalization.errorKey(for: .sitePreferencesUnreadable)
+        )
     }
 
     /// @task-041 @REQ-INFORMED-CONSENT @REQ-SITE-CHOICE
