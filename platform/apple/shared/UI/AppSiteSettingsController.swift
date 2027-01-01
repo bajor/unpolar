@@ -83,6 +83,7 @@ public enum AppDecisionSettingsErrorKind: Equatable, Sendable {
 struct AppSiteSettingsSnapshotSource: Sendable {
     let consentAuthority: ConsentStoreComposition.Authority
     let preferencesAuthority: FilterSettingsStoreComposition.StateAuthority
+    let localDataResetAuthority: FilterSettingsStoreComposition.ResetAuthority
     let inferenceStatsStore: FilterSettingsStoreComposition.StatsStore
     let modelReadinessProvider: @Sendable () -> ModelReadiness
     let safariAccessProvider: @Sendable (SiteCatalog) -> [SiteSafariAccess]
@@ -100,7 +101,8 @@ public final class AppSiteSettingsController: ObservableObject {
     @Published public private(set) var snapshot: AppSiteSettingsSnapshot
     @Published public private(set) var tuningSummary: FilterSettingsStoreComposition.TuningSummary
     @Published public internal(set) var preferencesAlert: AppSettingsConflictKind?
-    @Published public private(set) var decisionSettingsError: AppDecisionSettingsErrorKind?
+    @Published public internal(set) var decisionSettingsError: AppDecisionSettingsErrorKind?
+    @Published public internal(set) var localResetStatus: AppLocalResetStatus?
 
     @Published public var pastedDocumentInput: String = ""
     @Published public internal(set) var pendingImport: FilterSettingsStoreComposition.ImportedSiteDraft?
@@ -127,6 +129,7 @@ public final class AppSiteSettingsController: ObservableObject {
     public init(
         consentAuthority: ConsentStoreComposition.Authority,
         preferencesAuthority: FilterSettingsStoreComposition.StateAuthority,
+        localDataResetAuthority: FilterSettingsStoreComposition.ResetAuthority,
         inferenceStatsStore: FilterSettingsStoreComposition.StatsStore,
         modelReadinessProvider: @escaping @Sendable () -> ModelReadiness,
         safariAccessProvider: @escaping @Sendable (SiteCatalog) -> [SiteSafariAccess],
@@ -144,6 +147,7 @@ public final class AppSiteSettingsController: ObservableObject {
         let source = AppSiteSettingsSnapshotSource(
             consentAuthority: consentAuthority,
             preferencesAuthority: preferencesAuthority,
+            localDataResetAuthority: localDataResetAuthority,
             inferenceStatsStore: inferenceStatsStore,
             modelReadinessProvider: modelReadinessProvider,
             safariAccessProvider: safariAccessProvider,
@@ -507,6 +511,7 @@ extension UnpolarAppComposition {
         return AppSiteSettingsController(
             consentAuthority: consentAuthority,
             preferencesAuthority: preferencesAuthority,
+            localDataResetAuthority: stores.filterSettings.localDataResetAuthority(),
             inferenceStatsStore: stores.filterSettings.inferenceStats,
             modelReadinessProvider: resolvedReadiness,
             safariAccessProvider: resolvedAccess,

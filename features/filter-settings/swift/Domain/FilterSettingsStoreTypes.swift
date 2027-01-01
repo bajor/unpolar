@@ -24,6 +24,28 @@ public enum FilterSettingsStoreSchema: Sendable {
     }
 }
 
+/// Pure monotonic watermark calculator used when a confirmed local reset encounters a corrupt or
+/// unreadable persisted file (`041a` Deliver #4, `B3`).
+public enum MonotonicResetWatermark: Sendable {
+    /// Resolves a strictly positive previous-revision watermark so `previousRevision + 1` is always
+    /// strictly greater than `0`, any observed slot number, any cached/boot revision, and any floor
+    /// timestamp in milliseconds, while staying within `EffectiveStateRevision.maxSafeRevision - 1`.
+    public static func resolveCorruptPreviousRevision(
+        highestSlot: Int64,
+        cachedOrBootRevision: Int64,
+        floorTimestampMs: Int64?
+    ) -> Int64 {
+        let ceiling = EffectiveStateRevision.maxSafeRevision - 1
+        let clampedSlot = max(0, min(highestSlot, ceiling))
+        let clampedCached = max(0, min(cachedOrBootRevision, ceiling))
+        if let floorTimestampMs {
+            let clampedFloor = max(1, min(floorTimestampMs, ceiling))
+            return max(clampedSlot, max(clampedCached, clampedFloor))
+        }
+        return max(clampedSlot, clampedCached)
+    }
+}
+
 /// Process role selecting write coordination behavior (`ADR-0064` decision 10).
 public enum FilterSettingsWriteRole: Equatable, Sendable {
     case containingApp

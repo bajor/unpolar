@@ -2,12 +2,11 @@ import SwiftUI
 
 @main
 struct UnpolarIOSApp: App {
-    private let snapshot: UnpolarAppSnapshot
     private let modelCoordinator: UnpolarAppComposition.ModelCoordinator
     private let isFixtureLaunch: Bool
     @StateObject private var agreementController: AppAgreementController
     @StateObject private var settingsController: AppSiteSettingsController
-    @State private var showingSettings = false
+    @StateObject private var modelPrepController: AppModelPreparationController
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -20,15 +19,17 @@ struct UnpolarIOSApp: App {
         #else
             self.isFixtureLaunch = false
         #endif
-        self.snapshot = UnpolarAppComposition.makeInertSnapshot(arguments: arguments)
         self.modelCoordinator = UnpolarAppComposition.makeContainingAppCoordinator(arguments: arguments)
         let agreement = UnpolarAppComposition.makeAgreementController(arguments: arguments)
         let settings = UnpolarAppComposition.makeSiteSettingsController(arguments: arguments)
-        agreement.setOnStateChanged { [weak settings] in
+        let modelPrep = UnpolarAppComposition.makeModelPreparationController(arguments: arguments)
+        agreement.setOnStateChanged { [weak settings, weak modelPrep] in
             settings?.refresh(syncDraftInputs: false)
+            modelPrep?.refresh()
         }
         _agreementController = StateObject(wrappedValue: agreement)
         _settingsController = StateObject(wrappedValue: settings)
+        _modelPrepController = StateObject(wrappedValue: modelPrep)
     }
 
     var body: some Scene {
@@ -37,21 +38,21 @@ struct UnpolarIOSApp: App {
                 switch agreementController.stage {
                 case .agreement:
                     NavigationStack {
-                        UnpolarAgreementView(controller: agreementController)
+                        UnpolarAgreementView(
+                            controller: agreementController,
+                            settingsController: settingsController
+                        )
                     }
                 case .onboardingSites:
                     NavigationStack {
                         UnpolarOnboardingSitesView(controller: agreementController)
                     }
                 case .complete:
-                    UnpolarInertStatusView(
-                        snapshot: UnpolarAppSnapshot(
-                            appGroupStatus: snapshot.appGroupStatus,
-                            consentStatus: agreementController.authorization.wireConsentStatus
-                        )
-                    ) {
-                        showingSettings = true
-                    }
+                    UnpolarAppShellView(
+                        agreementController: agreementController,
+                        settingsController: settingsController,
+                        modelPrepController: modelPrepController
+                    )
                 }
                 #if DEBUG
                     if LifecycleCanaryDebugPanel.isEnabledByLaunchArguments {
@@ -66,20 +67,13 @@ struct UnpolarIOSApp: App {
                 guard !isFixtureLaunch, agreementController.isAuthorized else { return }
                 _ = await modelCoordinator.prepareIfNeeded()
                 settingsController.refresh(syncDraftInputs: false)
+                modelPrepController.refresh()
             }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .background {
                     Task {
                         await modelCoordinator.handleSceneDidEnterBackground()
                     }
-                }
-            }
-            .sheet(isPresented: $showingSettings) {
-                UnpolarSettingsSheetContainer(
-                    controller: settingsController,
-                    agreementController: agreementController
-                ) {
-                    showingSettings = false
                 }
             }
         }

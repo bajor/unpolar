@@ -102,6 +102,7 @@ public enum UnpolarAppComposition {
     public typealias DomainFilter = FilterSettingsStoreComposition.DomainFilter
     public typealias FilterStoreSchema = FilterSettingsStoreComposition.Schema
     public typealias TuningHint = FilterSettingsStoreComposition.TuningHint
+    public typealias LocalResetSummary = FilterSettingsStoreComposition.ResetSummary
     public typealias ModelCoordinator = ModelManagementStoreComposition.AppCoordinator
     public typealias BundledDescriptor = ModelManagementStoreComposition.BundledDescriptor
     public typealias ExtensionEngine = ModelManagementStoreComposition.ExtensionEngine

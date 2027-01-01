@@ -1,26 +1,16 @@
 import SwiftUI
 import Tokens
 
-#if os(macOS)
-    import SafariServices
-#endif
-
 private enum OnboardingFocusTarget: Hashable {
     case site(String)
     case continueButton
 }
 
-/// Post-agreement site-choice and Safari access onboarding screen (`041` Deliver #3, `041-bdd` B6, B8).
-/// Shows every supported site initially on, persists toggles immediately to `Sensitive/` preferences,
-/// and names only the sites left on in its Safari access guidance.
+/// Post-agreement site-choice and Safari access onboarding screen (`041` Deliver #3, `041a` Deliver #2,
+/// `041-bdd` B6, B8). Shows every supported site initially on, persists toggles immediately to `Sensitive/`
+/// preferences, and renders platform-specific Safari extension setup instructions.
 public struct UnpolarOnboardingSitesView: View {
-    #if os(macOS)
-        private static let macOSSafariExtensionBundleId = "app.unpolar.macos.safari"
-    #endif
     @ObservedObject private var controller: AppAgreementController
-    #if os(macOS)
-        @State private var safariPreferencesOpenFailed = false
-    #endif
     @AccessibilityFocusState private var accessibilityFocus: OnboardingFocusTarget?
     @FocusState private var keyboardFocus: OnboardingFocusTarget?
 
@@ -121,25 +111,7 @@ public struct UnpolarOnboardingSitesView: View {
                     .accessibilityIdentifier("unpolar.onboarding.safariGuidance.importedSites")
             }
 
-            #if os(macOS)
-                Button("settings.safari_access.open_macos") {
-                    SFSafariApplication.showPreferencesForExtension(
-                        withIdentifier: Self.macOSSafariExtensionBundleId
-                    ) { error in
-                        Task { @MainActor in
-                            safariPreferencesOpenFailed = (error != nil)
-                        }
-                    }
-                }
-                .unpolarFont(.note)
-                .accessibilityIdentifier("unpolar.onboarding.safariGuidance.openSafari")
-                if safariPreferencesOpenFailed {
-                    Text("settings.safari_access.open_macos_failed")
-                        .unpolarFont(.note)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("unpolar.onboarding.safariGuidance.openSafariError")
-                }
-            #endif
+            UnpolarSafariSetupGuideView(idPrefix: "unpolar.onboarding.safariSetup")
         } header: {
             Text("agreement.onboarding.safari_section_title")
                 .unpolarFont(.text)

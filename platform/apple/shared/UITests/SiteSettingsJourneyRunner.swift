@@ -106,7 +106,7 @@ enum SiteSettingsJourneyRunner {
         assertTextContains(
             relaunched, id: "unpolar.sites.status.beta", expected: "Off. unpolar reads nothing here.",
             platform: platform)
-        tapButton(relaunched, id: "unpolar.settings.done", platform: platform)
+        leaveSettingsForCleanup(relaunched, platform: platform)
     }
 
     /// 040 B4: Denied and unknown Safari access show the same wording and Safari guidance as the popup.
@@ -138,7 +138,7 @@ enum SiteSettingsJourneyRunner {
         assertTextContains(
             app, id: "unpolar.settings.safariGuidance", expected: "Allow unpolar in Safari Settings",
             platform: platform)
-        tapButton(app, id: "unpolar.settings.done", platform: platform)
+        leaveSettingsForCleanup(app, platform: platform)
     }
 
     /// 040 B6 + 040a B1, B2, B3: Top-level Settings has zero DecisionSettings fields and shows
@@ -192,7 +192,7 @@ enum SiteSettingsJourneyRunner {
         assertResetToDefaultsConfirmation(app: relaunchedMin, platform: platform)
         navigateBackFromAdvanced(relaunchedMin, platform: platform)
         assertAdvancedBadge(relaunchedMin, expected: "Default", platform: platform)
-        tapButton(relaunchedMin, id: "unpolar.settings.done", platform: platform)
+        leaveSettingsForCleanup(relaunchedMin, platform: platform)
     }
 
     /// 040a B5: Tuning Stats seeded g0 rendering with <=2 hints, atomic Reset stats
@@ -252,7 +252,7 @@ enum SiteSettingsJourneyRunner {
             postStaleApp, id: "unpolar.settings.tuningStats.empty",
             expected: "Nie zapisano jeszcze", platform: platform)
         navigateBackFromAdvanced(postStaleApp, platform: platform)
-        tapButton(postStaleApp, id: "unpolar.settings.done", platform: platform)
+        leaveSettingsForCleanup(postStaleApp, platform: platform)
     }
 }
 
@@ -700,6 +700,42 @@ extension SiteSettingsJourneyRunner {
         ensureExists(
             root, timeout: 15, "Settings screen did not appear. Hierarchy:\n\(app.debugDescription)")
         return app
+    }
+
+    @MainActor private static func leaveSettingsForCleanup(_ app: XCUIApplication, platform: Platform) {
+        let doneBtn = app.buttons["unpolar.settings.done"].firstMatch
+        if doneBtn.exists && doneBtn.isHittable {
+            #if os(macOS)
+                doneBtn.click()
+            #else
+                doneBtn.tap()
+            #endif
+            return
+        }
+        let candidates: [XCUIElement] = [
+            app.tabBars.buttons["Filters"].firstMatch,
+            app.tabBars.buttons["Filtry"].firstMatch,
+            app.radioButtons["Filters"].firstMatch,
+            app.radioButtons["Filtry"].firstMatch,
+            app.buttons["Filters"].firstMatch,
+            app.buttons["Filtry"].firstMatch,
+            app.tabs["Filters"].firstMatch,
+            app.tabs["Filtry"].firstMatch,
+        ]
+        for candidate in candidates where candidate.exists {
+            #if os(macOS)
+                candidate.click()
+            #else
+                candidate.tap()
+            #endif
+            let filtersRoot = app.descendants(matching: .any)["unpolar.shell.filters.root"].firstMatch
+            if filtersRoot.waitForExistence(timeout: 10) {
+                return
+            }
+        }
+        XCTFail(
+            "Could not leave Settings tab for fixture cleanup on \(platform). Hierarchy:\n\(app.debugDescription)"
+        )
     }
 
     @MainActor private static func tapButton(_ app: XCUIApplication, id: String, platform: Platform) {

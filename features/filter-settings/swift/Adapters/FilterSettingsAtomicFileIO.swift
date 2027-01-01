@@ -15,6 +15,9 @@ struct AtomicWriteSpec<Record: Equatable & Sendable>: Sendable {
     let expectedRevision: Int64?
     let role: FilterSettingsWriteRole
     var allowCorruptOverwrite: Bool = false
+    var allowMonotonicJump: Bool = false
+    var purgePriorSlotsImmediately: Bool = false
+    var tempFileWriter: (@Sendable ([UInt8], URL) -> FilterSettingsStoreError?)?
     let revisionOf: @Sendable (Record) -> Int64
     let encode: @Sendable (Record) -> [UInt8]
     let decodeRevision: @Sendable ([UInt8]) throws(FilterSettingsStoreError) -> Int64
@@ -118,6 +121,61 @@ struct FilterSettingsAtomicFileIO: Sendable {
         case .success: return .success(Void())
         case .failure(let error): return .failure(error)
         }
+    }
+
+    func pruneAllGenerationFiles(prefix: String) {
+        guard case .available(let root) = locationProvider() else { return }
+        let sensitiveDir = sensitiveDirectoryURL(in: root)
+        guard let dir = Darwin.opendir(sensitiveDir.path) else { return }
+        defer { _ = Darwin.closedir(dir) }
+        var unlinkedAny = false
+        while let entry = Darwin.readdir(dir) {
+            let name = withUnsafePointer(to: &entry.pointee.d_name) { ptr in
+                ptr.withMemoryRebound(to: CChar.self, capacity: Int(MAXNAMLEN) + 1) { String(cString: $0) }
+            }
+            guard let gen = Self.parseGenerationNumber(fileName: name, prefix: prefix), gen >= 0 else {
+                continue
+            }
+            if Darwin.unlink(sensitiveDir.appendingPathComponent(name, isDirectory: false).path) == 0 {
+                unlinkedAny = true
+            }
+        }
+        if unlinkedAny {
+            _ = syncDirectory(sensitiveDir)
+        }
+    }
+
+    /// Last-resort `unlink(2)` cleanup for a user-confirmed local reset blocked by `ENOSPC` (`041a`).
+    func unlinkAllEntityFilesForNoSpaceFallback(role: FilterSettingsWriteRole) -> Bool {
+        guard case .available(let root) = locationProvider() else { return false }
+        let sensitiveDir = sensitiveDirectoryURL(in: root)
+        let cleanupOp: @Sendable (URL) -> Result<Bool, FilterSettingsStoreError> = { dir in
+            guard case .success(let scan) = scanSlots(in: dir) else {
+                return .success(false)
+            }
+            var removedAny = false
+            if scan.hasLegacyFile {
+                let legacyPath = dir.appendingPathComponent(fileName, isDirectory: false).path
+                if Darwin.unlink(legacyPath) == 0 { removedAny = true }
+            }
+            for item in scan.allSlots {
+                let slotPath = dir.appendingPathComponent(item.fileName, isDirectory: false).path
+                if Darwin.unlink(slotPath) == 0 { removedAny = true }
+            }
+            for tempName in scan.orphanTemps {
+                let tempPath = dir.appendingPathComponent(tempName, isDirectory: false).path
+                if Darwin.unlink(tempPath) == 0 { removedAny = true }
+            }
+            if removedAny {
+                _ = syncDirectory(dir)
+            }
+            return .success(removedAny)
+        }
+        let outcome =
+            role == .containingApp
+            ? executeContainingAppWrite(sensitiveDir: sensitiveDir, operation: cleanupOp)
+            : cleanupOp(sensitiveDir)
+        return (try? outcome.get()) ?? false
     }
 
     func pruneGenerationFiles(prefix: String, belowGeneration minKept: Int64) {
@@ -320,12 +378,16 @@ extension FilterSettingsAtomicFileIO {
             return .failure(.revisionConflict(expected: expected, actual: state.revision))
         }
         let nextRev = spec.revisionOf(spec.record)
-        let allowCorruptBypass = spec.allowCorruptOverwrite && state.wasCorrupt
+        let allowMonotonicBypass = (spec.allowCorruptOverwrite && state.wasCorrupt) || spec.allowMonotonicJump
         let expectedNextRev = state.revision + 1
-        if !allowCorruptBypass && nextRev != expectedNextRev {
+        if allowMonotonicBypass {
+            if nextRev < expectedNextRev {
+                return .failure(.revisionConflict(expected: expectedNextRev, actual: state.revision))
+            }
+        } else if nextRev != expectedNextRev {
             return .failure(.revisionConflict(expected: expectedNextRev, actual: state.revision))
         }
-        let targetSlot = state.slot + 1
+        let targetSlot = allowMonotonicBypass ? max(state.slot + 1, nextRev) : (state.slot + 1)
         return stageAndCommitExclusive(
             spec: spec,
             sensitiveDir: sensitiveDir,
@@ -344,7 +406,14 @@ extension FilterSettingsAtomicFileIO {
             ".\(fileName).tmp.\(UUID().uuidString)",
             isDirectory: false
         )
-        if let writeErr = writeTempFileAndSync(bytes: spec.encode(spec.record), to: tempURL) {
+        let encoded = spec.encode(spec.record)
+        let writeErr: FilterSettingsStoreError? =
+            if let customWriter = spec.tempFileWriter {
+                customWriter(encoded, tempURL)
+            } else {
+                writeTempFileAndSync(bytes: encoded, to: tempURL)
+            }
+        if let writeErr {
             _ = Darwin.unlink(tempURL.path)
             return .failure(writeErr)
         }
@@ -376,7 +445,11 @@ extension FilterSettingsAtomicFileIO {
         if let syncErr = syncDirectory(sensitiveDir) {
             return .failure(syncErr)
         }
-        cleanupOldFilesBestEffort(in: sensitiveDir, keepingSlot: targetSlot)
+        cleanupOldFilesBestEffort(
+            in: sensitiveDir,
+            keepingSlot: targetSlot,
+            purgeImmediately: spec.purgePriorSlotsImmediately
+        )
         return .success(spec.record)
     }
 
@@ -497,17 +570,22 @@ extension FilterSettingsAtomicFileIO {
         }
     }
 
-    private func cleanupOldFilesBestEffort(in sensitiveDir: URL, keepingSlot: Int64) {
+    private func cleanupOldFilesBestEffort(
+        in sensitiveDir: URL,
+        keepingSlot: Int64,
+        purgeImmediately: Bool = false
+    ) {
         guard case .success(let scan) = scanSlots(in: sensitiveDir) else { return }
         let now = Date().timeIntervalSince1970
         if scan.hasLegacyFile {
             _ = Darwin.unlink(sensitiveDir.appendingPathComponent(fileName, isDirectory: false).path)
         }
         let expiredSlots = scan.allSlots.filter { item in
-            item.slot < keepingSlot
-                && fileAgeSeconds(
-                    at: sensitiveDir.appendingPathComponent(item.fileName, isDirectory: false), now: now
-                ) >= Self.staleSlotRetentionSeconds
+            guard item.slot < keepingSlot else { return false }
+            if purgeImmediately { return true }
+            return fileAgeSeconds(
+                at: sensitiveDir.appendingPathComponent(item.fileName, isDirectory: false), now: now
+            ) >= Self.staleSlotRetentionSeconds
         }
         if let maxExpired = expiredSlots.map(\.slot).max() {
             let effectiveFloor = max(scan.highestFloor, maxExpired)
@@ -523,7 +601,7 @@ extension FilterSettingsAtomicFileIO {
         }
         for tempName in scan.orphanTemps {
             let url = sensitiveDir.appendingPathComponent(tempName, isDirectory: false)
-            if fileAgeSeconds(at: url, now: now) >= Self.orphanTempAgeSeconds {
+            if purgeImmediately || fileAgeSeconds(at: url, now: now) >= Self.orphanTempAgeSeconds {
                 _ = Darwin.unlink(url.path)
             }
         }
