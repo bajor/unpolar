@@ -5,11 +5,11 @@ import Testing
 
 /// Behavioral checks for task `041a` on macOS (`B1`–`B4`, `A1`).
 /// @task-041a @REQ-INFORMED-CONSENT @REQ-AGENCY @REQ-SENSITIVE-BY-DEFAULT
-/// @entry-platform-apple-20270101-02 @entry-platform-apple-macos-20270101-02
+/// @entry-platform-apple-20270101-03 @entry-platform-apple-macos-20270101-02
 @Suite("macOS App Shell, Safari Setup, Model Prep, and Local Reset @task-041a")
 struct UnpolarMacOSAppShellTests {
     /// @task-041a @REQ-INFORMED-CONSENT @REQ-AGENCY
-    /// @entry-platform-apple-20270101-02 @entry-platform-apple-macos-20270101-02
+    /// @entry-platform-apple-20270101-03 @entry-platform-apple-macos-20270101-02
     @MainActor
     @Test("B1 B4: macOS shell handoff, model-prep transitions, and Legal & About resources")
     func macOSShellHandoffModelPrepAndLegalAbout() async throws {
@@ -47,7 +47,7 @@ struct UnpolarMacOSAppShellTests {
     }
 
     /// @task-041a @REQ-INFORMED-CONSENT @REQ-SENSITIVE-BY-DEFAULT
-    /// @entry-platform-apple-20270101-02 @entry-platform-apple-macos-20270101-02
+    /// @entry-platform-apple-20270101-03 @entry-platform-apple-macos-20270101-02
     @MainActor
     @Test("B2 B3: macOS local reset succeeds after withdrawal and increments revisions")
     func macOSLocalResetAfterWithdrawalIncrementsRevisions() throws {

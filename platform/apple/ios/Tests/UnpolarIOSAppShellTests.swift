@@ -5,11 +5,11 @@ import Testing
 
 /// Behavioral and static checks for task `041a` on iOS/iPadOS (`B1`–`B4`, `A1`, and seeded deviations).
 /// @task-041a @REQ-INFORMED-CONSENT @REQ-AGENCY @REQ-SENSITIVE-BY-DEFAULT
-/// @entry-platform-apple-20270101-02 @entry-platform-apple-ios-20270101-02
+/// @entry-platform-apple-20270101-03 @entry-platform-apple-ios-20270101-02
 @Suite("iOS App Shell, Safari Setup, Model Prep, and Local Reset @task-041a")
 struct UnpolarIOSAppShellTests {
     /// @task-041a @REQ-INFORMED-CONSENT @REQ-AGENCY
-    /// @entry-platform-apple-20270101-02 @entry-platform-apple-ios-20270101-02
+    /// @entry-platform-apple-20270101-03 @entry-platform-apple-ios-20270101-02
     @MainActor
     @Test("B1: Fresh install accept hands off to shell with ModelPreparation progress, error, and retry")
     func freshAcceptHandoffAndModelPreparationStates() async throws {
@@ -58,7 +58,7 @@ struct UnpolarIOSAppShellTests {
     }
 
     /// @task-041a @REQ-INFORMED-CONSENT @REQ-SENSITIVE-BY-DEFAULT
-    /// @entry-platform-apple-20270101-02 @entry-platform-apple-ios-20270101-02
+    /// @entry-platform-apple-20270101-03 @entry-platform-apple-ios-20270101-02
     @MainActor
     @Test("B2: Local reset stays reachable after withdrawal or outdated agreement while extension refuses")
     func localResetReachableWithoutAcceptanceWhileExtensionRefused() throws {
@@ -92,7 +92,7 @@ struct UnpolarIOSAppShellTests {
     }
 
     /// @task-041a @REQ-SENSITIVE-BY-DEFAULT
-    /// @entry-platform-apple-20270101-02 @entry-platform-apple-ios-20270101-02
+    /// @entry-platform-apple-20270101-03 @entry-platform-apple-ios-20270101-02
     @MainActor
     @Test("B3: Confirmed local reset restores clean defaults across restart without touching consent")
     func confirmedLocalResetRestoresCleanDefaultsAcrossRestart() throws {
@@ -119,7 +119,7 @@ struct UnpolarIOSAppShellTests {
     }
 
     /// @task-041a @REQ-INFORMED-CONSENT @REQ-AGENCY
-    /// @entry-platform-apple-20270101-02 @entry-platform-apple-ios-20270101-02
+    /// @entry-platform-apple-20270101-03 @entry-platform-apple-ios-20270101-02
     @Test("B4: Legal & About elements and EN/PL Localizable.xcstrings parity hold")
     func legalAndAboutElementsAndLocalizationParity() throws {
         let verified = try R1LegalBundle.loadVerifiedBundle()
@@ -164,7 +164,7 @@ struct UnpolarIOSAppShellTests {
     }
 
     /// @task-041a @REQ-AGENCY
-    /// @entry-platform-apple-20270101-02 @entry-platform-apple-ios-20270101-02
+    /// @entry-platform-apple-20270101-03 @entry-platform-apple-ios-20270101-02
     @Test("A1: Zero private URL schemes exist under platform/apple/ source")
     func zeroPrivateURLSchemesInAppleSource() throws {
         let appleDir = Self.repoRootURL().appendingPathComponent("platform/apple", isDirectory: true)
