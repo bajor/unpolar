@@ -158,8 +158,22 @@ the UTC time and measured commit on `main`, nightly, release and `perf/*`
 builds (HIST-01, task 069a in R1; 066f deferred to R6;
 [ADR-0064](adr/0064-architecture-review-hardening.md)), and an advisory/weekly
 `perf-report` skill reporting that history's values and commits in
-`unpolar-performance` (PERF-12, task 066g in R1; 066h deferred to R6), and
-from R2 an `engine-perf-matrix` skill that measures every engine
+`unpolar-performance` (PERF-12, task 066g in R1; 066h deferred to R6), from R2
+a `verify-engine-dev` skill generated via `create-verification-skill` (card
+[ENG-CLI-01](r2-delivery/tasks/ENG-CLI-01-dev-cli-doctor-fixtures-gguf-and-arena-planner.md))
+and kept current via `maintain-verification-skill` (cards
+[ENG-CLI-02](r2-delivery/tasks/ENG-CLI-02-dev-cli-uvocab-tokenizer-tracer-and-prompt-fit.md)
+and
+[ENG-CLI-03](r2-delivery/tasks/ENG-CLI-03-dev-cli-graph-inspector-eval-profiler-and-debug-tap-diff.md))
+driving the strictly dev-only `unpolar-dev` CLI (`doctor`, `gen-fixture`,
+`inspect-gguf`, `plan-arena`, `inspect-uvocab`, `tokenize`, `prompt-fit`,
+`inspect-graph`, `eval`, `profile`, `debug-tap-diff`) for fast inner-loop
+substantive agent verification on `linux-opt-host` and `floor-mac` before
+running the formal verification skills generated via
+`create-formal-verification-skill` (`verify-engine-formal`,
+`verify-engine-classification`; draft at
+[`agents/unpolar-inference/.agents/skills/verify-engine-dev/`](../agents/unpolar-inference/.agents/skills/verify-engine-dev/SKILL.md)),
+an `engine-perf-matrix` skill that measures every engine
 configuration of the device pool against its own baseline before an engine
 change is pushed (PERF-13, `TCB-01`, card
 [PERF-R2-02](r2-delivery/tasks/PERF-R2-02-engine-configuration-performance-matrix.md);

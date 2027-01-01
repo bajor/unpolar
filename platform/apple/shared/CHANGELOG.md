@@ -5,6 +5,7 @@ Format: [Component changelogs and versions](../../../docs/architecture/11-versio
 ## Unreleased
 
 ### Changed
+- [platform-apple-20270101-02] (mobile-floor-iphone-air-first) Sync pinned `ai-instructions/urls.json` commit SHA to `unpolar-architecture@42b8e5fb03b4` (`ADR-0099`, `URL-01`).
 - [platform-apple-20270101-01] (pin-engine-and-serve-port) Add process-wide `.appex` `ExtensionInferenceRuntime` (resident `DecisionEngine`, `2.0 MiB` LRU probability cache, serial inference executor, non-blocking control messages, `DecisionSettings` v2 cap/deadline/late-action enforcement, mobile 1-uncached-decode yield, and zero-timer `InferenceRuntimeStatsAccumulator`), wire `SiteStatusNativeBridgeEffectSink`, `UnpolarAppComposition`, and `AppSiteSettingsController` to live `PreparationStamp` readiness, and regenerate `legal/ACKNOWLEDGEMENTS.md` with pinned `DecisionKit` (`v7.1.0`) and `llama.cpp` (`b12110`) notices (`GEN-01`, `MODEL-03`, `ADR-0097`, task 072a).
 - [platform-apple-20261230-02] (bundle-x-and-instagram) Regenerate `legal/ACKNOWLEDGEMENTS.md` for pinned `@unpolar/sites` `v1.2.0` (`de21fe6534cf`, `Apache-2.0`, `LIC-01`, `GEN-01`, task 045a).
 

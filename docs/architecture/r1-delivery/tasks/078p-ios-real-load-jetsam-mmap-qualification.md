@@ -4,7 +4,10 @@ trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["078"]
 owner_gate: true
-status: Planned
+status: Done
+completed_at: 2026-12-30
+completed_commit: "3c6fe28bee81e6827ad79dcd2cb023d654b0dbf1"
+completed_ref: "https://entire.com/gh/bajor/-/trails/330/changes/unpolar-inference/44"
 ---
 # 078p. Qualify iOS real-load Jetsam & `mmap` thrashing protocol (admitted `>= 8 GB` mobile floor)
 

@@ -282,7 +282,7 @@ rules:
 - id: root-perf-05
   file: AGENTS.md
   section: Performance is correctness
-  rule: 'Run physical benchmarks (`PERF-09`: required `floor-mobile` — `iPad Air M3` / `iPad15,3`, with `floor-mac` optional in R1 per ADR-0073) on `main`, `nightly`, `release`, `perf/*`, and `bump/*` branches (never on `docs-only` changes or local pre-push; ADR-0064). R1 slowdown deltas past `max_regression_pct` are informational (record `cause`, never block merge; blocking enforcement moves to R2 `PERF-R2-01`). A cap or budget that blocks you is a finding to report, not a number to change.'
+  rule: 'Run physical benchmarks (`PERF-09`: required `floor-mobile` — single device: `iPhone Air` / `iPhone18,4` first, falling back to `iPad Air M3` / `iPad15,3` per ADR-0099, with `floor-mac` optional in R1 per ADR-0073) on `main`, `nightly`, `release`, `perf/*`, and `bump/*` branches (never on `docs-only` changes or local pre-push; ADR-0064). R1 slowdown deltas past `max_regression_pct` are informational (record `cause`, never block merge; blocking enforcement moves to R2 `PERF-R2-01`). A cap or budget that blocks you is a finding to report, not a number to change.'
   classification: automated
   gate: PERF-09
   command: make check-r1-performance
@@ -322,13 +322,13 @@ rules:
 - id: root-done-02e1
   file: AGENTS.md
   section: Before you say you are done
-  rule: '`.agents/skills/device-perf/SKILL.md` (active, mandatory for physical device qualification, task `026a`, `ADR-0092`): runs locked local physical benchmarks under `tools/device-lock` for delivered workloads (`launch_idle`, `inert_extension_bridge`) and repeated lifecycle transition exploration on `floor-mobile` (`iPad Air M3`, mandatory in R1) and `floor-mac` (`Mac16,12`, optional in R1 / mandatory in R2 `PERF-R2-01`), rejecting simulator rows and recording blocked runs without zero-cost placeholders.'
+  rule: '`.agents/skills/device-perf/SKILL.md` (active, mandatory for physical device qualification, task `026a`, `ADR-0092`): runs locked local physical benchmarks under `tools/device-lock` for delivered workloads (`launch_idle`, `inert_extension_bridge`) and repeated lifecycle transition exploration on `floor-mobile` (`iPhone Air` first, `iPad Air M3` fallback, mandatory in R1 per ADR-0099) and `floor-mac` (`Mac16,12`, optional in R1 / mandatory in R2 `PERF-R2-01`), rejecting simulator rows and recording blocked runs without zero-cost placeholders.'
   classification: judgment
   skill: device-perf
 - id: root-done-02e
   file: AGENTS.md
   section: Before you say you are done
-  rule: '`.agents/skills/perf-check/SKILL.md` (active, mandatory before perf-gated runs, task `P09`, ADR-0073): runs physical benchmarks on `floor-mobile` (`iPad Air M3`; `floor-mac` optional in R1), writes append-only records under `performance/measurements/`, compares against matching device baselines, reports R1 slowdown deltas informationally without blocking merge (blocking moves to R2 `PERF-R2-01`), investigates past-threshold deltas (`cause` + sanitized call-path profiles under `performance/profiles/`), runs bounded indirect-risk exploration, and fails closed when `floor-mobile` is unavailable.'
+  rule: '`.agents/skills/perf-check/SKILL.md` (active, mandatory before perf-gated runs, task `P09`, ADR-0073): runs physical benchmarks on `floor-mobile` (`iPhone Air` first, `iPad Air M3` fallback per ADR-0099; `floor-mac` optional in R1), writes append-only records under `performance/measurements/`, compares against matching device baselines, reports R1 slowdown deltas informationally without blocking merge (blocking moves to R2 `PERF-R2-01`), investigates past-threshold deltas (`cause` + sanitized call-path profiles under `performance/profiles/`), runs bounded indirect-risk exploration, and fails closed when `floor-mobile` is unavailable.'
   classification: judgment
   skill: perf-check
 - id: root-done-02e2
@@ -609,7 +609,7 @@ rules:
 - id: perf-03
   file: perf/AGENTS.md
   section: Local red lines
-  rule: Run device benchmarks on physical floor hardware (`iPad Air M3`, `floor-mac`); simulator numbers never prove latency, memory, energy, or thermal behavior.
+  rule: 'Run device benchmarks on physical floor hardware (`floor-mobile`: `iPhone Air` first, `iPad Air M3` fallback per `ADR-0099`, plus `floor-mac`); simulator numbers never prove latency, memory, energy, or thermal behavior.'
   classification: automated
   gate: PERF-09
   command: make check-r1-performance
@@ -669,7 +669,7 @@ rules:
 - id: platform-ios-04
   file: platform/apple/ios/AGENTS.md
   section: Local red lines
-  rule: Physical verification runs on `iPad Air M3` (`ADR-0065`); never add iCloud entitlements or in-app device checks (`DEV-01`).
+  rule: 'Physical verification runs on one `floor-mobile` device (`iPhone Air` first, `iPad Air M3` fallback per `ADR-0065`/`ADR-0099`); never add iCloud entitlements or in-app device checks (`DEV-01`).'
   classification: automated
   gate: DEV-01
   command: make check-fast

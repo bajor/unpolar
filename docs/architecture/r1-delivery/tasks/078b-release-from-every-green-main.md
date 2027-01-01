@@ -4,7 +4,10 @@ trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["078a"]
 owner_gate: true
-status: Planned
+status: Done
+completed_at: 2027-01-01
+completed_commit: "3fa0dc3330182da69f47e007a0a4f72dc930c78f"
+completed_ref: "https://entire.com/gh/bajor/-/trails/360/changes/unpolar-inference/50"
 ---
 # 078b. Publish a DecisionKit release from every green main
 

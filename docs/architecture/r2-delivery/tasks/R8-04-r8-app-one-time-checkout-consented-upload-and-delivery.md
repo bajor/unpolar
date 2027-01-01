@@ -19,8 +19,11 @@ explicit per-run GDPR Art. 9 transfer consent and direct handoff into
 
 ## Read first
 
-- [Task R8-01](R8-01-r8-design-gate-payment-rail-privacy-and-ephemeral-service.md)
-  and [Task R8-03](R8-03-r8-ephemeral-managed-training-orchestrator-and-purge.md)
+- [Task R8-01](R8-01-r8-design-gate-payment-rail-privacy-and-ephemeral-service.md),
+  [Task R8-03](R8-03-r8-ephemeral-managed-training-orchestrator-and-purge.md),
+  and [Task R8-SEC-06](R8-SEC-06-r8-security-synthesis-and-implementation-backlog-expansion.md)
+  (client-side attestation verification, E2E payload encryption, encrypted
+  model decryption, and any `R8-SEC-IMPL-*` cards targeting `unpolar`)
 - [Task R7-04](R7-04-r7-user-self-export-and-data-ui-copy-ai-instructions.md),
   [Task BYOM-04](BYOM-04-custom-model-import-ui-and-rollback.md), and
   [Task 077](../../r1-delivery/tasks/077-model-import-and-rollback.md)
@@ -53,13 +56,16 @@ explicit per-run GDPR Art. 9 transfer consent and direct handoff into
      self-hosted teacher models with zero external third-party AI/LLM APIs,
      zero-retention purge window, and withholding / refund policy) and require
      fresh, explicit per-run consent (`EPH-01`).
-   - Upload the verified `r6-local-export.schema.json` bundle over TLS 1.3,
+   - Upload the verified `r6-local-export.schema.json` bundle over TLS 1.3
+     using the attestation-verified application-layer encryption and
+     client-ephemeral-key model return envelope locked in `R8-SEC-02` /
+     `R8-SEC-06` (failing closed on attestation or digest mismatch),
      show job progress with a working mid-run cancel/withdraw action (GDPR
      Art. 7(3), triggering immediate server-side abort and purge under
      `EPH-01`) and clear handling of `meas04_degraded` /
      `teacher_verification_failed` / `meas04_and_teacher_failed` withholding,
-     and download the delivered personalized dense model bundle +
-     **Generalization & Local-Teacher Verification Report**.
+     and download and locally decrypt the delivered personalized dense model
+     bundle + **Generalization & Local-Teacher Verification Report**.
    - Store `PaidJobSession` (receipt-bound job token), `PerRunTransferConsent`,
      and staged downloaded bundles strictly in App Group `Sensitive/`
      (`NSFileProtectionComplete`, backup-excluded, non-printable types,

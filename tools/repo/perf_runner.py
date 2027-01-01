@@ -42,7 +42,12 @@ from .r1_performance import validate_budgets
 LOCK_DIR = Path("/tmp/unpolar-device-locks")
 LOCK_DIR_ENV = "UNPOLAR_DEVICE_LOCK_DIR"
 LOCK_HELD_ENV = "UNPOLAR_DEVICE_LOCK_HELD"
-REQUIRED_MOBILE_PRODUCT_TYPE = "iPad15,3"
+# ADR-0099: single physical floor-mobile priority order: iPhone Air first, iPad Air M3 fallback.
+MOBILE_FLOOR_CANDIDATES: tuple[tuple[str, str, str], ...] = (
+    ("iPhone18,4", "iPhone Air", "iOS"),
+    ("iPad15,3", "iPad Air M3", "iPadOS"),
+)
+REQUIRED_MOBILE_PRODUCT_TYPE = MOBILE_FLOOR_CANDIDATES[0][0]
 LAUNCH_IDLE_WORKLOAD = "launch_idle"
 INERT_BRIDGE_WORKLOAD = "inert_extension_bridge"
 SUPPORTED_WORKLOADS: tuple[str, ...] = (LAUNCH_IDLE_WORKLOAD, INERT_BRIDGE_WORKLOAD)
@@ -168,6 +173,21 @@ def _detect_floor_mac(root: Path) -> tuple[DeviceDescriptor | None, str | None]:
     )
 
 
+def _match_physical_ios_destination(showdestinations_output: str, candidate_ids: set[str]) -> str | None:
+    """Match an eligible physical iOS destination in xcodebuild -showdestinations by UDID or CoreDevice ID."""
+    normalized = {item.lower() for item in candidate_ids if item}
+    if not normalized:
+        return None
+    avail = showdestinations_output.split("Ineligible destinations", 1)[0]
+    for line in avail.splitlines():
+        if "platform:iOS," not in line or "iOS Simulator" in line or "placeholder" in line.lower():
+            continue
+        match = re.search(r"\bid:([^,}\s]+)", line)
+        if match and match.group(1).strip().lower() in normalized:
+            return f"platform=iOS,id={match.group(1).strip()}"
+    return None
+
+
 def _detect_floor_mobile(
     root: Path,
     *,
@@ -194,103 +214,114 @@ def _detect_floor_mobile(
             payload = json.loads(out_json.read_text(encoding="utf-8"))
 
     devices = payload.get("result", {}).get("devices", [])
-    selected: dict[str, Any] | None = None
+    by_product: dict[str, list[dict[str, Any]]] = {}
     for dev in devices:
-        hw = dev.get("hardwareProperties", {}) if isinstance(dev, dict) else {}
-        if hw.get("productType") == REQUIRED_MOBILE_PRODUCT_TYPE:
-            selected = dev
-            break
-    if selected is None:
-        return None, (
-            f"PERF-09: BLOCKED — required physical floor-mobile ({REQUIRED_MOBILE_PRODUCT_TYPE}, iPad Air M3) "
-            "is unavailable or unpaired (never substitute an iOS Simulator or iPhone)"
-        )
+        if not isinstance(dev, dict):
+            continue
+        hw = dev.get("hardwareProperties", {})
+        if str(hw.get("reality") or "physical").lower() != "physical":
+            continue
+        if "simulator" in str(hw.get("platform") or "").lower():
+            continue
+        product = str(hw.get("productType") or "")
+        if product:
+            by_product.setdefault(product, []).append(dev)
 
-    dev_props = selected.get("deviceProperties", {})
-    conn_props = selected.get("connectionProperties", {})
-    pairing = str(conn_props.get("pairingState") or "").strip().lower()
-    if pairing and pairing != "paired":
-        return (
-            None,
-            f"PERF-09: BLOCKED — floor-mobile ({REQUIRED_MOBILE_PRODUCT_TYPE}) pairingState={pairing!r}",
-        )
-    if dev_props.get("developerModeStatus") != "enabled":
-        return (
-            None,
-            f"PERF-09: BLOCKED — floor-mobile ({REQUIRED_MOBILE_PRODUCT_TYPE}) Developer Mode is not enabled",
-        )
+    showdestinations_output: str | None = None
+    reasons: list[str] = []
 
-    os_ver = str(dev_props.get("osVersionNumber") or "").strip()
-    os_build = str(dev_props.get("osBuildUpdate") or "").strip()
-    transport = str(conn_props.get("transportType") or "localNetwork").strip()
-    core_id = str(selected.get("identifier") or "").strip()
+    for product_type, marketing_name, os_name in MOBILE_FLOOR_CANDIDATES:
+        matched_devs = by_product.get(product_type, [])
+        if not matched_devs:
+            reasons.append(f"{marketing_name} ({product_type}): unpaired/not listed")
+            continue
 
-    if devicectl_json is None:
-        if not core_id:
-            return None, "PERF-09: BLOCKED — floor-mobile missing CoreDevice identifier"
-        with tempfile.TemporaryDirectory(prefix="unpolar-lockstate-") as tmp:
-            lock_json = Path(tmp) / "lock.json"
-            lock_proc = _run_cmd(
-                [
-                    "xcrun",
-                    "devicectl",
-                    "device",
-                    "info",
-                    "lockState",
-                    "--device",
-                    core_id,
-                    "--json-output",
-                    str(lock_json),
-                ],
-                cwd=root,
-                timeout=20,
+        for selected in matched_devs:
+            hw = selected.get("hardwareProperties", {})
+            dev_props = selected.get("deviceProperties", {})
+            conn_props = selected.get("connectionProperties", {})
+            pairing = str(conn_props.get("pairingState") or "").strip().lower()
+            if pairing and pairing != "paired":
+                reasons.append(f"{marketing_name} ({product_type}): pairingState={pairing!r}")
+                continue
+            if dev_props.get("developerModeStatus") != "enabled":
+                reasons.append(f"{marketing_name} ({product_type}): Developer Mode disabled")
+                continue
+
+            os_ver = str(dev_props.get("osVersionNumber") or "").strip()
+            os_build = str(dev_props.get("osBuildUpdate") or "").strip()
+            if not os_ver or not os_build:
+                reasons.append(f"{marketing_name} ({product_type}): missing OS version/build")
+                continue
+            transport = str(conn_props.get("transportType") or "localNetwork").strip()
+
+            if devicectl_json is None:
+                core_id = str(selected.get("identifier") or "").strip()
+                udid = str(hw.get("udid") or "").strip()
+                if not core_id:
+                    reasons.append(f"{marketing_name} ({product_type}): missing CoreDevice identifier")
+                    continue
+                with tempfile.TemporaryDirectory(prefix="unpolar-lockstate-") as tmp:
+                    lock_json = Path(tmp) / "lock.json"
+                    lock_proc = _run_cmd(
+                        [
+                            "xcrun",
+                            "devicectl",
+                            "device",
+                            "info",
+                            "lockState",
+                            "--device",
+                            core_id,
+                            "--json-output",
+                            str(lock_json),
+                        ],
+                        cwd=root,
+                        timeout=20,
+                    )
+                    if lock_proc.returncode != 0 or not lock_json.is_file():
+                        reasons.append(f"{marketing_name} ({product_type}): unreachable over USB/LAN")
+                        continue
+                    lock_res = json.loads(lock_json.read_text(encoding="utf-8")).get("result", {})
+                    if lock_res.get("passcodeRequired") is True:
+                        reasons.append(f"{marketing_name} ({product_type}): locked (unlock with Auto-Lock off)")
+                        continue
+
+                if showdestinations_output is None:
+                    dest_proc = _run_cmd(
+                        [
+                            "xcodebuild",
+                            "-project",
+                            str(root / "Unpolar.xcodeproj"),
+                            "-scheme",
+                            "UnpolarIOS",
+                            "-showdestinations",
+                        ],
+                        cwd=root,
+                        timeout=60,
+                    )
+                    showdestinations_output = f"{dest_proc.stdout}\n{dest_proc.stderr}"
+                xcode_dest = _match_physical_ios_destination(showdestinations_output, {udid, core_id})
+                if xcode_dest is None:
+                    reasons.append(f"{marketing_name} ({product_type}): not eligible in xcodebuild -showdestinations")
+                    continue
+            else:
+                xcode_dest = "platform=iOS,id=fixture"
+
+            return (
+                DeviceDescriptor(
+                    device_class=FloorDevice.FLOOR_MOBILE.value,
+                    device_model=product_type,
+                    os_version={"name": os_name, "version": os_ver, "build": os_build},
+                    transport="local_network" if transport == "localNetwork" else transport,
+                    xcode_destination=xcode_dest,
+                ),
+                None,
             )
-            if lock_proc.returncode != 0 or not lock_json.is_file():
-                return None, (
-                    "PERF-09: BLOCKED — floor-mobile (iPad Air M3) is unreachable over USB/LAN "
-                    "(wake device and confirm same LAN without AP isolation)"
-                )
-            lock_res = json.loads(lock_json.read_text(encoding="utf-8")).get("result", {})
-            if lock_res.get("passcodeRequired") is True:
-                return (
-                    None,
-                    "PERF-09: BLOCKED — floor-mobile (iPad Air M3) is locked; unlock device with Auto-Lock off",
-                )
 
-        dest_proc = _run_cmd(
-            [
-                "xcodebuild",
-                "-project",
-                str(root / "Unpolar.xcodeproj"),
-                "-scheme",
-                "UnpolarIOS",
-                "-showdestinations",
-            ],
-            cwd=root,
-            timeout=60,
-        )
-        dest_match = re.search(
-            r"\{\s*platform:iOS,\s*arch:arm64,\s*id:([^,]+),\s*name:[^}]*iPad[^}]*\}",
-            f"{dest_proc.stdout}\n{dest_proc.stderr}",
-        )
-        if dest_match is None:
-            return None, "PERF-09: BLOCKED — xcodebuild -showdestinations does not list physical iPad Air M3"
-        xcode_dest = f"platform=iOS,id={dest_match.group(1).strip()}"
-    else:
-        xcode_dest = "platform=iOS,id=fixture"
-
-    if not os_ver or not os_build:
-        return None, "PERF-09: BLOCKED — failed to read iPad Air M3 OS version/build from devicectl"
-
-    return (
-        DeviceDescriptor(
-            device_class=FloorDevice.FLOOR_MOBILE.value,
-            device_model=REQUIRED_MOBILE_PRODUCT_TYPE,
-            os_version={"name": "iPadOS", "version": os_ver, "build": os_build},
-            transport="local_network" if transport == "localNetwork" else transport,
-            xcode_destination=xcode_dest,
-        ),
-        None,
+    detail = "; ".join(reasons) if reasons else "no paired iPhone Air (iPhone18,4) or iPad Air M3 (iPad15,3)"
+    return None, (
+        "PERF-09: BLOCKED — required physical floor-mobile (iPhone Air iPhone18,4 or fallback iPad Air M3 iPad15,3) "
+        f"is unavailable ({detail}; never substitute an iOS Simulator)"
     )
 
 
@@ -715,7 +746,7 @@ def _write_blocked_record(
         device_class=device.value,
         device_model="unavailable",
         os_version={
-            "name": "iPadOS" if device is FloorDevice.FLOOR_MOBILE else "macOS",
+            "name": "iOS" if device is FloorDevice.FLOOR_MOBILE else "macOS",
             "version": "unavailable",
             "build": "unavailable",
         },

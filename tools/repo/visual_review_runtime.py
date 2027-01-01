@@ -17,7 +17,7 @@ from .ux_runtime import (
     _export_xcresult_attachments,
     _run_cmd,
     _sanitize_capture_manifest,
-    _select_ipad_air_m3_device,
+    _select_floor_mobile_device,
     sanitize_evidence_text,
 )
 from .visual_check import run_visual_check
@@ -467,12 +467,12 @@ def run_visual_doctor(root: Path, app: AppPlatform) -> tuple[int, dict[str, Any]
     }
     if app == "ios" and sys.platform == "darwin":
         iphone_sim, ipad_sim = _select_ios_simulator_pair(root)
-        _, ipad_label, ipad_err = _select_ipad_air_m3_device(root)
+        _, mobile_label, mobile_err = _select_floor_mobile_device(root)
         info["iphone_simulator"] = f"{iphone_sim[1]} ({iphone_sim[2]})" if iphone_sim else None
         info["ipad_simulator"] = f"{ipad_sim[1]} ({ipad_sim[2]})" if ipad_sim else None
-        info["physical_ipad_air_m3"] = ipad_label if ipad_label else "unavailable"
-        if ipad_err:
-            info["physical_ipad_note"] = "Fallback to iPad Air Simulator (ADR-0078) when offline."
+        info["physical_floor_mobile"] = mobile_label if mobile_label else "unavailable"
+        if mobile_err:
+            info["physical_floor_mobile_note"] = "Fallback to iOS Simulator (ADR-0078, ADR-0099) when offline."
     elif app == "macos" and sys.platform == "darwin":
         info["macos_automation_mode_ready"] = _macos_automation_mode_ready(root)
         info["platform_note"] = MACOS_TEXT_SIZE_NOTE
@@ -543,10 +543,10 @@ def run_visual_review(
                 )
         if app == "ios":
             if "device" in routes:
-                _, ipad_label, ipad_err = _select_ipad_air_m3_device(root)
+                _, mobile_label, mobile_err = _select_floor_mobile_device(root)
                 err_msg = (
-                    "Physical iPad Air M3 visual capture is not implemented in R1 "
-                    f"(device_state={'available' if ipad_label else (ipad_err or 'offline')}); "
+                    "Physical floor-mobile visual capture is not implemented in R1 "
+                    f"(device_state={'available' if mobile_label else (mobile_err or 'offline')}); "
                     "use --routes simulator for ADR-0078 simulated iPhone/iPad capture."
                 )
                 route_records.append(

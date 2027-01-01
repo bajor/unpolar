@@ -278,22 +278,25 @@ fixed before the first submission, after a TestFlight install on the floor
 iPad confirms iPad Air M3 is admitted. Changing them later is a protected
 change to `distribution` after a device measurement.
 
-**Tested devices ([ADR-0065](adr/0065-single-mobile-floor-device.md)).**
+**Tested devices ([ADR-0065](adr/0065-single-mobile-floor-device.md), [ADR-0099](adr/0099-mobile-floor-preference-iphone-air-then-ipad-air-m3.md)).**
 Every required PERF row comes from **two** required physical floor devices:
-**one** mobile (`ios-decision`) floor device — either the floor iPad **or** the
-floor iPhone, never requiring both simultaneously — plus the floor Mac:
+**one** mobile (`ios-decision`) floor device — preferring physical `iPhone Air`
+(`iPhone18,4`) first and falling back to physical `iPad Air M3` (`iPad15,3`)
+when `iPhone Air` is unavailable, never requiring both simultaneously — plus
+the floor Mac:
 
 | Class | Device | Measured identity | Role |
 |---|---|---|---|
-| Floor iPad (mobile floor, default) | iPad Air M3 | `iPad15,3`, iPadOS 27.2.1 (`24B156`); historically iPadOS 26.6.2 (`23G90`) in `M-2026-11`/`M-2026-12` | **Required** (active `floor-mobile` default; satisfies `ios-decision` alone, [ADR-0065](adr/0065-single-mobile-floor-device.md)) |
-| Floor iPhone (mobile floor, optional substitute) | iPhone Air | `iPhone18,4`, iOS 27.2.1 (`24B156`) since 2026-11-26; iOS 27.2 (`24B119`) in M-2026-11-10 and M-2026-11-11 | **Optional / substitute** (may replace floor iPad as `floor-mobile` or run additionally; never blocks a gate when floor iPad runs, [ADR-0065](adr/0065-single-mobile-floor-device.md)) |
+| Floor iPhone (mobile floor, primary default) | iPhone Air | `iPhone18,4`, iOS 27.2.1 (`24B156`) since 2026-11-26; iOS 27.2 (`24B119`) in M-2026-11-10 and M-2026-11-11 | **Required** (active `floor-mobile` priority 1 default; satisfies `ios-decision` alone, [ADR-0065](adr/0065-single-mobile-floor-device.md), [ADR-0099](adr/0099-mobile-floor-preference-iphone-air-then-ipad-air-m3.md)) |
+| Floor iPad (mobile floor, fallback) | iPad Air M3 | `iPad15,3`, iPadOS 27.2.1 (`24B156`); historically iPadOS 26.6.2 (`23G90`) in `M-2026-11`/`M-2026-12` | **Fallback** (automatically used as single `floor-mobile` device when floor iPhone is unavailable; never blocks a gate when floor iPhone runs, [ADR-0065](adr/0065-single-mobile-floor-device.md), [ADR-0099](adr/0099-mobile-floor-preference-iphone-air-then-ipad-air-m3.md)) |
 | Floor Mac | MacBook Air M4 16 GB | `Mac16,12` | **Required** (`macos-decision`); measured |
 
-**[owner decision, 2026-12-10, ADR-0065]** One physical iOS/iPadOS floor device
-(`floor-ipad` or `floor-iphone`, routed in CI as `floor-mobile`) plus
+**[owner decision, 2026-12-10, ADR-0065; amended 2026-12-31, ADR-0099]** One physical iOS/iPadOS floor device
+(`floor-iphone` `iPhone Air` first, falling back to `floor-ipad` `iPad Air M3`, routed as `floor-mobile`) plus
 `floor-mac` is sufficient for all R1/R2 qualification, CI device-lab gates and
-release verification. The required physical mobile floor device (`floor-ipad`,
-iPad Air M3) may be connected **either via a USB cable or over the local
+release verification. The active physical mobile floor device (`floor-iphone`
+iPhone Air or fallback `floor-ipad` iPad Air M3) may be connected **either via
+a USB cable or over the local
 network** (paired `devicectl` / Xcode wireless debugging) and never requires
 USB-only tethering, except that Power Profiler / battery-drain measurements must
 run unplugged over the local network so charging never skews readings.
@@ -512,13 +515,13 @@ publication under 29.8.1). A missing required device row blocks its tier.
 
 | Tier | Trigger | Devices | Checks |
 |---|---|---|---|
-| PR | Applicable product/perf closure ([section 24.2](24-github-actions-automation.md#242-how-selection-works)) | Required physical mobile floor (`floor-mobile`, `iPad Air M3`; `floor-mac` optional for `PERF-09` per [ADR-0073](adr/0073-r1-informational-perf-regressions-and-ipad-only-perf-check.md)) on `main`, nightly, release and perf/engine branches ([ADR-0064](adr/0064-architecture-review-hardening.md)) | PERF-09 (informational deltas in R1); applicable PERF-01 |
+| PR | Applicable product/perf closure ([section 24.2](24-github-actions-automation.md#242-how-selection-works)) | Required physical mobile floor (`floor-mobile`: `iPhone Air` first, `iPad Air M3` fallback per [ADR-0099](adr/0099-mobile-floor-preference-iphone-air-then-ipad-air-m3.md); `floor-mac` optional for `PERF-09` per [ADR-0073](adr/0073-r1-informational-perf-regressions-and-ipad-only-perf-check.md)) on `main`, nightly, release and perf/engine branches ([ADR-0064](adr/0064-architecture-review-hardening.md)) | PERF-09 (informational deltas in R1); applicable PERF-01 |
 | Nightly | Schedule | Required rows (29.5) | PERF-09; applicable PERF-01, PERF-02, MODEL-05 |
 | Release | Release pipeline | Required rows | PERF-09; applicable PERF-01, PERF-02, MODEL-05, sustained run, human Power Profiler review |
 
 ### 29.8.1 R1 pre-publication regression check
 
-**[user requirement, 2026-11-18; amended 2026-12-09 by ADR-0064, 2026-12-10 by ADR-0065, and 2026-12-17 by [ADR-0073](adr/0073-r1-informational-perf-regressions-and-ipad-only-perf-check.md)]** Physical `PERF-09` / `perf-check` runs execute on the required physical mobile floor device (`floor-mobile`, `iPad Air M3` / `iPad15,3`; `floor-mac` is optional in R1) on `main`, nightly, release and explicit perf/engine branches rather than blocking local `pre-push` or docs-only commits. In R1, slowdown deltas past `max_regression_pct` are recorded and reported informationally (requiring `cause` attribution) without blocking merges; merge-blocking regression enforcement moves to R2 card [PERF-R2-01](r2-delivery/tasks/PERF-R2-01-blocking-regression-gate.md). Every change gets a scope decision: app-affecting code, resources, dependencies or build/policy inputs require physical `floor-mobile` checks. A docs-only or pre-app foundation change records `not-applicable` with its actual affected-path evidence; missing tools or results for an app-affecting change on `floor-mobile` are blocked, not not applicable.
+**[user requirement, 2026-11-18; amended 2026-12-09 by ADR-0064, 2026-12-10 by ADR-0065, 2026-12-17 by [ADR-0073](adr/0073-r1-informational-perf-regressions-and-ipad-only-perf-check.md), and 2026-12-31 by [ADR-0099](adr/0099-mobile-floor-preference-iphone-air-then-ipad-air-m3.md)]** Physical `PERF-09` / `perf-check` runs execute on the required physical mobile floor device (`floor-mobile`, single device: `iPhone Air` / `iPhone18,4` first, falling back to `iPad Air M3` / `iPad15,3`; `floor-mac` is optional in R1) on `main`, nightly, release and explicit perf/engine branches rather than blocking local `pre-push` or docs-only commits. In R1, slowdown deltas past `max_regression_pct` are recorded and reported informationally (requiring `cause` attribution) without blocking merges; merge-blocking regression enforcement moves to R2 card [PERF-R2-01](r2-delivery/tasks/PERF-R2-01-blocking-regression-gate.md). Every change gets a scope decision: app-affecting code, resources, dependencies or build/policy inputs require physical `floor-mobile` checks. A docs-only or pre-app foundation change records `not-applicable` with its actual affected-path evidence; missing tools or results for an app-affecting change on `floor-mobile` are blocked, not not applicable.
 
 **[design choice]** Use the existing native Apple measurement tools, performance
 JSON/artifacts and `make check-r1-performance`, not a new evidence service:

@@ -3,7 +3,10 @@ id: "078a"
 trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["069a", "017a"]
-status: Planned
+status: Done
+completed_at: 2026-12-31
+completed_commit: "1c6f6186e36b5fe1b3c22883f7e07c28fa06dbfd"
+completed_ref: "https://entire.com/gh/bajor/-/trails/342/changes/unpolar-inference/46"
 ---
 # 078a. Measure floor-device inference runs (`PERF-11`) and chart each metric
 

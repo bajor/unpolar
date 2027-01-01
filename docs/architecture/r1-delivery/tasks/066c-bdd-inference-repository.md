@@ -78,7 +78,7 @@ Every behavioral check carries `@task-066c`, and A3 carries
 On disposable branches:
 
 - Remove `DecisionContract` from PURE-01's scope: B2 fails.
-- Tag on every merge to `main`: B5 fails.
+- Tag on a docs-only merge to `main`: B5 fails.
 - Allow `swiftlint:disable` without failing `LINT-01`: B1 fails.
 - Add a dependency on `github.com/bajor/unpolar` to the package manifest: A1 fails.
 

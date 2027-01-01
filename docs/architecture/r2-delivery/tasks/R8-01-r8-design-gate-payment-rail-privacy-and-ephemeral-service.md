@@ -4,24 +4,31 @@ id: "R8-01"
 trail: R8-SVC
 release: R8
 repository: github.com/bajor/unpolar-architecture
-depends_on: ["R7-04", "R7-07"]
+depends_on: ["R7-04", "R7-07", "R8-SEC-06"]
 owner_gate: true
 status: Deferred
 ---
 # R8-01. R8 design gate: one-time pricing, payment rail, ephemeral service architecture, and legal/privacy clearance
 
 **[user requirement, 2026-12-26 UTC; Sketch / Deferred to R8; [ADR-0088](../../adr/0088-r6-optional-paid-one-time-automated-personalized-training.md)]**
-Hard pre-implementation owner design gate for Release **R8**. Finalizes and
-obtains owner approval for one-time pricing, payment rail, failure/refund
-policy, hosted ephemeral training service topology, wire schemas, and GDPR
-Art. 9 / Apple App Privacy clearance before any R8 implementation card
-(`R8-02`..`R8-05`) begins.
+Hard pre-implementation owner design gate for Release **R8**, building on the
+owner-approved R8 Security Architecture and materialized `R8-SEC-IMPL-*`
+backlog from
+[R8-SEC-06](R8-SEC-06-r8-security-synthesis-and-implementation-backlog-expansion.md).
+Finalizes and obtains owner approval for one-time pricing, payment rail,
+failure/refund policy, hosted ephemeral training service topology, wire
+schemas, and GDPR Art. 9 / Apple App Privacy clearance before any R8
+implementation card (`R8-02`..`R8-05` and materialized `R8-SEC-IMPL-*` cards)
+begins.
 
 ## Read first
 
 - [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
   [ADR-0087](../../adr/0087-r5-local-opt-in-collection-ai-attribution-and-generalization-guard.md),
   and [ADR-0088](../../adr/0088-r6-optional-paid-one-time-automated-personalized-training.md)
+- [Task R8-SEC-01](R8-SEC-01-r8-security-threat-model-and-payment-data-unlinkability.md)
+  through [Task R8-SEC-06](R8-SEC-06-r8-security-synthesis-and-implementation-backlog-expansion.md)
+  (R8 security analyses, invariants, and materialized `R8-SEC-IMPL-*` backlog)
 - [Task R7-04](R7-04-r7-user-self-export-and-data-ui-copy-ai-instructions.md)
   and [Task R7-07](R7-07-r7-end-to-end-user-finetuning-workflow-and-qualification.md)
 - [Section 2: Product requirements](../../02-product-business-architecture.md#stable-requirement-references)
@@ -35,7 +42,9 @@ Art. 9 / Apple App Privacy clearance before any R8 implementation card
 1. **One-time pricing, payment rail, and refund/withholding policy:**
    - Choose and record with owner sign-off the one-time pay-per-run payment
      rail (e.g., StoreKit 2 consumable IAP vs Apple-Review-compliant external
-     web checkout, strictly zero subscriptions and zero paywalling of R1–R7).
+     web checkout, strictly zero subscriptions and zero paywalling of R1–R7),
+     enforcing the payment-to-data unlinkability boundary locked in
+     `R8-SEC-01` / `R8-SEC-06`.
    - Define the per-run unit economics (covering ephemeral GPU compute for
      fine-tuning **and** local self-hosted teacher-model inference for data
      labeling and candidate verification, plus payment fees) and exact
@@ -51,11 +60,17 @@ Art. 9 / Apple App Privacy clearance before any R8 implementation card
      has zero compile/build dependency on it.
    - Reconcile the macOS host requirement of `scrub`, `check`/`decisions
      qualify`, and `package` ([section 8.11](../../08-ml-architecture.md#811-open-source-training-framework)
-     rule 4) with per-job isolation (`EPH-01`): decide either (a) a portable
-     Linux `scrub` (with `PRIV-01` parity fixtures) + Rust `decisions qualify`
-     + `package` worker path, or (b) an explicit two-stage Linux GPU +
-     dedicated macOS host topology with verified per-job ephemeral VM/snapshot
-     wipe/reset between jobs under `EPH-01`.
+     rule 4) with per-job isolation and **operator exclusion** (`EPH-01`)
+     following the compute-isolation decision locked in `R8-SEC-03` /
+     `R8-SEC-06`: **every host or stage that processes plaintext user data or
+     unencrypted personalized weights MUST satisfy the same operator-exclusion
+     invariant during execution** (post-run wipe alone is insufficient). Adopt
+     either (a) a single-enclave portable Linux `scrub` (with `PRIV-01` parity
+     fixtures) + Rust `decisions qualify` + client-key-encrypted `package`
+     worker path, or (b) a two-stage Linux GPU + macOS topology **only** if
+     the macOS stage satisfies the same attested operator-exclusion invariant
+     locked in `R8-SEC-06` plus verified per-job ephemeral wipe/reset under
+     `EPH-01`; block R8 if no supported topology meets operator exclusion.
    - **Shared local self-hosted open-weights teacher pins (mandatory, zero data
      leakage):** adopt the **exact same single shared release-manifest pins**
      defined in `R7-01` for `labeling_teacher` (data labeling / `ATTR-01`) and
@@ -84,9 +99,13 @@ Art. 9 / Apple App Privacy clearance before any R8 implementation card
      `labeling_teacher` and `verification_teacher` weights (`LIC-01`), (3)
      `R7-01` `LIC-01`-approved multi-domain unseen-question EN+PL and HateCheck
      EN+PL evaluation suites, (4) pinned `decisions qualify` binary
-     (`unpolar-inference`, `TOOL-01`), and (5) pinned `local-training scrub`
-     redaction configuration plus pre-installed OS NaturalLanguage assets
-     (zero `NLTagger.requestAssets` calls at job time, matching `PRIV-01`).
+     (`unpolar-inference`, `TOOL-01`), and (5) topology-specific
+     `local-training scrub` redaction assets: pinned portable Linux redaction
+     assets + `PRIV-01` parity fixtures when the all-Linux single-enclave path
+     is chosen, or pinned redaction configuration + pre-installed OS
+     NaturalLanguage assets (zero `NLTagger.requestAssets` calls at job time,
+     matching `PRIV-01`) strictly if an operator-excluded macOS stage is
+     selected.
      Lock the worker's **default-deny outbound network policy** under `EPH-01`, allowlisting strictly the
      internal orchestrator callback channel (progress events + encrypted
      artifact return) and, if two-stage Linux GPU + macOS topology is chosen,
@@ -105,10 +124,12 @@ Art. 9 / Apple App Privacy clearance before any R8 implementation card
      and the short bounded delivery TTL for the finished model bundle
      (`EPH-01`).
 3. **Versioned R8 wire, signing/provenance, and `PRIV-03` schemas (`docs/specs/`):**
-   - Publish `docs/specs/r7-training-job.schema.json` covering the encrypted
-     upload envelope (reusing `r6-local-export.schema.json` + SHA-256 digest
-     plus requested target platform profiles for optional/required
-     export-tailored vocabulary trimming per
+   - Publish `docs/specs/r7-training-job.schema.json` covering the
+     application-layer encrypted upload envelope and attestation/key-exchange
+     fields locked in `R8-SEC-02` / `R8-SEC-06` (wrapping
+     `r6-local-export.schema.json` + SHA-256 digest plus requested target
+     platform profiles for optional/required export-tailored vocabulary
+     trimming per
      [section 36.2.2](../../36-custom-model-verification-and-import.md#3622-export-tailored-vocabulary-trimming-in-r7r8-personal-fine-tuning)),
      job status transitions (including GDPR Art. 7(3) mid-run cancellation),
      quarantine and **Generalization & Local-Teacher Verification Report**
@@ -119,11 +140,14 @@ Art. 9 / Apple App Privacy clearance before any R8 implementation card
      `withholding_code` following `R7-01` precedence (`insufficient_pairs` > `meas04_and_teacher_failed` > `meas04_degraded` >
      `teacher_verification_failed`), and model download manifest compatible
      with `ModelArtifactSource` (`BYOM-04` / `077`).
-   - Decide R8 bundle authentication/provenance (keeping offline `MODEL-06`
-     project release keys off any online R8 server: e.g., digest-verified
-     user-personalized provenance badge vs dedicated short-lived transport MAC)
-     and confirm `PRIV-03` App Group `Sensitive/` storage + `041a` local reset
-     for `PaidJobSession`, `PerRunTransferConsent`, and staged downloads.
+   - Require the attested worker-and-job cryptographic return authentication
+     binding locked in `R8-SEC-02` / `R8-SEC-06` in `r7-training-job.schema.json`
+     (keeping offline `MODEL-06` project release keys off any online R8 server;
+     treat the UI user-personalized provenance badge strictly as separate
+     provenance metadata, never as a substitute for attested worker/job
+     authentication), and confirm `PRIV-03` App Group `Sensitive/` storage +
+     `041a` local reset for `PaidJobSession`, `PerRunTransferConsent`, and
+     staged downloads.
 4. **R8 legal, third-party post-author GDPR Art. 6/9, processor, and Apple App Privacy clearance (`LEGAL-01`):**
    - Draft and approve R8 Terms of Use, Privacy Policy, per-run transfer
      consent wording (explicitly disclosing political-opinion GDPR Art. 9
@@ -153,10 +177,14 @@ Art. 9 / Apple App Privacy clearance before any R8 implementation card
   both teacher models share the single `R7-01` release-manifest pin with
   `LIC-01` commercial + output-use approval, the complete pre-staged artifact
   inventory (starting weights, both teachers, `MEAS-04` suites, `decisions
-  qualify`, and pinned `scrub` config + pre-installed NaturalLanguage assets)
-  and default-deny egress allowlist are locked, every open decision above has
-  an explicit owner sign-off, and `R8-02`..`R8-05` stay `Deferred` until
-  `R8-01` closes.
+  qualify`, and topology-specific pinned `scrub` assets — portable Linux
+  redaction assets + `PRIV-01` parity evidence for all-Linux, or pre-installed
+  NaturalLanguage assets strictly if an operator-excluded macOS stage is
+  selected) and default-deny egress allowlist are locked, every `R8-SEC-06`
+  security decision and residual-risk disclosure is incorporated into the
+  schemas, unit economics, and DPIA, every open decision above has an explicit
+  owner sign-off, and `R8-02`..`R8-05` plus materialized `R8-SEC-IMPL-*` cards
+  stay `Deferred` until `R8-SEC-06` and `R8-01` close.
 
 ## Stop conditions
 

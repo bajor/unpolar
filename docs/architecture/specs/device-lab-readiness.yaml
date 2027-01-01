@@ -28,8 +28,8 @@ required_local_devices:
     device_class: floor-ipad
     marketing_name: "iPad Air M3"
     product_type: "iPad15,3"
-    optional_substitute_class: floor-iphone
-    optional_substitute_product_type: "iPhone18,4"
+    preferred_primary_class: floor-iphone
+    preferred_primary_product_type: "iPhone18,4"
     is_simulator: false
     os_version: "27.2.1"
     os_build: "24B156"
@@ -38,7 +38,7 @@ required_local_devices:
     subchecks:
       connection:
         status: ready
-        observed: "Physical iPad15,3 reachable via localNetwork; CoreDevice wireless tunnel connects on demand."
+        observed: "Physical iPad15,3 reachable via localNetwork; CoreDevice wireless tunnel connects on demand (recorded on 2026-12-11; ADR-0099 subsequently sets live selection priority to iPhone18,4 first, iPad15,3 fallback)."
       pairing:
         status: ready
         observed: "pairingState=paired"
@@ -130,18 +130,21 @@ delegated_ci_rows:
 optional_third_device:
   device_id: floor-mobile-second
   device_class: floor-iphone
-  marketing_name: "iPhone 17"
+  marketing_name: "iPhone Air"
   product_type: "iPhone18,4"
   is_simulator: false
   status: pending_owner_pairing
-  required_for_r1_floor: false  # ADR-0065: iPad Air M3 satisfies required floor-mobile alone
+  required_for_r1_floor: false  # ADR-0065 & ADR-0099: single physical floor-mobile (live selection prefers iPhone Air first, iPad Air M3 fallback)
   required_for_r2_3device_baseline: true_unless_pol01_waiver
   contingency_policy: >-
-    Optional during R1 and R2 PR/Nightly runs (floor-mobile-second is run: optional
-    in engine-perf-matrix.example.yaml). For the frozen 3-device baselines in 065a,
-    O15, and REL-R2-01, either pair physical iPhone18,4 to the lab Mac before the
-    baseline capture or record an explicit maintainer-approved POL-01 waiver reducing
-    the frozen baseline to the 2 active owned floor devices (floor-ipad + floor-mac)
-    with a documented follow-up note in unpolar-performance.
+    Historical 2026-12-11 readiness record captured iPad15,3; ADR-0099 sets live
+    single-device floor-mobile selection priority to iPhone18,4 first with
+    iPad15,3 fallback. Optional as a second simultaneous device during R1 and R2
+    PR/Nightly runs (floor-mobile-second is run: optional in
+    engine-perf-matrix.example.yaml). For the frozen 3-device baselines in 065a,
+    O15, and REL-R2-01, either run both paired mobile devices or record an
+    explicit maintainer-approved POL-01 waiver reducing the frozen baseline to
+    the 2 active floor devices (floor-mobile + floor-mac) with a documented
+    follow-up note in unpolar-performance.
   next_owner_actions:
-    - "Pair physical iPhone18,4 with the lab Mac and enable Developer Mode before running 065a / O15 / REL-R2-01 if capturing the 3-device baseline; otherwise sign off the 2-device POL-01 waiver."
+    - "Run live device_lab_preflight.py with iPhone Air (iPhone18,4) unlocked when refreshing this historical 2026-12-11 record; for 065a / O15 / REL-R2-01, run both paired mobile devices or sign off the 2-device POL-01 waiver."

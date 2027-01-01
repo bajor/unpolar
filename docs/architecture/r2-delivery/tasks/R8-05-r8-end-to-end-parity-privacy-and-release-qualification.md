@@ -4,7 +4,7 @@ id: "R8-05"
 trail: R8-APP
 release: R8
 repository: github.com/bajor/unpolar
-depends_on: ["R8-03", "R8-04"]
+depends_on: ["R8-03", "R8-04", "R8-SEC-07"]
 owner_gate: true
 status: Deferred
 ---
@@ -18,6 +18,9 @@ compliance before shipping R8.
 
 ## Read first
 
+- [Task R8-SEC-06](R8-SEC-06-r8-security-synthesis-and-implementation-backlog-expansion.md)
+  and [Task R8-SEC-07](R8-SEC-07-r8-security-implementation-verification-red-team-and-purge-audit.md)
+  (security backlog closure, red-team, and forensic zero-retention audit)
 - [Task R8-01](R8-01-r8-design-gate-payment-rail-privacy-and-ephemeral-service.md),
   [Task R8-02](R8-02-r8-headless-containerized-r7-pipeline-parity.md),
   [Task R8-03](R8-03-r8-ephemeral-managed-training-orchestrator-and-purge.md),
@@ -59,9 +62,11 @@ compliance before shipping R8.
      Review 3.1.1 / 5.1.1, GDPR Art. 6/9, Art. 28 processors, and zero
      subscriptions).
 3. **Owner release authorization:**
-   - Record full verification evidence (`PAID-01`, `EPH-01`, `FREE-01`,
-     `OSS-01`, `SEC-01`, `LEGAL-01`, `REL-01`, `APP-01`) and obtain explicit
-     owner authorization before publishing R8.
+   - Confirm [R8-SEC-07](R8-SEC-07-r8-security-implementation-verification-red-team-and-purge-audit.md)
+     passed with every materialized `R8-SEC-IMPL-*` card closed, record full
+     verification evidence (`PAID-01`, `EPH-01`, `FREE-01`, `OSS-01`,
+     `SEC-01`, `LEGAL-01`, `REL-01`, `APP-01`), and obtain explicit owner
+     authorization before publishing R8.
 
 ## Verification and acceptance
 
@@ -71,7 +76,7 @@ compliance before shipping R8.
 
 ## Stop conditions
 
-Do not ship R8 without signed `r7-release-assessment.yaml`, verified
-zero-retention purge and default-deny egress-allowlist local-teacher execution
-(`EPH-01`), confirmed offline DIY R7 parity (`PAID-01`), and explicit
-owner authorization.
+Do not ship R8 without green `R8-SEC-07` security audit sign-off, signed
+`r7-release-assessment.yaml`, verified zero-retention purge and default-deny
+egress-allowlist local-teacher execution (`EPH-01`), confirmed offline DIY R7
+parity (`PAID-01`), and explicit owner authorization.

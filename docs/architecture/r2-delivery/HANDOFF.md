@@ -30,8 +30,8 @@ frozen `B0-R1-065a` baseline on `unpolar-performance`). R2 is unblocked from
 
 1. Verify `065` and `065a` are `status: Done` in `docs/r1-delivery/tasks/`.
 2. Use `active_r2_cards` in the [delivery contract](../specs/r2-delivery-contract.yaml).
-   Change all 25 cards under `docs/r2-delivery/tasks/` from `Deferred` to
-   `Planned`, including `CLASS-R2-01`, `RULESET-R2-01` and `DEV-REACH-R2-01`.
+   Change all 28 cards under `docs/r2-delivery/tasks/` from `Deferred` to
+   `Planned`, including `ENG-CLI-01`..`ENG-CLI-03`, `CLASS-R2-01`, `RULESET-R2-01` and `DEV-REACH-R2-01`.
    The seven cards in `optimization_r2` are already planned.
 3. Update this handoff to reflect active R2 delivery. Run
    `next_ticket.py --release R2 --check` and `verify_architecture.py all`.

@@ -47,7 +47,7 @@ Verify separate result bundles and metadata exist under:
 - Real Safari end-to-end tests (`@device` tests in
   `UnpolarIOSSafariFixtureRouteTests` and `UnpolarMacOSSafariFixtureRouteTests`)
   require signed Debug builds and real Safari extension enablement on physical
-  `iPad Air M3` (`floor-mobile`) or unlocked `floor-mac`, and are skipped during
+  `floor-mobile` (`iPhone Air` first, `iPad Air M3` fallback per `ADR-0099`) or unlocked `floor-mac`, and are skipped during
   plain simulator `APL-01` runs.
 - Supplying an empty `--selector ""` or a missing/placeholder destination fails
   closed (`B3`).

@@ -152,17 +152,32 @@ and task 008 synchronizes `architecture.lock.json` into `github.com/bajor/unpola
 6. Run the maintained relevant local CI gate, not just a smoke test. Once present,
    this includes `make check-fast`, `make check`, and the task's native, fixture
    or performance commands. Every native command uses an explicit destination.
-7. For Apple and Safari tasks, follow the mandatory 3-stage verification
+7. **Mac-free Rust, Rex Linux offload, and Mac disk preflight (`ADR-0100`):**
+   Never install or run a local Rust toolchain (`rustc`, `cargo`, `rustup`,
+   `rust-analyzer`) on `floor-mac`. Offload all Rust workloads and all
+   Linux-testable checks (Python, Node/TypeScript/pnpm/Vitest/ESLint,
+   architecture/contract checks, static site builds, `check-fast-portable`) to
+   `linux-opt-host` via Rex (`$UNPOLAR_LINUX_HOST`, `tools/rex-offload`, and
+   auto-offloading `Makefile` targets) so `floor-mac` stays dedicated to
+   Apple-native builds, Safari, Metal, Simulator, and physical `floor-mobile`
+   runs. Before executing Apple-native builds/tests on `floor-mac`, run
+   `tools/rex-offload --mac-preflight` to enforce zero local Rust and
+   auto-prune stale `> 12h` artifacts/caches whenever disk space is low
+   (`< 15 GiB`, hard fail `< 5 GiB`).
+8. For Apple and Safari tasks, follow the mandatory 3-stage verification
    sequence: (1) run fast host checks (SwiftPM, Vitest, Python), then (2) run
    simulator `xcodebuild` build and unit/layout checks, then (3) run physical
-   verification on `iPad Air M3` (connected via USB cable or over the local
-   network with auto-lock disabled; keep Mac and iPad on the same LAN without
-   AP isolation for wireless runs) and `floor-mac`. Do not spend physical
-   device cycles before stages 1 and 2 pass. Record unavailable and documented
-   remote-only checks separately. When `iPad Air M3` is not available,
+   verification on **one** `floor-mobile` device — **`iPhone Air` (`iPhone18,4`)
+   first, falling back to `iPad Air M3` (`iPad15,3`)** if `iPhone Air` is
+   unavailable ([ADR-0099](../adr/0099-mobile-floor-preference-iphone-air-then-ipad-air-m3.md);
+   connected via USB cable or over the local network with auto-lock disabled;
+   keep Mac and mobile device on the same LAN without AP isolation for wireless
+   runs) — and `floor-mac`. Do not spend physical device cycles before stages 1
+   and 2 pass. Record unavailable and documented remote-only checks separately.
+   When neither physical `iPhone Air` nor physical `iPad Air M3` is available,
    run the task's functional device checks on the Mac's iOS Simulator
-   (`iPad Air 11-inch (M3)`, `iPhone Air`) and record them as `simulated`;
-   the checks listed in point 2 of
+   (`iPhone Air`, or `iPad Air 11-inch (M3)` for iPad-specific layout checks)
+   and record them as `simulated`; the checks listed in point 2 of
    [ADR-0078](../adr/0078-simulator-fallback-for-functional-device-checks.md)
    never fall back.
 

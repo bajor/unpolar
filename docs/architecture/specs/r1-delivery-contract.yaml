@@ -49,7 +49,7 @@ r1_core_obligations:
     portion: distribution-only device restriction and two-device physical floor
     owner_module: platform-apple
     owner_repositories: [github.com/bajor/unpolar]
-    acceptance_case: Distribution archives declare arm64 macOS, iphone-performance-gaming-tier iOS/iPadOS, and deployment target 26.0 with zero in-app device checks; required physical evidence runs on floor-mobile (iPad Air M3) and floor-mac (MacBook Air M4).
+    acceptance_case: Distribution archives declare arm64 macOS, iphone-performance-gaming-tier iOS/iPadOS, and deployment target 26.0 with zero in-app device checks; required physical evidence runs on floor-mobile (iPhone Air first, iPad Air M3 fallback) and floor-mac (MacBook Air M4).
     gates: [DEV-01, APL-01, PERF-01, PERF-02]
     tasks: ["017a", "018", "022", "071a", "078", "079", "063"]
   - req_id: REQ-NO-COLLECTION
@@ -534,7 +534,7 @@ bootstrap_gate_introduction:
     introducing_card: P09
     consuming_cards: ["026a", "079", "063"]
     prerequisites: {kind: physical_canary, needs_real_target: true, needs_physical_canary: true}
-    rationale: Requires runnable app targets (018) plus verified local physical floor-mobile (iPad Air M3) and floor-mac devices (017a) enforced locally via device-perf skill and pre-push hook (ADR-0092).
+    rationale: Requires runnable app targets (018) plus verified local physical floor-mobile (iPhone Air first, iPad Air M3 fallback) and floor-mac devices (017a) enforced locally via device-perf skill and pre-push hook (ADR-0092, ADR-0099).
   - gate_id: PRIV-03
     introducing_card: "031"
     consuming_cards: ["032", "038", "040a", "057", "063"]
@@ -646,7 +646,7 @@ bootstrap_gate_introduction:
     introducing_card: "078"
     consuming_cards: ["078a", "078b", "072a", "079", "063"]
     prerequisites: {kind: physical_canary, needs_real_target: true, needs_physical_canary: true}
-    rationale: Requires production BasalRuntime and Safari handler harness running on physical floor-mobile (iPad Air M3) and floor-mac to qualify peak footprint and latency.
+    rationale: Requires production BasalRuntime and Safari handler harness running on physical floor-mobile (iPhone Air first, iPad Air M3 fallback) and floor-mac to qualify peak footprint and latency.
   - gate_id: HIST-01
     introducing_card: "069a"
     consuming_cards: ["078a", "078b", "072a", "063"]
@@ -815,7 +815,7 @@ open_decisions_and_gates:
   - id: OD-017a
     owner_card: "017a"
     kind: physical_readiness
-    summary: Verify local floor-mobile (iPad Air M3) and floor-mac devicectl readiness, Mac Development signing, and OS lockfile.
+    summary: Verify local floor-mobile (iPhone Air first, iPad Air M3 fallback) and floor-mac devicectl readiness, Mac Development signing, and OS lockfile.
   - id: OD-023
     owner_card: "023"
     kind: physical_qualification

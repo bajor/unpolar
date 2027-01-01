@@ -3,7 +3,10 @@ id: "082a"
 trail: J
 repository: github.com/bajor/unpolar
 depends_on: ["042", "045a", "081", "082"]
-status: Planned
+status: Done
+completed_at: 2026-12-30
+completed_commit: "9933de564a111f2fe179545ac0798895dae84aaa"
+completed_ref: "https://entire.com/gh/bajor/-/trails/333/changes/unpolar/59"
 ---
 # 082a. Run imported sites through the pinned engine
 

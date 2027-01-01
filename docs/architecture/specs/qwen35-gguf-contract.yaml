@@ -57,17 +57,17 @@ file_quant_recipes:
     description: "Uniform 8-bit quantization; norms, biases, and SSM decay vectors remain F32."
     default_weight_format: Q8_0
     allowed_tensor_types: [F32, F16, BF16, Q8_0]
-    profiles: [ios-decision, macos-decision, macos-cpu-ref]
+    profiles: [ios-decision, macos-decision, macos-cpu-ref, linux-cpu-dev]
   Q5_K_M:
     description: "Mixed 5-bit k-quant super-block recipe with Q6_K protection on sensitive attention/FFN/embedding tensors."
     default_weight_format: Q5_K
     allowed_tensor_types: [F32, F16, BF16, Q8_0, Q6_K, Q5_K]
-    profiles: [ios-decision, macos-cpu-ref]
+    profiles: [ios-decision, macos-cpu-ref, linux-cpu-dev]
   Q4_K_M:
     description: "Mixed 4-bit k-quant super-block recipe with Q6_K/Q5_K protection on sensitive attention/FFN/embedding tensors."
     default_weight_format: Q4_K
     allowed_tensor_types: [F32, F16, BF16, Q8_0, Q6_K, Q5_K, Q4_K]
-    profiles: [ios-decision, macos-cpu-ref]
+    profiles: [ios-decision, macos-cpu-ref, linux-cpu-dev]
 
 # Required GGUF v3 header metadata keys validated by unpolar-admission before mmap.
 # Verified against real basal-omni-pico-Q8_0.gguf and llama.cpp@b12110 src/llama-arch.cpp.
@@ -362,6 +362,17 @@ debug_tap:
       layer_out_min_cosine_sim: 0.999
       centered_option_logit_max_abs_diff: 1.0e-2
   comparison_metrics: [max_abs_diff, l2_rel_err, cosine_sim]
+  snapshot_record_schema:  # shared contract frozen by ENG-04c and read by ENG-CLI-03 `unpolar-dev debug-tap-diff`
+    capture_partition_fields: [model_sha256, profile, backend, device_model, kernel_tag]  # snapshot-selection and host/kernel provenance metadata separating runs within a per-host reference file (excluded from cross-backend replay equality)
+    capture_key: [model_sha256, profile, backend, device_model, kernel_tag, session_id, prompt_order_index, prompt_id, phase, chunk_index, question_index, layer_index, tap_name]  # unique tap record identity
+    alignment_key: [model_sha256, session_id, prompt_order_index, prompt_id, phase, chunk_index, question_index, layer_index, tap_name]  # cross-backend comparison aligns candidate (profile, backend) against reference (--ref-profile, --ref-backend) on these fields
+    replay_input_fields: [model_sha256, session_id, prompt_order_index, prompt_id, prompt_language, prefix_reuse_strategy, initial_cache_state, input_token_ids, state_end, question_token_spans, option_code_ids, n_ubatch, n_batch]  # profile- and backend-independent execution inputs (including prefix_reuse_strategy in {"DualSlotCopy","SystemPrefix3Slot"} and initial_cache_state in {"clean","warm_sys_prefix"}) stored once per header so Metal-vs-CPU comparisons compare only execution inputs for replay equality
+    required_fields: [capture_key, shape, slice_spec, values_f32, l2_norm, min, max, nan_inf_count]
+    slice_selection:
+      default_layer_taps: "last_token_first_256_f32"  # first min(256, dim0) F32 elements at the last sequence position of the chunk for token_embd, attn_norm, gdn_out, gqa_out, ffn_out, l_out, and output_norm
+      lm_head_sliced: "all_option_logits_f32"  # full 2..5 option logits in option-code order
+      lm_head_full: "option_plus_ref_top16_by_token_id_f32"  # option logits plus logits indexed by the reference snapshot's exact top-16 token_ids (aligned strictly by token_id, never by list position; candidate top-16 membership/rank changes are reported separately as `top16_membership_delta`, and any missing reference token_id fails closed)
+    mismatch_rejection: "fail_closed_on_alignment_key_replay_input_shape_slice_spec_mismatch_or_zero_comparable_records"
   reference_fixture_pattern: "perf/debug-tap-ref-b12110-{floor-mobile,floor-mac}.jsonl"  # frozen in ENG-04c under POL-01 (outside contract/)
   cli_command: "decisions debug-tap-compare"
 

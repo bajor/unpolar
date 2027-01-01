@@ -203,6 +203,116 @@ class P09BaselineAndToleranceGuardsTests(unittest.TestCase):
             (repo / bad_ref_fail).unlink()
             self.assertTrue(json.loads((repo / tight_rel).read_text(encoding="utf-8"))["baseline_record"] == main_base)
 
+    def test_floor_mobile_detection_prefers_iphone_air_then_falls_back_to_ipad_air_m3(self) -> None:
+        """@task-P09 @entry-perf-20261231-01: ADR-0099 _detect_floor_mobile prefers physical iPhone Air (iPhone18,4) before iPad Air M3 (iPad15,3) and blocks when neither is available."""
+        from tools.repo.device_lab import FloorDevice
+        from tools.repo.perf_runner import _match_physical_ios_destination, detect_floor_device
+
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            both_json = td / "both.json"
+            both_json.write_text(
+                json.dumps(
+                    {
+                        "result": {
+                            "devices": [
+                                {
+                                    "identifier": "ipad-core-id",
+                                    "hardwareProperties": {
+                                        "productType": "iPad15,3",
+                                        "platform": "iOS",
+                                        "reality": "physical",
+                                        "udid": "IPAD-UDID",
+                                    },
+                                    "deviceProperties": {
+                                        "developerModeStatus": "enabled",
+                                        "osVersionNumber": "27.2.1",
+                                        "osBuildUpdate": "24B156",
+                                    },
+                                    "connectionProperties": {"pairingState": "paired", "transportType": "localNetwork"},
+                                },
+                                {
+                                    "identifier": "iphone-core-id",
+                                    "hardwareProperties": {
+                                        "productType": "iPhone18,4",
+                                        "platform": "iOS",
+                                        "reality": "physical",
+                                        "udid": "IPHONE-UDID",
+                                    },
+                                    "deviceProperties": {
+                                        "developerModeStatus": "enabled",
+                                        "osVersionNumber": "27.2.1",
+                                        "osBuildUpdate": "24B156",
+                                    },
+                                    "connectionProperties": {"pairingState": "paired", "transportType": "localNetwork"},
+                                },
+                            ]
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            desc, err = detect_floor_device(td, FloorDevice.FLOOR_MOBILE, devicectl_json=both_json)
+            self.assertIsNone(err)
+            assert desc is not None
+            self.assertEqual(desc.device_model, "iPhone18,4")
+            self.assertEqual(desc.os_version["name"], "iOS")
+
+            ipad_only_json = td / "ipad_only.json"
+            ipad_only_json.write_text(
+                json.dumps(
+                    {
+                        "result": {
+                            "devices": [
+                                {
+                                    "identifier": "ipad-core-id",
+                                    "hardwareProperties": {
+                                        "productType": "iPad15,3",
+                                        "platform": "iOS",
+                                        "reality": "physical",
+                                        "udid": "IPAD-UDID",
+                                    },
+                                    "deviceProperties": {
+                                        "developerModeStatus": "enabled",
+                                        "osVersionNumber": "27.2.1",
+                                        "osBuildUpdate": "24B156",
+                                    },
+                                    "connectionProperties": {"pairingState": "paired", "transportType": "localNetwork"},
+                                }
+                            ]
+                        }
+                    }
+                ),
+                encoding="utf-8",
+            )
+            desc_ipad, err_ipad = detect_floor_device(td, FloorDevice.FLOOR_MOBILE, devicectl_json=ipad_only_json)
+            self.assertIsNone(err_ipad)
+            assert desc_ipad is not None
+            self.assertEqual(desc_ipad.device_model, "iPad15,3")
+            self.assertEqual(desc_ipad.os_version["name"], "iPadOS")
+
+            none_json = td / "none.json"
+            none_json.write_text(json.dumps({"result": {"devices": []}}), encoding="utf-8")
+            desc_none, err_none = detect_floor_device(td, FloorDevice.FLOOR_MOBILE, devicectl_json=none_json)
+            self.assertIsNone(desc_none)
+            self.assertIsNotNone(err_none)
+            assert err_none is not None
+            self.assertIn("iPhone18,4", err_none)
+            self.assertIn("iPad15,3", err_none)
+
+            # Destination matching must use UDID/CoreDevice ID (independent of user-assigned device name).
+            dest_out = (
+                "Available destinations:\n"
+                "  { platform:iOS, arch:arm64, id:00008140-0011223344556677, name:android M }\n"
+                "Ineligible destinations:\n"
+                "  { platform:iOS, arch:arm64, id:00008140-9999999999999999, name:iPad (2), error:offline }\n"
+            )
+            self.assertEqual(
+                _match_physical_ios_destination(dest_out, {"00008140-0011223344556677"}),
+                "platform=iOS,id=00008140-0011223344556677",
+            )
+            self.assertIsNone(_match_physical_ios_destination(dest_out, {"00008140-9999999999999999"}))
+
 
 if __name__ == "__main__":
     unittest.main()

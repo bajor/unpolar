@@ -3,7 +3,10 @@ id: "069a"
 trail: I
 repository: github.com/bajor/unpolar-inference
 depends_on: ["078p"]
-status: Planned
+status: Done
+completed_at: 2026-12-30
+completed_commit: "c9b0f661e072685efc239568d126c6d5e6af7e1d"
+completed_ref: "https://entire.com/gh/bajor/-/trails/338/changes/unpolar-inference/45"
 ---
 # 069a. Record inference metrics with time and commit for perf-gated runs
 

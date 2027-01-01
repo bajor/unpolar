@@ -10,7 +10,7 @@ entry_prerequisites:
 
 activation_checklist_after_065a:
   - "Confirm 065 (R1 TestFlight beta) and 065a (frozen B0-R1-065a baseline on unpolar-performance) are status: Done."
-  - "Flip all 25 R2 cards in docs/r2-delivery/tasks/ listed in active_r2_cards below from status: Deferred to status: Planned (O12a–O12d, O12, O14, O15 already carry status: Planned in docs/optimization-delivery/tasks/; O12a–O12d unblock directly from ENG-05 and OPT-GUARD-R2-01 and feed consolidated O12 with O09..O11/O13 as optional inputs, while O01..O11/O13 remain runnable independently via `--release OPT`)."
+  - "Flip all 28 R2 cards in docs/r2-delivery/tasks/ listed in active_r2_cards below from status: Deferred to status: Planned (O12a–O12d, O12, O14, O15 already carry status: Planned in docs/optimization-delivery/tasks/; O12a–O12d unblock directly from ENG-05 and OPT-GUARD-R2-01 and feed consolidated O12 with O09..O11/O13 as optional inputs, while O01..O11/O13 remain runnable independently via `--release OPT`)."
   - "Update docs/r2-delivery/HANDOFF.md state from idle (awaiting 065a) to active R2 delivery."
   - "Run python3 .agents/skills/implement-next-r1-ticket/scripts/next_ticket.py --release R2 --check and python3 .agents/skills/verify-unpolar-architecture/scripts/verify_architecture.py all."
 
@@ -39,8 +39,11 @@ active_r2_cards:
     - FV-02
     - ENG-03
     - ENG-04
+    - ENG-CLI-01
+    - ENG-CLI-02
     - ENG-04b
     - ENG-04c
+    - ENG-CLI-03
     - PERF-R2-02
     - FV-03
     - CLASS-R2-01

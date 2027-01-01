@@ -45,8 +45,8 @@ toolchain:
   test_panic: unwind  # keeps proptest panic catching and #[should_panic] working in dev/test
   ios_deployment_target: "26.0"
   macos_deployment_target: "26.0"
-  forbidden_release_features: [debug-tap, dev-telemetry]  # enforced by BUILD-01 (check-config / verify-artifact); DebugTap and PhaseTimingsUs clock telemetry allowed ONLY in local dev/test/bench/ENG-04c/PERF-13 — NEVER shipped to users (zero user tracking by construction)
-  global_tracking_alloc_rule: "non-default Cargo feature `global-tracking-alloc` enabled ONLY by the top-level FFI staticlib/cdylib or bench binary (never library crates, avoiding E0152, and never combined with ASan/TSan)"
+  forbidden_release_features: [debug-tap, dev-telemetry, strict-alloc-audit]  # enforced by BUILD-01 (check-config / verify-artifact); DebugTap, PhaseTimingsUs clock telemetry, and fail-closed strict-alloc-audit assertions are allowed ONLY in local dev/test/bench/ENG-04c/PERF-13 — NEVER shipped to users (while `unpolar-ffi/global-tracking-alloc` stays allowed in fail-open + atomic counter prod mode)
+  global_tracking_alloc_rule: "shared production+dev `TrackingSystemAlloc` + `HotPathGuard` type lives in `crates/unpolar-arena` behind opt-in feature `tracking-alloc` (keeping `unpolar-arena` default `#![no_std]` untouched); `#[global_allocator]` registration is enabled ONLY by a top-level executable/FFI boundary (never library crates, avoiding E0152, and never combined with ASan/TSan): shipped `unpolar-ffi` uses `global-tracking-alloc` in fail-open + atomic diagnostic counter mode (`embedded_profile.global_allocator`), whereas fail-closed `strict-alloc-audit` assertion at `HotPathGuard::drop` is restricted to tests, `bench`, and dev-only `unpolar-dev-cli`"
 
 # PURE-01 and MOD-01 enforcement for the Rust workspace (enforced by
 # `cargo xtask check-modularity` and `verify_inference_contract.py` from ENG-02).
@@ -75,10 +75,25 @@ modularity_policy:
   forbid_spi_reexports: true  # backend-ggml-* and unpolar-ggml-runtime must never `pub use unpolar_ggml_spi::*` (unpolar-ffi uses closed enum dispatch, never dyn GgmlBackendProvider)
   r5_deferred_runtime_splits: [unpolar-gguf, unpolar-graph-qwen35]  # owner decision 2026-12-26: R2 adds only unpolar-ggml-spi; split GGUF/graph in R5 for BYOM
   dev_only_crates: [unpolar-testkit]  # shared contract suites; forbidden in all production [dependencies] and forbidden as dev-dep of unpolar-core (avoids Cargo duplicate-crate cycle)
+  dev_only_binaries: [unpolar-dev-cli]  # standalone dev CLI (`unpolar-dev`, ENG-CLI-01..03); strictly forbidden across ALL dependency kinds (normal, dev, build) of every production crate and never linked into XCFrameworks (enforced by MOD-01 & BUILD-01)
+  dev_only_binaries_forbidden_dep_kinds: [normal, dev, build]  # MOD-01 inspects [dependencies], [dev-dependencies], and [build-dependencies] in cargo metadata
+  forbidden_external_production_crates: [tokenizers]  # MOD-01 + BUILD-01 reject external Hugging Face `tokenizers` across ALL dependency kinds ([dependencies], [dev-dependencies], [build-dependencies]) of every production crate (preserving standalone dev-only `fuzz/` and `unpolar-dev-cli` `feature_hf_oracle` as TOK-01 oracle)
+  forbidden_dev_crate_symbols: [unpolar_dev_cli, tokenizers]  # BUILD-01 `verify-artifact` scans pre-strip static `.a` slices + `cargo tree -p unpolar-ffi` across ios-decision, macos-decision, and macos-cpu-ref
   dev_only_crate_dependencies:
     unpolar-testkit:
       default: [unpolar-core]  # ZERO ggml-sys/CMake so pure crates (unpolar-tokenizer, unpolar-arena) run Miri & dev-check in < 30 s
       feature_ggml_spi: [unpolar-core, unpolar-ggml-spi]  # optional feature `ggml-spi` enabled ONLY by backend-ggml-* / unpolar-ggml-runtime dev-deps for assert_backend_provider_contract
+    unpolar-dev-cli:
+      default: [unpolar-core, unpolar-admission, unpolar-arena]  # ENG-CLI-01 pure base (zero CMake); dev-only binary crate (`unpolar-dev`)
+      feature_tokenizer: [unpolar-tokenizer]  # added in ENG-CLI-02
+      feature_hf_oracle:
+        workspace: [unpolar-tokenizer]
+        external_dev_only: [tokenizers]  # pinned Hugging Face `tokenizers` oracle in ENG-CLI-02; excluded from all production crates and XCFrameworks by MOD-01 crate isolation
+      feature_runtime: [unpolar-tokenizer, unpolar-ggml-runtime, backend-ggml-cpu]  # added in ENG-CLI-03
+      feature_metal: [unpolar-ggml-runtime, backend-ggml-metal]  # added in ENG-CLI-03 for macOS Metal graph/eval/profile inspection
+      feature_debug_tap: [unpolar-ggml-runtime]  # forwards `unpolar-ggml-runtime/debug-tap` in ENG-CLI-03; forbidden on release profiles by BUILD-01 (`toolchain.forbidden_release_features`)
+      feature_dev_telemetry: [unpolar-ggml-runtime]  # forwards `unpolar-ggml-runtime/dev-telemetry` in ENG-CLI-03; forbidden on release profiles by BUILD-01 (`toolchain.forbidden_release_features`)
+      feature_strict_alloc_audit: [unpolar-core, unpolar-arena]  # enables `unpolar-arena/tracking-alloc` and registers `#[global_allocator]` `TrackingSystemAlloc` inside the `unpolar-dev` binary only; `--strict-alloc-audit` fails closed unless compiled with this feature
   allowed_crate_dependencies:
     unpolar-core: []  # pure traits, newtypes, typestates, plan_validator (no dev-dep on unpolar-testkit)
     unpolar-admission: [unpolar-core]  # pure static GGUF/profile/TCB admission
@@ -89,7 +104,7 @@ modularity_policy:
     backend-ggml-cpu: [unpolar-core, unpolar-ggml-spi, ggml-sys]  # zero cross-backend coupling
     backend-ggml-metal: [unpolar-core, unpolar-ggml-spi, ggml-sys]  # zero cross-backend coupling
     unpolar-ggml-runtime: [unpolar-core, unpolar-admission, unpolar-arena, unpolar-ggml-spi, ggml-sys]  # tokenizer-free! owns GraphProvider + optional #[cfg(feature = "debug-tap")] DebugTap + optional #[cfg(feature = "dev-telemetry")] ClockTelemetry (NoopTelemetry ZST in release)
-    unpolar-ffi: [unpolar-core, unpolar-admission, unpolar-tokenizer, unpolar-ggml-runtime, backend-ggml-cpu, backend-ggml-metal]  # forwards optional #[cfg(feature = "dev-telemetry")] only for local bench/PERF-13; in release builds timings_out != NULL fails closed with UNPOLAR_STATUS_INVALID_ARG
+    unpolar-ffi: [unpolar-core, unpolar-admission, unpolar-arena, unpolar-tokenizer, unpolar-ggml-runtime, backend-ggml-cpu, backend-ggml-metal]  # imports shared `unpolar-arena/tracking-alloc` under `global-tracking-alloc` to register fail-open `TrackingSystemAlloc` + diagnostic counters (`embedded_profile.global_allocator`, NOT dev-only); forwards optional #[cfg(feature = "dev-telemetry")] only for local bench/PERF-13; in release builds `debug-tap`/`dev-telemetry` are forbidden and `timings_out != NULL` fails closed with UNPOLAR_STATUS_INVALID_ARG
   forbidden_cross_crate_edges:
     - [unpolar-core, ggml-sys]
     - [unpolar-core, unpolar-ggml-spi]
@@ -404,6 +419,53 @@ profiles:
         - name: declarative-v2
           activation_release: R5
       single_sequence_decode: true
+      allow_system_prefix_slot: false
+    dev_profile_cap:  # explicit reference-CPU ProfileCap source pinned by `ENG-CLI-01` (used across `ENG-CLI-01`..`ENG-CLI-03`; never borrows macos-decision Metal limits or certifies Apple release admission)
+      artifact_cap_mib: 1024
+      plan_total_cap_mib: 2048
+      allow_system_prefix_slot: false
+
+  # Dev-only Linux CPU screening profile for `linux-opt-host` and `unpolar-dev` (pinned by `ENG-CLI-01`, used across `ENG-CLI-01`..`ENG-CLI-03`; never shipped as a release artifact).
+  linux-cpu-dev:
+    dev_only_screening: true
+    target_triples:
+      - x86_64-unknown-linux-gnu
+    ci_runner: ubuntu-latest
+    artifact_kind: dev-cli
+    abi: rust-dev
+    cpu_isa:
+      baseline: "x86-64-v2"
+      ggml_native: false
+      runtime_dispatch: []
+    backends:
+      enabled:
+        - name: backend-ggml-cpu
+          options: { blas: none }
+      forbidden_links:
+        - libllama
+        - Metal
+        - MetalKit
+        - cuda
+      forbidden_symbols:
+        - llama_model_
+        - llama_init_
+        - llama_decode
+        - llama_vocab_
+        - ggml_backend_metal_
+    tokenizers:
+      engines:
+        - tok-bpe-bytelevel
+      single_vocab_ownership: true
+      vocab_load_mode: mmap-binary
+    contracts:
+      decision_adapters:
+        - name: basal-format-2
+          activation_release: R2
+      single_sequence_decode: true
+      allow_system_prefix_slot: false
+    dev_profile_cap:  # explicit dev-only ProfileCap source for Linux screening pinned by `ENG-CLI-01` (used across `ENG-CLI-01`..`ENG-CLI-03`; never borrows Apple caps or certifies Apple release admission)
+      artifact_cap_mib: 1024
+      plan_total_cap_mib: 2048
       allow_system_prefix_slot: false
 
   # Full Windows/Linux CUDA builds and CI CUDA runners move to R6 (card ENG-R6-01, ADR-0084).

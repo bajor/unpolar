@@ -89,11 +89,14 @@ across R1–R7 the app uploads and downloads nothing, so it holds no transfer
 grant, endpoint credential or provider session (R7 local self-export writes
 only to a user-chosen destination via file picker/share sheet, `LCOL-01`).
 In **R8 (sketch)** ([ADR-0088](adr/0088-r6-optional-paid-one-time-automated-personalized-training.md),
-gated by `R8-01`), an optional one-time paid run transmits the previewed
-`r6-local-export.schema.json` bundle strictly after fresh per-run GDPR Art. 9
-transfer consent over TLS 1.3 with SHA-256 verification to an isolated
-ephemeral worker and purges all uploaded and intermediate data immediately
-upon completion (`EPH-01`). Imported models and model choices are protected
+gated by `R8-SEC-06` and `R8-01`), an optional one-time paid run transmits the
+previewed `r6-local-export.schema.json` bundle strictly after fresh per-run
+GDPR Art. 9 transfer consent over TLS 1.3 with SHA-256 verification (and the
+end-to-end cryptographic ingress, attestation, compute-isolation, and
+zero-retention controls analyzed in `R8-SEC-01`..`R8-SEC-05`, materialized in
+`R8-SEC-06`, and audited in `R8-SEC-07`) to an isolated ephemeral worker and
+purges all uploaded and intermediate data immediately upon completion
+(`EPH-01`). Imported models and model choices are protected
 like every sensitive store
 ([section 31.1](31-privacy-consent-and-legal-notices.md#sensitive-by-default)).
 

@@ -4,7 +4,10 @@ trail: E
 repository: github.com/bajor/unpolar
 depends_on: ["038", "P12"]
 owner_gate: true
-status: Planned
+status: Done
+completed_at: 2027-01-01
+completed_commit: "26965f3d2c2f123e24a7eaa36e0a761507d26b18"
+completed_ref: "https://entire.com/gh/bajor/-/trails/361/changes/unpolar/63"
 ---
 # 041. Implement agreement and withdrawal UI
 
@@ -52,10 +55,13 @@ status: Planned
    [ADR-0081](../../adr/0081-no-premium-no-collection-open-model-tuning-in-r3.md),
    [ADR-0088](../../adr/0088-r6-optional-paid-one-time-automated-personalized-training.md)). Describe
    no marks, OK samples, redaction, personal models, exports or paid automation
-   as R1 features, and leave out later-release features such as imported sites
-   and model import/rollback ([ADR-0064](../../adr/0064-architecture-review-hardening.md)
-   decision 15, [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)). R1's agreement and AI notice truthfully describe local
-   inference on bundled defaults only; task 062 audits the completed texts.
+   as R1 features, and leave out later-release features such as model
+   import/rollback ([ADR-0064](../../adr/0064-architecture-review-hardening.md)
+   decision 15, [ADR-0084](../../adr/0084-r2-engine-first-type-design-and-hardening.md)),
+   while accurately describing R1's bundled defaults plus user-pasted
+   declarative site documents
+   ([ADR-0098](../../adr/0098-r1-primitive-imported-sites-removable-defaults-and-ai-instructions.md)).
+   Task 062 audits the completed texts.
 
 ## Verification and evidence
 

@@ -57,6 +57,17 @@ reference_anchor:
   corpus_fixture_path: "bench/fixtures/picot-golden-pl-en.jsonl"
   probes_fixture_path: "bench/fixtures/class-probes-pl-en.jsonl"
   dec01_golden_dir: "contract/basal-format2"
+  # Authoritative row-matching key schema shared by `ENG-04b` (initial Apple
+  # frozen reference writers), `CLASS-R2-01` (full 3-file freeze of
+  # `perf/parity-ref-b12110-*.jsonl`), and `ENG-CLI-03` (`unpolar-dev eval
+  # --compare-ref`): every frozen row is uniquely keyed by
+  # `(partition_fields + item_execution_key)` and must match `require_exact_pre_logit_fields`
+  # before option logits or probabilities are scored (failing closed on missing,
+  # ambiguous, or execution-input mismatch).
+  parity_record_key_schema:
+    partition_fields: [model_sha256, profile, backend]
+    item_execution_key: [corpus_id, item_id, filter_id, lang, prompt_sha256, n_batch, n_ubatch, seq_copy_count, session_step_index]
+    require_exact_pre_logit_fields: [token_ids, state_end, option_code_ids]
 
 # Exact same R1 bundled models verified end-to-end after writing the R2 Rust engine and after
 # every R3 optimization (zero model-weight commits in git; local SHA-256-verified model cache).

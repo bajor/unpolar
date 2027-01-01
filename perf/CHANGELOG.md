@@ -4,6 +4,9 @@ Format: [Component changelogs and versions](../docs/architecture/11-versioning-a
 
 ## Unreleased
 
+### Changed
+- [perf-20261231-01] (mobile-floor-iphone-air-first) Prefer physical `iPhone Air` (`iPhone18,4`, `floor-iphone`) first and `iPad Air M3` (`iPad15,3`, `floor-ipad`) as fallback for single-device `floor-mobile` testing (`ADR-0099`) in `perf/budgets.yaml` and `perf/AGENTS.md`.
+
 ### Added
 - [perf-20270101-01] (pin-engine-and-serve-port) Pin `DecisionKit` `7.1.0` (`unpolar-inference` `3fa0dc333018`), update `perf/bundled-models.lock.json` to `bundled-manifests-r1-c7-r1`, add `decision-engine` entries and `handler-baseline.max_bytes: 0` in `perf/memory-ledger.yaml` (`PERF-03`), extend `tools/repo check-pins` (`MODEL-08`), add `make check-models`, `make check-artifact`, and `make check-conformance` (`DEC-01`, `MODEL-04`, `MODEL-05`), and add `@task-072a` Python verification suite (`B1`, `B2`, `A1`–`A5`, task 072a).
 - [perf-20261230-03] (primitive-imported-sites-budget) Add `content-imported.js: 65536` `PERF-04` `extension_bundle_bytes` cap and record `@unpolar/sites` `v2.1.0` `size-report.json` baselines in `perf/budgets.yaml` while preserving all existing caps untouched (ADR-0098, task 082a).

@@ -47,7 +47,7 @@
       "lock_source": "architecture.lock.json",
       "path": "docs/06-plugin-architecture.md",
       "anchor": "the-site-document",
-      "url": "https://github.com/bajor/unpolar-architecture/blob/682c9ca692394cfd1714b7fa7b99a60bc7dba632/docs/06-plugin-architecture.md#the-site-document",
+      "url": "https://github.com/bajor/unpolar-architecture/blob/42b8e5fb03b4a2d5696eb1f463c1e6ea8cdf4999/docs/06-plugin-architecture.md#the-site-document",
       "description": "Pinned architecture specification for format: 1 site documents"
     },
     {
@@ -57,7 +57,7 @@
       "ref_kind": "immutable_pin",
       "lock_source": "architecture.lock.json",
       "path": "docs/specs/site-document.example.json",
-      "url": "https://github.com/bajor/unpolar-architecture/blob/682c9ca692394cfd1714b7fa7b99a60bc7dba632/docs/specs/site-document.example.json",
+      "url": "https://github.com/bajor/unpolar-architecture/blob/42b8e5fb03b4a2d5696eb1f463c1e6ea8cdf4999/docs/specs/site-document.example.json",
       "description": "Pinned architecture example site document"
     }
   ]

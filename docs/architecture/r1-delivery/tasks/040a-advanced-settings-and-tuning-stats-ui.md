@@ -3,7 +3,10 @@ id: "040a"
 trail: E
 repository: github.com/bajor/unpolar
 depends_on: ["040"]
-status: Planned
+status: Done
+completed_at: 2026-12-30
+completed_commit: "d59d8014b2726deb2806c0648013e0cf6472053d"
+completed_ref: "https://entire.com/gh/bajor/-/trails/334/changes/unpolar/60"
 ---
 # 040a. Move `DecisionSettings` under Settings → Advanced, expand controls, add confirmation-gated reset, and add local Tuning Stats
 

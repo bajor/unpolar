@@ -1,6 +1,6 @@
 ---
 name: device-perf
-description: Use to run local on-device performance qualification for unpolar under tools/device-lock on the required physical floor devices (floor-mobile iPad Air M3 mandatory in R1, plus optional R1 / mandatory R2 floor-mac MacBook Air M4; ADR-0065, ADR-0073, ADR-0092) — covering delivered launch_idle, inert_extension_bridge, and repeated lifecycle transition exploration now, and extending to PERF-01 engine benchmark, PERF-02 Safari scroll session, MODEL-05 on device, and battery sustained runs in task 079.
+description: Use to run local on-device performance qualification for unpolar under tools/device-lock on the required physical floor devices (floor-mobile single device: iPhone Air first, iPad Air M3 fallback mandatory in R1, plus optional R1 / mandatory R2 floor-mac MacBook Air M4; ADR-0065, ADR-0073, ADR-0092, ADR-0099) — covering delivered launch_idle, inert_extension_bridge, and repeated lifecycle transition exploration now, and extending to PERF-01 engine benchmark, PERF-02 Safari scroll session, MODEL-05 on device, and battery sustained runs in task 079.
 ---
 
 # device-perf
@@ -25,10 +25,10 @@ and `ADR-0092` local-only device execution with zero self-hosted GitHub Actions 
    .venv/bin/python tools/repo perf-run --device floor-mobile --doctor
    .venv/bin/python tools/repo perf-run --device floor-mac --doctor
    ```
-   Never substitute an iOS Simulator (`026a-bdd` A2) or an iPhone (`ADR-0065`)
-   for `floor-mobile` (`iPad15,3`). If a required device is unavailable,
-   record an explicit `outcome: "blocked"` record (`--write-blocked-record`),
-   never a zero-cost result (`026a-bdd` B5).
+   Never substitute an iOS Simulator (`026a-bdd` A2) for physical `floor-mobile`
+   (`iPhone18,4` first, `iPad15,3` fallback per `ADR-0099`). If neither physical
+   mobile device is available, record an explicit `outcome: "blocked"` record
+   (`--write-blocked-record`), never a zero-cost result (`026a-bdd` B5).
 3. Record OS build and Xcode/Swift versions with every measurement. On OS or
    tool version upgrades, record an explicit new baseline (`baseline_record: null`)
    rather than comparing across mismatched environments.
@@ -96,9 +96,9 @@ Group I (`079`) extends `perf/workloads.yaml` and this skill with:
    extension pause setting, recording frame gaps, handler relaunches/min, and
    peak footprint.
 3. **Sustained battery/thermal runs (release tier):** unplugged wireless
-   `300 s` saturated-duty + Power Profiler capture on `floor-mobile` (`iPad Air M3`)
-   and `2,100 s` `IOPSCopyPowerSourcesInfo` + `caffeinate -dimsu` + Power
-   Profiler capture on `floor-mac` (`Mac16,12`).
+   saturated-duty + Power Profiler capture on `floor-mobile` (`iPhone Air` first,
+   `iPad Air M3` fallback) and `2,100 s` `IOPSCopyPowerSourcesInfo` +
+   `caffeinate -dimsu` + Power Profiler capture on `floor-mac` (`Mac16,12`).
 
 ## Outputs
 

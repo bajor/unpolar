@@ -153,7 +153,7 @@ REL-01; never import later-release modules to implement an earlier milestone.
   `boundingClientRect.top`, visible items first, and only from the active tab
   under its activation token (section 29.9.1, 30.2, ADR-0064). Never one native
   message per visible item, never `scroll` listeners.
-- Run physical benchmarks (`PERF-09`: required `floor-mobile` — `iPad Air M3` / `iPad15,3`, with
+- Run physical benchmarks (`PERF-09`: required `floor-mobile` — single device: `iPhone Air` / `iPhone18,4` first, falling back to `iPad Air M3` / `iPad15,3` per ADR-0099, with
   `floor-mac` optional in R1 per ADR-0073) on `main`, `nightly`, `release`, `perf/*`, and `bump/*`
   branches (never on `docs-only` changes or local pre-push; ADR-0064). R1 slowdown deltas past
   `max_regression_pct` are informational (record `cause`, never block merge; blocking enforcement
@@ -204,13 +204,13 @@ REL-01; never import later-release modules to implement an earlier milestone.
      device qualification**, task `026a`, `ADR-0092`): runs locked local
      physical benchmarks under `tools/device-lock` for delivered workloads
      (`launch_idle`, `inert_extension_bridge`) and repeated lifecycle
-     transition exploration on `floor-mobile` (`iPad Air M3`, mandatory in R1)
+     transition exploration on `floor-mobile` (`iPhone Air` first, `iPad Air M3` fallback, mandatory in R1 per ADR-0099)
      and `floor-mac` (`Mac16,12`, optional in R1 / mandatory in R2
      `PERF-R2-01`), rejecting simulator rows and recording blocked runs without
      zero-cost placeholders.
    - `.agents/skills/perf-check/SKILL.md` (**active, mandatory before
      perf-gated runs**, task `P09`, ADR-0073): runs physical benchmarks on
-     `floor-mobile` (`iPad Air M3`; `floor-mac` optional in R1), writes
+     `floor-mobile` (`iPhone Air` first, `iPad Air M3` fallback per ADR-0099; `floor-mac` optional in R1), writes
      append-only records under `performance/measurements/`, compares against
      matching device baselines, reports R1 slowdown deltas informationally
      without blocking merge (blocking moves to R2 `PERF-R2-01`), investigates
