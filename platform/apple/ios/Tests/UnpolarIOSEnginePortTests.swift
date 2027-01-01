@@ -136,7 +136,31 @@ struct UnpolarIOSEnginePortTests {
             )
         )
         #expect(staleBatch["stateTransition"] as? String == "stopAndReveal")
+        let windowResp = try send(harness.handler, makeWindowDict(id: "req-window-delta", delta: 77))
+        #expect(windowResp["type"] as? String == "WindowAck")
         try verifyFlushedLateStats(harness: harness)
+    }
+
+    @Test("B3 cold-load consent withdrawal stops batch before decode @task-072a")
+    func coldLoadConsentWithdrawalStopsBatchBeforeDecode() throws {
+        let docs = UnpolarAppComposition.defaultR1AgreementDocuments()
+        let harness = try makeHarness("coldrevoke") { stores in
+            _ = stores.consentAuthority(currentDocuments: docs)
+                .withdraw(recordedAtUtc: "2027-01-01T00:00:05Z", appVersion: "0.1.0")
+        }
+        defer { try? FileManager.default.removeItem(at: harness.dir) }
+        try UnpolarAppComposition.writePreparedStamp(for: harness.descriptor, into: harness.stores)
+
+        let item = BatchItemSpec(
+            itemId: "p-rev", text: "BUY NOW", digestHex: Self.artifactSha, remainingMs: 5000)
+        let resp = try send(
+            harness.handler,
+            makeBatchDict(
+                id: "req-cold-revoke", consentRev: harness.consentRev, decisionRev: 0, items: [item])
+        )
+        #expect(resp["stateTransition"] as? String == "stopAndReveal")
+        #expect(firstDecision(resp)?["reason"] as? String == "staleRevision")
+        #expect(harness.askCalls.withLock { $0 } == 0)
     }
 }
 
@@ -217,7 +241,8 @@ extension UnpolarIOSEnginePortTests {
         stores: UnpolarR1Stores,
         descriptor: UnpolarAppComposition.BundledDescriptor,
         askCalls: OSAllocatedUnfairLock<Int>,
-        costMs: OSAllocatedUnfairLock<Int64>
+        costMs: OSAllocatedUnfairLock<Int64>,
+        onLoadHook: @escaping @Sendable (UnpolarR1Stores) -> Void = { _ in }
     ) throws -> ExtensionInferenceRuntime {
         let clockMs = OSAllocatedUnfairLock<Int64>(initialState: 10_000)
         let filterSpec = try UnpolarAppComposition.makeActiveFilterQuestionSpec(
@@ -233,6 +258,10 @@ extension UnpolarIOSEnginePortTests {
         let engine = UnpolarAppComposition.makeDeterministicExtensionEngine(
             descriptorProvider: { descriptor },
             stampStore: stores.preparationStamp,
+            onLoad: {
+                onLoadHook(stores)
+                return .ready
+            },
             onAsk: { text, _ in
                 askCalls.withLock { $0 += 1 }
                 let cost = costMs.withLock { $0 }
@@ -259,7 +288,10 @@ extension UnpolarIOSEnginePortTests {
         )
     }
 
-    private func makeHarness(_ label: String) throws -> TestHarness {
+    private func makeHarness(
+        _ label: String,
+        onLoadHook: @escaping @Sendable (UnpolarR1Stores) -> Void = { _ in }
+    ) throws -> TestHarness {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("unpolar-ios-072a-\(label)-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -274,7 +306,9 @@ extension UnpolarIOSEnginePortTests {
         let askCalls = OSAllocatedUnfairLock(initialState: 0)
         let costMs = OSAllocatedUnfairLock<Int64>(initialState: 100)
         let runtime = try makeRuntime(
-            stores: stores, descriptor: descriptor, askCalls: askCalls, costMs: costMs)
+            stores: stores, descriptor: descriptor, askCalls: askCalls, costMs: costMs,
+            onLoadHook: onLoadHook
+        )
         let sink = SiteStatusNativeBridgeEffectSink(
             consentAuthority: stores.consentAuthority(currentDocuments: docs),
             preferencesAuthority: stores.preferencesAuthority(catalog: catalog),
@@ -303,6 +337,22 @@ extension UnpolarIOSEnginePortTests {
         let outcome = handler.handle(utf8Bytes: Array(data), sender: Self.sender)
         #expect(outcome.isValidCon01Reply)
         return NativeBridgeHandler.encodeOutcomeForSafari(outcome)
+    }
+
+    private func makeWindowDict(id: String, delta: Int) -> [String: Any] {
+        [
+            "schemaVersion": "1.0.0",
+            "requiredCapabilities": [],
+            "requestId": id,
+            "type": "Window",
+            "window": [
+                "token": ["instanceId": "bg-ios", "counter": 2],
+                "sequence": 1,
+                "visible": ["s-1"],
+                "below": [],
+            ],
+            "prefetchedEnteredViewportDelta": delta,
+        ]
     }
 
     private func makeGetSiteStatusDict(id: String) -> [String: Any] {

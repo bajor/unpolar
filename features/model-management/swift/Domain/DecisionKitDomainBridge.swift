@@ -240,9 +240,10 @@ public enum ReleaseManifestParser: Sendable {
     private static let allowedProfileKeys: Set<String> = [
         "profile", "format", "runtime", "derivation", "ledger_load_increment", "tuple_sha256",
         "model_path", "tokenizer_path", "basal_json_path", "chat_template_path", "calibration_path",
-        "provenance_path", "basal_base_sha256", "input_contract_sha256", "runtime_envelope_sha256",
-        "min_app_version", "min_os_versions", "derived_from", "derivation_recipe_sha256",
-        "derivation_record_sha256", "training_dataset_sha256", "measurement_record_sha256",
+        "provenance_path", "basal_base_sha256", "fused_adapter_sha256", "input_contract_sha256",
+        "runtime_envelope_sha256", "min_app_version", "min_os_versions", "derived_from",
+        "derivation_recipe_sha256", "derivation_record_sha256", "training_dataset_sha256",
+        "measurement_record_sha256",
     ]
 
     public static func decode(utf8Bytes: [UInt8]) throws(ParseError) -> ReleaseArtifactManifest {
@@ -262,8 +263,8 @@ public enum ReleaseManifestParser: Sendable {
             releaseKind: releaseKind,
             releaseID: try requireString(root, "release_id"),
             sequence: try requireUInt64(root, "sequence"),
-            createdAt: optionalString(root, "created_at"),
-            keyID: optionalString(root, "key_id"),
+            createdAt: try optionalString(root, "created_at"),
+            keyID: try optionalString(root, "key_id"),
             audience: try requireString(root, "audience"),
             streamID: try requireString(root, "stream_id"),
             trainedFilters: [],
@@ -391,9 +392,9 @@ public enum ReleaseManifestParser: Sendable {
         }
         try rejectUnknownKeys(minOSMap, allowed: allowedMinOSKeys)
         let minOS = MinOSVersions(
-            ios: optionalString(minOSMap, "ios"),
-            ipados: optionalString(minOSMap, "ipados"),
-            macos: optionalString(minOSMap, "macos")
+            ios: try optionalString(minOSMap, "ios"),
+            ipados: try optionalString(minOSMap, "ipados"),
+            macos: try optionalString(minOSMap, "macos")
         )
         return ProfileArtifactManifest(
             profile: try requireString(map, "profile"),
@@ -431,8 +432,15 @@ public enum ReleaseManifestParser: Sendable {
         return value
     }
 
-    private static func optionalString(_ map: [String: PureJSONValue], _ key: String) -> String? {
-        guard case .string(let value)? = map[key], !value.isEmpty else { return nil }
+    private static func optionalString(
+        _ map: [String: PureJSONValue],
+        _ key: String
+    ) throws(ParseError) -> String? {
+        guard let rawValue = map[key] else { return nil }
+        if case .null = rawValue { return nil }
+        guard case .string(let value) = rawValue, !value.isEmpty else {
+            throw .invalidField(key)
+        }
         return value
     }
 

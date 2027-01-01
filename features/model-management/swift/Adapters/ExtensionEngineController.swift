@@ -166,11 +166,7 @@ public final class ExtensionEngineController: Sendable {
             if backend.isLoaded && backend.loadedModelTuple == target.descriptor.modelTuple {
                 return .ready
             }
-            return backend.loadPrepared(
-                descriptor: target.descriptor,
-                stamp: target.stamp,
-                timeoutMs: timeoutMs
-            )
+            return loadPreparedWithNotification(target: target, timeoutMs: timeoutMs)
         }
     }
 
@@ -194,18 +190,7 @@ public final class ExtensionEngineController: Sendable {
             if backend.isLoaded && backend.loadedModelTuple == target.descriptor.modelTuple {
                 return .success(target.descriptor.modelTuple)
             }
-            CFNotificationCenterPostNotification(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                CFNotificationName(Self.extensionEngineLoadingNotificationName as CFString),
-                nil,
-                nil,
-                true
-            )
-            switch backend.loadPrepared(
-                descriptor: target.descriptor,
-                stamp: target.stamp,
-                timeoutMs: timeoutMs
-            ) {
+            switch loadPreparedWithNotification(target: target, timeoutMs: timeoutMs) {
             case .ready:
                 return .success(target.descriptor.modelTuple)
             case .warmingUp:
@@ -216,6 +201,24 @@ public final class ExtensionEngineController: Sendable {
                 return .failure(.unavailable(reason))
             }
         }
+    }
+
+    private func loadPreparedWithNotification(
+        target: PreparedTarget,
+        timeoutMs: UInt64
+    ) -> ModelReadiness {
+        CFNotificationCenterPostNotification(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            CFNotificationName(Self.extensionEngineLoadingNotificationName as CFString),
+            nil,
+            nil,
+            true
+        )
+        return backend.loadPrepared(
+            descriptor: target.descriptor,
+            stamp: target.stamp,
+            timeoutMs: timeoutMs
+        )
     }
 
     /// Delegates strictly to `InferencePort` for prefilled-state inference.

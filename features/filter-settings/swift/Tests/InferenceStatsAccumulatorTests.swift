@@ -106,14 +106,15 @@ struct InferenceStatsAccumulatorTests {
         #expect(!FileManager.default.fileExists(atPath: g0File.path))
 
         let lockedStore = InferenceStatsFileStore { .unavailable(reason: "locked_257") }
-        let lockedAcc = InferenceRuntimeStatsAccumulator(store: lockedStore, policy: policy)
+        let lockedAcc = InferenceRuntimeStatsAccumulator(
+            store: lockedStore, initialGeneration: 0, policy: policy)
         lockedAcc.recordDecode(durationMs: 200, timeliness: .onTime, isVisible: true)
         #expect(!lockedAcc.flushNowIfDirty())
         #expect(lockedAcc.currentSnapshot().decodedCount == 1)
     }
 
     @Test(
-        "B5 restarted PID discovers non-zero generation without wiping totals and flushes after 30s @task-072a"
+        "B5 restarted PID skips pre-discovery flushes, preserves non-zero gen, and flushes after 30s @task-072a"
     )
     func restartedPidPreservesNonZeroGenerationAndFlushesAfterInterval() throws {
         let dir = try makeTempDir("b5-restart-g2")
@@ -134,12 +135,16 @@ struct InferenceStatsAccumulatorTests {
         clockSec.withLock { $0 = 131.0 }
         #expect(pid1.flushIfDue())
 
-        // Fresh PID with unknown initialGeneration discovers gen=2 via syncGeneration without wiping g2!
+        // Fresh PID with unknown initialGeneration refuses to persist to g0 before syncGeneration!
         let pid2 = InferenceRuntimeStatsAccumulator(
             store: store,
             policy: policy,
             monotonicSecondsProvider: { clockSec.withLock { $0 } }
         )
+        pid2.recordMemoryCacheDrop()
+        #expect(!pid2.flushNowIfDirty())
+        #expect(store.read(generation: 0) == .success(.absent))
+
         pid2.syncGeneration(2)
         pid2.recordDecode(durationMs: 220, timeliness: .onTime, isVisible: true)
         #expect(pid2.flushNowIfDirty())
@@ -149,5 +154,6 @@ struct InferenceStatsAccumulatorTests {
             return
         }
         #expect(merged.decodedCount == 2)
+        #expect(merged.memoryCacheDropCount == 1)
     }
 }
