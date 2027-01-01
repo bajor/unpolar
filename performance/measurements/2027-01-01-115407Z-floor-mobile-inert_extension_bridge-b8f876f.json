@@ -1,0 +1,167 @@
+{
+  "schema": 1,
+  "record_id": "20270101T115407Z-floor-mobile-inert_extension_bridge-b8f876f",
+  "recorded_at_utc": "2027-01-01T11:54:07Z",
+  "device_class": "floor-mobile",
+  "device_model": "iPhone18,4",
+  "os_version": {
+    "name": "iOS",
+    "version": "27.2.1",
+    "build": "24B156"
+  },
+  "tool_versions": {
+    "xcode": "26.6 (17F113)",
+    "swift": "6.3.3"
+  },
+  "environment": {
+    "transport": "local_network",
+    "power_state": "wireless_unplugged_or_unknown",
+    "thermal_state": "unmeasured"
+  },
+  "fixture_identity": "loopback-127.0.0.1:41973-synthetic-v1",
+  "workload": "inert_extension_bridge",
+  "measured_commit": "b8f876fc24e868bcd102f0933429914f2da7c7f8",
+  "code_tree_hash": "sha256:a0b04ebf0c85c84653db370426cc4a17eef30b608750eb8a4030d693ed5326d9",
+  "build_digest": "sha256:94d32225c47f1a2f73b03e7a69b990be01349c528ff442ef15db499b82e548f0",
+  "baseline_record": null,
+  "baseline_reason": "os_or_tool_version_changed",
+  "outcome": "pass",
+  "values": [
+    {
+      "metric": "inert_extension_load_ms",
+      "statistic": "median",
+      "unit": "ms",
+      "value": 2165.1177,
+      "raw_samples": [
+        2165.1177,
+        2181.0903,
+        2161.8049,
+        2155.0305,
+        2166.6092
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 2155.0305,
+        "median": 2165.1177,
+        "mean": 2165.9305,
+        "p95": 2181.0903,
+        "max": 2181.0903,
+        "stddev": 9.5756,
+        "cv_pct": 0.44
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload inert_extension_bridge",
+      "budget_max": null,
+      "threshold_pct": 20.0,
+      "baseline_record": null,
+      "baseline_value": null,
+      "delta_pct": null,
+      "verdict": "new baseline",
+      "outcome": "pass"
+    },
+    {
+      "metric": "lifecycle_message_count",
+      "statistic": "median",
+      "unit": "count",
+      "value": 6.0,
+      "raw_samples": [
+        6.0
+      ],
+      "statistics": {
+        "count": 1,
+        "min": 6.0,
+        "median": 6.0,
+        "mean": 6.0,
+        "p95": 6.0,
+        "max": 6.0,
+        "stddev": 0.0,
+        "cv_pct": 0.0
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload inert_extension_bridge",
+      "budget_max": null,
+      "threshold_pct": 0.0,
+      "baseline_record": null,
+      "baseline_value": null,
+      "delta_pct": null,
+      "verdict": "new baseline",
+      "outcome": "pass"
+    },
+    {
+      "metric": "lifecycle_retained_memory_mib",
+      "statistic": "median",
+      "unit": "MiB",
+      "value": 29.5487,
+      "raw_samples": [
+        29.9862,
+        29.533,
+        29.533,
+        29.5487,
+        29.5955
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 29.533,
+        "median": 29.5487,
+        "mean": 29.6393,
+        "p95": 29.9862,
+        "max": 29.9862,
+        "stddev": 0.1956,
+        "cv_pct": 0.66
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload inert_extension_bridge",
+      "budget_max": null,
+      "threshold_pct": 10.0,
+      "baseline_record": null,
+      "baseline_value": null,
+      "delta_pct": null,
+      "verdict": "new baseline",
+      "outcome": "pass"
+    },
+    {
+      "metric": "synthetic_bridge_roundtrip_ms",
+      "statistic": "median",
+      "unit": "ms",
+      "value": 2163.0934,
+      "raw_samples": [
+        2176.4687,
+        2163.0934,
+        2165.9785,
+        2151.0865,
+        2159.1304
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 2151.0865,
+        "median": 2163.0934,
+        "mean": 2163.1515,
+        "p95": 2176.4687,
+        "max": 2176.4687,
+        "stddev": 9.315,
+        "cv_pct": 0.43
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload inert_extension_bridge",
+      "budget_max": null,
+      "threshold_pct": 20.0,
+      "baseline_record": null,
+      "baseline_value": null,
+      "delta_pct": null,
+      "verdict": "new baseline",
+      "outcome": "pass"
+    }
+  ],
+  "exploratory_check": {
+    "cycles": 6,
+    "expected_message_count": 6,
+    "inert_load_count": 6,
+    "loopback_http_requests": 12,
+    "message_count": 6,
+    "scenario": "repeated_inert_extension_lifecycle_transitions",
+    "measurement_scope": "containing_app_physical_peak_and_loopback_bridge_requests",
+    "hypothesis": "Repeated inert-extension lifecycle transitions keep containing-app physical peak memory stable (iOS XCTMemoryMetric samples Unpolar.app, not the separate .appex process) with 1 loopback bridge-probe request per cycle.",
+    "retained_memory_mib": 29.5487,
+    "retained_memory_delta_mib": -0.3907,
+    "measured_commit": "b8f876fc24e868bcd102f0933429914f2da7c7f8",
+    "code_tree_hash": "sha256:a0b04ebf0c85c84653db370426cc4a17eef30b608750eb8a4030d693ed5326d9",
+    "build_digest": "sha256:94d32225c47f1a2f73b03e7a69b990be01349c528ff442ef15db499b82e548f0",
+    "outcome": "pass"
+  }
+}
