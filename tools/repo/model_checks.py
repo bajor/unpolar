@@ -687,12 +687,13 @@ def check_conformance(
         or (Path(os.environ["BASAL_SELFCHECK_IOS_REF"]) if os.environ.get("BASAL_SELFCHECK_IOS_REF") else None),
     }
     errors: list[str] = []
-    selfcheck_mode = "smoke-probe"
+    all_selfcheck_passed = True
     checked_profiles: list[str] = []
     for profile_id in ("macos-decision", "ios-decision"):
         spec = by_profile.get(profile_id)
         if spec is None:
             errors.append(f"DEC-01: bundled model lock missing required profile '{profile_id}'")
+            all_selfcheck_passed = False
             continue
         p_errs, p_mode = _run_conformance_for_profile(
             profile_id=profile_id,
@@ -703,12 +704,15 @@ def check_conformance(
             selfcheck_reference=ref_overrides[profile_id],
         )
         errors.extend(p_errs)
-        selfcheck_mode = p_mode
+        if p_mode != "basal-selfcheck":
+            all_selfcheck_passed = False
         checked_profiles.append(profile_id)
 
     if errors:
         return ModelCheckResult("DEC-01", tuple(errors), tuple(checked_profiles), "")
-    status_label = "OK" if selfcheck_mode == "basal-selfcheck" else "INCOMPLETE (smoke-probe only)"
+    is_complete = all_selfcheck_passed and len(checked_profiles) == 2
+    selfcheck_mode = "basal-selfcheck" if is_complete else "smoke-probe"
+    status_label = "OK" if is_complete else "INCOMPLETE (smoke-probe only)"
     profiles_csv = ",".join(checked_profiles)
     return ModelCheckResult(
         gate="DEC-01",
