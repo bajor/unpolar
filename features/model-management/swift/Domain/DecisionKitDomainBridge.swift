@@ -231,19 +231,31 @@ public enum ReleaseManifestParser: Sendable {
         case invalidField(String)
     }
 
+    private static let allowedReleaseKeys: Set<String> = [
+        "schema", "kind", "release_kind", "release_id", "sequence", "created_at", "key_id",
+        "audience", "stream_id", "trained_filters", "suggested_filters", "blobs", "profiles",
+    ]
+    private static let allowedBlobKeys: Set<String> = ["path", "bytes", "sha256"]
+    private static let allowedMinOSKeys: Set<String> = ["ios", "ipados", "macos"]
+    private static let allowedProfileKeys: Set<String> = [
+        "profile", "format", "runtime", "derivation", "ledger_load_increment", "tuple_sha256",
+        "model_path", "tokenizer_path", "basal_json_path", "chat_template_path", "calibration_path",
+        "provenance_path", "basal_base_sha256", "input_contract_sha256", "runtime_envelope_sha256",
+        "min_app_version", "min_os_versions", "derived_from", "derivation_recipe_sha256",
+        "derivation_record_sha256", "training_dataset_sha256", "measurement_record_sha256",
+    ]
+
     public static func decode(utf8Bytes: [UInt8]) throws(ParseError) -> ReleaseArtifactManifest {
         let root = try parseRootObject(utf8Bytes: utf8Bytes)
+        try rejectUnknownKeys(root, allowed: allowedReleaseKeys)
         let releaseKindRaw = try requireString(root, "release_kind")
         guard let releaseKind = ReleaseKind(rawValue: releaseKindRaw) else {
             throw .invalidField("release_kind")
         }
         let blobs = try decodeArray(root, key: "blobs", transform: decodeBlob)
         let profiles = try decodeArray(root, key: "profiles", transform: decodeProfile)
-        if let rawTrained = root["trained_filters"] {
-            guard case .array(let arr) = rawTrained, arr.isEmpty else {
-                throw .invalidField("trained_filters")
-            }
-        }
+        try rejectNonEmptyArray(root["trained_filters"], field: "trained_filters")
+        let suggestedFilters = try decodeSuggestedFilters(root["suggested_filters"])
         return ReleaseArtifactManifest(
             schema: try requireInt(root, "schema"),
             kind: try requireString(root, "kind"),
@@ -255,10 +267,73 @@ public enum ReleaseManifestParser: Sendable {
             audience: try requireString(root, "audience"),
             streamID: try requireString(root, "stream_id"),
             trainedFilters: [],
-            suggestedFilters: [],
+            suggestedFilters: suggestedFilters,
             blobs: blobs,
             profiles: profiles
         )
+    }
+
+    private static func rejectUnknownKeys(
+        _ map: [String: PureJSONValue],
+        allowed: Set<String>
+    ) throws(ParseError) {
+        for key in map.keys where !allowed.contains(key) {
+            throw .invalidField(key)
+        }
+    }
+
+    private static func rejectNonEmptyArray(_ value: PureJSONValue?, field: String) throws(ParseError) {
+        guard let value else { return }
+        guard case .array(let arr) = value, arr.isEmpty else { throw .invalidField(field) }
+    }
+
+    private static func decodeSuggestedFilters(
+        _ value: PureJSONValue?
+    ) throws(ParseError) -> [SuggestedFilterEntry] {
+        guard let value else { return [] }
+        guard case .array(let list) = value else { throw .invalidField("suggested_filters") }
+        var entries: [SuggestedFilterEntry] = []
+        entries.reserveCapacity(list.count)
+        for item in list {
+            entries.append(try decodeOneSuggestedFilter(item))
+        }
+        return entries
+    }
+
+    private static func decodeOneSuggestedFilter(
+        _ value: PureJSONValue
+    ) throws(ParseError) -> SuggestedFilterEntry {
+        guard case .object(let map) = value else { throw .invalidField("suggested_filters") }
+        try rejectUnknownKeys(map, allowed: ["filter", "hiding_answers", "cluster_size"])
+        guard case .object(let filterMap)? = map["filter"] else {
+            throw .missingField("suggested_filters.filter")
+        }
+        try rejectUnknownKeys(filterMap, allowed: ["id", "question", "answers"])
+        let answers = try requireStringArray(filterMap, "answers")
+        let hiding = try requireStringArray(map, "hiding_answers")
+        return SuggestedFilterEntry(
+            filter: FilterSpecEntry(
+                id: try requireString(filterMap, "id"),
+                question: try requireString(filterMap, "question"),
+                answers: answers
+            ),
+            hidingAnswers: hiding,
+            clusterSize: try requireUInt64(map, "cluster_size")
+        )
+    }
+
+    private static func requireStringArray(
+        _ map: [String: PureJSONValue],
+        _ key: String
+    ) throws(ParseError) -> [String] {
+        guard case .array(let items)? = map[key] else { throw .missingField(key) }
+        var result: [String] = []
+        result.reserveCapacity(items.count)
+        for item in items {
+            guard case .string(let text) = item else { throw .invalidField(key) }
+            result.append(text)
+        }
+        return result
     }
 
     private static func parseRootObject(utf8Bytes: [UInt8]) throws(ParseError) -> [String: PureJSONValue] {
@@ -294,6 +369,7 @@ public enum ReleaseManifestParser: Sendable {
         guard case .object(let map) = value else {
             throw .invalidField("blobs")
         }
+        try rejectUnknownKeys(map, allowed: allowedBlobKeys)
         return BlobEntry(
             path: try requireString(map, "path"),
             bytes: try requireUInt64(map, "bytes"),
@@ -305,6 +381,7 @@ public enum ReleaseManifestParser: Sendable {
         guard case .object(let map) = value else {
             throw .invalidField("profiles")
         }
+        try rejectUnknownKeys(map, allowed: allowedProfileKeys)
         let derivRaw = try requireString(map, "derivation")
         guard let derivation = ModelDerivationKind(rawValue: derivRaw) else {
             throw .invalidField("derivation")
@@ -312,6 +389,7 @@ public enum ReleaseManifestParser: Sendable {
         guard case .object(let minOSMap)? = map["min_os_versions"] else {
             throw .missingField("min_os_versions")
         }
+        try rejectUnknownKeys(minOSMap, allowed: allowedMinOSKeys)
         let minOS = MinOSVersions(
             ios: optionalString(minOSMap, "ios"),
             ipados: optionalString(minOSMap, "ipados"),

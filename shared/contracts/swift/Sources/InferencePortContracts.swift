@@ -172,3 +172,18 @@ public struct ProbabilityCacheKey: Hashable, Sendable, CustomStringConvertible {
             + 64
     }
 }
+
+/// Single authoritative probability-vs-threshold gate (`FILTER-01`).
+public enum FilterGate: Sendable {
+    public static func covers(
+        probabilities: [Probability],
+        hidingAnswerIndices: Set<Int>,
+        threshold: Double
+    ) -> Bool {
+        var total = 0.0
+        for index in hidingAnswerIndices where index >= 0 && index < probabilities.count {
+            total += probabilities[index].value
+        }
+        return total >= threshold
+    }
+}

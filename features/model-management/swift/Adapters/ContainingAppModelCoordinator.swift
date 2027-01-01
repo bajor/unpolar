@@ -1,10 +1,12 @@
 import BasalRuntime
+import CoreFoundation
 import DecisionContract
 import Foundation
 import ModelAdmission
 import ModelManagementDomain
 import ModelPreparation
 import SharedContracts
+import os
 
 /// Injectable preparation runner enabling deterministic unit tests without mutating production logic.
 public protocol ModelPreparationExecutor: Sendable {
@@ -81,6 +83,7 @@ public actor ContainingAppModelCoordinator {
     private let idleUnloadNanoseconds: UInt64
     private var idleUnloadTask: Task<Void, Never>?
     private var cachedDescriptor: BundledModelDescriptor?
+    private let darwinObserver = OSAllocatedUnfairLock<DarwinEngineLoadObserver?>(initialState: nil)
 
     public init(
         descriptorProvider: @escaping @Sendable () -> BundledModelDescriptor?,
@@ -96,6 +99,16 @@ public actor ContainingAppModelCoordinator {
         self.previewAdapter = previewAdapter
         self.promptFitAdapter = promptFitAdapter
         self.idleUnloadNanoseconds = idleUnloadNanoseconds
+        let observer = DarwinEngineLoadObserver(
+            name: ExtensionEngineController.extensionEngineLoadingNotificationName
+        ) { [weak self] in
+            Task { await self?.unloadPreviewNow() }
+        }
+        darwinObserver.withLock { $0 = observer }
+    }
+
+    deinit {
+        darwinObserver.withLock { $0 = nil }
     }
 
     public var isPreviewLoaded: Bool {
@@ -355,5 +368,31 @@ extension ContainingAppModelCoordinator {
         idleUnloadTask?.cancel()
         idleUnloadTask = nil
         previewAdapter.unload()
+    }
+}
+
+private final class DarwinEngineLoadObserver: Sendable {
+    private let handler: @Sendable () -> Void
+
+    init(name: String, handler: @escaping @Sendable () -> Void) {
+        self.handler = handler
+        let pointer = Unmanaged.passUnretained(self).toOpaque()
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            pointer,
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                let box = Unmanaged<DarwinEngineLoadObserver>.fromOpaque(observer).takeUnretainedValue()
+                box.handler()
+            },
+            name as CFString,
+            nil,
+            .deliverImmediately
+        )
+    }
+
+    deinit {
+        let pointer = Unmanaged.passUnretained(self).toOpaque()
+        CFNotificationCenterRemoveEveryObserver(CFNotificationCenterGetDarwinNotifyCenter(), pointer)
     }
 }

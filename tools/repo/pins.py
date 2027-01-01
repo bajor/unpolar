@@ -20,7 +20,7 @@ import yaml
 
 from .git_ops import read_staged_blobs_batch
 from .import_graph import PACKAGE_SWIFT_REL
-from .licenses import PACKAGE_RESOLVED_REL
+from .licenses import LICENSES_FILENAME, PACKAGE_RESOLVED_REL
 from .web_extension import PACKAGE_JSON_REL, PNPM_LOCK_REL, PNPM_WORKSPACE_REL
 
 SITES_PKG_NAME = "@unpolar/sites"
@@ -648,11 +648,51 @@ def _validate_decisionkit_pin(
 
     if inference_release_json is not None:
         errors.extend(_validate_decisionkit_release_json(inference_release_json, spec=spec))
+    errors.extend(_validate_decisionkit_license_binding(root, spec=spec, staged=staged))
     if inference_repo is not None:
         errors.extend(_verify_decisionkit_repo_tag(inference_repo, spec=spec))
     if verify_remote and not errors:
         errors.extend(_verify_remote_decisionkit_release(spec=spec))
     return spec, errors
+
+
+def _validate_decisionkit_license_binding(
+    root: Path,
+    *,
+    spec: DecisionKitPinSpec,
+    staged: bool,
+) -> list[str]:
+    """Verify DecisionKit tag -> commit revision binding against the pinned license ledger (MODEL-08)."""
+    raw = read_repo_text(root, LICENSES_FILENAME, staged=staged)
+    if raw is None:
+        return []
+    try:
+        doc = yaml.safe_load(raw)
+    except yaml.YAMLError:
+        return []
+    inputs = doc.get("inputs") if isinstance(doc, dict) else None
+    if not isinstance(inputs, list):
+        return []
+    entry = next(
+        (e for e in inputs if isinstance(e, dict) and str(e.get("id", "")).strip() == DECISIONKIT_IDENTITY),
+        None,
+    )
+    if entry is None:
+        return [f"MODEL-08: '{LICENSES_FILENAME}' is missing '{DECISIONKIT_IDENTITY}' tag/revision binding"]
+    lic_tag = str(entry.get("tag", "")).strip()
+    lic_rev = str(entry.get("revision", "")).strip()
+    errors: list[str] = []
+    if lic_tag != spec.tag:
+        errors.append(
+            f"MODEL-08: DecisionKit tag '{spec.tag}' in '{PACKAGE_RESOLVED_REL}' does not match "
+            f"'{LICENSES_FILENAME}' tag '{lic_tag}'"
+        )
+    if lic_rev != spec.revision:
+        errors.append(
+            f"MODEL-08: DecisionKit revision '{spec.revision}' for tag '{spec.tag}' in '{PACKAGE_RESOLVED_REL}' "
+            f"does not match pinned revision '{lic_rev}' in '{LICENSES_FILENAME}'"
+        )
+    return errors
 
 
 def _validate_decisionkit_release_json(path: Path, *, spec: DecisionKitPinSpec) -> list[str]:

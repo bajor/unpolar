@@ -71,11 +71,12 @@ public final class BoundedProbabilityLRUCache: Sendable {
     }
 
     /// Inserts or updates `key` at most-recently-used and evicts least-recently-used entries
-    /// until both `maxEntries` and `maxBytes` bounds hold.
-    public func put(_ key: ProbabilityCacheKey, entry: ProbabilityCacheEntry) {
+    /// until both `maxEntries` and `maxBytes` bounds hold, returning the eviction count.
+    @discardableResult
+    public func put(_ key: ProbabilityCacheKey, entry: ProbabilityCacheEntry) -> Int {
         lock.withLock { storage in
             guard storage.maxEntries > 0, entry.estimatedBytes <= storage.maxBytes else {
-                return
+                return 0
             }
             if let existingIdx = storage.indexByKey[key], var existing = storage.slots[existingIdx] {
                 storage.totalBytes -= existing.entry.estimatedBytes
@@ -92,26 +93,33 @@ public final class BoundedProbabilityLRUCache: Sendable {
                 storage.totalBytes += entry.estimatedBytes
                 Self.insertAtHead(idx, in: &storage)
             }
-            Self.trim(&storage)
+            return Self.trim(&storage)
         }
     }
 
-    /// Applies an updated `cacheEntries` cap immediately. Setting `0` clears and disables caching.
-    public func updateMaxEntries(_ newMaxEntries: Int) {
+    /// Applies an updated `cacheEntries` cap immediately, returning evicted entries.
+    @discardableResult
+    public func updateMaxEntries(_ newMaxEntries: Int) -> Int {
         lock.withLock { storage in
             let clamped = max(0, newMaxEntries)
             storage.maxEntries = clamped
             if clamped == 0 {
+                let dropped = storage.indexByKey.count
                 Self.clearStorage(&storage)
-            } else {
-                Self.trim(&storage)
+                return dropped
             }
+            return Self.trim(&storage)
         }
     }
 
-    /// Drops every cached entry immediately under OS memory pressure (`ADR-0072`).
-    public func dropAllForMemoryPressure() {
-        clear()
+    /// Drops every cached entry immediately under OS memory pressure (`ADR-0072`), returning dropped count.
+    @discardableResult
+    public func dropAllForMemoryPressure() -> Int {
+        lock.withLock { storage in
+            let dropped = storage.indexByKey.count
+            Self.clearStorage(&storage)
+            return dropped
+        }
     }
 
     public func clear() {
@@ -139,7 +147,8 @@ public final class BoundedProbabilityLRUCache: Sendable {
         return idx
     }
 
-    private static func trim(_ storage: inout Storage) {
+    private static func trim(_ storage: inout Storage) -> Int {
+        var evicted = 0
         while storage.indexByKey.count > storage.maxEntries || storage.totalBytes > storage.maxBytes {
             guard let lruIdx = storage.tail, let lru = storage.slots[lruIdx] else { break }
             removeSlot(lruIdx, from: &storage)
@@ -147,7 +156,9 @@ public final class BoundedProbabilityLRUCache: Sendable {
             storage.slots[lruIdx] = nil
             storage.freeIndices.append(lruIdx)
             storage.totalBytes = max(0, storage.totalBytes - lru.entry.estimatedBytes)
+            evicted += 1
         }
+        return evicted
     }
 
     private static func insertAtHead(_ idx: Int, in storage: inout Storage) {

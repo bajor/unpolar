@@ -221,8 +221,26 @@ def _check_budget_04_parity(root: Path, contract_dir: Path) -> list[str]:
     return errors
 
 
+def _validate_contained_rel_path(base_dir: Path, rel: str, *, label: str) -> tuple[Path | None, list[str]]:
+    """Reject absolute paths, parent traversals, and symlinks escaping base_dir before touching disk."""
+    if not rel or rel.startswith("/") or "\\" in rel:
+        return None, [f"MODEL-04: unsafe {label} path '{rel}' (must be relative POSIX path)"]
+    parts = Path(rel).parts
+    if not parts or any(part in ("", ".", "..") for part in parts):
+        return None, [f"MODEL-04: unsafe {label} path '{rel}' (forbidden traversal segment)"]
+    base_resolved = base_dir.resolve()
+    candidate = base_dir / rel
+    try:
+        resolved = candidate.resolve()
+    except OSError as exc:
+        return None, [f"MODEL-04: cannot resolve {label} path '{rel}': {exc}"]
+    if not resolved.is_relative_to(base_resolved):
+        return None, [f"MODEL-04: {label} path '{rel}' escapes candidate root"]
+    return candidate, []
+
+
 def _stage_clean_manifest_dir(manifest_path: Path, tmp_dir: Path) -> tuple[Path, list[str]]:
-    """Stage manifest + its declared blobs into a clean dir using zero-copy hardlinks."""
+    """Stage manifest + its declared blobs into a clean dir using zero-copy hardlinks after containment checks."""
     try:
         doc = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
@@ -232,20 +250,34 @@ def _stage_clean_manifest_dir(manifest_path: Path, tmp_dir: Path) -> tuple[Path,
         return manifest_path, []
 
     src_dir = manifest_path.parent
+    tmp_resolved = tmp_dir.resolve()
+    planned_copies: list[tuple[Path, Path]] = []
+    errors: list[str] = []
+
+    for blob in blobs:
+        if not isinstance(blob, dict) or not isinstance(blob.get("path"), str):
+            continue
+        rel = blob["path"]
+        src_blob, path_errs = _validate_contained_rel_path(src_dir, rel, label="blob")
+        if path_errs or src_blob is None:
+            errors.extend(path_errs)
+            continue
+        dst_blob = tmp_dir / rel
+        if not dst_blob.resolve().is_relative_to(tmp_resolved):
+            errors.append(f"MODEL-04: blob destination '{rel}' escapes staging root")
+            continue
+        if src_blob.is_file():
+            planned_copies.append((src_blob, dst_blob))
+    if errors:
+        return manifest_path, errors
+
     staged_manifest = tmp_dir / manifest_path.name
     try:
         os.link(manifest_path, staged_manifest)
     except OSError:
         shutil.copy2(manifest_path, staged_manifest)
 
-    for blob in blobs:
-        if not isinstance(blob, dict) or not isinstance(blob.get("path"), str):
-            continue
-        rel = blob["path"]
-        src_blob = src_dir / rel
-        if not src_blob.is_file():
-            continue
-        dst_blob = tmp_dir / rel
+    for src_blob, dst_blob in planned_copies:
         dst_blob.parent.mkdir(parents=True, exist_ok=True)
         try:
             os.link(src_blob, dst_blob)
@@ -459,17 +491,19 @@ def check_artifact(
         return ModelCheckResult("MODEL-05/TOK-01", tuple(tool_errs), (), "")
 
     manifest_path, deriv_path = _resolve_profile_manifest(spec, staged_root=resolved_staged, payload_dir=payload)
-    # On headless macOS VMs (CI), route ios-decision through Metal-free decisions-reference (`TOK-01`, `072a`).
-    runner_bin = (
-        tools.reference_bin
-        if (
-            profile == "ios-decision" and os.environ.get("CI", "").lower() == "true" and tools.reference_bin is not None
+    # Keep `decisions check` as the driver on both interactive and headless macOS CI (`MODEL-05`, `TOK-01`),
+    # passing Metal-free `decisions-reference` via `--reference-bin` so tokenizer & forward-pass checks always run.
+    if profile == "ios-decision" and os.environ.get("CI", "").lower() == "true" and tools.reference_bin is None:
+        return ModelCheckResult(
+            "MODEL-05/TOK-01",
+            (
+                "MODEL-05/TOK-01: headless ios-decision check requires Metal-free 'decisions-reference' (--reference-bin)",
+            ),
+            (profile,),
+            "",
         )
-        else tools.decisions_bin
-    )
-    routed_tools = PinnedDecisionTools(runner_bin, tools.reference_bin, tools.contract_dir)
     errors = _run_decisions_check_for_profile(
-        routed_tools,
+        tools,
         profile=profile,
         manifest_path=manifest_path,
         derivation_record_path=deriv_path,
@@ -560,8 +594,9 @@ def check_conformance(
     decisions_bin: Path | None = None,
     reference_bin: Path | None = None,
     contract_dir: Path | None = None,
+    allow_smoke_only: bool = False,
 ) -> ModelCheckResult:
-    """Run DEC-01 conformance (`decisions serve` + `basal-selfcheck` when installed + format-2 probe)."""
+    """Run DEC-01 conformance (`decisions serve` + required `basal-selfcheck`; optional `--allow-smoke-only`)."""
     lock, dk_pin, prep_errs = _prepare_lock_and_pin(root, lock_path=lock_path, inference_repo=inference_repo)
     if prep_errs or lock is None or dk_pin is None:
         return ModelCheckResult("DEC-01", tuple(prep_errs), (), "")
@@ -628,6 +663,11 @@ def check_conformance(
                     if sc_proc.returncode != 0:
                         detail = (sc_proc.stderr or sc_proc.stdout).strip()[-600:]
                         errors.append(f"DEC-01: basal-selfcheck failed (exit {sc_proc.returncode}): {detail}")
+                elif not errors and not allow_smoke_only:
+                    errors.append(
+                        "DEC-01: basal-selfcheck is not installed (set BASAL_SELFCHECK_BIN or pass "
+                        "--allow-smoke-only for incomplete smoke-probe verification)"
+                    )
             finally:
                 proc.terminate()
                 try:
@@ -647,11 +687,12 @@ def check_conformance(
         )
     if errors:
         return ModelCheckResult("DEC-01", tuple(errors), ("macos-decision",), "")
+    status_label = "OK" if selfcheck_mode == "basal-selfcheck" else "INCOMPLETE (smoke-probe only)"
     return ModelCheckResult(
         gate="DEC-01",
         errors=(),
         profiles_checked=("macos-decision",),
-        summary=f"DEC-01: OK (DecisionKit={dk_pin.tag}, serve={selfcheck_mode}, profile=macos-decision)",
+        summary=f"DEC-01: {status_label} (DecisionKit={dk_pin.tag}, serve={selfcheck_mode}, profile=macos-decision)",
     )
 
 
@@ -681,6 +722,11 @@ def configure_check_artifact_parser(parser: argparse.ArgumentParser) -> None:
 
 def configure_check_conformance_parser(parser: argparse.ArgumentParser) -> None:
     """Register CLI flags for `tools/repo check-conformance`."""
+    parser.add_argument(
+        "--allow-smoke-only",
+        action="store_true",
+        help="Allow incomplete smoke-probe run when basal-selfcheck is not installed",
+    )
     _add_common_model_flags(parser)
 
 
@@ -753,5 +799,6 @@ def run_check_conformance_cli(root: Path, args: argparse.Namespace) -> int:
         decisions_bin=_opt_path(root, args.decisions_bin),
         reference_bin=_opt_path(root, args.reference_bin),
         contract_dir=_opt_path(root, args.contract_dir),
+        allow_smoke_only=args.allow_smoke_only,
     )
     return _emit_model_result(res, as_json=args.json)

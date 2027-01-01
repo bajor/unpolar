@@ -81,6 +81,19 @@ struct UnpolarIOSEnginePortTests {
         #expect((resultsTwo[0]["decision"] as? [String: Any])?["kind"] as? String == "covered")
         #expect((resultsTwo[1]["decision"] as? [String: Any])?["kind"] as? String == "visible")
         #expect(harness.askCalls.withLock { $0 } == 2)
+
+        // All-cache-hit fast path serves cached decisions even when the engine is unloaded (zero load/decode!).
+        harness.runtime.engine.unload()
+        #expect(!harness.runtime.isEngineLoaded)
+        let batch3 = try send(
+            harness.handler,
+            makeBatchDict(id: "req-batch-3", consentRev: harness.consentRev, decisionRev: 0, items: twoItems)
+        )
+        let resultsThree = batch3["results"] as? [[String: Any]] ?? []
+        #expect((resultsThree[0]["decision"] as? [String: Any])?["kind"] as? String == "covered")
+        #expect((resultsThree[1]["decision"] as? [String: Any])?["kind"] as? String == "visible")
+        #expect(!harness.runtime.isEngineLoaded)
+        #expect(harness.askCalls.withLock { $0 } == 2)
     }
 
     @Test("B5 iOS lateCacheOnly, predictive drop, dimWhenReady, and stale-revision delta discard @task-072a")
