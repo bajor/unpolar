@@ -306,7 +306,7 @@ extension ExtensionInferenceRuntime {
         var latestRevision: EffectiveStateRevision
         var batchTransition: SiteStateTransition?
         var invalidated: Bool = false
-        var earliestReadyDeadlineMs: Int64?
+        var readyDeadlinesMs: [Int64] = []
     }
 
     /// Executes `ItemBatch` through `InferencePort` with probability LRU caching, `DecisionSettings` v2
@@ -766,21 +766,20 @@ extension ExtensionInferenceRuntime {
         let deadlineMs = input.arrivalMs + Int64(clampedMs)
         let currentNowMs = nowMs ?? clockMs()
         guard deadlineMs > currentNowMs else { return }
-        if let existing = loopState.earliestReadyDeadlineMs {
-            loopState.earliestReadyDeadlineMs = min(existing, deadlineMs)
-        } else {
-            loopState.earliestReadyDeadlineMs = deadlineMs
-        }
+        loopState.readyDeadlinesMs.append(deadlineMs)
     }
 
-    private func shouldDeferToProtectReadyDeadlines(loopState: BatchLoopState) -> Bool {
+    private func shouldDeferToProtectReadyDeadlines(
+        loopState: BatchLoopState,
+        nowMs: Int64
+    ) -> Bool {
         guard !config.isMobilePlatform,
-            let earliestReady = loopState.earliestReadyDeadlineMs,
+            let earliestLive = loopState.readyDeadlinesMs.filter({ $0 > nowMs }).min(),
             let lastDecodeMs = admissionLock.withLock({ $0.lastDecodeMs })
         else {
             return false
         }
-        return clockMs() + Int64(lastDecodeMs) > earliestReady
+        return nowMs + Int64(lastDecodeMs) > earliestLive
     }
 
     private func decodeAndFinalizeItem(
@@ -795,7 +794,7 @@ extension ExtensionInferenceRuntime {
         let remainingMs = clampedRemaining - Int(max(0, nowBeforeDecode - input.arrivalMs))
         let shouldYieldBatch =
             (config.isMobilePlatform && loopState.uncachedDecodesCompleted >= 1)
-            || shouldDeferToProtectReadyDeadlines(loopState: loopState)
+            || shouldDeferToProtectReadyDeadlines(loopState: loopState, nowMs: nowBeforeDecode)
         if let rejected = try checkUncachedAdmission(
             item: item, remainingMs: remainingMs, nowMs: nowBeforeDecode,
             decisionRecord: input.decisionRecord, deferIfBatchShouldYield: shouldYieldBatch
