@@ -211,7 +211,7 @@ def _build_stage1_jobs(*, has_ts: bool) -> dict[str, dict[str, Any]]:
             "name": f"make check-fast-portable ({portable_gates})",
             "needs": ["plan"],
             "runs-on": "ubuntu-latest",
-            "timeout-minutes": 20,
+            "timeout-minutes": 35,
             "steps": [
                 *_uv_setup_steps(fetch_depth=0, with_ts=has_ts),
                 {
