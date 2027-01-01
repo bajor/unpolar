@@ -152,16 +152,16 @@ public final class AppModelPreparationController: ObservableObject {
         stampStore: ModelManagementStoreComposition.Store,
         readiness: ModelReadiness
     ) -> AppModelPreparationState {
-        if readiness == .ready {
+        switch readiness {
+        case .ready:
             return .ready
-        }
-        switch stampStore.read() {
-        case .success(.present):
-            return .ready
-        case .success(.absent):
-            return .needsPreparation
-        case .failure:
-            return .failed(.stampStorageError)
+        case .needsPreparation, .warmingUp, .unavailable:
+            switch stampStore.read() {
+            case .failure:
+                return .failed(.stampStorageError)
+            case .success:
+                return .needsPreparation
+            }
         }
     }
 
@@ -233,6 +233,20 @@ extension UnpolarAppComposition {
                         return .failure(.verificationFailed)
                     }
                 }
+                if mode == "fail-then-succeed" {
+                    let attempts = FixtureAttemptCounter()
+                    return { reportProgress in
+                        let attempt = await attempts.increment()
+                        reportProgress(0.45, .verifyingBundle)
+                        try? await Task.sleep(nanoseconds: 650_000_000)
+                        if attempt == 1 {
+                            return .failure(.verificationFailed)
+                        }
+                        reportProgress(0.85, .savingStamp)
+                        try? await Task.sleep(nanoseconds: 250_000_000)
+                        return .success(Void())
+                    }
+                }
             }
         #else
             _ = arguments
@@ -240,3 +254,14 @@ extension UnpolarAppComposition {
         return AppModelPreparationController.defaultPre074Runner
     }
 }
+
+#if DEBUG
+    private actor FixtureAttemptCounter {
+        private var count = 0
+
+        func increment() -> Int {
+            count += 1
+            return count
+        }
+    }
+#endif

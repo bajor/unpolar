@@ -111,7 +111,11 @@ public struct UnpolarOnboardingSitesView: View {
                     .accessibilityIdentifier("unpolar.onboarding.safariGuidance.importedSites")
             }
 
-            UnpolarSafariSetupGuideView(idPrefix: "unpolar.onboarding.safariSetup")
+            UnpolarSafariSetupGuideView(
+                idPrefix: "unpolar.onboarding.safariSetup",
+                enabledBuiltInDomains: controller.enabledBuiltInOnboardingDomains,
+                hasEnabledImportedSites: controller.hasEnabledImportedOnboardingSites
+            )
         } header: {
             Text("agreement.onboarding.safari_section_title")
                 .unpolarFont(.text)
