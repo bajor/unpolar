@@ -1,0 +1,124 @@
+{
+  "schema": 1,
+  "record_id": "20270101T113846Z-floor-mobile-launch_idle-b8f876f",
+  "recorded_at_utc": "2027-01-01T11:38:46Z",
+  "device_class": "floor-mobile",
+  "device_model": "iPhone18,4",
+  "os_version": {
+    "name": "iOS",
+    "version": "27.2.1",
+    "build": "24B156"
+  },
+  "tool_versions": {
+    "xcode": "26.6 (17F113)",
+    "swift": "6.3.3"
+  },
+  "environment": {
+    "transport": "local_network",
+    "power_state": "wireless_unplugged_or_unknown",
+    "thermal_state": "unmeasured"
+  },
+  "fixture_identity": "unpolar-inert-app-launch-v1",
+  "workload": "launch_idle",
+  "measured_commit": "b8f876fc24e868bcd102f0933429914f2da7c7f8",
+  "code_tree_hash": "sha256:a0b04ebf0c85c84653db370426cc4a17eef30b608750eb8a4030d693ed5326d9",
+  "build_digest": "sha256:6e5fd67ab4af6bd99e1d3f708f7fd2200d32668dc043eacbe6515bfcc6bfd822",
+  "baseline_record": null,
+  "baseline_reason": "os_or_tool_version_changed",
+  "outcome": "pass",
+  "values": [
+    {
+      "metric": "app_idle_memory_mib",
+      "statistic": "median",
+      "unit": "MiB",
+      "value": 30.6424,
+      "raw_samples": [
+        30.6424,
+        30.6424,
+        30.6424,
+        30.6424,
+        30.6424
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 30.6424,
+        "median": 30.6424,
+        "mean": 30.6424,
+        "p95": 30.6424,
+        "max": 30.6424,
+        "stddev": 0.0,
+        "cv_pct": 0.0
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload launch_idle",
+      "budget_max": null,
+      "threshold_pct": 10.0,
+      "baseline_record": null,
+      "baseline_value": null,
+      "delta_pct": null,
+      "verdict": "new baseline",
+      "outcome": "pass"
+    },
+    {
+      "metric": "app_launch_cold_ms",
+      "statistic": "median",
+      "unit": "ms",
+      "value": 2716.4729,
+      "raw_samples": [
+        2716.4729,
+        2695.2561,
+        2722.2289,
+        2680.7341,
+        2737.9991
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 2680.7341,
+        "median": 2716.4729,
+        "mean": 2710.5382,
+        "p95": 2737.9991,
+        "max": 2737.9991,
+        "stddev": 22.6264,
+        "cv_pct": 0.83
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload launch_idle",
+      "budget_max": null,
+      "threshold_pct": 15.0,
+      "baseline_record": null,
+      "baseline_value": null,
+      "delta_pct": null,
+      "verdict": "new baseline",
+      "outcome": "pass"
+    },
+    {
+      "metric": "app_launch_warm_ms",
+      "statistic": "median",
+      "unit": "ms",
+      "value": 2770.8294,
+      "raw_samples": [
+        3226.0372,
+        2667.4689,
+        2716.7978,
+        2770.8294,
+        2991.8881
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 2667.4689,
+        "median": 2770.8294,
+        "mean": 2874.6043,
+        "p95": 3226.0372,
+        "max": 3226.0372,
+        "stddev": 232.2917,
+        "cv_pct": 8.08
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload launch_idle",
+      "budget_max": null,
+      "threshold_pct": 15.0,
+      "baseline_record": null,
+      "baseline_value": null,
+      "delta_pct": null,
+      "verdict": "new baseline",
+      "outcome": "pass"
+    }
+  ]
+}
