@@ -1,0 +1,11 @@
+{
+  "name": "@unpolar/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "tsc --noEmit -p tsconfig.json && vitest run --config ../../vitest.config.ts tests/e2e/helpers"
+  }
+}

@@ -32,9 +32,16 @@ from .bundled_models import (
     run_fetch_artifact_cli,
 )
 from .changelog import check_changelog
-from .ci_gate import git_hook_scrub_vars, run_ci_gate_from_env, staged_apple_paths_require_check
+from .ci_gate import run_ci_gate_from_env, staged_apple_paths_require_check
 from .device_lab import FloorDevice, WorkflowSurface, run_device_lab, select_device_lab_targets
 from .docs_check import check_docs
+from .e2e_runner import (
+    check_staged_apple_project,
+    configure_check_e2e_parser,
+    configure_check_pre_push_apple_parser,
+    run_check_e2e_cli,
+    run_check_pre_push_apple_cli,
+)
 from .formal_check import register_formal_cli
 from .gen_steps import configure_gen_steps_parser, run_gen_steps_cli
 from .git_ops import list_staged_paths
@@ -373,6 +380,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p_apple.add_argument("--staged", action="store_true", help="Run on macOS when staged paths touch Apple targets")
     configure_apple_job_parser(sub.add_parser("apple-test", help="Run APL-01 explicit-destination build/test suites"))
     configure_apple_job_parser(sub.add_parser("apple-smoke", help="Run SMK-01 observable Apple smoke journeys"))
+    configure_check_e2e_parser(sub.add_parser("check-e2e", help="Run local pre-push npx e2e suite (SMK-02)"))
+    configure_check_pre_push_apple_parser(
+        sub.add_parser("check-pre-push-apple", help="Run change-scoped macOS Swift/Apple/model pre-push checks")
+    )
     configure_perf_validator_parser(sub.add_parser("check-memory-ledger", help="Validate memory ledger (PERF-03)"))
     configure_perf_validator_parser(sub.add_parser("check-budgets", help="Validate budget citations (BUDGET-03)"))
 
@@ -794,15 +805,11 @@ def _cmd_check_apple(root: Path, args: argparse.Namespace) -> int:
         staged = list_staged_paths(root, include_deleted=True)
         if not staged_apple_paths_require_check(staged):
             return 0
-        saved_env: dict[str, str | None] = {key: os.environ.pop(key, None) for key in git_hook_scrub_vars(root)}
-        try:
-            result = check_apple(root, derived_data=_resolve_opt_path(root, args.derived_data))
-        finally:
-            for key, value in saved_env.items():
-                if value is not None:
-                    os.environ[key] = value
-    else:
-        result = check_apple(root, derived_data=_resolve_opt_path(root, args.derived_data))
+        drift_errors = check_staged_apple_project(root, staged)
+        if drift_errors:
+            return _print_errors(drift_errors)
+        return 0
+    result = check_apple(root, derived_data=_resolve_opt_path(root, args.derived_data))
     if result.errors:
         return _print_errors(list(result.errors))
     print(result.summary)
@@ -961,6 +968,8 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "check-apple": _cmd_check_apple,
     "apple-test": run_apple_test_cli,
     "apple-smoke": run_apple_smoke_cli,
+    "check-e2e": run_check_e2e_cli,
+    "check-pre-push-apple": run_check_pre_push_apple_cli,
     "check-memory-ledger": run_check_memory_ledger_cli,
     "check-budgets": run_check_budgets_cli,
     "release-cut": _cmd_release_cut,

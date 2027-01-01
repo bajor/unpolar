@@ -51,6 +51,11 @@ ADVISORY_CONTINUE_ON_ERROR_JOBS: frozenset[tuple[str, str]] = frozenset(
 )
 SHARED_HYGIENE_RE = re.compile(r"^bajor/github-workflows/\.github/workflows/hygiene\.yml@[0-9a-f]{40}$")
 FORBIDDEN_HOOK_TARGETS: frozenset[str] = frozenset({"check-r1-performance", "visual-check", "check-perf-reports"})
+FORBIDDEN_CI_E2E_RE = re.compile(
+    r"\b(?:npx\s+(?:--no-install\s+)?e2e|pnpm\s+(?:exec|dlx)\s+e2e|make\s+check-e2e(?:-[a-z0-9_-]+)?)\b",
+    re.IGNORECASE,
+)
+PRE_PUSH_HOOK_REL = ".githooks/pre-push"
 HOOK_ALLOWED_BOILERPLATE: tuple[re.Pattern[str], ...] = (
     re.compile(r"^set\s+-[euo]+(?:\s+pipefail)?$"),
     re.compile(r'^REPO_ROOT="\$\(git rev-parse --show-toplevel\)"$'),
@@ -112,7 +117,7 @@ def _is_allowed_hook_boilerplate(stripped: str) -> bool:
 
 def _audit_single_hook(rel_path: str, text: str, make_targets: set[str]) -> list[str]:
     errors: list[str] = []
-    saw_make_call = False
+    invoked_targets: set[str] = set()
     for lineno, raw_line in enumerate(text.splitlines(), start=1):
         stripped = raw_line.strip()
         if not stripped or stripped.startswith("#") or _is_allowed_hook_boilerplate(stripped):
@@ -124,17 +129,26 @@ def _audit_single_hook(rel_path: str, text: str, make_targets: set[str]) -> list
                 "delegate checks to a make target"
             )
             continue
-        saw_make_call = True
+        invoked_targets.add(target)
         if target in FORBIDDEN_HOOK_TARGETS:
             errors.append(f"GEN-01: {rel_path}:{lineno}: hook invokes excluded ADR-0064 target 'make {target}'")
         elif target not in make_targets:
             errors.append(f"GEN-01: {rel_path}:{lineno}: hook invokes undefined make target '{target}'")
-    if not saw_make_call:
+    if not invoked_targets:
         errors.append(f"GEN-01: {rel_path}: hook invokes no make target")
+    if rel_path == PRE_PUSH_HOOK_REL and "check-e2e" in make_targets and "check-e2e" not in invoked_targets:
+        errors.append(
+            f"GEN-01: {rel_path}: pre-push hook must delegate local E2E gate SMK-02 via 'make check-e2e' (ADR-0079)"
+        )
     return errors
 
 
 def _is_allowed_workflow_run_line(job_id: str, stripped: str, make_targets: set[str]) -> str | None:
+    if FORBIDDEN_CI_E2E_RE.search(stripped):
+        return (
+            f"invokes local-only SMK-02 E2E check ('{stripped}'); "
+            "SMK-02 (make check-e2e / npx e2e) is Stage P local pre-push only and forbidden in CI (ADR-0079)"
+        )
     if any(pattern.match(stripped) is not None for pattern in SHELL_CONTROL_LINES):
         return None
     if stripped in ALLOWED_UV_SYNC_LINES:
@@ -600,6 +614,14 @@ def check_hooks_and_ci(
     protected_patterns = policy_cfg.all_protected_patterns if not policy_errs and policy_cfg is not None else ()
     for rel_path, text in sorted(hooks.items()):
         errors.extend(_audit_single_hook(rel_path, text, make_targets))
+    has_e2e_config = ("e2e.config.ts" in list_index_files(root)) if staged else (root / "e2e.config.ts").is_file()
+    if has_e2e_config:
+        if "check-e2e" not in make_targets:
+            errors.append("GEN-01: Makefile: missing required SMK-02 target 'check-e2e' (ADR-0079)")
+        if PRE_PUSH_HOOK_REL not in hooks:
+            errors.append(
+                f"GEN-01: {PRE_PUSH_HOOK_REL}: missing required pre-push hook delegating 'make check-e2e' (ADR-0079)"
+            )
     for rel_path, text in sorted(workflows.items()):
         errors.extend(
             _audit_single_workflow(

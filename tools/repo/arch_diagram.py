@@ -34,7 +34,9 @@ from .source_lexers import lex_swift, parse_python_source
 DEFAULT_DIAGRAM_REL_PATH = "docs/diagrams/architecture.svg"
 PNPM_WORKSPACE_REL = "pnpm-workspace.yaml"
 PYPROJECT_REL = "pyproject.toml"
-SKIP_WALK_PARTS: frozenset[str] = frozenset({"node_modules", ".git", "dist", "build", ".build", ".venv", "__pycache__"})
+SKIP_WALK_PARTS: frozenset[str] = frozenset(
+    {"node_modules", ".git", "dist", "build", ".build", ".venv", ".e2e", "__pycache__"}
+)
 
 LAYER_ORDER: tuple[str, ...] = ("platform", "feature", "shared", "perf", "tool", "docs", "external")
 

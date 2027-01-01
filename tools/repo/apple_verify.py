@@ -220,7 +220,7 @@ def check_xcodeproj_drift(
         tmp_dir.mkdir()
         shutil.copy2(spec_path, tmp_dir / PROJECT_SPEC_REL)
         for child in root.iterdir():
-            if child.name in {PROJECT_SPEC_REL.name, XCODEPROJ_REL.name, ".git", "build", ".venv"}:
+            if child.name in {PROJECT_SPEC_REL.name, XCODEPROJ_REL.name, ".git", "build", ".venv", ".e2e"}:
                 continue
             (tmp_dir / child.name).symlink_to(child)
 

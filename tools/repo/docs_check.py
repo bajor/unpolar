@@ -25,7 +25,7 @@ from .markdown_utils import (
     strip_markdown_code,
 )
 
-IGNORED_DIRS = frozenset({".git", ".venv", "node_modules", ".build", ".swiftpm"})
+IGNORED_DIRS = frozenset({".git", ".venv", "node_modules", ".build", ".swiftpm", ".e2e"})
 REQ_TABLE_RE = re.compile(r"^\|\s*`?(REQ-[A-Z0-9-]+)`?\s*\|")
 REQ_REF_RE = re.compile(r"\b(REQ-[A-Z0-9-]+)\b")
 HEADING_RE = re.compile(r"^#{1,6}\s+(.+?)\s*#*$")

@@ -136,6 +136,8 @@ def _init_fixture_repo(
         repo / "tools/repo",
         ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "tests"),
     )
+    if (REPO_ROOT / "tools/rex-offload").is_file():
+        shutil.copy2(REPO_ROOT / "tools/rex-offload", repo / "tools/rex-offload")
     (repo / "modules.yaml").write_text(registry_yaml, encoding="utf-8")
 
     seed_files = {

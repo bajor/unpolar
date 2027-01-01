@@ -48,6 +48,7 @@ EXPECTED_P02_MODULES: tuple[tuple[str, str, str], ...] = (
     ("tokens", "shared/tokens", "shared"),
     ("perf", "perf", "perf"),
     ("performance", "performance", "docs"),
+    ("e2e", "tests/e2e", "tool"),
     ("docs", "docs", "docs"),
 )
 
@@ -80,6 +81,7 @@ FIXTURE_ROOT_FILES: tuple[str, ...] = (
     "tsconfig.base.json",
     "tsconfig.json",
     "vitest.config.ts",
+    "e2e.config.ts",
     "pyproject.toml",
     "uv.lock",
     ".python-version",
@@ -298,6 +300,12 @@ def _init_p02_fixture_repo(tmp_dir: Path) -> Path:
         dirs_exist_ok=True,
         ignore=shutil.ignore_patterns("node_modules", "dist"),
     )
+    shutil.copytree(
+        REPO_ROOT / "tests/e2e",
+        repo / "tests/e2e",
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns("node_modules", "dist", ".e2e", "*.test.ts", "CHANGELOG.md"),
+    )
 
     _seed_minimal_skills_lock(repo)
     for harness_rel in (".claude/settings.json", ".codex/hooks.json", ".agents/hooks.json"):
@@ -344,6 +352,7 @@ class P02ComponentLayoutTests(unittest.TestCase):
             "platform-apple-ios": (("platform-apple",), (), ("swift",)),
             "platform-apple-macos": (("platform-apple",), (), ("swift",)),
             "perf": ((), (), ("swift",)),
+            "e2e": ((), (), ("typescript",)),
         }
         if mod.id in expected_populated:
             self.assertEqual(

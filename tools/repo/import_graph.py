@@ -75,7 +75,8 @@ APPROVED_APPLE_SYSTEM_MODULES = frozenset(
 )
 APPROVED_SWIFT_TEST_EXTERNAL_MODULES = frozenset({"Network", "PropertyBased", "WebKit"})
 APPROVED_TS_EXTERNAL_PACKAGES = frozenset({"@unpolar/sites", "@unpolar/sites-contract", "vitest", "fast-check"})
-APPROVED_TS_TEST_NODE_BUILTINS = frozenset({"node:fs", "node:path", "node:url"})
+APPROVED_TS_E2E_PACKAGES = frozenset({"e2e", "@e2e-dev/mobile", "@e2e-dev/desktop"})
+APPROVED_TS_TEST_NODE_BUILTINS = frozenset({"node:crypto", "node:fs", "node:path", "node:url"})
 FORBIDDEN_SWIFT_PACKAGE_SINGLE_TOKENS = frozenset({"training", "export", "cloudkit", "premium"})
 FORBIDDEN_SWIFT_PACKAGE_PAIR_TOKENS = (("cloud", "kit"), ("device", "sync"), ("feedback", "collection"))
 
@@ -448,11 +449,21 @@ def _resolve_ts_specifier(
     module_by_id: dict[str, ModuleEntry],
     *,
     is_test: bool,
+    src_module_id: str | None = None,
 ) -> tuple[SourceRef | None, str | None]:
     if specifier in APPROVED_TS_EXTERNAL_PACKAGES or any(
         specifier.startswith(f"{pkg}/") for pkg in APPROVED_TS_EXTERNAL_PACKAGES
     ):
         return None, None
+    if specifier in APPROVED_TS_E2E_PACKAGES or any(
+        specifier.startswith(f"{pkg}/") for pkg in APPROVED_TS_E2E_PACKAGES
+    ):
+        if src_module_id == "e2e" or rel_path == "e2e.config.ts":
+            return None, None
+        return (
+            None,
+            f"dev-only E2E package '{specifier}' is forbidden outside the e2e module and e2e.config.ts (REL-01)",
+        )
     if is_test and specifier in APPROVED_TS_TEST_NODE_BUILTINS:
         return None, None
     if specifier.startswith("@unpolar/"):
@@ -529,7 +540,9 @@ def _check_ts_file_imports(
         if _is_free_01_banned(spec):
             errors.append(f"FREE-01: {rel_path}:{lineno}: forbidden StoreKit/Premium import '{spec}'")
             continue
-        target_ref, res_err = _resolve_ts_specifier(rel_path, spec, registry, module_by_id, is_test=is_test)
+        target_ref, res_err = _resolve_ts_specifier(
+            rel_path, spec, registry, module_by_id, is_test=is_test, src_module_id=src_mod.id
+        )
         if res_err is not None:
             errors.append(f"DEP-01: {rel_path}:{lineno}: {res_err}")
             continue

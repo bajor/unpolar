@@ -25,6 +25,7 @@
 /.prettierrc.json @bajor
 /eslint.config.* @bajor
 /tsconfig*.json @bajor
+/e2e.config.ts @bajor
 /licenses.yaml @bajor
 /perf/budgets.yaml @bajor
 /perf/memory-ledger.yaml @bajor

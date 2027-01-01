@@ -8,6 +8,8 @@ description: "Verify UX behavior of the unpolar iOS/iPadOS app and its Safari We
 Per-app UX verification skill for the iOS/iPadOS app (`UnpolarIOS` + `UnpolarIOSSafariExtension`, task `P10`, `SKL-02`). Drives the real app through the accessibility tree on physical `floor-mobile` (`iPhone Air` `iPhone18,4` first, falling back to `iPad Air M3` `iPad15,3` per `ADR-0099`) and iOS Simulator (`ADR-0078`), captures each checked screen, and emits one structured UX report (`ios-app-ux-report.json` + `ios-app-ux-report.md`).
 
 > **Scope boundary:** This skill verifies **UX behavior**, not visual styling (visual styling/layout belongs to `ios-app-visual`, task `P12`). Any R1 screen need without a screen yet MUST be reported as `not_present`, never as `pass`.
+>
+> **When to run (relevance gate):** Run only on tickets that change `platform/apple/ios`, `platform/apple/shared/UI`, or iOS Safari extension UI. Skip on docs, tooling, CI, macOS-only, pure domain/SwiftPM, or E2E harness-only tickets.
 
 ## Launch
 

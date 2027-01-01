@@ -2,6 +2,7 @@ packages:
   - "shared/contracts/ts"
   - "features/content-filtering/ts"
   - "platform/web-extension"
+  - "tests/e2e"
 
 allowBuilds:
   esbuild: true

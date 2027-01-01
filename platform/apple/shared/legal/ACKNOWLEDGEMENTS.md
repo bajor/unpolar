@@ -575,6 +575,34 @@ Notice file `.agents/LICENSES/dimillian-skills-MIT.txt`:
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
 
+### e2e
+
+- **License:** `Apache-2.0`
+- **Kind / Scope:** `tool` / `testing`
+- **Source:** <https://github.com/e2e-inc/e2e>
+- **Pinned revision:** version `0.26.1`
+- **Use:** Local pre-push behavioral app E2E runner and replay-cache CLI (SMK-02, ADR-0079, task 041b)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2027-01-01`, source: `https://github.com/e2e-inc/e2e/blob/main/LICENSE`)
+
+Notice (Apache-2.0 License (e2e)):
+
+> Copyright (c) e2e contributors
+> Licensed under the Apache License, Version 2.0.
+
+### e2e-dev-mobile
+
+- **License:** `Apache-2.0`
+- **Kind / Scope:** `package` / `testing`
+- **Source:** <https://github.com/e2e-inc/e2e>
+- **Pinned revision:** version `0.13.1`
+- **Use:** Local pre-push iOS app E2E mobile engine over agent-device (SMK-02, ADR-0079, task 041b)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2027-01-01`, source: `https://github.com/e2e-inc/e2e/blob/main/LICENSE`)
+
+Notice (Apache-2.0 License (e2e-dev-mobile)):
+
+> Copyright (c) e2e contributors
+> Licensed under the Apache License, Version 2.0.
+
 ### esbuild
 
 - **License:** `MIT`

@@ -8,6 +8,8 @@ description: "Verify UX behavior of the unpolar macOS app and its Safari Web Ext
 Per-app UX verification skill for the macOS app (`UnpolarMacOS` + `UnpolarMacOSSafariExtension`, task `P10`, `SKL-02`). Drives the real app through the macOS accessibility tree via XCUITest (`UnpolarMacOSUITests/UnpolarMacOSUXAccessibilityTests`), captures each checked screen, and emits one structured UX report (`macos-app-ux-report.json` + `macos-app-ux-report.md`).
 
 > **Scope boundary:** This skill verifies **UX behavior**, not visual styling (visual styling/layout belongs to `macos-app-visual`, task `P12`). Any R1 screen need without a screen yet MUST be reported as `not_present`, never as `pass`.
+>
+> **When to run (relevance gate):** Run only on tickets that change `platform/apple/macos`, `platform/apple/shared/UI`, or macOS Safari extension UI. Skip on docs, tooling, CI, iOS-only, pure domain/SwiftPM, or E2E harness-only tickets.
 
 ## Launch
 

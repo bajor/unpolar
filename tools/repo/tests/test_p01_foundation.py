@@ -445,6 +445,17 @@ class P01FoundationTests(unittest.TestCase):
             "tools/repo/architecture_sync.py": {"architecture.lock.json"},
             "tools/repo/behavioral_coverage.py": {"Package.resolved"},
             "tools/repo/docs_check.py": {"docs/architecture/02-product-business-architecture.md"},
+            "tools/repo/e2e_runner.py": {
+                "e2e.config.ts",
+                "package.json",
+                "project.yml",
+                "Package.swift",
+                "Package.resolved",
+                ".swift-format",
+                ".swiftlint.yml",
+                "perf/bundled-models.lock.json",
+                "*.xcodeproj/**",
+            },
             "tools/repo/harness_check.py": {
                 "Makefile",
                 ".claude/settings.json",
@@ -452,8 +463,8 @@ class P01FoundationTests(unittest.TestCase):
                 ".agents/hooks.json",
                 "docs/harness-safeguards-and-verification.md",
             },
-            "tools/repo/hooks_audit.py": {"Makefile"},
-            "tools/repo/import_graph.py": {"Package.swift", "project.yml"},
+            "tools/repo/hooks_audit.py": {"Makefile", "e2e.config.ts"},
+            "tools/repo/import_graph.py": {"Package.swift", "project.yml", "e2e.config.ts"},
             "tools/repo/licenses.py": {
                 "LICENSE",
                 "NOTICE",

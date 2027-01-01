@@ -90,6 +90,7 @@ def _init_p09_fixture_repo(tmp_dir: Path) -> tuple[Path, str]:
         "platform/web-extension",
         "shared/contracts",
         "shared/tokens",
+        "tests/e2e",
         "performance/measurements",
         "performance/profiles",
         "docs",

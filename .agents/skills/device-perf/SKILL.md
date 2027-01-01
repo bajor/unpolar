@@ -12,6 +12,16 @@ Product-local physical device performance qualification skill for
 [ADR-0073](../../../docs/architecture/adr/0073-r1-informational-perf-regressions-and-ipad-only-perf-check.md),
 and `ADR-0092` local-only device execution with zero self-hosted GitHub Actions runners).
 
+## When to Run (Relevance Gate)
+
+Run `device-perf` physical device workloads **only** on tickets that touch
+`perf/**`, `performance/**`, `device_perf: true` hot paths, inference/model
+runtime, Safari extension lifecycle/footprint, or explicit performance /
+release-qualification gates (`026a`, `079`, `perf/*`, `bump/*`, release tags).
+**Skip physical device runs completely** on docs-only, tooling/hooks, CI,
+skills, non-hot-path UI, or pure unit/E2E harness tickets where on-device
+performance cannot change.
+
 ## Prerequisites
 
 1. Run strictly locally on the owner's Mac behind `tools/device-lock`

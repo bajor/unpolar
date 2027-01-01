@@ -25,6 +25,7 @@ protected_paths:
   - .prettierrc.json
   - eslint.config.*
   - tsconfig*.json
+  - e2e.config.ts
   - licenses.yaml
   - perf/budgets.yaml
   - perf/memory-ledger.yaml

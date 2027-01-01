@@ -566,6 +566,52 @@ inputs:
       Copyright (c) 2021-Present VoidZero Inc. & Vitest contributors
       Licensed under the MIT License.
 
+  - id: e2e
+    package: e2e
+    kind: tool
+    scope: testing
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/e2e-inc/e2e
+    version: "0.26.1"
+    license: Apache-2.0
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2027-01-01"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/e2e-inc/e2e/blob/main/LICENSE
+      notes: Apache-2.0 license permits commercial local E2E testing with notice preserved; dev-only CLI/runner never shipped in app or extension bundles (ADR-0079, task 041b).
+    uses:
+      - Local pre-push behavioral app E2E runner and replay-cache CLI (SMK-02, ADR-0079, task 041b)
+    notices:
+      - Apache-2.0 License (e2e)
+    notice_text: |
+      Copyright (c) e2e contributors
+      Licensed under the Apache License, Version 2.0.
+
+  - id: e2e-dev-mobile
+    package: "@e2e-dev/mobile"
+    kind: package
+    scope: testing
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/e2e-inc/e2e
+    version: "0.13.1"
+    license: Apache-2.0
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2027-01-01"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/e2e-inc/e2e/blob/main/LICENSE
+      notes: Apache-2.0 license permits commercial local iOS E2E driving over agent-device with notice preserved; dev-only test dependency never shipped in app or extension bundles (ADR-0079, task 041b).
+    uses:
+      - Local pre-push iOS app E2E mobile engine over agent-device (SMK-02, ADR-0079, task 041b)
+    notices:
+      - Apache-2.0 License (e2e-dev-mobile)
+    notice_text: |
+      Copyright (c) e2e contributors
+      Licensed under the Apache License, Version 2.0.
+
   - id: stryker-mutator-core
     package: "@stryker-mutator/core"
     tool_key: stryker

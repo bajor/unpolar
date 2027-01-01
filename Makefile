@@ -30,6 +30,8 @@ TARGET ?= all
 SELECTOR ?=
 IOS_DESTINATION ?=
 MACOS_DESTINATION ?=
+E2E_IOS_DEVICE ?=
+E2E_CACHE_DIR ?=
 XCRESULT_ROOT ?=
 PROFILE ?= all
 CACHE_DIR ?=
@@ -52,10 +54,10 @@ _SHOULD_OFFLOAD := $(if $(and $(_IS_DARWIN),$(strip $(UNPOLAR_LINUX_HOST)),$(if 
 
 export UNPOLAR_OFFLOAD_CMD = $(value CMD)
 
-.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens gen-sites check-sites check-pins check-pins-remote check-ai-instruction-urls check-ai-instruction-urls-live visual-check check-release generate-project fetch-models model-size-built check-models check-artifact check-conformance impact module-check-local module-check module-mutation-local module-mutation check-formal-canary-local check-formal-canary changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts-local check-ts check-graph check-licenses check-security check-privacy check-memory-ledger check-budgets check-fast-portable-local check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage-local check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows-local check-workflows device-lab-select check-device-lab check-r1-performance check-pre-push-perf check-perf-reports check-ux-reports check-visual-reports check-apple apple-test apple-smoke check-fast check check-all-portable-local check-all-portable check-all-macos check-all test mac-preflight offload-check-host offload-fast-portable offload-ts offload-all-portable offload-cmd
+.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens gen-sites check-sites check-pins check-pins-remote check-ai-instruction-urls check-ai-instruction-urls-live visual-check check-release generate-project fetch-models model-size-built check-models check-artifact check-conformance impact module-check-local module-check module-mutation-local module-mutation check-formal-canary-local check-formal-canary changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts-local check-ts check-graph check-licenses check-security check-privacy check-memory-ledger check-budgets check-fast-portable-local check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage-local check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows-local check-workflows device-lab-select check-device-lab check-r1-performance check-pre-push-perf check-perf-reports check-ux-reports check-visual-reports check-apple apple-test apple-smoke check-e2e-ios check-e2e check-fast check check-all-portable-local check-all-portable check-all-macos check-all test mac-preflight offload-check-host offload-fast-portable offload-ts offload-all-portable offload-cmd
 
 help:
-	@echo "Targets: bootstrap, sync-ts, sync-macos-tools, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, gen-arch-diagram, check-arch-diagram, gen-tokens, check-tokens, gen-sites, check-sites, check-pins, check-pins-remote, visual-check, check-release, generate-project, fetch-models, model-size-built, check-models, check-artifact, check-conformance, impact, module-check, module-mutation, check-formal-canary, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-privacy, check-memory-ledger, check-budgets, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-pre-push-perf, check-perf-reports, check-ux-reports, check-visual-reports, check-apple, apple-test, apple-smoke, check, check-all-portable, check-all-macos, check-all, test, offload-check-host, offload-fast-portable, offload-ts, offload-all-portable, offload-cmd"
+	@echo "Targets: bootstrap, sync-ts, sync-macos-tools, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, gen-arch-diagram, check-arch-diagram, gen-tokens, check-tokens, gen-sites, check-sites, check-pins, check-pins-remote, visual-check, check-release, generate-project, fetch-models, model-size-built, check-models, check-artifact, check-conformance, impact, module-check, module-mutation, check-formal-canary, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-privacy, check-memory-ledger, check-budgets, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-pre-push-perf, check-perf-reports, check-ux-reports, check-visual-reports, check-apple, apple-test, apple-smoke, check-e2e-ios, check-e2e, check, check-all-portable, check-all-macos, check-all, test, offload-check-host, offload-fast-portable, offload-ts, offload-all-portable, offload-cmd"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -622,6 +624,23 @@ apple-smoke: mac-preflight
 	if [ -n "$(XCRESULT_ROOT)" ]; then set -- "$$@" --xcresult-root "$(XCRESULT_ROOT)"; fi; \
 	$(REPO_PY) "$$@"
 
+check-e2e-ios: mac-preflight
+	@set -- tools/repo check-e2e --platform ios; \
+	if [ -n "$(E2E_IOS_DEVICE)" ]; then set -- "$$@" --device "$(E2E_IOS_DEVICE)"; fi; \
+	if [ -n "$(IOS_APP)" ]; then set -- "$$@" --app-path "$(IOS_APP)"; fi; \
+	if [ -n "$(E2E_CACHE_DIR)" ]; then set -- "$$@" --cache-dir "$(E2E_CACHE_DIR)"; fi; \
+	if [ -n "$(DERIVED_DATA)" ]; then set -- "$$@" --derived-data "$(DERIVED_DATA)"; fi; \
+	$(REPO_PY) "$$@"
+
+check-e2e:
+	@set -- tools/repo check-e2e --platform auto; \
+	if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
+	if [ -n "$(HEAD_REF)" ]; then set -- "$$@" --head "$(HEAD_REF)"; fi; \
+	if [ -n "$(E2E_IOS_DEVICE)" ]; then set -- "$$@" --device "$(E2E_IOS_DEVICE)"; fi; \
+	if [ -n "$(E2E_CACHE_DIR)" ]; then set -- "$$@" --cache-dir "$(E2E_CACHE_DIR)"; fi; \
+	if [ -n "$(DERIVED_DATA)" ]; then set -- "$$@" --derived-data "$(DERIVED_DATA)"; fi; \
+	$(REPO_PY) "$$@" </dev/null
+
 check-traceability:
 	@set -- tools/repo check-traceability; \
 	if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
@@ -699,13 +718,16 @@ check-all:
 		echo "Notice: Apple-only tasks omitted on $$(uname -s) (run on macOS): make check-fast-swift, make check-swift, make check-apple"; \
 	fi
 
-check: check-all-portable
+check-pre-push-apple:
 	@if [ "$$(uname -s)" = "Darwin" ] && { [ -f project.yml ] || [ -f Package.swift ]; }; then \
-		$(MAKE) check-fast-swift && \
-		{ [ ! -f Package.swift ] || $(MAKE) check-swift PROP_BUDGET="$(PROP_BUDGET)"; } && \
-		{ [ ! -f project.yml ] || $(MAKE) check-apple; } && \
-		{ [ ! -f perf/bundled-models.lock.json ] || $(MAKE) check-models; }; \
+		set -- tools/repo check-pre-push-apple; \
+		if [ -n "$(BASE_SHA)" ]; then set -- "$$@" --base "$(BASE_SHA)"; fi; \
+		if [ -n "$(HEAD_REF)" ]; then set -- "$$@" --head "$(HEAD_REF)"; fi; \
+		if [ -n "$(PROP_BUDGET)" ]; then set -- "$$@" --prop-budget "$(PROP_BUDGET)"; fi; \
+		$(REPO_PY) "$$@" </dev/null; \
 	fi
+
+check: check-all-portable check-pre-push-apple
 
 test: check
 
