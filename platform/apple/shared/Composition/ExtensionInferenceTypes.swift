@@ -2,6 +2,7 @@ import ConsentComposition
 import Darwin
 import FilterSettingsComposition
 import Foundation
+import ModelManagementComposition
 import SharedContracts
 
 /// Active question specification evaluated against `InferencePort` calibrated probabilities (`072a`, `B4`).
@@ -225,5 +226,140 @@ extension ExtensionInferenceRuntime {
             results: results,
             stateTransition: stateTransition
         )
+    }
+
+    func makeCacheKey(
+        siteId: SiteId,
+        item: BoundedItem,
+        questionDigest: SHA256Digest,
+        language: PromptLanguage,
+        modelTupleHash: SHA256Digest
+    ) -> ProbabilityCacheKey {
+        ProbabilityCacheKey(
+            siteId: siteId,
+            itemDigest: item.itemDigest,
+            contextRevision: item.contextRevision,
+            normalizationRevision: item.normalizationRevision,
+            questionDigest: questionDigest,
+            language: language,
+            modelTupleHash: modelTupleHash
+        )
+    }
+
+    func tryEvaluateFromCache(
+        item: BatchItem,
+        siteId: SiteId,
+        modelTuple: ModelTuple,
+        activeQuestions: [ActiveFilterQuestionSpec],
+        recordHitOnMatch: Bool
+    ) -> ItemDecision? {
+        var observations: [FilterObservation] = []
+        observations.reserveCapacity(activeQuestions.count)
+        for spec in activeQuestions {
+            let language = engine.detectLanguage(
+                stateText: item.item.stateText,
+                questionText: spec.promptQuestion.question
+            )
+            let key = makeCacheKey(
+                siteId: siteId,
+                item: item.item,
+                questionDigest: spec.promptQuestion.questionDigest,
+                language: language,
+                modelTupleHash: modelTuple.tupleSha256
+            )
+            guard let cached = probabilityLRU.get(key), let obs = cached.toFilterObservation() else {
+                return nil
+            }
+            observations.append(obs)
+            if spec.covers(cached.probabilities) {
+                if recordHitOnMatch { statsAccumulator.recordCacheActivity(hits: 1) }
+                return .covered(
+                    byFilterId: spec.filterId, questionId: spec.questionId, observations: observations)
+            }
+        }
+        if recordHitOnMatch { statsAccumulator.recordCacheActivity(hits: 1) }
+        return .visible(observations: observations)
+    }
+
+    func decodeUncachedItem(
+        item: BatchItem,
+        siteId: SiteId,
+        modelTuple: ModelTuple,
+        activeQuestions: [ActiveFilterQuestionSpec]
+    ) -> ItemDecision? {
+        let effectiveStateTokens = min(config.maxStateTokens, engine.recommendedMaxStateTokens())
+        return try? engine.withPrefilledState(
+            item: item.item,
+            siteId: siteId,
+            maxStateTokens: effectiveStateTokens,
+            modelTuple: modelTuple
+        ) { session in
+            evaluateQuestionsInSession(
+                session: session,
+                item: item.item,
+                siteId: siteId,
+                modelTuple: modelTuple,
+                activeQuestions: activeQuestions
+            )
+        }
+    }
+
+    private func evaluateQuestionsInSession(
+        session: any InferenceStateSession,
+        item: BoundedItem,
+        siteId: SiteId,
+        modelTuple: ModelTuple,
+        activeQuestions: [ActiveFilterQuestionSpec]
+    ) -> ItemDecision? {
+        var observations: [FilterObservation] = []
+        observations.reserveCapacity(activeQuestions.count)
+        for spec in activeQuestions {
+            let language = engine.detectLanguage(
+                stateText: item.stateText, questionText: spec.promptQuestion.question)
+            let cacheKey = makeCacheKey(
+                siteId: siteId,
+                item: item,
+                questionDigest: spec.promptQuestion.questionDigest,
+                language: language,
+                modelTupleHash: modelTuple.tupleSha256
+            )
+            if let cached = probabilityLRU.get(cacheKey), let obs = cached.toFilterObservation() {
+                observations.append(obs)
+                if spec.covers(cached.probabilities) {
+                    return .covered(
+                        byFilterId: spec.filterId, questionId: spec.questionId, observations: observations)
+                }
+                continue
+            }
+            let outcome = session.askWithMetadata(question: spec.promptQuestion)
+            observations.append(outcome.observation)
+            guard case .answered(let answered) = outcome.observation else { return nil }
+            let resolvedLang = outcome.language ?? language
+            let storeKey = makeCacheKey(
+                siteId: siteId,
+                item: item,
+                questionDigest: spec.promptQuestion.questionDigest,
+                language: resolvedLang,
+                modelTupleHash: modelTuple.tupleSha256
+            )
+            let evicted = probabilityLRU.put(
+                storeKey,
+                entry: ModelManagementStoreComposition.CacheEntry(
+                    probabilities: answered.probabilities,
+                    questionDigest: answered.questionDigest,
+                    modelTupleSha256: answered.modelTupleSha256,
+                    language: resolvedLang,
+                    keyEstimatedBytes: storeKey.estimatedBytes
+                )
+            )
+            if evicted > 0 {
+                statsAccumulator.recordCacheActivity(evictions: Int64(evicted))
+            }
+            if spec.covers(answered.probabilities) {
+                return .covered(
+                    byFilterId: spec.filterId, questionId: spec.questionId, observations: observations)
+            }
+        }
+        return .visible(observations: observations)
     }
 }

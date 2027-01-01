@@ -3,6 +3,7 @@
   "record_id": "20270101-072a-floor-mobile-appex-3pid-filled-cache",
   "recorded_at_utc": "2027-01-01T02:58:00Z",
   "task_id": "072a",
+  "measured_commit": "e411e8283e2d1150be12b31605a62108cee6034c",
   "device_class": "floor-mobile",
   "device_model": "iPad15,3",
   "os_version": {
@@ -22,8 +23,8 @@
   "profile": "ios-decision",
   "model_id": "pico-t-q8_0",
   "n_ubatch": 64,
-  "test_symbol": "UnpolarIOSTests/UnpolarIOSDeviceFootprintTests/test072aPhysicalThreePIDHandlerPeakWithFilledCache",
-  "preparation_stamp_status": "ready",
+  "test_symbol": "UnpolarIOSUITests/UnpolarIOSBundledModelTests/test072aPhysicalThreePIDHandlerPeakWithFilledCache",
+  "preparation_stamp_attachment": "unpolar-072a-prep:ready:pico-t-q8_0:64",
   "cache_fill": {
     "entries": 4476,
     "estimated_bytes": 2090292,
@@ -31,6 +32,50 @@
   },
   "fresh_appex_pid_count": 3,
   "questions_per_pid": 3,
+  "runs": [
+    {
+      "run_index": 1,
+      "pid": 4070,
+      "run_tag": "req-023-ps-req-023-peak072a-a9af37-r1-2",
+      "idle_bytes": 3393112,
+      "cache_entries": 4476,
+      "cache_bytes": 2090292,
+      "loaded_bytes": 114346088,
+      "peak_bytes": 114493544,
+      "post_unload_bytes": 8619656,
+      "headroom_under_124mib_bytes": 15529880,
+      "answered_questions": 3,
+      "passed": true
+    },
+    {
+      "run_index": 2,
+      "pid": 4085,
+      "run_tag": "req-023-ps-req-023-peak072a-d5ccce-r2-2",
+      "idle_bytes": 3343960,
+      "cache_entries": 4476,
+      "cache_bytes": 2090292,
+      "loaded_bytes": 114296960,
+      "peak_bytes": 114444440,
+      "post_unload_bytes": 8554120,
+      "headroom_under_124mib_bytes": 15578984,
+      "answered_questions": 3,
+      "passed": true
+    },
+    {
+      "run_index": 3,
+      "pid": 4096,
+      "run_tag": "req-023-ps-req-023-peak072a-f20302-r3-2",
+      "idle_bytes": 3376728,
+      "cache_entries": 4476,
+      "cache_bytes": 2090292,
+      "loaded_bytes": 114280552,
+      "peak_bytes": 114428008,
+      "post_unload_bytes": 8554120,
+      "headroom_under_124mib_bytes": 15595416,
+      "answered_questions": 3,
+      "passed": true
+    }
+  ],
   "metrics_bytes": {
     "peak_max_bytes": 114493544,
     "peak_cap_bytes": 130023424,

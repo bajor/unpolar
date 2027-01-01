@@ -164,8 +164,12 @@ public final class ExtensionEngineController: Sendable {
     }
 
     /// Synchronously loads the verified model tuple within `timeoutMs` (keeping `NSExtensionContext` open).
-    /// Returns immediately when the verified tuple is already resident; maps nothing on `NeedsPreparation` or `locked`.
-    public func warmup(timeoutMs: UInt64) -> ModelReadiness {
+    /// Uses a single monotonic deadline across residency-lock wait and weight load, and invokes
+    /// `shouldProceed` after acquiring residency ownership so revoked/stale requests never map weights.
+    public func warmup(
+        timeoutMs: UInt64,
+        shouldProceed: @Sendable () -> Bool = { true }
+    ) -> ModelReadiness {
         switch resolvePreparedTarget() {
         case .failure(let status):
             return status.modelReadiness
@@ -173,7 +177,8 @@ public final class ExtensionEngineController: Sendable {
             if backend.isLoaded && backend.loadedModelTuple == target.descriptor.modelTuple {
                 return .ready
             }
-            return loadPreparedWithNotification(target: target, timeoutMs: timeoutMs)
+            return loadPreparedWithNotification(
+                target: target, timeoutMs: timeoutMs, shouldProceed: shouldProceed)
         }
     }
 
@@ -188,7 +193,8 @@ public final class ExtensionEngineController: Sendable {
 
     /// Ensures the verified model tuple is loaded before running an `ItemBatch` (`B3`).
     public func ensureLoadedForBatch(
-        timeoutMs: UInt64
+        timeoutMs: UInt64,
+        shouldProceed: @Sendable () -> Bool = { true }
     ) -> Result<SharedContracts.ModelTuple, ExtensionStampStatus> {
         switch resolvePreparedTarget() {
         case .failure(let status):
@@ -197,7 +203,9 @@ public final class ExtensionEngineController: Sendable {
             if backend.isLoaded && backend.loadedModelTuple == target.descriptor.modelTuple {
                 return .success(target.descriptor.modelTuple)
             }
-            switch loadPreparedWithNotification(target: target, timeoutMs: timeoutMs) {
+            switch loadPreparedWithNotification(
+                target: target, timeoutMs: timeoutMs, shouldProceed: shouldProceed
+            ) {
             case .ready:
                 return .success(target.descriptor.modelTuple)
             case .warmingUp:
@@ -212,8 +220,11 @@ public final class ExtensionEngineController: Sendable {
 
     private func loadPreparedWithNotification(
         target: PreparedTarget,
-        timeoutMs: UInt64
+        timeoutMs: UInt64,
+        shouldProceed: @Sendable () -> Bool
     ) -> ModelReadiness {
+        let totalBudgetNs = timeoutMs * 1_000_000
+        let deadlineNs = DispatchTime.now().uptimeNanoseconds &+ totalBudgetNs
         CFNotificationCenterPostNotification(
             CFNotificationCenterGetDarwinNotifyCenter(),
             CFNotificationName(Self.extensionEngineLoadingNotificationName as CFString),
@@ -221,14 +232,28 @@ public final class ExtensionEngineController: Sendable {
             nil,
             true
         )
-        let lockWaitMs = min(max(timeoutMs, 200), 2_000)
+        let lockWaitMs = min(timeoutMs, 2_000)
         guard residencyLock.acquire(timeoutMs: lockWaitMs) else {
             return .warmingUp
+        }
+        guard shouldProceed() else {
+            residencyLock.release()
+            return .warmingUp
+        }
+        let nowNs = DispatchTime.now().uptimeNanoseconds
+        let remainingMs: UInt64
+        if timeoutMs == 0 {
+            remainingMs = 0
+        } else if nowNs >= deadlineNs {
+            residencyLock.release()
+            return .warmingUp
+        } else {
+            remainingMs = max(1, (deadlineNs - nowNs) / 1_000_000)
         }
         let readiness = backend.loadPrepared(
             descriptor: target.descriptor,
             stamp: target.stamp,
-            timeoutMs: timeoutMs
+            timeoutMs: remainingMs
         )
         if readiness != .ready {
             residencyLock.release()
