@@ -662,7 +662,7 @@ def check_conformance(
         return ModelCheckResult("DEC-01", tuple(prep_errs), (), "")
 
     resolved_staged = (staged_dir or (root / DEFAULT_STAGED_DIR_REL)).resolve()
-    _, fetch_errs = fetch_bundled_models(root, lock_path=lock_path, profile="macos-decision", out_dir=resolved_staged)
+    _, fetch_errs = fetch_bundled_models(root, lock_path=lock_path, profile="all", out_dir=resolved_staged)
     if fetch_errs:
         return ModelCheckResult("DEC-01", tuple(fetch_errs), (), "")
 
@@ -677,19 +677,84 @@ def check_conformance(
     if tool_errs or tools is None:
         return ModelCheckResult("DEC-01", tuple(tool_errs), (), "")
 
-    spec = lock.by_profile()["macos-decision"]
-    model_dir = resolved_staged / "macos-decision"
+    by_profile = lock.by_profile()
+    errors: list[str] = []
+    selfcheck_mode = "smoke-probe"
+    checked_profiles: list[str] = []
+    for profile_id in ("macos-decision", "ios-decision"):
+        spec = by_profile.get(profile_id)
+        if spec is None:
+            errors.append(f"DEC-01: bundled model lock missing required profile '{profile_id}'")
+            continue
+        p_errs, p_mode = _run_conformance_for_profile(
+            profile_id=profile_id,
+            spec=spec,
+            resolved_staged=resolved_staged,
+            tools=tools,
+            allow_smoke_only=allow_smoke_only,
+        )
+        errors.extend(p_errs)
+        selfcheck_mode = p_mode
+        checked_profiles.append(profile_id)
+
+    if errors:
+        return ModelCheckResult("DEC-01", tuple(errors), tuple(checked_profiles), "")
+    status_label = "OK" if selfcheck_mode == "basal-selfcheck" else "INCOMPLETE (smoke-probe only)"
+    profiles_csv = ",".join(checked_profiles)
+    return ModelCheckResult(
+        gate="DEC-01",
+        errors=(),
+        profiles_checked=tuple(checked_profiles),
+        summary=f"DEC-01: {status_label} (DecisionKit={dk_pin.tag}, serve={selfcheck_mode}, profiles={profiles_csv})",
+    )
+
+
+def _stage_serve_dir(model_dir: Path, manifest_path: Path, tmp_root: Path) -> Path:
+    """Prepare a read-only hardlink/symlink view exposing tokenizer.json for trimmed profiles like pico-t."""
+    if (model_dir / "tokenizer.json").is_file():
+        return model_dir
+    serve_dir = tmp_root / "serve-model"
+    serve_dir.mkdir(parents=True, exist_ok=True)
+    for item in model_dir.iterdir():
+        dst = serve_dir / item.name
+        if not dst.exists():
+            os.symlink(item.resolve(), dst)
+    try:
+        doc = json.loads(manifest_path.read_text(encoding="utf-8"))
+        for prof in doc.get("profiles", []):
+            tok = prof.get("tokenizer_path") if isinstance(prof, dict) else None
+            if isinstance(tok, str) and (model_dir / tok).is_file() and not (serve_dir / "tokenizer.json").exists():
+                os.symlink((model_dir / tok).resolve(), serve_dir / "tokenizer.json")
+                break
+    except (OSError, json.JSONDecodeError):
+        pass
+    return serve_dir
+
+
+def _run_conformance_for_profile(
+    *,
+    profile_id: str,
+    spec: BundledModelProfileSpec,
+    resolved_staged: Path,
+    tools: PinnedDecisionTools,
+    allow_smoke_only: bool,
+) -> tuple[list[str], str]:
+    model_dir = resolved_staged / profile_id
+    manifest_path, _ = _resolve_profile_manifest(spec, staged_root=resolved_staged)
+    if not manifest_path.is_file():
+        return [f"DEC-01 ({profile_id}): missing release manifest '{manifest_path}'"], "smoke-probe"
     port = _find_free_loopback_port()
     errors: list[str] = []
     selfcheck_mode = "smoke-probe"
-    with tempfile.TemporaryDirectory(prefix="unpolar-serve-conformance-") as td:
+    with tempfile.TemporaryDirectory(prefix=f"unpolar-serve-{profile_id}-") as td:
+        serve_model_dir = _stage_serve_dir(model_dir, manifest_path, Path(td))
         stderr_log = Path(td) / "serve.stderr.log"
         ready_file = Path(td) / "serve.ready.json"
         serve_cmd = [
             str(tools.decisions_bin),
             "serve",
             "--model-dir",
-            str(model_dir),
+            str(serve_model_dir),
             "--host",
             "127.0.0.1",
             "--port",
@@ -709,7 +774,7 @@ def check_conformance(
                 if errors:
                     stderr_tail = stderr_log.read_text(encoding="utf-8", errors="replace").strip()[-400:]
                     if stderr_tail:
-                        errors.append(f"DEC-01: decisions serve stderr tail: {stderr_tail}")
+                        errors.append(f"DEC-01 ({profile_id}): decisions serve stderr tail: {stderr_tail}")
                 selfcheck_bin = os.environ.get("BASAL_SELFCHECK_BIN") or shutil.which("basal-selfcheck")
                 if not errors and selfcheck_bin:
                     selfcheck_mode = "basal-selfcheck"
@@ -722,10 +787,12 @@ def check_conformance(
                     )
                     if sc_proc.returncode != 0:
                         detail = (sc_proc.stderr or sc_proc.stdout).strip()[-600:]
-                        errors.append(f"DEC-01: basal-selfcheck failed (exit {sc_proc.returncode}): {detail}")
+                        errors.append(
+                            f"DEC-01 ({profile_id}): basal-selfcheck failed (exit {sc_proc.returncode}): {detail}"
+                        )
                 elif not errors and not allow_smoke_only:
                     errors.append(
-                        "DEC-01: basal-selfcheck is not installed (set BASAL_SELFCHECK_BIN or pass "
+                        f"DEC-01 ({profile_id}): basal-selfcheck is not installed (set BASAL_SELFCHECK_BIN or pass "
                         "--allow-smoke-only for incomplete smoke-probe verification)"
                     )
             finally:
@@ -741,19 +808,11 @@ def check_conformance(
         errors.extend(
             _run_decisions_check_for_profile(
                 tools,
-                profile="macos-decision",
+                profile=profile_id,
                 manifest_path=manifest_path,
             )
         )
-    if errors:
-        return ModelCheckResult("DEC-01", tuple(errors), ("macos-decision",), "")
-    status_label = "OK" if selfcheck_mode == "basal-selfcheck" else "INCOMPLETE (smoke-probe only)"
-    return ModelCheckResult(
-        gate="DEC-01",
-        errors=(),
-        profiles_checked=("macos-decision",),
-        summary=f"DEC-01: {status_label} (DecisionKit={dk_pin.tag}, serve={selfcheck_mode}, profile=macos-decision)",
-    )
+    return errors, selfcheck_mode
 
 
 def _add_common_model_flags(parser: argparse.ArgumentParser) -> None:
