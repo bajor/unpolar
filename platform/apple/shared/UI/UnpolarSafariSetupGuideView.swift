@@ -23,7 +23,7 @@ private enum SafariSetupFocusTarget: Hashable {
 /// - On macOS: queries `SFSafariExtensionManager.getStateOfSafariExtension` and offers
 ///   `SFSafariApplication.showPreferencesForExtension` to open Safari extension settings.
 /// - On iOS and iPadOS: renders concise inline step-by-step instructions for enabling unpolar
-///   and allowing `x.com` and `instagram.com` in Safari Settings (zero private URL schemes).
+///   and allowing the enabled built-in sites from `SiteCatalog` in Safari Settings (zero private URL schemes).
 public struct UnpolarSafariSetupGuideView: View {
     #if os(macOS)
         public static let macOSSafariExtensionBundleId = "app.unpolar.macos.safari"
@@ -31,11 +31,19 @@ public struct UnpolarSafariSetupGuideView: View {
         @State private var openPreferencesFailed = false
     #endif
     private let idPrefix: String
+    private let enabledBuiltInDomains: [String]
+    private let hasEnabledImportedSites: Bool
     @AccessibilityFocusState private var accessibilityFocus: SafariSetupFocusTarget?
     @FocusState private var keyboardFocus: SafariSetupFocusTarget?
 
-    public init(idPrefix: String = "unpolar.safariSetup") {
+    public init(
+        idPrefix: String = "unpolar.safariSetup",
+        enabledBuiltInDomains: [String] = [],
+        hasEnabledImportedSites: Bool = false
+    ) {
         self.idPrefix = idPrefix
+        self.enabledBuiltInDomains = enabledBuiltInDomains
+        self.hasEnabledImportedSites = hasEnabledImportedSites
     }
 
     public var body: some View {
@@ -63,10 +71,17 @@ public struct UnpolarSafariSetupGuideView: View {
                     .fontWeight(.semibold)
                     .accessibilityIdentifier("\(idPrefix).macosState")
 
-                Text("safari_setup.macos.steps")
+                Text(macOSStepsText)
                     .unpolarFont(.note)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("\(idPrefix).macosSteps")
+
+                if hasEnabledImportedSites {
+                    Text("safari_setup.imported_popup_note")
+                        .unpolarFont(.note)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("\(idPrefix).importedPopupNote")
+                }
 
                 HStack(spacing: 12) {
                     Button("settings.safari_access.open_macos") {
@@ -99,6 +114,16 @@ public struct UnpolarSafariSetupGuideView: View {
                         .accessibilityIdentifier("\(idPrefix).openSafariError")
                 }
             }
+        }
+
+        private var macOSStepsText: String {
+            if enabledBuiltInDomains.isEmpty {
+                return String(localized: "safari_setup.macos.steps_none", bundle: .main)
+            }
+            return String(
+                format: String(localized: "safari_setup.macos.steps_sites_format", bundle: .main),
+                enabledBuiltInDomains.joined(separator: ", ")
+            )
         }
 
         private var macOSStatusKey: LocalizedStringKey {
@@ -156,10 +181,27 @@ public struct UnpolarSafariSetupGuideView: View {
                     .unpolarFont(.note)
                     .accessibilityIdentifier("\(idPrefix).iosStep2")
 
-                Text("safari_setup.ios.step3")
+                Text(iOSStep3Text)
                     .unpolarFont(.note)
                     .accessibilityIdentifier("\(idPrefix).iosStep3")
+
+                if hasEnabledImportedSites {
+                    Text("safari_setup.imported_popup_note")
+                        .unpolarFont(.note)
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("\(idPrefix).importedPopupNote")
+                }
             }
+        }
+
+        private var iOSStep3Text: String {
+            if enabledBuiltInDomains.isEmpty {
+                return String(localized: "safari_setup.ios.step3_none", bundle: .main)
+            }
+            return String(
+                format: String(localized: "safari_setup.ios.step3_sites_format", bundle: .main),
+                enabledBuiltInDomains.joined(separator: ", ")
+            )
         }
     #endif
 }

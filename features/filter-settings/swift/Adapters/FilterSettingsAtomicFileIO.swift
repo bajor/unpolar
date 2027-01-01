@@ -123,37 +123,97 @@ struct FilterSettingsAtomicFileIO: Sendable {
         }
     }
 
-    /// Last-resort `unlink(2)` cleanup for a user-confirmed local reset blocked by `ENOSPC` (`041a`).
-    func unlinkAllEntityFilesForNoSpaceFallback(role: FilterSettingsWriteRole) -> Bool {
-        guard case .available(let root) = locationProvider() else { return false }
-        let sensitiveDir = sensitiveDirectoryURL(in: root)
-        let cleanupOp: @Sendable (URL) -> Result<Bool, FilterSettingsStoreError> = { dir in
-            guard case .success(let scan) = scanSlots(in: dir) else {
-                return .success(false)
-            }
-            var removedAny = false
-            if scan.hasLegacyFile {
-                let legacyPath = dir.appendingPathComponent(fileName, isDirectory: false).path
-                if Darwin.unlink(legacyPath) == 0 { removedAny = true }
-            }
-            for item in scan.allSlots {
-                let slotPath = dir.appendingPathComponent(item.fileName, isDirectory: false).path
-                if Darwin.unlink(slotPath) == 0 { removedAny = true }
-            }
-            for tempName in scan.orphanTemps {
-                let tempPath = dir.appendingPathComponent(tempName, isDirectory: false).path
-                if Darwin.unlink(tempPath) == 0 { removedAny = true }
-            }
-            if removedAny {
-                _ = syncDirectory(dir)
-            }
-            return .success(removedAny)
+    /// Reads the persisted 0-byte monotonic floor watermark (or `0` when absent) (`041a`).
+    func readFloorWatermark() -> Result<Int64, FilterSettingsStoreError> {
+        guard case .available(let root) = locationProvider() else {
+            return .failure(.unavailable(reason: "container_unavailable"))
         }
-        let outcome =
-            role == .containingApp
+        switch scanSlots(in: sensitiveDirectoryURL(in: root)) {
+        case .success(let scan):
+            return .success(scan.highestFloor)
+        case .failure(let error):
+            return .failure(error)
+        }
+    }
+
+    /// Last-resort `unlink(2)` cleanup for a user-confirmed local reset blocked by `ENOSPC` (`041a`).
+    /// Fails closed unless every legacy, slot, and orphan temp file is verified removed from disk.
+    func unlinkAllEntityFilesForNoSpaceFallback(
+        role: FilterSettingsWriteRole
+    ) -> Result<Void, FilterSettingsStoreError> {
+        guard case .available(let root) = locationProvider() else {
+            return .failure(.unavailable(reason: "container_unavailable"))
+        }
+        let sensitiveDir = sensitiveDirectoryURL(in: root)
+        let cleanupOp: @Sendable (URL) -> Result<Void, FilterSettingsStoreError> = { dir in
+            unlinkAllScannedFiles(in: dir)
+        }
+        return role == .containingApp
             ? executeContainingAppWrite(sensitiveDir: sensitiveDir, operation: cleanupOp)
             : cleanupOp(sensitiveDir)
-        return (try? outcome.get()) ?? false
+    }
+
+    private func unlinkAllScannedFiles(in dir: URL) -> Result<Void, FilterSettingsStoreError> {
+        let scan: FilterSettingsSlotScan
+        switch scanSlots(in: dir) {
+        case .success(let found): scan = found
+        case .failure(let error): return .failure(error)
+        }
+        let targetNames =
+            (scan.hasLegacyFile ? [fileName] : [])
+            + scan.allSlots.map(\.fileName)
+            + scan.orphanTemps
+        for name in targetNames {
+            if let err = unlinkStrictly(path: dir.appendingPathComponent(name, isDirectory: false).path) {
+                return .failure(err)
+            }
+        }
+        if !targetNames.isEmpty, let syncErr = syncDirectory(dir) {
+            return .failure(syncErr)
+        }
+        switch scanSlots(in: dir) {
+        case .success(let postScan):
+            return (!postScan.hasLegacyFile && postScan.allSlots.isEmpty)
+                ? .success(Void())
+                : .failure(.ioFailure(errno: EIO))
+        case .failure(let error):
+            return .failure(error)
+        }
+    }
+
+    /// Publishes a 0-byte monotonic floor watermark after `ENOSPC` last-resort unlink (`041a`, `B3`).
+    func publishNoSpaceFloorWatermark(
+        role: FilterSettingsWriteRole,
+        watermarkRevision: Int64
+    ) -> Result<Void, FilterSettingsStoreError> {
+        guard watermarkRevision > 0 else { return .failure(.corrupt) }
+        guard case .available(let root) = locationProvider() else {
+            return .failure(.unavailable(reason: "container_unavailable"))
+        }
+        let sensitiveDir = sensitiveDirectoryURL(in: root)
+        let publishOp: @Sendable (URL) -> Result<Void, FilterSettingsStoreError> = { dir in
+            let scan: FilterSettingsSlotScan
+            switch scanSlots(in: dir) {
+            case .success(let found): scan = found
+            case .failure(let error): return .failure(error)
+            }
+            let effectiveFloor = max(watermarkRevision, scan.highestFloor)
+            if effectiveFloor > scan.highestFloor {
+                if let err = publishFloorWatermark(effectiveFloor, in: dir, oldFloors: scan.floorFiles) {
+                    return .failure(err)
+                }
+            }
+            return .success(Void())
+        }
+        return role == .containingApp
+            ? executeContainingAppWrite(sensitiveDir: sensitiveDir, operation: publishOp)
+            : publishOp(sensitiveDir)
+    }
+
+    private func unlinkStrictly(path: String) -> FilterSettingsStoreError? {
+        if Darwin.unlink(path) == 0 { return nil }
+        let code = errno
+        return code == ENOENT ? nil : mapPosixErrno(code)
     }
 
     func pruneGenerationFiles(prefix: String, belowGeneration minKept: Int64?) {
@@ -423,11 +483,13 @@ extension FilterSettingsAtomicFileIO {
         if let syncErr = syncDirectory(sensitiveDir) {
             return .failure(syncErr)
         }
-        cleanupOldFilesBestEffort(
+        if let cleanupErr = cleanupOldFiles(
             in: sensitiveDir,
             keepingSlot: targetSlot,
             purgeImmediately: spec.purgePriorSlotsImmediately
-        )
+        ) {
+            return .failure(cleanupErr)
+        }
         return .success(spec.record)
     }
 
@@ -459,7 +521,9 @@ extension FilterSettingsAtomicFileIO {
             }
             let currentSlot = scan.highestSlot?.slot ?? 0
             guard let targetName = scan.highestSlot?.fileName ?? (scan.hasLegacyFile ? fileName : nil) else {
-                return .success(ObservedSlotState(slot: 0, revision: 0, wasCorrupt: false))
+                return .success(
+                    ObservedSlotState(slot: scan.highestFloor, revision: scan.highestFloor, wasCorrupt: false)
+                )
             }
             let targetURL = sensitiveDir.appendingPathComponent(targetName, isDirectory: false)
             switch readFilePosix(at: targetURL) {
@@ -548,16 +612,38 @@ extension FilterSettingsAtomicFileIO {
         }
     }
 
-    private func cleanupOldFilesBestEffort(
+    private func cleanupOldFiles(
         in sensitiveDir: URL,
         keepingSlot: Int64,
         purgeImmediately: Bool = false
-    ) {
-        guard case .success(let scan) = scanSlots(in: sensitiveDir) else { return }
+    ) -> FilterSettingsStoreError? {
+        let scan: FilterSettingsSlotScan
+        switch scanSlots(in: sensitiveDir) {
+        case .success(let found): scan = found
+        case .failure(let error): return purgeImmediately ? error : nil
+        }
         let now = Date().timeIntervalSince1970
         if scan.hasLegacyFile {
-            _ = Darwin.unlink(sensitiveDir.appendingPathComponent(fileName, isDirectory: false).path)
+            let legacyPath = sensitiveDir.appendingPathComponent(fileName, isDirectory: false).path
+            if let err = unlinkStrictly(path: legacyPath), purgeImmediately { return err }
         }
+        if let slotErr = cleanupExpiredSlots(
+            scan: scan, in: sensitiveDir, keepingSlot: keepingSlot,
+            purgeImmediately: purgeImmediately, now: now
+        ) {
+            return slotErr
+        }
+        cleanupOrphanTemps(scan.orphanTemps, in: sensitiveDir, purgeImmediately: purgeImmediately, now: now)
+        return purgeImmediately ? verifyNoPriorSlotsRemain(in: sensitiveDir, keepingSlot: keepingSlot) : nil
+    }
+
+    private func cleanupExpiredSlots(
+        scan: FilterSettingsSlotScan,
+        in sensitiveDir: URL,
+        keepingSlot: Int64,
+        purgeImmediately: Bool,
+        now: TimeInterval
+    ) -> FilterSettingsStoreError? {
         let expiredSlots = scan.allSlots.filter { item in
             guard item.slot < keepingSlot else { return false }
             if purgeImmediately { return true }
@@ -565,19 +651,29 @@ extension FilterSettingsAtomicFileIO {
                 at: sensitiveDir.appendingPathComponent(item.fileName, isDirectory: false), now: now
             ) >= Self.staleSlotRetentionSeconds
         }
-        if let maxExpired = expiredSlots.map(\.slot).max() {
-            let effectiveFloor = max(scan.highestFloor, maxExpired)
-            if effectiveFloor > scan.highestFloor {
-                guard publishFloorWatermark(effectiveFloor, in: sensitiveDir, oldFloors: scan.floorFiles)
-                else {
-                    return
-                }
-            }
-            for item in expiredSlots where item.slot <= effectiveFloor {
-                _ = Darwin.unlink(sensitiveDir.appendingPathComponent(item.fileName, isDirectory: false).path)
+        guard let maxExpired = expiredSlots.map(\.slot).max() else { return nil }
+        let effectiveFloor = max(scan.highestFloor, maxExpired)
+        if effectiveFloor > scan.highestFloor {
+            if let floorErr = publishFloorWatermark(
+                effectiveFloor, in: sensitiveDir, oldFloors: scan.floorFiles
+            ) {
+                return purgeImmediately ? floorErr : nil
             }
         }
-        for tempName in scan.orphanTemps {
+        for item in expiredSlots where item.slot <= effectiveFloor {
+            let path = sensitiveDir.appendingPathComponent(item.fileName, isDirectory: false).path
+            if let err = unlinkStrictly(path: path), purgeImmediately { return err }
+        }
+        return nil
+    }
+
+    private func cleanupOrphanTemps(
+        _ orphanTemps: [String],
+        in sensitiveDir: URL,
+        purgeImmediately: Bool,
+        now: TimeInterval
+    ) {
+        for tempName in orphanTemps {
             let url = sensitiveDir.appendingPathComponent(tempName, isDirectory: false)
             if purgeImmediately || fileAgeSeconds(at: url, now: now) >= Self.orphanTempAgeSeconds {
                 _ = Darwin.unlink(url.path)
@@ -585,27 +681,42 @@ extension FilterSettingsAtomicFileIO {
         }
     }
 
+    private func verifyNoPriorSlotsRemain(
+        in sensitiveDir: URL,
+        keepingSlot: Int64
+    ) -> FilterSettingsStoreError? {
+        if let syncErr = syncDirectory(sensitiveDir) { return syncErr }
+        guard case .success(let postScan) = scanSlots(in: sensitiveDir) else {
+            return .ioFailure(errno: EIO)
+        }
+        let priorRemaining = postScan.allSlots.contains { $0.slot < keepingSlot }
+        return (postScan.hasLegacyFile || priorRemaining) ? .ioFailure(errno: EIO) : nil
+    }
+
     private func publishFloorWatermark(
         _ newFloor: Int64,
         in sensitiveDir: URL,
         oldFloors: [FilterSettingsSlotEntry]
-    ) -> Bool {
+    ) -> FilterSettingsStoreError? {
         let floorURL = sensitiveDir.appendingPathComponent(floorFileName(for: newFloor), isDirectory: false)
         let desc = Darwin.open(floorURL.path, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
         if desc >= 0 {
             _ = Darwin.close(desc)
-            if applyFileAttributes(at: floorURL) != nil {
+            if let attrErr = applyFileAttributes(at: floorURL) {
                 _ = Darwin.unlink(floorURL.path)
-                return false
+                return attrErr
             }
-        } else if errno != EEXIST {
-            return false
+        } else {
+            let code = errno
+            if code != EEXIST {
+                return mapPosixErrno(code)
+            }
         }
-        guard syncDirectory(sensitiveDir) == nil else { return false }
+        if let syncErr = syncDirectory(sensitiveDir) { return syncErr }
         for old in oldFloors where old.slot < newFloor {
             _ = Darwin.unlink(sensitiveDir.appendingPathComponent(old.fileName, isDirectory: false).path)
         }
-        return true
+        return nil
     }
 
     private func fileInode(at url: URL) -> ino_t? {

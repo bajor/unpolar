@@ -38,6 +38,7 @@ public struct UnpolarAppShellView: View {
             NavigationStack {
                 UnpolarFiltersShellView(
                     agreementController: agreementController,
+                    settingsController: settingsController,
                     modelPrepController: modelPrepController,
                     onOpenSettings: { selectedTab = .settings }
                 )
@@ -88,6 +89,7 @@ public struct UnpolarAppShellView: View {
 /// and the clear R1 empty-filter handoff (`041a` Deliver #1–#3, `B1`).
 public struct UnpolarFiltersShellView: View {
     @ObservedObject private var agreementController: AppAgreementController
+    @ObservedObject private var settingsController: AppSiteSettingsController
     @ObservedObject private var modelPrepController: AppModelPreparationController
     private let onOpenSettings: () -> Void
     @AccessibilityFocusState private var accessibilityFocus: FiltersShellFocusTarget?
@@ -95,10 +97,12 @@ public struct UnpolarFiltersShellView: View {
 
     public init(
         agreementController: AppAgreementController,
+        settingsController: AppSiteSettingsController,
         modelPrepController: AppModelPreparationController,
         onOpenSettings: @escaping () -> Void
     ) {
         self.agreementController = agreementController
+        self.settingsController = settingsController
         self.modelPrepController = modelPrepController
         self.onOpenSettings = onOpenSettings
     }
@@ -222,8 +226,15 @@ public struct UnpolarFiltersShellView: View {
     }
 
     private var safariSetupSection: some View {
-        Section {
-            UnpolarSafariSetupGuideView(idPrefix: "unpolar.shell.safariSetup")
+        let hasEnabledImported = settingsController.snapshot.sites.contains {
+            $0.isImported && $0.switchPresentation.isChecked
+        }
+        return Section {
+            UnpolarSafariSetupGuideView(
+                idPrefix: "unpolar.shell.safariSetup",
+                enabledBuiltInDomains: settingsController.enabledBuiltInDomains,
+                hasEnabledImportedSites: hasEnabledImported
+            )
         } header: {
             Text("safari_setup.section_title")
                 .unpolarFont(.text)

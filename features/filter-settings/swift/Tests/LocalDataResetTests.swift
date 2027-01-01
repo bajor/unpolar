@@ -99,7 +99,7 @@ struct LocalDataResetTests {
     }
 
     /// @task-041a @REQ-SENSITIVE-BY-DEFAULT @entry-filter-settings-20270101-02
-    @Test("B3: Persistent ENOSPC maps explicitly and unlinks all prior sensitive files")
+    @Test("B3: Persistent ENOSPC unlinks all prior sensitive files and preserves monotonic watermarks")
     func persistentNoSpaceUnlinksPriorSensitiveFiles() throws {
         let dir = try Self.makeTempDir("b3-enospc-persistent")
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -121,10 +121,27 @@ struct LocalDataResetTests {
         #expect(summary.importedSites == .unlinkedFallbackOnNoSpace)
         #expect(summary.deviceSiteState == .unlinkedFallbackOnNoSpace)
 
-        let remaining = try FileManager.default.contentsOfDirectory(
-            atPath: dir.appendingPathComponent("Sensitive", isDirectory: true).path
-        )
-        #expect(remaining == ["consent-record.v1.r00000000000000000001.json"])
+        let sensitiveDir = dir.appendingPathComponent("Sensitive", isDirectory: true)
+        let remaining = try FileManager.default.contentsOfDirectory(atPath: sensitiveDir.path)
+        let remainingJSON = remaining.filter { $0.hasSuffix(".json") }
+        #expect(remainingJSON == ["consent-record.v1.r00000000000000000001.json"])
+
+        let reopened = Self.makeEnv(in: dir)
+        guard case .present(let cleanFilters) = try reopened.filters.read().get(),
+            case .present(let cleanDecision) = try reopened.decisions.read().get(),
+            case .present(let cleanPrefs) = try reopened.prefs.read().get(),
+            case .present(let cleanImported) = try reopened.imported.read().get(),
+            case .present(let cleanSiteState) = try reopened.siteState.read().get()
+        else {
+            Issue.record("Expected monotonic watermark defaults after persistent ENOSPC restart")
+            return
+        }
+        #expect(cleanFilters.filterRevision == 2 && cleanFilters.filters.isEmpty)
+        #expect(cleanDecision.decisionSettingsRevision == 3 && cleanDecision.statsResetGeneration == 3)
+        #expect(cleanPrefs.preferencesRevision == 2 && cleanPrefs.globalFilteringEnabled)
+        #expect(cleanImported.importedSiteRevision == 2 && cleanImported.documents.isEmpty)
+        #expect(cleanSiteState.deviceSiteStateRevision == 2 && cleanSiteState.seenSiteIds.isEmpty)
+        try Self.assertReadOnlySensitiveFailsClosedOnNoSpace(alwaysNoSpace, sensitiveDir: sensitiveDir)
     }
 
     /// @task-041a @REQ-SENSITIVE-BY-DEFAULT @entry-filter-settings-20270101-02
@@ -170,6 +187,27 @@ struct LocalDataResetTests {
 }
 
 extension LocalDataResetTests {
+    private static func assertReadOnlySensitiveFailsClosedOnNoSpace(
+        _ env: ResetTestEnv,
+        sensitiveDir: URL
+    ) throws {
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o500], ofItemAtPath: sensitiveDir.path
+        )
+        defer {
+            try? FileManager.default.setAttributes(
+                [.posixPermissions: 0o700], ofItemAtPath: sensitiveDir.path
+            )
+        }
+        let blockedOutcome = env.authority.resetAllLocalData(
+            role: .containingApp, floorTimestampMs: 1_700_000_015_000
+        )
+        guard case .failed = blockedOutcome else {
+            Issue.record("Expected .failed when Sensitive/ prevents unlink/watermark, got \(blockedOutcome)")
+            return
+        }
+    }
+
     private static func makeTempDir(_ suffix: String) throws -> URL {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("unpolar-041a-reset-\(suffix)-\(UUID().uuidString)", isDirectory: true)

@@ -179,24 +179,24 @@ public struct LocalDataResetAuthority: Sendable {
     }
 
     private func pruneStatsAfterDecisionReset(
-        _ decisionRes: Result<DecisionSettingsRecord, FilterSettingsStoreError>
+        _ decisionRes: EntityResetOutcome<DecisionSettingsRecord>
     ) {
         switch decisionRes {
-        case .success(let decision):
+        case .overwrittenAtomically(let decision):
             inferenceStatsStore.pruneOlderGenerations(below: decision.statsResetGeneration)
-        case .failure(.noSpace):
+        case .unlinkedWithWatermarkOnNoSpace:
             inferenceStatsStore.pruneAllGenerations()
-        case .failure:
+        case .failed:
             break
         }
     }
 
     private func summarize(
-        filterRes: Result<FilterRevisionRecord, FilterSettingsStoreError>,
-        decisionRes: Result<DecisionSettingsRecord, FilterSettingsStoreError>,
-        prefsRes: Result<UserPreferencesRecord, FilterSettingsStoreError>,
-        importedRes: Result<ImportedSiteRevisionRecord, FilterSettingsStoreError>,
-        siteStateRes: Result<DeviceSiteStateRecord, FilterSettingsStoreError>
+        filterRes: EntityResetOutcome<FilterRevisionRecord>,
+        decisionRes: EntityResetOutcome<DecisionSettingsRecord>,
+        prefsRes: EntityResetOutcome<UserPreferencesRecord>,
+        importedRes: EntityResetOutcome<ImportedSiteRevisionRecord>,
+        siteStateRes: EntityResetOutcome<DeviceSiteStateRecord>
     ) -> LocalDataResetOutcome {
         if let completed = buildCompletedSummary(
             filterRes: filterRes,
@@ -209,11 +209,11 @@ public struct LocalDataResetAuthority: Sendable {
         }
 
         let hardErrors: [FilterSettingsStoreError] = [
-            nonNoSpaceError(filterRes),
-            nonNoSpaceError(decisionRes),
-            nonNoSpaceError(prefsRes),
-            nonNoSpaceError(importedRes),
-            nonNoSpaceError(siteStateRes),
+            hardFailure(filterRes),
+            hardFailure(decisionRes),
+            hardFailure(prefsRes),
+            hardFailure(importedRes),
+            hardFailure(siteStateRes),
         ].compactMap(\.self)
         if let firstHard = hardErrors.first {
             return .failed(firstHard)
@@ -231,17 +231,17 @@ public struct LocalDataResetAuthority: Sendable {
     }
 
     private func buildCompletedSummary(
-        filterRes: Result<FilterRevisionRecord, FilterSettingsStoreError>,
-        decisionRes: Result<DecisionSettingsRecord, FilterSettingsStoreError>,
-        prefsRes: Result<UserPreferencesRecord, FilterSettingsStoreError>,
-        importedRes: Result<ImportedSiteRevisionRecord, FilterSettingsStoreError>,
-        siteStateRes: Result<DeviceSiteStateRecord, FilterSettingsStoreError>
+        filterRes: EntityResetOutcome<FilterRevisionRecord>,
+        decisionRes: EntityResetOutcome<DecisionSettingsRecord>,
+        prefsRes: EntityResetOutcome<UserPreferencesRecord>,
+        importedRes: EntityResetOutcome<ImportedSiteRevisionRecord>,
+        siteStateRes: EntityResetOutcome<DeviceSiteStateRecord>
     ) -> LocalDataResetSummary? {
-        guard case .success(let filters) = filterRes,
-            case .success(let decision) = decisionRes,
-            case .success(let prefs) = prefsRes,
-            case .success(let imported) = importedRes,
-            case .success(let siteState) = siteStateRes
+        guard case .overwrittenAtomically(let filters) = filterRes,
+            case .overwrittenAtomically(let decision) = decisionRes,
+            case .overwrittenAtomically(let prefs) = prefsRes,
+            case .overwrittenAtomically(let imported) = importedRes,
+            case .overwrittenAtomically(let siteState) = siteStateRes
         else { return nil }
         return LocalDataResetSummary(
             filterRevision: filters.filterRevision,
@@ -253,23 +253,21 @@ public struct LocalDataResetAuthority: Sendable {
         )
     }
 
-    private func nonNoSpaceError<Record>(
-        _ result: Result<Record, FilterSettingsStoreError>
-    ) -> FilterSettingsStoreError? {
-        if case .failure(let error) = result, error != .noSpace {
+    private func hardFailure<Record>(_ outcome: EntityResetOutcome<Record>) -> FilterSettingsStoreError? {
+        if case .failed(let error) = outcome {
             return error
         }
         return nil
     }
 
     private func mapStatus<Record>(
-        _ result: Result<Record, FilterSettingsStoreError>,
+        _ outcome: EntityResetOutcome<Record>,
         revision: (Record) -> Int64
     ) -> LocalDataResetEntityStatus {
-        switch result {
-        case .success(let record):
+        switch outcome {
+        case .overwrittenAtomically(let record):
             return .overwrittenAtomically(revision: revision(record))
-        case .failure:
+        case .unlinkedWithWatermarkOnNoSpace, .failed:
             return .unlinkedFallbackOnNoSpace
         }
     }

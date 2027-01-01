@@ -44,7 +44,7 @@ enum AppShellJourneyRunner {
         let app = launchApp(
             args: baseArgs(sandboxSubdir: sandboxSubdir) + [
                 "--unpolar-fixture-model-readiness=needsPreparation",
-                "--unpolar-fixture-model-prep-mode=fail",
+                "--unpolar-fixture-model-prep-mode=fail-then-succeed",
                 "--unpolar-fixture-cleanup-on-done",
             ]
         )
@@ -83,6 +83,7 @@ enum AppShellJourneyRunner {
         let relaunched = launchApp(args: launchArgs + ["--unpolar-fixture-cleanup-on-done"])
         defer { relaunched.terminate() }
         verifyDefaultsRestoredAfterRelaunch(app: relaunched)
+        verifyOutdatedAgreementLocalResetWithoutReacceptance()
     }
 }
 
@@ -106,13 +107,22 @@ extension AppShellJourneyRunner {
         let prepBanner = app.staticTexts["unpolar.modelPrep.needsPreparationBanner"].firstMatch
         ensureExists(prepBanner, "B1: Missing NeedsPreparation recovery banner")
         tapButton(app, id: "unpolar.modelPrep.prepareButton")
+        let progressView = app.descendants(matching: .any)["unpolar.modelPrep.progressView"].firstMatch
+        ensureExists(progressView, timeout: 5, "B1: Missing visible ModelPreparation progress view")
         ensureExists(
             app.staticTexts["unpolar.modelPrep.errorBanner"].firstMatch,
+            timeout: 10,
             "B1: Missing ModelPreparation error banner"
         )
+        tapButton(app, id: "unpolar.modelPrep.retryButton")
         ensureExists(
-            app.buttons["unpolar.modelPrep.retryButton"].firstMatch,
-            "B1: Missing ModelPreparation retry button"
+            app.staticTexts["unpolar.modelPrep.readyStatus"].firstMatch,
+            timeout: 10,
+            "B1: Expected ModelPreparation ready status after tapping Retry"
+        )
+        XCTAssertFalse(
+            app.staticTexts["unpolar.modelPrep.needsPreparationBanner"].exists,
+            "B1: NeedsPreparation banner must clear after Retry succeeds"
         )
 
         let emptyState = app.staticTexts["unpolar.shell.filters.emptyState"].firstMatch
@@ -135,21 +145,89 @@ extension AppShellJourneyRunner {
             timeout: 15,
             "B4: Legal & About screen did not appear"
         )
-        for identifier in [
-            "unpolar.legalAbout.agreementVersion",
-            "unpolar.legalAbout.consentRecord.status",
-            "unpolar.legalAbout.aiNotice.body",
-            "unpolar.legalAbout.acknowledgements.preview",
-            "unpolar.legalAbout.modelProvenance",
-        ] {
-            let element = app.staticTexts[identifier].firstMatch
-            scrollToElement(app, element: element)
-            ensureExists(element, "B4: Missing Legal & About element '\(identifier)'")
-            XCTAssertFalse(
-                readText(element).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                "B4: Legal & About element '\(identifier)' must not be empty"
-            )
+        let aiNotice = app.staticTexts["unpolar.legalAbout.aiNotice.body"].firstMatch
+        scrollToElement(app, element: aiNotice)
+        ensureExists(aiNotice, "B4: Missing AI Notice body")
+        let aiNoticeText = readText(aiNotice).lowercased()
+        XCTAssertTrue(
+            aiNoticeText.contains("maciej bajor") && !aiNoticeText.contains("unavailable"),
+            "B4: AI Notice must render real legal text, got '\(aiNoticeText)'"
+        )
+
+        let ackPreview = app.staticTexts["unpolar.legalAbout.acknowledgements.preview"].firstMatch
+        scrollToElement(app, element: ackPreview)
+        ensureExists(ackPreview, "B4: Missing Acknowledgements preview")
+        let ackText = readText(ackPreview).lowercased()
+        XCTAssertTrue(
+            ackText.contains("unpolar") && !ackText.contains("unavailable"),
+            "B4: Acknowledgements must render generated notice text, got '\(ackText)'"
+        )
+
+        let provenance = app.staticTexts["unpolar.legalAbout.modelProvenance"].firstMatch
+        scrollToElement(app, element: provenance)
+        ensureExists(provenance, "B4: Missing active model provenance row")
+        XCTAssertFalse(readText(provenance).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+        let reviewLink = app.descendants(matching: .any)["unpolar.legalAbout.reviewAgreementLink"].firstMatch
+        scrollToElement(app, element: reviewLink)
+        ensureExists(reviewLink, "B4: Missing active agreement review link")
+        clickOrTap(reviewLink)
+        ensureExists(
+            app.descendants(matching: .any)["unpolar.agreement.review.root"].firstMatch,
+            timeout: 10,
+            "B4: Active agreement review screen did not open"
+        )
+        let summaryDoc = app.staticTexts["unpolar.agreement.review.doc.summary"].firstMatch
+        scrollToElement(app, element: summaryDoc)
+        ensureExists(summaryDoc, "B4: Missing readable active agreement summary")
+        XCTAssertTrue(readText(summaryDoc).lowercased().contains("maciej bajor"))
+        navigateBackFromLegalSubscreen(app)
+    }
+
+    @MainActor private static func navigateBackFromLegalSubscreen(_ app: XCUIApplication) {
+        let backCandidates: [XCUIElement] = [
+            app.navigationBars.buttons.element(boundBy: 0),
+            app.buttons["Legal & About"].firstMatch,
+            app.buttons["Back"].firstMatch,
+        ]
+        for candidate in backCandidates where candidate.exists && candidate.isHittable {
+            clickOrTap(candidate)
+            let legalRoot = app.descendants(matching: .any)["unpolar.legalAbout.root"].firstMatch
+            if legalRoot.waitForExistence(timeout: 8) {
+                return
+            }
         }
+        XCTFail("B4: Could not navigate back to Legal & About")
+    }
+
+    @MainActor private static func verifyOutdatedAgreementLocalResetWithoutReacceptance() {
+        let sandboxSubdir = "unpolar-041a-b2-outdated-\(UUID().uuidString)"
+        let app = launchApp(
+            args: baseArgs(sandboxSubdir: sandboxSubdir) + [
+                "--unpolar-fixture-outdated-consent",
+                "--unpolar-fixture-cleanup-on-local-reset",
+            ]
+        )
+        defer { app.terminate() }
+
+        ensureExists(
+            app.staticTexts["unpolar.agreement.outdatedBanner"].firstMatch,
+            timeout: 15,
+            "B2: Expected outdated agreement banner"
+        )
+        tapButton(app, id: "unpolar.localReset.button")
+        let confirmReset = app.buttons["unpolar.localReset.confirm"].firstMatch
+        ensureExists(confirmReset, "B2: Missing local reset confirm button under outdated agreement")
+        clickOrTap(confirmReset)
+
+        let statusBanner = app.staticTexts["unpolar.localReset.statusBanner"].firstMatch
+        scrollToElement(app, element: statusBanner)
+        ensureExists(statusBanner, "B2: Missing local reset status banner under outdated agreement")
+        XCTAssertTrue(readText(statusBanner).lowercased().contains("restored to defaults"))
+        XCTAssertTrue(
+            app.descendants(matching: .any)["unpolar.agreement.root"].firstMatch.exists,
+            "B2: Outdated agreement must remain blocking after local reset without re-acceptance"
+        )
     }
 
     @MainActor private static func withdrawAndConfirmLocalReset(app: XCUIApplication) {

@@ -28,18 +28,35 @@ struct EntityResetOptions: Sendable {
     }
 }
 
+/// Closed per-entity outcome separating atomic overwrite, verified `ENOSPC` unlink+watermark fallback,
+/// and hard I/O failure so confirmed reset never misreports incomplete cleanup (`041a`, `B3`).
+enum EntityResetOutcome<Record: Equatable & Sendable>: Sendable {
+    case overwrittenAtomically(Record)
+    case unlinkedWithWatermarkOnNoSpace(revision: Int64)
+    case failed(FilterSettingsStoreError)
+
+    func asAtomicResult() -> Result<Record, FilterSettingsStoreError> {
+        switch self {
+        case .overwrittenAtomically(let record): return .success(record)
+        case .unlinkedWithWatermarkOnNoSpace: return .failure(.noSpace)
+        case .failed(let error): return .failure(error)
+        }
+    }
+}
+
 private struct EntityResetAdapter<Record: Equatable & Sendable>: Sendable {
     let fileIO: FilterSettingsAtomicFileIO
     let readCurrent: @Sendable () -> Result<FilterSettingsReadResult<Record>, FilterSettingsStoreError>
     let makeClean: @Sendable (Int64, Record?) throws(FilterSettingsStoreError) -> Record
     let revisionOf: @Sendable (Record) -> Int64
+    let watermarkOf: @Sendable (Record) -> Int64
     let encode: @Sendable (Record) -> [UInt8]
     let decodeRevision: @Sendable ([UInt8]) throws(FilterSettingsStoreError) -> Int64
 }
 
 /// Internal helper consolidating monotonic confirmed-reset behavior (corrupt watermark fallback,
-/// immediate prior-slot unlinking, and `ENOSPC` last-resort `unlink(2)` cleanup) across all five
-/// `filter-settings` stores (`030`, `041a`).
+/// immediate prior-slot unlinking, and `ENOSPC` last-resort `unlink(2)` cleanup with 0-byte floor
+/// watermarks) across all five `filter-settings` stores (`030`, `041a`).
 private enum FilterSettingsEntityResetHelper {
     struct Plan<Record: Equatable & Sendable>: Sendable {
         let record: Record
@@ -47,14 +64,32 @@ private enum FilterSettingsEntityResetHelper {
         let allowCorruptOverwrite: Bool
     }
 
+    static func readAbsentOrFloorDefault<Record: Equatable & Sendable>(
+        fileIO: FilterSettingsAtomicFileIO,
+        makeDefaultAtFloor: (Int64) throws(FilterSettingsStoreError) -> Record
+    ) -> Result<FilterSettingsReadResult<Record>, FilterSettingsStoreError> {
+        switch fileIO.readFloorWatermark() {
+        case .success(let floor) where floor > 0:
+            do {
+                return .success(.present(try makeDefaultAtFloor(floor)))
+            } catch {
+                return .failure(error)
+            }
+        case .success:
+            return .success(.absent)
+        case .failure(let error):
+            return .failure(error)
+        }
+    }
+
     static func execute<Record: Equatable & Sendable>(
         adapter: EntityResetAdapter<Record>,
         options: EntityResetOptions
-    ) -> Result<Record, FilterSettingsStoreError> {
+    ) -> EntityResetOutcome<Record> {
         let plan: Plan<Record>
         switch buildPlan(adapter: adapter, options: options) {
         case .success(let built): plan = built
-        case .failure(let error): return .failure(error)
+        case .failure(let error): return .failed(error)
         }
 
         let initialSpec = AtomicWriteSpec(
@@ -70,11 +105,26 @@ private enum FilterSettingsEntityResetHelper {
             decodeRevision: adapter.decodeRevision
         )
         let firstAttempt = adapter.fileIO.writeAtomically(initialSpec)
-        guard case .failure(.noSpace) = firstAttempt, options.allowNoSpaceUnlinkFallback else {
-            return firstAttempt
+        switch firstAttempt {
+        case .success(let record):
+            return .overwrittenAtomically(record)
+        case .failure(.noSpace) where options.allowNoSpaceUnlinkFallback:
+            return executeNoSpaceFallback(adapter: adapter, plan: plan, options: options)
+        case .failure(let error):
+            return .failed(error)
         }
+    }
 
-        _ = adapter.fileIO.unlinkAllEntityFilesForNoSpaceFallback(role: options.role)
+    private static func executeNoSpaceFallback<Record: Equatable & Sendable>(
+        adapter: EntityResetAdapter<Record>,
+        plan: Plan<Record>,
+        options: EntityResetOptions
+    ) -> EntityResetOutcome<Record> {
+        if case .failure(let unlinkErr) = adapter.fileIO.unlinkAllEntityFilesForNoSpaceFallback(
+            role: options.role
+        ) {
+            return .failed(unlinkErr)
+        }
         let retrySpec = AtomicWriteSpec(
             record: plan.record,
             expectedRevision: nil,
@@ -87,7 +137,20 @@ private enum FilterSettingsEntityResetHelper {
             encode: adapter.encode,
             decodeRevision: adapter.decodeRevision
         )
-        return adapter.fileIO.writeAtomically(retrySpec)
+        switch adapter.fileIO.writeAtomically(retrySpec) {
+        case .success(let record):
+            return .overwrittenAtomically(record)
+        case .failure(.noSpace):
+            let watermark = max(1, adapter.watermarkOf(plan.record))
+            if case .failure(let wmErr) = adapter.fileIO.publishNoSpaceFloorWatermark(
+                role: options.role, watermarkRevision: watermark
+            ) {
+                return .failed(wmErr)
+            }
+            return .unlinkedWithWatermarkOnNoSpace(revision: watermark)
+        case .failure(let error):
+            return .failed(error)
+        }
     }
 
     private static func buildPlan<Record: Equatable & Sendable>(
@@ -155,7 +218,12 @@ public struct UserPreferencesFileStore: Sendable {
     public func read() -> Result<FilterSettingsReadResult<UserPreferencesRecord>, FilterSettingsStoreError> {
         switch fileIO.readBytes() {
         case .success(nil):
-            return .success(.absent)
+            return FilterSettingsEntityResetHelper.readAbsentOrFloorDefault(
+                fileIO: fileIO,
+                makeDefaultAtFloor: { floor throws(FilterSettingsStoreError) in
+                    try UserPreferencesRecord.cleanDefaultAfterReset(previousRevision: floor - 1)
+                }
+            )
         case .success(let bytes?):
             do {
                 return .success(.present(try FilterSettingsRecordCodecs.decodeUserPreferences(bytes)))
@@ -218,12 +286,12 @@ public struct UserPreferencesFileStore: Sendable {
     public func resetAtomically(
         role: FilterSettingsWriteRole
     ) -> Result<UserPreferencesRecord, FilterSettingsStoreError> {
-        resetAtomicallyInternal(options: EntityResetOptions(role: role))
+        resetAtomicallyInternal(options: EntityResetOptions(role: role)).asAtomicResult()
     }
 
     func resetAtomicallyInternal(
         options: EntityResetOptions
-    ) -> Result<UserPreferencesRecord, FilterSettingsStoreError> {
+    ) -> EntityResetOutcome<UserPreferencesRecord> {
         let storeCopy = self
         return FilterSettingsEntityResetHelper.execute(
             adapter: EntityResetAdapter(
@@ -233,6 +301,7 @@ public struct UserPreferencesFileStore: Sendable {
                     try UserPreferencesRecord.cleanDefaultAfterReset(previousRevision: prev)
                 },
                 revisionOf: { $0.preferencesRevision },
+                watermarkOf: { $0.preferencesRevision },
                 encode: { FilterSettingsRecordCodecs.encode($0) },
                 decodeRevision: { bytes throws(FilterSettingsStoreError) in
                     try FilterSettingsRecordCodecs.decodeUserPreferences(bytes).preferencesRevision
@@ -265,7 +334,12 @@ public struct FilterRevisionFileStore: Sendable {
     public func read() -> Result<FilterSettingsReadResult<FilterRevisionRecord>, FilterSettingsStoreError> {
         switch fileIO.readBytes() {
         case .success(nil):
-            return .success(.absent)
+            return FilterSettingsEntityResetHelper.readAbsentOrFloorDefault(
+                fileIO: fileIO,
+                makeDefaultAtFloor: { floor throws(FilterSettingsStoreError) in
+                    try FilterRevisionRecord.cleanDefaultAfterReset(previousRevision: floor - 1)
+                }
+            )
         case .success(let bytes?):
             do {
                 return .success(.present(try FilterSettingsRecordCodecs.decodeFilterRevision(bytes)))
@@ -317,12 +391,12 @@ public struct FilterRevisionFileStore: Sendable {
     public func resetAtomically(
         role: FilterSettingsWriteRole
     ) -> Result<FilterRevisionRecord, FilterSettingsStoreError> {
-        resetAtomicallyInternal(options: EntityResetOptions(role: role))
+        resetAtomicallyInternal(options: EntityResetOptions(role: role)).asAtomicResult()
     }
 
     func resetAtomicallyInternal(
         options: EntityResetOptions
-    ) -> Result<FilterRevisionRecord, FilterSettingsStoreError> {
+    ) -> EntityResetOutcome<FilterRevisionRecord> {
         let storeCopy = self
         return FilterSettingsEntityResetHelper.execute(
             adapter: EntityResetAdapter(
@@ -332,6 +406,7 @@ public struct FilterRevisionFileStore: Sendable {
                     try FilterRevisionRecord.cleanDefaultAfterReset(previousRevision: prev)
                 },
                 revisionOf: { $0.filterRevision },
+                watermarkOf: { $0.filterRevision },
                 encode: { FilterSettingsRecordCodecs.encode($0) },
                 decodeRevision: { bytes throws(FilterSettingsStoreError) in
                     try FilterSettingsRecordCodecs.decodeFilterRevision(bytes).filterRevision
@@ -360,7 +435,15 @@ public struct DecisionSettingsFileStore: Sendable {
     public func read() -> Result<FilterSettingsReadResult<DecisionSettingsRecord>, FilterSettingsStoreError> {
         switch fileIO.readBytes() {
         case .success(nil):
-            return .success(.absent)
+            return FilterSettingsEntityResetHelper.readAbsentOrFloorDefault(
+                fileIO: fileIO,
+                makeDefaultAtFloor: { floor throws(FilterSettingsStoreError) in
+                    try DecisionSettingsRecord.cleanDefaultAfterReset(
+                        previousRevision: floor - 1,
+                        previousStatsResetGeneration: floor - 1
+                    )
+                }
+            )
         case .success(let bytes?):
             do {
                 return .success(.present(try FilterSettingsRecordCodecs.decodeDecisionSettings(bytes)))
@@ -394,12 +477,12 @@ public struct DecisionSettingsFileStore: Sendable {
     public func resetAtomically(
         role: FilterSettingsWriteRole
     ) -> Result<DecisionSettingsRecord, FilterSettingsStoreError> {
-        resetAtomicallyInternal(options: EntityResetOptions(role: role))
+        resetAtomicallyInternal(options: EntityResetOptions(role: role)).asAtomicResult()
     }
 
     func resetAtomicallyInternal(
         options: EntityResetOptions
-    ) -> Result<DecisionSettingsRecord, FilterSettingsStoreError> {
+    ) -> EntityResetOutcome<DecisionSettingsRecord> {
         let storeCopy = self
         let cachedStatsGen = options.cachedOrBootStatsResetGeneration
         return FilterSettingsEntityResetHelper.execute(
@@ -421,6 +504,7 @@ public struct DecisionSettingsFileStore: Sendable {
                     )
                 },
                 revisionOf: { $0.decisionSettingsRevision },
+                watermarkOf: { max($0.decisionSettingsRevision, $0.statsResetGeneration) },
                 encode: { FilterSettingsRecordCodecs.encode($0) },
                 decodeRevision: { bytes throws(FilterSettingsStoreError) in
                     try FilterSettingsRecordCodecs.decodeDecisionSettings(bytes).decisionSettingsRevision
@@ -449,7 +533,12 @@ public struct DeviceSiteStateFileStore: Sendable {
     public func read() -> Result<FilterSettingsReadResult<DeviceSiteStateRecord>, FilterSettingsStoreError> {
         switch fileIO.readBytes() {
         case .success(nil):
-            return .success(.absent)
+            return FilterSettingsEntityResetHelper.readAbsentOrFloorDefault(
+                fileIO: fileIO,
+                makeDefaultAtFloor: { floor throws(FilterSettingsStoreError) in
+                    try DeviceSiteStateRecord.cleanDefaultAfterReset(previousRevision: floor - 1)
+                }
+            )
         case .success(let bytes?):
             do {
                 return .success(.present(try FilterSettingsRecordCodecs.decodeDeviceSiteState(bytes)))
@@ -501,12 +590,12 @@ public struct DeviceSiteStateFileStore: Sendable {
     public func resetAtomically(
         role: FilterSettingsWriteRole
     ) -> Result<DeviceSiteStateRecord, FilterSettingsStoreError> {
-        resetAtomicallyInternal(options: EntityResetOptions(role: role))
+        resetAtomicallyInternal(options: EntityResetOptions(role: role)).asAtomicResult()
     }
 
     func resetAtomicallyInternal(
         options: EntityResetOptions
-    ) -> Result<DeviceSiteStateRecord, FilterSettingsStoreError> {
+    ) -> EntityResetOutcome<DeviceSiteStateRecord> {
         let storeCopy = self
         return FilterSettingsEntityResetHelper.execute(
             adapter: EntityResetAdapter(
@@ -516,6 +605,7 @@ public struct DeviceSiteStateFileStore: Sendable {
                     try DeviceSiteStateRecord.cleanDefaultAfterReset(previousRevision: prev)
                 },
                 revisionOf: { $0.deviceSiteStateRevision },
+                watermarkOf: { $0.deviceSiteStateRevision },
                 encode: { FilterSettingsRecordCodecs.encode($0) },
                 decodeRevision: { bytes throws(FilterSettingsStoreError) in
                     try FilterSettingsRecordCodecs.decodeDeviceSiteState(bytes).deviceSiteStateRevision
@@ -558,7 +648,12 @@ public struct ImportedSiteRevisionFileStore: Sendable {
     > {
         switch fileIO.readBytes() {
         case .success(nil):
-            return .success(.absent)
+            return FilterSettingsEntityResetHelper.readAbsentOrFloorDefault(
+                fileIO: fileIO,
+                makeDefaultAtFloor: { floor throws(FilterSettingsStoreError) in
+                    try ImportedSiteRevisionRecord.cleanDefaultAfterReset(previousRevision: floor - 1)
+                }
+            )
         case .success(let bytes?):
             do {
                 return .success(
@@ -599,12 +694,12 @@ public struct ImportedSiteRevisionFileStore: Sendable {
     public func resetAtomically(
         role: FilterSettingsWriteRole
     ) -> Result<ImportedSiteRevisionRecord, FilterSettingsStoreError> {
-        resetAtomicallyInternal(options: EntityResetOptions(role: role))
+        resetAtomicallyInternal(options: EntityResetOptions(role: role)).asAtomicResult()
     }
 
     func resetAtomicallyInternal(
         options: EntityResetOptions
-    ) -> Result<ImportedSiteRevisionRecord, FilterSettingsStoreError> {
+    ) -> EntityResetOutcome<ImportedSiteRevisionRecord> {
         let storeCopy = self
         let pslCopy = psl
         let nfcCopy = nfcNormalize
@@ -616,6 +711,7 @@ public struct ImportedSiteRevisionFileStore: Sendable {
                     try ImportedSiteRevisionRecord.cleanDefaultAfterReset(previousRevision: prev)
                 },
                 revisionOf: { $0.importedSiteRevision },
+                watermarkOf: { $0.importedSiteRevision },
                 encode: { FilterSettingsRecordCodecs.encode($0) },
                 decodeRevision: { bytes throws(FilterSettingsStoreError) in
                     try FilterSettingsRecordCodecs.decodeImportedSiteRevision(

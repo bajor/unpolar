@@ -28,34 +28,33 @@ struct UnpolarIOSAppShellTests {
             #expect(agreement.stage == .complete)
         }
 
+        try Self.assertStaleStampKeepsRecoveryBanner()
+
         let dir = try Self.makeTempDir("b1-prep")
         defer { try? FileManager.default.removeItem(at: dir) }
 
-        let failingPrep = UnpolarAppComposition.makeModelPreparationController(
+        let attemptBox = AttemptCounter()
+        let prep = UnpolarAppComposition.makeModelPreparationController(
             readinessProvider: { .needsPreparation },
             runner: { report in
+                let callNumber = await attemptBox.next()
                 report(0.4, .verifyingBundle)
-                return .failure(.verificationFailed)
-            },
-            appGroupOverride: dir
-        )
-        #expect(failingPrep.state == .needsPreparation && failingPrep.needsRecoveryBanner)
-        failingPrep.startPreparation()
-        try await Self.waitUntil { failingPrep.state == .failed(.verificationFailed) }
-        #expect(failingPrep.needsRecoveryBanner)
-
-        let succeedingPrep = UnpolarAppComposition.makeModelPreparationController(
-            readinessProvider: { .needsPreparation },
-            runner: { report in
-                report(0.5, .runningSelfCheck)
-                report(0.9, .savingStamp)
+                if callNumber == 1 {
+                    return .failure(.verificationFailed)
+                }
+                report(0.8, .savingStamp)
                 return .success(Void())
             },
             appGroupOverride: dir
         )
-        succeedingPrep.startPreparation()
-        try await Self.waitUntil { succeedingPrep.state == .ready }
-        #expect(!succeedingPrep.needsRecoveryBanner)
+        #expect(prep.state == .needsPreparation && prep.needsRecoveryBanner)
+        prep.startPreparation()
+        try await Self.waitUntil { prep.state == .failed(.verificationFailed) }
+        #expect(prep.needsRecoveryBanner)
+
+        prep.startPreparation()
+        try await Self.waitUntil { prep.state == .ready }
+        #expect(!prep.needsRecoveryBanner)
     }
 
     /// @task-041a @REQ-INFORMED-CONSENT @REQ-SENSITIVE-BY-DEFAULT
@@ -86,8 +85,10 @@ struct UnpolarIOSAppShellTests {
         }
         #expect(summary.filterRevision == 2 && summary.preferencesRevision == 2)
         #expect(!agreement.isAuthorized && agreement.stage == .agreement)
-        Self.assertExtensionRefuses(catalog: catalog, dir: dir, consentRevision: 2)
-        try Self.assertResetWorksUnderOutdatedAgreement(catalog: catalog, dir: dir)
+        Self.assertExtensionRefuses(
+            catalog: catalog, dir: dir, expectedConsentStatus: "missing", consentRevision: 2
+        )
+        try Self.assertResetWorksUnderOutdatedAgreement(catalog: catalog)
     }
 
     /// @task-041a @REQ-SENSITIVE-BY-DEFAULT
@@ -133,17 +134,31 @@ struct UnpolarIOSAppShellTests {
             try JSONSerialization.jsonObject(with: try Data(contentsOf: catalogURL)) as? [String: Any]
         )
         let strings = try #require(root["strings"] as? [String: [String: Any]])
+        let shellPrefixes = ["shell.", "safari_setup.", "model_prep.", "local_reset.", "legal_about."]
+        let allShellKeys = Array(
+            Set(Self.required041aKeys).union(
+                strings.keys.filter { key in shellPrefixes.contains { key.hasPrefix($0) } }
+            )
+        ).sorted()
         let missing = Self.findLocalizationParityViolations(
-            requiredKeys: Self.required041aKeys, strings: strings
+            requiredKeys: allShellKeys, strings: strings
         )
         #expect(missing.isEmpty, "B4 EN/PL parity violations: \(missing)")
 
+        let plBundlePath = try #require(Bundle.main.path(forResource: "pl", ofType: "lproj"))
+        let plBundle = try #require(Bundle(path: plBundlePath))
+        #expect(plBundle.localizedString(forKey: "shell.tab.filters", value: nil, table: nil) == "Filtry")
+        #expect(
+            plBundle.localizedString(forKey: "shell.filters.section_title", value: nil, table: nil)
+                == "Twoje filtry"
+        )
+
         var mutated = strings
-        mutated["shell.tab.filters"] = [
-            "localizations": ["en": ["stringUnit": ["state": "translated", "value": "Filters"]]]
+        mutated["shell.filters.section_title"] = [
+            "localizations": ["en": ["stringUnit": ["state": "translated", "value": "Your filters"]]]
         ]
         let seededMissing = Self.findLocalizationParityViolations(
-            requiredKeys: Self.required041aKeys, strings: mutated
+            requiredKeys: allShellKeys, strings: mutated
         )
         #expect(!seededMissing.isEmpty)
     }
@@ -169,12 +184,14 @@ struct UnpolarIOSAppShellTests {
 extension UnpolarIOSAppShellTests {
     private static let required041aKeys = [
         "shell.tab.filters", "shell.tab.settings", "shell.tab.legal_about",
-        "shell.filters.empty_state", "shell.filters.empty_detail", "shell.filters.manage_sites_button",
-        "safari_setup.section_title", "safari_setup.ios.heading",
-        "safari_setup.ios.step1", "safari_setup.ios.step2", "safari_setup.ios.step3",
-        "safari_setup.macos.status.checking", "safari_setup.macos.status.enabled",
-        "safari_setup.macos.status.disabled", "safari_setup.macos.status.unavailable",
-        "safari_setup.macos.steps", "safari_setup.macos.refresh_button",
+        "shell.filters.section_title", "shell.filters.empty_state", "shell.filters.empty_detail",
+        "shell.filters.manage_sites_button",
+        "safari_setup.section_title", "safari_setup.imported_popup_note", "safari_setup.ios.heading",
+        "safari_setup.ios.step1", "safari_setup.ios.step2", "safari_setup.ios.step3_none",
+        "safari_setup.ios.step3_sites_format", "safari_setup.macos.status.checking",
+        "safari_setup.macos.status.enabled", "safari_setup.macos.status.disabled",
+        "safari_setup.macos.status.unavailable", "safari_setup.macos.steps_none",
+        "safari_setup.macos.steps_sites_format", "safari_setup.macos.refresh_button",
         "model_prep.section_title", "model_prep.needs_preparation.banner",
         "model_prep.needs_preparation.detail", "model_prep.prepare_button",
         "model_prep.retry_button", "model_prep.ready.status",
@@ -194,6 +211,29 @@ extension UnpolarIOSAppShellTests {
     private static let sender = NativeBridgeSenderContext(
         originSignal: .unavailableOnSafariNativeBoundary, declaredOrigin: nil, profileIdentifier: nil
     )
+
+    @MainActor
+    private static func assertStaleStampKeepsRecoveryBanner() throws {
+        let staleDir = try makeTempDir("b1-stale-stamp")
+        defer { try? FileManager.default.removeItem(at: staleDir) }
+        let staleStores = UnpolarAppComposition.makeR1Stores(appGroupOverride: staleDir)
+        let staleStamp = try UnpolarAppComposition.PreparationStamp(
+            stampRevision: 1,
+            artifactDigest: try UnpolarAppComposition.Digest(String(repeating: "a", count: 64)),
+            artifactValidationVersion: "1.0.0",
+            runtimeBinaryDigest: try UnpolarAppComposition.Digest(String(repeating: "b", count: 64)),
+            tokenizerDigest: try UnpolarAppComposition.Digest(String(repeating: "c", count: 64)),
+            nUbatch: 64
+        )
+        _ = try staleStores.preparationStamp.write(
+            staleStamp, expectedRevision: 0, role: .containingApp
+        ).get()
+        let stalePrep = UnpolarAppComposition.makeModelPreparationController(
+            readinessProvider: { .needsPreparation },
+            appGroupOverride: staleDir
+        )
+        #expect(stalePrep.state == .needsPreparation && stalePrep.needsRecoveryBanner)
+    }
 
     @MainActor
     private static func acceptAndSeedLocalState(
@@ -221,6 +261,7 @@ extension UnpolarIOSAppShellTests {
     private static func assertExtensionRefuses(
         catalog: UnpolarAppComposition.Catalog,
         dir: URL,
+        expectedConsentStatus: String,
         consentRevision: Int64
     ) {
         let bridge = UnpolarAppComposition.makeLiveExtensionBridgeHandler(
@@ -229,7 +270,7 @@ extension UnpolarIOSAppShellTests {
             appGroupOverride: dir
         )
         let statusResp = bridge.handleSafariMessageObject(statusReq("req-041a-b2"), sender: sender)
-        #expect(statusResp["consentStatus"] as? String == "missing")
+        #expect(statusResp["consentStatus"] as? String == expectedConsentStatus)
         let batchResp = bridge.handleSafariMessageObject(
             itemBatchReq("req-041a-b2-batch", consentRevision: consentRevision), sender: sender
         )
@@ -238,27 +279,54 @@ extension UnpolarIOSAppShellTests {
 
     @MainActor
     private static func assertResetWorksUnderOutdatedAgreement(
-        catalog: UnpolarAppComposition.Catalog,
-        dir: URL
+        catalog: UnpolarAppComposition.Catalog
     ) throws {
-        let outdatedDocs = try UnpolarAppComposition.ConsentDocumentSet(
-            agreementVersion: "r1-2027-02-01",
+        let outdatedDir = try makeTempDir("b2-outdated")
+        defer { try? FileManager.default.removeItem(at: outdatedDir) }
+
+        let oldDocs = try UnpolarAppComposition.ConsentDocumentSet(
+            agreementVersion: "r1-2026-01-01",
             documents: [
                 try UnpolarAppComposition.ConsentDocument(
                     documentId: "en-privacy-policy",
-                    version: "2.0",
+                    version: "1.0",
                     sha256: try UnpolarAppComposition.Digest(String(repeating: "c", count: 64))
                 )
             ]
         )
-        let outdatedSettings = UnpolarAppComposition.makeSiteSettingsController(
-            currentDocuments: outdatedDocs, catalog: catalog, appGroupOverride: dir
+        let oldStores = UnpolarAppComposition.makeR1Stores(appGroupOverride: outdatedDir)
+        _ = try oldStores.consentAuthority(currentDocuments: oldDocs)
+            .accept(recordedAtUtc: "2026-01-01T00:00:00Z", appVersion: "0.1.0").get()
+        let oldSettings = UnpolarAppComposition.makeSiteSettingsController(
+            currentDocuments: oldDocs, catalog: catalog, appGroupOverride: outdatedDir
         )
-        guard case .succeeded(let outdatedSummary) = outdatedSettings.confirmDeleteAllLocalData() else {
-            Issue.record("B2 failed: local reset under outdated agreement must succeed")
+        try seedSensitiveLocalState(settings: oldSettings, stores: oldStores)
+
+        let outdatedAgreement = UnpolarAppComposition.makeAgreementController(
+            catalog: catalog, selectedLanguage: .english, appGroupOverride: outdatedDir
+        )
+        #expect(outdatedAgreement.isOutdated && !outdatedAgreement.isAuthorized)
+        #expect(outdatedAgreement.stage == .agreement)
+
+        let currentSettings = UnpolarAppComposition.makeSiteSettingsController(
+            currentDocuments: R1LegalBundle.currentDocumentSet(),
+            catalog: catalog,
+            appGroupOverride: outdatedDir
+        )
+        guard
+            case .succeeded(let outdatedSummary) = currentSettings.confirmDeleteAllLocalData(
+                floorTimestampMs: 1_700_000_003_000
+            )
+        else {
+            Issue.record("B2 failed: local reset under genuinely outdated agreement must succeed")
             return
         }
-        #expect(outdatedSummary.filterRevision == 3)
+        #expect(outdatedSummary.filterRevision == 2 && outdatedSummary.preferencesRevision == 2)
+        outdatedAgreement.refresh()
+        #expect(outdatedAgreement.isOutdated && !outdatedAgreement.isAuthorized)
+        assertExtensionRefuses(
+            catalog: catalog, dir: outdatedDir, expectedConsentStatus: "outdated", consentRevision: 1
+        )
     }
 
     @MainActor
@@ -494,5 +562,14 @@ extension UnpolarIOSAppShellTests {
                 ]
             ],
         ]
+    }
+}
+
+private actor AttemptCounter {
+    private var count = 0
+
+    func next() -> Int {
+        count += 1
+        return count
     }
 }

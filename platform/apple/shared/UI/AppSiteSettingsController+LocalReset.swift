@@ -9,6 +9,18 @@ public enum AppLocalResetStatus: Equatable, Sendable {
 }
 
 extension AppSiteSettingsController {
+    /// Canonical domains of currently enabled built-in sites derived from the generated `SiteCatalog` (`SITE-01`).
+    public var enabledBuiltInDomains: [String] {
+        let domainBySiteId = Dictionary(
+            uniqueKeysWithValues: source.preferencesAuthority.catalog.sites.compactMap { entry in
+                entry.matches.first.map { (entry.siteId, $0.canonicalDomain.rawValue) }
+            }
+        )
+        return snapshot.sites
+            .filter { !$0.isImported && $0.switchPresentation.isChecked }
+            .map { domainBySiteId[$0.siteId] ?? $0.name }
+    }
+
     /// Executes the confirmed local reset of all device-local `filter-settings` entities
     /// (`FilterRevision`, `DecisionSettings` with incremented `statsResetGeneration`, `UserPreferences`,
     /// `ImportedSiteRevision`, `DeviceSiteState`) plus `Sensitive/inference-stats-g*.json` pruning
@@ -49,6 +61,12 @@ extension AppSiteSettingsController {
         }
         localResetStatus = status
         refresh(syncDraftInputs: true)
+        #if DEBUG
+            UnpolarFixtureSettingsSupport.cleanupSandboxSubdirIfRequested(
+                arguments: ProcessInfo.processInfo.arguments,
+                flag: "--unpolar-fixture-cleanup-on-local-reset"
+            )
+        #endif
         return status
     }
 

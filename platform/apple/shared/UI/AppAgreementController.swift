@@ -169,6 +169,19 @@ public final class AppAgreementController: ObservableObject {
         onboardingSites.contains { $0.isImported && $0.enabled }
     }
 
+    /// Canonical domains of currently enabled built-in sites derived from the generated `SiteCatalog` (`SITE-01`).
+    public var enabledBuiltInOnboardingDomains: [String] {
+        let domainBySiteId = Dictionary(
+            uniqueKeysWithValues: preferencesAuthority.catalog.sites.compactMap { entry in
+                entry.matches.first.map { (entry.siteId, $0.canonicalDomain.rawValue) }
+            }
+        )
+        return
+            onboardingSites
+            .filter { $0.enabled && !$0.isImported }
+            .map { domainBySiteId[$0.siteId] ?? $0.name }
+    }
+
     public var activeAgreementVersion: String {
         legalBundle?.agreementVersion ?? consentAuthority.currentDocuments.agreementVersion
     }
