@@ -43,47 +43,35 @@ export function initializeInertBackground(
   catalog: SiteCatalog = BUNDLED_SITE_CATALOG,
 ): InertBackgroundStatus {
   const status = makeStatus(siteCatalogStateFrom(catalog));
+  const rt = api?.runtime;
+  const tb = api?.tabs;
   const instanceId = `bg-${String(Date.now())}`;
-  const expectedExtensionId = api?.runtime?.id;
+  const expectedExtensionId = rt?.id;
   // ponytail: Uses decodeDefaultControlNativeResponseObject while R1 background sends only control/status
   // commands; switch to full or item-batch decoder when ItemBatch wiring lands.
   const transport = createSafariNativeTransportWithDecoder(
     decodeDefaultControlNativeResponseObject,
     api,
   );
-  const bridge = createBackgroundBridgeAdapter({
-    transport,
-    instanceId,
-    expectedExtensionId,
-    catalog,
-    api,
-  });
+  const base = { transport, instanceId, expectedExtensionId, catalog, api };
+  const bridge = createBackgroundBridgeAdapter(base);
   const popup = createPopupBackgroundController({
-    transport,
-    instanceId,
-    expectedExtensionId,
-    api,
-    catalog,
-    runner: bridge.runner,
-    getTabPluginHealth: (t, s) => bridge.getTabPluginHealth(t, s),
-    getImportedSites: () => bridge.getImportedSites(),
-    hasTabPluginReport: (t, s) => bridge.hasTabPluginReport(t, s),
-    onSiteStatusResponse: (r, o) => bridge.applyAuthoritativeStatus(r, o),
+    ...base,
+    ...bridge,
+    onSiteStatusResponse: bridge.applyAuthoritativeStatus,
   });
 
-  api?.runtime?.onInstalled?.addListener(() => {});
-  api?.runtime?.onMessage?.addListener((m, s) =>
+  rt?.onInstalled?.addListener(() => {});
+  rt?.onMessage?.addListener((m, s) =>
     isPopupRequest(m) ? popup.handlePopupMessage(m, s) : bridge.handleContentMessage(m, s),
   );
   api?.windows?.onFocusChanged?.addListener((windowId) => {
     void bridge.refreshTrackedTabs("focus", { windowId });
   });
-  api?.tabs?.onActivated?.addListener(({ tabId }) => {
+  tb?.onActivated?.addListener(({ tabId }) => {
     void bridge.refreshTrackedTabs("tabActivated", { tabId });
   });
-  api?.tabs?.onRemoved?.addListener((tabId) => {
-    bridge.clearTabHealth(tabId);
-  });
+  tb?.onRemoved?.addListener(bridge.clearTabHealth);
   return status;
 }
 

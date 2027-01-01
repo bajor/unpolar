@@ -14,6 +14,7 @@ export interface ExtensionMessageSender {
   readonly tab?: {
     readonly id?: number;
     readonly url?: string;
+    readonly windowId?: number;
     readonly incognito?: boolean;
   };
 }
@@ -104,6 +105,7 @@ export interface ExtensionTabsApi {
     readonly active?: boolean;
     readonly currentWindow?: boolean;
     readonly lastFocusedWindow?: boolean;
+    readonly windowId?: number;
     readonly url?: string;
   }) => Promise<readonly ExtensionTabInfo[]>;
 }

@@ -41,6 +41,8 @@ export type PageActivationState =
 
 export interface PageWorkSession {
   stopAndTeardown(): void;
+  setForeground?(isForeground: boolean): void;
+  updateActivationToken?(token: ActivationToken): void;
 }
 
 export interface PageWorkHost {
@@ -50,6 +52,7 @@ export interface PageWorkHost {
 /** Minimal lifecycle-only document surface (exposes zero DOM content read APIs to activation). */
 export interface PageLifecycleDocument {
   readonly visibilityState?: string;
+  hasFocus?(): boolean;
   addEventListener(type: string, listener: () => void): void;
   removeEventListener?(type: string, listener: () => void): void;
 }
@@ -75,6 +78,9 @@ export interface PageActivationOptions {
   readonly api?: SafariExtensionApi | undefined;
   readonly doc?: PageLifecycleDocument | undefined;
   readonly win?: PageLifecycleWindow | undefined;
+  readonly getHref?: (() => string | undefined) | undefined;
+  readonly getDegradedHref?: (() => string | null | undefined) | undefined;
+  readonly onDispose?: (() => void) | undefined;
   readonly onStateChange?: ((state: PageActivationState) => void) | undefined;
 }
 
@@ -82,6 +88,9 @@ export interface PageActivationController {
   start(): Promise<PageActivationState>;
   refresh(): Promise<PageActivationState>;
   handleRuntimeMessage(rawMessage: unknown): boolean;
+  failOpenDisconnect(permanent?: boolean): PageActivationState;
+  isForegroundAuthorized(): boolean;
+  isAwaitingRouteRecovery(): boolean;
   getState(): PageActivationState;
   dispose(): void;
 }
@@ -90,31 +99,38 @@ export interface PageActivationController {
 export function createPageActivationController(
   opts: PageActivationOptions,
 ): PageActivationController {
-  const { siteId, origin, pageSessionId, host, doc, win, onStateChange } = opts;
+  const {
+    siteId,
+    origin,
+    pageSessionId,
+    host,
+    doc,
+    win,
+    getHref,
+    getDegradedHref,
+    onDispose,
+    onStateChange,
+  } = opts;
   const api = opts.api ?? getSafariExtensionApi();
   const rt = api?.runtime;
-  const client =
-    opts.client ??
-    createContentBridgeClient({
-      sendRuntimeMessage:
-        rt?.sendMessage !== undefined
-          ? (m) => rt.sendMessage?.(m) ?? Promise.resolve(undefined)
-          : undefined,
-      maxRestartRetries: 1,
-    });
-
   let state: PageActivationState = { mode: "inert", lastRevision: null };
   let session: PageWorkSession | null = null;
   let lastRev: EffectiveStateRevision | null = null;
   let inFlight: Promise<PageActivationState> | null = null;
+  let inFlightAbort: AbortController | null = null;
+  let inFlightHref: string | null = null;
   let seq = 0;
   let sessionEpoch = 0;
   let epoch = 0;
+  let windowFocused = doc?.hasFocus?.() ?? true;
+  let foregroundAuthorized = false;
+  let degradedHref: string | null = null;
   let started = false;
   let disposed = false;
 
-  const currentSessionId = (): string =>
-    sessionEpoch === 0 ? pageSessionId : `${pageSessionId.slice(0, 118)}-s${String(sessionEpoch)}`;
+  const isLiveForeground = (): boolean =>
+    windowFocused && (doc?.hasFocus?.() ?? true) && doc?.visibilityState !== "hidden";
+  const isStaleApply = (applyEpoch: number): boolean => disposed || epoch !== applyEpoch;
 
   const set = (next: PageActivationState): PageActivationState => {
     state = next;
@@ -123,6 +139,7 @@ export function createPageActivationController(
   };
 
   const teardown = (): PageActivationState => {
+    foregroundAuthorized = false;
     if (session !== null) {
       const s = session;
       session = null;
@@ -133,13 +150,49 @@ export function createPageActivationController(
       : set({ mode: "inert", lastRevision: lastRev });
   };
 
+  const bumpEpoch = (): void => {
+    epoch += 1;
+    inFlightAbort?.abort();
+    inFlightAbort = null;
+    inFlight = null;
+    inFlightHref = null;
+  };
+
+  const failOpenDisconnect = (permanent = false): PageActivationState => {
+    bumpEpoch();
+    if (permanent && !disposed) {
+      disposed = true;
+      if (started) bind(false);
+      onDispose?.();
+    }
+    return teardown();
+  };
+
+  const client =
+    opts.client ??
+    createContentBridgeClient({
+      sendRuntimeMessage:
+        rt?.sendMessage !== undefined
+          ? (m) => rt.sendMessage?.(m) ?? Promise.resolve(undefined)
+          : undefined,
+      maxRestartRetries: 1,
+      onContextInvalidated: () => {
+        failOpenDisconnect(true);
+      },
+    });
+
+  const currentSessionId = (): string =>
+    sessionEpoch === 0 ? pageSessionId : `${pageSessionId.slice(0, 118)}-s${String(sessionEpoch)}`;
+
   const apply = (
     m: PageStateResponseMessage | PageStateInertReply | SiteStateChangedMessage,
+    queriedHref?: string | null,
   ): PageActivationState => {
     const rev = m.effectiveRevision;
     if (lastRev !== null && isOlderRevision(rev, lastRev)) return state;
     if ("kind" in m) {
       lastRev = rev;
+      bumpEpoch();
       return teardown();
     }
     const denied =
@@ -147,17 +200,40 @@ export function createPageActivationController(
       m.status.kind !== "on" ||
       m.activeQuestions <= 0;
     if (denied) {
+      let moved = false;
+      if (m.status.kind === "degraded") {
+        const live = getHref?.() ?? null;
+        const deg = m.type === "SiteStateChanged" ? getDegradedHref?.() : undefined;
+        if (deg !== undefined && live !== null && deg !== live) return state;
+        const bound = queriedHref ?? live;
+        if (bound !== null && live !== null && live !== bound) {
+          degradedHref = null;
+          sessionEpoch += 1;
+          moved = true;
+        } else {
+          degradedHref = bound;
+        }
+      }
       lastRev = rev;
-      return teardown();
+      bumpEpoch();
+      const out = teardown();
+      if (moved) void refresh();
+      return out;
     }
     if (m.type === "SiteStateChanged" && state.mode !== "active") {
+      const live = getHref?.() ?? null;
+      if (degradedHref !== null && (live === null || live === degradedHref)) {
+        lastRev = rev;
+        return state;
+      }
       // Turning a site on while inert supersedes any in-flight handshake with a fresh page session.
+      degradedHref = null;
       sessionEpoch += 1;
-      epoch += 1;
-      inFlight = null;
+      bumpEpoch();
       void refresh();
       return state;
     }
+    degradedHref = null;
     lastRev = rev;
     const ctx: ActivePageContext = {
       siteId,
@@ -173,12 +249,33 @@ export function createPageActivationController(
             ? state.activationToken
             : null,
     };
-    if (session === null || state.mode !== "active") {
-      session = host.startObservation(ctx);
-    } else if (!revisionsEqual(state.effectiveRevision, rev)) {
-      session.stopAndTeardown();
-      session = host.startObservation(ctx);
+    const applyEpoch = epoch;
+    const fgNow =
+      m.type === "PageStateResponse"
+        ? isLiveForeground()
+        : foregroundAuthorized && isLiveForeground();
+    const becameFg = fgNow && !foregroundAuthorized;
+    foregroundAuthorized = fgNow;
+    if (
+      session === null ||
+      state.mode !== "active" ||
+      !revisionsEqual(state.effectiveRevision, rev) ||
+      becameFg
+    ) {
+      session?.stopAndTeardown();
+      session = null;
+      const nextSession = host.startObservation(ctx);
+      if (isStaleApply(applyEpoch)) {
+        nextSession.stopAndTeardown();
+        return teardown();
+      }
+      session = nextSession;
+    } else if (ctx.activationToken !== null) {
+      session.updateActivationToken?.(ctx.activationToken);
+      if (isStaleApply(applyEpoch)) return state;
     }
+    session.setForeground?.(fgNow);
+    if (isStaleApply(applyEpoch)) return state;
     return set({ mode: "active", ...ctx });
   };
 
@@ -193,9 +290,19 @@ export function createPageActivationController(
 
   const refresh = (): Promise<PageActivationState> => {
     if (disposed) return Promise.resolve(state);
-    if (inFlight !== null) return inFlight;
+    const reqHref = getHref?.() ?? null;
+    if (inFlight !== null) {
+      if (reqHref === null || reqHref === inFlightHref) return inFlight;
+      bumpEpoch();
+    }
+    if (degradedHref !== null && reqHref !== null && reqHref !== degradedHref) {
+      sessionEpoch += 1;
+    }
     const reqEpoch = epoch;
     const activeSessId = currentSessionId();
+    const ac = new AbortController();
+    inFlightAbort = ac;
+    inFlightHref = reqHref;
     seq += 1;
     const p = client
       .requestPageState({
@@ -203,13 +310,23 @@ export function createPageActivationController(
         siteId,
         origin,
         pageSessionId: activeSessId,
+        signal: ac.signal,
+        onTransientDisconnect: () => {
+          if (!disposed && reqEpoch === epoch) teardown();
+        },
       })
       .then((out) => {
         if (disposed || reqEpoch !== epoch) return state;
-        return out.kind !== "ok" || out.value.siteId !== siteId ? teardown() : apply(out.value);
+        return out.kind !== "ok" || out.value.siteId !== siteId
+          ? teardown()
+          : apply(out.value, reqHref);
       })
       .finally(() => {
-        if (inFlight === p) inFlight = null;
+        if (inFlight === p) {
+          inFlight = null;
+          inFlightAbort = null;
+          inFlightHref = null;
+        }
       });
     inFlight = p;
     return p;
@@ -219,22 +336,40 @@ export function createPageActivationController(
     handleRuntimeMessage(m);
     return undefined;
   };
+  const clearFg = (): void => {
+    foregroundAuthorized = false;
+    bumpEpoch();
+    session?.setForeground?.(false);
+  };
+
   const onVis = (): void => {
-    if (doc?.visibilityState === "visible") void refresh();
+    if (doc?.visibilityState === "hidden") clearFg();
+    else if (doc?.visibilityState === "visible") {
+      const f = doc.hasFocus?.();
+      if (f === true && !windowFocused) bumpEpoch();
+      if (f !== undefined) windowFocused = f;
+      void refresh();
+    }
   };
   const onFocus = (): void => {
+    if (!windowFocused) bumpEpoch();
+    windowFocused = true;
     void refresh();
+  };
+  const onBlur = (): void => {
+    if (doc?.hasFocus?.() === true) return;
+    windowFocused = false;
+    clearFg();
   };
   const onShow = (e?: { readonly persisted?: boolean }): void => {
     if (e?.persisted === true) {
-      epoch += 1;
-      inFlight = null;
+      sessionEpoch += 1;
+      bumpEpoch();
       void refresh();
     }
   };
   const onHide = (): void => {
-    epoch += 1;
-    inFlight = null;
+    bumpEpoch();
     teardown();
   };
 
@@ -245,6 +380,7 @@ export function createPageActivationController(
     const fn = add ? "addEventListener" : "removeEventListener";
     doc?.[fn]?.("visibilitychange", onVis);
     win?.[fn]?.("focus", onFocus);
+    win?.[fn]?.("blur", onBlur);
     win?.[fn]?.("pageshow", onShow);
     win?.[fn]?.("pagehide", onHide);
   };
@@ -260,13 +396,16 @@ export function createPageActivationController(
     },
     refresh,
     handleRuntimeMessage,
+    failOpenDisconnect,
+    isForegroundAuthorized: () => foregroundAuthorized && isLiveForeground(),
+    isAwaitingRouteRecovery: () => !disposed && degradedHref !== null,
     getState: () => state,
     dispose: () => {
       if (disposed) return;
       disposed = true;
-      epoch += 1;
-      inFlight = null;
+      bumpEpoch();
       if (started) bind(false);
+      onDispose?.();
       teardown();
     },
   };

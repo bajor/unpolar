@@ -29,6 +29,11 @@ function hostMatchesDomain(host: string, domain: string): boolean {
   return host === domain || host.endsWith(`.${domain}`);
 }
 
+export interface BackgroundNativeRelayOptions extends BackgroundBridgeOptions {
+  readonly isAllowedItemBatchDomain?:
+    ((senderUrl: string, siteId: string, domain: string) => boolean) | undefined;
+}
+
 export interface BackgroundNativeRelay {
   readonly instanceId: string;
   relayNativeRequest(
@@ -41,7 +46,7 @@ export interface BackgroundNativeRelay {
 
 /** Create a background relay for direct typed `NativeRequestMessage` operations (ItemBatch, SetFiltering, etc.). */
 export function createBackgroundNativeRelay(
-  config: BackgroundBridgeOptions,
+  config: BackgroundNativeRelayOptions,
 ): BackgroundNativeRelay {
   const nowMs = config.nowMs ?? (() => Date.now());
   const requestRing = createBoundedRequestRing();
@@ -64,7 +69,12 @@ export function createBackgroundNativeRelay(
     const decoded = decodeNativeRequestObject(rawRequest);
     if (!decoded.ok) return failedOutcome("rejected", mapContractDecodeError(decoded.error), 0);
     const req: NativeRequestMessage = decoded.value;
-    if (req.type === "ItemBatch" && !hostMatchesDomain(senderRes.host, req.domain)) {
+    const senderUrl = sender?.url ?? sender?.tab?.url ?? senderRes.origin;
+    const domainAllowed =
+      req.type !== "ItemBatch" ||
+      hostMatchesDomain(senderRes.host, req.domain) ||
+      config.isAllowedItemBatchDomain?.(senderUrl, req.siteId, req.domain) === true;
+    if (!domainAllowed) {
       return failedOutcome(
         "rejected",
         createBridgeError("origin_mismatch", "domain", req.requestId),

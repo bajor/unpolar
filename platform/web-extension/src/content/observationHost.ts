@@ -19,6 +19,7 @@ import {
 } from "@unpolar/shared-contracts";
 
 import { type SafariExtensionApi, getSafariExtensionApi } from "../browserApi.js";
+import { isContextInvalidatedError } from "./bridgeClient.js";
 import type { ActivePageContext, PageWorkHost, PageWorkSession } from "./pageActivation.js";
 
 const SCHEMA_VERSION = formatContractSchemaVersion(CURRENT_CONTRACT_SCHEMA_VERSION);
@@ -30,10 +31,13 @@ export interface ContentObservationHostOptions extends Omit<
   readonly api?: SafariExtensionApi | undefined;
   readonly sendItemBatch?: ((batch: ItemBatchRequestMessage) => void | Promise<void>) | undefined;
   readonly sendRuntimeMessage?: ((message: unknown) => Promise<unknown>) | undefined;
+  readonly onChannelDisconnected?: ((permanent: boolean) => void) | undefined;
+  readonly onHealthReported?: ((health: PluginHealth) => void) | undefined;
 }
 
 export interface ContentObservationHost extends PageWorkHost {
   readonly innerHost: BoundedObservationHost;
+  readonly reportDegraded?: ((context: ActivePageContext) => void) | undefined;
 }
 
 /** Create a `PageWorkHost` backed by `content-filtering`'s bounded observation adapter. */
@@ -49,61 +53,87 @@ export function createContentObservationHost(
       : undefined);
 
   let healthSeq = 0;
+  let sessionGen = 0;
   let activeContext: ActivePageContext | null = null;
 
-  const dispatchBatch = (batch: ItemBatchRequestMessage): void => {
-    if (options.sendItemBatch !== undefined) {
-      void options.sendItemBatch(batch);
-      return;
-    }
-    if (sendRuntime !== undefined) {
-      void sendRuntime(encodeContractMessageObject(batch));
+  const failOpenOnDisconnect = (err: unknown): void => {
+    const permanent = isContextInvalidatedError(err);
+    sessionGen += 1;
+    innerHost.getActiveSession()?.stopAndTeardown();
+    activeContext = null;
+    options.onChannelDisconnected?.(permanent);
+  };
+
+  const sendWithFailOpen = (invoke: () => unknown): void => {
+    const myGen = sessionGen;
+    const onError = (err: unknown): void => {
+      if (!isContextInvalidatedError(err) && myGen !== sessionGen) return;
+      failOpenOnDisconnect(err);
+    };
+    try {
+      void Promise.resolve(invoke()).then(undefined, onError);
+    } catch (err) {
+      onError(err);
     }
   };
 
-  const onPluginHealth = (health: PluginHealth): void => {
-    if (sendRuntime === undefined || activeContext === null) return;
+  const dispatchBatch = (batch: ItemBatchRequestMessage): void => {
+    if (options.sendItemBatch !== undefined) {
+      sendWithFailOpen(() => options.sendItemBatch?.(batch));
+      return;
+    }
+    if (sendRuntime !== undefined) {
+      sendWithFailOpen(() => sendRuntime(encodeContractMessageObject(batch)));
+    }
+  };
+
+  const sendHealth = (ctx: ActivePageContext | null, health: PluginHealth): void => {
+    options.onHealthReported?.(health);
+    if (!sendRuntime || !ctx) return;
     healthSeq += 1;
-    void sendRuntime(
-      encodeContractMessageObject({
-        schemaVersion: SCHEMA_VERSION,
-        requiredCapabilities: [],
-        requestId: `req-health-${activeContext.pageSessionId.slice(0, 64)}-${String(healthSeq)}`,
-        type: "ReportPluginHealth",
-        siteId: activeContext.siteId,
-        pageSessionId: activeContext.pageSessionId,
-        health,
-      }),
+    sendWithFailOpen(() =>
+      sendRuntime(
+        encodeContractMessageObject({
+          schemaVersion: SCHEMA_VERSION,
+          requiredCapabilities: [],
+          requestId: `req-health-${ctx.pageSessionId.slice(0, 64)}-${String(healthSeq)}`,
+          type: "ReportPluginHealth",
+          siteId: ctx.siteId,
+          pageSessionId: ctx.pageSessionId,
+          health,
+        }),
+      ),
     );
   };
 
   const innerHost = createBoundedObservationHost({
-    plugin: options.plugin,
-    document: options.document,
-    url: options.url,
-    getUrl: options.getUrl,
-    domain: options.domain,
-    rootNode: options.rootNode,
-    observerFactories: options.observerFactories,
-    boundsOverride: options.boundsOverride,
-    onStripDim: options.onStripDim,
-    nowMs: options.nowMs,
+    ...options,
     dispatchBatch,
-    onPluginHealth,
+    onPluginHealth: (h) => {
+      sendHealth(activeContext, h);
+    },
   });
 
   return {
     innerHost,
+    reportDegraded: (context: ActivePageContext) => {
+      sendHealth(context, { kind: "degraded", reason: "extractionBroken" });
+    },
     startObservation(context: ActivePageContext): PageWorkSession {
+      sessionGen += 1;
+      const myGen = sessionGen;
       activeContext = context;
       const session = innerHost.startObservation(context);
       return {
         stopAndTeardown: () => {
+          if (myGen === sessionGen) sessionGen += 1;
           session.stopAndTeardown();
           if (activeContext?.pageSessionId === context.pageSessionId) {
             activeContext = null;
           }
         },
+        setForeground: session.setForeground,
+        updateActivationToken: session.updateActivationToken,
       };
     },
   };

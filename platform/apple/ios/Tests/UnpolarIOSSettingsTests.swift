@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import Testing
 
 @testable import UnpolarIOS
@@ -509,5 +510,161 @@ struct UnpolarIOSBundledSitesTests {
         let probeSites = try #require(probeReply["sites"] as? [[String: Any]])
         let probeEntry = try #require(probeSites.first { $0["siteId"] as? String == "fixture-loopback" })
         #expect((probeEntry["status"] as? [String: Any])?["kind"] as? String == "paused")
+    }
+
+    private static func itemBatch050(
+        requestId: String,
+        sentinel: String
+    ) -> [String: Any] {
+        [
+            "schemaVersion": "1.0.0", "requiredCapabilities": [],
+            "requestId": requestId, "type": "ItemBatch",
+            "token": ["instanceId": "bg-050", "counter": 1],
+            "siteId": "instagram", "domain": "instagram.com",
+            "expectedEffectiveRevision": [
+                "preferencesRevision": 0, "consentRevision": 1, "filterRevision": 1,
+                "decisionSettingsRevision": 0, "modelGeneration": 1, "importedSiteRevision": 0,
+            ],
+            "window": [
+                "token": ["instanceId": "bg-050", "counter": 1], "sequence": 1,
+                "visible": ["ig:s1:p:999001:1"], "below": [],
+            ],
+            "items": [
+                [
+                    "itemId": "ig:s1:p:999001:1", "sightingId": "sg-1", "contentRevision": 1,
+                    "domBindingId": "b-1", "remainingMs": 4000, "isVisible": true,
+                    "item": [
+                        "stateText": sentinel, "itemDigest": String(repeating: "a", count: 64),
+                        "contextRevision": 1, "normalizationRevision": 1,
+                    ],
+                ]
+            ],
+        ]
+    }
+
+    /// @task-050 @REQ-SITE-CHOICE @REQ-INFORMED-CONSENT
+    /// @entry-platform-apple-20270101-04 @entry-platform-apple-ios-20270101-03
+    @Test("050 B3 B4 B5 A2: PreInferenceFixtureBridgeStub preserves withdrawal and isolation")
+    func preInferenceStubPreservesWithdrawalAndBidirectionalIsolation() throws {
+        let dir = try UnpolarIOSSettingsTests.makeTempDir("050-ios-lifecycle")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let docs = try UnpolarIOSSettingsTests.makeDocs()
+        let catalog = try Self.loadBundledCatalog()
+        let profileA = NativeBridgeSenderContext(
+            originSignal: .unavailableOnSafariNativeBoundary,
+            declaredOrigin: nil,
+            profileIdentifier: UUID()
+        )
+        let profileB = NativeBridgeSenderContext(
+            originSignal: .unavailableOnSafariNativeBoundary,
+            declaredOrigin: nil,
+            profileIdentifier: UUID()
+        )
+        let handler = try PreInferenceFixtureBridgeStub.makeBridgeHandler(
+            currentDocuments: docs, catalog: catalog, appGroupOverride: dir
+        )
+
+        let logStart = Date()
+        Logger(subsystem: "app.unpolar.test", category: "a2-probe").notice("a2-probe-ios-active")
+        let activeSentinel = "SYNTHETIC_050_IOS_ACTIVE_SECRET"
+        let activeBatchReply = handler.handleSafariMessageObject(
+            Self.itemBatch050(requestId: "req-050-ios-active", sentinel: activeSentinel),
+            sender: profileA
+        )
+        #expect(activeBatchReply["type"] as? String == "ItemBatchResponse")
+        #expect(activeBatchReply["stateTransition"] as? String == nil)
+        let activeResults = try #require(activeBatchReply["results"] as? [[String: Any]])
+        let activeDecision = try #require(activeResults.first?["decision"] as? [String: Any])
+        #expect(activeDecision["reason"] as? String == "unavailable")
+
+        try Self.assertIOSProfileIsolation(handler: handler, profileA: profileA, profileB: profileB)
+
+        let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: dir)
+        _ = try stores.consentAuthority(currentDocuments: docs)
+            .withdraw(recordedAtUtc: "2027-01-01T12:00:00Z", appVersion: "0.1.0").get()
+        let restarted = try PreInferenceFixtureBridgeStub.makeBridgeHandler(
+            currentDocuments: docs, catalog: catalog, appGroupOverride: dir
+        )
+        try Self.assertIOSWithdrawalAndRedactedDiag(
+            handler: restarted,
+            profiles: [profileA, profileB],
+            logStart: logStart,
+            activeSentinel: activeSentinel,
+            activeBatchReply: activeBatchReply
+        )
+    }
+}
+
+extension UnpolarIOSBundledSitesTests {
+    private static func assertIOSProfileIsolation(
+        handler: NativeBridgeHandler,
+        profileA: NativeBridgeSenderContext,
+        profileB: NativeBridgeSenderContext
+    ) throws {
+        let xRevoked = handler.handleSafariMessageObject(
+            Self.statusReq("req-050-ios-b4", xAccess: "notGranted"), sender: profileA
+        )
+        let revSites = try #require(xRevoked["sites"] as? [[String: Any]])
+        let xKind =
+            (revSites.first { $0["siteId"] as? String == "x" }?["status"] as? [String: Any])?["kind"]
+        let igKind =
+            (revSites.first { $0["siteId"] as? String == "instagram" }?["status"] as? [String: Any])?["kind"]
+        #expect(xKind as? String == "needsSafariAccess" && igKind as? String == "on")
+
+        let degHealth: [String: Any] = ["kind": "degraded", "reason": "extractionBroken"]
+        let peerReply = handler.handleSafariMessageObject(
+            Self.statusReq("req-050-ios-b3-iso", igHealth: degHealth), sender: profileB
+        )
+        let isoSites = try #require(peerReply["sites"] as? [[String: Any]])
+        let peerX =
+            (isoSites.first { $0["siteId"] as? String == "x" }?["status"] as? [String: Any])?["kind"]
+        let peerIg =
+            (isoSites.first { $0["siteId"] as? String == "instagram" }?["status"] as? [String: Any])?["kind"]
+        #expect(peerX as? String == "on" && peerIg as? String == "degraded")
+    }
+
+    private static func assertIOSWithdrawalAndRedactedDiag(
+        handler: NativeBridgeHandler,
+        profiles: [NativeBridgeSenderContext],
+        logStart: Date,
+        activeSentinel: String,
+        activeBatchReply: [String: Any]
+    ) throws {
+        for (idx, profile) in profiles.enumerated() {
+            let withdrawn = handler.handleSafariMessageObject(
+                Self.statusReq("req-050-ios-b3-\(idx)"), sender: profile
+            )
+            #expect(withdrawn["consentStatus"] as? String == "missing")
+            let wdSites = try #require(withdrawn["sites"] as? [[String: Any]])
+            #expect(
+                wdSites.allSatisfy {
+                    ($0["status"] as? [String: Any])?["reason"] as? String == "agreementMissing"
+                })
+        }
+        let sentinel = "SYNTHETIC_050_IOS_NATIVE_SECRET"
+        let batchReply = handler.handleSafariMessageObject(
+            Self.itemBatch050(requestId: "req-050-ios-stale", sentinel: sentinel),
+            sender: profiles[1]
+        )
+        let badReq: [String: Any] = [
+            "schemaVersion": "1.0.0", "requestId": "req-050-bad",
+            "type": "ItemBatch", "items": sentinel,
+        ]
+        let malformedReply = handler.handleSafariMessageObject(badReq, sender: profiles[1])
+        let diagData = try JSONSerialization.data(
+            withJSONObject: ["active": activeBatchReply, "batch": batchReply, "err": malformedReply]
+        )
+        let diagJSON = try #require(String(bytes: diagData, encoding: .utf8))
+        let logStore = try OSLogStore(scope: .currentProcessIdentifier)
+        let nativeLogs = try logStore.getEntries(at: logStore.position(date: logStart))
+            .map(\.composedMessage).joined(separator: "\n")
+        #expect(nativeLogs.contains("a2-probe-ios-active"))
+        let diagText = diagJSON + String(describing: malformedReply) + nativeLogs
+        #expect(batchReply["stateTransition"] as? String == "stopAndReveal")
+        #expect(
+            !diagText.contains(activeSentinel) && !diagText.contains(sentinel)
+                && !diagText.contains("stateText")
+        )
     }
 }

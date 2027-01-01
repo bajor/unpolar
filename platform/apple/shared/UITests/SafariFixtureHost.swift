@@ -339,7 +339,7 @@ private enum SafariFixtureHTTP {
                     + "<time datetime=\"2026-12-29T10:00:00Z\"></time></a>"
                     + "<div data-testid=\"tweetText\">Synthetic civic budget transit update.</div>"
                     + "</article></main>"
-            return wrapFixtureHTML(title: "X Fixture", body: inner)
+            return wrapFixtureHTML(title: isBroken ? "X Broken Fixture" : "X Fixture", body: inner)
         case "/fixture-045a/instagram", "/fixture-045a/instagram/":
             let inner =
                 isBroken
@@ -348,7 +348,9 @@ private enum SafariFixtureHTTP {
                     + "<a href=\"/p/SYNTH101/\"><time datetime=\"2026-12-29T10:00:00Z\"></time></a>"
                     + "<img alt=\"Synthetic photo\"><div dir=\"auto\">Synthetic park cleanup caption.</div>"
                     + "</article></main>"
-            return wrapFixtureHTML(title: "Instagram Fixture", body: inner)
+            return wrapFixtureHTML(
+                title: isBroken ? "Instagram Broken Fixture" : "Instagram Fixture", body: inner
+            )
         case "/fixture-045a/instagram/explore", "/fixture-045a/instagram/explore/":
             return wrapFixtureHTML(
                 title: "Instagram Explore Fixture",

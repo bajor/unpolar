@@ -292,7 +292,7 @@ describe("Task 042 inert page activation and state refresh (042-bdd)", () => {
 
     expect((await page.controller.start()).mode).toBe("inert");
     expect(page.doc.registeredEvents).toEqual(["visibilitychange"]);
-    expect(page.win.registeredEvents).toEqual(["focus", "pageshow", "pagehide"]);
+    expect(page.win.registeredEvents).toEqual(["focus", "blur", "pageshow", "pagehide"]);
     expect(page.doc.registeredEvents).not.toContain("scroll");
     expect(page.win.registeredEvents).not.toContain("scroll");
     expect(page.metrics.domReads).toBe(0);

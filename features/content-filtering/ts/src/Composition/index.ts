@@ -64,6 +64,8 @@ export interface BoundedObservationHostOptions {
   readonly dispatchBatch: ObservationBatchSink;
   readonly onPluginHealth?: ObservationHealthSink | undefined;
   readonly onStripDim?: ObservationDimStripper | undefined;
+  readonly onUrlChanged?: ((nextUrl: URL) => void) | undefined;
+  readonly isForeground?: (() => boolean) | undefined;
   readonly nowMs?: (() => number) | undefined;
 }
 
@@ -87,6 +89,8 @@ function createInertObservationSession(): BoundedObservationSession {
   return {
     start: () => undefined,
     stopAndTeardown: () => undefined,
+    setForeground: () => undefined,
+    updateActivationToken: () => undefined,
     markContainerDimmed: () => false,
     getSnapshot: () => undefined,
     getRetainedSnapshots: () => Object.freeze([]),
@@ -100,6 +104,7 @@ export function createBoundedObservationHost(
   hostOptions: BoundedObservationHostOptions,
 ): BoundedObservationHost {
   let activeSession: BoundedObservationSession | null = null;
+  const requestSeqBox = { next: 1 };
 
   return {
     startObservation(context: ActiveObservationContext): BoundedObservationSession {
@@ -128,6 +133,9 @@ export function createBoundedObservationHost(
         dispatchBatch: hostOptions.dispatchBatch,
         onPluginHealth: hostOptions.onPluginHealth,
         onStripDim: hostOptions.onStripDim,
+        onUrlChanged: hostOptions.onUrlChanged,
+        isForeground: hostOptions.isForeground,
+        requestSeqBox,
         nowMs: hostOptions.nowMs,
       });
       const managedSession: BoundedObservationSession = {

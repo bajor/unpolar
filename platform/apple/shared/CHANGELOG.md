@@ -10,6 +10,7 @@ Format: [Component changelogs and versions](../../../docs/architecture/11-versio
 - [platform-apple-20261230-02] (bundle-x-and-instagram) Regenerate `legal/ACKNOWLEDGEMENTS.md` for pinned `@unpolar/sites` `v1.2.0` (`de21fe6534cf`, `Apache-2.0`, `LIC-01`, `GEN-01`, task 045a).
 
 ### Fixed
+- [platform-apple-20270101-04] (x-instagram-lifecycle-isolation) Keep Debug-only `PreInferenceFixtureBridgeStub.makeEffectSink` from auto-re-accepting consent after explicit withdrawal (`consentRevision > 0`), preserving `050` B3 consent-withdrawal verification across cold `.appex` restarts, and switch `UnpolarSafariSetupGuideView` macOS `SFSafariExtensionManager`/`SFSafariApplication` calls to native Swift `async throws` APIs so Swift 6 `@MainActor` isolation checks never crash on SafariServices' background XPC callback queue (task 050).
 - [platform-apple-20261229-02] (site-settings-uitest-scroll) Check `ScrollView` vertical viewport bounds in macOS `SiteSettingsJourneyRunner.scrollToElement` so elements clipped below the sheet scroll viewport on compact displays are scrolled into view before clicking.
 
 ### Added

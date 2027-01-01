@@ -59,6 +59,9 @@ export interface BoundedObservationOptions {
   readonly dispatchBatch: ObservationBatchSink;
   readonly onPluginHealth?: ObservationHealthSink | undefined;
   readonly onStripDim?: ObservationDimStripper | undefined;
+  readonly onUrlChanged?: ((nextUrl: URL) => void) | undefined;
+  readonly isForeground?: (() => boolean) | undefined;
+  readonly requestSeqBox?: { next: number } | undefined;
   readonly nowMs?: (() => number) | undefined;
 }
 
@@ -76,6 +79,8 @@ export interface ObservationSessionStats {
 export interface BoundedObservationSession {
   start(): void;
   stopAndTeardown(): void;
+  readonly setForeground: (isForeground: boolean) => void;
+  readonly updateActivationToken: (token: ActivationToken) => void;
   markContainerDimmed(container: Element): boolean;
   getSnapshot(domBindingId: string): ObservedItemSnapshot | undefined;
   getRetainedSnapshots(): readonly ObservedItemSnapshot[];
@@ -119,10 +124,13 @@ export function createBoundedObservationAdapter(
   let belowObserver: ObservationIntersectionObserverLike | null = null;
   let active = false;
   let disposed = false;
+  let foreground = true;
+  let activeToken: ActivationToken = options.activationToken;
+  let activeHref = (options.getUrl !== undefined ? options.getUrl() : options.url).href;
   let bindingSeq = 0;
   let sightingSeq = 0;
   let windowSeq = 0;
-  let requestSeq = 1;
+  const seqBox = options.requestSeqBox ?? { next: 1 };
   let batchesDispatched = 0;
   let recycledCount = 0;
   let dimStripsCount = 0;
@@ -152,6 +160,7 @@ export function createBoundedObservationAdapter(
     options.onPluginHealth?.(
       kind === "ok" ? { kind: "ok" } : { kind: "degraded", reason: "extractionBroken" },
     );
+    if (kind === "degraded") stopAndTeardown();
   };
 
   const nextBindingId = (): string => {
@@ -267,8 +276,17 @@ export function createBoundedObservationAdapter(
     return prev;
   };
 
+  const isRunning = (): boolean => active && !disposed;
+
+  const isTabForeground = (): boolean => {
+    if (!foreground) return false;
+    if (options.isForeground !== undefined && !options.isForeground()) return false;
+    const vis = (options.document as { readonly visibilityState?: string }).visibilityState;
+    return vis !== "hidden";
+  };
+
   const enforceRetentionAndDispatch = (): void => {
-    if (!active || disposed) return;
+    if (!active || disposed || !ensurePageStillSupported()) return;
     const rankedWindow = rankObservedSnapshots([...retainedSnapshots.values()], bounds);
     for (const domBindingId of [...retainedSnapshots.keys()]) {
       if (!rankedWindow.retainedDomBindingIds.has(domBindingId)) {
@@ -277,23 +295,23 @@ export function createBoundedObservationAdapter(
       }
     }
 
-    if (queuedBindings.size === 0) return;
+    if (queuedBindings.size === 0 || !isTabForeground()) return;
 
     windowSeq += 1;
     const plan = buildOutboundItemBatches({
-      token: options.activationToken,
+      token: activeToken,
       siteId: options.siteId,
       domain: options.domain,
       effectiveRevision: options.effectiveRevision,
       windowSequence: windowSeq,
       requestIdPrefix: `req-obs-${options.pageSessionId.slice(0, 64)}`,
-      initialRequestSeq: requestSeq,
+      initialRequestSeq: seqBox.next,
       rankedWindow,
       queuedDomBindingIds: queuedBindings,
       nowMs: nowMs(),
       bounds,
     });
-    requestSeq = plan.nextRequestSeq;
+    seqBox.next = plan.nextRequestSeq;
 
     for (const bindingId of plan.dispatchedDomBindingIds) {
       queuedBindings.delete(bindingId);
@@ -303,6 +321,7 @@ export function createBoundedObservationAdapter(
       queuedBindings.delete(bindingId);
     }
     for (const batch of plan.batches) {
+      if (!isRunning()) break;
       batchesDispatched += 1;
       void options.dispatchBatch(batch);
     }
@@ -348,6 +367,10 @@ export function createBoundedObservationAdapter(
     }
 
     const { extraction, itemId, contentRevision } = snapResult.snapshot;
+    if (itemId !== record.itemId || contentRevision !== record.contentRevision) {
+      handleRecycledContainer(container, record, itemId, contentRevision);
+      return;
+    }
     if (extraction.kind === "Degraded") {
       containerMap.set(container, Object.freeze({ ...record, state: "degraded" }));
       reportHealth("degraded");
@@ -362,6 +385,7 @@ export function createBoundedObservationAdapter(
 
     const snapshot = createObservedItemSnapshot(
       {
+        siteId: options.siteId,
         pageSessionId: options.pageSessionId,
         itemId,
         sightingId: nextSightingId(),
@@ -382,6 +406,7 @@ export function createBoundedObservationAdapter(
     if (snapshot === null) return;
 
     reportHealth("ok");
+    if (!isRunning()) return;
     retainedSnapshots.set(record.domBindingId, snapshot);
     if (!sentBindings.has(record.domBindingId)) {
       queuedBindings.add(record.domBindingId);
@@ -390,7 +415,19 @@ export function createBoundedObservationAdapter(
 
   const ensurePageStillSupported = (): boolean => {
     if (options.getUrl === undefined) return true;
-    const liveMatch = options.plugin.matchesPage(options.getUrl(), options.document);
+    const liveUrl = options.getUrl();
+    if (liveUrl.href !== activeHref) {
+      if (
+        options.onUrlChanged === undefined &&
+        options.plugin.matchesPage(liveUrl, options.document).kind === "Idle"
+      ) {
+        reportHealth("ok");
+      }
+      stopAndTeardown();
+      options.onUrlChanged?.(liveUrl);
+      return false;
+    }
+    const liveMatch = options.plugin.matchesPage(liveUrl, options.document);
     if (liveMatch.kind === "Supported") return true;
     if (liveMatch.kind === "Idle") reportHealth("ok");
     stopAndTeardown();
@@ -403,12 +440,14 @@ export function createBoundedObservationAdapter(
   ): void => {
     if (!active || disposed || !ensurePageStillSupported()) return;
     for (const entry of entries) {
+      if (!isRunning()) return;
       const container = entry.target;
       if (!mountedContainers.has(container)) continue;
 
       const prev = containerMap.get(container);
       if (prev === undefined) continue;
       const reconciled = registerOrReconcileContainer(container);
+      if (!isRunning()) return;
       if (reconciled === null) continue;
       if (reconciled.domBindingId !== prev.domBindingId) {
         // Container recycled in place; wait for the re-observed intersection entry.
@@ -477,10 +516,20 @@ export function createBoundedObservationAdapter(
       }
     }
 
+    let hadDegradedContainer = false;
     for (const container of discovered.items) {
-      registerOrReconcileContainer(container);
+      if (!isRunning()) return;
+      const record = registerOrReconcileContainer(container);
+      if (record === null || record.state === "degraded") {
+        hadDegradedContainer = true;
+      }
     }
 
+    if (!isRunning()) return;
+    if (!hadDegradedContainer) {
+      reportHealth("ok");
+      if (!isRunning()) return;
+    }
     enforceRetentionAndDispatch();
   };
 
@@ -514,6 +563,7 @@ export function createBoundedObservationAdapter(
     start: () => {
       if (disposed || active) return;
       const currentUrl = options.getUrl !== undefined ? options.getUrl() : options.url;
+      activeHref = currentUrl.href;
       const match = options.plugin.matchesPage(currentUrl, options.document);
       if (match.kind === "Idle") {
         // Out-of-scope views (e.g. Explore/Profile grids, login walls) remain idle without Degraded (ADR-0064).
@@ -552,6 +602,13 @@ export function createBoundedObservationAdapter(
       scanDiscoveredItems();
     },
     stopAndTeardown,
+    setForeground: (nextForeground: boolean) => {
+      foreground = nextForeground;
+      if (foreground) enforceRetentionAndDispatch();
+    },
+    updateActivationToken: (nextToken: ActivationToken) => {
+      activeToken = nextToken;
+    },
     markContainerDimmed: (container: Element) => {
       if (!active || disposed || !mountedContainers.has(container)) return false;
       const prev = containerMap.get(container);
