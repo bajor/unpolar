@@ -225,7 +225,7 @@ extension AgreementJourneyRunner {
         ]
     }
 
-    @MainActor private static func launchApp(args: [String]) -> XCUIApplication {
+    @MainActor static func launchApp(args: [String]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = args
         app.launch()
@@ -235,7 +235,7 @@ extension AgreementJourneyRunner {
         return app
     }
 
-    @MainActor private static func ensureExists(
+    @MainActor static func ensureExists(
         _ element: XCUIElement,
         timeout: TimeInterval = 10,
         _ message: @autoclosure () -> String
@@ -257,7 +257,7 @@ extension AgreementJourneyRunner {
         return false
     }
 
-    @MainActor private static func readText(_ element: XCUIElement) -> String {
+    @MainActor static func readText(_ element: XCUIElement) -> String {
         #if os(macOS)
             return (element.value as? String) ?? element.label
         #else
@@ -265,7 +265,7 @@ extension AgreementJourneyRunner {
         #endif
     }
 
-    @MainActor private static func clickOrTap(_ element: XCUIElement) {
+    @MainActor static func clickOrTap(_ element: XCUIElement) {
         #if os(macOS)
             element.click()
         #else
@@ -299,19 +299,7 @@ extension AgreementJourneyRunner {
     }
 
     #if os(iOS)
-        @MainActor private static func isElementInSafeViewport(
-            _ element: XCUIElement,
-            in app: XCUIApplication
-        ) -> Bool {
-            guard element.exists && element.isHittable else { return false }
-            let window = app.windows.firstMatch
-            guard window.exists else { return true }
-            let frame = element.frame
-            let bounds = window.frame
-            return frame.minY >= bounds.minY + 44 && frame.maxY <= bounds.maxY - 44
-        }
-
-        @MainActor private static func scrollToElement(_ app: XCUIApplication, element: XCUIElement) {
+        @MainActor static func scrollToElement(_ app: XCUIApplication, element: XCUIElement) {
             if isElementInSafeViewport(element, in: app) { return }
             let container: XCUIElement =
                 app.scrollViews.firstMatch.exists
@@ -325,6 +313,18 @@ extension AgreementJourneyRunner {
                 if isElementInSafeViewport(element, in: app) { return }
                 container.swipeDown(velocity: .fast)
             }
+        }
+
+        @MainActor private static func isElementInSafeViewport(
+            _ element: XCUIElement,
+            in app: XCUIApplication
+        ) -> Bool {
+            guard element.exists && element.isHittable else { return false }
+            let window = app.windows.firstMatch
+            guard window.exists else { return true }
+            let frame = element.frame
+            let bounds = window.frame
+            return frame.minY >= bounds.minY + 44 && frame.maxY <= bounds.maxY - 44
         }
     #else
         @MainActor private static func scrollToElement(_ app: XCUIApplication, element: XCUIElement) {

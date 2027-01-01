@@ -74,6 +74,9 @@ public struct InferenceStatsFileStore: Sendable {
 
     /// Best-effort unlinks every `Sensitive/inference-stats-g*.json` file during last-resort `ENOSPC` reset.
     public func pruneAllGenerations() {
-        fileIO.pruneAllGenerationFiles(prefix: FilterSettingsStoreSchema.inferenceStatsFilePrefix)
+        fileIO.pruneGenerationFiles(
+            prefix: FilterSettingsStoreSchema.inferenceStatsFilePrefix,
+            belowGeneration: nil
+        )
     }
 }

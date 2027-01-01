@@ -12,12 +12,11 @@ public struct UnpolarLegalAboutView: View {
 
     public init(
         agreementController: AppAgreementController,
-        modelPrepController: AppModelPreparationController,
-        bundle: Bundle = .main
+        modelPrepController: AppModelPreparationController
     ) {
         self.agreementController = agreementController
         self.modelPrepController = modelPrepController
-        self.acknowledgementsText = R1LegalBundle.loadAcknowledgementsText(bundle: bundle)
+        self.acknowledgementsText = R1LegalBundle.loadAcknowledgementsText()
     }
 
     public var body: some View {
