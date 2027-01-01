@@ -315,7 +315,7 @@ def _ensure_cached_bajor_repo(identity: str, location: str, revision: str) -> Pa
     with lock_path.open("w", encoding="utf-8") as lock_fh:
         fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
         if (bare_dir / "HEAD").is_file() and revision and not _repo_has_commit_tree(bare_dir, revision):
-            subprocess.run(
+            fetch_proc = subprocess.run(
                 [
                     "git",
                     "-C",
@@ -330,7 +330,7 @@ def _ensure_cached_bajor_repo(identity: str, location: str, revision: str) -> Pa
                 text=True,
                 check=False,
             )
-            if not _repo_has_commit_tree(bare_dir, revision):
+            if fetch_proc.returncode != 0 and not _repo_has_commit_tree(bare_dir, revision):
                 shutil.rmtree(bare_dir, ignore_errors=True)
         if not (bare_dir / "HEAD").is_file():
             clone_proc = subprocess.run(
