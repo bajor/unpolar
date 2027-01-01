@@ -555,6 +555,9 @@ extension ExtensionInferenceRuntime {
         var results: [BatchItemResult] = []
         results.reserveCapacity(input.req.items.count)
         var loopState = BatchLoopState(latestRevision: input.initialRevision)
+        if !config.isMobilePlatform {
+            seedReadyDeadlinesFromCacheHits(input: input, loadedTuple: loadedTuple, loopState: &loopState)
+        }
         for item in input.req.items {
             if loopState.invalidated {
                 results.append(try makeUndecidedResult(item, reason: .staleRevision))
@@ -711,15 +714,31 @@ extension ExtensionInferenceRuntime {
         if config.isMobilePlatform && loopState.uncachedDecodesCompleted >= 1 {
             return try makeUndecidedResult(item, reason: .deferred)
         }
-        if shouldDeferToProtectReadyDeadlines(loopState: loopState) {
-            return try makeUndecidedResult(item, reason: .deferred)
-        }
         return try decodeAndFinalizeItem(
             item: item,
             input: input,
             loadedTuple: loadedTuple,
             loopState: &loopState
         )
+    }
+
+    private func seedReadyDeadlinesFromCacheHits(
+        input: SerialBatchInput,
+        loadedTuple: ModelTuple,
+        loopState: inout BatchLoopState
+    ) {
+        for item in input.req.items {
+            guard
+                tryEvaluateFromCache(
+                    item: item,
+                    siteId: input.req.siteId,
+                    modelTuple: loadedTuple,
+                    activeQuestions: input.activeQuestions,
+                    recordHitOnMatch: false
+                ) != nil
+            else { continue }
+            recordReadyItemDeadline(item: item, input: input, loopState: &loopState)
+        }
     }
 
     private func recordReadyItemDeadline(
@@ -757,7 +776,10 @@ extension ExtensionInferenceRuntime {
             item.remainingMs.milliseconds, input.decisionRecord.waitSettings.timeoutMs)
         let remainingMs = clampedRemaining - Int(max(0, nowBeforeDecode - input.arrivalMs))
         if let rejected = try checkUncachedAdmission(
-            item: item, remainingMs: remainingMs, nowMs: nowBeforeDecode, decisionRecord: input.decisionRecord
+            item: item, remainingMs: remainingMs, nowMs: nowBeforeDecode,
+            decisionRecord: input.decisionRecord,
+            deferIfReadyDeadlineAtRisk: shouldDeferToProtectReadyDeadlines(
+                loopState: loopState)
         ) {
             return rejected
         }
@@ -807,10 +829,14 @@ extension ExtensionInferenceRuntime {
         item: BatchItem,
         remainingMs: Int,
         nowMs: Int64,
-        decisionRecord: FilterSettingsStoreComposition.DecisionRecord
+        decisionRecord: FilterSettingsStoreComposition.DecisionRecord,
+        deferIfReadyDeadlineAtRisk: Bool
     ) throws(ContractDecodeError) -> BatchItemResult? {
         let admission = evaluateUncachedAdmission(
-            remainingMs: remainingMs, nowMs: nowMs, decisionRecord: decisionRecord
+            remainingMs: remainingMs,
+            nowMs: nowMs,
+            decisionRecord: decisionRecord,
+            deferOnAdmit: deferIfReadyDeadlineAtRisk
         )
         switch admission {
         case .expiredBeforeStart, .predictiveDrop:
@@ -820,6 +846,9 @@ extension ExtensionInferenceRuntime {
             statsAccumulator.recordCapReached()
             return try makeUndecidedResult(item, reason: .capReached)
         case .admit:
+            if deferIfReadyDeadlineAtRisk {
+                return try makeUndecidedResult(item, reason: .deferred)
+            }
             return nil
         }
     }
@@ -859,7 +888,8 @@ extension ExtensionInferenceRuntime {
     private func evaluateUncachedAdmission(
         remainingMs: Int,
         nowMs: Int64,
-        decisionRecord: FilterSettingsStoreComposition.DecisionRecord
+        decisionRecord: FilterSettingsStoreComposition.DecisionRecord,
+        deferOnAdmit: Bool
     ) -> ModelManagementStoreComposition.PreDecodeDecision {
         let waitSettings = decisionRecord.waitSettings
         return admissionLock.withLock { state in
@@ -873,7 +903,7 @@ extension ExtensionInferenceRuntime {
                 lateDecisionAction: waitSettings.lateDecisionAction,
                 capAllowed: capHasRoom
             )
-            if decision == .admit {
+            if decision == .admit && !deferOnAdmit {
                 let (_, updated) = state.slidingCap.evaluateAdmission(
                     nowMs: nowMs,
                     capPerMinute: waitSettings.classificationCapPerMinute
