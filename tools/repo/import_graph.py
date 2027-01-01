@@ -17,6 +17,7 @@ from typing import Any
 import yaml
 
 from .git_ops import list_index_modes, list_repo_files, normalize_rel_path, read_staged_blobs_batch
+from .import_graph_tooling import check_tooling_python_graph
 from .ownership import (
     REGISTRY_FILENAME,
     ModuleEntry,
@@ -77,34 +78,6 @@ APPROVED_TS_EXTERNAL_PACKAGES = frozenset({"@unpolar/sites", "@unpolar/sites-con
 APPROVED_TS_TEST_NODE_BUILTINS = frozenset({"node:fs", "node:path", "node:url"})
 FORBIDDEN_SWIFT_PACKAGE_SINGLE_TOKENS = frozenset({"training", "export", "cloudkit", "premium"})
 FORBIDDEN_SWIFT_PACKAGE_PAIR_TOKENS = (("cloud", "kit"), ("device", "sync"), ("feedback", "collection"))
-FORBIDDEN_TOOLING_YAML_MODULES = frozenset({"ruamel", "strictyaml", "oyaml", "yamlcore", "pyaml"})
-FORBIDDEN_TOOLING_ML_MODULES = frozenset(
-    {
-        "accelerate",
-        "bitsandbytes",
-        "coremltools",
-        "datasets",
-        "deepspeed",
-        "gguf",
-        "jax",
-        "keras",
-        "llama_cpp",
-        "mlx",
-        "mlx_lm",
-        "numpy",
-        "onnx",
-        "onnxruntime",
-        "peft",
-        "scikit_learn",
-        "scipy",
-        "sentencepiece",
-        "sklearn",
-        "tensorflow",
-        "torch",
-        "transformers",
-        "trl",
-    }
-)
 
 FREE_01_IMPORT_RE = re.compile(
     r"(?:^StoreKit2?$|unpolar[-_.]?premium|^@unpolar/premium(?:$|/)|"
@@ -671,78 +644,11 @@ def _check_python_module_imports(
 
 
 def _check_tooling_python_graph(blobs: dict[str, bytes]) -> tuple[list[str], int]:
-    """Validate tools/repo/*.py AST imports: no unresolved relative/tooling imports, no banned pkgs, acyclic top-level."""
-    tooling_files = sorted(
-        rel
-        for rel in blobs
-        if rel.startswith("tools/repo/") and rel.endswith(".py") and not rel.startswith("tools/repo/tests/")
+    return check_tooling_python_graph(
+        blobs,
+        is_free_01_banned=_is_free_01_banned,
+        find_cycles=_find_cycles_in_graph,
     )
-    known_stems = {PurePosixPath(rel).stem for rel in tooling_files}
-    top_adj: dict[str, list[str]] = {stem: [] for stem in known_stems}
-    errors: list[str] = []
-
-    def _reg(rel: str, stem: str, target: str, raw_ref: str, lineno: int, is_top: bool) -> None:
-        if target not in known_stems:
-            errors.append(f"DEP-01: {rel}:{lineno}: unresolved tooling import '{raw_ref}'")
-        elif is_top and target != stem:
-            top_adj[stem].append(target)
-
-    for rel in tooling_files:
-        stem = PurePosixPath(rel).stem
-        parsed = parse_python_source(rel, blobs[rel].decode("utf-8", errors="replace"))
-        if parsed.syntax_error is not None or parsed.tree is None:
-            errors.append(f"DEP-01: {rel}: malformed Python source ({parsed.syntax_error})")
-            continue
-        top_nodes = set(parsed.tree.body)
-
-        for node in ast.walk(parsed.tree):
-            is_top = node in top_nodes
-            if isinstance(node, ast.Import):
-                for alias in node.names:
-                    errors.extend(_check_tooling_import_name(rel, node.lineno, alias.name, alias.name.split(".")[0]))
-                    if alias.name.startswith("tools.repo."):
-                        parts = alias.name.split(".")
-                        if len(parts) >= 3:
-                            _reg(rel, stem, parts[2], alias.name, node.lineno, is_top)
-            elif isinstance(node, ast.ImportFrom):
-                if node.level > 1:
-                    errors.append(
-                        f"DEP-01: {rel}:{node.lineno}: relative import escapes tools/repo package "
-                        f"('{'.' * node.level}{node.module or ''}')"
-                    )
-                elif node.level == 1:
-                    target_stem = (node.module or "").split(".")[0]
-                    if target_stem:
-                        _reg(rel, stem, target_stem, f".{target_stem}", node.lineno, is_top)
-                    else:
-                        for alias in node.names:
-                            if alias.name != "*":
-                                _reg(rel, stem, alias.name, f".{alias.name}", node.lineno, is_top)
-                elif node.module:
-                    errors.extend(_check_tooling_import_name(rel, node.lineno, node.module, node.module.split(".")[0]))
-                    if node.module == "tools.repo":
-                        for alias in node.names:
-                            if alias.name != "*":
-                                _reg(rel, stem, alias.name, f"tools.repo.{alias.name}", node.lineno, is_top)
-                    elif node.module.startswith("tools.repo."):
-                        parts = node.module.split(".")
-                        if len(parts) >= 3:
-                            _reg(rel, stem, parts[2], node.module, node.lineno, is_top)
-
-    errors.extend(_find_cycles_in_graph(top_adj, "tools/repo"))
-    return errors, len(tooling_files)
-
-
-def _check_tooling_import_name(rel: str, lineno: int, full_name: str, top: str) -> list[str]:
-    if _is_free_01_banned(full_name) or _is_free_01_banned(top):
-        return [f"FREE-01: {rel}:{lineno}: forbidden StoreKit/Premium import '{full_name}'"]
-    if top in ("features", "shared", "perf") or full_name.startswith("platform."):
-        return [f"DEP-01: {rel}:{lineno}: tools/repo must not import product package '{full_name}'"]
-    if top in FORBIDDEN_TOOLING_YAML_MODULES:
-        return [f"DEP-01: {rel}:{lineno}: unapproved YAML parser import '{full_name}' (sole parser is PyYAML)"]
-    if top in FORBIDDEN_TOOLING_ML_MODULES:
-        return [f"DEP-01: {rel}:{lineno}: forbidden R1 training/ML import '{full_name}'"]
-    return []
 
 
 def _has_forbidden_swift_target_scope(name: str, rel_path: str) -> str | None:
@@ -844,6 +750,11 @@ def _check_swift_package_manifest(
         t_name = str(target.get("name", ""))
         src_ref = manifest_refs.get(t_name) or swift_targets.get(t_name)
         is_test = str(target.get("type", "")) == "test"
+        if str(target.get("type", "")) == "binary" and "llama" in t_name.lower():
+            errors.append(
+                f"DEP-01: {PACKAGE_SWIFT_REL}: direct binaryTarget '{t_name}' is forbidden; "
+                "llama.cpp must reach the app only through pinned DecisionKit"
+            )
         for dep_name in (
             *(target.get("target_dependencies", []) or []),
             *(target.get("product_dependencies", []) or []),
@@ -851,6 +762,29 @@ def _check_swift_package_manifest(
             dep_str = str(dep_name)
             if _is_free_01_banned(dep_str):
                 errors.append(f"FREE-01: {PACKAGE_SWIFT_REL}: target '{t_name}' depends on forbidden '{dep_str}'")
+                continue
+            if "llama" in dep_str.lower():
+                errors.append(
+                    f"DEP-01: {PACKAGE_SWIFT_REL}: target '{t_name}' depends directly on '{dep_str}'; "
+                    "llama.cpp must reach the app only through pinned DecisionKit"
+                )
+                continue
+            if dep_str in ALL_DECISIONKIT_MODULES:
+                if src_ref is not None and not is_test:
+                    dk_err = _check_decisionkit_import(
+                        module_by_id[src_ref.module_id],
+                        src_ref.layer,
+                        dep_str,
+                        PACKAGE_SWIFT_REL,
+                        1,
+                    )
+                    if dk_err is not None:
+                        errors.append(dk_err)
+                elif src_ref is not None and src_ref.module_id != "model-management":
+                    errors.append(
+                        f"DEP-01: {PACKAGE_SWIFT_REL}: only 'model-management' may depend on '{dep_str}' "
+                        f"(found in '{t_name}' / '{src_ref.module_id}')"
+                    )
                 continue
             if dep_str in APPROVED_SWIFT_TEST_EXTERNAL_MODULES:
                 if not is_test:

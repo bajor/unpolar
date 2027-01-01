@@ -3,6 +3,7 @@ import FilterSettingsComposition
 import Foundation
 import ModelManagementComposition
 import SharedContracts
+import UnpolarBundledModel
 
 /// Feature-owned R1 stores and protected App Group boundary assembled at `platform-apple`
 /// composition (`030`, `031`, `DEP-01`).
@@ -101,6 +102,142 @@ public enum UnpolarAppComposition {
     public typealias DomainFilter = FilterSettingsStoreComposition.DomainFilter
     public typealias FilterStoreSchema = FilterSettingsStoreComposition.Schema
     public typealias TuningHint = FilterSettingsStoreComposition.TuningHint
+    public typealias ModelCoordinator = ModelManagementStoreComposition.AppCoordinator
+    public typealias BundledDescriptor = ModelManagementStoreComposition.BundledDescriptor
+    public typealias ExtensionEngine = ModelManagementStoreComposition.ExtensionEngine
+    public typealias StampBridge = ModelManagementStoreComposition.StampBridge
+    public typealias StatsAccumulator = FilterSettingsStoreComposition.StatsAccumulator
+    public typealias StatsFlushPolicy = FilterSettingsStoreComposition.StatsFlushPolicy
+
+    public static func makeSyntheticBundledDescriptor(
+        artifactDigest: SHA256Digest,
+        runtimeBinaryDigest: SHA256Digest,
+        tokenizerDigest: SHA256Digest,
+        nUbatch: Int = 128
+    ) throws -> BundledDescriptor {
+        try ModelManagementStoreComposition.makeSyntheticDescriptor(
+            artifactDigest: artifactDigest,
+            runtimeBinaryDigest: runtimeBinaryDigest,
+            tokenizerDigest: tokenizerDigest,
+            nUbatch: nUbatch
+        )
+    }
+
+    public static func makeDeterministicExtensionEngine(
+        descriptorProvider: @escaping @Sendable () -> BundledDescriptor?,
+        stampStore: ModelManagementStoreComposition.Store,
+        onLoad: @escaping @Sendable () -> ModelReadiness? = { nil },
+        onAsk: @escaping @Sendable (String, PromptQuestion) -> [Double] = { _, question in
+            Array(
+                repeating: 1.0 / Double(max(1, question.answers.count)),
+                count: question.answers.count
+            )
+        },
+        onUnload: @escaping @Sendable () -> Void = {}
+    ) -> ExtensionEngine {
+        ModelManagementStoreComposition.makeDeterministicExtensionEngineController(
+            descriptorProvider: descriptorProvider,
+            stampStore: stampStore,
+            onLoad: onLoad,
+            onAsk: onAsk,
+            onUnload: onUnload
+        )
+    }
+
+    public struct ActiveFilterSpecInput: Sendable {
+        public let filterId: String
+        public let questionId: String
+        public let question: String
+        public let answers: [String]
+        public let digestHex: String
+        public let hidingAnswerIndices: Set<Int>
+        public let threshold: Double
+
+        public init(
+            filterId: String,
+            questionId: String,
+            question: String,
+            answers: [String],
+            digestHex: String,
+            hidingAnswerIndices: Set<Int>,
+            threshold: Double = 0.5
+        ) {
+            self.filterId = filterId
+            self.questionId = questionId
+            self.question = question
+            self.answers = answers
+            self.digestHex = digestHex
+            self.hidingAnswerIndices = hidingAnswerIndices
+            self.threshold = threshold
+        }
+    }
+
+    public static func makeActiveFilterQuestionSpec(
+        _ input: ActiveFilterSpecInput
+    ) throws -> ActiveFilterQuestionSpec {
+        let qid = try QuestionId(input.questionId)
+        let prompt = try PromptQuestion(
+            questionId: qid,
+            question: input.question,
+            answers: input.answers,
+            questionDigest: try SHA256Digest(input.digestHex)
+        )
+        return ActiveFilterQuestionSpec(
+            filterId: try FilterId(input.filterId),
+            questionId: qid,
+            promptQuestion: prompt,
+            hidingAnswerIndices: input.hidingAnswerIndices,
+            threshold: input.threshold
+        )
+    }
+
+    public struct DecisionSettingsPatch: Sendable {
+        public let timeoutMs: Int
+        public let dimWhenReady: Bool
+        public let classificationCapPerMinute: Int
+        public let cacheEntries: Int
+        public let expectedRevision: Int64
+
+        public init(
+            timeoutMs: Int = 5_000,
+            dimWhenReady: Bool,
+            classificationCapPerMinute: Int = 30,
+            cacheEntries: Int = 500,
+            expectedRevision: Int64 = 0
+        ) {
+            self.timeoutMs = timeoutMs
+            self.dimWhenReady = dimWhenReady
+            self.classificationCapPerMinute = classificationCapPerMinute
+            self.cacheEntries = cacheEntries
+            self.expectedRevision = expectedRevision
+        }
+    }
+
+    public static func updateDecisionSettings(
+        stores: UnpolarR1Stores,
+        catalog: SiteCatalog,
+        patch: DecisionSettingsPatch
+    ) -> Int64? {
+        let authority = stores.preferencesAuthority(catalog: catalog)
+        let action: LateDecisionAction = patch.dimWhenReady ? .dimWhenReady : .keepVisibleCacheOnly
+        let result = authority.apply(
+            FilterSettingsStoreComposition.DecisionCommand.updateDecisionSettings(
+                timeoutMs: patch.timeoutMs,
+                lateDecisionAction: action,
+                windowItems: 10,
+                lookaheadItems: 3,
+                maxVisibleItems: 8,
+                classificationCapPerMinute: patch.classificationCapPerMinute,
+                cacheEntries: patch.cacheEntries,
+                expectedRevision: patch.expectedRevision
+            ),
+            role: FilterSettingsStoreComposition.containingAppRole
+        )
+        guard case .committed(let rev, _, _, _) = result else {
+            return nil
+        }
+        return rev
+    }
 
     public static func makeInertSnapshot(
         appGroupOverride: URL? = nil,
@@ -199,12 +336,89 @@ public enum UnpolarAppComposition {
         R1LegalBundle.currentDocumentSet()
     }
 
+}
+
+extension UnpolarAppComposition {
+    public static func writePreparedStamp(
+        for descriptor: BundledDescriptor,
+        into stores: UnpolarR1Stores,
+        revision: Int64 = 1,
+        expectedRevision: Int64? = 0
+    ) throws {
+        let stamp = try ModelManagementStoreComposition.StampBridge.toProductRecord(
+            descriptor.expectedConstants.expectedStamp,
+            stampRevision: revision
+        )
+        _ = try stores.preparationStamp.write(
+            stamp, expectedRevision: expectedRevision, role: .containingApp
+        ).get()
+    }
+
+    public static func loadBundledModelDescriptor(
+        bundle: Bundle = .main
+    ) -> ModelManagementStoreComposition.BundledDescriptor? {
+        if let resourceURL = BundledModelBundle.bundle.resourceURL {
+            if let descriptor = ModelManagementStoreComposition.loadBundledDescriptor(in: resourceURL) {
+                return descriptor
+            }
+        }
+        return ModelManagementStoreComposition.loadDefaultBundledDescriptor(mainBundle: bundle)
+    }
+
+    public static func activeModelIdentity(bundle: Bundle = .main) -> ActiveModelIdentity? {
+        loadBundledModelDescriptor(bundle: bundle)?.activeModelIdentity
+    }
+
+    public static func makePromptFitPort(
+        bundle: Bundle = .main
+    ) -> ModelManagementStoreComposition.PromptFitAdapter {
+        ModelManagementStoreComposition.makePromptFitPort {
+            loadBundledModelDescriptor(bundle: bundle)
+        }
+    }
+
+    public static func makeContainingAppCoordinator(
+        bundle: Bundle = .main,
+        appGroupOverride: URL? = nil,
+        arguments: [String] = ProcessInfo.processInfo.arguments
+    ) -> ModelManagementStoreComposition.AppCoordinator {
+        let stores = makeR1Stores(appGroupOverride: appGroupOverride, arguments: arguments)
+        let promptFit = makePromptFitPort(bundle: bundle)
+        return ModelManagementStoreComposition.makeContainingAppCoordinator(
+            descriptorProvider: { loadBundledModelDescriptor(bundle: bundle) },
+            stampStore: stores.preparationStamp,
+            promptFitAdapter: promptFit
+        )
+    }
+
+    public static func makeLiveExtensionInferenceRuntime(
+        bundle: Bundle = .main,
+        stores: UnpolarR1Stores,
+        config: ExtensionInferenceRuntimeConfig = .platformDefault,
+        questionProvider: @escaping ExtensionInferenceRuntime.QuestionProvider = { _, _, _ in [] }
+    ) -> ExtensionInferenceRuntime {
+        let engine = ModelManagementStoreComposition.makeExtensionEngineController(
+            descriptorProvider: { loadBundledModelDescriptor(bundle: bundle) },
+            stampStore: stores.preparationStamp
+        )
+        let accumulator = FilterSettingsStoreComposition.StatsAccumulator(
+            store: stores.filterSettings.inferenceStats
+        )
+        return ExtensionInferenceRuntime(
+            engine: engine,
+            statsAccumulator: accumulator,
+            config: config,
+            questionProvider: questionProvider
+        )
+    }
+
     public static func makeLiveExtensionEffectSink(
         bundle: Bundle = .main,
         currentDocuments: ConsentStoreComposition.DocumentSet? = nil,
         catalog: SiteCatalog? = nil,
         appGroupOverride: URL? = nil,
-        arguments: [String] = ProcessInfo.processInfo.arguments
+        arguments: [String] = ProcessInfo.processInfo.arguments,
+        extensionRuntime: ExtensionInferenceRuntime? = nil
     ) -> SiteStatusNativeBridgeEffectSink {
         let stores = makeR1Stores(appGroupOverride: appGroupOverride, arguments: arguments)
         let resolvedDocs: ConsentStoreComposition.DocumentSet
@@ -216,11 +430,16 @@ public enum UnpolarAppComposition {
             resolvedDocs = R1LegalBundle.unverifiableSentinelDocumentSet()
         }
         let resolvedCatalog = catalog ?? loadBundledSiteCatalog(bundle: bundle)
+        let resolvedRuntime =
+            extensionRuntime
+            ?? makeLiveExtensionInferenceRuntime(bundle: bundle, stores: stores)
         return SiteStatusNativeBridgeEffectSink(
             consentAuthority: stores.consentAuthority(currentDocuments: resolvedDocs),
             preferencesAuthority: stores.preferencesAuthority(catalog: resolvedCatalog),
-            modelReadinessProvider: { .needsPreparation },
-            modelGenerationProvider: { 0 }
+            modelReadinessProvider: { resolvedRuntime.currentModelReadiness() },
+            modelGenerationProvider: { 0 },
+            filterStores: stores.filterSettings,
+            extensionRuntime: resolvedRuntime
         )
     }
 

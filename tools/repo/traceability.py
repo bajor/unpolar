@@ -628,7 +628,7 @@ def _collect_pinned_repo_coverage(
 
     for identity, location, revision in pins:
         pinned_identities.add(identity)
-        repo_dir = _resolve_pinned_repo_dir(root, identity, location, pinned_overrides)
+        repo_dir = _resolve_pinned_repo_dir(root, identity, location, pinned_overrides, revision=revision)
         if repo_dir is None or not repo_dir.is_dir():
             errors.append(f"TRACE-01: pinned repository '{identity}' at revision '{revision}' is not available locally")
             continue

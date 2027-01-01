@@ -38,6 +38,21 @@ Notice (Apache-2.0 Notice (basal-omni-pico tokenizer and Qwen3.5-0.8B-Base)):
 > Licensed under the Apache License, Version 2.0.
 > Derived from Qwen/Qwen3.5-0.8B-Base (Apache License, Version 2.0).
 
+### llama-cpp
+
+- **License:** `MIT`
+- **Kind / Scope:** `runtime` / `app`
+- **Source:** <https://github.com/ggml-org/llama.cpp>
+- **Pinned revision:** tag `b12110`
+- **Use:** Transitive C/C++ inference backend linked exclusively via pinned DecisionKit LlamaRuntime.xcframework (tag llamacpp-b12110-54c34245c6b8, PERF-08, task 072a)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2027-01-01`, source: `https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE`)
+
+Notice (MIT License (llama.cpp)):
+
+> llama.cpp (release b12110, xcframework tag llamacpp-b12110-54c34245c6b8)
+> Copyright (c) 2023-2026 The ggml authors
+> Licensed under the MIT License.
+
 ### pico-t-q8_0
 
 - **License:** `Apache-2.0`
@@ -454,6 +469,21 @@ Notice file `platform/apple/shared/legal/MPL-2.0.txt`:
 >
 >   This Source Code Form is "Incompatible With Secondary Licenses", as
 >   defined by the Mozilla Public License, v. 2.0.
+
+### unpolar-inference
+
+- **License:** `Apache-2.0`
+- **Kind / Scope:** `package` / `app`
+- **Source:** <https://github.com/bajor/unpolar-inference>
+- **Pinned revision:** version `7.1.0`, tag `v7.1.0`, revision `3fa0dc3330182da69f47e007a0a4f72dc930c78f`
+- **Use:** Pinned DecisionKit Swift package (DecisionContract, ModelAdmission, BasalRuntime, ModelPreparation) serving on-device R1 inference behind InferencePort (PIN-01, MODEL-08, task 072a)
+- **Commercial-use review:** `first_party_apache_2_0` (verified `2027-01-01`, source: `https://github.com/bajor/unpolar-inference/blob/v7.1.0/LICENSE`)
+
+Notice (Apache-2.0 Notice (DecisionKit)):
+
+> unpolar-inference (DecisionKit, tag v7.1.0, revision 3fa0dc3330182da69f47e007a0a4f72dc930c78f)
+> Copyright 2026 unpolar contributors
+> Licensed under the Apache License, Version 2.0.
 
 ### unpolar-sites
 

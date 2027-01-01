@@ -856,6 +856,55 @@ inputs:
       and Qwen/Qwen3.5-0.8B-Base.
       Licensed under the Apache License, Version 2.0.
 
+  - id: unpolar-inference
+    package: unpolar-inference
+    kind: package
+    scope: app
+    lockfile: Package.resolved
+    source: https://github.com/bajor/unpolar-inference
+    version: "7.1.0"
+    tag: v7.1.0
+    revision: 3fa0dc3330182da69f47e007a0a4f72dc930c78f
+    license: Apache-2.0
+    shipped: true
+    status: approved
+    commercial_use_review:
+      verified_date: "2027-01-01"
+      basis: first_party_apache_2_0
+      source_document: https://github.com/bajor/unpolar-inference/blob/v7.1.0/LICENSE
+      notes: First-party Apache-2.0 DecisionKit runtime, model admission, preparation, and format-2 decision contract pinned by qualified release tag over public HTTPS (ADR-0037, ADR-0070, task 072a).
+    uses:
+      - Pinned DecisionKit Swift package (DecisionContract, ModelAdmission, BasalRuntime, ModelPreparation) serving on-device R1 inference behind InferencePort (PIN-01, MODEL-08, task 072a)
+    notices:
+      - Apache-2.0 Notice (DecisionKit)
+    notice_text: |
+      unpolar-inference (DecisionKit, tag v7.1.0, revision 3fa0dc3330182da69f47e007a0a4f72dc930c78f)
+      Copyright 2026 unpolar contributors
+      Licensed under the Apache License, Version 2.0.
+
+  - id: llama-cpp
+    kind: runtime
+    scope: app
+    lockfile: Package.resolved
+    source: https://github.com/ggml-org/llama.cpp
+    tag: b12110
+    license: MIT
+    shipped: true
+    status: approved
+    commercial_use_review:
+      verified_date: "2027-01-01"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/ggml-org/llama.cpp/blob/b12110/LICENSE
+      notes: MIT license permits commercial embedding inside DecisionKit's static LlamaRuntime.xcframework (iOS CPU+Accelerate GGML_METAL=OFF; macOS Metal+Accelerate GGML_METAL=ON) with copyright and permission notice preserved (ADR-0037, task 072a).
+    uses:
+      - Transitive C/C++ inference backend linked exclusively via pinned DecisionKit LlamaRuntime.xcframework (tag llamacpp-b12110-54c34245c6b8, PERF-08, task 072a)
+    notices:
+      - MIT License (llama.cpp)
+    notice_text: |
+      llama.cpp (release b12110, xcframework tag llamacpp-b12110-54c34245c6b8)
+      Copyright (c) 2023-2026 The ggml authors
+      Licensed under the MIT License.
+
   - id: basal-2.0-mini
     kind: model
     scope: app

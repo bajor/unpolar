@@ -52,10 +52,10 @@ _SHOULD_OFFLOAD := $(if $(and $(_IS_DARWIN),$(strip $(UNPOLAR_LINUX_HOST)),$(if 
 
 export UNPOLAR_OFFLOAD_CMD = $(value CMD)
 
-.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens gen-sites check-sites check-pins check-pins-remote check-ai-instruction-urls check-ai-instruction-urls-live visual-check check-release generate-project fetch-models model-size-built impact module-check-local module-check module-mutation-local module-mutation check-formal-canary-local check-formal-canary changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts-local check-ts check-graph check-licenses check-security check-privacy check-memory-ledger check-budgets check-fast-portable-local check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage-local check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows-local check-workflows device-lab-select check-device-lab check-r1-performance check-pre-push-perf check-perf-reports check-ux-reports check-visual-reports check-apple apple-test apple-smoke check-fast check check-all-portable-local check-all-portable check-all-macos check-all test mac-preflight offload-check-host offload-fast-portable offload-ts offload-all-portable offload-cmd
+.PHONY: help bootstrap sync-ts sync-macos-tools preflight sync-architecture skills-sync gen-skill-links gen-acknowledgements gen-steps check-steps gen-arch-diagram check-arch-diagram gen-tokens check-tokens gen-sites check-sites check-pins check-pins-remote check-ai-instruction-urls check-ai-instruction-urls-live visual-check check-release generate-project fetch-models model-size-built check-models check-artifact check-conformance impact module-check-local module-check module-mutation-local module-mutation check-formal-canary-local check-formal-canary changed-files plan policy-gate ci-gate check-docs check-agents-catalog check-hooks-and-ci check-harness-safeguards check-source-quality check-web-extension check-ts-local check-ts check-graph check-licenses check-security check-privacy check-memory-ledger check-budgets check-fast-portable-local check-fast-portable check-fast-swift check-fast-staged check-swift check-changelog check-behavioral-coverage-local check-behavioral-coverage check-behavioral-evidence check-traceability check-repo check-hygiene check-workflows-local check-workflows device-lab-select check-device-lab check-r1-performance check-pre-push-perf check-perf-reports check-ux-reports check-visual-reports check-apple apple-test apple-smoke check-fast check check-all-portable-local check-all-portable check-all-macos check-all test mac-preflight offload-check-host offload-fast-portable offload-ts offload-all-portable offload-cmd
 
 help:
-	@echo "Targets: bootstrap, sync-ts, sync-macos-tools, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, gen-arch-diagram, check-arch-diagram, gen-tokens, check-tokens, gen-sites, check-sites, check-pins, check-pins-remote, visual-check, check-release, generate-project, fetch-models, model-size-built, impact, module-check, module-mutation, check-formal-canary, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-privacy, check-memory-ledger, check-budgets, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-pre-push-perf, check-perf-reports, check-ux-reports, check-visual-reports, check-apple, apple-test, apple-smoke, check, check-all-portable, check-all-macos, check-all, test, offload-check-host, offload-fast-portable, offload-ts, offload-all-portable, offload-cmd"
+	@echo "Targets: bootstrap, sync-ts, sync-macos-tools, preflight, sync-architecture, skills-sync, gen-skill-links, gen-acknowledgements, gen-steps, check-steps, gen-arch-diagram, check-arch-diagram, gen-tokens, check-tokens, gen-sites, check-sites, check-pins, check-pins-remote, visual-check, check-release, generate-project, fetch-models, model-size-built, check-models, check-artifact, check-conformance, impact, module-check, module-mutation, check-formal-canary, changed-files, plan, policy-gate, ci-gate, check-docs, check-agents-catalog, check-hooks-and-ci, check-harness-safeguards, check-source-quality, check-web-extension, check-ts, check-graph, check-licenses, check-security, check-privacy, check-memory-ledger, check-budgets, check-fast, check-fast-portable, check-fast-swift, check-fast-staged, check-swift, check-changelog, check-behavioral-coverage, check-behavioral-evidence, check-traceability, check-repo, check-hygiene, check-workflows, device-lab-select, check-device-lab, check-r1-performance, check-pre-push-perf, check-perf-reports, check-ux-reports, check-visual-reports, check-apple, apple-test, apple-smoke, check, check-all-portable, check-all-macos, check-all, test, offload-check-host, offload-fast-portable, offload-ts, offload-all-portable, offload-cmd"
 
 preflight:
 	@if [ -x .venv/bin/python ]; then \
@@ -194,6 +194,22 @@ model-size-built:
 	if [ -n "$(MACOS_APP)" ]; then set -- "$$@" --macos-app "$(MACOS_APP)"; fi; \
 	if [ -n "$(DERIVED_DATA)" ]; then set -- "$$@" --derived-data "$(DERIVED_DATA)"; fi; \
 	$(REPO_PY) "$$@"
+
+check-models: mac-preflight
+	@set -- tools/repo check-models --profile "$(PROFILE)"; \
+	$(REPO_PY) "$$@"
+
+check-artifact: mac-preflight
+	@if [ "$(PROFILE)" = "all" ] || [ -z "$(PROFILE)" ]; then \
+		echo "check-artifact: PROFILE=<ios-decision|macos-decision> is required" >&2; \
+		exit 1; \
+	fi; \
+	set -- tools/repo check-artifact --profile "$(PROFILE)"; \
+	if [ -n "$(PAYLOAD)" ]; then set -- "$$@" --payload "$(PAYLOAD)"; fi; \
+	$(REPO_PY) "$$@"
+
+check-conformance: mac-preflight
+	@$(REPO_PY) tools/repo check-conformance
 
 impact:
 	@set -- tools/repo affected; \

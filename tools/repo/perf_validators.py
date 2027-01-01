@@ -140,6 +140,7 @@ def _validate_ledger_entry(
         errors.append(f"PERF-03: {profile_id}.{entry_id} is missing non-empty 'source'")
 
     is_baseline = entry_id == "handler-baseline"
+    is_engine = entry_id == "decision-engine"
     if is_baseline:
         standalone = entry.get("measured_standalone_bytes")
         if not isinstance(standalone, int) or isinstance(standalone, bool) or standalone <= 0:
@@ -157,6 +158,16 @@ def _validate_ledger_entry(
 
     raw_max = entry.get("max_bytes")
     if raw_max is None:
+        if is_engine:
+            label = f"{profile_id}.{entry_id}"
+            unmeasured.append(label)
+            if mode is BudgetValidationMode.RELEASE:
+                errors.append(f"PERF-03: {label} has unmeasured max_bytes=null (forbidden in release mode)")
+            fallback = entry.get("ledger_sum_bytes")
+            if not isinstance(fallback, int) or isinstance(fallback, bool) or fallback <= 0:
+                errors.append(f"PERF-03: {label} with max_bytes=null must declare positive integer ledger_sum_bytes")
+                return 0, 0, is_baseline, errors, unmeasured
+            return fallback, 0, is_baseline, errors, unmeasured
         if charge != "mapped":
             label = f"{profile_id}.{entry_id}"
             unmeasured.append(label)
@@ -219,11 +230,25 @@ def _validate_ledger_profile(
     if not has_handler_baseline:
         errors.append(f"PERF-03: {profile_id} is missing required 'handler-baseline' entry")
 
-    # ponytail: Defaults to 0 B before DecisionKit is pinned; task 072a reads pinned engine peak/ledger sum.
+    if "decision-engine" in seen_ids:
+        baseline_entry = next(
+            (e for e in entries if isinstance(e, dict) and str(e.get("id", "")).strip() == "handler-baseline"),
+            None,
+        )
+        if baseline_entry is not None and baseline_entry.get("max_bytes") != 0:
+            errors.append(
+                f"PERF-03: {profile_id}.handler-baseline.max_bytes must be 0 when 'decision-engine' is present "
+                "(engine_peak_mib already includes the runtime baseline; preserve measured_standalone_bytes)"
+            )
+
     engine_peak = raw_profile.get("engine_peak_bytes", 0)
     if isinstance(engine_peak, bool) or not isinstance(engine_peak, int) or engine_peak < 0:
         errors.append(f"PERF-03: {profile_id}.engine_peak_bytes must be a non-negative integer")
         engine_peak = 0
+    if "decision-engine" in seen_ids and engine_peak > 0:
+        errors.append(
+            f"PERF-03: {profile_id} must not set both 'decision-engine' entry and non-zero 'engine_peak_bytes'"
+        )
 
     total_bytes = steady_bytes + engine_peak + max_transient_bytes
     cap_bytes = expected_cap_mib * MIB_BYTES

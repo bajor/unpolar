@@ -687,6 +687,8 @@ def audit_built_extension_dir(
 IOS_APPEX_NON_WEB_FILES: frozenset[str] = frozenset(
     {
         "Info.plist",
+        "DecisionKit_BasalRuntime.bundle/Info.plist",
+        "DecisionKit_BasalRuntime.bundle/PrivacyInfo.xcprivacy",
         "PkgInfo",
         "PrivacyInfo.xcprivacy",
         "UnpolarSafariExtension",
@@ -696,8 +698,18 @@ IOS_APPEX_NON_WEB_FILES: frozenset[str] = frozenset(
         "embedded.mobileprovision",
     }
 )
-IOS_APPEX_NON_WEB_PREFIXES: tuple[str, ...] = ("_CodeSignature/", "SC_Info/")
-MACOS_APPEX_NON_WEB_FILES: frozenset[str] = frozenset({"PrivacyInfo.xcprivacy"})
+IOS_APPEX_NON_WEB_PREFIXES: tuple[str, ...] = (
+    "_CodeSignature/",
+    "SC_Info/",
+    "DecisionKit_BasalRuntime.bundle/_CodeSignature/",
+)
+MACOS_APPEX_NON_WEB_FILES: frozenset[str] = frozenset(
+    {
+        "DecisionKit_BasalRuntime.bundle/Contents/Info.plist",
+        "DecisionKit_BasalRuntime.bundle/Contents/Resources/PrivacyInfo.xcprivacy",
+        "PrivacyInfo.xcprivacy",
+    }
+)
 
 
 def audit_apple_appex_web_extension(

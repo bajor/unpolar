@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
+import os
 import re
+import shutil
+import subprocess
 import sys
 from dataclasses import dataclass
 from enum import Enum
@@ -292,18 +296,87 @@ def _select_required_tests(
     return selected
 
 
-def _resolve_pinned_repo_dir(root: Path, identity: str, location: str, overrides: dict[str, Path]) -> Path | None:
+def _repo_has_commit_tree(repo_dir: Path, revision: str) -> bool:
+    if not revision:
+        return True
+    return run_git(repo_dir, ["ls-tree", "--name-only", revision], check=False).returncode == 0
+
+
+def _ensure_cached_bajor_repo(identity: str, location: str, revision: str) -> Path | None:
+    """Fetch an immutable pinned github.com/bajor/* mirror into a local bare cache when no sibling checkout exists."""
+    if not location.startswith("https://github.com/bajor/"):
+        return None
+    cache_root = Path(
+        os.environ.get("UNPOLAR_PINNED_REPOS_CACHE", str(Path.home() / ".cache" / "unpolar" / "pinned-repos"))
+    )
+    cache_root.mkdir(parents=True, exist_ok=True)
+    bare_dir = cache_root / f"{identity}.git"
+    lock_path = cache_root / f".{identity}.lock"
+    with lock_path.open("w", encoding="utf-8") as lock_fh:
+        fcntl.flock(lock_fh.fileno(), fcntl.LOCK_EX)
+        if (bare_dir / "HEAD").is_file() and revision and not _repo_has_commit_tree(bare_dir, revision):
+            subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    str(bare_dir),
+                    "fetch",
+                    "--tags",
+                    "--force",
+                    "origin",
+                    "+refs/heads/*:refs/heads/*",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if not _repo_has_commit_tree(bare_dir, revision):
+                shutil.rmtree(bare_dir, ignore_errors=True)
+        if not (bare_dir / "HEAD").is_file():
+            clone_proc = subprocess.run(
+                ["git", "clone", "--bare", location, str(bare_dir)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if clone_proc.returncode != 0:
+                return None
+    return bare_dir if (bare_dir / "HEAD").is_file() else None
+
+
+def _resolve_pinned_repo_dir(
+    root: Path,
+    identity: str,
+    location: str,
+    overrides: dict[str, Path],
+    revision: str = "",
+) -> Path | None:
     if identity in overrides:
         return overrides[identity]
+    candidates: list[Path] = []
     raw_loc = location.removeprefix("file://")
     if raw_loc and not raw_loc.startswith(("http://", "https://", "ssh://", "git@")):
         candidate = Path(raw_loc)
         if not candidate.is_absolute():
             candidate = (root / candidate).resolve()
-        if (candidate / ".git").exists():
-            return candidate
-    sibling = (root.parent / identity).resolve()
-    return sibling if (sibling / ".git").exists() else None
+        candidates.append(candidate)
+    candidates.append((root.parent / identity).resolve())
+    candidates.append((root / ".build" / "checkouts" / identity).resolve())
+    common_proc = run_git(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"], check=False)
+    if common_proc.returncode == 0:
+        common_dir = Path(common_proc.stdout.decode("utf-8", errors="replace").strip())
+        candidates.append((common_dir.parent.parent / identity).resolve())
+    fallback_existing: Path | None = None
+    for candidate in candidates:
+        if (candidate / ".git").exists() or (candidate / "HEAD").is_file():
+            if _repo_has_commit_tree(candidate, revision):
+                return candidate
+            if fallback_existing is None:
+                fallback_existing = candidate
+    cached = _ensure_cached_bajor_repo(identity, location, revision)
+    if cached is not None:
+        return cached
+    return fallback_existing
 
 
 def _read_package_resolved_pins(
@@ -388,7 +461,7 @@ def check_pinned_repositories(
     pins, errors = _read_package_resolved_pins(root, head=head, use_git_blob=use_git_blob)
     checked: set[str] = set()
     for identity, location, revision in pins:
-        repo_dir = _resolve_pinned_repo_dir(root, identity, location, pinned_overrides)
+        repo_dir = _resolve_pinned_repo_dir(root, identity, location, pinned_overrides, revision=revision)
         errors.extend(_check_single_pinned_repo(identity, repo_dir, revision, active_task_ids))
         checked.add(identity)
     for identity, repo_dir in sorted(pinned_overrides.items()):

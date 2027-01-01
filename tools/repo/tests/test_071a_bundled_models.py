@@ -280,7 +280,7 @@ class BundledModelsTests(unittest.TestCase):
         prod_lock, prod_errs = load_bundled_models_lock(REPO_ROOT / BUNDLED_MODELS_LOCK_REL)
         self.assertEqual(prod_errs, [], prod_errs)
         assert prod_lock is not None
-        self.assertEqual(prod_lock.contract_version, 6)
+        self.assertEqual(prod_lock.contract_version, 7)
         self.assertEqual(verify_lock_licenses(REPO_ROOT, prod_lock.profiles), [])
         self.assertEqual({p.profile for p in prod_lock.profiles}, {"ios-decision", "macos-decision"})
         self.assertEqual(prod_lock.by_platform()[BundledModelPlatform.IOS].cap_mib, 572)

@@ -1,11 +1,10 @@
 schema: 1
-# Initial R1 product memory ledger (task 018, ADR-0072 binary MiB).
-# handler-baseline max_bytes initially matches measured_standalone_bytes and is
-# zeroed in task 072a when decision-engine entries land so idle handler footprint
-# is not double-counted.
-status: initial_r1_skeleton_handler_baselines_binary_MiB_ADR-0072
+# Product memory ledger (task 072a, ADR-0072 binary MiB).
+# Engine entries live in contract/profiles.yaml of github.com/bajor/unpolar-inference
+# at the tag pinned in Package.resolved (v7.1.0, contract_version 7).
+status: pinned_decisionkit_v7_1_0_qualified_binary_MiB_ADR-0072
 memory_unit: MiB  # 1 MiB = 1,048,576 bytes; cap_headroom_mib = peak_cap_mib - peak_mib
-rule: sum(product steady) + max(product transient) <= peak_cap_mib * 1048576; mapped_file_bytes is never summed
+rule: sum(product steady) + decision-engine max_bytes + max(product transient) <= peak_cap_mib * 1048576; until decision-engine max_bytes is measured, decision-engine charges ledger_sum_bytes and release mode fails on null; mapped_file_bytes is never summed
 profiles:
   ios-decision:
     peak_cap_mib: 124
@@ -15,9 +14,30 @@ profiles:
         owner_module: platform-apple
         kind: code
         charge: steady
-        max_bytes: 4194304
+        max_bytes: 0
         measured_standalone_bytes: 4194304
-        source: measured M-2026-11-11 idle 2.2 to 3.0 MiB (M-2026-12-09 idle 2.77 MiB); max_bytes initially matches measured_standalone_bytes in task 018 and is zeroed in task 072a when decision-engine lands so idle handler footprint is not double-counted
+        source: measured M-2026-11-11 idle 2.2 to 3.0 MiB (M-2026-12-09 idle 2.77 MiB); zeroed in task 072a because decision-engine engine_peak_mib includes the handler runtime baseline (prevents double-counting)
+      - id: decision-engine
+        owner_module: model-management
+        kind: runtime
+        charge: steady
+        load: pico-t
+        max_bytes: 115343360
+        ledger_sum_bytes: 113674392
+        ledger_sum_mib: 108.41
+        engine_load_increment_bytes: 110690856
+        incremental_load_reservation_bytes: 110690856
+        measured_handler_peak_3pid_max_bytes: 114493544
+        measured_handler_post_unload_max_bytes: 8619656
+        measured_handler_headroom_under_124mib_bytes: 15529880
+        source: "pinned DecisionKit v7.1.0 contract/profiles.yaml ios-decision engine_peak_mib=110.00 MiB (115,343,360 B), ledger_sum_mib=108.41 MiB (113,674,392 B), engine_load_increment_bytes=110,690,856 B (105.56 MiB); finalized against physical floor-mobile (iPad15,3, iPadOS 27.2.1 build 24B156) 3-PID SafariWebExtensionHandler peak with filled 2.0 MiB result cache (2,090,292 B, 4,476 entries): peak_max=114,493,544 B (109.19 MiB), headroom=15,529,880 B (14.81 MiB >= 6 MiB, O07 not pulled), post_unload_max=8,619,656 B (8.22 MiB <= 20 MiB ceiling) in task 072a"
+      - id: result-cache
+        owner_module: model-management
+        kind: cache
+        charge: steady
+        max_bytes: 2097152
+        bounded_cache_type: BoundedProbabilityLRUCache
+        source: bounded 2.0 MiB (2,097,152 B) least-recently-used probability cache keyed by (siteId, itemDigest, contextRevision, normalizationRevision, questionDigest, language, modelTupleHash) (section 29.9.1, task 072a)
   macos-decision:
     runtime_process: persistent_xpc_service  # ADR-0072 / 072m: app.unpolar.macos.inference-xpc
     peak_cap_mib: 730
@@ -27,6 +47,24 @@ profiles:
         owner_module: platform-apple
         kind: code
         charge: steady
-        max_bytes: 3145728
+        max_bytes: 0
         measured_standalone_bytes: 3145728
-        source: measured M-2026-11-11 idle ~3.0 MiB; max_bytes initially matches measured_standalone_bytes in task 018 and is zeroed in task 072a when decision-engine lands on the persistent XPC service so idle footprint is not double-counted
+        source: measured M-2026-11-11 idle ~3.0 MiB; zeroed in task 072a because decision-engine engine_peak_mib includes the runtime process baseline (prevents double-counting)
+      - id: decision-engine
+        owner_module: model-management
+        kind: runtime
+        charge: steady
+        load: pico
+        max_bytes: 272629760
+        ledger_sum_bytes: 257099168
+        ledger_sum_mib: 245.19
+        engine_load_increment_bytes: 252707776
+        incremental_load_reservation_bytes: 252707776
+        source: pinned DecisionKit v7.1.0 contract/profiles.yaml macos-decision engine_peak_mib=260.00 MiB (272,629,760 B), ledger_sum_mib=245.19 MiB (257,099,168 B), engine_load_increment_bytes=252,707,776 B (241.00 MiB)
+      - id: result-cache
+        owner_module: model-management
+        kind: cache
+        charge: steady
+        max_bytes: 2097152
+        bounded_cache_type: BoundedProbabilityLRUCache
+        source: bounded 2.0 MiB (2,097,152 B) least-recently-used probability cache keyed by (siteId, itemDigest, contextRevision, normalizationRevision, questionDigest, language, modelTupleHash) (section 29.9.1, task 072a)

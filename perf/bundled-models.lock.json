@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "contract_version": 6,
+  "contract_version": 7,
   "manifests_release": {
     "repository": "github.com/bajor/unpolar-inference",
-    "tag": "bundled-manifests-r1-c6-r1",
-    "commit": "61c4e37ed8b656e6b4f5a9532fdc108533eb35fb"
+    "tag": "bundled-manifests-r1-c7-r1",
+    "commit": "1c6f6186e36b5fe1b3c22883f7e07c28fa06dbfd"
   },
   "models": [
     {
@@ -18,7 +18,7 @@
       "vocab_revision": "f598459767ba6c7a1a911ba839011fe49f10957f",
       "cap_mib": 858,
       "model_filename": "basal-omni-pico-Q8_0.gguf",
-      "tuple_sha256": "c58b3f21d4dccb8b1e822a5bbca9c30a959c85a8101053f419278b7ad6a1b837",
+      "tuple_sha256": "aded3aed5f3329b800ade23b85ad5b8a2113a8174fe5c197730de8c0dacb38c4",
       "manifest_filename": "macos-decision.release.json",
       "provenance_filename": "macos-decision.provenance.json",
       "files": [
@@ -53,16 +53,16 @@
         {
           "path": "macos-decision.provenance.json",
           "role": "provenance",
-          "url": "https://github.com/bajor/unpolar-inference/releases/download/bundled-manifests-r1-c6-r1/macos-decision.provenance.json",
+          "url": "https://github.com/bajor/unpolar-inference/releases/download/bundled-manifests-r1-c7-r1/macos-decision.provenance.json",
           "bytes": 1678,
-          "sha256": "457171bc31f1fef3e1859d599d2f5ff5bfe7f6c9909ff35fe37cea5beb3acedf"
+          "sha256": "f3ce611acab4af67534e265d0877d0dc68c482c194e10d5a8516f787e099e4fd"
         },
         {
           "path": "macos-decision.release.json",
           "role": "release_manifest",
-          "url": "https://github.com/bajor/unpolar-inference/releases/download/bundled-manifests-r1-c6-r1/macos-decision.release.json",
+          "url": "https://github.com/bajor/unpolar-inference/releases/download/bundled-manifests-r1-c7-r1/macos-decision.release.json",
           "bytes": 1955,
-          "sha256": "c5be0ee700dcfeed1d164193c83a1cdf3677443b455729d7808df3fa01cdb2cf"
+          "sha256": "fa6cd8e568debd645ed59f04c8a374fbaaa25d720238937d95138c0bbf03888c"
         },
         {
           "path": "tokenizer.json",
@@ -92,7 +92,7 @@
       "vocab_revision": "b516d552157f7f1cc7dab420c40be731fe468769",
       "cap_mib": 572,
       "model_filename": "pico-t-Q8_0.gguf",
-      "tuple_sha256": "c9aa90a15dae23d1a879415ad00356c37a28a8a097b99b44bb07d001b2f6ad3a",
+      "tuple_sha256": "978a4e37e3187c0f9d8413a0e40a525e65de3fd25b5481cf7fdbe08cdddc4648",
       "manifest_filename": "ios-decision.release.json",
       "provenance_filename": "ios-decision.provenance.json",
       "derivation_record_filename": "pico-t-derivation-record.json",
@@ -121,16 +121,16 @@
         {
           "path": "ios-decision.provenance.json",
           "role": "provenance",
-          "url": "https://github.com/bajor/unpolar-inference/releases/download/bundled-manifests-r1-c6-r1/ios-decision.provenance.json",
+          "url": "https://github.com/bajor/unpolar-inference/releases/download/bundled-manifests-r1-c7-r1/ios-decision.provenance.json",
           "bytes": 2211,
-          "sha256": "7243f648d2c21cb5bd5f3c014e3a49b36a6dfe4d8920f02ac2385069b11a4a36"
+          "sha256": "2136eec38b7ad0b5ea54a6abfc2ddb7faf43b73160b717965bef9aed1dfb89ee"
         },
         {
           "path": "ios-decision.release.json",
           "role": "release_manifest",
-          "url": "https://github.com/bajor/unpolar-inference/releases/download/bundled-manifests-r1-c6-r1/ios-decision.release.json",
+          "url": "https://github.com/bajor/unpolar-inference/releases/download/bundled-manifests-r1-c7-r1/ios-decision.release.json",
           "bytes": 2224,
-          "sha256": "7cda5551821a221a05035dbeb6e725f5ea47de360226bf0e96e66c09e16d0e77"
+          "sha256": "23c58a21588d902275847c6d32c0a9612b8b1932e111aa6e342fb1c49bb4ab67"
         },
         {
           "path": "pico-t-Q8_0.gguf",
@@ -142,9 +142,9 @@
         {
           "path": "pico-t-derivation-record.json",
           "role": "derivation_record",
-          "url": "https://github.com/bajor/unpolar-inference/releases/download/bundled-manifests-r1-c6-r1/pico-t-derivation-record.json",
+          "url": "https://github.com/bajor/unpolar-inference/releases/download/bundled-manifests-r1-c7-r1/pico-t-derivation-record.json",
           "bytes": 2504,
-          "sha256": "76143e5320d48d738b36a499ba8a9f1d99d1ef707be06459cb1135c645398b6f"
+          "sha256": "c021cdcb95c74d39f7018ce3708bbd9e054f6f804445e1451ecc685cd150c3a0"
         },
         {
           "path": "pico-t-tokenizer.json",

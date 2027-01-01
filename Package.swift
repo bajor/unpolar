@@ -39,7 +39,11 @@ let package = Package(
         .package(
             url: "https://github.com/x-sheep/swift-property-based.git",
             exact: "2.1.0"
-        )
+        ),
+        .package(
+            url: "https://github.com/bajor/unpolar-inference.git",
+            exact: "7.1.0"
+        ),
     ],
     targets: [
         .target(
@@ -131,19 +135,32 @@ let package = Package(
         ),
         .target(
             name: "ModelManagementDomain",
-            dependencies: ["SharedContracts"],
+            dependencies: [
+                "SharedContracts",
+                .product(name: "DecisionContract", package: "unpolar-inference"),
+                .product(name: "ModelAdmission", package: "unpolar-inference"),
+            ],
             path: "features/model-management/swift/Domain",
             swiftSettings: strictSwiftSettings
         ),
         .target(
             name: "ModelManagementAdapters",
-            dependencies: ["ModelManagementDomain", "SharedContracts"],
+            dependencies: [
+                "ModelManagementDomain",
+                "SharedContracts",
+                .product(name: "DecisionKit", package: "unpolar-inference"),
+            ],
             path: "features/model-management/swift/Adapters",
             swiftSettings: strictSwiftSettings
         ),
         .target(
             name: "ModelManagementComposition",
-            dependencies: ["ModelManagementDomain", "ModelManagementAdapters", "SharedContracts"],
+            dependencies: [
+                "ModelManagementDomain",
+                "ModelManagementAdapters",
+                "SharedContracts",
+                .product(name: "DecisionKit", package: "unpolar-inference"),
+            ],
             path: "features/model-management/swift/Composition",
             swiftSettings: strictSwiftSettings
         ),
@@ -154,6 +171,7 @@ let package = Package(
                 "ModelManagementAdapters",
                 "ModelManagementComposition",
                 "SharedContracts",
+                .product(name: "DecisionKit", package: "unpolar-inference"),
                 .product(name: "PropertyBased", package: "swift-property-based"),
             ],
             path: "features/model-management/swift/Tests",

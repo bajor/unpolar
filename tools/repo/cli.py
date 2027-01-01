@@ -50,6 +50,14 @@ from .licenses import (
     run_check_licenses_cli,
     run_gen_acknowledgements_cli,
 )
+from .model_checks import (
+    configure_check_artifact_parser,
+    configure_check_conformance_parser,
+    configure_check_models_parser,
+    run_check_artifact_cli,
+    run_check_conformance_cli,
+    run_check_models_cli,
+)
 from .model_size_audit import (
     configure_model_size_built_parser,
     run_model_size_built_cli,
@@ -256,6 +264,24 @@ def _build_parser() -> argparse.ArgumentParser:
         sub.add_parser(
             "model-size-built",
             help="Verify built iOS/macOS app archives against MODEL-02 caps and ITMS-90206 layout (Task 071a)",
+        )
+    )
+    configure_check_models_parser(
+        sub.add_parser(
+            "check-models",
+            help="Run pinned DecisionKit checks on R1 bundled default models (MODEL-04, MODEL-08, DEC-02, Task 072a)",
+        )
+    )
+    configure_check_artifact_parser(
+        sub.add_parser(
+            "check-artifact",
+            help="Run pinned DecisionKit checks on one profile artifact or payload (MODEL-05, TOK-01, Task 072a)",
+        )
+    )
+    configure_check_conformance_parser(
+        sub.add_parser(
+            "check-conformance",
+            help="Run DEC-01 conformance against pinned DecisionKit decisions serve on floor-mac (Task 072a)",
         )
     )
 
@@ -894,6 +920,9 @@ COMMANDS: dict[str, Callable[[Path, argparse.Namespace], int]] = {
     "check-traceability": run_traceability_cli,
     "fetch-artifact": run_fetch_artifact_cli,
     "model-size-built": run_model_size_built_cli,
+    "check-models": run_check_models_cli,
+    "check-artifact": run_check_artifact_cli,
+    "check-conformance": run_check_conformance_cli,
     "run-python-tests": _cmd_run_python_tests,
     "_exec-unittest": _cmd_exec_unittest,
     "check-ownership": _cmd_check_ownership,

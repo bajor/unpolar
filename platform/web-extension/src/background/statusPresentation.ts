@@ -70,16 +70,15 @@ export function formatConflictMessage(
   );
 }
 
-/** Compute the Safari toolbar badge text from a native `GetSiteStatusResponse` (Deliver 2, B7). */
-export function computeToolbarBadgeText(response: SiteStatusReply): "!" | "" {
-  return response.consentStatus !== "current" ||
-    response.modelReadiness.kind === "needsPreparation" ||
-    response.sites.some(
-      ({ status: s }) =>
-        s.kind === "paused" && (s.reason === "agreementMissing" || s.reason === "needsPreparation"),
-    )
-    ? "!"
-    : "";
+/** Compute the Safari toolbar badge text from a native `GetSiteStatusResponse` (Deliver 2, B7, 072a B3). */
+export function computeToolbarBadgeText(r: SiteStatusReply): "!" | "" {
+  let alert = r.consentStatus !== "current" || r.modelReadiness.kind === "needsPreparation";
+  for (const { status: x } of r.sites) {
+    if (x.kind !== "paused") continue;
+    if (x.reason === "locked") return "";
+    if (x.reason === "agreementMissing" || x.reason === "needsPreparation") alert = true;
+  }
+  return alert ? "!" : "";
 }
 
 /** Reflect attention badge state via `browser.action.setBadgeText`, ignoring unsupported APIs. */
@@ -87,9 +86,8 @@ export async function syncToolbarBadge(
   api: SafariExtensionApi | undefined,
   text: "!" | "",
 ): Promise<void> {
-  if (typeof api?.action?.setBadgeText !== "function") return;
   try {
-    await api.action.setBadgeText({ text });
+    await api?.action?.setBadgeText?.({ text });
   } catch {
     // Non-fatal: toolbar badge is supplementary guidance (task 023).
   }
