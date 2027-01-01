@@ -27,7 +27,7 @@ from .bundled_models import (
     fetch_bundled_models,
     load_bundled_models_lock,
 )
-from .perf_validators import BUDGETS_REL
+from .perf_validators import BUDGETS_REL, LEDGER_REL
 from .pins import DECISIONKIT_IDENTITY, DecisionKitPinSpec, check_pins
 
 VALID_PROFILES: tuple[str, ...] = ("ios-decision", "macos-decision")
@@ -210,6 +210,17 @@ def _check_budget_04_parity(root: Path, contract_dir: Path) -> list[str]:
     errors: list[str] = []
     prod_min_post = budgets.get("filter_limits", {}).get("min_post_token_allowance")
     profiles = profiles_doc.get("profiles", {})
+    ledger_path = root / LEDGER_REL
+    ledger_doc: dict[str, Any] | None = None
+    if ledger_path.is_file():
+        try:
+            loaded_ledger = yaml.safe_load(ledger_path.read_text(encoding="utf-8"))
+            if isinstance(loaded_ledger, dict):
+                ledger_doc = loaded_ledger
+        except (OSError, yaml.YAMLError) as exc:
+            errors.append(f"PERF-03: failed parsing {LEDGER_REL.as_posix()} ({exc})")
+    ledger_profiles = ledger_doc.get("profiles", {}) if isinstance(ledger_doc, dict) else {}
+
     for profile_id in VALID_PROFILES:
         prof = profiles.get(profile_id, {}) if isinstance(profiles, dict) else {}
         eng_min_post = prof.get("min_post_token_allowance")
@@ -217,6 +228,55 @@ def _check_budget_04_parity(root: Path, contract_dir: Path) -> list[str]:
             errors.append(
                 f"BUDGET-04: {BUDGETS_REL.as_posix()} filter_limits.min_post_token_allowance ({prod_min_post}) "
                 f"differs from pinned contract/profiles.yaml {profile_id} ({eng_min_post})"
+            )
+        errors.extend(_check_profile_ledger_contract_parity(profile_id, prof, ledger_profiles))
+    return errors
+
+
+def _check_profile_ledger_contract_parity(
+    profile_id: str,
+    contract_profile: Any,
+    ledger_profiles: Any,
+) -> list[str]:
+    """Verify perf/memory-ledger.yaml decision-engine charge matches pinned contract/profiles.yaml (PERF-03)."""
+    if not isinstance(contract_profile, dict) or not isinstance(ledger_profiles, dict):
+        return []
+    lprof = ledger_profiles.get(profile_id)
+    if not isinstance(lprof, dict):
+        return []
+    entries = lprof.get("entries")
+    if not isinstance(entries, list):
+        return []
+    eng_entry = next(
+        (e for e in entries if isinstance(e, dict) and str(e.get("id", "")).strip() == "decision-engine"),
+        None,
+    )
+    if eng_entry is None:
+        return [f"PERF-03: {LEDGER_REL.as_posix()} profiles.{profile_id} missing 'decision-engine' entry"]
+    errors: list[str] = []
+    peak_spec = contract_profile.get("engine_peak_mib")
+    if isinstance(peak_spec, dict):
+        peak_val = peak_spec.get("value")
+        ledger_sum_mib = peak_spec.get("ledger_sum_mib")
+        expected_mib = peak_val if isinstance(peak_val, (int, float)) else ledger_sum_mib
+        if isinstance(expected_mib, (int, float)):
+            expected_bytes = int(round(float(expected_mib) * 1_048_576))
+            actual_bytes = eng_entry.get("max_bytes")
+            if actual_bytes is None:
+                actual_bytes = eng_entry.get("ledger_sum_bytes")
+            if actual_bytes != expected_bytes:
+                errors.append(
+                    f"PERF-03: {LEDGER_REL.as_posix()} {profile_id}.decision-engine bytes ({actual_bytes}) "
+                    f"differ from pinned contract/profiles.yaml ({expected_bytes} B = {expected_mib} MiB)"
+                )
+    inc_spec = contract_profile.get("engine_load_increment_bytes")
+    if isinstance(inc_spec, dict) and isinstance(inc_spec.get("value"), int):
+        expected_inc = int(inc_spec["value"])
+        actual_inc = eng_entry.get("incremental_load_reservation_bytes")
+        if actual_inc != expected_inc:
+            errors.append(
+                f"PERF-03: {LEDGER_REL.as_posix()} {profile_id}.decision-engine.incremental_load_reservation_bytes "
+                f"({actual_inc}) differs from pinned contract/profiles.yaml ({expected_inc})"
             )
     return errors
 

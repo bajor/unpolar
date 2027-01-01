@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "record_id": "20270101-072a-floor-mobile-appex-3pid-filled-cache",
+  "recorded_at_utc": "2027-01-01T02:58:00Z",
+  "task_id": "072a",
+  "device_class": "floor-mobile",
+  "device_model": "iPad15,3",
+  "os_version": {
+    "name": "iPadOS",
+    "version": "27.2.1",
+    "build": "24B156"
+  },
+  "tool_versions": {
+    "xcode": "26.6 (17F113)",
+    "swift": "6.3.3"
+  },
+  "decisionkit_pin": {
+    "tag": "v7.1.0",
+    "revision": "3fa0dc3330182da69f47e007a0a4f72dc930c78f",
+    "contract_version": 7
+  },
+  "profile": "ios-decision",
+  "model_id": "pico-t-q8_0",
+  "n_ubatch": 64,
+  "test_symbol": "UnpolarIOSTests/UnpolarIOSDeviceFootprintTests/test072aPhysicalThreePIDHandlerPeakWithFilledCache",
+  "preparation_stamp_status": "ready",
+  "cache_fill": {
+    "entries": 4476,
+    "estimated_bytes": 2090292,
+    "cap_bytes": 2097152
+  },
+  "fresh_appex_pid_count": 3,
+  "questions_per_pid": 3,
+  "metrics_bytes": {
+    "peak_max_bytes": 114493544,
+    "peak_cap_bytes": 130023424,
+    "headroom_under_124mib_bytes": 15529880,
+    "post_unload_max_bytes": 8619656,
+    "post_unload_fragmentation_ceiling_bytes": 20971520,
+    "leftover_temp_files": 0
+  },
+  "metrics_mib": {
+    "peak_max_mib": 109.19,
+    "peak_cap_mib": 124.0,
+    "headroom_under_124mib_mib": 14.81,
+    "o07_pull_threshold_headroom_mib": 6.0,
+    "post_unload_max_mib": 8.22
+  },
+  "o07_pulled": false,
+  "outcome": "pass"
+}

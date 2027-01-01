@@ -732,30 +732,27 @@ extension SiteStatusNativeBridgeEffectSink {
         auth: ConsentStoreComposition.AuthorizationOutcome,
         modelGeneration: Int64
     ) throws(ContractDecodeError) -> NativeResponse {
+        if let extensionRuntime, let filterStores {
+            let batchContext = ExtensionBatchContext(
+                auth: auth,
+                consentAuthority: consentAuthority,
+                preferencesAuthority: preferencesAuthority,
+                decisionSettingsStore: filterStores,
+                modelGeneration: modelGeneration
+            )
+            return .warmup(try extensionRuntime.handleWarmup(req, context: batchContext))
+        }
         let rev = try preferencesAuthority.currentEffectiveRevision(
             consentRevision: auth.consentRevision, modelGeneration: modelGeneration
         )
-        guard let extensionRuntime else {
-            return .warmup(
-                WarmupResponse(
-                    requestId: req.requestId,
-                    token: req.token,
-                    readiness: modelReadinessProvider(),
-                    effectiveRevision: rev
-                )
+        return .warmup(
+            WarmupResponse(
+                requestId: req.requestId,
+                token: req.token,
+                readiness: auth.isAuthorized ? modelReadinessProvider() : .needsPreparation,
+                effectiveRevision: rev
             )
-        }
-        guard auth.isAuthorized else {
-            return .warmup(
-                WarmupResponse(
-                    requestId: req.requestId,
-                    token: req.token,
-                    readiness: .needsPreparation,
-                    effectiveRevision: rev
-                )
-            )
-        }
-        return .warmup(extensionRuntime.handleWarmup(req, effectiveRevision: rev))
+        )
     }
 
     private func handleGetSiteStatus(
@@ -925,12 +922,16 @@ extension SiteStatusNativeBridgeEffectSink {
         )
     }
 
-    private func currentStatsGeneration() -> Int64 {
-        guard let filterStores else { return 0 }
-        if case .success(.present(let record)) = filterStores.decisionSettings.read() {
+    private func currentStatsGeneration() -> Int64? {
+        guard let filterStores else { return nil }
+        switch filterStores.decisionSettings.read() {
+        case .success(.present(let record)):
             return record.statsResetGeneration
+        case .success(.absent):
+            return 0
+        case .failure:
+            return nil
         }
-        return 0
     }
 
     private static func consentStoreHealth(

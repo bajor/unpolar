@@ -30,7 +30,8 @@ profiles:
         measured_handler_peak_3pid_max_bytes: 114493544
         measured_handler_post_unload_max_bytes: 8619656
         measured_handler_headroom_under_124mib_bytes: 15529880
-        source: "pinned DecisionKit v7.1.0 contract/profiles.yaml ios-decision engine_peak_mib=110.00 MiB (115,343,360 B), ledger_sum_mib=108.41 MiB (113,674,392 B), engine_load_increment_bytes=110,690,856 B (105.56 MiB); finalized against physical floor-mobile (iPad15,3, iPadOS 27.2.1 build 24B156) 3-PID SafariWebExtensionHandler peak with filled 2.0 MiB result cache (2,090,292 B, 4,476 entries): peak_max=114,493,544 B (109.19 MiB), headroom=15,529,880 B (14.81 MiB >= 6 MiB, O07 not pulled), post_unload_max=8,619,656 B (8.22 MiB <= 20 MiB ceiling) in task 072a"
+        evidence_path: perf/evidence/072a-ios-appex-3pid-footprint.json
+        source: "pinned DecisionKit v7.1.0 contract/profiles.yaml ios-decision engine_peak_mib=110.00 MiB (115,343,360 B), ledger_sum_mib=108.41 MiB (113,674,392 B), engine_load_increment_bytes=110,690,856 B (105.56 MiB); finalized against physical floor-mobile (iPad15,3, iPadOS 27.2.1 build 24B156) 3-PID SafariWebExtensionHandler peak with filled 2.0 MiB result cache (perf/evidence/072a-ios-appex-3pid-footprint.json: 4,476 entries, 2,090,292 B): peak_max=114,493,544 B (109.19 MiB), headroom=15,529,880 B (14.81 MiB >= 6 MiB, O07 not pulled), post_unload_max=8,619,656 B (8.22 MiB <= 20 MiB ceiling) in task 072a"
       - id: result-cache
         owner_module: model-management
         kind: cache

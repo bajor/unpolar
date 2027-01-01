@@ -324,6 +324,43 @@ class Task072aEnginePinAndModelChecksTests(unittest.TestCase):
         self.assertIn("BoundedProbabilityLRUCache", ledger_text)
         self.assertIn("max_bytes: 0", ledger_text)
         self.assertIn("measured_standalone_bytes:", ledger_text)
+        self.assertIn("perf/evidence/072a-ios-appex-3pid-footprint.json", ledger_text)
+        self.assertTrue((REPO_ROOT / "perf/evidence/072a-ios-appex-3pid-footprint.json").is_file())
+
+        # Removing decision-engine while DecisionKit is pinned or handler-baseline is 0 must fail PERF-03!
+        with tempfile.TemporaryDirectory(prefix="unpolar-072a-a3-") as td:
+            ws = Path(td) / "ws"
+            ws.mkdir()
+            for rel in ("Package.resolved", "modules.yaml"):
+                shutil.copy2(REPO_ROOT / rel, ws / rel)
+            (ws / "perf").mkdir()
+            (ws / "perf/memory-ledger.yaml").write_text(
+                "schema: 1\n"
+                "memory_unit: MiB\n"
+                "profiles:\n"
+                "  ios-decision:\n"
+                "    peak_cap_mib: 124\n"
+                "    entries:\n"
+                "      - id: handler-baseline\n"
+                "        owner_module: platform-apple\n"
+                "        kind: code\n"
+                "        charge: steady\n"
+                "        max_bytes: 0\n"
+                "        source: zeroed\n"
+                "  macos-decision:\n"
+                "    peak_cap_mib: 730\n"
+                "    entries:\n"
+                "      - id: handler-baseline\n"
+                "        owner_module: platform-apple\n"
+                "        kind: code\n"
+                "        charge: steady\n"
+                "        max_bytes: 0\n"
+                "        source: zeroed\n",
+                encoding="utf-8",
+            )
+            bad_ledger = perf_validators.check_memory_ledger(ws)
+            self.assertTrue(bad_ledger.errors, "Expected PERF-03 failure when decision-engine is missing")
+            self.assertTrue(any("decision-engine" in err for err in bad_ledger.errors), bad_ledger.errors)
 
     def test_a4_no_format2_prompt_rules_copied_into_unpolar(self) -> None:
         """A4: Format-2 prompt templates and llama.cpp sources live only in DecisionKit, never copied here. @task-072a"""
