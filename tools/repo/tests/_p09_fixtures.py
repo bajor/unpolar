@@ -76,6 +76,8 @@ def _init_p09_fixture_repo(tmp_dir: Path) -> tuple[Path, str]:
     (repo / "perf").mkdir()
     shutil.copy2(REPO_ROOT / "perf/budgets.yaml", repo / "perf/budgets.yaml")
     shutil.copy2(REPO_ROOT / "perf/memory-ledger.yaml", repo / "perf/memory-ledger.yaml")
+    if (REPO_ROOT / "perf/evidence").is_dir():
+        shutil.copytree(REPO_ROOT / "perf/evidence", repo / "perf/evidence", dirs_exist_ok=True)
     shutil.copy2(REPO_ROOT / "modules.yaml", repo / "modules.yaml")
     for mod_dir in (
         "features/consent",

@@ -610,7 +610,9 @@ class Task009AffectedChangeSelectionTests(unittest.TestCase):
             # Provide valid R1 budgets and memory ledger so check-r1-performance reaches scope evaluation.
             shutil.copy2(REPO_ROOT / "perf/budgets.yaml", repo / "perf/budgets.yaml")
             shutil.copy2(REPO_ROOT / "perf/memory-ledger.yaml", repo / "perf/memory-ledger.yaml")
-            _git(repo, "add", "perf/budgets.yaml", "perf/memory-ledger.yaml")
+            if (REPO_ROOT / "perf/evidence").is_dir():
+                shutil.copytree(REPO_ROOT / "perf/evidence", repo / "perf/evidence", dirs_exist_ok=True)
+            _git(repo, "add", "perf/budgets.yaml", "perf/memory-ledger.yaml", "perf/evidence")
             _git(repo, "commit", "-m", "chore: valid perf budgets and ledger")
             perf_base = _git(repo, "rev-parse", "HEAD").stdout.strip()
 
