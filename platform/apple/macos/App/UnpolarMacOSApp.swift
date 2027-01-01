@@ -3,12 +3,12 @@ import SwiftUI
 
 private struct MacOSSettingsAgreementRedirectView: View {
     @Environment(\.openWindow) private var openWindow
+    @ObservedObject var settingsController: AppSiteSettingsController
 
     var body: some View {
-        VStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             Text("agreement.macos_settings.redirect")
                 .unpolarFont(.text)
-                .multilineTextAlignment(.center)
                 .accessibilityIdentifier("unpolar.macos.settings.agreementRedirect")
             Button("agreement.macos_settings.show_main") {
                 openWindow(id: UnpolarMacOSApp.mainWindowSceneID)
@@ -17,6 +17,14 @@ private struct MacOSSettingsAgreementRedirectView: View {
             .buttonStyle(.borderedProminent)
             .unpolarFont(.text)
             .accessibilityIdentifier("unpolar.macos.settings.showAgreementWindow")
+
+            Divider()
+                .padding(.vertical, 4)
+
+            Text("local_reset.section_title")
+                .unpolarFont(.text)
+                .fontWeight(.semibold)
+            UnpolarLocalResetControlView(settingsController: settingsController)
         }
         .padding(24)
     }
@@ -26,12 +34,11 @@ private struct MacOSSettingsAgreementRedirectView: View {
 struct UnpolarMacOSApp: App {
     static let mainWindowSceneID = "main"
 
-    private let snapshot: UnpolarAppSnapshot
     private let modelCoordinator: UnpolarAppComposition.ModelCoordinator
     private let isFixtureLaunch: Bool
     @StateObject private var agreementController: AppAgreementController
     @StateObject private var settingsController: AppSiteSettingsController
-    @State private var showingSettings = false
+    @StateObject private var modelPrepController: AppModelPreparationController
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -44,15 +51,17 @@ struct UnpolarMacOSApp: App {
         #else
             self.isFixtureLaunch = false
         #endif
-        self.snapshot = UnpolarAppComposition.makeInertSnapshot(arguments: arguments)
         self.modelCoordinator = UnpolarAppComposition.makeContainingAppCoordinator(arguments: arguments)
         let agreement = UnpolarAppComposition.makeAgreementController(arguments: arguments)
         let settings = UnpolarAppComposition.makeSiteSettingsController(arguments: arguments)
-        agreement.setOnStateChanged { [weak settings] in
+        let modelPrep = UnpolarAppComposition.makeModelPreparationController(arguments: arguments)
+        agreement.setOnStateChanged { [weak settings, weak modelPrep] in
             settings?.refresh(syncDraftInputs: false)
+            modelPrep?.refresh()
         }
         _agreementController = StateObject(wrappedValue: agreement)
         _settingsController = StateObject(wrappedValue: settings)
+        _modelPrepController = StateObject(wrappedValue: modelPrep)
     }
 
     var body: some Scene {
@@ -60,18 +69,18 @@ struct UnpolarMacOSApp: App {
             VStack {
                 switch agreementController.stage {
                 case .agreement:
-                    UnpolarAgreementView(controller: agreementController)
+                    UnpolarAgreementView(
+                        controller: agreementController,
+                        settingsController: settingsController
+                    )
                 case .onboardingSites:
                     UnpolarOnboardingSitesView(controller: agreementController)
                 case .complete:
-                    UnpolarInertStatusView(
-                        snapshot: UnpolarAppSnapshot(
-                            appGroupStatus: snapshot.appGroupStatus,
-                            consentStatus: agreementController.authorization.wireConsentStatus
-                        )
-                    ) {
-                        showingSettings = true
-                    }
+                    UnpolarAppShellView(
+                        agreementController: agreementController,
+                        settingsController: settingsController,
+                        modelPrepController: modelPrepController
+                    )
                 }
                 #if DEBUG
                     if LifecycleCanaryDebugPanel.isEnabledByLaunchArguments {
@@ -82,25 +91,18 @@ struct UnpolarMacOSApp: App {
                     }
                 #endif
             }
-            .frame(minWidth: 360, minHeight: 260)
+            .frame(minWidth: 520, minHeight: 540)
             .task(id: agreementController.isAuthorized) {
                 guard !isFixtureLaunch, agreementController.isAuthorized else { return }
                 _ = await modelCoordinator.prepareIfNeeded()
                 settingsController.refresh(syncDraftInputs: false)
+                modelPrepController.refresh()
             }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .background {
                     Task {
                         await modelCoordinator.handleSceneDidEnterBackground()
                     }
-                }
-            }
-            .sheet(isPresented: $showingSettings) {
-                UnpolarSettingsSheetContainer(
-                    controller: settingsController,
-                    agreementController: agreementController
-                ) {
-                    showingSettings = false
                 }
             }
         }
@@ -113,7 +115,7 @@ struct UnpolarMacOSApp: App {
                         agreementController: agreementController
                     )
                 } else {
-                    MacOSSettingsAgreementRedirectView()
+                    MacOSSettingsAgreementRedirectView(settingsController: settingsController)
                 }
             }
             .frame(minWidth: 520, minHeight: 540)

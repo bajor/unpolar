@@ -49,6 +49,12 @@ public enum FilterSettingsStoreComposition: Sendable {
     public typealias StoreHealth = SensitiveStoreHealth
     public typealias StateAuthority = PreferencesStateAuthority
     public typealias AuthoritativeStatus = AuthoritativeSiteStatus
+    public typealias ResetAuthority = LocalDataResetAuthority
+    public typealias ResetCachedRevisions = CachedLocalRevisions
+    public typealias ResetEntityStatus = LocalDataResetEntityStatus
+    public typealias ResetSummary = LocalDataResetSummary
+    public typealias ResetNoSpaceSummary = LocalDataResetNoSpaceSummary
+    public typealias ResetOutcome = LocalDataResetOutcome
     public static let containingAppRole: FilterSettingsWriteRole = .containingApp
     public static let extensionHandlerRole: FilterSettingsWriteRole = .extensionHandler
 
@@ -80,6 +86,17 @@ public enum FilterSettingsStoreComposition: Sendable {
                 deviceSiteStateStore: deviceSiteState,
                 importedSiteStore: importedSites,
                 catalog: catalog
+            )
+        }
+
+        public func localDataResetAuthority() -> LocalDataResetAuthority {
+            LocalDataResetAuthority(
+                filterStore: filterRevision,
+                decisionSettingsStore: decisionSettings,
+                preferencesStore: userPreferences,
+                importedSitesStore: importedSites,
+                deviceSiteStateStore: deviceSiteState,
+                inferenceStatsStore: inferenceStats
             )
         }
     }

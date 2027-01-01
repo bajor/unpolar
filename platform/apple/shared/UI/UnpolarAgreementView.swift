@@ -12,12 +12,17 @@ private enum AgreementFocusTarget: Hashable {
 /// ux-screen: agreement
 public struct UnpolarAgreementView: View {
     @ObservedObject private var controller: AppAgreementController
+    private let settingsController: AppSiteSettingsController?
     @State private var expandedDocuments: [R1LegalDocumentKind: Bool] = [:]
     @AccessibilityFocusState private var accessibilityFocus: AgreementFocusTarget?
     @FocusState private var keyboardFocus: AgreementFocusTarget?
 
-    public init(controller: AppAgreementController) {
+    public init(
+        controller: AppAgreementController,
+        settingsController: AppSiteSettingsController? = nil
+    ) {
         self.controller = controller
+        self.settingsController = settingsController
     }
 
     public var body: some View {
@@ -29,6 +34,17 @@ public struct UnpolarAgreementView: View {
                 provenanceBlock
                 documentsSection
                 acceptanceSection
+                if let settingsController {
+                    Divider()
+                        .padding(.vertical, 4)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("local_reset.section_title")
+                            .unpolarFont(.text)
+                            .fontWeight(.semibold)
+                            .accessibilityIdentifier("unpolar.agreement.localResetSection")
+                        UnpolarLocalResetControlView(settingsController: settingsController)
+                    }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20)

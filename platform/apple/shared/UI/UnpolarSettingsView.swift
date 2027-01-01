@@ -46,6 +46,7 @@ public struct UnpolarSettingsView: View {
             UnpolarSiteImportSectionView(controller: controller)
             advancedSection
             agreementSection
+            localResetSection
         }
         .formStyle(.grouped)
         .navigationTitle(Text("settings.title"))
@@ -61,7 +62,9 @@ public struct UnpolarSettingsView: View {
         ) {
             Button("agreement.withdraw.confirm_action", role: .destructive) {
                 let withdrawn = agreementController.withdrawAgreement()
-                controller.refresh(syncDraftInputs: false)
+                if !withdrawn {
+                    controller.refresh(syncDraftInputs: false)
+                }
                 accessibilityFocus = .withdrawAgreement
                 keyboardFocus = .withdrawAgreement
                 if withdrawn {
@@ -243,6 +246,17 @@ extension UnpolarSettingsView {
                 .unpolarFont(.note)
                 .foregroundStyle(.secondary)
                 .accessibilityIdentifier("unpolar.settings.agreement.footer")
+        }
+    }
+
+    private var localResetSection: some View {
+        Section {
+            UnpolarLocalResetControlView(settingsController: controller)
+        } header: {
+            Text("local_reset.section_title")
+                .unpolarFont(.text)
+                .fontWeight(.semibold)
+                .accessibilityIdentifier("unpolar.settings.localReset.section")
         }
     }
 

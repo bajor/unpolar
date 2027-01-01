@@ -299,18 +299,30 @@ extension AgreementJourneyRunner {
     }
 
     #if os(iOS)
+        @MainActor private static func isElementInSafeViewport(
+            _ element: XCUIElement,
+            in app: XCUIApplication
+        ) -> Bool {
+            guard element.exists && element.isHittable else { return false }
+            let window = app.windows.firstMatch
+            guard window.exists else { return true }
+            let frame = element.frame
+            let bounds = window.frame
+            return frame.minY >= bounds.minY + 44 && frame.maxY <= bounds.maxY - 44
+        }
+
         @MainActor private static func scrollToElement(_ app: XCUIApplication, element: XCUIElement) {
-            if element.exists && element.isHittable { return }
+            if isElementInSafeViewport(element, in: app) { return }
             let container: XCUIElement =
                 app.scrollViews.firstMatch.exists
                 ? app.scrollViews.firstMatch
                 : (app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app)
             for _ in 0..<8 {
-                if element.exists && element.isHittable { return }
+                if isElementInSafeViewport(element, in: app) { return }
                 container.swipeUp(velocity: .fast)
             }
             for _ in 0..<8 {
-                if element.exists && element.isHittable { return }
+                if isElementInSafeViewport(element, in: app) { return }
                 container.swipeDown(velocity: .fast)
             }
         }
