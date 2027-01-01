@@ -209,7 +209,9 @@ check-artifact: mac-preflight
 	$(REPO_PY) "$$@"
 
 check-conformance: mac-preflight
-	@$(REPO_PY) tools/repo check-conformance
+	@set -- tools/repo check-conformance; \
+	if [ "$(ALLOW_SMOKE_ONLY)" = "1" ]; then set -- "$$@" --allow-smoke-only; fi; \
+	$(REPO_PY) "$$@"
 
 impact:
 	@set -- tools/repo affected; \
@@ -685,7 +687,8 @@ check-all-macos:
 	@if [ -f project.yml ] || [ -f Package.swift ]; then \
 		$(MAKE) check-fast-swift && \
 		{ [ ! -f Package.swift ] || $(MAKE) check-swift PROP_BUDGET="$(PROP_BUDGET)"; } && \
-		{ [ ! -f project.yml ] || $(MAKE) check-apple; }; \
+		{ [ ! -f project.yml ] || $(MAKE) check-apple; } && \
+		{ [ ! -f perf/bundled-models.lock.json ] || $(MAKE) check-models; }; \
 	fi
 
 check-all:
@@ -700,7 +703,8 @@ check: check-all-portable
 	@if [ "$$(uname -s)" = "Darwin" ] && { [ -f project.yml ] || [ -f Package.swift ]; }; then \
 		$(MAKE) check-fast-swift && \
 		{ [ ! -f Package.swift ] || $(MAKE) check-swift PROP_BUDGET="$(PROP_BUDGET)"; } && \
-		{ [ ! -f project.yml ] || $(MAKE) check-apple; }; \
+		{ [ ! -f project.yml ] || $(MAKE) check-apple; } && \
+		{ [ ! -f perf/bundled-models.lock.json ] || $(MAKE) check-models; }; \
 	fi
 
 test: check

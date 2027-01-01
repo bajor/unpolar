@@ -37,12 +37,15 @@ public enum DecodedTimelinessOutcome: Equatable, Sendable {
 public final class InferenceRuntimeStatsAccumulator: Sendable {
     private struct AccumulatorState: Sendable {
         var resetGeneration: Int64
+        var hasObservedGeneration: Bool
         var hasLoadedPersistedForPID: Bool = false
         var persistedBaselineReadCount: Int = 0
         var writeCount: Int = 0
         var pruneCount: Int = 0
         var pendingEventsSinceFlush: Int = 0
+        var mutationSequence: UInt64 = 0
         var isDirty: Bool = false
+        var firstDirtyMonotonicSeconds: Double?
         var lastFlushMonotonicSeconds: Double?
         var latencyBuckets: [Int64] = Array(repeating: 0, count: InferenceRuntimeStats.latencyBucketCount)
         var decodedCount: Int64 = 0
@@ -64,8 +67,20 @@ public final class InferenceRuntimeStatsAccumulator: Sendable {
         var memoryCacheDropCount: Int64 = 0
         var thermalOrLowPowerPauseCount: Int64 = 0
 
+        mutating func markDirty(events: Int, now: Double) {
+            pendingEventsSinceFlush += max(0, events)
+            mutationSequence &+= 1
+            if !isDirty {
+                isDirty = true
+                if firstDirtyMonotonicSeconds == nil {
+                    firstDirtyMonotonicSeconds = now
+                }
+            }
+        }
+
         mutating func resetCounters(to generation: Int64) {
             resetGeneration = generation
+            hasObservedGeneration = true
             latencyBuckets = Array(repeating: 0, count: InferenceRuntimeStats.latencyBucketCount)
             decodedCount = 0
             totalDecodeMs = 0
@@ -84,7 +99,9 @@ public final class InferenceRuntimeStatsAccumulator: Sendable {
             memoryCacheDropCount = 0
             thermalOrLowPowerPauseCount = 0
             pendingEventsSinceFlush = 0
+            mutationSequence &+= 1
             isDirty = false
+            firstDirtyMonotonicSeconds = nil
             // Adopting a brand-new reset generation requires zero filesystem reads (`072a-bdd` B5).
             hasLoadedPersistedForPID = true
         }
@@ -169,7 +186,7 @@ public final class InferenceRuntimeStatsAccumulator: Sendable {
 
     public init(
         store: InferenceStatsFileStore,
-        initialGeneration: Int64 = 0,
+        initialGeneration: Int64? = nil,
         policy: InferenceStatsFlushPolicy = .r1Default,
         monotonicSecondsProvider: @escaping @Sendable () -> Double = {
             Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000.0
@@ -179,15 +196,23 @@ public final class InferenceRuntimeStatsAccumulator: Sendable {
         self.policy = policy
         self.monotonicSecondsProvider = monotonicSecondsProvider
         self.stateLock = OSAllocatedUnfairLock(
-            initialState: AccumulatorState(resetGeneration: max(0, initialGeneration))
+            initialState: AccumulatorState(
+                resetGeneration: max(0, initialGeneration ?? 0),
+                hasObservedGeneration: initialGeneration != nil
+            )
         )
     }
 
     /// Synchronizes `statsResetGeneration` from `DecisionSettingsRecord` with zero filesystem ops (`B5`).
+    /// Initial generation discovery on a fresh PID preserves persisted totals for that generation; only a
+    /// subsequent increase resets in-memory counters without re-reading disk.
     public func syncGeneration(_ generation: Int64?) {
         guard let generation, generation >= 0 else { return }
         stateLock.withLock { state in
-            if generation > state.resetGeneration {
+            if !state.hasObservedGeneration {
+                state.resetGeneration = generation
+                state.hasObservedGeneration = true
+            } else if generation > state.resetGeneration {
                 state.resetCounters(to: generation)
             }
         }
@@ -207,6 +232,7 @@ public final class InferenceRuntimeStatsAccumulator: Sendable {
         timeliness: DecodedTimelinessOutcome,
         isVisible: Bool
     ) {
+        let now = monotonicSecondsProvider()
         let clampedMs = max(0, durationMs)
         let bucket = InferenceRuntimeStats.latencyBucketIndex(forDurationMs: clampedMs)
         stateLock.withLock { state in
@@ -226,75 +252,38 @@ public final class InferenceRuntimeStatsAccumulator: Sendable {
             } else {
                 state.prefetchedOffScreenCount += 1
             }
-            state.pendingEventsSinceFlush += 1
-            state.isDirty = true
+            state.markDirty(events: 1, now: now)
         }
     }
 
     /// Records an expired-before-start or predictive admission drop.
     public func recordExpiredBeforeStart() {
+        let now = monotonicSecondsProvider()
         stateLock.withLock { state in
             state.expiredBeforeStartCount += 1
-            state.pendingEventsSinceFlush += 1
-            state.isDirty = true
+            state.markDirty(events: 1, now: now)
         }
     }
 
     /// Records a cache hit, miss, or eviction delta.
     public func recordCacheActivity(hits: Int64 = 0, misses: Int64 = 0, evictions: Int64 = 0) {
         guard hits > 0 || misses > 0 || evictions > 0 else { return }
+        let now = monotonicSecondsProvider()
         stateLock.withLock { state in
             state.cacheHits += max(0, hits)
             state.cacheMisses += max(0, misses)
             state.cacheEvictions += max(0, evictions)
-            state.pendingEventsSinceFlush += Int(max(0, hits) + max(0, misses))
-            state.isDirty = true
+            state.markDirty(events: Int(max(0, hits) + max(0, misses)), now: now)
         }
     }
 
     /// Consumes piggybacked `prefetchedEnteredViewportDelta` ONLY when the request revision is current (`ADR-0097`).
     public func recordPrefetchedEnteredViewport(delta: Int, isCurrentRevision: Bool) {
         guard isCurrentRevision, delta > 0 else { return }
+        let now = monotonicSecondsProvider()
         stateLock.withLock { state in
             state.prefetchedEnteredViewportCount += Int64(delta)
-            state.pendingEventsSinceFlush += delta
-            state.isDirty = true
-        }
-    }
-
-    /// Records a per-minute uncached-post cap deferral (`UndecidedReason.capReached`).
-    public func recordCapReached() {
-        stateLock.withLock { state in
-            state.capPerMinuteDeferCount += 1
-            state.pendingEventsSinceFlush += 1
-            state.isDirty = true
-        }
-    }
-
-    /// Records a local `.appex` memory-pressure cache drop or `ModelUnavailable(memory)` event.
-    public func recordMemoryCacheDrop() {
-        stateLock.withLock { state in
-            state.memoryCacheDropCount += 1
-            state.pendingEventsSinceFlush += 1
-            state.isDirty = true
-        }
-    }
-
-    /// Records a thermal or Low Power Mode pause event.
-    public func recordThermalOrLowPowerPause() {
-        stateLock.withLock { state in
-            state.thermalOrLowPowerPauseCount += 1
-            state.pendingEventsSinceFlush += 1
-            state.isDirty = true
-        }
-    }
-
-    /// Records a runtime governor step-down event.
-    public func recordGovernorStepDown() {
-        stateLock.withLock { state in
-            state.governorStepDownCount += 1
-            state.pendingEventsSinceFlush += 1
-            state.isDirty = true
+            state.markDirty(events: delta, now: now)
         }
     }
 
@@ -323,6 +312,41 @@ public struct InferenceStatsAccumulatorDiagnostics: Equatable, Sendable {
 }
 
 extension InferenceRuntimeStatsAccumulator {
+    /// Records a per-minute uncached-post cap deferral (`UndecidedReason.capReached`).
+    public func recordCapReached() {
+        let now = monotonicSecondsProvider()
+        stateLock.withLock { state in
+            state.capPerMinuteDeferCount += 1
+            state.markDirty(events: 1, now: now)
+        }
+    }
+
+    /// Records a local `.appex` memory-pressure cache drop or `ModelUnavailable(memory)` event.
+    public func recordMemoryCacheDrop() {
+        let now = monotonicSecondsProvider()
+        stateLock.withLock { state in
+            state.memoryCacheDropCount += 1
+            state.markDirty(events: 1, now: now)
+        }
+    }
+
+    /// Records a thermal or Low Power Mode pause event.
+    public func recordThermalOrLowPowerPause() {
+        let now = monotonicSecondsProvider()
+        stateLock.withLock { state in
+            state.thermalOrLowPowerPauseCount += 1
+            state.markDirty(events: 1, now: now)
+        }
+    }
+
+    /// Records a runtime governor step-down event.
+    public func recordGovernorStepDown() {
+        let now = monotonicSecondsProvider()
+        stateLock.withLock { state in
+            state.governorStepDownCount += 1
+            state.markDirty(events: 1, now: now)
+        }
+    }
     /// Piggybacked request-boundary coalesced flush (`>= 30 s` or `>= 50` events). Never throws or fails inference.
     @discardableResult
     public func flushIfDue() -> Bool {
@@ -332,8 +356,8 @@ extension InferenceRuntimeStatsAccumulator {
             if state.pendingEventsSinceFlush >= policy.minEvents {
                 return true
             }
-            if let last = state.lastFlushMonotonicSeconds {
-                return (now - last) >= policy.minIntervalSeconds
+            if let anchor = state.lastFlushMonotonicSeconds ?? state.firstDirtyMonotonicSeconds {
+                return (now - anchor) >= policy.minIntervalSeconds
             }
             return false
         }
@@ -381,22 +405,33 @@ extension InferenceRuntimeStatsAccumulator {
                 return false
             }
 
-            let snapshot = stateLock.withLock { $0.toSnapshot() }
-            guard case .success = store.write(snapshot, role: .extensionHandler) else {
+            let captured = stateLock.withLock { state in
+                (
+                    snapshot: state.toSnapshot(),
+                    seq: state.mutationSequence,
+                    events: state.pendingEventsSinceFlush
+                )
+            }
+            guard case .success = store.write(captured.snapshot, role: .extensionHandler) else {
                 return false
             }
-            if snapshot.resetGeneration > 0 {
-                store.pruneOlderGenerations(below: snapshot.resetGeneration)
+            if captured.snapshot.resetGeneration > 0 {
+                store.pruneOlderGenerations(below: captured.snapshot.resetGeneration)
             }
             stateLock.withLock { state in
                 state.writeCount += 1
-                if snapshot.resetGeneration > 0 {
+                if captured.snapshot.resetGeneration > 0 {
                     state.pruneCount += 1
                 }
                 state.lastFlushMonotonicSeconds = nowSeconds
-                if state.resetGeneration == snapshot.resetGeneration {
-                    state.pendingEventsSinceFlush = 0
-                    state.isDirty = false
+                if state.resetGeneration == captured.snapshot.resetGeneration {
+                    state.pendingEventsSinceFlush = max(0, state.pendingEventsSinceFlush - captured.events)
+                    if state.mutationSequence == captured.seq {
+                        state.isDirty = false
+                        state.firstDirtyMonotonicSeconds = nil
+                    } else {
+                        state.firstDirtyMonotonicSeconds = nowSeconds
+                    }
                 }
             }
             return true

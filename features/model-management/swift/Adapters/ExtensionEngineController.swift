@@ -1,4 +1,5 @@
 import BasalRuntime
+import CoreFoundation
 import DecisionContract
 import Foundation
 import ModelManagementDomain
@@ -173,6 +174,15 @@ public final class ExtensionEngineController: Sendable {
         }
     }
 
+    /// Darwin notification posted before the extension maps/loads weights so a Split View
+    /// containing app immediately unloads its preview engine (`072a`).
+    public static let extensionEngineLoadingNotificationName = "app.unpolar.extension-engine-loading"
+
+    /// Guaranteed post-token allowance derived from the active pinned model contract (`072a`).
+    public func recommendedMaxStateTokens() -> Int {
+        descriptorProvider()?.spec.inputContract.minPostTokenAllowance ?? 600
+    }
+
     /// Ensures the verified model tuple is loaded before running an `ItemBatch` (`B3`).
     public func ensureLoadedForBatch(
         timeoutMs: UInt64
@@ -184,6 +194,13 @@ public final class ExtensionEngineController: Sendable {
             if backend.isLoaded && backend.loadedModelTuple == target.descriptor.modelTuple {
                 return .success(target.descriptor.modelTuple)
             }
+            CFNotificationCenterPostNotification(
+                CFNotificationCenterGetDarwinNotifyCenter(),
+                CFNotificationName(Self.extensionEngineLoadingNotificationName as CFString),
+                nil,
+                nil,
+                true
+            )
             switch backend.loadPrepared(
                 descriptor: target.descriptor,
                 stamp: target.stamp,

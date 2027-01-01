@@ -408,7 +408,8 @@ extension UnpolarAppComposition {
             engine: engine,
             statsAccumulator: accumulator,
             config: config,
-            questionProvider: questionProvider
+            questionProvider: questionProvider,
+            crashMarkerRecorder: ExtensionCrashMarkerRecorder(appGroup: stores.appGroup)
         )
     }
 

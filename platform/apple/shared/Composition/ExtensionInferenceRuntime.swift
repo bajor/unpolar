@@ -7,80 +7,6 @@ import SharedContracts
 import UnpolarBundledModel
 import os
 
-/// Active question specification evaluated against `InferencePort` calibrated probabilities (`072a`, `B4`).
-public struct ActiveFilterQuestionSpec: Equatable, Sendable {
-    public let filterId: FilterId
-    public let questionId: QuestionId
-    public let promptQuestion: PromptQuestion
-    public let hidingAnswerIndices: Set<Int>
-    public let threshold: Double
-
-    public init(
-        filterId: FilterId,
-        questionId: QuestionId,
-        promptQuestion: PromptQuestion,
-        hidingAnswerIndices: Set<Int>,
-        threshold: Double = 0.5
-    ) {
-        self.filterId = filterId
-        self.questionId = questionId
-        self.promptQuestion = promptQuestion
-        self.hidingAnswerIndices = hidingAnswerIndices
-        self.threshold = threshold
-    }
-
-    public func covers(_ probabilities: [Probability]) -> Bool {
-        var total = 0.0
-        for index in hidingAnswerIndices where index >= 0 && index < probabilities.count {
-            total += probabilities[index].value
-        }
-        return total >= threshold
-    }
-}
-
-/// Platform scheduling configuration for `ExtensionInferenceRuntime` (`072a`, `ADR-0066`, `ADR-0072`).
-public struct ExtensionInferenceRuntimeConfig: Equatable, Sendable {
-    public let isMobilePlatform: Bool
-    public let warmupTimeoutMs: UInt64
-    public let maxQuestionsPerItem: Int
-    public let maxStateTokens: Int
-    public let installProcessHooks: Bool
-
-    public init(
-        isMobilePlatform: Bool,
-        warmupTimeoutMs: UInt64,
-        maxQuestionsPerItem: Int,
-        maxStateTokens: Int,
-        installProcessHooks: Bool = false
-    ) {
-        self.isMobilePlatform = isMobilePlatform
-        self.warmupTimeoutMs = warmupTimeoutMs
-        self.maxQuestionsPerItem = max(1, maxQuestionsPerItem)
-        self.maxStateTokens = max(1, maxStateTokens)
-        self.installProcessHooks = installProcessHooks
-    }
-
-    public static var platformDefault: ExtensionInferenceRuntimeConfig {
-        #if os(iOS)
-            return ExtensionInferenceRuntimeConfig(
-                isMobilePlatform: true,
-                warmupTimeoutMs: 3_000,
-                maxQuestionsPerItem: 3,
-                maxStateTokens: 600,
-                installProcessHooks: true
-            )
-        #else
-            return ExtensionInferenceRuntimeConfig(
-                isMobilePlatform: false,
-                warmupTimeoutMs: 15_000,
-                maxQuestionsPerItem: 9,
-                maxStateTokens: 1_500,
-                installProcessHooks: true
-            )
-        #endif
-    }
-}
-
 /// Process-wide `.appex` inference runtime holding the resident `DecisionEngine` behind
 /// `ModelManagementStoreComposition.ExtensionEngine`, bounded `2.0 MiB` LRU probability cache,
 /// single serial inference executor, `latestActivationToken`, sliding-minute uncached-post cap,
@@ -112,6 +38,7 @@ public final class ExtensionInferenceRuntime: Sendable {
     private let hooksLock = OSAllocatedUnfairLock(initialState: HooksState())
     private let questionProvider: QuestionProvider
     private let clockMs: @Sendable () -> Int64
+    private let crashMarkerRecorder: ExtensionCrashMarkerRecorder?
 
     public init(
         engine: ModelManagementStoreComposition.ExtensionEngine,
@@ -121,7 +48,8 @@ public final class ExtensionInferenceRuntime: Sendable {
         questionProvider: @escaping QuestionProvider = { _, _, _ in [] },
         clockMs: @escaping @Sendable () -> Int64 = {
             Int64(DispatchTime.now().uptimeNanoseconds / 1_000_000)
-        }
+        },
+        crashMarkerRecorder: ExtensionCrashMarkerRecorder? = nil
     ) {
         self.config = config
         self.engine = engine
@@ -142,6 +70,7 @@ public final class ExtensionInferenceRuntime: Sendable {
         )
         self.questionProvider = questionProvider
         self.clockMs = clockMs
+        self.crashMarkerRecorder = crashMarkerRecorder
         if config.installProcessHooks {
             installLifecycleHooks()
         }
@@ -228,7 +157,9 @@ public final class ExtensionInferenceRuntime: Sendable {
             if isSuperseded(req.token) {
                 return currentModelReadiness()
             }
-            return engine.warmup(timeoutMs: effectiveTimeoutMs)
+            return recordWithCrashMarker(.load) {
+                engine.warmup(timeoutMs: effectiveTimeoutMs)
+            }
         }
         return WarmupResponse(
             requestId: req.requestId,
@@ -241,7 +172,10 @@ public final class ExtensionInferenceRuntime: Sendable {
     /// Handles OS memory-pressure notification inside `.appex`: drops LRU cache immediately,
     /// unloads in-process engine when requested, records event, and flushes dirty stats (`ADR-0072`, `ADR-0097`).
     public func handleMemoryPressure(unloadEngine: Bool) {
-        probabilityLRU.dropAllForMemoryPressure()
+        let dropped = probabilityLRU.dropAllForMemoryPressure()
+        if dropped > 0 {
+            statsAccumulator.recordCacheActivity(evictions: Int64(dropped))
+        }
         statsAccumulator.recordMemoryCacheDrop()
         statsAccumulator.updateCacheGauges(
             currentEntries: 0,
@@ -266,29 +200,6 @@ public final class ExtensionInferenceRuntime: Sendable {
     }
 }
 
-/// Request-scoped authorities and stores passed into `ExtensionInferenceRuntime.handleItemBatch`.
-public struct ExtensionBatchContext: Sendable {
-    public let auth: ConsentStoreComposition.AuthorizationOutcome
-    public let consentAuthority: ConsentStoreComposition.Authority
-    public let preferencesAuthority: FilterSettingsStoreComposition.StateAuthority
-    public let decisionSettingsStore: FilterSettingsStoreComposition.Stores
-    public let modelGeneration: Int64
-
-    public init(
-        auth: ConsentStoreComposition.AuthorizationOutcome,
-        consentAuthority: ConsentStoreComposition.Authority,
-        preferencesAuthority: FilterSettingsStoreComposition.StateAuthority,
-        decisionSettingsStore: FilterSettingsStoreComposition.Stores,
-        modelGeneration: Int64
-    ) {
-        self.auth = auth
-        self.consentAuthority = consentAuthority
-        self.preferencesAuthority = preferencesAuthority
-        self.decisionSettingsStore = decisionSettingsStore
-        self.modelGeneration = modelGeneration
-    }
-}
-
 extension ExtensionInferenceRuntime {
     private struct SerialBatchInput {
         let req: ItemBatchRequest
@@ -296,6 +207,7 @@ extension ExtensionInferenceRuntime {
         let activeQuestions: [ActiveFilterQuestionSpec]
         let context: ExtensionBatchContext
         let initialRevision: EffectiveStateRevision
+        let arrivalMs: Int64
     }
 
     private struct SerialBatchOutcome {
@@ -308,6 +220,7 @@ extension ExtensionInferenceRuntime {
         var uncachedDecodesCompleted: Int = 0
         var latestRevision: EffectiveStateRevision
         var batchTransition: SiteStateTransition?
+        var invalidated: Bool = false
     }
 
     /// Executes `ItemBatch` through `InferencePort` with probability LRU caching, `DecisionSettings` v2
@@ -317,6 +230,7 @@ extension ExtensionInferenceRuntime {
         _ req: ItemBatchRequest,
         context: ExtensionBatchContext
     ) throws(ContractDecodeError) -> ItemBatchResponse {
+        let arrivalMs = clockMs()
         let initialRev = try context.preferencesAuthority.currentEffectiveRevision(
             consentRevision: context.auth.consentRevision,
             modelGeneration: context.modelGeneration
@@ -327,7 +241,7 @@ extension ExtensionInferenceRuntime {
         let decisionRecord = readDecisionSettings(from: context.decisionSettingsStore)
         syncRuntimeSettings(req: req, decisionRecord: decisionRecord)
 
-        guard case .ready = engine.evaluateStampStatus() else {
+        guard case .ready(let activeTuple) = engine.evaluateStampStatus() else {
             return try makeUniformBatchResponse(
                 req: req,
                 effectiveRevision: initialRev,
@@ -336,23 +250,26 @@ extension ExtensionInferenceRuntime {
             )
         }
 
-        let filterRecord = readFilterRecord(from: context.decisionSettingsStore)
         let activeQuestions = Array(
-            questionProvider(req.siteId, req.domain, filterRecord).prefix(config.maxQuestionsPerItem)
+            questionProvider(req.siteId, req.domain, readFilterRecord(from: context.decisionSettingsStore))
+                .prefix(config.maxQuestionsPerItem)
         )
+        if !activeQuestions.isEmpty {
+            let fastPath = try tryResolveAllCachedFastPath(
+                req: req, activeTuple: activeTuple, activeQuestions: activeQuestions,
+                context: context, initialRev: initialRev
+            )
+            if let fastPath {
+                finalizeStatsAndFlush(capacityEntries: decisionRecord.waitSettings.cacheEntries)
+                return fastPath
+            }
+        }
         let serialInput = SerialBatchInput(
-            req: req,
-            decisionRecord: decisionRecord,
-            activeQuestions: activeQuestions,
-            context: context,
-            initialRevision: initialRev
+            req: req, decisionRecord: decisionRecord, activeQuestions: activeQuestions,
+            context: context, initialRevision: initialRev, arrivalMs: arrivalMs
         )
         let serialOutcome = try runSerialBatch(serialInput)
-        statsAccumulator.updateCacheGauges(
-            currentEntries: probabilityLRU.count,
-            capacityEntries: decisionRecord.waitSettings.cacheEntries
-        )
-        _ = statsAccumulator.flushIfDue()
+        finalizeStatsAndFlush(capacityEntries: decisionRecord.waitSettings.cacheEntries)
         return try ItemBatchResponse(
             requestId: req.requestId,
             token: req.token,
@@ -360,6 +277,93 @@ extension ExtensionInferenceRuntime {
             results: serialOutcome.results,
             stateTransition: serialOutcome.stateTransition
         )
+    }
+
+    private func finalizeStatsAndFlush(capacityEntries: Int) {
+        statsAccumulator.updateCacheGauges(
+            currentEntries: probabilityLRU.count,
+            capacityEntries: capacityEntries
+        )
+        _ = statsAccumulator.flushIfDue()
+    }
+
+    private func tryResolveAllCachedFastPath(
+        req: ItemBatchRequest,
+        activeTuple: ModelTuple,
+        activeQuestions: [ActiveFilterQuestionSpec],
+        context: ExtensionBatchContext,
+        initialRev: EffectiveStateRevision
+    ) throws(ContractDecodeError) -> ItemBatchResponse? {
+        var resolvedResults: [BatchItemResult] = []
+        resolvedResults.reserveCapacity(req.items.count)
+        for item in req.items {
+            guard
+                let decision = tryEvaluateFromCache(
+                    item: item,
+                    siteId: req.siteId,
+                    modelTuple: activeTuple,
+                    activeQuestions: activeQuestions,
+                    recordHitOnMatch: false
+                )
+            else {
+                return nil
+            }
+            resolvedResults.append(
+                try BatchItemResult(
+                    itemId: item.itemId,
+                    sightingId: item.sightingId,
+                    contentRevision: item.contentRevision,
+                    decision: decision
+                )
+            )
+        }
+        if let invalidated = revalidateConsentAndRevision(
+            expectedRevision: req.expectedEffectiveRevision, context: context, fallbackRevision: initialRev
+        ) {
+            return try makeUniformBatchResponse(
+                req: req,
+                effectiveRevision: invalidated,
+                reason: .staleRevision,
+                stateTransition: .stopAndReveal
+            )
+        }
+        if !resolvedResults.isEmpty {
+            statsAccumulator.recordCacheActivity(hits: Int64(resolvedResults.count))
+        }
+        return try ItemBatchResponse(
+            requestId: req.requestId,
+            token: req.token,
+            effectiveRevision: initialRev,
+            results: resolvedResults,
+            stateTransition: nil
+        )
+    }
+
+    private func revalidateConsentAndRevision(
+        expectedRevision: EffectiveStateRevision,
+        context: ExtensionBatchContext,
+        fallbackRevision: EffectiveStateRevision
+    ) -> EffectiveStateRevision? {
+        let currentAuth = context.consentAuthority.currentAuthorization()
+        let currentRev =
+            (try? context.preferencesAuthority.currentEffectiveRevision(
+                consentRevision: currentAuth.consentRevision,
+                modelGeneration: context.modelGeneration
+            )) ?? fallbackRevision
+        if !currentAuth.isAuthorized || currentRev != expectedRevision {
+            return currentRev
+        }
+        return nil
+    }
+
+    private func recordWithCrashMarker<Result>(
+        _ phase: RuntimeCrashMarkerPhase,
+        _ body: () throws -> Result
+    ) rethrows -> Result {
+        if let crashMarkerRecorder {
+            return try crashMarkerRecorder.withPhase(phase, body)
+        }
+        return try body()
     }
 
     private func preflightBatch(
@@ -392,8 +396,11 @@ extension ExtensionInferenceRuntime {
         decisionRecord: FilterSettingsStoreComposition.DecisionRecord
     ) {
         let waitSettings = decisionRecord.waitSettings
-        probabilityLRU.updateMaxEntries(waitSettings.cacheEntries)
+        let evicted = probabilityLRU.updateMaxEntries(waitSettings.cacheEntries)
         statsAccumulator.syncGeneration(decisionRecord.statsResetGeneration)
+        if evicted > 0 {
+            statsAccumulator.recordCacheActivity(evictions: Int64(evicted))
+        }
         statsAccumulator.updateCacheGauges(
             currentEntries: probabilityLRU.count,
             capacityEntries: waitSettings.cacheEntries
@@ -422,7 +429,55 @@ extension ExtensionInferenceRuntime {
     private func executeBatchOnSerialQueue(
         _ input: SerialBatchInput
     ) throws(ContractDecodeError) -> SerialBatchOutcome {
-        let batchStartMs = clockMs()
+        if let early = try preflightQueuedBatch(input) { return early }
+        let loadResult = recordWithCrashMarker(.load) {
+            engine.ensureLoadedForBatch(timeoutMs: config.warmupTimeoutMs)
+        }
+        let loadedTuple: ModelTuple
+        switch loadResult {
+        case .success(let tuple):
+            loadedTuple = tuple
+        case .failure(let status):
+            return try makeLoadFailureOutcome(input, status: status)
+        }
+        if input.activeQuestions.isEmpty {
+            return try makeAllVisibleOutcome(input)
+        }
+        var results: [BatchItemResult] = []
+        results.reserveCapacity(input.req.items.count)
+        var loopState = BatchLoopState(latestRevision: input.initialRevision)
+        for item in input.req.items {
+            if loopState.invalidated {
+                results.append(try makeUndecidedResult(item, reason: .staleRevision))
+                continue
+            }
+            results.append(
+                try evaluateSingleBatchItem(
+                    item: item, input: input, loadedTuple: loadedTuple, loopState: &loopState
+                )
+            )
+        }
+        return SerialBatchOutcome(
+            effectiveRevision: loopState.latestRevision,
+            results: results,
+            stateTransition: loopState.batchTransition
+        )
+    }
+
+    private func preflightQueuedBatch(
+        _ input: SerialBatchInput
+    ) throws(ContractDecodeError) -> SerialBatchOutcome? {
+        if let invalidatedRev = revalidateConsentAndRevision(
+            expectedRevision: input.req.expectedEffectiveRevision,
+            context: input.context,
+            fallbackRevision: input.initialRevision
+        ) {
+            return SerialBatchOutcome(
+                effectiveRevision: invalidatedRev,
+                results: try makeUndecidedResults(input.req.items, reason: .staleRevision),
+                stateTransition: .stopAndReveal
+            )
+        }
         if isSuperseded(input.req.token) {
             return SerialBatchOutcome(
                 effectiveRevision: input.initialRevision,
@@ -430,44 +485,24 @@ extension ExtensionInferenceRuntime {
                 stateTransition: nil
             )
         }
-        let loadedTuple: ModelTuple
-        switch engine.ensureLoadedForBatch(timeoutMs: config.warmupTimeoutMs) {
-        case .success(let tuple):
-            loadedTuple = tuple
-        case .failure(.unavailable(.slowDevicePause)):
+        return nil
+    }
+
+    private func makeLoadFailureOutcome(
+        _ input: SerialBatchInput,
+        status: ModelManagementStoreComposition.StampStatus
+    ) throws(ContractDecodeError) -> SerialBatchOutcome {
+        if case .unavailable(.slowDevicePause) = status {
             return SerialBatchOutcome(
                 effectiveRevision: input.initialRevision,
                 results: try makeUndecidedResults(input.req.items, reason: .deferred),
                 stateTransition: nil
             )
-        case .failure:
-            return SerialBatchOutcome(
-                effectiveRevision: input.initialRevision,
-                results: try makeUndecidedResults(input.req.items, reason: .unavailable),
-                stateTransition: .stopAndReveal
-            )
-        }
-        if input.activeQuestions.isEmpty {
-            return try makeAllVisibleOutcome(input)
-        }
-
-        var results: [BatchItemResult] = []
-        results.reserveCapacity(input.req.items.count)
-        var loopState = BatchLoopState(latestRevision: input.initialRevision)
-        for item in input.req.items {
-            let result = try evaluateSingleBatchItem(
-                item: item,
-                input: input,
-                loadedTuple: loadedTuple,
-                batchStartMs: batchStartMs,
-                loopState: &loopState
-            )
-            results.append(result)
         }
         return SerialBatchOutcome(
-            effectiveRevision: loopState.latestRevision,
-            results: results,
-            stateTransition: loopState.batchTransition
+            effectiveRevision: input.initialRevision,
+            results: try makeUndecidedResults(input.req.items, reason: .unavailable),
+            stateTransition: .stopAndReveal
         )
     }
 
@@ -497,7 +532,6 @@ extension ExtensionInferenceRuntime {
         item: BatchItem,
         input: SerialBatchInput,
         loadedTuple: ModelTuple,
-        batchStartMs: Int64,
         loopState: inout BatchLoopState
     ) throws(ContractDecodeError) -> BatchItemResult {
         if isSuperseded(input.req.token) {
@@ -507,7 +541,8 @@ extension ExtensionInferenceRuntime {
             item: item,
             siteId: input.req.siteId,
             modelTuple: loadedTuple,
-            activeQuestions: input.activeQuestions
+            activeQuestions: input.activeQuestions,
+            recordHitOnMatch: true
         ) {
             return try BatchItemResult(
                 itemId: item.itemId,
@@ -516,6 +551,7 @@ extension ExtensionInferenceRuntime {
                 decision: cachedDecision
             )
         }
+        statsAccumulator.recordCacheActivity(misses: 1)
         if config.isMobilePlatform && loopState.uncachedDecodesCompleted >= 1 {
             return try makeUndecidedResult(item, reason: .deferred)
         }
@@ -523,7 +559,6 @@ extension ExtensionInferenceRuntime {
             item: item,
             input: input,
             loadedTuple: loadedTuple,
-            batchStartMs: batchStartMs,
             loopState: &loopState
         )
     }
@@ -532,11 +567,10 @@ extension ExtensionInferenceRuntime {
         item: BatchItem,
         input: SerialBatchInput,
         loadedTuple: ModelTuple,
-        batchStartMs: Int64,
         loopState: inout BatchLoopState
     ) throws(ContractDecodeError) -> BatchItemResult {
         let nowBeforeDecode = clockMs()
-        let remainingMs = item.remainingMs.milliseconds - Int(max(0, nowBeforeDecode - batchStartMs))
+        let remainingMs = item.remainingMs.milliseconds - Int(max(0, nowBeforeDecode - input.arrivalMs))
         if let rejected = try checkUncachedAdmission(
             item: item, remainingMs: remainingMs, nowMs: nowBeforeDecode, decisionRecord: input.decisionRecord
         ) {
@@ -544,23 +578,26 @@ extension ExtensionInferenceRuntime {
         }
 
         let decodeStartMs = clockMs()
-        let evaluated = decodeUncachedItem(
-            item: item, siteId: input.req.siteId, modelTuple: loadedTuple,
-            activeQuestions: input.activeQuestions
-        )
+        let evaluated = recordWithCrashMarker(.decode) {
+            decodeUncachedItem(
+                item: item,
+                siteId: input.req.siteId,
+                modelTuple: loadedTuple,
+                activeQuestions: input.activeQuestions
+            )
+        }
         let decodeDurationMs = max(1, Int(clockMs() - decodeStartMs))
         loopState.uncachedDecodesCompleted += 1
         admissionLock.withLock { $0.lastDecodeMs = decodeDurationMs }
 
-        let postAuth = input.context.consentAuthority.currentAuthorization()
-        let postRev =
-            (try? input.context.preferencesAuthority.currentEffectiveRevision(
-                consentRevision: postAuth.consentRevision,
-                modelGeneration: input.context.modelGeneration
-            )) ?? input.initialRevision
-        if !postAuth.isAuthorized || postRev != input.req.expectedEffectiveRevision {
+        if let postRev = revalidateConsentAndRevision(
+            expectedRevision: input.req.expectedEffectiveRevision,
+            context: input.context,
+            fallbackRevision: input.initialRevision
+        ) {
             loopState.latestRevision = postRev
             loopState.batchTransition = .stopAndReveal
+            loopState.invalidated = true
             return try makeUndecidedResult(item, reason: .staleRevision)
         }
         guard let decision = evaluated else {
@@ -659,7 +696,8 @@ extension ExtensionInferenceRuntime {
         item: BatchItem,
         siteId: SiteId,
         modelTuple: ModelTuple,
-        activeQuestions: [ActiveFilterQuestionSpec]
+        activeQuestions: [ActiveFilterQuestionSpec],
+        recordHitOnMatch: Bool
     ) -> ItemDecision? {
         var observations: [FilterObservation] = []
         observations.reserveCapacity(activeQuestions.count)
@@ -680,12 +718,12 @@ extension ExtensionInferenceRuntime {
             }
             observations.append(obs)
             if spec.covers(cached.probabilities) {
-                statsAccumulator.recordCacheActivity(hits: 1)
+                if recordHitOnMatch { statsAccumulator.recordCacheActivity(hits: 1) }
                 return .covered(
                     byFilterId: spec.filterId, questionId: spec.questionId, observations: observations)
             }
         }
-        statsAccumulator.recordCacheActivity(hits: 1)
+        if recordHitOnMatch { statsAccumulator.recordCacheActivity(hits: 1) }
         return .visible(observations: observations)
     }
 
@@ -723,10 +761,11 @@ extension ExtensionInferenceRuntime {
         modelTuple: ModelTuple,
         activeQuestions: [ActiveFilterQuestionSpec]
     ) -> ItemDecision? {
-        try? engine.withPrefilledState(
+        let effectiveStateTokens = min(config.maxStateTokens, engine.recommendedMaxStateTokens())
+        return try? engine.withPrefilledState(
             item: item.item,
             siteId: siteId,
-            maxStateTokens: config.maxStateTokens,
+            maxStateTokens: effectiveStateTokens,
             modelTuple: modelTuple
         ) { session in
             evaluateQuestionsInSession(
@@ -777,7 +816,7 @@ extension ExtensionInferenceRuntime {
                 language: resolvedLang,
                 modelTupleHash: modelTuple.tupleSha256
             )
-            probabilityLRU.put(
+            let evicted = probabilityLRU.put(
                 storeKey,
                 entry: ModelManagementStoreComposition.CacheEntry(
                     probabilities: answered.probabilities,
@@ -787,6 +826,9 @@ extension ExtensionInferenceRuntime {
                     keyEstimatedBytes: storeKey.estimatedBytes
                 )
             )
+            if evicted > 0 {
+                statsAccumulator.recordCacheActivity(evictions: Int64(evicted))
+            }
             if spec.covers(answered.probabilities) {
                 return .covered(
                     byFilterId: spec.filterId, questionId: spec.questionId, observations: observations)
@@ -877,9 +919,12 @@ extension ExtensionInferenceRuntime {
         }
         memorySource.resume()
 
+        Darwin.signal(SIGTERM, SIG_IGN)
         let termSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: hookQueue)
         termSource.setEventHandler { [weak self] in
             self?.handleProcessTermination()
+            Darwin.signal(SIGTERM, SIG_DFL)
+            Darwin.raise(SIGTERM)
         }
         termSource.resume()
 

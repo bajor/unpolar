@@ -710,10 +710,11 @@ extension SiteStatusNativeBridgeEffectSink {
         auth: ConsentStoreComposition.AuthorizationOutcome
     ) throws(ContractDecodeError) -> NativeResponse {
         if let extensionRuntime {
+            let isFresh = !extensionRuntime.isSuperseded(req.window.token)
             extensionRuntime.recordWindowUpdate(
                 req,
                 currentGeneration: currentStatsGeneration(),
-                authorizedAndCurrent: auth.isAuthorized
+                authorizedAndCurrent: auth.isAuthorized && isFresh
             )
         }
         return .window(

@@ -111,4 +111,43 @@ struct InferenceStatsAccumulatorTests {
         #expect(!lockedAcc.flushNowIfDirty())
         #expect(lockedAcc.currentSnapshot().decodedCount == 1)
     }
+
+    @Test(
+        "B5 restarted PID discovers non-zero generation without wiping totals and flushes after 30s @task-072a"
+    )
+    func restartedPidPreservesNonZeroGenerationAndFlushesAfterInterval() throws {
+        let dir = try makeTempDir("b5-restart-g2")
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let store = InferenceStatsFileStore(containerURL: dir)
+        let policy = InferenceStatsFlushPolicy(minIntervalSeconds: 30.0, minEvents: 50)
+        let clockSec = OSAllocatedUnfairLock<Double>(initialState: 100.0)
+
+        let pid1 = InferenceRuntimeStatsAccumulator(
+            store: store,
+            initialGeneration: 2,
+            policy: policy,
+            monotonicSecondsProvider: { clockSec.withLock { $0 } }
+        )
+        pid1.recordDecode(durationMs: 200, timeliness: .onTime, isVisible: true)
+        #expect(!pid1.flushIfDue())
+        clockSec.withLock { $0 = 131.0 }
+        #expect(pid1.flushIfDue())
+
+        // Fresh PID with unknown initialGeneration discovers gen=2 via syncGeneration without wiping g2!
+        let pid2 = InferenceRuntimeStatsAccumulator(
+            store: store,
+            policy: policy,
+            monotonicSecondsProvider: { clockSec.withLock { $0 } }
+        )
+        pid2.syncGeneration(2)
+        pid2.recordDecode(durationMs: 220, timeliness: .onTime, isVisible: true)
+        #expect(pid2.flushNowIfDirty())
+
+        guard case .success(.present(let merged)) = store.read(generation: 2) else {
+            Issue.record("Expected preserved g2 totals across PID restart")
+            return
+        }
+        #expect(merged.decodedCount == 2)
+    }
 }
