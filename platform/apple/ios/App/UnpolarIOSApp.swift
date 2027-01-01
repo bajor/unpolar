@@ -62,8 +62,8 @@ struct UnpolarIOSApp: App {
                     }
                 #endif
             }
-            .task {
-                guard !isFixtureLaunch else { return }
+            .task(id: agreementController.isAuthorized) {
+                guard !isFixtureLaunch, agreementController.isAuthorized else { return }
                 _ = await modelCoordinator.prepareIfNeeded()
                 settingsController.refresh()
             }
