@@ -65,7 +65,7 @@ struct UnpolarIOSApp: App {
             .task(id: agreementController.isAuthorized) {
                 guard !isFixtureLaunch, agreementController.isAuthorized else { return }
                 _ = await modelCoordinator.prepareIfNeeded()
-                settingsController.refresh()
+                settingsController.refresh(syncDraftInputs: false)
             }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .background {
