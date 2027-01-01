@@ -306,6 +306,7 @@ extension ExtensionInferenceRuntime {
         var latestRevision: EffectiveStateRevision
         var batchTransition: SiteStateTransition?
         var invalidated: Bool = false
+        var earliestReadyDeadlineMs: Int64?
     }
 
     /// Executes `ItemBatch` through `InferencePort` with probability LRU caching, `DecisionSettings` v2
@@ -604,6 +605,9 @@ extension ExtensionInferenceRuntime {
         }
         if didPressureInterruptLoad(since: unloadGenBeforeLoad) {
             engine.unload()
+            if let early = try preflightQueuedBatch(input) {
+                return .outcome(early)
+            }
             return .outcome(
                 SerialBatchOutcome(
                     effectiveRevision: input.initialRevision,
@@ -695,6 +699,7 @@ extension ExtensionInferenceRuntime {
             activeQuestions: input.activeQuestions,
             recordHitOnMatch: true
         ) {
+            recordReadyItemDeadline(item: item, input: input, loopState: &loopState)
             return try BatchItemResult(
                 itemId: item.itemId,
                 sightingId: item.sightingId,
@@ -706,12 +711,39 @@ extension ExtensionInferenceRuntime {
         if config.isMobilePlatform && loopState.uncachedDecodesCompleted >= 1 {
             return try makeUndecidedResult(item, reason: .deferred)
         }
+        if shouldDeferToProtectReadyDeadlines(loopState: loopState) {
+            return try makeUndecidedResult(item, reason: .deferred)
+        }
         return try decodeAndFinalizeItem(
             item: item,
             input: input,
             loadedTuple: loadedTuple,
             loopState: &loopState
         )
+    }
+
+    private func recordReadyItemDeadline(
+        item: BatchItem,
+        input: SerialBatchInput,
+        loopState: inout BatchLoopState
+    ) {
+        let clampedMs = min(item.remainingMs.milliseconds, input.decisionRecord.waitSettings.timeoutMs)
+        let deadlineMs = input.arrivalMs + Int64(clampedMs)
+        if let existing = loopState.earliestReadyDeadlineMs {
+            loopState.earliestReadyDeadlineMs = min(existing, deadlineMs)
+        } else {
+            loopState.earliestReadyDeadlineMs = deadlineMs
+        }
+    }
+
+    private func shouldDeferToProtectReadyDeadlines(loopState: BatchLoopState) -> Bool {
+        guard !config.isMobilePlatform,
+            let earliestReady = loopState.earliestReadyDeadlineMs,
+            let lastDecodeMs = admissionLock.withLock({ $0.lastDecodeMs })
+        else {
+            return false
+        }
+        return clockMs() + Int64(lastDecodeMs) > earliestReady
     }
 
     private func decodeAndFinalizeItem(
@@ -756,13 +788,19 @@ extension ExtensionInferenceRuntime {
         guard let decision = evaluated else {
             return try makeUndecidedResult(item, reason: .unavailable)
         }
-        return try applyPostDecodeTimeliness(
+        let finalized = try applyPostDecodeTimeliness(
             item: item,
             decision: decision,
             remainingMs: remainingMs,
             decodeDurationMs: decodeDurationMs,
             lateAction: input.decisionRecord.waitSettings.lateDecisionAction
         )
+        if case .covered = finalized.decision {
+            recordReadyItemDeadline(item: item, input: input, loopState: &loopState)
+        } else if case .visible = finalized.decision {
+            recordReadyItemDeadline(item: item, input: input, loopState: &loopState)
+        }
+        return finalized
     }
 
     private func checkUncachedAdmission(

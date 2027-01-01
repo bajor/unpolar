@@ -53,7 +53,7 @@ private protocol ExtensionEngineBackend: Sendable {
     func loadPrepared(
         descriptor: BundledModelDescriptor,
         stamp: DecisionContract.PreparationStamp,
-        timeoutMs: UInt64
+        deadline: MonotonicDeadline?
     ) -> ModelReadiness
     func withPrefilledState<Result>(
         item: BoundedItem,
@@ -223,8 +223,9 @@ public final class ExtensionEngineController: Sendable {
         timeoutMs: UInt64,
         shouldProceed: @Sendable () -> Bool
     ) -> ModelReadiness {
-        let startNs = DispatchTime.now().uptimeNanoseconds
-        let deadlineNs = startNs &+ (timeoutMs * 1_000_000)
+        let startNs = MonotonicDeadline.nowNanoseconds()
+        let absoluteDeadline: MonotonicDeadline? =
+            timeoutMs > 0 ? MonotonicDeadline.after(milliseconds: timeoutMs, now: startNs) : nil
         CFNotificationCenterPostNotification(
             CFNotificationCenterGetDarwinNotifyCenter(),
             CFNotificationName(Self.extensionEngineLoadingNotificationName as CFString),
@@ -232,8 +233,9 @@ public final class ExtensionEngineController: Sendable {
             nil,
             true
         )
+        let maxLockNs = startNs &+ (2_000 * 1_000_000)
         let lockDeadlineNs =
-            timeoutMs == 0 ? startNs &+ (2_000 * 1_000_000) : min(deadlineNs, startNs &+ (2_000 * 1_000_000))
+            absoluteDeadline.map { min($0.deadlineNanoseconds, maxLockNs) } ?? maxLockNs
         guard residencyLock.acquire(untilDeadlineNs: lockDeadlineNs) else {
             return .warmingUp
         }
@@ -241,22 +243,14 @@ public final class ExtensionEngineController: Sendable {
             residencyLock.release()
             return .warmingUp
         }
-        let nowNs = DispatchTime.now().uptimeNanoseconds
-        let remainingMs: UInt64
-        if timeoutMs == 0 {
-            remainingMs = 0
-        } else {
-            let remainingWholeMs = nowNs < deadlineNs ? (deadlineNs - nowNs) / 1_000_000 : 0
-            guard remainingWholeMs > 0 else {
-                residencyLock.release()
-                return .warmingUp
-            }
-            remainingMs = remainingWholeMs
+        if let absoluteDeadline, absoluteDeadline.isExpired() {
+            residencyLock.release()
+            return .warmingUp
         }
         let readiness = backend.loadPrepared(
             descriptor: target.descriptor,
             stamp: target.stamp,
-            timeoutMs: remainingMs
+            deadline: absoluteDeadline
         )
         if readiness != .ready {
             residencyLock.release()
@@ -335,10 +329,8 @@ private final class LiveExtensionEngineBackend: ExtensionEngineBackend {
     func loadPrepared(
         descriptor: BundledModelDescriptor,
         stamp: DecisionContract.PreparationStamp,
-        timeoutMs: UInt64
+        deadline: MonotonicDeadline?
     ) -> ModelReadiness {
-        let deadline: MonotonicDeadline? =
-            timeoutMs > 0 ? MonotonicDeadline.after(milliseconds: timeoutMs) : nil
         do {
             let request = try descriptor.makeLoadRequest(
                 preparationStamp: stamp,
@@ -466,7 +458,7 @@ private final class DeterministicExtensionEngineBackend: ExtensionEngineBackend 
     func loadPrepared(
         descriptor: BundledModelDescriptor,
         stamp _: DecisionContract.PreparationStamp,
-        timeoutMs _: UInt64
+        deadline _: MonotonicDeadline?
     ) -> ModelReadiness {
         if let override = onLoad(), override != .ready {
             return override
