@@ -26,13 +26,11 @@ public struct UnpolarAppShellView: View {
     public init(
         agreementController: AppAgreementController,
         settingsController: AppSiteSettingsController,
-        modelPrepController: AppModelPreparationController,
-        initialTab: UnpolarShellTab = .filters
+        modelPrepController: AppModelPreparationController
     ) {
         self.agreementController = agreementController
         self.settingsController = settingsController
         self.modelPrepController = modelPrepController
-        _selectedTab = State(initialValue: initialTab)
     }
 
     public var body: some View {
@@ -169,7 +167,7 @@ public struct UnpolarFiltersShellView: View {
                     .fontWeight(.semibold)
                     .accessibilityIdentifier("unpolar.modelPrep.errorBanner")
                 Button("model_prep.retry_button") {
-                    modelPrepController.retryPreparation()
+                    modelPrepController.startPreparation()
                     accessibilityFocus = .retryButton
                     keyboardFocus = .retryButton
                 }

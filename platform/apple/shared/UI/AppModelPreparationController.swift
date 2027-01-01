@@ -33,18 +33,15 @@ public struct ActiveModelProvenanceSummary: Equatable, Sendable {
     public let profile: String?
     public let modelId: String?
     public let tupleDigestPrefix: String?
-    public let isLiveWired: Bool
 
     public init(
         profile: String?,
         modelId: String?,
-        tupleDigestPrefix: String?,
-        isLiveWired: Bool
+        tupleDigestPrefix: String?
     ) {
         self.profile = profile
         self.modelId = modelId
         self.tupleDigestPrefix = tupleDigestPrefix
-        self.isLiveWired = isLiveWired
     }
 
     public static func fromBundledManifest(
@@ -54,8 +51,7 @@ public struct ActiveModelProvenanceSummary: Equatable, Sendable {
         return ActiveModelProvenanceSummary(
             profile: manifest?.profile,
             modelId: manifest?.modelId,
-            tupleDigestPrefix: prefix,
-            isLiveWired: false
+            tupleDigestPrefix: prefix
         )
     }
 }
@@ -121,13 +117,11 @@ public final class AppModelPreparationController: ObservableObject {
     /// Re-reads persisted `PreparationStamp` and readiness status without interrupting active work.
     public func refresh() {
         guard !isPreparing else { return }
-        if case .failed = state {
-            if Self.evaluateInitialState(stampStore: stampStore, readiness: readinessProvider()) == .ready {
-                state = .ready
-            }
+        let refreshed = Self.evaluateInitialState(stampStore: stampStore, readiness: readinessProvider())
+        if case .failed = state, refreshed != .ready {
             return
         }
-        state = Self.evaluateInitialState(stampStore: stampStore, readiness: readinessProvider())
+        state = refreshed
     }
 
     /// Starts or retries on-device model preparation via the injected `ModelPreparation` port seam.
@@ -152,11 +146,6 @@ public final class AppModelPreparationController: ObservableObject {
             }
             self.activeTask = nil
         }
-    }
-
-    /// Retries preparation after an error state (`041a` Deliver #3).
-    public func retryPreparation() {
-        startPreparation()
     }
 
     private static func evaluateInitialState(

@@ -123,28 +123,6 @@ struct FilterSettingsAtomicFileIO: Sendable {
         }
     }
 
-    func pruneAllGenerationFiles(prefix: String) {
-        guard case .available(let root) = locationProvider() else { return }
-        let sensitiveDir = sensitiveDirectoryURL(in: root)
-        guard let dir = Darwin.opendir(sensitiveDir.path) else { return }
-        defer { _ = Darwin.closedir(dir) }
-        var unlinkedAny = false
-        while let entry = Darwin.readdir(dir) {
-            let name = withUnsafePointer(to: &entry.pointee.d_name) { ptr in
-                ptr.withMemoryRebound(to: CChar.self, capacity: Int(MAXNAMLEN) + 1) { String(cString: $0) }
-            }
-            guard let gen = Self.parseGenerationNumber(fileName: name, prefix: prefix), gen >= 0 else {
-                continue
-            }
-            if Darwin.unlink(sensitiveDir.appendingPathComponent(name, isDirectory: false).path) == 0 {
-                unlinkedAny = true
-            }
-        }
-        if unlinkedAny {
-            _ = syncDirectory(sensitiveDir)
-        }
-    }
-
     /// Last-resort `unlink(2)` cleanup for a user-confirmed local reset blocked by `ENOSPC` (`041a`).
     func unlinkAllEntityFilesForNoSpaceFallback(role: FilterSettingsWriteRole) -> Bool {
         guard case .available(let root) = locationProvider() else { return false }
@@ -178,7 +156,7 @@ struct FilterSettingsAtomicFileIO: Sendable {
         return (try? outcome.get()) ?? false
     }
 
-    func pruneGenerationFiles(prefix: String, belowGeneration minKept: Int64) {
+    func pruneGenerationFiles(prefix: String, belowGeneration minKept: Int64?) {
         guard case .available(let root) = locationProvider() else { return }
         let sensitiveDir = sensitiveDirectoryURL(in: root)
         guard let dir = Darwin.opendir(sensitiveDir.path) else { return }
@@ -189,7 +167,7 @@ struct FilterSettingsAtomicFileIO: Sendable {
                 ptr.withMemoryRebound(to: CChar.self, capacity: Int(MAXNAMLEN) + 1) { String(cString: $0) }
             }
             guard let gen = Self.parseGenerationNumber(fileName: name, prefix: prefix),
-                gen >= 0, gen < minKept
+                gen >= 0, minKept.map({ gen < $0 }) ?? true
             else { continue }
             if Darwin.unlink(sensitiveDir.appendingPathComponent(name, isDirectory: false).path) == 0 {
                 unlinkedAny = true

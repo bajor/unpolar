@@ -230,13 +230,7 @@ extension AppShellJourneyRunner {
     }
 
     @MainActor private static func launchApp(args: [String]) -> XCUIApplication {
-        let app = XCUIApplication()
-        app.launchArguments = args
-        app.launch()
-        #if os(macOS)
-            app.activate()
-        #endif
-        return app
+        AgreementJourneyRunner.launchApp(args: args)
     }
 
     @MainActor private static func selectTab(_ app: XCUIApplication, labelEN: String, labelPL: String) {
@@ -251,7 +245,7 @@ extension AppShellJourneyRunner {
             app.tabs[labelPL].firstMatch,
         ]
         for candidate in candidates where candidate.exists {
-            clickOrTap(candidate)
+            AgreementJourneyRunner.clickOrTap(candidate)
             return
         }
         XCTFail("Could not find shell tab '\(labelEN)'. Hierarchy:\n\(app.debugDescription)")
@@ -262,8 +256,7 @@ extension AppShellJourneyRunner {
         timeout: TimeInterval = 10,
         _ message: @autoclosure () -> String
     ) {
-        if element.exists { return }
-        XCTAssertTrue(element.waitForExistence(timeout: timeout), message())
+        AgreementJourneyRunner.ensureExists(element, timeout: timeout, message())
     }
 
     @MainActor private static func waitForText(
@@ -273,33 +266,25 @@ extension AppShellJourneyRunner {
     ) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
-            if element.exists && readText(element).contains(expected) { return true }
+            if element.exists && AgreementJourneyRunner.readText(element).contains(expected) { return true }
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         }
-        return element.exists && readText(element).contains(expected)
+        return element.exists && AgreementJourneyRunner.readText(element).contains(expected)
     }
 
     @MainActor private static func readText(_ element: XCUIElement) -> String {
-        #if os(macOS)
-            return (element.value as? String) ?? element.label
-        #else
-            return element.label
-        #endif
+        AgreementJourneyRunner.readText(element)
     }
 
     @MainActor private static func clickOrTap(_ element: XCUIElement) {
-        #if os(macOS)
-            element.click()
-        #else
-            element.tap()
-        #endif
+        AgreementJourneyRunner.clickOrTap(element)
     }
 
     @MainActor private static func tapButton(_ app: XCUIApplication, id: String) {
         let btn = app.buttons[id].firstMatch
         scrollToElement(app, element: btn)
         ensureExists(btn, "Missing button '\(id)'")
-        clickOrTap(btn)
+        AgreementJourneyRunner.clickOrTap(btn)
     }
 
     @MainActor private static func toggleControl(_ app: XCUIApplication, id: String) {
@@ -323,32 +308,8 @@ extension AppShellJourneyRunner {
     }
 
     #if os(iOS)
-        @MainActor private static func isElementInSafeViewport(
-            _ element: XCUIElement,
-            in app: XCUIApplication
-        ) -> Bool {
-            guard element.exists && element.isHittable else { return false }
-            let window = app.windows.firstMatch
-            guard window.exists else { return true }
-            let frame = element.frame
-            let bounds = window.frame
-            return frame.minY >= bounds.minY + 44 && frame.maxY <= bounds.maxY - 44
-        }
-
         @MainActor private static func scrollToElement(_ app: XCUIApplication, element: XCUIElement) {
-            if isElementInSafeViewport(element, in: app) { return }
-            let container: XCUIElement =
-                app.scrollViews.firstMatch.exists
-                ? app.scrollViews.firstMatch
-                : (app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app)
-            for _ in 0..<8 {
-                if isElementInSafeViewport(element, in: app) { return }
-                container.swipeUp(velocity: .fast)
-            }
-            for _ in 0..<8 {
-                if isElementInSafeViewport(element, in: app) { return }
-                container.swipeDown(velocity: .fast)
-            }
+            AgreementJourneyRunner.scrollToElement(app, element: element)
         }
     #else
         @MainActor private static func scrollToElement(_ app: XCUIApplication, element: XCUIElement) {

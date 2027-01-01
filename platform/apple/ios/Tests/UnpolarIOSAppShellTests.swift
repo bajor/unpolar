@@ -53,7 +53,7 @@ struct UnpolarIOSAppShellTests {
             },
             appGroupOverride: dir
         )
-        succeedingPrep.retryPreparation()
+        succeedingPrep.startPreparation()
         try await Self.waitUntil { succeedingPrep.state == .ready }
         #expect(!succeedingPrep.needsRecoveryBanner)
     }

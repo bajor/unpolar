@@ -216,19 +216,9 @@ public struct UserPreferencesFileStore: Sendable {
     }
 
     public func resetAtomically(
-        role: FilterSettingsWriteRole,
-        cachedOrBootRevision: Int64 = 0,
-        floorTimestampMs: Int64? = nil,
-        allowNoSpaceUnlinkFallback: Bool = false
+        role: FilterSettingsWriteRole
     ) -> Result<UserPreferencesRecord, FilterSettingsStoreError> {
-        resetAtomicallyInternal(
-            options: EntityResetOptions(
-                role: role,
-                cachedOrBootRevision: cachedOrBootRevision,
-                floorTimestampMs: floorTimestampMs,
-                allowNoSpaceUnlinkFallback: allowNoSpaceUnlinkFallback
-            )
-        )
+        resetAtomicallyInternal(options: EntityResetOptions(role: role))
     }
 
     func resetAtomicallyInternal(
@@ -325,19 +315,9 @@ public struct FilterRevisionFileStore: Sendable {
     }
 
     public func resetAtomically(
-        role: FilterSettingsWriteRole,
-        cachedOrBootRevision: Int64 = 0,
-        floorTimestampMs: Int64? = nil,
-        allowNoSpaceUnlinkFallback: Bool = false
+        role: FilterSettingsWriteRole
     ) -> Result<FilterRevisionRecord, FilterSettingsStoreError> {
-        resetAtomicallyInternal(
-            options: EntityResetOptions(
-                role: role,
-                cachedOrBootRevision: cachedOrBootRevision,
-                floorTimestampMs: floorTimestampMs,
-                allowNoSpaceUnlinkFallback: allowNoSpaceUnlinkFallback
-            )
-        )
+        resetAtomicallyInternal(options: EntityResetOptions(role: role))
     }
 
     func resetAtomicallyInternal(
@@ -412,21 +392,9 @@ public struct DecisionSettingsFileStore: Sendable {
     }
 
     public func resetAtomically(
-        role: FilterSettingsWriteRole,
-        cachedOrBootRevision: Int64 = 0,
-        cachedOrBootStatsResetGeneration: Int64 = 0,
-        floorTimestampMs: Int64? = nil,
-        allowNoSpaceUnlinkFallback: Bool = false
+        role: FilterSettingsWriteRole
     ) -> Result<DecisionSettingsRecord, FilterSettingsStoreError> {
-        resetAtomicallyInternal(
-            options: EntityResetOptions(
-                role: role,
-                cachedOrBootRevision: cachedOrBootRevision,
-                cachedOrBootStatsResetGeneration: cachedOrBootStatsResetGeneration,
-                floorTimestampMs: floorTimestampMs,
-                allowNoSpaceUnlinkFallback: allowNoSpaceUnlinkFallback
-            )
-        )
+        resetAtomicallyInternal(options: EntityResetOptions(role: role))
     }
 
     func resetAtomicallyInternal(
@@ -531,19 +499,9 @@ public struct DeviceSiteStateFileStore: Sendable {
     }
 
     public func resetAtomically(
-        role: FilterSettingsWriteRole,
-        cachedOrBootRevision: Int64 = 0,
-        floorTimestampMs: Int64? = nil,
-        allowNoSpaceUnlinkFallback: Bool = false
+        role: FilterSettingsWriteRole
     ) -> Result<DeviceSiteStateRecord, FilterSettingsStoreError> {
-        resetAtomicallyInternal(
-            options: EntityResetOptions(
-                role: role,
-                cachedOrBootRevision: cachedOrBootRevision,
-                floorTimestampMs: floorTimestampMs,
-                allowNoSpaceUnlinkFallback: allowNoSpaceUnlinkFallback
-            )
-        )
+        resetAtomicallyInternal(options: EntityResetOptions(role: role))
     }
 
     func resetAtomicallyInternal(
@@ -639,19 +597,9 @@ public struct ImportedSiteRevisionFileStore: Sendable {
     }
 
     public func resetAtomically(
-        role: FilterSettingsWriteRole,
-        cachedOrBootRevision: Int64 = 0,
-        floorTimestampMs: Int64? = nil,
-        allowNoSpaceUnlinkFallback: Bool = false
+        role: FilterSettingsWriteRole
     ) -> Result<ImportedSiteRevisionRecord, FilterSettingsStoreError> {
-        resetAtomicallyInternal(
-            options: EntityResetOptions(
-                role: role,
-                cachedOrBootRevision: cachedOrBootRevision,
-                floorTimestampMs: floorTimestampMs,
-                allowNoSpaceUnlinkFallback: allowNoSpaceUnlinkFallback
-            )
-        )
+        resetAtomicallyInternal(options: EntityResetOptions(role: role))
     }
 
     func resetAtomicallyInternal(

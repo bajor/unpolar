@@ -122,11 +122,10 @@ public struct LocalDataResetAuthority: Sendable {
         floorTimestampMs: Int64 = max(1, Int64(Date().timeIntervalSince1970 * 1000))
     ) -> LocalDataResetOutcome {
         guard role == .containingApp else { return .forbiddenRole }
-        let safeFloorMs = max(1, floorTimestampMs)
 
         let filterRes = filterStore.resetAtomicallyInternal(
             options: makeOptions(
-                role: role, cachedRev: cachedRevisions.filterRevision, floorMs: safeFloorMs
+                role: role, cachedRev: cachedRevisions.filterRevision, floorMs: floorTimestampMs
             )
         )
         let decisionRes = decisionSettingsStore.resetAtomicallyInternal(
@@ -134,22 +133,22 @@ public struct LocalDataResetAuthority: Sendable {
                 role: role,
                 cachedRev: cachedRevisions.decisionSettingsRevision,
                 cachedStatsGen: cachedRevisions.statsResetGeneration,
-                floorMs: safeFloorMs
+                floorMs: floorTimestampMs
             )
         )
         let prefsRes = preferencesStore.resetAtomicallyInternal(
             options: makeOptions(
-                role: role, cachedRev: cachedRevisions.preferencesRevision, floorMs: safeFloorMs
+                role: role, cachedRev: cachedRevisions.preferencesRevision, floorMs: floorTimestampMs
             )
         )
         let importedRes = importedSitesStore.resetAtomicallyInternal(
             options: makeOptions(
-                role: role, cachedRev: cachedRevisions.importedSiteRevision, floorMs: safeFloorMs
+                role: role, cachedRev: cachedRevisions.importedSiteRevision, floorMs: floorTimestampMs
             )
         )
         let siteStateRes = deviceSiteStateStore.resetAtomicallyInternal(
             options: makeOptions(
-                role: role, cachedRev: cachedRevisions.deviceSiteStateRevision, floorMs: safeFloorMs
+                role: role, cachedRev: cachedRevisions.deviceSiteStateRevision, floorMs: floorTimestampMs
             )
         )
 

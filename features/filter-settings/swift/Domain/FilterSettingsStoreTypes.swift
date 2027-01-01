@@ -36,13 +36,8 @@ public enum MonotonicResetWatermark: Sendable {
         floorTimestampMs: Int64?
     ) -> Int64 {
         let ceiling = EffectiveStateRevision.maxSafeRevision - 1
-        let clampedSlot = max(0, min(highestSlot, ceiling))
-        let clampedCached = max(0, min(cachedOrBootRevision, ceiling))
-        if let floorTimestampMs {
-            let clampedFloor = max(1, min(floorTimestampMs, ceiling))
-            return max(clampedSlot, max(clampedCached, clampedFloor))
-        }
-        return max(clampedSlot, clampedCached)
+        let floor = floorTimestampMs.map { max(1, $0) } ?? 0
+        return min(ceiling, max(0, max(highestSlot, max(cachedOrBootRevision, floor))))
     }
 }
 
