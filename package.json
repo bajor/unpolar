@@ -9,9 +9,9 @@
     "node": ">=22.0.0 <26.0.0"
   },
   "scripts": {
-    "format:check": "prettier --check \"shared/contracts/ts/**/*.{ts,json}\" \"shared/tokens/**/*.{json,css}\" \"features/content-filtering/ts/**/*.{ts,json}\" \"platform/web-extension/**/*.{ts,json,html,css}\" \"tools/repo/web_extension_build.mjs\" \"tools/repo/css_visual_parse.mjs\" package.json tsconfig.base.json tsconfig.json .prettierrc.json eslint.config.mjs vitest.config.ts",
-    "lint": "eslint --no-inline-config \"shared/contracts/ts/**/*.ts\" \"features/content-filtering/ts/**/*.ts\" \"platform/web-extension/**/*.ts\" \"tools/repo/web_extension_build.mjs\" \"tools/repo/css_visual_parse.mjs\" \"vitest.config.ts\"",
-    "typecheck": "tsc --noEmit -p shared/contracts/ts/tsconfig.json && tsc --noEmit -p features/content-filtering/ts/tsconfig.json && tsc --noEmit -p platform/web-extension/tsconfig.json",
+    "format:check": "prettier --check \"shared/contracts/ts/**/*.{ts,json}\" \"shared/tokens/**/*.{json,css}\" \"features/content-filtering/ts/**/*.{ts,json}\" \"platform/web-extension/**/*.{ts,json,html,css}\" \"tests/e2e/**/*.{ts,json}\" \"tools/repo/web_extension_build.mjs\" \"tools/repo/css_visual_parse.mjs\" package.json tsconfig.base.json tsconfig.json .prettierrc.json eslint.config.mjs vitest.config.ts e2e.config.ts",
+    "lint": "eslint --no-inline-config \"shared/contracts/ts/**/*.ts\" \"features/content-filtering/ts/**/*.ts\" \"platform/web-extension/**/*.ts\" \"tests/e2e/**/*.ts\" \"tools/repo/web_extension_build.mjs\" \"tools/repo/css_visual_parse.mjs\" \"vitest.config.ts\" \"e2e.config.ts\"",
+    "typecheck": "tsc --noEmit -p shared/contracts/ts/tsconfig.json && tsc --noEmit -p features/content-filtering/ts/tsconfig.json && tsc --noEmit -p platform/web-extension/tsconfig.json && tsc --noEmit -p tests/e2e/tsconfig.json",
     "build:extension": "node tools/repo/web_extension_build.mjs",
     "test": "vitest run",
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run build:extension && pnpm run test"
@@ -20,11 +20,13 @@
     "@unpolar/sites": "https://github.com/bajor/unpolar-sites/releases/download/v2.1.0/unpolar-sites-v2.1.0.tgz"
   },
   "devDependencies": {
+    "@e2e-dev/mobile": "0.13.1",
     "@eslint/js": "10.0.1",
     "@stryker-mutator/core": "10.2.0",
     "@stryker-mutator/typescript-checker": "10.2.0",
     "@stryker-mutator/vitest-runner": "10.2.0",
     "@types/node": "26.6.12",
+    "e2e": "0.26.1",
     "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "eslint-plugin-functional": "10.0.1",

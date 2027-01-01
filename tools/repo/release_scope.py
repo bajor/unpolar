@@ -55,6 +55,7 @@ EXCLUDED_SOURCE_PREFIXES = (
     ".venv/",
     ".build/",
     ".swiftpm/",
+    ".e2e/",
     "node_modules/",
     "build/",
     "docs/",

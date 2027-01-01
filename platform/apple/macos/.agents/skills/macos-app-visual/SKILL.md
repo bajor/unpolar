@@ -8,6 +8,8 @@ description: "Visual review of unpolar macOS app screenshots and Safari Web Exte
 Per-app visual review skill for the macOS app (`UnpolarMacOS` + `UnpolarMacOSSafariExtension`, task `P12`, `SKL-02`). Runs `make visual-check` first, captures every existing R1 macOS screen (`UnpolarInertStatusView` in light and dark mode with native `Font.TextStyle` per `P11 Deliver item 1`'s `MacOSX26.5.sdk` clarification) and the Safari Web Extension popup (`popup.html` + `tokens.css` + `popup.css` in light/dark at `16px` default and `32px` largest text size), generates blurred squint-test copies, and emits one structured visual report (`macos-app-visual-report.json` + `macos-app-visual-report.md`).
 
 > **Scope boundary:** This skill reviews **visual design and layout** against the six P12 criteria only. UX behavior, native-first control justification, and accessibility-tree journeys belong exclusively to `macos-app-ux` (task `P10`). Do not invent style rules beyond the six P12 criteria.
+>
+> **When to run (relevance gate):** Run only on tickets that change `platform/apple/macos`, `platform/apple/shared/UI`, `shared/tokens`, or macOS Safari extension UI/CSS. Skip on docs, tooling, CI, iOS-only, pure domain/SwiftPM, or E2E harness-only tickets.
 
 ## Launch
 

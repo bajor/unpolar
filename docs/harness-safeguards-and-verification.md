@@ -90,10 +90,13 @@ performance skill drafts are not R1 prerequisites.
 | `make check-hygiene` | Run pinned `bajor/github-workflows` `HYG-01` secrets and repo-hygiene checks |
 | `make check-workflows` | Validate GitHub Actions workflow YAML and `actionlint` |
 | `make check-apple` | Run macOS/iOS Simulator builds, unit tests, and product audits on macOS |
+| `make check-pre-push-apple` | Change-scoped macOS pre-push dispatcher (runs Swift, Apple, and model checks only when affected) |
+| `make check-e2e` | Change-scoped local `pre-push` `npx e2e` suite (`SMK-02`, Stage `P` only; skipped when no app/E2E files changed) |
+| `make check-e2e-ios` | Run local iOS `npx e2e` behavioral suite against `UnpolarIOS` (`SMK-02`) |
 | `make check-ux-reports` | Run per-app `ios-app-ux` and `macos-app-ux` verification reports |
 | `make check-r1-performance` | Validate `PERF-03` memory ledger and `PERF-09` R1 performance history |
 | `make check-perf-reports` | Advisory `PERF-12` check verifying `unpolar-performance` covers `HEAD` |
-| `make check` | Full local pre-push gate (portable checks, `CHG-01`, `BDD-01`, `HYG-01`, workflows, Apple on macOS) |
+| `make check` | Local pre-push gate (portable checks, `CHG-01`, `BDD-01`, `HYG-01`, workflows, and change-scoped Apple/Swift/model checks on macOS) |
 | `make policy-gate` | Preview `POL-01` protected-path matches against `origin/main` |
 
 Direct `tools/repo` entry points used by these checks and hooks:
@@ -106,3 +109,4 @@ Direct `tools/repo` entry points used by these checks and hooks:
 - `tools/repo check-skills` and `tools/repo gen-skill-links` (`SKL-01` and `GEN-01` skill discovery)
 - `tools/repo sync-architecture` (verify or refresh read-only `docs/architecture/`)
 - `tools/repo check-changelog`, `tools/repo check-behavioral-coverage`, and `tools/repo check-traceability` (`CHG-01`, `BDD-01`, `TRACE-01`, and `TINV-01`)
+- `tools/repo check-pre-push-apple` and `tools/repo check-e2e` (change-scoped macOS pre-push Apple/Swift/model and `SMK-02` E2E dispatchers)

@@ -16,6 +16,7 @@ Product-local R1 verification skill for `github.com/bajor/unpolar` (gate `PERF-0
 
 - **Gated branches/runs:** `main`, `nightly`, `release`, `perf/*`, and `bump/*`.
 - **R1 informational slowdown policy (ADR-0073):** In R1, slowdown deltas past `max_regression_pct` are recorded and reported informationally (requiring `cause` attribution) and **never block merging**. Merge-blocking enforcement on larger regressions past `max_regression_pct` (while still allowing small deviations within tolerance) moves to R2 card `PERF-R2-01`.
+- **When to run (relevance gate):** Run physical `floor-mobile` benchmarks **only** on `main`, `nightly`, `release`, `perf/*`, and `bump/*` runs or tickets that actually touch `perf/`, `device_perf: true` modules, model/inference hot paths, or Apple runtime lifecycle. Skip physical device execution completely on unrelated feature, tooling, E2E harness, CI, skills, or docs-only tickets.
 - **Exclusions:** `docs-only` changes (every changed path owned exclusively by module `docs`) report `PERF-09: not-applicable` and require zero device runs. Never blocks local `pre-push` on ordinary feature PRs.
 - **No simulator substitution, no CI deferral:** If neither physical `iPhone Air` (`iPhone18,4`) nor physical `iPad Air M3` (`iPad15,3`) is available, unlocked, and signed on a perf-gated run, report **blocked** and fail the run. Never report pass for a missing `floor-mobile` measurement.
 

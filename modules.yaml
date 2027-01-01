@@ -18,6 +18,7 @@ root_set:
   - eslint.config.*
   - tsconfig*.json
   - vitest.config.ts
+  - e2e.config.ts
   - .claude/**
   - .codex/**
   - .agents/**
@@ -148,6 +149,14 @@ modules:
     path: performance
     kind: docs
     languages: []
+    depends_on: []
+    requirements: []
+    release: R1
+    device_perf: false
+  - id: e2e
+    path: tests/e2e
+    kind: tool
+    languages: [typescript]
     depends_on: []
     requirements: []
     release: R1

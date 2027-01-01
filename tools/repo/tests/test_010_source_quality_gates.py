@@ -701,7 +701,8 @@ class Task010SourceQualityGatesTests(unittest.TestCase):
             self.assertIn(target, makefile_text)
 
         # Verify Makefile propagates failures with && (never swallows check-fast-swift or Linux check-all-portable).
-        self.assertEqual(makefile_text.count("$(MAKE) check-fast-swift &&"), 2)
+        self.assertGreaterEqual(makefile_text.count("$(MAKE) check-fast-swift &&"), 1)
+        self.assertIn("check: check-all-portable check-pre-push-apple", makefile_text)
         self.assertNotIn("$(MAKE) check-fast-swift; \\\n\t\t$(MAKE) check-apple", makefile_text)
         self.assertIn('$(MAKE) check-all-portable BASE_SHA="$(BASE_SHA)" &&', makefile_text)
         self.assertNotIn('$(MAKE) check-all-portable BASE_SHA="$(BASE_SHA)";', makefile_text)

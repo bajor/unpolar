@@ -17,7 +17,7 @@ CATALOG_REL_PATH = "docs/agents-rules-catalog.yaml"
 ENFORCEMENT_REL_PATH = f"{TARGET_DIR}/20-enforcement.md"
 VALID_CLASSIFICATIONS: frozenset[str] = frozenset({"automated", "later_task", "judgment"})
 IGNORED_TOP_DIRS: frozenset[str] = frozenset(
-    {".git", ".venv", ".agents", ".claude", ".entire", "node_modules", "build", ".build", ".swiftpm"}
+    {".git", ".venv", ".agents", ".claude", ".entire", ".e2e", "node_modules", "build", ".build", ".swiftpm"}
 )
 TABLE_ONLY_ROOT_SECTIONS: frozenset[str] = frozenset({"Commands"})
 NESTED_METADATA_PREFIXES: tuple[str, ...] = (

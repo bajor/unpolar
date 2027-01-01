@@ -8,6 +8,8 @@ description: "Visual review of unpolar iOS/iPadOS app screenshots and Safari Web
 Per-app visual review skill for the iOS/iPadOS app (`UnpolarIOS` + `UnpolarIOSSafariExtension`, task `P12`, `SKL-02`). Runs `make visual-check` first, captures every existing R1 screen and the Safari extension popup across iPhone and iPad (using iOS Simulators recorded as `simulated` per `ADR-0078` when physical capture is unavailable), light and dark mode, default (`L`) and largest accessibility text size (`AccessibilityXXXL` / `32px`), generates blurred squint-test copies, and emits one structured visual report (`ios-app-visual-report.json` + `ios-app-visual-report.md`).
 
 > **Scope boundary:** This skill reviews **visual design and layout** against the six P12 criteria only. UX behavior, native-first control justification, and accessibility-tree journeys belong exclusively to `ios-app-ux` (task `P10`). Do not invent style rules beyond the six P12 criteria.
+>
+> **When to run (relevance gate):** Run only on tickets that change `platform/apple/ios`, `platform/apple/shared/UI`, `shared/tokens`, or iOS Safari extension UI/CSS. Skip on docs, tooling, CI, macOS-only, pure domain/SwiftPM, or E2E harness-only tickets.
 
 ## Launch
 

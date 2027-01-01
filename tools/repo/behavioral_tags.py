@@ -16,6 +16,7 @@ IGNORED_DIRS: frozenset[str] = frozenset(
         "node_modules",
         ".build",
         ".swiftpm",
+        ".e2e",
         "build",
         "docs",
         ".agents",

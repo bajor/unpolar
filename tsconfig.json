@@ -12,12 +12,14 @@
   },
   "include": [
     "vitest.config.ts",
+    "e2e.config.ts",
     "shared/contracts/ts/src/**/*.ts",
     "shared/contracts/ts/test/**/*.ts",
     "features/content-filtering/ts/src/**/*.ts",
     "features/content-filtering/ts/test/**/*.ts",
     "platform/web-extension/src/**/*.ts",
-    "platform/web-extension/test/**/*.ts"
+    "platform/web-extension/test/**/*.ts",
+    "tests/e2e/**/*.ts"
   ],
   "exclude": ["node_modules", "**/dist/**", "build"]
 }

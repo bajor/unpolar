@@ -920,3 +920,35 @@ rules:
   rule: "<!-- entire-agent:begin --> Read .entire/agent-guide.md for this repository's workflow, source inspection, and verification guidance. @.entire/agent-guide.md <!-- entire-agent:end -->"
   classification: judgment
   skill: simplicity-and-reuse
+- id: e2e-01
+  file: tests/e2e/AGENTS.md
+  section: Layers & dependencies
+  rule: 'Depends on nothing (`depends_on: []`, `DEP-01`); never imported by app, feature, shared, or extension modules (`REL-01`).'
+  classification: automated
+  gate: DEP-01
+  command: make check-fast
+  stage: C P B
+- id: e2e-02
+  file: tests/e2e/AGENTS.md
+  section: Local red lines
+  rule: 'Keep `tests/e2e/**/*.e2e.ts` excluded from Vitest and GitHub Actions CI (`GEN-01`, `SMK-02` Stage `P` only); pure helper tests live in `tests/e2e/helpers/*.test.ts`.'
+  classification: automated
+  gate: GEN-01
+  command: make check-hooks-and-ci
+  stage: C P B
+- id: e2e-03
+  file: tests/e2e/AGENTS.md
+  section: Local red lines
+  rule: 'Use synthetic fixtures only; never commit model-provider tokens, personal accounts, or real user text into tests or replay caches (`HYG-01`).'
+  classification: automated
+  gate: HYG-01
+  command: make check-fast
+  stage: C P B
+- id: e2e-04
+  file: tests/e2e/AGENTS.md
+  section: Local red lines
+  rule: 'Never treat a screenshot alone as a behavioral assertion; assert visible user-facing UI outcomes and persisted state across relaunch (`ADR-0079`).'
+  classification: automated
+  gate: SMK-02
+  command: make check-e2e
+  stage: P

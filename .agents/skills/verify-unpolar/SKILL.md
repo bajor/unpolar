@@ -14,6 +14,15 @@ tasks append features as they land before task `061` finalizes the runbook.
 Never weaken assertions, invent unbuilt screens, or accept a screenshot or
 process launch alone as behavioral evidence.
 
+## When to Run (Relevance Gate)
+
+Run `verify-unpolar` (`make apple-test`, `make apple-smoke`) **only** on tickets
+that change Apple app UI, lifecycle, Safari Web Extension, Swift native bridge,
+`project.yml` / `Unpolar.xcodeproj`, or bundled model/inference behavior. **Skip
+it completely** on docs-only, CI/workflow, Python tooling (`tools/repo/**`),
+skills-only, or pure non-Apple TypeScript tickets; do not run Simulator or
+physical device builds when no Apple target is affected.
+
 ## Launch
 
 Run from the root of `github.com/bajor/unpolar` on macOS with full Xcode:
