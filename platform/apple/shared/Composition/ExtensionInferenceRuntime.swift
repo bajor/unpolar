@@ -555,10 +555,9 @@ extension ExtensionInferenceRuntime {
         var results: [BatchItemResult] = []
         results.reserveCapacity(input.req.items.count)
         var loopState = BatchLoopState(latestRevision: input.initialRevision)
-        if !config.isMobilePlatform {
-            seedReadyDeadlinesFromCacheHits(input: input, loadedTuple: loadedTuple, loopState: &loopState)
-        }
-        for item in input.req.items {
+        let preResolvedHits = preResolveBatchCacheHits(
+            input: input, loadedTuple: loadedTuple, loopState: &loopState)
+        for (idx, item) in input.req.items.enumerated() {
             if loopState.invalidated {
                 results.append(try makeUndecidedResult(item, reason: .staleRevision))
                 continue
@@ -569,7 +568,11 @@ extension ExtensionInferenceRuntime {
             }
             results.append(
                 try evaluateSingleBatchItem(
-                    item: item, input: input, loadedTuple: loadedTuple, loopState: &loopState
+                    item: item,
+                    preResolvedDecision: preResolvedHits[idx],
+                    input: input,
+                    loadedTuple: loadedTuple,
+                    loopState: &loopState
                 )
             )
         }
@@ -688,6 +691,7 @@ extension ExtensionInferenceRuntime {
 
     private func evaluateSingleBatchItem(
         item: BatchItem,
+        preResolvedDecision: ItemDecision?,
         input: SerialBatchInput,
         loadedTuple: ModelTuple,
         loopState: inout BatchLoopState
@@ -695,7 +699,16 @@ extension ExtensionInferenceRuntime {
         if isSuperseded(input.req.token) {
             return try makeUndecidedResult(item, reason: .superseded)
         }
-        if let cachedDecision = tryEvaluateFromCache(
+        if let readyDecision = preResolvedDecision {
+            statsAccumulator.recordCacheActivity(hits: 1)
+            return try BatchItemResult(
+                itemId: item.itemId,
+                sightingId: item.sightingId,
+                contentRevision: item.contentRevision,
+                decision: readyDecision
+            )
+        }
+        if let hitDecision = tryEvaluateFromCache(
             item: item,
             siteId: input.req.siteId,
             modelTuple: loadedTuple,
@@ -707,13 +720,10 @@ extension ExtensionInferenceRuntime {
                 itemId: item.itemId,
                 sightingId: item.sightingId,
                 contentRevision: item.contentRevision,
-                decision: cachedDecision
+                decision: hitDecision
             )
         }
         statsAccumulator.recordCacheActivity(misses: 1)
-        if config.isMobilePlatform && loopState.uncachedDecodesCompleted >= 1 {
-            return try makeUndecidedResult(item, reason: .deferred)
-        }
         return try decodeAndFinalizeItem(
             item: item,
             input: input,
@@ -722,32 +732,40 @@ extension ExtensionInferenceRuntime {
         )
     }
 
-    private func seedReadyDeadlinesFromCacheHits(
+    private func preResolveBatchCacheHits(
         input: SerialBatchInput,
         loadedTuple: ModelTuple,
         loopState: inout BatchLoopState
-    ) {
+    ) -> [ItemDecision?] {
+        var resolved: [ItemDecision?] = []
+        resolved.reserveCapacity(input.req.items.count)
+        let nowMs = clockMs()
         for item in input.req.items {
-            guard
-                tryEvaluateFromCache(
-                    item: item,
-                    siteId: input.req.siteId,
-                    modelTuple: loadedTuple,
-                    activeQuestions: input.activeQuestions,
-                    recordHitOnMatch: false
-                ) != nil
-            else { continue }
-            recordReadyItemDeadline(item: item, input: input, loopState: &loopState)
+            let decision = tryEvaluateFromCache(
+                item: item,
+                siteId: input.req.siteId,
+                modelTuple: loadedTuple,
+                activeQuestions: input.activeQuestions,
+                recordHitOnMatch: false
+            )
+            if decision != nil {
+                recordReadyItemDeadline(item: item, input: input, loopState: &loopState, nowMs: nowMs)
+            }
+            resolved.append(decision)
         }
+        return resolved
     }
 
     private func recordReadyItemDeadline(
         item: BatchItem,
         input: SerialBatchInput,
-        loopState: inout BatchLoopState
+        loopState: inout BatchLoopState,
+        nowMs: Int64? = nil
     ) {
         let clampedMs = min(item.remainingMs.milliseconds, input.decisionRecord.waitSettings.timeoutMs)
         let deadlineMs = input.arrivalMs + Int64(clampedMs)
+        let currentNowMs = nowMs ?? clockMs()
+        guard deadlineMs > currentNowMs else { return }
         if let existing = loopState.earliestReadyDeadlineMs {
             loopState.earliestReadyDeadlineMs = min(existing, deadlineMs)
         } else {
@@ -775,11 +793,12 @@ extension ExtensionInferenceRuntime {
         let clampedRemaining = min(
             item.remainingMs.milliseconds, input.decisionRecord.waitSettings.timeoutMs)
         let remainingMs = clampedRemaining - Int(max(0, nowBeforeDecode - input.arrivalMs))
+        let shouldYieldBatch =
+            (config.isMobilePlatform && loopState.uncachedDecodesCompleted >= 1)
+            || shouldDeferToProtectReadyDeadlines(loopState: loopState)
         if let rejected = try checkUncachedAdmission(
             item: item, remainingMs: remainingMs, nowMs: nowBeforeDecode,
-            decisionRecord: input.decisionRecord,
-            deferIfReadyDeadlineAtRisk: shouldDeferToProtectReadyDeadlines(
-                loopState: loopState)
+            decisionRecord: input.decisionRecord, deferIfBatchShouldYield: shouldYieldBatch
         ) {
             return rejected
         }
@@ -811,16 +830,15 @@ extension ExtensionInferenceRuntime {
             return try makeUndecidedResult(item, reason: .unavailable)
         }
         let finalized = try applyPostDecodeTimeliness(
-            item: item,
-            decision: decision,
-            remainingMs: remainingMs,
+            item: item, decision: decision, remainingMs: remainingMs,
             decodeDurationMs: decodeDurationMs,
             lateAction: input.decisionRecord.waitSettings.lateDecisionAction
         )
-        if case .covered = finalized.decision {
+        switch finalized.decision {
+        case .covered, .visible:
             recordReadyItemDeadline(item: item, input: input, loopState: &loopState)
-        } else if case .visible = finalized.decision {
-            recordReadyItemDeadline(item: item, input: input, loopState: &loopState)
+        case .undecided:
+            break
         }
         return finalized
     }
@@ -830,13 +848,13 @@ extension ExtensionInferenceRuntime {
         remainingMs: Int,
         nowMs: Int64,
         decisionRecord: FilterSettingsStoreComposition.DecisionRecord,
-        deferIfReadyDeadlineAtRisk: Bool
+        deferIfBatchShouldYield: Bool
     ) throws(ContractDecodeError) -> BatchItemResult? {
         let admission = evaluateUncachedAdmission(
             remainingMs: remainingMs,
             nowMs: nowMs,
             decisionRecord: decisionRecord,
-            deferOnAdmit: deferIfReadyDeadlineAtRisk
+            deferOnAdmit: deferIfBatchShouldYield
         )
         switch admission {
         case .expiredBeforeStart, .predictiveDrop:
@@ -846,7 +864,7 @@ extension ExtensionInferenceRuntime {
             statsAccumulator.recordCapReached()
             return try makeUndecidedResult(item, reason: .capReached)
         case .admit:
-            if deferIfReadyDeadlineAtRisk {
+            if deferIfBatchShouldYield {
                 return try makeUndecidedResult(item, reason: .deferred)
             }
             return nil
