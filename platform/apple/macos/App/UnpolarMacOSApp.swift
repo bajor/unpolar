@@ -27,17 +27,27 @@ struct UnpolarMacOSApp: App {
     static let mainWindowSceneID = "main"
 
     private let snapshot: UnpolarAppSnapshot
+    private let modelCoordinator: UnpolarAppComposition.ModelCoordinator
+    private let isFixtureLaunch: Bool
     @StateObject private var agreementController: AppAgreementController
     @StateObject private var settingsController: AppSiteSettingsController
     @State private var showingSettings = false
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         #if DEBUG
             PreInferenceFixtureBridgeStub.applyLaunchArguments()
         #endif
-        self.snapshot = UnpolarAppComposition.makeInertSnapshot()
-        let agreement = UnpolarAppComposition.makeAgreementController()
-        let settings = UnpolarAppComposition.makeSiteSettingsController()
+        let arguments = ProcessInfo.processInfo.arguments
+        #if DEBUG
+            self.isFixtureLaunch = arguments.contains("--unpolar-fixture-mode")
+        #else
+            self.isFixtureLaunch = false
+        #endif
+        self.snapshot = UnpolarAppComposition.makeInertSnapshot(arguments: arguments)
+        self.modelCoordinator = UnpolarAppComposition.makeContainingAppCoordinator(arguments: arguments)
+        let agreement = UnpolarAppComposition.makeAgreementController(arguments: arguments)
+        let settings = UnpolarAppComposition.makeSiteSettingsController(arguments: arguments)
         agreement.setOnStateChanged { [weak settings] in
             settings?.refresh(syncDraftInputs: false)
         }
@@ -73,6 +83,18 @@ struct UnpolarMacOSApp: App {
                 #endif
             }
             .frame(minWidth: 360, minHeight: 260)
+            .task {
+                guard !isFixtureLaunch else { return }
+                _ = await modelCoordinator.prepareIfNeeded()
+                settingsController.refresh()
+            }
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .background {
+                    Task {
+                        await modelCoordinator.handleSceneDidEnterBackground()
+                    }
+                }
+            }
             .sheet(isPresented: $showingSettings) {
                 UnpolarSettingsSheetContainer(
                     controller: settingsController,

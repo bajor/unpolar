@@ -390,7 +390,12 @@ class Task030TransactionalStoreSelectionTests(unittest.TestCase):
 
         resolved = json.loads((REPO_ROOT / "Package.resolved").read_text(encoding="utf-8"))
         pins = resolved.get("pins", [])
-        self.assertEqual([pin["identity"] for pin in pins], ["swift-property-based"])
+        pin_identities = {pin["identity"] for pin in pins}
+        self.assertTrue(
+            pin_identities <= {"swift-property-based", "unpolar-inference"},
+            f"Unexpected store/third-party pins in Package.resolved: {sorted(pin_identities)}",
+        )
+        self.assertIn("swift-property-based", pin_identities)
 
         import_re = re.compile(r"^\s*(?:public\s+)?import\s+([A-Za-z_]\w*)", re.MULTILINE)
         internal_allowed = {

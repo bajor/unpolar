@@ -23,4 +23,10 @@ final class UnpolarIOSBundledModelTests: XCTestCase {
     @MainActor func testB3ContainingAppAndExtensionMmapSameReadOnlyBundledModelOnIPadOS() async throws {
         try await BundledModelMmapRunner.runB3CrossProcessReadOnlyMmap(in: self, config: config)
     }
+
+    /// @device @task-072a @REQ-LOCAL-INFERENCE @REQ-DEVICE-FLOOR
+    /// @entry-platform-apple-ios-20270101-01 @entry-perf-20270101-01
+    @MainActor func test072aPhysicalThreePIDHandlerPeakWithFilledCache() async throws {
+        try await BundledModelMmapRunner.run072aThreePIDHandlerPeak(in: self, config: config)
+    }
 }

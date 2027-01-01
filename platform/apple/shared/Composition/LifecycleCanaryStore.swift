@@ -209,6 +209,11 @@
             requestId: String,
             statusReq: GetSiteStatusRequest
         ) -> NativeBridgeOutcome? {
+            if let peakOutcome = ExtensionFootprintCanary.handleExtensionRequest(
+                requestId: requestId, request: statusReq, appGroupOverride: appGroupOverride
+            ) {
+                return peakOutcome
+            }
             if let mmapOutcome = BundledModelMmapCanary.handleExtensionRequest(
                 requestId: requestId, request: statusReq, appGroupOverride: appGroupOverride
             ) {

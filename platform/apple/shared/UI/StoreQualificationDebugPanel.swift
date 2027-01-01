@@ -70,6 +70,20 @@
                 }
             }
             .padding(.top, 8)
+            .task {
+                if ProcessInfo.processInfo.arguments.contains("--unpolar-072a-prepare") {
+                    let coordinator = UnpolarAppComposition.makeContainingAppCoordinator()
+                    let outcome = await coordinator.prepareIfNeeded()
+                    switch outcome {
+                    case .ready(let identity):
+                        statusText = "unpolar-072a-prep:ready:\(identity.modelId):\(identity.nUbatch)"
+                    case .locked:
+                        statusText = "unpolar-072a-prep:locked"
+                    case .unavailable(let reason):
+                        statusText = "unpolar-072a-prep:unavailable:\(reason)"
+                    }
+                }
+            }
         }
 
         private func dumpExtensionReport() {
@@ -87,6 +101,15 @@
         }
 
         private static func applyTask071aLaunchAction(args: [String]) -> String? {
+            if args.contains("--unpolar-072a-prepare") {
+                return "unpolar-072a-prep:running"
+            }
+            if args.contains("--unpolar-072a-dump-ext") {
+                guard let extReport = ExtensionFootprintCanary.readExtensionReport() else {
+                    return "unpolar-072a-ext:missing"
+                }
+                return ExtensionFootprintCanary.encodeJSON(extReport, prefix: "unpolar-072a-ext")
+            }
             if args.contains("--unpolar-071a-cleanup") {
                 return "unpolar-071a-app:cleaned:leftover=\(LifecycleCanaryStore.cleanup())"
             }

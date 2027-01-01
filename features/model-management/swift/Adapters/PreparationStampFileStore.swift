@@ -98,6 +98,14 @@ public struct PreparationStampFileStore: Sendable {
         return .unavailable(reason: "container_unavailable")
     }
 
+    /// Returns the protected `Sensitive/` directory inside the App Group container when available.
+    public func protectedStagingParentDirectory() -> URL? {
+        guard case .available(let root) = locationProvider() else {
+            return nil
+        }
+        return sensitiveDirectoryURL(in: root)
+    }
+
     private func sensitiveDirectoryURL(in root: URL) -> URL {
         root.appendingPathComponent(PreparationStampStoreSchema.subdirectoryName, isDirectory: true)
     }

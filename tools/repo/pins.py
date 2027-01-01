@@ -19,12 +19,23 @@ from typing import Any
 import yaml
 
 from .git_ops import read_staged_blobs_batch
+from .import_graph import PACKAGE_SWIFT_REL
+from .licenses import PACKAGE_RESOLVED_REL
 from .web_extension import PACKAGE_JSON_REL, PNPM_LOCK_REL, PNPM_WORKSPACE_REL
 
 SITES_PKG_NAME = "@unpolar/sites"
 SITES_INSTALLED_REL = Path("node_modules/@unpolar/sites")
 SITES_REPO_HTTPS = "https://github.com/bajor/unpolar-sites"
 SITES_GIT_REMOTE = f"{SITES_REPO_HTTPS}.git"
+DECISIONKIT_IDENTITY = "unpolar-inference"
+DECISIONKIT_REPO_HTTPS = "https://github.com/bajor/unpolar-inference"
+DECISIONKIT_GIT_REMOTE = f"{DECISIONKIT_REPO_HTTPS}.git"
+DECISIONKIT_VERSION_RE = re.compile(r"^([1-9][0-9]*)\.([0-9]+)\.0$")
+DECISIONKIT_PKG_SWIFT_EXACT_RE = re.compile(
+    r'\.package\s*\(\s*url\s*:\s*"([^"]*unpolar-inference[^"]*)"\s*,\s*exact\s*:\s*"([^"]+)"\s*\)',
+    re.DOTALL,
+)
+DECISIONKIT_PKG_SWIFT_ANY_RE = re.compile(r"\.package\s*\([^)]*unpolar-inference[^)]*\)", re.DOTALL)
 SITES_TAG_RE = re.compile(r"^v([1-9][0-9]*)\.([0-9]+)\.0$")
 SITES_TARBALL_URL_RE = re.compile(
     r"^https://github\.com/bajor/unpolar-sites/releases/download/"
@@ -57,16 +68,29 @@ class SitesPinSpec:
 
 
 @dataclass(frozen=True)
+class DecisionKitPinSpec:
+    """Validated DecisionKit (unpolar-inference) pin metadata from SwiftPM manifests (MODEL-08)."""
+
+    identity: str
+    tag: str
+    version: str
+    contract_version: int
+    location: str
+    revision: str
+
+
+@dataclass(frozen=True)
 class PinCheckResult:
-    """Structured result for `tools/repo check-pins` (PIN-01)."""
+    """Structured result for `tools/repo check-pins` (PIN-01, MODEL-08)."""
 
     errors: tuple[str, ...]
     sites_pin: SitesPinSpec | None
     summary: str
+    decision_kit_pin: DecisionKitPinSpec | None = None
 
     @property
     def ok(self) -> bool:
-        """Return True when zero PIN-01 errors were recorded."""
+        """Return True when zero PIN-01/MODEL-08 errors were recorded."""
         return not self.errors
 
 
@@ -503,6 +527,228 @@ def verify_remote_sites_release(
     return errors
 
 
+def _validate_decisionkit_pin(
+    root: Path,
+    *,
+    staged: bool,
+    inference_repo: Path | None = None,
+    inference_release_json: Path | None = None,
+    verify_remote: bool = False,
+) -> tuple[DecisionKitPinSpec | None, list[str]]:
+    """Validate DecisionKit (unpolar-inference) tag pin in the SwiftPM manifest and lockfile (MODEL-08, B1)."""
+    resolved_raw = read_repo_text(root, PACKAGE_RESOLVED_REL, staged=staged)
+    swift_raw = read_repo_text(root, PACKAGE_SWIFT_REL, staged=staged)
+    if resolved_raw is None and swift_raw is None:
+        return None, []
+    if resolved_raw is None:
+        return None, [f"MODEL-08: missing '{PACKAGE_RESOLVED_REL}' for DecisionKit pin"]
+
+    try:
+        resolved = json.loads(resolved_raw)
+    except json.JSONDecodeError as exc:
+        return None, [f"MODEL-08: '{PACKAGE_RESOLVED_REL}' invalid JSON ({exc})"]
+    if not isinstance(resolved, dict) or not isinstance(resolved.get("pins"), list):
+        return None, [f"MODEL-08: '{PACKAGE_RESOLVED_REL}' must be a JSON object with a 'pins' list"]
+
+    dk_pins = [
+        pin
+        for pin in resolved["pins"]
+        if isinstance(pin, dict)
+        and (
+            str(pin.get("identity", "")).strip().lower() in {DECISIONKIT_IDENTITY, "decisionkit"}
+            or DECISIONKIT_IDENTITY in str(pin.get("location", "")).lower()
+        )
+    ]
+    if not dk_pins:
+        if swift_raw is not None and DECISIONKIT_IDENTITY in swift_raw.lower():
+            return None, [f"MODEL-08: '{PACKAGE_RESOLVED_REL}' is missing DecisionKit ('{DECISIONKIT_IDENTITY}') pin"]
+        return None, []
+    if len(dk_pins) > 1:
+        return None, [f"MODEL-08: '{PACKAGE_RESOLVED_REL}' declares multiple DecisionKit pins"]
+
+    pin = dk_pins[0]
+    identity = str(pin.get("identity", "")).strip()
+    location = str(pin.get("location", "")).strip()
+    state = pin.get("state") if isinstance(pin.get("state"), dict) else {}
+    revision = str(state.get("revision", "")).strip()
+    version = str(state.get("version") or "").strip()
+    branch = str(state.get("branch") or "").strip()
+
+    errors: list[str] = []
+    if identity != DECISIONKIT_IDENTITY:
+        errors.append(
+            f"MODEL-08: DecisionKit pin in '{PACKAGE_RESOLVED_REL}' has identity '{identity}', "
+            f"expected '{DECISIONKIT_IDENTITY}'"
+        )
+    if location != DECISIONKIT_GIT_REMOTE:
+        errors.append(
+            f"MODEL-08: DecisionKit pin '{DECISIONKIT_IDENTITY}' in '{PACKAGE_RESOLVED_REL}' must use "
+            f"public HTTPS remote '{DECISIONKIT_GIT_REMOTE}' (got '{location}')"
+        )
+    if branch:
+        errors.append(
+            f"MODEL-08: DecisionKit pin '{DECISIONKIT_IDENTITY}' in '{PACKAGE_RESOLVED_REL}' uses mutable "
+            f"branch '{branch}'; pin a qualified vMAJOR.MINOR.0 release tag"
+        )
+    if not SHA40_RE.match(revision):
+        errors.append(
+            f"MODEL-08: DecisionKit pin '{DECISIONKIT_IDENTITY}' in '{PACKAGE_RESOLVED_REL}' has invalid "
+            f"revision '{revision}'"
+        )
+    ver_match = DECISIONKIT_VERSION_RE.match(version)
+    if not version:
+        errors.append(
+            f"MODEL-08: DecisionKit pin '{DECISIONKIT_IDENTITY}' in '{PACKAGE_RESOLVED_REL}' is pinned at "
+            f"untagged revision '{revision[:12] or 'missing'}' without a release tag version"
+        )
+    elif ver_match is None:
+        errors.append(
+            f"MODEL-08: DecisionKit pin '{DECISIONKIT_IDENTITY}' version '{version}' in '{PACKAGE_RESOLVED_REL}' "
+            "must match qualified release tag MAJOR.MINOR.0"
+        )
+
+    if swift_raw is not None:
+        if "entire://" in swift_raw.lower():
+            errors.append(f"MODEL-08: '{PACKAGE_SWIFT_REL}' contains forbidden entire:// URI")
+        exact_match = DECISIONKIT_PKG_SWIFT_EXACT_RE.search(swift_raw)
+        if exact_match is None:
+            if DECISIONKIT_PKG_SWIFT_ANY_RE.search(swift_raw):
+                errors.append(
+                    f"MODEL-08: '{PACKAGE_SWIFT_REL}' must pin DecisionKit ('{DECISIONKIT_IDENTITY}') "
+                    'using exact: "MAJOR.MINOR.0" (not branch/revision/range)'
+                )
+            else:
+                errors.append(f"MODEL-08: '{PACKAGE_SWIFT_REL}' is missing DecisionKit package dependency")
+        else:
+            swift_url = exact_match.group(1).strip()
+            swift_ver = exact_match.group(2).strip()
+            if swift_url != DECISIONKIT_GIT_REMOTE:
+                errors.append(
+                    f"MODEL-08: '{PACKAGE_SWIFT_REL}' DecisionKit URL '{swift_url}' must equal '{DECISIONKIT_GIT_REMOTE}'"
+                )
+            if version and swift_ver != version:
+                errors.append(
+                    f"MODEL-08: '{PACKAGE_SWIFT_REL}' DecisionKit exact version '{swift_ver}' differs from "
+                    f"'{PACKAGE_RESOLVED_REL}' version '{version}'"
+                )
+
+    if errors or ver_match is None:
+        return None, errors
+
+    tag = f"v{version}"
+    contract_ver = int(ver_match.group(1))
+    spec = DecisionKitPinSpec(
+        identity=identity,
+        tag=tag,
+        version=version,
+        contract_version=contract_ver,
+        location=location,
+        revision=revision,
+    )
+
+    if inference_release_json is not None:
+        errors.extend(_validate_decisionkit_release_json(inference_release_json, spec=spec))
+    if inference_repo is not None:
+        errors.extend(_verify_decisionkit_repo_tag(inference_repo, spec=spec))
+    if verify_remote and not errors:
+        errors.extend(_verify_remote_decisionkit_release(spec=spec))
+    return spec, errors
+
+
+def _validate_decisionkit_release_json(path: Path, *, spec: DecisionKitPinSpec) -> list[str]:
+    if not path.is_file():
+        return [f"MODEL-08: missing DecisionKit release metadata '{path}'"]
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [f"MODEL-08: DecisionKit release.json invalid JSON ({exc})"]
+    if not isinstance(doc, dict):
+        return ["MODEL-08: DecisionKit release.json must be a JSON object"]
+    errors: list[str] = []
+    if doc.get("tag") != spec.tag:
+        errors.append(f"MODEL-08: DecisionKit release.json tag '{doc.get('tag')}' != '{spec.tag}'")
+    if str(doc.get("source_commit", "")).strip() != spec.revision:
+        errors.append(
+            f"MODEL-08: DecisionKit release.json source_commit '{doc.get('source_commit')}' != '{spec.revision}'"
+        )
+    if doc.get("contract_version") != spec.contract_version:
+        errors.append(
+            f"MODEL-08: DecisionKit release.json contract_version '{doc.get('contract_version')}' != {spec.contract_version}"
+        )
+    return errors
+
+
+def _verify_decisionkit_repo_tag(repo: Path, *, spec: DecisionKitPinSpec) -> list[str]:
+    if not ((repo / ".git").exists() or (repo / "HEAD").is_file()):
+        return [f"MODEL-08: --inference-repo '{repo}' is not a git repository"]
+    tag_proc = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "--verify", f"refs/tags/{spec.tag}^{{commit}}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if tag_proc.returncode != 0:
+        return [f"MODEL-08: DecisionKit tag '{spec.tag}' does not exist in '{repo}'"]
+    tag_sha = tag_proc.stdout.strip()
+    errors: list[str] = []
+    if tag_sha != spec.revision:
+        errors.append(
+            f"MODEL-08: DecisionKit tag '{spec.tag}' resolves to '{tag_sha}', differing from pinned '{spec.revision}'"
+        )
+    main_ref = None
+    for candidate in ("refs/remotes/origin/main", "refs/heads/main"):
+        chk = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--verify", "--quiet", candidate],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if chk.returncode == 0:
+            main_ref = candidate
+            break
+    if main_ref is not None:
+        anc = subprocess.run(
+            ["git", "-C", str(repo), "merge-base", "--is-ancestor", tag_sha, main_ref],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if anc.returncode != 0:
+            errors.append(f"MODEL-08: DecisionKit tag '{spec.tag}' ({tag_sha[:12]}) is not an ancestor of '{main_ref}'")
+    return errors
+
+
+def _verify_remote_decisionkit_release(*, spec: DecisionKitPinSpec) -> list[str]:
+    url = f"{DECISIONKIT_REPO_HTTPS}/releases/download/{spec.tag}/release.json"
+    with tempfile.TemporaryDirectory(prefix="unpolar-dk-pin-") as tmp:
+        rel_path = Path(tmp) / "release.json"
+        try:
+            with urllib.request.urlopen(url, timeout=15) as resp:
+                rel_path.write_bytes(resp.read())
+        except (urllib.error.URLError, OSError) as exc:
+            return [f"MODEL-08: failed to fetch DecisionKit release.json from '{url}' ({exc})"]
+        errors = _validate_decisionkit_release_json(rel_path, spec=spec)
+        bare_dir = Path(tmp) / "unpolar-inference.git"
+        clone_proc = subprocess.run(
+            ["git", "clone", "--bare", "--filter=blob:none", DECISIONKIT_GIT_REMOTE, str(bare_dir)],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if clone_proc.returncode != 0:
+            clone_proc = subprocess.run(
+                ["git", "clone", "--bare", DECISIONKIT_GIT_REMOTE, str(bare_dir)],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        if clone_proc.returncode != 0:
+            errors.append(f"MODEL-08: failed to inspect git history of '{DECISIONKIT_GIT_REMOTE}'")
+        else:
+            errors.extend(_verify_decisionkit_repo_tag(bare_dir, spec=spec))
+        return errors
+
+
 def check_pins(
     root: Path,
     *,
@@ -511,16 +757,25 @@ def check_pins(
     sites_repo: Path | None = None,
     release_json_path: Path | None = None,
     sha256sums_path: Path | None = None,
+    inference_repo: Path | None = None,
+    inference_release_json: Path | None = None,
     verify_remote: bool = False,
 ) -> PinCheckResult:
-    """Verify PIN-01 external dependency pins (@unpolar/sites; extended for DecisionKit in 072a)."""
+    """Verify PIN-01 and MODEL-08 external dependency pins (@unpolar/sites and DecisionKit)."""
+    dk_pin, dk_errs = _validate_decisionkit_pin(
+        root,
+        staged=staged,
+        inference_repo=inference_repo,
+        inference_release_json=inference_release_json,
+        verify_remote=verify_remote,
+    )
     section, spec, pkg_errs = _extract_root_sites_spec(root, staged=staged)
     if pkg_errs or section is None or spec is None:
-        return PinCheckResult(tuple(pkg_errs), None, "")
+        return PinCheckResult(tuple([*pkg_errs, *dk_errs]), None, "", decision_kit_pin=dk_pin)
 
     tag, expected_version, url_errs = _validate_tarball_url(spec, PACKAGE_JSON_REL.as_posix())
     if url_errs or tag is None or expected_version is None:
-        return PinCheckResult(tuple(url_errs), None, "")
+        return PinCheckResult(tuple([*url_errs, *dk_errs]), None, "", decision_kit_pin=dk_pin)
 
     sri_sha512, lock_errs = _validate_lockfile_pin(
         root,
@@ -530,9 +785,9 @@ def check_pins(
         staged=staged,
     )
     if lock_errs or sri_sha512 is None:
-        return PinCheckResult(tuple(lock_errs), None, "")
+        return PinCheckResult(tuple([*lock_errs, *dk_errs]), None, "", decision_kit_pin=dk_pin)
 
-    errors: list[str] = []
+    errors: list[str] = list(dk_errs)
     installed_dir = sites_package_dir if sites_package_dir is not None else (root / SITES_INSTALLED_REL)
     installed_label = (
         installed_dir.relative_to(root).as_posix() if installed_dir.is_relative_to(root) else installed_dir.as_posix()
@@ -584,12 +839,14 @@ def check_pins(
         contract_version=contract_ver,
     )
     if errors:
-        return PinCheckResult(tuple(errors), pin_spec, "")
+        return PinCheckResult(tuple(errors), pin_spec, "", decision_kit_pin=dk_pin)
     commit_part = f"@{commit_sha[:12]}" if commit_sha else ""
+    dk_part = f", DecisionKit={dk_pin.tag}@{dk_pin.revision[:12]}" if dk_pin is not None else ""
     return PinCheckResult(
         (),
         pin_spec,
-        f"PIN-01: OK (@unpolar/sites={tag}{commit_part}, sri=sha512)",
+        f"PIN-01/MODEL-08: OK (@unpolar/sites={tag}{commit_part}, sri=sha512{dk_part})",
+        decision_kit_pin=dk_pin,
     )
 
 
@@ -601,9 +858,15 @@ def configure_check_pins_parser(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--release-json", type=Path, default=None, help="Verify against GitHub Release release.json")
     parser.add_argument("--sha256sums", type=Path, default=None, help="Verify against GitHub Release SHA256SUMS")
     parser.add_argument(
+        "--inference-repo", type=Path, default=None, help="Verify DecisionKit tag ancestry in local unpolar-inference"
+    )
+    parser.add_argument(
+        "--inference-release-json", type=Path, default=None, help="Verify DecisionKit against release.json"
+    )
+    parser.add_argument(
         "--verify-remote",
         action="store_true",
-        help="Verify release.json, SHA256SUMS, and main tag ancestry against github.com/bajor/unpolar-sites over HTTPS",
+        help="Verify release metadata and main tag ancestry against GitHub over HTTPS",
     )
 
 
@@ -622,6 +885,8 @@ def run_check_pins_cli(root: Path, args: argparse.Namespace) -> int:
         sites_repo=_opt(args.sites_repo),
         release_json_path=_opt(args.release_json),
         sha256sums_path=_opt(args.sha256sums),
+        inference_repo=_opt(args.inference_repo),
+        inference_release_json=_opt(args.inference_release_json),
         verify_remote=args.verify_remote,
     )
     if not res.ok:

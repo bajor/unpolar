@@ -162,6 +162,132 @@ enum BundledModelMmapRunner {
         }
         return nil
     }
+}
+
+extension BundledModelMmapRunner {
+    private struct PeakReport072a: Decodable {
+        let pid: Int32
+        let runTag: String
+        let passed: Bool
+        let idleBytes: UInt64
+        let cacheEntries: Int
+        let cacheBytes: Int
+        let loadedBytes: UInt64
+        let peakBytes: UInt64
+        let postUnloadBytes: UInt64
+        let headroomUnder124MiBBytes: Int64
+        let answeredQuestions: Int
+        let detail: String
+    }
+
+    @MainActor static func run072aThreePIDHandlerPeak(
+        in testCase: XCTestCase,
+        config: PlatformConfig
+    ) async throws {
+        let endpoint = try FixtureLoopbackEndpoint.defaultEndpoint()
+        let host = SafariFixtureHost(endpoint: endpoint)
+        try await host.start()
+        defer { Task { await host.stop() } }
+
+        let safari = XCUIApplication(bundleIdentifier: config.safariBundleIdentifier)
+        safari.terminate()
+        _ = launchAndRead(args: ["--unpolar-030-store-ui", "--unpolar-071a-cleanup"])
+
+        let prepRaw = launchAndWaitPrefix(
+            args: ["--unpolar-030-store-ui", "--unpolar-072a-prepare"],
+            waitPrefixes: [
+                "unpolar-072a-prep:ready:",
+                "unpolar-072a-prep:locked",
+                "unpolar-072a-prep:unavailable:",
+            ],
+            timeout: 60
+        )
+        attachText(prepRaw, name: "\(config.platformLabel)-072a-prepare.txt", to: testCase)
+        XCTAssertTrue(prepRaw.hasPrefix("unpolar-072a-prep:ready:"), "Preparation failed: \(prepRaw)")
+
+        var seenPids: Set<Int32> = []
+        var peakMax: UInt64 = 0
+        var postUnloadMax: UInt64 = 0
+        for runIndex in 1...3 {
+            let report = try await runSingle072aPeakPID(
+                runIndex: runIndex, safari: safari, endpoint: endpoint, config: config, testCase: testCase
+            )
+            seenPids.insert(report.pid)
+            peakMax = max(peakMax, report.peakBytes)
+            postUnloadMax = max(postUnloadMax, report.postUnloadBytes)
+        }
+        let cleanupRaw = launchAndRead(args: ["--unpolar-030-store-ui", "--unpolar-071a-cleanup"])
+        attachText(cleanupRaw, name: "\(config.platformLabel)-072a-cleanup.txt", to: testCase)
+        let summary =
+            "072a-3pid-summary: distinct_pids=\(seenPids.count) "
+            + "peak_max_bytes=\(peakMax) post_unload_max_bytes=\(postUnloadMax)"
+        attachText(summary, name: "\(config.platformLabel)-072a-summary.txt", to: testCase)
+        XCTAssertEqual(seenPids.count, 3, "Expected 3 distinct fresh .appex PIDs, saw \(seenPids)")
+    }
+
+    @MainActor private static func runSingle072aPeakPID(
+        runIndex: Int,
+        safari: XCUIApplication,
+        endpoint: FixtureLoopbackEndpoint,
+        config: PlatformConfig,
+        testCase: XCTestCase
+    ) async throws -> PeakReport072a {
+        safari.terminate()
+        try? await Task.sleep(for: .seconds(1))
+        let runId = "\(UUID().uuidString.prefix(6).lowercased())-r\(runIndex)"
+        let probeURL = try endpoint.pageURL(path: "/lifecycle-canary?scenario=peak072a&run=\(runId)")
+        _ = await openAndWaitForMarker(
+            safari: safari,
+            url: probeURL,
+            activate: config.activateAfterOpen,
+            prefix: "unpolar-023-state:active:rev=721:on:"
+        )
+        let extRaw = launchAndRead(args: ["--unpolar-030-store-ui", "--unpolar-072a-dump-ext"])
+        attachText(extRaw, name: "\(config.platformLabel)-072a-pid\(runIndex).txt", to: testCase)
+        let report = try XCTUnwrap(decodePeakReport(extRaw, prefix: "unpolar-072a-ext:"))
+        XCTAssertTrue(report.runTag.contains(runId), "Stale report for run \(runIndex): \(extRaw)")
+        XCTAssertTrue(report.passed, "Peak probe \(runIndex) failed: \(extRaw)")
+        XCTAssertGreaterThanOrEqual(
+            report.headroomUnder124MiBBytes,
+            6 * 1024 * 1024,
+            "Headroom < 6 MiB: \(extRaw)"
+        )
+        XCTAssertEqual(report.answeredQuestions, 3, "Expected 3 answered questions: \(extRaw)")
+        return report
+    }
+
+    private static func decodePeakReport(_ raw: String, prefix: String) -> PeakReport072a? {
+        guard let range = raw.range(of: prefix) else { return nil }
+        let jsonText = String(raw[range.upperBound...])
+        return try? JSONDecoder().decode(PeakReport072a.self, from: Data(jsonText.utf8))
+    }
+
+    @MainActor private static func launchAndWaitPrefix(
+        args: [String],
+        waitPrefixes: [String],
+        timeout: TimeInterval
+    ) -> String {
+        let app = XCUIApplication()
+        app.terminate()
+        app.launchArguments = args
+        app.launch()
+        let status = app.staticTexts["unpolar.030.store.status"].firstMatch
+        var lastText = "missing-status"
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if status.exists {
+                let val = status.value as? String
+                let current = (val?.isEmpty == false) ? (val ?? status.label) : status.label
+                lastText = current
+                if waitPrefixes.contains(where: { current.hasPrefix($0) }) {
+                    break
+                }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        app.terminate()
+        return lastText
+    }
 
     @MainActor private static func attachText(_ text: String, name: String, to testCase: XCTestCase) {
         print("[071a-TRACE] \(name): \(text)")

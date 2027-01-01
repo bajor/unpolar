@@ -1,5 +1,5 @@
 {
-  "originHash" : "2926c1a64846d7f880a31c122d6d5d38de3c99ef367611b0bb86f32bb3b84a7c",
+  "originHash" : "87c1cf039ab54e7689812f9ba52d536cad26b8e3adb24726196e4182259ae1a2",
   "pins" : [
     {
       "identity" : "swift-property-based",
@@ -8,6 +8,15 @@
       "state" : {
         "revision" : "fbc0b8b83afc91e159ed62ba2024da8029ab7c97",
         "version" : "2.1.0"
+      }
+    },
+    {
+      "identity" : "unpolar-inference",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/bajor/unpolar-inference.git",
+      "state" : {
+        "revision" : "3fa0dc3330182da69f47e007a0a4f72dc930c78f",
+        "version" : "7.1.0"
       }
     }
   ],

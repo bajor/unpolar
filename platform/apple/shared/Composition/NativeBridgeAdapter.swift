@@ -617,6 +617,8 @@ public final class NativeBridgeHandler: Sendable {
 public struct SiteStatusNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable {
     private let consentAuthority: ConsentStoreComposition.Authority
     private let preferencesAuthority: FilterSettingsStoreComposition.StateAuthority
+    private let filterStores: FilterSettingsStoreComposition.Stores?
+    private let extensionRuntime: ExtensionInferenceRuntime?
     private let modelReadinessProvider: @Sendable () -> ModelReadiness
     private let modelGenerationProvider: @Sendable () -> Int64
 
@@ -624,10 +626,14 @@ public struct SiteStatusNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable
         consentAuthority: ConsentStoreComposition.Authority,
         preferencesAuthority: FilterSettingsStoreComposition.StateAuthority,
         modelReadinessProvider: @escaping @Sendable () -> ModelReadiness = { .needsPreparation },
-        modelGenerationProvider: @escaping @Sendable () -> Int64 = { 0 }
+        modelGenerationProvider: @escaping @Sendable () -> Int64 = { 0 },
+        filterStores: FilterSettingsStoreComposition.Stores? = nil,
+        extensionRuntime: ExtensionInferenceRuntime? = nil
     ) {
         self.consentAuthority = consentAuthority
         self.preferencesAuthority = preferencesAuthority
+        self.filterStores = filterStores
+        self.extensionRuntime = extensionRuntime
         self.modelReadinessProvider = modelReadinessProvider
         self.modelGenerationProvider = modelGenerationProvider
     }
@@ -684,19 +690,50 @@ public struct SiteStatusNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable
                 modelGeneration: modelGeneration
             )
         case .supersede(let req):
+            extensionRuntime?.recordActivationToken(req.token)
             return .supersede(SupersedeAckResponse(requestId: req.requestId, token: req.token))
         case .window(let req):
-            return .window(
-                try WindowAckResponse(
-                    requestId: req.requestId,
-                    token: req.window.token,
-                    acceptedSequence: req.window.sequence
-                )
-            )
+            return try handleWindow(req, auth: auth)
         case .warmup(let req):
-            let rev = try preferencesAuthority.currentEffectiveRevision(
-                consentRevision: auth.consentRevision, modelGeneration: modelGeneration
+            return try handleWarmup(req, auth: auth, modelGeneration: modelGeneration)
+        case .itemBatch(let req):
+            return try handleItemBatch(req, auth: auth, modelGeneration: modelGeneration)
+        case .markSeen:
+            preconditionFailure("MarkSeen is handled before dispatchNonMarkSeen")
+        }
+    }
+}
+
+extension SiteStatusNativeBridgeEffectSink {
+    private func handleWindow(
+        _ req: WindowUpdateRequest,
+        auth: ConsentStoreComposition.AuthorizationOutcome
+    ) throws(ContractDecodeError) -> NativeResponse {
+        if let extensionRuntime {
+            extensionRuntime.recordWindowUpdate(
+                req,
+                currentGeneration: currentStatsGeneration(),
+                authorizedAndCurrent: auth.isAuthorized
             )
+        }
+        return .window(
+            try WindowAckResponse(
+                requestId: req.requestId,
+                token: req.window.token,
+                acceptedSequence: req.window.sequence
+            )
+        )
+    }
+
+    private func handleWarmup(
+        _ req: WarmupRequest,
+        auth: ConsentStoreComposition.AuthorizationOutcome,
+        modelGeneration: Int64
+    ) throws(ContractDecodeError) -> NativeResponse {
+        let rev = try preferencesAuthority.currentEffectiveRevision(
+            consentRevision: auth.consentRevision, modelGeneration: modelGeneration
+        )
+        guard let extensionRuntime else {
             return .warmup(
                 WarmupResponse(
                     requestId: req.requestId,
@@ -705,11 +742,18 @@ public struct SiteStatusNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable
                     effectiveRevision: rev
                 )
             )
-        case .itemBatch(let req):
-            return try handleItemBatch(req, auth: auth, modelGeneration: modelGeneration)
-        case .markSeen:
-            preconditionFailure("MarkSeen is handled before dispatchNonMarkSeen")
         }
+        guard auth.isAuthorized else {
+            return .warmup(
+                WarmupResponse(
+                    requestId: req.requestId,
+                    token: req.token,
+                    readiness: .needsPreparation,
+                    effectiveRevision: rev
+                )
+            )
+        }
+        return .warmup(extensionRuntime.handleWarmup(req, effectiveRevision: rev))
     }
 
     private func handleGetSiteStatus(
@@ -718,11 +762,25 @@ public struct SiteStatusNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable
         modelGeneration: Int64
     ) throws(ContractDecodeError) -> NativeResponse {
         let consentHealth = Self.consentStoreHealth(from: auth)
+        let (effectiveHealth, effectiveReadiness):
+            (FilterSettingsStoreComposition.StoreHealth, ModelReadiness)
+        if let extensionRuntime {
+            let stampStatus = extensionRuntime.stampStatus()
+            let stampHealth: FilterSettingsStoreComposition.StoreHealth =
+                stampStatus == .locked ? .locked : .healthy
+            effectiveHealth = FilterSettingsStoreComposition.StoreHealth.combined([
+                consentHealth, stampHealth,
+            ])
+            effectiveReadiness = stampStatus.modelReadiness
+        } else {
+            effectiveHealth = consentHealth
+            effectiveReadiness = modelReadinessProvider()
+        }
         let authoritative = try preferencesAuthority.evaluateSiteStatus(
             consentStatus: auth.wireConsentStatus,
             consentRevision: auth.consentRevision,
-            consentStoreHealth: consentHealth,
-            modelReadiness: modelReadinessProvider(),
+            consentStoreHealth: effectiveHealth,
+            modelReadiness: effectiveReadiness,
             modelGeneration: modelGeneration,
             safariAccess: req.safariAccess,
             pluginHealth: req.pluginHealth
@@ -832,6 +890,16 @@ public struct SiteStatusNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable
         auth: ConsentStoreComposition.AuthorizationOutcome,
         modelGeneration: Int64
     ) throws(ContractDecodeError) -> NativeResponse {
+        if let extensionRuntime, let filterStores {
+            let batchContext = ExtensionBatchContext(
+                auth: auth,
+                consentAuthority: consentAuthority,
+                preferencesAuthority: preferencesAuthority,
+                decisionSettingsStore: filterStores,
+                modelGeneration: modelGeneration
+            )
+            return .itemBatch(try extensionRuntime.handleItemBatch(req, context: batchContext))
+        }
         let rev = try preferencesAuthority.currentEffectiveRevision(
             consentRevision: auth.consentRevision, modelGeneration: modelGeneration
         )
@@ -853,6 +921,14 @@ public struct SiteStatusNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable
                 stateTransition: isAuthorizedAndCurrent ? nil : .stopAndReveal
             )
         )
+    }
+
+    private func currentStatsGeneration() -> Int64 {
+        guard let filterStores else { return 0 }
+        if case .success(.present(let record)) = filterStores.decisionSettings.read() {
+            return record.statsResetGeneration
+        }
+        return 0
     }
 
     private static func consentStoreHealth(

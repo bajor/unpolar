@@ -19,6 +19,9 @@ public enum FilterSettingsStoreComposition: Sendable {
     public typealias SiteStateRecord = DeviceSiteStateRecord
     public typealias RuntimeStats = InferenceRuntimeStats
     public typealias StatsStore = InferenceStatsFileStore
+    public typealias StatsFlushPolicy = InferenceStatsFlushPolicy
+    public typealias StatsTimelinessOutcome = DecodedTimelinessOutcome
+    public typealias StatsAccumulator = InferenceRuntimeStatsAccumulator
     public typealias TuningHint = TuningAdviceHint
     public typealias TuningSummary = TuningStatsSummary
     public typealias AdviceEngine = TuningAdviceEngine

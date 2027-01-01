@@ -2,6 +2,7 @@ import Combine
 import ConsentComposition
 import FilterSettingsComposition
 import Foundation
+import ModelManagementComposition
 import SharedContracts
 
 /// Per-site presentation snapshot produced by `AppSiteSettingsController` from authoritative
@@ -482,7 +483,9 @@ extension UnpolarAppComposition {
         )
         let resolvedDocs = currentDocuments ?? defaultAgreementDocuments()
         let resolvedCatalog = catalog ?? resolveSiteCatalog(arguments: arguments)
-        let resolvedReadiness = modelReadinessProvider ?? resolveModelReadinessProvider(arguments: arguments)
+        let resolvedReadiness =
+            modelReadinessProvider
+            ?? resolveModelReadinessProvider(arguments: arguments, stores: stores)
         let resolvedAccess = safariAccessProvider ?? resolveSafariAccessProvider(arguments: arguments)
         let resolvedImportedAccess =
             importedSafariAccessProvider ?? resolveImportedSafariAccessProvider(arguments: arguments)
@@ -540,7 +543,8 @@ extension UnpolarAppComposition {
     }
 
     private static func resolveModelReadinessProvider(
-        arguments: [String]
+        arguments: [String],
+        stores: UnpolarR1Stores
     ) -> @Sendable () -> ModelReadiness {
         #if DEBUG
             let prefix = "--unpolar-fixture-model-readiness="
@@ -551,7 +555,11 @@ extension UnpolarAppComposition {
         #else
             _ = arguments
         #endif
-        return { .needsPreparation }
+        let engine = ModelManagementStoreComposition.makeExtensionEngineController(
+            descriptorProvider: { UnpolarAppComposition.loadBundledModelDescriptor() },
+            stampStore: stores.preparationStamp
+        )
+        return { engine.evaluateStampStatus().modelReadiness }
     }
 
     private static func resolveSafariAccessProvider(
