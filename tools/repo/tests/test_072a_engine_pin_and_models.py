@@ -131,6 +131,13 @@ class Task072aEnginePinAndModelChecksTests(unittest.TestCase):
             self.assertFalse(bad_entire.ok)
             self.assertTrue(any("entire://" in err for err in bad_entire.errors))
 
+            # Seeded B1-d: missing licenses.yaml breaks offline MODEL-08 tag/revision binding!
+            shutil.copy2(REPO_ROOT / "Package.swift", ws / "Package.swift")
+            (ws / "licenses.yaml").unlink()
+            missing_lic = pins.check_pins(ws)
+            self.assertFalse(missing_lic.ok)
+            self.assertTrue(any("MODEL-08" in err and "licenses.yaml" in err for err in missing_lic.errors))
+
     def test_b2_cli_check_models_and_artifact_boundary_pass_fail_headless_and_path_containment(self) -> None:
         """B2: CLI check-models/check-artifact drive pinned decisions check (incl. headless --reference-bin) and reject traversal. @task-072a"""
         with tempfile.TemporaryDirectory(prefix="unpolar-072a-b2-") as td:
@@ -151,41 +158,58 @@ class Task072aEnginePinAndModelChecksTests(unittest.TestCase):
                 "    sys.exit(1)\n"
                 "sys.exit(0)\n",
             )
+            cli = [sys.executable, str(REPO_ROOT / "tools/repo"), "--root", str(ws)]
 
-            # 1. Passing check-models invokes `decisions check` for both profiles via CLI boundary.
-            ok_models = model_checks.check_models(
-                ws,
-                staged_dir=staged,
-                decisions_bin=fake_decisions,
-                reference_bin=fake_ref,
-                contract_dir=contract_dir,
-                skip_fetch=True,
+            # 1. Passing `tools/repo --root <ws> check-models --skip-fetch` drives `decisions check` for both profiles.
+            proc_models = subprocess.run(
+                [
+                    *cli,
+                    "check-models",
+                    "--skip-fetch",
+                    "--staged-dir",
+                    str(staged),
+                    "--decisions-bin",
+                    str(fake_decisions),
+                    "--reference-bin",
+                    str(fake_ref),
+                    "--contract-dir",
+                    str(contract_dir),
+                ],
+                cwd=ws,
+                capture_output=True,
+                text=True,
+                check=False,
             )
-            self.assertTrue(ok_models.ok, f"Expected check_models OK, got: {ok_models.errors}")
+            self.assertEqual(proc_models.returncode, 0, f"check-models failed: {proc_models.stderr}")
             calls = [json.loads(line) for line in log_file.read_text(encoding="utf-8").splitlines()]
             self.assertEqual(len(calls), 2)
             self.assertTrue(all(c[0] == "check" and "--reference-bin" in c for c in calls))
             self.assertEqual({c[c.index("--profile") + 1] for c in calls}, {"ios-decision", "macos-decision"})
 
-            # 2. Headless CI=true check-artifact keeps `decisions check` as driver with `--reference-bin`.
+            # 2. Headless CI=true `tools/repo --root <ws> check-artifact` keeps `decisions check` as driver.
             log_file.unlink()
-            old_ci = os.environ.get("CI")
-            os.environ["CI"] = "true"
-            try:
-                ok_art = model_checks.check_artifact(
-                    ws,
-                    profile="ios-decision",
-                    payload=staged / "ios-decision",
-                    decisions_bin=fake_decisions,
-                    reference_bin=fake_ref,
-                    contract_dir=contract_dir,
-                )
-            finally:
-                if old_ci is None:
-                    os.environ.pop("CI", None)
-                else:
-                    os.environ["CI"] = old_ci
-            self.assertTrue(ok_art.ok, f"Expected headless check_artifact OK, got: {ok_art.errors}")
+            proc_art = subprocess.run(
+                [
+                    *cli,
+                    "check-artifact",
+                    "--profile",
+                    "ios-decision",
+                    "--payload",
+                    str(staged / "ios-decision"),
+                    "--decisions-bin",
+                    str(fake_decisions),
+                    "--reference-bin",
+                    str(fake_ref),
+                    "--contract-dir",
+                    str(contract_dir),
+                ],
+                cwd=ws,
+                env=dict(os.environ, CI="true"),
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc_art.returncode, 0, f"headless check-artifact failed: {proc_art.stderr}")
             art_calls = [json.loads(line) for line in log_file.read_text(encoding="utf-8").splitlines()]
             self.assertEqual(len(art_calls), 1)
             self.assertEqual(art_calls[0][0], "check")
@@ -197,8 +221,7 @@ class Task072aEnginePinAndModelChecksTests(unittest.TestCase):
                 env = dict(os.environ, FAKE_FAIL_PROFILE=reject_profile)
                 proc = subprocess.run(
                     [
-                        sys.executable,
-                        str(REPO_ROOT / "tools/repo"),
+                        *cli,
                         "check-artifact",
                         "--profile",
                         reject_profile,

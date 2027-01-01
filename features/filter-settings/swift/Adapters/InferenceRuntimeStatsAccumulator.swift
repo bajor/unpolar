@@ -352,25 +352,38 @@ extension InferenceRuntimeStatsAccumulator {
     public func flushIfDue() -> Bool {
         let now = monotonicSecondsProvider()
         let due = stateLock.withLock { state -> Bool in
-            guard state.isDirty else { return false }
-            if state.pendingEventsSinceFlush >= policy.minEvents {
-                return true
-            }
-            if let anchor = state.lastFlushMonotonicSeconds ?? state.firstDirtyMonotonicSeconds {
-                return (now - anchor) >= policy.minIntervalSeconds
-            }
-            return false
+            Self.isFlushEligible(state: state, nowSeconds: now, isCoalesced: true, policy: policy)
         }
         guard due else { return false }
-        return performBestEffortFlush(nowSeconds: now)
+        return performBestEffortFlush(nowSeconds: now, isCoalesced: true)
     }
 
     /// Boundary flush for memory pressure, iOS/iPadOS model unload, or `.appex` `SIGTERM`.
     @discardableResult
     public func flushNowIfDirty() -> Bool {
-        let dirty = stateLock.withLock { $0.isDirty }
-        guard dirty else { return false }
-        return performBestEffortFlush(nowSeconds: monotonicSecondsProvider())
+        let now = monotonicSecondsProvider()
+        let due = stateLock.withLock { state -> Bool in
+            Self.isFlushEligible(state: state, nowSeconds: now, isCoalesced: false, policy: policy)
+        }
+        guard due else { return false }
+        return performBestEffortFlush(nowSeconds: now, isCoalesced: false)
+    }
+
+    private static func isFlushEligible(
+        state: AccumulatorState,
+        nowSeconds: Double,
+        isCoalesced: Bool,
+        policy: InferenceStatsFlushPolicy
+    ) -> Bool {
+        guard state.hasObservedGeneration, state.isDirty else { return false }
+        guard isCoalesced else { return true }
+        if state.pendingEventsSinceFlush >= policy.minEvents {
+            return true
+        }
+        if let anchor = state.lastFlushMonotonicSeconds ?? state.firstDirtyMonotonicSeconds {
+            return (nowSeconds - anchor) >= policy.minIntervalSeconds
+        }
+        return false
     }
 
     private func loadPersistedBaselineIfNeeded(targetGen: Int64) -> Bool {
@@ -396,12 +409,24 @@ extension InferenceRuntimeStatsAccumulator {
         return true
     }
 
-    private func performBestEffortFlush(nowSeconds: Double) -> Bool {
+    private struct FlushPrecheck {
+        let eligible: Bool
+        let targetGen: Int64
+        let needsBaselineLoad: Bool
+    }
+
+    private func performBestEffortFlush(nowSeconds: Double, isCoalesced: Bool) -> Bool {
         flushLock.withLock {
-            let (targetGen, needsBaselineLoad) = stateLock.withLock { state in
-                (state.resetGeneration, !state.hasLoadedPersistedForPID)
+            let precheck = stateLock.withLock { state -> FlushPrecheck in
+                FlushPrecheck(
+                    eligible: Self.isFlushEligible(
+                        state: state, nowSeconds: nowSeconds, isCoalesced: isCoalesced, policy: policy),
+                    targetGen: state.resetGeneration,
+                    needsBaselineLoad: !state.hasLoadedPersistedForPID
+                )
             }
-            if needsBaselineLoad && !loadPersistedBaselineIfNeeded(targetGen: targetGen) {
+            guard precheck.eligible else { return false }
+            if precheck.needsBaselineLoad && !loadPersistedBaselineIfNeeded(targetGen: precheck.targetGen) {
                 return false
             }
 

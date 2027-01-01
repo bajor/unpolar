@@ -341,6 +341,31 @@ extension EnginePinAndPortTests {
         #expect(report.maxContextTokens == 1024)
     }
 
+    @Test(
+        "ReleaseManifestParser accepts fused_adapter_sha256 and rejects malformed min_os_versions @task-072a")
+    func releaseManifestParserHandlesFusedAdapterAndStrictMinOS() throws {
+        let sha = Self.artifactShaA
+        let validJSON = """
+            {"schema":1,"kind":"release","release_kind":"bundled-default","release_id":"r-1","sequence":1,
+             "audience":"public","stream_id":"s-1","trained_filters":[],"suggested_filters":[],
+             "blobs":[{"path":"m.gguf","bytes":8,"sha256":"\(sha)"}],
+             "profiles":[{"profile":"ios-decision","format":"gguf","runtime":"llama.cpp","derivation":"trim",
+               "ledger_load_increment":1,"tuple_sha256":"\(sha)","model_path":"m.gguf","tokenizer_path":"t.json",
+               "basal_json_path":"b.json","chat_template_path":"c.jinja","calibration_path":"cal.json",
+               "provenance_path":"p.json","basal_base_sha256":"\(sha)","fused_adapter_sha256":"\(sha)",
+               "input_contract_sha256":"\(sha)","runtime_envelope_sha256":"\(sha)","min_app_version":"0.1.0",
+               "min_os_versions":{"ios":"26.0"}}]}
+            """
+        let decoded = try ReleaseManifestParser.decode(utf8Bytes: Array(validJSON.utf8))
+        #expect(decoded.profiles.first?.fusedAdapterSHA256?.rawValue == sha)
+        #expect(decoded.profiles.first?.minOSVersions.ios == "26.0")
+
+        let badMinOSJSON = validJSON.replacingOccurrences(of: "\"ios\":\"26.0\"", with: "\"ios\":26")
+        #expect(throws: ReleaseManifestParser.ParseError.invalidField("ios")) {
+            _ = try ReleaseManifestParser.decode(utf8Bytes: Array(badMinOSJSON.utf8))
+        }
+    }
+
     private func makeCacheKey(
         site: SiteId? = nil,
         item: SharedContracts.SHA256Digest? = nil,

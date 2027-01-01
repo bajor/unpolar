@@ -440,6 +440,7 @@ extension ExtensionInferenceRuntime {
         case .failure(let status):
             return try makeLoadFailureOutcome(input, status: status)
         }
+        if let early = try preflightQueuedBatch(input) { return early }
         if input.activeQuestions.isEmpty {
             return try makeAllVisibleOutcome(input)
         }
@@ -570,7 +571,9 @@ extension ExtensionInferenceRuntime {
         loopState: inout BatchLoopState
     ) throws(ContractDecodeError) -> BatchItemResult {
         let nowBeforeDecode = clockMs()
-        let remainingMs = item.remainingMs.milliseconds - Int(max(0, nowBeforeDecode - input.arrivalMs))
+        let clampedRemaining = min(
+            item.remainingMs.milliseconds, input.decisionRecord.waitSettings.timeoutMs)
+        let remainingMs = clampedRemaining - Int(max(0, nowBeforeDecode - input.arrivalMs))
         if let rejected = try checkUncachedAdmission(
             item: item, remainingMs: remainingMs, nowMs: nowBeforeDecode, decisionRecord: input.decisionRecord
         ) {

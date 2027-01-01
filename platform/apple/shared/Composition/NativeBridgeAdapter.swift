@@ -707,14 +707,15 @@ public struct SiteStatusNativeBridgeEffectSink: NativeBridgeEffectSink, Sendable
 extension SiteStatusNativeBridgeEffectSink {
     private func handleWindow(
         _ req: WindowUpdateRequest,
-        auth: ConsentStoreComposition.AuthorizationOutcome
+        auth _: ConsentStoreComposition.AuthorizationOutcome
     ) throws(ContractDecodeError) -> NativeResponse {
         if let extensionRuntime {
-            let isFresh = !extensionRuntime.isSuperseded(req.window.token)
+            // CON-01 WindowUpdateRequest carries no expectedEffectiveRevision to bind against durable
+            // stats-reset generation; only revision-checked ItemBatch credits prefetchedEnteredViewportDelta.
             extensionRuntime.recordWindowUpdate(
                 req,
                 currentGeneration: currentStatsGeneration(),
-                authorizedAndCurrent: auth.isAuthorized && isFresh
+                authorizedAndCurrent: false
             )
         }
         return .window(

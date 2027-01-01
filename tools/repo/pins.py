@@ -665,14 +665,14 @@ def _validate_decisionkit_license_binding(
     """Verify DecisionKit tag -> commit revision binding against the pinned license ledger (MODEL-08)."""
     raw = read_repo_text(root, LICENSES_FILENAME, staged=staged)
     if raw is None:
-        return []
+        return [f"MODEL-08: missing '{LICENSES_FILENAME}' required to verify DecisionKit tag/revision binding"]
     try:
         doc = yaml.safe_load(raw)
-    except yaml.YAMLError:
-        return []
+    except yaml.YAMLError as exc:
+        return [f"MODEL-08: failed to parse '{LICENSES_FILENAME}' for DecisionKit binding ({exc})"]
     inputs = doc.get("inputs") if isinstance(doc, dict) else None
     if not isinstance(inputs, list):
-        return []
+        return [f"MODEL-08: '{LICENSES_FILENAME}' must define a list 'inputs' with '{DECISIONKIT_IDENTITY}' binding"]
     entry = next(
         (e for e in inputs if isinstance(e, dict) and str(e.get("id", "")).strip() == DECISIONKIT_IDENTITY),
         None,
