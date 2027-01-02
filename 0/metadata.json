@@ -1,0 +1,32 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01MBBRY0NJ67KYVJXBNYN1RKCW",
+  "session_id": "fa4a33f1-d397-47ca-a935-776c9e8ed193",
+  "strategy": "manual-commit",
+  "created_at": "2027-01-02T18:00:03.685125Z",
+  "branch": "r1/041c-macos-app-e2e-shell-pre-push",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "performance/measurements/2027-01-02-175732Z-floor-mobile-launch_idle-a7145d3.json",
+    "performance/measurements/2027-01-02-175903Z-floor-mobile-inert_extension_bridge-a7145d3.json"
+  ],
+  "agent": "Antigravity",
+  "model": "claude-opus-5-5-medium",
+  "turn_id": "d22046db4ca9",
+  "checkpoint_transcript_start": 3,
+  "transcript_lines_at_start": 3,
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

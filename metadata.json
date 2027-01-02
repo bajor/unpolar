@@ -1,0 +1,33 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01MBBRY0NJ67KYVJXBNYN1RKCW",
+  "strategy": "manual-commit",
+  "branch": "r1/041c-macos-app-e2e-shell-pre-push",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "performance/measurements/2027-01-02-175732Z-floor-mobile-launch_idle-a7145d3.json",
+    "performance/measurements/2027-01-02-175903Z-floor-mobile-inert_extension_bridge-a7145d3.json"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
