@@ -105,6 +105,7 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
 
     await revealTarget(screen, "unpolar.agreement.acceptToggle", "down");
     await screen.getByTestId("unpolar.agreement.acceptToggle").tap();
+    await revealTarget(screen, "unpolar.agreement.acceptButton", "down");
     await screen.getByTestId("unpolar.agreement.acceptButton").tap();
 
     // 2. macOS Safari extension setup during onboarding & Filters empty-state handoff.
@@ -141,7 +142,7 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await expect(screen.getByTestId("unpolar.sites.status.alpha")).toContainText(/Off/i);
 
     await revealTarget(screen, "unpolar.settings.advanced.link", "down");
-    await expect(screen.getByTestId("unpolar.settings.advanced.badge")).toContainText(/Default/i);
+    await expect(screen.getByTestId("unpolar.settings.advanced.link")).toHaveValue("Default");
     await screen.getByTestId("unpolar.settings.advanced.link").tap();
     await screen.getByTestId("unpolar.settings.advanced.root").waitFor({ timeout: 20_000 });
     await assertNoForbiddenR1Controls(screen);
@@ -194,7 +195,7 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await expect(screen.getByTestId("unpolar.sites.status.alpha")).toContainText(/Off/i);
 
     await revealTarget(screen, "unpolar.settings.advanced.link", "down");
-    await expect(screen.getByTestId("unpolar.settings.advanced.badge")).toContainText(/Custom/i);
+    await expect(screen.getByTestId("unpolar.settings.advanced.link")).toHaveValue("Custom");
     await screen.getByTestId("unpolar.settings.advanced.link").tap();
     await screen.getByTestId("unpolar.settings.advanced.root").waitFor({ timeout: 20_000 });
     await revealTarget(screen, "unpolar.settings.decisionWait.lateAction.picker", "down");
@@ -225,6 +226,10 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await expectMacosSegmentedOptionSelected(screen, "Keep visible (cache only)");
     await revealTarget(screen, "unpolar.settings.tuningStats.empty", "down");
     await expect(screen.getByTestId("unpolar.settings.tuningStats.empty")).toBeVisible();
+
+    // Pop back from Advanced to Sites & Settings root so the Settings tab is at its root for withdrawal.
+    await screen.getByRole("button", "Back").first().tap();
+    await screen.getByTestId("unpolar.settings.root").waitFor({ timeout: 20_000 });
 
     // 5. Legal & About: agreement + version, consent summary, AI Notice, Acknowledgements, and review screen.
     await openMacosTab(screen, "Legal & About", "Informacje prawne");
@@ -275,6 +280,7 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await screen.getByTestId("unpolar.agreement.root").waitFor({ timeout: 20_000 });
     await revealTarget(screen, "unpolar.agreement.acceptToggle", "down");
     await screen.getByTestId("unpolar.agreement.acceptToggle").tap();
+    await revealTarget(screen, "unpolar.agreement.acceptButton", "down");
     await screen.getByTestId("unpolar.agreement.acceptButton").tap();
 
     await screen.getByTestId("unpolar.onboarding.root").waitFor({ timeout: 20_000 });

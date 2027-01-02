@@ -357,11 +357,15 @@ extension UnpolarSettingsView {
                 .accessibilityIdentifier(identifier)
             #if os(macOS)
                 Button("settings.safari_access.open_macos") {
-                    SFSafariApplication.showPreferencesForExtension(
-                        withIdentifier: Self.macOSSafariExtensionBundleId
-                    ) { error in
-                        Task { @MainActor in
-                            safariPreferencesOpenFailed = (error != nil)
+                    let bundleId = Self.macOSSafariExtensionBundleId
+                    Task { @MainActor in
+                        do {
+                            try await SFSafariApplication.showPreferencesForExtension(
+                                withIdentifier: bundleId
+                            )
+                            safariPreferencesOpenFailed = false
+                        } catch {
+                            safariPreferencesOpenFailed = true
                         }
                     }
                 }
