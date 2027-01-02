@@ -98,7 +98,7 @@ struct UnpolarMacOSAppShellTests {
     }
 
     /// Regression test for Swift 6 MainActor isolation and embedded Safari extension bundle ID match.
-    @Test("SafariServices MainActor query @task-041c @REQ-AGENCY @entry-platform-apple-20270102-01")
+    @Test("SafariServices MainActor query @task-041c @REQ-AGENCY @entry-platform-apple-20270102-02")
     @MainActor
     func safariServicesStateQueryCompletesCleanlyOnMainActor() async throws {
         let appexURL = Bundle.main.bundleURL
@@ -110,7 +110,7 @@ struct UnpolarMacOSAppShellTests {
     }
 
     /// Regression test: fixture tuning-stats seeding requires an isolated sandbox directory.
-    @Test("Fixture tuning stats require sandbox @task-041c @REQ-AGENCY @entry-platform-apple-20270102-01")
+    @Test("Fixture tuning stats require sandbox @task-041c @REQ-AGENCY @entry-platform-apple-20270102-02")
     @MainActor
     func fixtureTuningStatsSeedRequiresIsolatedSandbox() throws {
         let sandbox = try Self.makeTempDir("seed-tuning")
