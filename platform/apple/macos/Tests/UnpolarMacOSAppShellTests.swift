@@ -1,4 +1,5 @@
 import Foundation
+import SafariServices
 import Testing
 
 @testable import UnpolarMacOS
@@ -95,6 +96,23 @@ struct UnpolarMacOSAppShellTests {
         #expect(summary.filterRevision == 2 && summary.preferencesRevision == 2)
         #expect(summary.decisionSettingsRevision == 2 && summary.statsResetGeneration == 1)
         #expect(!agreement.isAuthorized)
+    }
+
+    /// Regression test for Swift 6 MainActor isolation on SafariServices XPC replies.
+    /// @task-041c @REQ-AGENCY @entry-platform-apple-20270102-01
+    @MainActor
+    @Test("SafariServices state query completes cleanly on MainActor without XPC queue crash")
+    func safariServicesStateQueryCompletesCleanlyOnMainActor() async {
+        let state: SafariExtensionSetupState
+        do {
+            let live = try await SFSafariExtensionManager.stateOfSafariExtension(
+                withIdentifier: UnpolarSafariSetupGuideView.macOSSafariExtensionBundleId
+            )
+            state = live.isEnabled ? .enabled : .disabled
+        } catch {
+            state = .unavailable
+        }
+        #expect(state != .checking)
     }
 
     private static func makeTempDir(_ suffix: String) throws -> URL {

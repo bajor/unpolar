@@ -141,27 +141,29 @@ public struct UnpolarSafariSetupGuideView: View {
 
         private func queryMacOSSafariExtensionState() {
             extensionState = .checking
-            SFSafariExtensionManager.getStateOfSafariExtension(
-                withIdentifier: Self.macOSSafariExtensionBundleId
-            ) { state, error in
-                Task { @MainActor in
-                    if error != nil || state == nil {
-                        extensionState = .unavailable
-                    } else if state?.isEnabled == true {
-                        extensionState = .enabled
-                    } else {
-                        extensionState = .disabled
-                    }
+            let bundleId = Self.macOSSafariExtensionBundleId
+            Task { @MainActor in
+                do {
+                    let state = try await SFSafariExtensionManager.stateOfSafariExtension(
+                        withIdentifier: bundleId
+                    )
+                    extensionState = state.isEnabled ? .enabled : .disabled
+                } catch {
+                    extensionState = .unavailable
                 }
             }
         }
 
         private func openMacOSSafariPreferences() {
-            SFSafariApplication.showPreferencesForExtension(
-                withIdentifier: Self.macOSSafariExtensionBundleId
-            ) { error in
-                Task { @MainActor in
-                    openPreferencesFailed = (error != nil)
+            let bundleId = Self.macOSSafariExtensionBundleId
+            Task { @MainActor in
+                do {
+                    try await SFSafariApplication.showPreferencesForExtension(
+                        withIdentifier: bundleId
+                    )
+                    openPreferencesFailed = false
+                } catch {
+                    openPreferencesFailed = true
                 }
             }
         }

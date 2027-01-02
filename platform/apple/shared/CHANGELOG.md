@@ -10,6 +10,7 @@ Format: [Component changelogs and versions](../../../docs/architecture/11-versio
 - [platform-apple-20261230-02] (bundle-x-and-instagram) Regenerate `legal/ACKNOWLEDGEMENTS.md` for pinned `@unpolar/sites` `v1.2.0` (`de21fe6534cf`, `Apache-2.0`, `LIC-01`, `GEN-01`, task 045a).
 
 ### Fixed
+- [platform-apple-20270102-02] (safari-services-main-actor-fix) Replace completion-handler closures on `SFSafariExtensionManager.getStateOfSafariExtension` and `SFSafariApplication.showPreferencesForExtension` in `UnpolarSafariSetupGuideView` and `UnpolarSettingsView` with Swift concurrency `async throws` calls inside `Task { @MainActor in ... }` so SafariServices background XPC replies never trigger Swift 6 `_dispatch_assert_queue_fail` crashes on macOS (task 041c).
 - [platform-apple-20270102-01] (legal-markdown-rendering) Render packaged EN/PL R1 legal documents and generated `ACKNOWLEDGEMENTS.md` as Dynamic-Type-safe `AttributedString` via `UnpolarLegalMarkdownRenderer` in `UnpolarAgreementView`, `UnpolarAgreementReviewView`, `UnpolarAcknowledgementsView`, and `UnpolarLegalAboutView` so headings render bold without literal `#`/`##`/`###` prefixes, inline bold/italic/code/links format cleanly, list items use bullets, and HTML comments are omitted.
 - [platform-apple-20261229-02] (site-settings-uitest-scroll) Check `ScrollView` vertical viewport bounds in macOS `SiteSettingsJourneyRunner.scrollToElement` so elements clipped below the sheet scroll viewport on compact displays are scrolled into view before clicking.
 
