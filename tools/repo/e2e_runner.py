@@ -683,6 +683,34 @@ def _execute_macos_from_args(root: Path, args: argparse.Namespace, *, allow_ambi
     return code
 
 
+def _check_pre_push_worktree_matches_head(root: Path, head_ref: str) -> str | None:
+    """Fail closed in pre-push auto mode if checkout differs from head_ref or has dirty tracked files."""
+    target = run_git(root, ["rev-parse", "--verify", f"{head_ref}^{{commit}}"], check=False)
+    current = run_git(root, ["rev-parse", "--verify", "HEAD^{commit}"], check=False)
+    if target.returncode != 0 or current.returncode != 0:
+        return f"SMK-02: cannot resolve git revision '{head_ref}' against checked-out HEAD"
+    target_sha = (target.stdout.decode() if isinstance(target.stdout, bytes) else target.stdout).strip()
+    current_sha = (current.stdout.decode() if isinstance(current.stdout, bytes) else current.stdout).strip()
+    if target_sha != current_sha:
+        return (
+            f"SMK-02: checked-out HEAD ({current_sha[:12]}) does not match selected push revision "
+            f"'{head_ref}' ({target_sha[:12]}); check out the exact revision being pushed before running SMK-02"
+        )
+    status = run_git(root, ["status", "--porcelain", "--untracked-files=no"], check=False)
+    if status.returncode != 0:
+        return "SMK-02: failed to inspect git working tree cleanliness before pre-push E2E run"
+    raw = status.stdout.decode("utf-8", errors="replace") if isinstance(status.stdout, bytes) else status.stdout
+    dirty = [line.strip() for line in raw.splitlines() if line.strip()]
+    if dirty:
+        preview = ", ".join(dirty[:5])
+        return (
+            "SMK-02: refusing to run pre-push E2E against a dirty working tree "
+            f"({len(dirty)} tracked file(s) modified: {preview}); commit or discard local edits so "
+            "SMK-02 validates the exact committed revision (or pass --include-worktree for local iteration)."
+        )
+    return None
+
+
 def run_check_e2e_cli(root: Path, args: argparse.Namespace) -> int:
     """Execute `tools/repo check-e2e` for local pre-push SMK-02 verification."""
     if args.platform == "ios":
@@ -716,6 +744,12 @@ def run_check_e2e_cli(root: Path, args: argparse.Namespace) -> int:
     if not selection.run_ios and not selection.run_macos:
         print("SMK-02: skipped (no iOS/macOS app-affecting or harness changes in push)")
         return 0
+
+    if not args.include_worktree and args.changed_file is None:
+        wt_err = _check_pre_push_worktree_matches_head(root, args.head)
+        if wt_err is not None:
+            print(wt_err, file=sys.stderr)
+            return 2
 
     if selection.run_ios:
         code = _execute_ios_from_args(root, args, allow_ambient_app_override=False)

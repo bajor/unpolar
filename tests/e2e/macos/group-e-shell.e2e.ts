@@ -182,6 +182,7 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
       await revealTarget(screen, infoTestId, "down");
       await screen.getByTestId(infoTestId).tap();
       await expect(screen.getByTestId("unpolar.settings.info.body")).toContainText(expectedCopy);
+      await assertNoForbiddenR1Controls(screen);
       if (dismissWithKeyboard) {
         await screen.getByTestId("unpolar.settings.info.done").last().press("Escape");
       } else {
@@ -238,6 +239,10 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     // Cancel Reset to defaults preserves custom values.
     await revealTarget(screen, "unpolar.settings.decisionWait.reset", "down");
     await screen.getByTestId("unpolar.settings.decisionWait.reset").tap();
+    await expect(
+      screen.getByTestId("unpolar.settings.decisionWait.reset.cancel").first(),
+    ).toBeVisible();
+    await assertNoForbiddenR1Controls(screen);
     await screen.getByTestId("unpolar.settings.decisionWait.reset.cancel").first().tap();
     await expect(screen.getByTestId("unpolar.settings.decisionWait.revision")).toContainText(
       /revision 2/i,
@@ -300,6 +305,10 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await openMacosTab(screen, "Sites & Settings", "Strony i ustawienia", "unpolar.settings.root");
     await revealTarget(screen, "unpolar.settings.agreement.withdrawButton", "down");
     await screen.getByTestId("unpolar.settings.agreement.withdrawButton").tap();
+    await expect(
+      screen.getByTestId("unpolar.settings.agreement.withdrawConfirm").first(),
+    ).toBeVisible();
+    await assertNoForbiddenR1Controls(screen);
     await screen.getByTestId("unpolar.settings.agreement.withdrawConfirm").first().tap();
 
     await screen.getByTestId("unpolar.agreement.root").waitFor({ timeout: 20_000 });
@@ -308,6 +317,8 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     // Confirmed local reset restores clean defaults without re-accepting agreement.
     await revealTarget(screen, "unpolar.localReset.button", "down");
     await screen.getByTestId("unpolar.localReset.button").tap();
+    await expect(screen.getByTestId("unpolar.localReset.confirm").first()).toBeVisible();
+    await assertNoForbiddenR1Controls(screen);
     await screen.getByTestId("unpolar.localReset.confirm").first().tap();
     await screen.getByTestId("unpolar.localReset.statusBanner").waitFor({ timeout: 10_000 });
     await expect(screen.getByTestId("unpolar.localReset.statusBanner")).toContainText(

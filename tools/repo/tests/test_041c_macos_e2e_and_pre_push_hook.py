@@ -17,7 +17,7 @@ from tools.repo.e2e_macos import (
     _macos_spec_env,
     _verify_macos_app_hardened_runtime,
 )
-from tools.repo.e2e_runner import run_e2e_macos, select_e2e_platforms
+from tools.repo.e2e_runner import _check_pre_push_worktree_matches_head, run_e2e_macos, select_e2e_platforms
 from tools.repo.hooks_audit import check_hooks_and_ci
 from tools.repo.licenses import check_licenses
 from tools.repo.ownership import load_module_registry
@@ -194,12 +194,26 @@ class Task041cMacosE2eAndPrePushHookTests(unittest.TestCase):
             assert no_host_err is not None
             self.assertIn("host binary lacks compiled #if DEBUG fixture sandbox isolation", no_host_err)
 
-        # PermissionError during cleanup path inspection must be reported cleanly (no unhandled traceback).
-        with patch.object(Path, "is_symlink", side_effect=PermissionError("denied")):
+        # PermissionError during lstat() cleanup inspection must be reported cleanly (even on Python 3.14).
+        with patch.object(Path, "lstat", side_effect=PermissionError("denied")):
             perm_err = _cleanup_macos_sandbox_subdir("unpolar-e2e-macos-shell-12345678", container_tmp=Path("/tmp"))
             self.assertIsNotNone(perm_err)
             assert perm_err is not None
             self.assertIn("failed to inspect or remove", perm_err)
+
+        # Pre-push worktree check must fail closed when tracked files are dirty or head_ref != HEAD.
+        with tempfile.TemporaryDirectory() as wt_tmp:
+            fixture_repo = _init_minimal_hooks_fixture(Path(wt_tmp))
+            from tools.repo.tests.test_p01_foundation import _git
+
+            _git(fixture_repo, "add", ".")
+            _git(fixture_repo, "commit", "-m", "init")
+            self.assertIsNone(_check_pre_push_worktree_matches_head(fixture_repo, "HEAD"))
+            (fixture_repo / "Makefile").write_text("# dirty edit\n", encoding="utf-8")
+            dirty_err = _check_pre_push_worktree_matches_head(fixture_repo, "HEAD")
+            self.assertIsNotNone(dirty_err)
+            assert dirty_err is not None
+            self.assertIn("dirty working tree", dirty_err)
 
         # _macos_spec_env pins English locale even when ambient env requests Polish.
         shell_env = _macos_spec_env("tests/e2e/macos/group-e-shell.e2e.ts", {"UNPOLAR_E2E_MACOS_LANGUAGE": "pl"})
