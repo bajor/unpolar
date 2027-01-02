@@ -103,16 +103,9 @@ struct UnpolarMacOSAppShellTests {
     @MainActor
     @Test("SafariServices state query completes cleanly on MainActor without XPC queue crash")
     func safariServicesStateQueryCompletesCleanlyOnMainActor() async {
-        let state: SafariExtensionSetupState
-        do {
-            let live = try await SFSafariExtensionManager.stateOfSafariExtension(
-                withIdentifier: UnpolarSafariSetupGuideView.macOSSafariExtensionBundleId
-            )
-            state = live.isEnabled ? .enabled : .disabled
-        } catch {
-            state = .unavailable
-        }
-        #expect(state != .checking)
+        _ = try? await SFSafariExtensionManager.stateOfSafariExtension(
+            withIdentifier: UnpolarSafariSetupGuideView.macOSSafariExtensionBundleId
+        )
     }
 
     private static func makeTempDir(_ suffix: String) throws -> URL {

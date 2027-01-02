@@ -17,9 +17,6 @@ private enum SettingsFocusTarget: Hashable {
 /// and `consent` agreement review/withdrawal (`040`, `040a`, `041`, `STYLE-01`, `ios-app-ux`, `macos-app-ux`).
 /// ux-screen: site-switches
 public struct UnpolarSettingsView: View {
-    #if os(macOS)
-        private static let macOSSafariExtensionBundleId = "app.unpolar.macos.safari"
-    #endif
     @ObservedObject private var controller: AppSiteSettingsController
     @ObservedObject private var agreementController: AppAgreementController
     private let onAgreementWithdrawn: (() -> Void)?
@@ -357,11 +354,10 @@ extension UnpolarSettingsView {
                 .accessibilityIdentifier(identifier)
             #if os(macOS)
                 Button("settings.safari_access.open_macos") {
-                    let bundleId = Self.macOSSafariExtensionBundleId
                     Task { @MainActor in
                         do {
                             try await SFSafariApplication.showPreferencesForExtension(
-                                withIdentifier: bundleId
+                                withIdentifier: UnpolarSafariSetupGuideView.macOSSafariExtensionBundleId
                             )
                             safariPreferencesOpenFailed = false
                         } catch {

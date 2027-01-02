@@ -333,9 +333,13 @@ def _run_subprocess(
         return subprocess.CompletedProcess(cmd, 124, stdout=out, stderr=f"{err}\ntimed out after {timeout}s".strip())
 
 
-def _build_ios_simulator_app(
+def _build_e2e_app(
     root: Path,
     *,
+    scheme: str,
+    destination: str,
+    product_subdir: str,
+    app_label: str,
     derived_data: Path | None = None,
 ) -> tuple[Path | None, list[str]]:
     if (root / "package.json").is_file():
@@ -354,11 +358,11 @@ def _build_ios_simulator_app(
         "-project",
         str(root / XCODEPROJ_REL),
         "-scheme",
-        "UnpolarIOS",
+        scheme,
         "-configuration",
         "Debug",
         "-destination",
-        "generic/platform=iOS Simulator",
+        destination,
         "-derivedDataPath",
         str(dd),
         "build",
@@ -366,12 +370,27 @@ def _build_ios_simulator_app(
     proc = _run_subprocess(cmd, cwd=root, env=dict(os.environ), timeout=XCODEBUILD_TIMEOUT_SECS)
     if proc.returncode != 0:
         tail = "\n".join(f"{proc.stdout}\n{proc.stderr}".strip().splitlines()[-30:])
-        return None, [f"SMK-02: xcodebuild UnpolarIOS Debug build failed (exit {proc.returncode}):\n{tail}"]
+        return None, [f"SMK-02: xcodebuild {scheme} Debug build failed (exit {proc.returncode}):\n{tail}"]
 
-    app_path = dd / "Build" / "Products" / "Debug-iphonesimulator" / "Unpolar.app"
+    app_path = dd / "Build" / "Products" / product_subdir / "Unpolar.app"
     if not app_path.is_dir():
-        return None, [f"SMK-02: expected built Unpolar.app missing at '{app_path}'"]
+        return None, [f"SMK-02: expected built {app_label} missing at '{app_path}'"]
     return app_path, []
+
+
+def _build_ios_simulator_app(
+    root: Path,
+    *,
+    derived_data: Path | None = None,
+) -> tuple[Path | None, list[str]]:
+    return _build_e2e_app(
+        root,
+        scheme="UnpolarIOS",
+        destination="generic/platform=iOS Simulator",
+        product_subdir="Debug-iphonesimulator",
+        app_label="Unpolar.app",
+        derived_data=derived_data,
+    )
 
 
 def _is_known_simctl_simulator(root: Path, identifier: str) -> bool:
@@ -569,40 +588,14 @@ def _build_macos_app(
     *,
     derived_data: Path | None = None,
 ) -> tuple[Path | None, list[str]]:
-    if (root / "package.json").is_file():
-        web_res = build_and_check_web_extension(root)
-        if not web_res.ok:
-            return None, list(web_res.errors)
-
-    _, model_errs = prepare_bundled_models_for_apple(root)
-    if model_errs:
-        return None, list(model_errs)
-
-    dd = derived_data or resolve_apple_build_root(root)
-    dd.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        "xcodebuild",
-        "-project",
-        str(root / XCODEPROJ_REL),
-        "-scheme",
-        "UnpolarMacOS",
-        "-configuration",
-        "Debug",
-        "-destination",
-        "platform=macOS,arch=arm64",
-        "-derivedDataPath",
-        str(dd),
-        "build",
-    ]
-    proc = _run_subprocess(cmd, cwd=root, env=dict(os.environ), timeout=XCODEBUILD_TIMEOUT_SECS)
-    if proc.returncode != 0:
-        tail = "\n".join(f"{proc.stdout}\n{proc.stderr}".strip().splitlines()[-30:])
-        return None, [f"SMK-02: xcodebuild UnpolarMacOS Debug build failed (exit {proc.returncode}):\n{tail}"]
-
-    app_path = dd / "Build" / "Products" / "Debug" / "Unpolar.app"
-    if not app_path.is_dir():
-        return None, [f"SMK-02: expected built UnpolarMacOS Unpolar.app missing at '{app_path}'"]
-    return app_path, []
+    return _build_e2e_app(
+        root,
+        scheme="UnpolarMacOS",
+        destination="platform=macOS,arch=arm64",
+        product_subdir="Debug",
+        app_label="UnpolarMacOS Unpolar.app",
+        derived_data=derived_data,
+    )
 
 
 def _resolve_macos_app(
