@@ -635,6 +635,19 @@ def _resolve_macos_app(
     return _build_macos_app(root, derived_data=derived_data)
 
 
+MACOS_CONTAINER_TMP_REL = Path("Library/Containers/app.unpolar.macos/Data/tmp")
+MACOS_SANDBOX_PREFIX = "unpolar-e2e-macos-"
+
+
+def _cleanup_macos_sandbox_subdir(sandbox_subdir: str, *, container_tmp: Path | None = None) -> None:
+    if not sandbox_subdir.startswith(MACOS_SANDBOX_PREFIX) or "/" in sandbox_subdir or ".." in sandbox_subdir:
+        return
+    base_tmp = container_tmp if container_tmp is not None else (Path.home() / MACOS_CONTAINER_TMP_REL)
+    target = base_tmp / sandbox_subdir
+    if target.is_dir() and not target.is_symlink():
+        shutil.rmtree(target, ignore_errors=True)
+
+
 def _macos_spec_env(spec_rel: str, base_env: dict[str, str]) -> dict[str, str]:
     env = dict(base_env)
     suffix = uuid.uuid4().hex[:8]
@@ -643,13 +656,13 @@ def _macos_spec_env(spec_rel: str, base_env: dict[str, str]) -> dict[str, str]:
         env["UNPOLAR_E2E_MACOS_ACCEPT_CONSENT"] = "1"
         env["UNPOLAR_E2E_MACOS_SAFARI_ACCESS"] = "x:granted,instagram:granted"
         env["UNPOLAR_E2E_MACOS_CLEANUP_ON_DONE"] = "1"
-        env["UNPOLAR_E2E_MACOS_SANDBOX_SUBDIR"] = f"unpolar-e2e-macos-live-{suffix}"
+        env["UNPOLAR_E2E_MACOS_SANDBOX_SUBDIR"] = f"{MACOS_SANDBOX_PREFIX}live-{suffix}"
     else:
         env["UNPOLAR_E2E_MACOS_CATALOG_MODE"] = "fixture"
         env["UNPOLAR_E2E_MACOS_ACCEPT_CONSENT"] = "0"
         env.pop("UNPOLAR_E2E_MACOS_SAFARI_ACCESS", None)
         env["UNPOLAR_E2E_MACOS_CLEANUP_ON_DONE"] = "0"
-        env["UNPOLAR_E2E_MACOS_SANDBOX_SUBDIR"] = f"unpolar-e2e-macos-shell-{suffix}"
+        env["UNPOLAR_E2E_MACOS_SANDBOX_SUBDIR"] = f"{MACOS_SANDBOX_PREFIX}shell-{suffix}"
     return env
 
 
@@ -737,8 +750,12 @@ def run_e2e_macos(
     print(f"SMK-02: running macOS npx e2e suite ({len(specs)} spec file(s), cache={effective_cache})")
     for spec in specs:
         spec_env = _macos_spec_env(spec, env)
+        sandbox_subdir = spec_env["UNPOLAR_E2E_MACOS_SANDBOX_SUBDIR"]
         run_cmd = [*e2e_cmd, "run", "--target", "macos", "--cache-dir", effective_cache, spec]
-        run_proc = _run_subprocess(run_cmd, cwd=root, env=spec_env, timeout=E2E_RUN_TIMEOUT_SECS, stream=True)
+        try:
+            run_proc = _run_subprocess(run_cmd, cwd=root, env=spec_env, timeout=E2E_RUN_TIMEOUT_SECS, stream=True)
+        finally:
+            _cleanup_macos_sandbox_subdir(sandbox_subdir)
         if run_proc.returncode != 0:
             return (
                 run_proc.returncode,

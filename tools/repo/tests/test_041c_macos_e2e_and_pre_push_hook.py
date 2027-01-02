@@ -11,7 +11,7 @@ from pathlib import Path
 
 import yaml
 
-from tools.repo.e2e_runner import run_e2e_macos, select_e2e_platforms
+from tools.repo.e2e_runner import _cleanup_macos_sandbox_subdir, run_e2e_macos, select_e2e_platforms
 from tools.repo.hooks_audit import check_hooks_and_ci
 from tools.repo.licenses import check_licenses
 from tools.repo.ownership import load_module_registry
@@ -151,6 +151,18 @@ class Task041cMacosE2eAndPrePushHookTests(unittest.TestCase):
         assert reg is not None
         by_id = {m.id: m for m in reg.modules}
         self.assertEqual(by_id["platform-apple-macos"].languages, ("swift",))
+
+        # Verify macOS E2E sandbox cleanup removes only unpolar-e2e-macos-* subdirectories.
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_tmp = Path(tmp)
+            e2e_dir = fake_tmp / "unpolar-e2e-macos-shell-12345678"
+            keep_dir = fake_tmp / "unrelated-dir"
+            e2e_dir.mkdir()
+            keep_dir.mkdir()
+            _cleanup_macos_sandbox_subdir(e2e_dir.name, container_tmp=fake_tmp)
+            _cleanup_macos_sandbox_subdir(keep_dir.name, container_tmp=fake_tmp)
+            self.assertFalse(e2e_dir.exists())
+            self.assertTrue(keep_dir.exists())
 
 
 if __name__ == "__main__":
