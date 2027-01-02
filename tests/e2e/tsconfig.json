@@ -4,5 +4,5 @@
     "lib": ["ES2023"],
     "types": ["node"]
   },
-  "include": ["../../e2e.config.ts", "helpers/**/*.ts", "ios/**/*.ts"]
+  "include": ["../../e2e.config.ts", "helpers/**/*.ts", "ios/**/*.ts", "macos/**/*.ts"]
 }

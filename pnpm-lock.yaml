@@ -12,6 +12,9 @@ importers:
         specifier: https://github.com/bajor/unpolar-sites/releases/download/v2.1.0/unpolar-sites-v2.1.0.tgz
         version: https://github.com/bajor/unpolar-sites/releases/download/v2.1.0/unpolar-sites-v2.1.0.tgz
     devDependencies:
+      '@e2e-dev/desktop':
+        specifier: 0.1.1
+        version: 0.1.1(@e2e-dev/core@0.26.1)(e2e@0.26.1)
       '@e2e-dev/mobile':
         specifier: 0.13.1
         version: 0.13.1(@e2e-dev/core@0.26.1)(e2e@0.26.1)
@@ -311,6 +314,28 @@ packages:
       ai: ^7.0.0
     peerDependenciesMeta:
       ai:
+        optional: true
+
+  '@e2e-dev/desktop-darwin-arm64@0.1.1':
+    resolution: {integrity: sha512-0vQ7066CW4irOc4U7MFXxN/ABl1nFvk3HkIlG2e93iM6WgULC/ISrQk5SgTlAKotX6nBrUOFYgAgAh+kPdTJDA==}
+    engines: {node: ^22.22.3 || >=24.8.0}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@e2e-dev/desktop-darwin-x64@0.1.1':
+    resolution: {integrity: sha512-U2/XmkMbJJeGw/UXsYwP3zL8QbvVEQhUX871n5/0y8pCrBc9QsLPfbLLUlJiZofAeS3j2jCoPog5HrePVSyAtA==}
+    engines: {node: ^22.22.3 || >=24.8.0}
+    cpu: [x64]
+    os: [darwin]
+
+  '@e2e-dev/desktop@0.1.1':
+    resolution: {integrity: sha512-zptKji9UVCbz17hs3gkPUMZ4Qse+TzHhyuUbytpU5rAYinPdLSDD2qd5YAtMFUPSG6C1e3bP0CSus5a0RGC/hg==}
+    engines: {node: ^22.22.3 || >=24.8.0}
+    peerDependencies:
+      '@e2e-dev/core': '>=0.26.0 <1'
+      e2e: '>=0.26.0 <1'
+    peerDependenciesMeta:
+      e2e:
         optional: true
 
   '@e2e-dev/mobile@0.13.1':
@@ -2578,6 +2603,21 @@ snapshots:
       '@napi-rs/image': 1.16.0
       pixelmatch: 8.0.0
       zod: 4.6.7
+
+  '@e2e-dev/desktop-darwin-arm64@0.1.1':
+    optional: true
+
+  '@e2e-dev/desktop-darwin-x64@0.1.1':
+    optional: true
+
+  '@e2e-dev/desktop@0.1.1(@e2e-dev/core@0.26.1)(e2e@0.26.1)':
+    dependencies:
+      '@e2e-dev/core': 0.26.1
+      '@napi-rs/image': 1.16.0
+    optionalDependencies:
+      '@e2e-dev/desktop-darwin-arm64': 0.1.1
+      '@e2e-dev/desktop-darwin-x64': 0.1.1
+      e2e: 0.26.1
 
   '@e2e-dev/mobile@0.13.1(@e2e-dev/core@0.26.1)(e2e@0.26.1)':
     dependencies:

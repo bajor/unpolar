@@ -589,6 +589,20 @@ Notice (Apache-2.0 License (e2e)):
 > Copyright (c) e2e contributors
 > Licensed under the Apache License, Version 2.0.
 
+### e2e-dev-desktop
+
+- **License:** `Apache-2.0`
+- **Kind / Scope:** `package` / `testing`
+- **Source:** <https://github.com/e2e-inc/e2e>
+- **Pinned revision:** version `0.1.1`
+- **Use:** Local pre-push macOS app E2E desktop engine over macOS Accessibility API (SMK-02, ADR-0079, task 041c)
+- **Commercial-use review:** `published_permissive_license_checked` (verified `2027-01-02`, source: `https://github.com/e2e-inc/e2e/blob/main/LICENSE`)
+
+Notice (Apache-2.0 License (e2e-dev-desktop)):
+
+> Copyright (c) e2e contributors
+> Licensed under the Apache License, Version 2.0.
+
 ### e2e-dev-mobile
 
 - **License:** `Apache-2.0`
