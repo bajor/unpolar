@@ -28,6 +28,7 @@ public struct UnpolarSafariSetupGuideView: View {
     #if os(macOS)
         public static let macOSSafariExtensionBundleId = "app.unpolar.macos.safari"
         @State private var extensionState: SafariExtensionSetupState = .checking
+        @State private var queryCount = 0
         @State private var openPreferencesFailed = false
     #endif
     private let idPrefix: String
@@ -139,17 +140,58 @@ public struct UnpolarSafariSetupGuideView: View {
             }
         }
 
+        public static func fetchMacOSSafariExtensionState(
+            bundleIdentifier: String = macOSSafariExtensionBundleId
+        ) async -> SafariExtensionSetupState {
+            do {
+                let state = try await SFSafariExtensionManager.stateOfSafariExtension(
+                    withIdentifier: bundleIdentifier
+                )
+                return state.isEnabled ? .enabled : .disabled
+            } catch {
+                return .unavailable
+            }
+        }
+
+        private static func fixtureStateOverride(
+            forQueryIndex index: Int,
+            arguments: [String] = ProcessInfo.processInfo.arguments
+        ) -> SafariExtensionSetupState? {
+            #if DEBUG
+                let prefix = "--unpolar-fixture-macos-safari-states="
+                guard arguments.contains("--unpolar-fixture-mode"),
+                    let raw = arguments.first(where: { $0.hasPrefix(prefix) })
+                else {
+                    return nil
+                }
+                let states: [SafariExtensionSetupState] =
+                    raw
+                    .dropFirst(prefix.count)
+                    .split(separator: ",")
+                    .compactMap { token in
+                        switch token.trimmingCharacters(in: .whitespaces).lowercased() {
+                        case "enabled": return .enabled
+                        case "disabled": return .disabled
+                        case "unavailable": return .unavailable
+                        default: return nil
+                        }
+                    }
+                guard !states.isEmpty else { return nil }
+                return states[min(index, states.count - 1)]
+            #else
+                _ = index
+                _ = arguments
+                return nil
+            #endif
+        }
+
         private func queryMacOSSafariExtensionState() {
+            let invocationIndex = queryCount
+            queryCount += 1
             extensionState = .checking
             Task { @MainActor in
-                do {
-                    let state = try await SFSafariExtensionManager.stateOfSafariExtension(
-                        withIdentifier: Self.macOSSafariExtensionBundleId
-                    )
-                    extensionState = state.isEnabled ? .enabled : .disabled
-                } catch {
-                    extensionState = .unavailable
-                }
+                let liveState = await Self.fetchMacOSSafariExtensionState()
+                extensionState = Self.fixtureStateOverride(forQueryIndex: invocationIndex) ?? liveState
             }
         }
 

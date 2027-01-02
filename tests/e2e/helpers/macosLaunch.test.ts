@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   extractInteractiveControlLines,
-  findForbiddenTokens,
-  FORBIDDEN_R1_SCOPE_TOKENS,
+  findForbiddenScopeControls,
   TWO_SITE_FIXTURE_CATALOG,
 } from "./iosLaunch";
 import {
@@ -23,6 +22,7 @@ describe("macosLaunch helpers (@task-041c @entry-e2e-20270102-01)", () => {
       UNPOLAR_E2E_MACOS_SANDBOX_SUBDIR: "unpolar-e2e-macos-fixture-1",
       UNPOLAR_E2E_MACOS_CATALOG_MODE: "fixture",
       UNPOLAR_E2E_MACOS_SEED_TUNING_STATS: "1",
+      UNPOLAR_E2E_MACOS_SAFARI_STATES: "disabled,enabled",
       UNPOLAR_E2E_MACOS_LANGUAGE: "pl",
     });
     expect(fixtureArgs).toContain("-AppleLanguages");
@@ -30,6 +30,7 @@ describe("macosLaunch helpers (@task-041c @entry-e2e-20270102-01)", () => {
     expect(fixtureArgs).toContain("--unpolar-fixture-mode");
     expect(fixtureArgs).toContain("--unpolar-app-group-sandbox-subdir=unpolar-e2e-macos-fixture-1");
     expect(fixtureArgs).toContain("--unpolar-fixture-seed-tuning-stats");
+    expect(fixtureArgs).toContain("--unpolar-fixture-macos-safari-states=disabled,enabled");
     expect(fixtureArgs).not.toContain("--unpolar-fixture-accept-consent");
     const catalogArg = fixtureArgs.find((arg) =>
       arg.startsWith("--unpolar-fixture-catalog-base64="),
@@ -62,7 +63,7 @@ describe("macosLaunch helpers (@task-041c @entry-e2e-20270102-01)", () => {
     );
   });
 
-  it("flags representative forbidden R1 scope controls including sync, export, training, model-import, and paid controls (@task-041c @entry-e2e-20270102-01 @REQ-FREE @REQ-SENSITIVE-BY-DEFAULT)", () => {
+  it("flags representative forbidden R1 scope controls including label variations (@task-041c @entry-e2e-20270102-01 @REQ-FREE @REQ-SENSITIVE-BY-DEFAULT)", () => {
     const sampleTree = [
       '#1 button "Continue"',
       '#2 switch "Filter X"',
@@ -71,23 +72,24 @@ describe("macosLaunch helpers (@task-041c @entry-e2e-20270102-01)", () => {
       '#5 button "Fine-tune a model"',
       '#6 button "iCloud Sync"',
       '#7 button "Upgrade to Premium"',
-      '#8 button "Import model"',
+      '#8 button "Import a model"',
       '#9 button "Undo"',
     ].join("\n");
     const controls = extractInteractiveControlLines(sampleTree);
-    const hits = findForbiddenTokens(controls, FORBIDDEN_R1_SCOPE_TOKENS);
-    expect(hits.some((hit) => hit.includes("sync settings"))).toBe(true);
-    expect(hits.some((hit) => hit.includes("export samples"))).toBe(true);
-    expect(hits.some((hit) => hit.includes("fine-tune"))).toBe(true);
-    expect(hits.some((hit) => hit.includes("icloud"))).toBe(true);
-    expect(hits.some((hit) => hit.includes("premium"))).toBe(true);
-    expect(hits.some((hit) => hit.includes("import model"))).toBe(true);
-    expect(hits.some((hit) => hit.includes("undo"))).toBe(true);
+    const hits = findForbiddenScopeControls(controls);
+    expect(hits.some((hit) => hit.includes("icloud/sync"))).toBe(true);
+    expect(hits.some((hit) => hit.includes("collection/export"))).toBe(true);
+    expect(hits.some((hit) => hit.includes("training/fine-tune"))).toBe(true);
+    expect(hits.some((hit) => hit.includes("paid/premium"))).toBe(true);
+    expect(hits.some((hit) => hit.includes("model-import"))).toBe(true);
+    expect(hits.some((hit) => hit.includes("minus/undo"))).toBe(true);
     expect(
-      findForbiddenTokens(
-        ['#1 button "Continue"', '#2 switch "Filter X"'],
-        FORBIDDEN_R1_SCOPE_TOKENS,
-      ),
+      findForbiddenScopeControls([
+        '#1 button "Continue"',
+        '#2 switch "Filter X"',
+        '#3 button "Add a site"',
+        '#4 button "Reset stats"',
+      ]),
     ).toEqual([]);
   });
 });

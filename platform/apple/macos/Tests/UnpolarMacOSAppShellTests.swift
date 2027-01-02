@@ -1,5 +1,4 @@
 import Foundation
-import SafariServices
 import Testing
 
 @testable import UnpolarMacOS
@@ -98,13 +97,36 @@ struct UnpolarMacOSAppShellTests {
         #expect(!agreement.isAuthorized)
     }
 
-    /// Regression test for Swift 6 MainActor isolation on SafariServices XPC replies.
+    /// Regression test for Swift 6 MainActor isolation on SafariServices XPC replies via the app view helper.
     @Test("SafariServices MainActor query @task-041c @REQ-AGENCY @entry-platform-apple-20270102-01")
     @MainActor
     func safariServicesStateQueryCompletesCleanlyOnMainActor() async {
-        _ = try? await SFSafariExtensionManager.stateOfSafariExtension(
-            withIdentifier: UnpolarSafariSetupGuideView.macOSSafariExtensionBundleId
+        let state = await UnpolarSafariSetupGuideView.fetchMacOSSafariExtensionState()
+        #expect(state != .checking)
+    }
+
+    /// Regression test: fixture tuning-stats seeding requires an isolated sandbox directory.
+    @Test("Fixture tuning stats require sandbox @task-041c @REQ-AGENCY @entry-platform-apple-20270102-01")
+    @MainActor
+    func fixtureTuningStatsSeedRequiresIsolatedSandbox() throws {
+        let sandbox = try Self.makeTempDir("seed-tuning")
+        defer { try? FileManager.default.removeItem(at: sandbox) }
+        let seeded = UnpolarAppComposition.makeSiteSettingsController(
+            catalog: try Self.makeSingleSiteCatalog(),
+            appGroupOverride: sandbox,
+            arguments: ["--unpolar-fixture-mode", "--unpolar-fixture-seed-tuning-stats"]
         )
+        #expect(!seeded.tuningSummary.isEmpty)
+        seeded.resetTuningStats()
+        #expect(seeded.tuningSummary.isEmpty)
+
+        // Relaunch in same sandbox after reset must stay empty (statsResetGeneration > 0).
+        let relaunched = UnpolarAppComposition.makeSiteSettingsController(
+            catalog: try Self.makeSingleSiteCatalog(),
+            appGroupOverride: sandbox,
+            arguments: ["--unpolar-fixture-mode", "--unpolar-fixture-seed-tuning-stats"]
+        )
+        #expect(relaunched.tuningSummary.isEmpty)
     }
 
     private static func makeTempDir(_ suffix: String) throws -> URL {

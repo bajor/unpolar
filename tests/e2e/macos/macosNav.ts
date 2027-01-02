@@ -1,9 +1,5 @@
 import { expect, type Screen } from "e2e";
-import {
-  extractInteractiveControlLines,
-  findForbiddenTokens,
-  FORBIDDEN_R1_SCOPE_TOKENS,
-} from "../helpers/iosLaunch";
+import { extractInteractiveControlLines, findForbiddenScopeControls } from "../helpers/iosLaunch";
 
 export async function revealTarget(
   screen: Screen,
@@ -20,7 +16,7 @@ export async function revealTarget(
 export async function assertNoForbiddenR1Controls(screen: Screen): Promise<void> {
   const tree = await screen.tree();
   const controlLines = extractInteractiveControlLines(tree);
-  expect(findForbiddenTokens(controlLines, FORBIDDEN_R1_SCOPE_TOKENS)).toEqual([]);
+  expect(findForbiddenScopeControls(controlLines)).toEqual([]);
 }
 
 async function tapAllowingToolbarRebuild(

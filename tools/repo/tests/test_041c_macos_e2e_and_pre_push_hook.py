@@ -73,16 +73,44 @@ class Task041cMacosE2eAndPrePushHookTests(unittest.TestCase):
 
     def test_b3_missing_ax_locked_unknown_gui_or_non_hardened_bundle_fails_closed(self) -> None:
         """@task-041c @entry-e2e-20270102-01 @REQ-INFORMED-CONSENT B3: missing AX doctor, locked/unknown GUI session, non-hardened bundle, or failed sandbox cleanup exits non-zero with actionable instructions."""
+        import plistlib
         import subprocess
+        from unittest.mock import patch
 
-        # ioreg failure must return 'unknown' rather than 'unlocked'.
+        # ioreg failure and off-console sessions must return 'unknown'; classify ONLY active on-console session.
         unknown_state = _macos_gui_session_state(
             REPO_ROOT,
             lambda *_a, **_kw: subprocess.CompletedProcess(["ioreg"], 1, stdout="", stderr="denied"),
         )
         self.assertEqual(unknown_state, "unknown")
 
-        # Missing runtime flag in codesign metadata must fail closed.
+        multi_unlocked_plist = plistlib.dumps(
+            {
+                "IOConsoleUsers": [
+                    {"kCGSSessionOnConsoleKey": False, "CGSSessionScreenIsLocked": True},
+                    {"kCGSSessionOnConsoleKey": True, "kCGSessionLoginDoneKey": True},
+                ]
+            }
+        ).decode("utf-8")
+        self.assertEqual(
+            _macos_gui_session_state(
+                REPO_ROOT,
+                lambda *_a, **_kw: subprocess.CompletedProcess(["ioreg"], 0, stdout=multi_unlocked_plist, stderr=""),
+            ),
+            "unlocked",
+        )
+        off_console_only_plist = plistlib.dumps(
+            {"IOConsoleUsers": [{"kCGSSessionOnConsoleKey": False, "CGSSessionScreenIsLocked": False}]}
+        ).decode("utf-8")
+        self.assertEqual(
+            _macos_gui_session_state(
+                REPO_ROOT,
+                lambda *_a, **_kw: subprocess.CompletedProcess(["ioreg"], 0, stdout=off_console_only_plist, stderr=""),
+            ),
+            "unknown",
+        )
+
+        # Missing runtime flag OR Release bundle missing fixture-canary.js must fail closed.
         def _fake_non_hardened(cmd: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
             if "--verify" in cmd:
                 return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
@@ -93,44 +121,65 @@ class Task041cMacosE2eAndPrePushHookTests(unittest.TestCase):
                 stderr="CodeDirectory v=20400 size=426 flags=0x2(adhoc) hashes=3+7\nSignature=adhoc\n",
             )
 
-        qual, qual_err = _verify_macos_app_hardened_runtime(REPO_ROOT, Path("Unpolar.app"), _fake_non_hardened)
-        self.assertIsNone(qual)
-        assert qual_err is not None
-        self.assertIn("Hardened Runtime", qual_err)
-
-        def _fake_hardened(cmd: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
-            if "--verify" in cmd:
-                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
-            return subprocess.CompletedProcess(
-                cmd,
-                0,
-                stdout="",
-                stderr="CodeDirectory v=20500 size=426 flags=0x10002(adhoc,runtime) hashes=3+7\nSignature=adhoc\n",
+        with tempfile.TemporaryDirectory() as bundle_tmp:
+            fixture_app = Path(bundle_tmp) / "Unpolar.app"
+            marker_file = (
+                fixture_app / "Contents/PlugIns/UnpolarSafariExtension.appex/Contents/Resources/fixture-canary.js"
             )
+            marker_file.parent.mkdir(parents=True)
+            marker_file.write_text("// debug fixture marker\n", encoding="utf-8")
 
-        ok_qual, ok_err = _verify_macos_app_hardened_runtime(REPO_ROOT, Path("Unpolar.app"), _fake_hardened)
-        self.assertIsNone(ok_err)
-        self.assertEqual(ok_qual, "signature=adhoc, hardened_runtime=yes")
+            release_app = Path(bundle_tmp) / "ReleaseUnpolar.app"
+            release_app.mkdir()
 
-        def _fake_signed_hardened(cmd: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
-            if "--verify" in cmd:
-                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
-            return subprocess.CompletedProcess(
-                cmd,
-                0,
-                stdout="",
-                stderr=(
-                    "CodeDirectory v=20500 size=445 flags=0x10000(runtime) hashes=3+7\n"
-                    "Signature size=4790\n"
-                    "Authority=Apple Development: Synthetic Fixture\n"
-                ),
-            )
+            qual, qual_err = _verify_macos_app_hardened_runtime(REPO_ROOT, fixture_app, _fake_non_hardened)
+            self.assertIsNone(qual)
+            assert qual_err is not None
+            self.assertIn("Hardened Runtime", qual_err)
 
-        signed_qual, signed_err = _verify_macos_app_hardened_runtime(
-            REPO_ROOT, Path("Unpolar.app"), _fake_signed_hardened
-        )
-        self.assertIsNone(signed_err)
-        self.assertEqual(signed_qual, "signature=signed, hardened_runtime=yes")
+            def _fake_hardened(cmd: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
+                if "--verify" in cmd:
+                    return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+                return subprocess.CompletedProcess(
+                    cmd,
+                    0,
+                    stdout="",
+                    stderr="CodeDirectory v=20500 size=426 flags=0x10002(adhoc,runtime) hashes=3+7\nSignature=adhoc\n",
+                )
+
+            ok_qual, ok_err = _verify_macos_app_hardened_runtime(REPO_ROOT, fixture_app, _fake_hardened)
+            self.assertIsNone(ok_err)
+            self.assertEqual(ok_qual, "signature=adhoc, hardened_runtime=yes, fixture_debug=yes")
+
+            def _fake_signed_hardened(cmd: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
+                if "--verify" in cmd:
+                    return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+                return subprocess.CompletedProcess(
+                    cmd,
+                    0,
+                    stdout="",
+                    stderr=(
+                        "CodeDirectory v=20500 size=445 flags=0x10000(runtime) hashes=3+7\n"
+                        "Signature size=4790\n"
+                        "Authority=Apple Development: Synthetic Fixture\n"
+                    ),
+                )
+
+            signed_qual, signed_err = _verify_macos_app_hardened_runtime(REPO_ROOT, fixture_app, _fake_signed_hardened)
+            self.assertIsNone(signed_err)
+            self.assertEqual(signed_qual, "signature=signed, hardened_runtime=yes, fixture_debug=yes")
+
+            rel_qual, rel_err = _verify_macos_app_hardened_runtime(REPO_ROOT, release_app, _fake_signed_hardened)
+            self.assertIsNone(rel_qual)
+            assert rel_err is not None
+            self.assertIn("fixture-isolated Debug build", rel_err)
+
+        # PermissionError during cleanup path inspection must be reported cleanly (no unhandled traceback).
+        with patch.object(Path, "is_symlink", side_effect=PermissionError("denied")):
+            perm_err = _cleanup_macos_sandbox_subdir("unpolar-e2e-macos-shell-12345678", container_tmp=Path("/tmp"))
+            self.assertIsNotNone(perm_err)
+            assert perm_err is not None
+            self.assertIn("failed to inspect or remove", perm_err)
 
         # _macos_spec_env pins English locale even when ambient env requests Polish.
         shell_env = _macos_spec_env("tests/e2e/macos/group-e-shell.e2e.ts", {"UNPOLAR_E2E_MACOS_LANGUAGE": "pl"})

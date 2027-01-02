@@ -56,6 +56,7 @@ export interface IosLaunchOptions {
   readonly safariAccess?: string;
   readonly cleanupOnDone?: boolean;
   readonly seedTuningStats?: boolean;
+  readonly macosSafariStates?: string;
 }
 
 export const FORBIDDEN_R1_SCOPE_TOKENS: readonly string[] = [
@@ -80,6 +81,31 @@ export const FORBIDDEN_R1_SCOPE_TOKENS: readonly string[] = [
   "lora",
   "minus",
   "undo",
+];
+
+export const FORBIDDEN_R1_SCOPE_PATTERNS: readonly {
+  readonly label: string;
+  readonly pattern: RegExp;
+}[] = [
+  { label: "icloud/sync", pattern: /\b(?:icloud|cloudkit|cloud\s+sync|sync\s+settings)\b/i },
+  {
+    label: "paid/premium",
+    pattern: /\b(?:premium|subscription|storekit)\b|\bupgrade\b[^"\n]*\b(?:pro|paid|plan)\b/i,
+  },
+  {
+    label: "model-import",
+    pattern: /\bimport\b(?:\s+\w+){0,2}\s+model\b|\bcustom\s+model\b|\bbyom\b/i,
+  },
+  {
+    label: "collection/export",
+    pattern:
+      /\bcollect\b(?:\s+\w+){0,2}\s+(?:feedback|data|samples)\b|\bdata\s+collection\b|\b(?:export|upload)\b(?:\s+\w+){0,2}\s+samples\b|\btelemetry\b/i,
+  },
+  {
+    label: "training/fine-tune",
+    pattern: /\bfine[- ]?tune\b|\btrain(?:ing)?(?:\s+\w+){0,2}\s+(?:model|export)\b|\blora\b/i,
+  },
+  { label: "minus/undo", pattern: /\b(?:minus|undo)\b/i },
 ];
 
 export const FORBIDDEN_PRIVATE_URL_SCHEMES: readonly string[] = [
@@ -126,6 +152,10 @@ export function buildIosLaunchArguments(options: IosLaunchOptions): readonly str
     args.push("--unpolar-fixture-seed-tuning-stats");
   }
 
+  if (options.macosSafariStates !== undefined && options.macosSafariStates.trim().length > 0) {
+    args.push(`--unpolar-fixture-macos-safari-states=${options.macosSafariStates.trim()}`);
+  }
+
   return args;
 }
 
@@ -149,6 +179,18 @@ export function findForbiddenTokens(
     for (const token of forbiddenTokens) {
       if (lowered.includes(token.toLowerCase())) {
         hits.push(`${token} (in "${raw.slice(0, 80)}")`);
+      }
+    }
+  }
+  return hits;
+}
+
+export function findForbiddenScopeControls(visibleTexts: readonly string[]): readonly string[] {
+  const hits: string[] = [];
+  for (const raw of visibleTexts) {
+    for (const { label, pattern } of FORBIDDEN_R1_SCOPE_PATTERNS) {
+      if (pattern.test(raw)) {
+        hits.push(`${label} (in "${raw.slice(0, 80)}")`);
       }
     }
   }
