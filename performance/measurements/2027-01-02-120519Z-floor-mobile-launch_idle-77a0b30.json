@@ -1,0 +1,130 @@
+{
+  "schema": 1,
+  "record_id": "20270102T120519Z-floor-mobile-launch_idle-77a0b30",
+  "recorded_at_utc": "2027-01-02T12:05:19Z",
+  "device_class": "floor-mobile",
+  "device_model": "iPad15,3",
+  "os_version": {
+    "name": "iPadOS",
+    "version": "27.2.1",
+    "build": "24B156"
+  },
+  "tool_versions": {
+    "xcode": "26.6 (17F113)",
+    "swift": "6.3.3"
+  },
+  "environment": {
+    "transport": "wired",
+    "power_state": "wired_usb",
+    "thermal_state": "unmeasured"
+  },
+  "fixture_identity": "unpolar-inert-app-launch-v1",
+  "workload": "launch_idle",
+  "measured_commit": "77a0b307cd31d6dd2c3799f43838dfd7b78a1034",
+  "code_tree_hash": "sha256:5fae96841e3caac614a7352db06383e959651af4bcee35551cba8d2942b441fe",
+  "build_digest": "sha256:8128b9584717833c9f34532ee866ba34fb1666a5354a07dad69bc7cec04b0ed9",
+  "baseline_record": "performance/measurements/2026-12-30-185810Z-floor-mobile-launch_idle-cfb9a05.json",
+  "baseline_reason": "matched_baseline",
+  "outcome": "fail",
+  "cause": {
+    "attributed_commit": "unknown",
+    "evidence": "Compared 77a0b30 (041b rebased on 883dbea, wired USB, power_state=wired_usb) against matched baseline cfb9a05 (local_network, power_state=wireless_unplugged_or_unknown) on physical floor-mobile (iPad15,3, iPadOS 27.2.1): app_idle_memory_mib rose from 19.6112 MiB to 28.0174 MiB (+42.86%, cv_pct=0.0% across 5 samples; +0.125 MiB vs wired parent 883dbea at 27.8924 MiB) while app_launch_cold_ms (+0.08%, cv_pct=0.47%) and app_launch_warm_ms (-0.38%, cv_pct=0.17%) stayed within the 15% threshold. Note: transport/power conditions differ from the wireless cfb9a05 baseline, multiple commits landed across cfb9a05..77a0b30 (041, 072a, 041a, and 041b), and neither a condition-matched re-run nor a per-commit physical bisect/heap profile was run to isolate a source-level cause.",
+    "summary": "Unisolated +8.41 MiB containing-app idle memory delta vs wireless cfb9a05 baseline across cfb9a05..77a0b30 (+0.13 MiB vs wired 883dbea; wired USB vs wireless mismatch; no bisect or heap profile); launch latencies stayed within threshold",
+    "profile_file": null
+  },
+  "values": [
+    {
+      "metric": "app_idle_memory_mib",
+      "statistic": "median",
+      "unit": "MiB",
+      "value": 28.0174,
+      "raw_samples": [
+        28.0174,
+        28.0174,
+        28.0174,
+        28.0174,
+        28.0174
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 28.0174,
+        "median": 28.0174,
+        "mean": 28.0174,
+        "p95": 28.0174,
+        "max": 28.0174,
+        "stddev": 0.0,
+        "cv_pct": 0.0
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload launch_idle",
+      "budget_max": null,
+      "threshold_pct": 10.0,
+      "baseline_record": "performance/measurements/2026-12-30-185810Z-floor-mobile-launch_idle-cfb9a05.json",
+      "baseline_value": 19.6112,
+      "delta_pct": 42.86,
+      "verdict": "regression",
+      "outcome": "fail"
+    },
+    {
+      "metric": "app_launch_cold_ms",
+      "statistic": "median",
+      "unit": "ms",
+      "value": 2574.9989,
+      "raw_samples": [
+        2588.8307,
+        2565.9686,
+        2574.9989,
+        2591.3193,
+        2565.8242
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 2565.8242,
+        "median": 2574.9989,
+        "mean": 2577.3883,
+        "p95": 2591.3193,
+        "max": 2591.3193,
+        "stddev": 12.1948,
+        "cv_pct": 0.47
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload launch_idle",
+      "budget_max": null,
+      "threshold_pct": 15.0,
+      "baseline_record": "performance/measurements/2026-12-30-185810Z-floor-mobile-launch_idle-cfb9a05.json",
+      "baseline_value": 2572.9823,
+      "delta_pct": 0.08,
+      "verdict": "within threshold",
+      "outcome": "pass"
+    },
+    {
+      "metric": "app_launch_warm_ms",
+      "statistic": "median",
+      "unit": "ms",
+      "value": 2571.524,
+      "raw_samples": [
+        2575.7794,
+        2575.2666,
+        2565.1074,
+        2570.7332,
+        2571.524
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 2565.1074,
+        "median": 2571.524,
+        "mean": 2571.6821,
+        "p95": 2575.7794,
+        "max": 2575.7794,
+        "stddev": 4.295,
+        "cv_pct": 0.17
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload launch_idle",
+      "budget_max": null,
+      "threshold_pct": 15.0,
+      "baseline_record": "performance/measurements/2026-12-30-185810Z-floor-mobile-launch_idle-cfb9a05.json",
+      "baseline_value": 2581.2242,
+      "delta_pct": -0.38,
+      "verdict": "within threshold",
+      "outcome": "pass"
+    }
+  ]
+}
