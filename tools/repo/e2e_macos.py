@@ -19,7 +19,6 @@ MACOS_SANDBOX_PREFIX = "unpolar-e2e-macos-"
 MACOS_DEBUG_FIXTURE_MARKER_REL = Path(
     "Contents/PlugIns/UnpolarSafariExtension.appex/Contents/Resources/fixture-canary.js"
 )
-E2E_CONFIG_REL = "e2e.config.ts"
 DEFAULT_CACHE_DIR = ".e2e/cache"
 E2E_DOCTOR_TIMEOUT_SECS = 120
 E2E_RUN_TIMEOUT_SECS = 900
@@ -192,6 +191,7 @@ def _macos_spec_env(spec_rel: str, base_env: dict[str, str]) -> dict[str, str]:
 def run_e2e_macos_impl(
     root: Path,
     *,
+    e2e_config_rel: str,
     build_app_fn: Callable[..., tuple[Path | None, list[str]]],
     resolve_e2e_cmd_fn: Callable[[Path], tuple[list[str] | None, str | None]],
     run_subprocess_fn: Callable[..., subprocess.CompletedProcess[str]],
@@ -210,8 +210,8 @@ def run_e2e_macos_impl(
     """Run unlocked-GUI + hardened-runtime + AX doctor preflight, build UnpolarMacOS, and run macOS specs."""
     if sys.platform != "darwin":
         return 1, "SMK-02: make check-e2e-macos requires macOS (Darwin) with Xcode and Accessibility permission"
-    if not (root / E2E_CONFIG_REL).is_file():
-        return 1, f"SMK-02: missing '{E2E_CONFIG_REL}' at repository root"
+    if not (root / e2e_config_rel).is_file():
+        return 1, f"SMK-02: missing '{e2e_config_rel}' at repository root"
 
     e2e_cmd = e2e_cmd_override
     if e2e_cmd is None:

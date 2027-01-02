@@ -448,6 +448,8 @@ class P01FoundationTests(unittest.TestCase):
             "tools/repo/e2e_runner.py": {
                 "e2e.config.ts",
                 "package.json",
+                "pnpm-lock.yaml",
+                "Makefile",
                 "project.yml",
                 "Package.swift",
                 "Package.resolved",

@@ -606,6 +606,7 @@ def run_e2e_macos(
     """Run unlocked-GUI + hardened-runtime + AX doctor preflight, build UnpolarMacOS, and execute macOS specs."""
     return run_e2e_macos_impl(
         root,
+        e2e_config_rel=E2E_CONFIG_REL,
         build_app_fn=_build_e2e_app,
         resolve_e2e_cmd_fn=_resolve_e2e_cmd,
         run_subprocess_fn=_run_subprocess,
