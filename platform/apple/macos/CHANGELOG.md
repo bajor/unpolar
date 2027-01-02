@@ -5,6 +5,7 @@ Format: [Component changelogs and versions](../../../docs/architecture/11-versio
 ## Unreleased
 
 ### Fixed
+- [platform-apple-macos-20270102-01] (legal-markdown-rendering) Add macOS regression tests in `UnpolarMacOSAgreementTests` and shared XCUITest assertions verifying formatted legal Markdown rendering without literal heading prefixes or raw markers (`platform-apple-20270102-01`).
 - [platform-apple-macos-20261229-02] (site-settings-uitest-scroll) Link `UnpolarMacOSSiteSettingsTests.testB6DecisionSettingsValidationPersistenceAndInfoSheets` to the macOS `ScrollView` viewport-bounds scrolling fix (`platform-apple-20261229-02`).
 
 ### Added

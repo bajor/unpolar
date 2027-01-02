@@ -87,9 +87,14 @@ extension AgreementJourneyRunner {
         let summaryBody = app.staticTexts["unpolar.agreement.doc.summary.body"].firstMatch
         scrollToElement(app, element: summaryBody)
         ensureExists(summaryBody, "A3: Missing readable summary body")
+        let summaryText = readText(summaryBody)
         XCTAssertTrue(
-            readText(summaryBody).lowercased().contains("maciej bajor"),
+            summaryText.lowercased().contains("maciej bajor"),
             "A3: Summary body must render owner legal identity"
+        )
+        XCTAssertFalse(
+            summaryText.contains("# ") || summaryText.contains("## ") || summaryText.contains("**"),
+            "Summary body must render formatted Markdown without raw markers"
         )
         for docKind in ["terms-of-use", "privacy-policy", "ai-notice"] {
             let titleId = "unpolar.agreement.doc.\(docKind).title"
@@ -100,9 +105,14 @@ extension AgreementJourneyRunner {
             let bodyEl = app.staticTexts["unpolar.agreement.doc.\(docKind).body"].firstMatch
             scrollToElement(app, element: bodyEl)
             ensureExists(bodyEl, "A3: Missing readable agreement body '\(docKind)'")
+            let docText = readText(bodyEl)
             XCTAssertTrue(
-                readText(bodyEl).lowercased().contains("maciej bajor"),
+                docText.lowercased().contains("maciej bajor"),
                 "A3: Document '\(docKind)' body must be readable via accessibility"
+            )
+            XCTAssertFalse(
+                docText.contains("# ") || docText.contains("## ") || docText.contains("**"),
+                "Document '\(docKind)' body must render formatted Markdown without raw markers"
             )
             scrollToElement(app, element: titleEl)
             clickOrTap(titleEl)

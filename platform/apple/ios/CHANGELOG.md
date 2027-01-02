@@ -4,6 +4,9 @@ Format: [Component changelogs and versions](../../../docs/architecture/11-versio
 
 ## Unreleased
 
+### Fixed
+- [platform-apple-ios-20270102-01] (legal-markdown-rendering) Add iOS regression tests in `UnpolarIOSAgreementTests` and shared XCUITest assertions verifying formatted legal Markdown rendering without literal heading prefixes or raw markers (`platform-apple-20270102-01`).
+
 ### Added
 - [platform-apple-ios-20270101-02] (app-shell-setup-and-reset-ios) Wire `UnpolarAppShellView`, `AppModelPreparationController`, and reachable `UnpolarLocalResetControlView` into `UnpolarIOSApp` via `platform-apple` only (`DEP-01`), and add `@task-041a` `UnpolarIOSAppShellTests` and `UnpolarIOSAppShellUITests` (`B1`–`B4`, `A1`, task 041a).
 - [platform-apple-ios-20270101-01] (pin-engine-and-serve-port) Wire containing-app launch `ModelPreparation` and `scenePhase == .background` preview unload in `UnpolarIOSApp.swift`, connect `SafariWebExtensionHandler` to `ExtensionInferenceRuntime`, and add `@task-072a` `UnpolarIOSEnginePortTests` covering `B3`–`B5` (`MODEL-03`, `ADR-0072`, `ADR-0097`, task 072a).

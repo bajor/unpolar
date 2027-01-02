@@ -8,7 +8,7 @@ import Tokens
 public struct UnpolarLegalAboutView: View {
     @ObservedObject private var agreementController: AppAgreementController
     @ObservedObject private var modelPrepController: AppModelPreparationController
-    private let acknowledgementsText: String?
+    private let acknowledgementsPreview: AttributedString?
 
     public init(
         agreementController: AppAgreementController,
@@ -16,7 +16,9 @@ public struct UnpolarLegalAboutView: View {
     ) {
         self.agreementController = agreementController
         self.modelPrepController = modelPrepController
-        self.acknowledgementsText = R1LegalBundle.loadAcknowledgementsText()
+        self.acknowledgementsPreview = R1LegalBundle.loadAcknowledgementsText().map {
+            UnpolarLegalMarkdownRenderer.renderPreview($0, maxCharacters: 240)
+        }
     }
 
     public var body: some View {
@@ -120,7 +122,7 @@ public struct UnpolarLegalAboutView: View {
                 language: agreementController.selectedLanguage,
                 kind: .aiNotice
             ) {
-                Text(aiDoc.bodyMarkdown)
+                Text(UnpolarLegalMarkdownRenderer.render(aiDoc.bodyMarkdown))
                     .unpolarFont(.note)
                     .accessibilityIdentifier("unpolar.legalAbout.aiNotice.body")
             } else {
@@ -138,11 +140,8 @@ public struct UnpolarLegalAboutView: View {
 
     private var acknowledgementsSection: some View {
         Section {
-            if let acknowledgementsText {
-                let preview =
-                    String(acknowledgementsText.prefix(240))
-                    + (acknowledgementsText.count > 240 ? "…" : "")
-                Text(preview)
+            if let acknowledgementsPreview {
+                Text(acknowledgementsPreview)
                     .unpolarFont(.note)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("unpolar.legalAbout.acknowledgements.preview")

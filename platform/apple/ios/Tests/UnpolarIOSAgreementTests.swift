@@ -234,6 +234,71 @@ struct UnpolarIOSAgreementTests {
 }
 
 extension UnpolarIOSAgreementTests {
+    /// @task-041 @REQ-INFORMED-CONSENT
+    /// @entry-platform-apple-20270102-01 @entry-platform-apple-ios-20270102-01
+    @Test("Rendered EN/PL legal texts format headings bold without raw Markdown")
+    func renderedLegalTextsFormatHeadingsBoldWithoutRawMarkdown() throws {
+        let verified = try R1LegalBundle.loadVerifiedBundle()
+        for doc in verified.documents {
+            let rendered = UnpolarLegalMarkdownRenderer.render(doc.bodyMarkdown)
+            let plain = String(rendered.characters)
+            let lines = plain.components(separatedBy: "\n")
+            #expect(!plain.contains("**"), "Raw bold markers in \(doc.descriptor.documentId)")
+            #expect(!plain.contains("`"), "Raw code ticks in \(doc.descriptor.documentId)")
+            #expect(!plain.contains("<!--"), "Raw HTML comment in \(doc.descriptor.documentId)")
+            #expect(
+                !lines.contains { $0.hasPrefix("#") || $0.hasPrefix("- ") || $0.hasPrefix(">") },
+                "Raw block Markdown prefix in \(doc.descriptor.documentId)"
+            )
+            #expect(
+                lines.contains { $0.hasPrefix("• ") },
+                "Expected bullet item in \(doc.descriptor.documentId)"
+            )
+        }
+
+        let enPrivacy = try #require(verified.document(language: .english, kind: .privacyPolicy))
+        let renderedPrivacy = UnpolarLegalMarkdownRenderer.render(enPrivacy.bodyMarkdown)
+        let headingRange = try #require(renderedPrivacy.range(of: "1. Developer and Zero Data Collection"))
+        #expect(renderedPrivacy[headingRange].inlinePresentationIntent?.contains(.stronglyEmphasized) == true)
+        #expect(renderedPrivacy[headingRange].presentationIntent?.components.first?.kind == .header(level: 2))
+
+        let plSummary = try #require(verified.document(language: .polish, kind: .summary))
+        let renderedPlSummary = UnpolarLegalMarkdownRenderer.render(plSummary.bodyMarkdown)
+        let plTitleRange = try #require(
+            renderedPlSummary.range(of: "unpolar R1 — Podsumowanie w prostym języku")
+        )
+        #expect(
+            renderedPlSummary[plTitleRange].inlinePresentationIntent?.contains(.stronglyEmphasized) == true)
+        #expect(
+            renderedPlSummary[plTitleRange].presentationIntent?.components.first?.kind == .header(level: 1))
+    }
+
+    /// @task-041 @REQ-INFORMED-CONSENT
+    /// @entry-platform-apple-20270102-01 @entry-platform-apple-ios-20270102-01
+    @Test("Rendered Acknowledgements preserve quote boundaries and line-boundary preview ellipsis")
+    func renderedAcknowledgementsQuotesAndPreviewEllipsis() throws {
+        let ackRaw = try #require(R1LegalBundle.loadAcknowledgementsText())
+        let ackPlain = String(UnpolarLegalMarkdownRenderer.render(ackRaw).characters)
+        #expect(!ackPlain.contains("<!--") && !ackPlain.contains("### "))
+        #expect(ackPlain.contains("tokenizer_config.json") && ackPlain.contains("pico-t-q8_0"))
+        #expect(ackPlain.contains("│ MIT License"))
+
+        let ackPreview = String(
+            UnpolarLegalMarkdownRenderer.renderPreview(ackRaw, maxCharacters: 240).characters)
+        #expect(ackPreview.hasPrefix("Acknowledgements") && ackPreview.hasSuffix("…"))
+        #expect(ackPreview.contains("unpolar") && !ackPreview.contains("# ") && !ackPreview.contains("<!--"))
+
+        #expect(
+            String(UnpolarLegalMarkdownRenderer.renderPreview("abc\nnext", maxCharacters: 3).characters)
+                == "abc…"
+        )
+        #expect(
+            String(UnpolarLegalMarkdownRenderer.renderPreview("abc", maxCharacters: 3).characters) == "abc"
+        )
+    }
+}
+
+extension UnpolarIOSAgreementTests {
     /// @task-041 @REQ-INFORMED-CONSENT @REQ-SITE-CHOICE
     /// @entry-platform-apple-20261231-01 @entry-platform-apple-ios-20261231-01
     @MainActor
