@@ -46,5 +46,11 @@ describe("macosLaunch helpers (@task-041c @entry-e2e-20270102-01)", () => {
     expect(liveArgs).toContain("--unpolar-fixture-safari-access=x:granted,instagram:granted");
     expect(liveArgs).toContain("--unpolar-fixture-accept-consent");
     expect(liveArgs).toContain("--unpolar-fixture-cleanup-on-done");
+
+    // Config loading in e2e runner + worker must be deterministic when env vars are unset.
+    expect(buildMacosLaunchArgumentsFromEnv({})).toEqual(buildMacosLaunchArgumentsFromEnv({}));
+    expect(buildMacosLaunchArgumentsFromEnv({})).toContain(
+      "--unpolar-app-group-sandbox-subdir=unpolar-e2e-macos-fixture",
+    );
   });
 });
