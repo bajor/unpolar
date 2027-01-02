@@ -141,7 +141,6 @@ inputs:
       - Shared HYG-01 repo-hygiene and secrets checks locally and in GitHub Actions
     notices:
       - LICENSE
-
   - id: gitleaks
     kind: tool
     scope: ci
@@ -250,7 +249,6 @@ inputs:
       - Vendored generic review and engineering skills locked in skills.lock.json (SKL-01)
     notices:
       - LICENSE
-
   - id: pstack-skills
     kind: skill
     scope: skills
@@ -269,7 +267,6 @@ inputs:
       - Vendored create-verification-skill, maintain-verification-skill, and tdd skills
     notices:
       - .agents/LICENSES/pstack-MIT.txt
-
   - id: dimillian-skills
     kind: skill
     scope: skills
@@ -288,7 +285,6 @@ inputs:
       - Vendored apple-build-verify, apple-debug, apple-performance, and apple-smoke-test skills
     notices:
       - .agents/LICENSES/dimillian-skills-MIT.txt
-
   - id: swift-property-based
     package: swift-property-based
     kind: package
@@ -612,6 +608,29 @@ inputs:
       Copyright (c) e2e contributors
       Licensed under the Apache License, Version 2.0.
 
+  - id: e2e-dev-desktop
+    package: "@e2e-dev/desktop"
+    kind: package
+    scope: testing
+    lockfile: pnpm-lock.yaml
+    source: https://github.com/e2e-inc/e2e
+    version: "0.1.1"
+    license: Apache-2.0
+    shipped: false
+    status: approved
+    commercial_use_review:
+      verified_date: "2027-01-02"
+      basis: published_permissive_license_checked
+      source_document: https://github.com/e2e-inc/e2e/blob/main/LICENSE
+      notes: Apache-2.0 license permits commercial local macOS E2E driving over the macOS Accessibility API with notice preserved; dev-only test dependency never shipped in app or extension bundles (ADR-0079, task 041c).
+    uses:
+      - Local pre-push macOS app E2E desktop engine over macOS Accessibility API (SMK-02, ADR-0079, task 041c)
+    notices:
+      - Apache-2.0 License (e2e-dev-desktop)
+    notice_text: |
+      Copyright (c) e2e contributors
+      Licensed under the Apache License, Version 2.0.
+
   - id: stryker-mutator-core
     package: "@stryker-mutator/core"
     tool_key: stryker
@@ -773,7 +792,6 @@ inputs:
       - Pinned SitePlugin/SiteDocument contract, declarative site-document engine, and bundled R1 X and Instagram site plugins for site catalog, extension manifest, and browser extraction (PIN-01, GEN-01, SITE-01, SITE-02, tasks 037, 045a, 080, 082, 082a)
     notices:
       - LICENSE
-
   - id: public-suffix-list
     kind: asset
     scope: app
@@ -791,7 +809,6 @@ inputs:
       - Pinned Public Suffix List snapshot (private section included) resolving RegistrableDomain for site catalog generation and domain filters (ADR-0045, FILTER-02, task 037)
     notices:
       - platform/apple/shared/legal/MPL-2.0.txt
-
   - id: basal-omni-pico-q8_0
     kind: model
     scope: app

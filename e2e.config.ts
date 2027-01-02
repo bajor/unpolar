@@ -1,13 +1,18 @@
 import type { E2EConfig } from "e2e";
+import { desktop } from "@e2e-dev/desktop";
 import { mobile } from "@e2e-dev/mobile";
+import { buildMacosLaunchArgumentsFromEnv, MACOS_BUNDLE_ID } from "./tests/e2e/helpers/macosLaunch";
 
 const iosDevice = process.env["UNPOLAR_E2E_IOS_DEVICE"]?.trim() || undefined;
 const iosAppPath = process.env["UNPOLAR_E2E_IOS_APP_PATH"]?.trim() || "build/e2e/ios/Unpolar.app";
+const macosAppPath =
+  process.env["UNPOLAR_E2E_MACOS_APP_PATH"]?.trim() || "build/e2e/macos/Unpolar.app";
+const macosLaunchArguments = buildMacosLaunchArgumentsFromEnv(process.env);
 const cacheDir = process.env["E2E_CACHE_DIR"]?.trim() || ".e2e/cache";
 
 export default {
-  projectId: "unpolar-ios-e2e",
-  tests: ["tests/e2e/ios/**/*.e2e.ts"],
+  projectId: "unpolar-e2e",
+  tests: ["tests/e2e/ios/**/*.e2e.ts", "tests/e2e/macos/**/*.e2e.ts"],
   output: ".e2e",
   workers: 1,
   retries: 0,
@@ -31,6 +36,17 @@ export default {
       app: {
         bundleId: "app.unpolar.ios",
         appPath: iosAppPath,
+      },
+    },
+    {
+      name: "macos",
+      engine: desktop({
+        maxDepth: 32,
+      }),
+      app: {
+        bundleId: MACOS_BUNDLE_ID,
+        appPath: macosAppPath,
+        launchArguments: [...macosLaunchArguments],
       },
     },
   ],

@@ -20,6 +20,7 @@
     "@unpolar/sites": "https://github.com/bajor/unpolar-sites/releases/download/v2.1.0/unpolar-sites-v2.1.0.tgz"
   },
   "devDependencies": {
+    "@e2e-dev/desktop": "0.1.1",
     "@e2e-dev/mobile": "0.13.1",
     "@eslint/js": "10.0.1",
     "@stryker-mutator/core": "10.2.0",

@@ -274,6 +274,7 @@ REL-01; never import later-release modules to implement an earlier milestone.
 | `make check-pre-push-apple` | Change-scoped macOS pre-push dispatcher (Swift, Apple, and model checks only when affected) |
 | `make check-e2e` | Change-scoped local `pre-push` `npx e2e` suite (`SMK-02`, Stage `P` only; runs only when app/E2E files change) |
 | `make check-e2e-ios` | Local iOS `npx e2e` behavioral suite against `UnpolarIOS` (`SMK-02`) |
+| `make check-e2e-macos` | Local macOS `npx e2e` behavioral suite against `UnpolarMacOS` (`SMK-02`) |
 | `make apple-test` | Explicit-destination iOS Simulator (`floor-mobile`) and macOS Apple build/test suites (`APL-01`) |
 | `make apple-smoke` | Observable Apple smoke journey: inert launch, absent consent, typed `CON-01` bridge (`SMK-01`) |
 | `make check-r1-performance` | PERF-09 physical comparisons and scoped exploration before R1 publication |
