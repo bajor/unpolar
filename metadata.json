@@ -1,0 +1,35 @@
+{
+  "cli_version": "0.12.2",
+  "checkpoint_id": "01MBBS98KZTP7RD26HJR32NYDJ",
+  "strategy": "manual-commit",
+  "branch": "r1/041c-macos-app-e2e-shell-pre-push",
+  "checkpoints_count": 1,
+  "files_touched": [
+    "tests/e2e/macos/group-e-shell.e2e.ts",
+    "tools/repo/e2e_macos.py",
+    "tools/repo/e2e_runner.py",
+    "tools/repo/tests/test_041c_macos_e2e_and_pre_push_hook.py"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": ""
+    }
+  ],
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
