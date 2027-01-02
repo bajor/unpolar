@@ -1,4 +1,4 @@
-import { buildIosLaunchArguments, makeSandboxSubdir } from "./iosLaunch";
+import { buildIosLaunchArguments } from "./iosLaunch";
 
 export const MACOS_BUNDLE_ID = "app.unpolar.macos";
 
@@ -20,7 +20,7 @@ export function parseMacosCatalogMode(raw: string | undefined): MacosCatalogMode
 export function buildMacosLaunchArgumentsFromEnv(env: MacosEnvConfig): readonly string[] {
   const catalogMode = parseMacosCatalogMode(env.UNPOLAR_E2E_MACOS_CATALOG_MODE);
   const sandboxSubdir =
-    env.UNPOLAR_E2E_MACOS_SANDBOX_SUBDIR?.trim() || makeSandboxSubdir(`macos-${catalogMode}`);
+    env.UNPOLAR_E2E_MACOS_SANDBOX_SUBDIR?.trim() || `unpolar-e2e-macos-${catalogMode}`;
   const language = env.UNPOLAR_E2E_MACOS_LANGUAGE?.trim().toLowerCase() === "pl" ? "pl" : "en";
   const acceptConsent = env.UNPOLAR_E2E_MACOS_ACCEPT_CONSENT?.trim() === "1";
   const cleanupOnDone = env.UNPOLAR_E2E_MACOS_CLEANUP_ON_DONE?.trim() === "1";
