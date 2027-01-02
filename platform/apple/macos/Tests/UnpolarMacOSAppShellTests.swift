@@ -99,9 +99,8 @@ struct UnpolarMacOSAppShellTests {
     }
 
     /// Regression test for Swift 6 MainActor isolation on SafariServices XPC replies.
-    /// @task-041c @REQ-AGENCY @entry-platform-apple-20270102-01
+    @Test("SafariServices MainActor query @task-041c @REQ-AGENCY @entry-platform-apple-20270102-01")
     @MainActor
-    @Test("SafariServices state query completes cleanly on MainActor without XPC queue crash")
     func safariServicesStateQueryCompletesCleanlyOnMainActor() async {
         _ = try? await SFSafariExtensionManager.stateOfSafariExtension(
             withIdentifier: UnpolarSafariSetupGuideView.macOSSafariExtensionBundleId

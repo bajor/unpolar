@@ -23,19 +23,40 @@ export async function assertNoForbiddenR1Controls(screen: Screen): Promise<void>
   expect(findForbiddenTokens(controlLines, FORBIDDEN_R1_SCOPE_TOKENS)).toEqual([]);
 }
 
+async function tapAllowingToolbarRebuild(
+  action: () => Promise<void>,
+  screen: Screen,
+  expectedRootTestId: string,
+): Promise<void> {
+  try {
+    await action();
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!message.includes("the input may have reached the app")) {
+      throw error;
+    }
+  }
+  await screen.getByTestId(expectedRootTestId).waitFor({ timeout: 20_000 });
+}
+
 export async function openMacosTab(
   screen: Screen,
   labelEn: string,
   labelPl: string,
+  expectedRootTestId: string,
 ): Promise<void> {
   for (const label of [labelEn, labelPl]) {
     for (const role of ["tab", "radio", "button"] as const) {
       const candidate = screen.getByRole(role, label).first();
       if (await candidate.isVisible()) {
-        await candidate.tap();
+        await tapAllowingToolbarRebuild(() => candidate.tap(), screen, expectedRootTestId);
         return;
       }
     }
   }
-  await screen.getByRole("tab", labelEn).first().tap();
+  await tapAllowingToolbarRebuild(
+    () => screen.getByRole("tab", labelEn).first().tap(),
+    screen,
+    expectedRootTestId,
+  );
 }

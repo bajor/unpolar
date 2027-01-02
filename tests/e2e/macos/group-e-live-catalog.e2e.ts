@@ -12,8 +12,7 @@ describe("UnpolarMacOS live bundled catalog (@task-041c)", { platforms: ["macos"
     await app.open();
 
     await screen.getByTestId("unpolar.shell.filters.root").waitFor({ timeout: 20_000 });
-    await openMacosTab(screen, "Sites & Settings", "Strony i ustawienia");
-    await screen.getByTestId("unpolar.settings.root").waitFor({ timeout: 20_000 });
+    await openMacosTab(screen, "Sites & Settings", "Strony i ustawienia", "unpolar.settings.root");
     await assertNoForbiddenR1Controls(screen);
 
     await expect(screen.getByTestId("unpolar.settings.globalFiltering.toggle")).toBeVisible();
