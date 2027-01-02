@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import plistlib
 import shutil
+import stat
 import subprocess
 import sys
 import uuid
@@ -150,10 +151,9 @@ def _cleanup_macos_sandbox_subdir(sandbox_subdir: str, *, container_tmp: Path | 
     base_tmp = container_tmp if container_tmp is not None else (Path.home() / MACOS_CONTAINER_TMP_REL)
     target = base_tmp / sandbox_subdir
     try:
-        if target.is_symlink():
+        st = target.lstat()
+        if stat.S_ISLNK(st.st_mode):
             return f"SMK-02: refusing to clean unexpected symlink sandbox subdir '{sandbox_subdir}'"
-        if not target.exists():
-            return None
         shutil.rmtree(target)
     except FileNotFoundError:
         return None
