@@ -499,7 +499,8 @@ extension UnpolarAppComposition {
             UnpolarFixtureSettingsSupport.applyFixtureSeeds(
                 appGroupOverride: effectiveOverride,
                 arguments: arguments,
-                consentAuthority: consentAuthority
+                consentAuthority: consentAuthority,
+                filterStores: stores.filterSettings
             )
             let commitHook = UnpolarFixtureSettingsSupport.makeExtensionCommitHook(
                 preferencesAuthority: preferencesAuthority,

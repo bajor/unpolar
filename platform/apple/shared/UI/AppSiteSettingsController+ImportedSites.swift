@@ -225,14 +225,43 @@ extension AppSiteSettingsSnapshotBuilder {
         static func applyFixtureSeeds(
             appGroupOverride: URL?,
             arguments: [String],
-            consentAuthority: ConsentStoreComposition.Authority
+            consentAuthority: ConsentStoreComposition.Authority,
+            filterStores: FilterSettingsStoreComposition.Stores? = nil
         ) {
             guard arguments.contains("--unpolar-fixture-mode") else { return }
             seedSensitiveFiles(appGroupOverride: appGroupOverride, arguments: arguments)
+            if let filterStores, arguments.contains("--unpolar-fixture-seed-tuning-stats") {
+                seedTuningStatsIfInitialGenerationEmpty(in: filterStores)
+            }
             guard arguments.contains("--unpolar-fixture-accept-consent") else { return }
             if case .denied = consentAuthority.currentAuthorization() {
                 _ = consentAuthority.accept(recordedAtUtc: "2026-12-28T10:00:00Z", appVersion: "0.1.0")
             }
+        }
+
+        private static func seedTuningStatsIfInitialGenerationEmpty(
+            in filterStores: FilterSettingsStoreComposition.Stores
+        ) {
+            let generation: Int64
+            switch filterStores.decisionSettings.read() {
+            case .success(.absent):
+                generation = 0
+            case .success(.present(let record)):
+                generation = record.statsResetGeneration
+            case .failure:
+                return
+            }
+            guard generation == 0,
+                case .success(.absent) = filterStores.inferenceStats.read(generation: 0)
+            else {
+                return
+            }
+            let accumulator = FilterSettingsStoreComposition.StatsAccumulator(
+                store: filterStores.inferenceStats
+            )
+            accumulator.syncGeneration(0)
+            accumulator.recordDecode(durationMs: 42, timeliness: .onTime, isVisible: true)
+            _ = accumulator.flushNowIfDirty()
         }
 
         static func applyAgreementFixtureSeeds(

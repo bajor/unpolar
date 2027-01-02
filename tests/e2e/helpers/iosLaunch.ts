@@ -55,11 +55,14 @@ export interface IosLaunchOptions {
   readonly useTwoSiteFixtureCatalog?: boolean;
   readonly safariAccess?: string;
   readonly cleanupOnDone?: boolean;
+  readonly seedTuningStats?: boolean;
 }
 
 export const FORBIDDEN_R1_SCOPE_TOKENS: readonly string[] = [
   "icloud",
   "cloudkit",
+  "sync settings",
+  "cloud sync",
   "premium",
   "subscription",
   "storekit",
@@ -67,7 +70,14 @@ export const FORBIDDEN_R1_SCOPE_TOKENS: readonly string[] = [
   "custom model",
   "collect feedback",
   "data collection",
+  "export samples",
+  "upload samples",
+  "telemetry",
   "training export",
+  "fine-tune",
+  "train model",
+  "training",
+  "lora",
   "minus",
   "undo",
 ];
@@ -110,6 +120,10 @@ export function buildIosLaunchArguments(options: IosLaunchOptions): readonly str
 
   if (options.cleanupOnDone === true) {
     args.push("--unpolar-fixture-cleanup-on-done");
+  }
+
+  if (options.seedTuningStats === true) {
+    args.push("--unpolar-fixture-seed-tuning-stats");
   }
 
   return args;

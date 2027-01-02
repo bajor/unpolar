@@ -10,6 +10,7 @@ export interface MacosEnvConfig {
   readonly UNPOLAR_E2E_MACOS_ACCEPT_CONSENT?: string | undefined;
   readonly UNPOLAR_E2E_MACOS_SAFARI_ACCESS?: string | undefined;
   readonly UNPOLAR_E2E_MACOS_CLEANUP_ON_DONE?: string | undefined;
+  readonly UNPOLAR_E2E_MACOS_SEED_TUNING_STATS?: string | undefined;
   readonly UNPOLAR_E2E_MACOS_LANGUAGE?: string | undefined;
 }
 
@@ -24,6 +25,7 @@ export function buildMacosLaunchArgumentsFromEnv(env: MacosEnvConfig): readonly 
   const language = env.UNPOLAR_E2E_MACOS_LANGUAGE?.trim().toLowerCase() === "pl" ? "pl" : "en";
   const acceptConsent = env.UNPOLAR_E2E_MACOS_ACCEPT_CONSENT?.trim() === "1";
   const cleanupOnDone = env.UNPOLAR_E2E_MACOS_CLEANUP_ON_DONE?.trim() === "1";
+  const seedTuningStats = env.UNPOLAR_E2E_MACOS_SEED_TUNING_STATS?.trim() === "1";
   const safariAccess =
     env.UNPOLAR_E2E_MACOS_SAFARI_ACCESS?.trim() ||
     (catalogMode === "live" ? "x:granted,instagram:granted" : undefined);
@@ -35,5 +37,6 @@ export function buildMacosLaunchArgumentsFromEnv(env: MacosEnvConfig): readonly 
     useTwoSiteFixtureCatalog: catalogMode === "fixture",
     ...(safariAccess === undefined ? {} : { safariAccess }),
     cleanupOnDone,
+    seedTuningStats,
   });
 }
