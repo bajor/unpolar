@@ -141,11 +141,10 @@ public struct UnpolarSafariSetupGuideView: View {
 
         private func queryMacOSSafariExtensionState() {
             extensionState = .checking
-            let bundleId = Self.macOSSafariExtensionBundleId
             Task { @MainActor in
                 do {
                     let state = try await SFSafariExtensionManager.stateOfSafariExtension(
-                        withIdentifier: bundleId
+                        withIdentifier: Self.macOSSafariExtensionBundleId
                     )
                     extensionState = state.isEnabled ? .enabled : .disabled
                 } catch {
@@ -155,11 +154,10 @@ public struct UnpolarSafariSetupGuideView: View {
         }
 
         private func openMacOSSafariPreferences() {
-            let bundleId = Self.macOSSafariExtensionBundleId
             Task { @MainActor in
                 do {
                     try await SFSafariApplication.showPreferencesForExtension(
-                        withIdentifier: bundleId
+                        withIdentifier: Self.macOSSafariExtensionBundleId
                     )
                     openPreferencesFailed = false
                 } catch {

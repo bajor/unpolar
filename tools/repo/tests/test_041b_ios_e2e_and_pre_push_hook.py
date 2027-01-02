@@ -286,12 +286,13 @@ class Task041bIosE2eAndPrePushHookTests(unittest.TestCase):
             self.assertTrue(ext_res.ok, ext_res.errors)
             meta = (rep_dir / "metafile.json").read_text(encoding="utf-8")
             self.assertNotIn("@e2e-dev/mobile", meta)
+            self.assertNotIn("@e2e-dev/desktop", meta)
             self.assertNotIn("node_modules/e2e/", meta)
 
         # Verify native Xcode project and SwiftPM manifest never bundle or reference e2e tooling.
         for native_rel in ("project.yml", "Unpolar.xcodeproj/project.pbxproj", "Package.swift"):
             native_text = (REPO_ROOT / native_rel).read_text(encoding="utf-8")
-            for forbidden in ("@e2e-dev/mobile", "node_modules/e2e", "tests/e2e", "e2e.config.ts"):
+            for forbidden in ("@e2e-dev/mobile", "@e2e-dev/desktop", "node_modules/e2e", "tests/e2e", "e2e.config.ts"):
                 self.assertNotIn(forbidden, native_text, f"{native_rel} must not reference '{forbidden}'")
 
         # Seeded deviation: removing e2e.config.ts from protected-paths.yaml fails POL-01 protection check.

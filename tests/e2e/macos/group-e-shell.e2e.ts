@@ -1,29 +1,6 @@
 import { expect, type Screen } from "e2e";
 import { describe, test } from "@e2e-dev/desktop";
-import {
-  extractInteractiveControlLines,
-  findForbiddenTokens,
-  FORBIDDEN_R1_SCOPE_TOKENS,
-} from "../helpers/iosLaunch";
-
-async function revealTarget(
-  screen: Screen,
-  testId: string,
-  direction: "down" | "up" = "down",
-): Promise<void> {
-  const target = screen.getByTestId(testId);
-  if (await target.isVisible()) {
-    return;
-  }
-  await screen.scrollUntilVisible(target, { direction, momentum: "slow", timeout: 25_000 });
-}
-
-async function assertNoForbiddenR1Controls(screen: Screen): Promise<void> {
-  const tree = await screen.tree();
-  const controlLines = extractInteractiveControlLines(tree);
-  const hits = findForbiddenTokens(controlLines, FORBIDDEN_R1_SCOPE_TOKENS);
-  expect(hits).toEqual([]);
-}
+import { assertNoForbiddenR1Controls, openMacosTab, revealTarget } from "./macosNav";
 
 async function selectMacosSegmentedOption(
   screen: Screen,
@@ -49,19 +26,6 @@ async function expectMacosSegmentedOptionSelected(screen: Screen, label: string)
     "i",
   );
   expect(tree).toMatch(pattern);
-}
-
-async function openMacosTab(screen: Screen, labelEn: string, labelPl: string): Promise<void> {
-  for (const label of [labelEn, labelPl]) {
-    for (const role of ["tab", "radio", "button"] as const) {
-      const candidate = screen.getByRole(role, label).first();
-      if (await candidate.isVisible()) {
-        await candidate.tap();
-        return;
-      }
-    }
-  }
-  await screen.getByRole("tab", labelEn).first().tap();
 }
 
 describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: ["macos"] }, () => {

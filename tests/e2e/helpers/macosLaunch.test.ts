@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TWO_SITE_FIXTURE_CATALOG } from "./iosLaunch";
 import {
-  buildMacosLaunchArguments,
   buildMacosLaunchArgumentsFromEnv,
   MACOS_BUNDLE_ID,
   parseMacosCatalogMode,
@@ -15,14 +14,11 @@ describe("macosLaunch helpers (@task-041c @entry-e2e-20270102-01)", () => {
     expect(parseMacosCatalogMode("LIVE")).toBe("live");
     expect(parseMacosCatalogMode("other")).toBe("fixture");
 
-    const fixtureArgs = buildMacosLaunchArgumentsFromEnv(
-      {
-        UNPOLAR_E2E_MACOS_SANDBOX_SUBDIR: "unpolar-e2e-macos-fixture-1",
-        UNPOLAR_E2E_MACOS_CATALOG_MODE: "fixture",
-        UNPOLAR_E2E_MACOS_LANGUAGE: "pl",
-      },
-      "unused-fallback",
-    );
+    const fixtureArgs = buildMacosLaunchArgumentsFromEnv({
+      UNPOLAR_E2E_MACOS_SANDBOX_SUBDIR: "unpolar-e2e-macos-fixture-1",
+      UNPOLAR_E2E_MACOS_CATALOG_MODE: "fixture",
+      UNPOLAR_E2E_MACOS_LANGUAGE: "pl",
+    });
     expect(fixtureArgs).toContain("-AppleLanguages");
     expect(fixtureArgs).toContain("(pl)");
     expect(fixtureArgs).toContain("--unpolar-fixture-mode");
@@ -50,14 +46,5 @@ describe("macosLaunch helpers (@task-041c @entry-e2e-20270102-01)", () => {
     expect(liveArgs).toContain("--unpolar-fixture-safari-access=x:granted,instagram:granted");
     expect(liveArgs).toContain("--unpolar-fixture-accept-consent");
     expect(liveArgs).toContain("--unpolar-fixture-cleanup-on-done");
-
-    const directArgs = buildMacosLaunchArguments({
-      sandboxSubdir: "unpolar-e2e-macos-direct",
-      language: "en",
-      acceptConsent: false,
-      useTwoSiteFixtureCatalog: false,
-    });
-    expect(directArgs).toContain("--unpolar-app-group-sandbox-subdir=unpolar-e2e-macos-direct");
-    expect(directArgs).toContain("--unpolar-fixture-model-readiness=ready");
   });
 });
