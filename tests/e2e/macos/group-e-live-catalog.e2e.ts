@@ -25,6 +25,11 @@ describe("UnpolarMacOS live bundled catalog (@task-041c)", { platforms: ["macos"
     await app.open();
 
     await screen.getByTestId("unpolar.shell.filters.root").waitFor({ timeout: 20_000 });
+    // Live SFSafariExtensionManager query (no fixture override): must resolve out of Checking... cleanly.
+    await revealTarget(screen, "unpolar.shell.safariSetup.macosState", "down");
+    await expect(screen.getByTestId("unpolar.shell.safariSetup.macosState")).toContainText(
+      /unpolar Safari extension is (?:enabled|not enabled yet)\.|Could not read Safari extension status\./i,
+    );
     await openMacosTab(screen, "Sites & Settings", "Strony i ustawienia", "unpolar.settings.root");
     await assertNoForbiddenR1Controls(screen);
 

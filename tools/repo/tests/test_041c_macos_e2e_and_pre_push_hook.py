@@ -128,6 +128,19 @@ class Task041cMacosE2eAndPrePushHookTests(unittest.TestCase):
             )
             marker_file.parent.mkdir(parents=True)
             marker_file.write_text("// debug fixture marker\n", encoding="utf-8")
+            host_bin = fixture_app / "Contents/MacOS/Unpolar.debug.dylib"
+            host_bin.parent.mkdir(parents=True)
+            host_bin.write_bytes(b"macho --unpolar-fixture-mode --unpolar-app-group-sandbox-subdir= test")
+
+            no_host_debug_app = Path(bundle_tmp) / "NoHostDebugUnpolar.app"
+            no_host_marker = (
+                no_host_debug_app / "Contents/PlugIns/UnpolarSafariExtension.appex/Contents/Resources/fixture-canary.js"
+            )
+            no_host_marker.parent.mkdir(parents=True)
+            no_host_marker.write_text("// debug fixture marker\n", encoding="utf-8")
+            no_host_bin = no_host_debug_app / "Contents/MacOS/Unpolar"
+            no_host_bin.parent.mkdir(parents=True)
+            no_host_bin.write_bytes(b"release-compiled-host-without-debug-fixture-flags")
 
             release_app = Path(bundle_tmp) / "ReleaseUnpolar.app"
             release_app.mkdir()
@@ -173,6 +186,13 @@ class Task041cMacosE2eAndPrePushHookTests(unittest.TestCase):
             self.assertIsNone(rel_qual)
             assert rel_err is not None
             self.assertIn("fixture-isolated Debug build", rel_err)
+
+            no_host_qual, no_host_err = _verify_macos_app_hardened_runtime(
+                REPO_ROOT, no_host_debug_app, _fake_signed_hardened
+            )
+            self.assertIsNone(no_host_qual)
+            assert no_host_err is not None
+            self.assertIn("host binary lacks compiled #if DEBUG fixture sandbox isolation", no_host_err)
 
         # PermissionError during cleanup path inspection must be reported cleanly (no unhandled traceback).
         with patch.object(Path, "is_symlink", side_effect=PermissionError("denied")):

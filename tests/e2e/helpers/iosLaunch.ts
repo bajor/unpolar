@@ -87,7 +87,11 @@ export const FORBIDDEN_R1_SCOPE_PATTERNS: readonly {
   readonly label: string;
   readonly pattern: RegExp;
 }[] = [
-  { label: "icloud/sync", pattern: /\b(?:icloud|cloudkit|cloud\s+sync|sync\s+settings)\b/i },
+  {
+    label: "icloud/sync",
+    pattern:
+      /\b(?:icloud|cloudkit|cloud\s+sync|sync\s+settings|device\s+sync|sync\s+across\s+devices)\b/i,
+  },
   {
     label: "paid/premium",
     pattern: /\b(?:premium|subscription|storekit)\b|\bupgrade\b[^"\n]*\b(?:pro|paid|plan)\b/i,
@@ -99,7 +103,7 @@ export const FORBIDDEN_R1_SCOPE_PATTERNS: readonly {
   {
     label: "collection/export",
     pattern:
-      /\bcollect\b(?:\s+\w+){0,2}\s+(?:feedback|data|samples)\b|\bdata\s+collection\b|\b(?:export|upload)\b(?:\s+\w+){0,2}\s+samples\b|\btelemetry\b/i,
+      /\b(?:collect|send|share)\b(?:\s+\w+){0,2}\s+(?:feedback|data|samples)\b|\bdata\s+collection\b|\b(?:export|upload)\b(?:\s+\w+){0,2}\s+samples\b|\btelemetry\b/i,
   },
   {
     label: "training/fine-tune",

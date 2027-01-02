@@ -97,10 +97,14 @@ struct UnpolarMacOSAppShellTests {
         #expect(!agreement.isAuthorized)
     }
 
-    /// Regression test for Swift 6 MainActor isolation on SafariServices XPC replies via the app view helper.
+    /// Regression test for Swift 6 MainActor isolation and embedded Safari extension bundle ID match.
     @Test("SafariServices MainActor query @task-041c @REQ-AGENCY @entry-platform-apple-20270102-01")
     @MainActor
-    func safariServicesStateQueryCompletesCleanlyOnMainActor() async {
+    func safariServicesStateQueryCompletesCleanlyOnMainActor() async throws {
+        let appexURL = Bundle.main.bundleURL
+            .appendingPathComponent("Contents/PlugIns/UnpolarSafariExtension.appex", isDirectory: true)
+        let appexBundle = try #require(Bundle(url: appexURL))
+        #expect(appexBundle.bundleIdentifier == UnpolarSafariSetupGuideView.macOSSafariExtensionBundleId)
         let state = await UnpolarSafariSetupGuideView.fetchMacOSSafariExtensionState()
         #expect(state != .checking)
     }

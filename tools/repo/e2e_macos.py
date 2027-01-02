@@ -121,6 +121,27 @@ def _verify_macos_app_hardened_runtime(
             f"(missing sealed '{MACOS_DEBUG_FIXTURE_MARKER_REL}'); refusing to drive a Release or "
             "non-fixture app that could read or mutate real user data.",
         )
+    macos_bin_dir = app_path / "Contents" / "MacOS"
+    host_binaries = (
+        [p for p in sorted(macos_bin_dir.iterdir()) if p.is_file() and p.name in {"Unpolar", "Unpolar.debug.dylib"}]
+        if macos_bin_dir.is_dir()
+        else []
+    )
+    has_host_fixture_isolation = False
+    for bin_path in host_binaries:
+        try:
+            raw = bin_path.read_bytes()
+        except OSError:
+            continue
+        if b"--unpolar-app-group-sandbox-subdir=" in raw and b"--unpolar-fixture-mode" in raw:
+            has_host_fixture_isolation = True
+            break
+    if not has_host_fixture_isolation:
+        return (
+            None,
+            "SMK-02: UnpolarMacOS host binary lacks compiled #if DEBUG fixture sandbox isolation "
+            "('--unpolar-fixture-mode' / '--unpolar-app-group-sandbox-subdir='); refusing to launch.",
+        )
     return f"signature={sig_label}, hardened_runtime=yes, fixture_debug=yes", None
 
 

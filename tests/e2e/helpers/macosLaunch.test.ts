@@ -74,11 +74,23 @@ describe("macosLaunch helpers (@task-041c @entry-e2e-20270102-01)", () => {
       '#7 button "Upgrade to Premium"',
       '#8 button "Import a model"',
       '#9 button "Undo"',
+      '#10 button "Send feedback"',
+      '#11 switch "Sync across devices"',
     ].join("\n");
     const controls = extractInteractiveControlLines(sampleTree);
     const hits = findForbiddenScopeControls(controls);
-    expect(hits.some((hit) => hit.includes("icloud/sync"))).toBe(true);
-    expect(hits.some((hit) => hit.includes("collection/export"))).toBe(true);
+    expect(hits.some((hit) => hit.includes("icloud/sync") && hit.includes("Sync settings"))).toBe(
+      true,
+    );
+    expect(
+      hits.some((hit) => hit.includes("icloud/sync") && hit.includes("Sync across devices")),
+    ).toBe(true);
+    expect(
+      hits.some((hit) => hit.includes("collection/export") && hit.includes("Export samples")),
+    ).toBe(true);
+    expect(
+      hits.some((hit) => hit.includes("collection/export") && hit.includes("Send feedback")),
+    ).toBe(true);
     expect(hits.some((hit) => hit.includes("training/fine-tune"))).toBe(true);
     expect(hits.some((hit) => hit.includes("paid/premium"))).toBe(true);
     expect(hits.some((hit) => hit.includes("model-import"))).toBe(true);
