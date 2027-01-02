@@ -1,0 +1,173 @@
+{
+  "schema": 1,
+  "record_id": "20270102T175903Z-floor-mobile-inert_extension_bridge-a7145d3",
+  "recorded_at_utc": "2027-01-02T17:59:03Z",
+  "device_class": "floor-mobile",
+  "device_model": "iPad15,3",
+  "os_version": {
+    "name": "iPadOS",
+    "version": "27.2.1",
+    "build": "24B156"
+  },
+  "tool_versions": {
+    "xcode": "26.6 (17F113)",
+    "swift": "6.3.3"
+  },
+  "environment": {
+    "transport": "wired",
+    "power_state": "wired_usb",
+    "thermal_state": "unmeasured"
+  },
+  "fixture_identity": "loopback-127.0.0.1:41973-synthetic-v1",
+  "workload": "inert_extension_bridge",
+  "measured_commit": "a7145d3b11fc791b8ce1064bb904e3369dd0c287",
+  "code_tree_hash": "sha256:31697309bc88f27e733a89b2ec3d5a95c2f5083c8391dde49738d8dff6a12da5",
+  "build_digest": "sha256:4b28dbf5a81a98ccaed1d3c0902d54c5715d793752b6f51a663406a8627a6127",
+  "baseline_record": "performance/measurements/2026-12-30-185945Z-floor-mobile-inert_extension_bridge-cfb9a05.json",
+  "baseline_reason": "matched_baseline",
+  "outcome": "fail",
+  "cause": {
+    "attributed_commit": "unknown",
+    "evidence": "Compared a7145d3 (041c macOS npx e2e suite and macOS-only async SafariServices fix, wired USB, power_state=wired_usb) against matched baseline cfb9a05 (local_network, power_state=wireless_unplugged_or_unknown) on physical floor-mobile (iPad15,3, iPadOS 27.2.1): lifecycle_retained_memory_mib measured 29.2205 MiB (+51.05% vs wireless cfb9a05 at 19.3455 MiB, cv_pct=0.28% across 5 samples; +0.1406 MiB / +0.48% vs wired origin/main parent 9893f2b at 29.0799 MiB; exploratory 6-cycle delta=-0.1875 MiB) while inert_extension_load_ms (+1.30%), synthetic_bridge_roundtrip_ms (+0.62%), and lifecycle_message_count (6.0, 0.0%) stayed within threshold. Note: the +9.88 MiB delta vs wireless cfb9a05 predates 041c (already present on origin/main 21d5a58 at 29.0799 MiB), transport/power conditions differ from cfb9a05, and no heap profile was captured.",
+    "summary": "Pre-existing +9.88 MiB containing-app retained memory delta vs wireless cfb9a05 baseline across cfb9a05..9893f2b (+0.1406 MiB vs wired origin/main 9893f2b, exploratory delta -0.1875 MiB; wired USB vs wireless mismatch; no heap profile); bridge latencies and message count stayed within threshold",
+    "profile_file": null
+  },
+  "values": [
+    {
+      "metric": "inert_extension_load_ms",
+      "statistic": "median",
+      "unit": "ms",
+      "value": 2209.959,
+      "raw_samples": [
+        2187.5829,
+        2218.1587,
+        2207.8601,
+        2209.959,
+        2219.8034
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 2187.5829,
+        "median": 2209.959,
+        "mean": 2208.6728,
+        "p95": 2219.8034,
+        "max": 2219.8034,
+        "stddev": 12.8547,
+        "cv_pct": 0.58
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload inert_extension_bridge",
+      "budget_max": null,
+      "threshold_pct": 20.0,
+      "baseline_record": "performance/measurements/2026-12-30-185945Z-floor-mobile-inert_extension_bridge-cfb9a05.json",
+      "baseline_value": 2181.6082,
+      "delta_pct": 1.3,
+      "verdict": "within threshold",
+      "outcome": "pass"
+    },
+    {
+      "metric": "lifecycle_message_count",
+      "statistic": "median",
+      "unit": "count",
+      "value": 6.0,
+      "raw_samples": [
+        6.0
+      ],
+      "statistics": {
+        "count": 1,
+        "min": 6.0,
+        "median": 6.0,
+        "mean": 6.0,
+        "p95": 6.0,
+        "max": 6.0,
+        "stddev": 0.0,
+        "cv_pct": 0.0
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload inert_extension_bridge",
+      "budget_max": null,
+      "threshold_pct": 0.0,
+      "baseline_record": "performance/measurements/2026-12-30-185945Z-floor-mobile-inert_extension_bridge-cfb9a05.json",
+      "baseline_value": 6.0,
+      "delta_pct": 0.0,
+      "verdict": "within threshold",
+      "outcome": "pass"
+    },
+    {
+      "metric": "lifecycle_retained_memory_mib",
+      "statistic": "median",
+      "unit": "MiB",
+      "value": 29.2205,
+      "raw_samples": [
+        29.3924,
+        29.2674,
+        29.2205,
+        29.1892,
+        29.2049
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 29.1892,
+        "median": 29.2205,
+        "mean": 29.2549,
+        "p95": 29.3924,
+        "max": 29.3924,
+        "stddev": 0.0823,
+        "cv_pct": 0.28
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload inert_extension_bridge",
+      "budget_max": null,
+      "threshold_pct": 10.0,
+      "baseline_record": "performance/measurements/2026-12-30-185945Z-floor-mobile-inert_extension_bridge-cfb9a05.json",
+      "baseline_value": 19.3455,
+      "delta_pct": 51.05,
+      "verdict": "regression",
+      "outcome": "fail"
+    },
+    {
+      "metric": "synthetic_bridge_roundtrip_ms",
+      "statistic": "median",
+      "unit": "ms",
+      "value": 2203.1506,
+      "raw_samples": [
+        2203.1506,
+        2213.6699,
+        2201.5865,
+        2201.8662,
+        2233.3396
+      ],
+      "statistics": {
+        "count": 5,
+        "min": 2201.5865,
+        "median": 2203.1506,
+        "mean": 2210.7226,
+        "p95": 2233.3396,
+        "max": 2233.3396,
+        "stddev": 13.5965,
+        "cv_pct": 0.62
+      },
+      "command": "tools/repo perf-run --device floor-mobile --workload inert_extension_bridge",
+      "budget_max": null,
+      "threshold_pct": 20.0,
+      "baseline_record": "performance/measurements/2026-12-30-185945Z-floor-mobile-inert_extension_bridge-cfb9a05.json",
+      "baseline_value": 2189.5633,
+      "delta_pct": 0.62,
+      "verdict": "within threshold",
+      "outcome": "pass"
+    }
+  ],
+  "exploratory_check": {
+    "cycles": 6,
+    "expected_message_count": 6,
+    "inert_load_count": 6,
+    "loopback_http_requests": 12,
+    "message_count": 6,
+    "scenario": "repeated_inert_extension_lifecycle_transitions",
+    "measurement_scope": "containing_app_physical_peak_and_loopback_bridge_requests",
+    "hypothesis": "Repeated inert-extension lifecycle transitions keep containing-app physical peak memory stable (iOS XCTMemoryMetric samples Unpolar.app, not the separate .appex process) with 1 loopback bridge-probe request per cycle.",
+    "retained_memory_mib": 29.2205,
+    "retained_memory_delta_mib": -0.1875,
+    "measured_commit": "a7145d3b11fc791b8ce1064bb904e3369dd0c287",
+    "code_tree_hash": "sha256:31697309bc88f27e733a89b2ec3d5a95c2f5083c8391dde49738d8dff6a12da5",
+    "build_digest": "sha256:4b28dbf5a81a98ccaed1d3c0902d54c5715d793752b6f51a663406a8627a6127",
+    "outcome": "pass"
+  }
+}
