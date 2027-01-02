@@ -24,6 +24,7 @@ export interface ViewportRectOrder {
 }
 
 export interface ObservedItemSnapshot {
+  readonly siteId: string;
   readonly pageSessionId: string;
   readonly itemId: string;
   readonly sightingId: string;
@@ -48,6 +49,7 @@ export interface BoundedSnapshotText {
 }
 
 export interface CreateSnapshotInput {
+  readonly siteId: string;
   readonly pageSessionId: string;
   readonly itemId: string;
   readonly sightingId: string;
@@ -118,17 +120,21 @@ export function createObservedItemSnapshot(
   input: CreateSnapshotInput,
   bounds: Pick<ObservationBounds, "storageCharLimit" | "itemTextByteCap">,
 ): ObservedItemSnapshot | null {
+  const siteIdRes = validateIdentifier(input.siteId, "siteId");
   const itemIdRes = validateIdentifier(input.itemId, "itemId");
   const sightingRes = validateIdentifier(input.sightingId, "sightingId");
   const bindingRes = validateIdentifier(input.domBindingId, "domBindingId");
   const sessionRes = validateIdentifier(input.pageSessionId, "pageSessionId");
-  if (!itemIdRes.ok || !sightingRes.ok || !bindingRes.ok || !sessionRes.ok) return null;
+  if (!siteIdRes.ok || !itemIdRes.ok || !sightingRes.ok || !bindingRes.ok || !sessionRes.ok) {
+    return null;
+  }
 
   const bounded = boundSnapshotText(input.rawText, bounds);
   if (bounded.charCount === 0) return null;
 
   const revNum = parseContentRevisionNumber(input.contentRevision, input.fallbackRevisionNumber);
   return Object.freeze({
+    siteId: siteIdRes.value,
     pageSessionId: sessionRes.value,
     itemId: itemIdRes.value,
     sightingId: sightingRes.value,

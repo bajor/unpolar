@@ -5,6 +5,7 @@ Format: [Component changelogs and versions](../../docs/architecture/11-versionin
 ## Unreleased
 
 ### Fixed
+- [content-filtering-20270101-01] (x-instagram-lifecycle-isolation) Harden `boundedObserver.ts`, `snapshot.ts`, and `Composition/index.ts` for pre-inference X/Instagram lifecycle isolation: bind `siteId` onto `ObservedItemSnapshot`, suppress `ItemBatch` dispatch while hidden or blurred (`setForeground`/`isForeground`) with live `updateActivationToken`, detect SPA route URL changes and mid-snapshot identity/revision drift cleanly, and add `@task-050` Vitest coverage in `ts/test/lifecycleIsolation050.test.ts` (`B1`, `B2`, `B6`, `A2`, `A3`, task 050).
 - [content-filtering-20261230-01] (bundle-x-and-instagram) Bump `@unpolar/sites` to `v1.2.0` (`de21fe6534cf`) supporting live X XDS DOM and live Instagram Home/permalink/expanded comment DOM, and verify independent nested post and comment `dimTarget` tracking in `boundedObservation.test.ts` (task 045a).
 
 ### Added

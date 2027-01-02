@@ -28,9 +28,15 @@ export type PageStateReply =
 
 const DEFAULT_CONTENT_TIMEOUT_MS = 5000;
 
+export function isContextInvalidatedError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  return /extension context invalidated/i.test(msg);
+}
+
 export interface ContentBridgeClientOptions {
   readonly sendRuntimeMessage?: ((message: unknown) => Promise<unknown>) | undefined;
   readonly maxRestartRetries?: number | undefined;
+  readonly onContextInvalidated?: (() => void) | undefined;
 }
 
 export interface PageStateRequestParams {
@@ -41,6 +47,7 @@ export interface PageStateRequestParams {
   readonly timeoutMs?: number | undefined;
   readonly deadlineEpochMs?: number | undefined;
   readonly signal?: AbortSignal | undefined;
+  readonly onTransientDisconnect?: (() => void) | undefined;
 }
 
 export interface ContentBridgeClient {
@@ -126,7 +133,12 @@ export function createContentBridgeClient(
       const onAbort = (): void => {
         finish(fail("cancelled", "cancelled", null, reqId, 1));
       };
-      const onRestart = (): void => {
+      const onSendError = (err: unknown): void => {
+        if (isContextInvalidatedError(err)) {
+          options.onContextInvalidated?.();
+          finish(fail(REJ, "transport_unavailable", null, reqId, 1, false));
+          return;
+        }
         finish(fail("restarted", "background_restarted", null, reqId, 1, true));
       };
       const timerId = setTimeout(() => {
@@ -136,9 +148,9 @@ export function createContentBridgeClient(
       try {
         sender(wire).then((raw) => {
           finish(validatePageStateReply(raw, reqId, sessionId));
-        }, onRestart);
-      } catch {
-        onRestart();
+        }, onSendError);
+      } catch (err) {
+        onSendError(err);
       }
     });
   }
@@ -167,6 +179,9 @@ export function createContentBridgeClient(
         };
         const out = await sendOnce(wire, attemptId, p.pageSessionId, timeoutMs, p.signal);
         if (out.kind === "ok") return { kind: "ok", value: out.value, attempts: attempt };
+        if (out.kind === "restarted") {
+          p.onTransientDisconnect?.();
+        }
         if (out.kind !== "restarted" || attempt >= maxAttempts) {
           return failedOutcome(out.kind, out.error, attempt);
         }

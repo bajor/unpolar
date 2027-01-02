@@ -102,7 +102,8 @@
         ) throws -> SiteStatusNativeBridgeEffectSink {
             let stores = UnpolarAppComposition.makeR1Stores(appGroupOverride: appGroupOverride)
             let consentAuthority = stores.consentAuthority(currentDocuments: currentDocuments)
-            if case .denied = consentAuthority.currentAuthorization() {
+            let auth = consentAuthority.currentAuthorization()
+            if case .denied(let denial) = auth, denial.consentRevision == 0 {
                 _ = try consentAuthority.accept(
                     recordedAtUtc: "2026-12-29T12:00:00Z",
                     appVersion: "0.1.0"

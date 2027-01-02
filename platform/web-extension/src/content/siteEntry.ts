@@ -54,27 +54,19 @@ export function resolveSitePluginFromModule(
 
 /** Resolve the page's canonical domain using only the plugin's declared manifest aliases and host. */
 export function resolveCanonicalDomainForPlugin(plugin: SitePlugin, hostname: string): string {
-  const lowerHost = hostname.toLowerCase();
-  const aliases = plugin.manifest.canonicalDomainAliases;
-  if (aliases !== undefined) {
-    for (const [aliasDomain, canonicalDomain] of Object.entries(aliases)) {
-      if (lowerHost === aliasDomain || lowerHost.endsWith(`.${aliasDomain}`)) {
-        return canonicalDomain;
-      }
-    }
+  const h = hostname.toLowerCase();
+  for (const [alias, canon] of Object.entries(plugin.manifest.canonicalDomainAliases ?? {})) {
+    if (h === alias || h.endsWith(`.${alias}`)) return canon;
   }
-  for (const pattern of plugin.manifest.matches) {
+  for (const p of plugin.manifest.matches) {
     try {
-      const matchHost = new URL(pattern.replace(/\*$/, "")).hostname.toLowerCase();
-      if (lowerHost === matchHost) {
-        const labels = matchHost.split(".");
-        return labels.length >= 2 ? labels.slice(-2).join(".") : matchHost;
-      }
+      const m = new URL(p.replace(/\*$/, "")).hostname.toLowerCase();
+      if (h === m) return m.split(".").slice(-2).join(".");
     } catch {
-      continue;
+      // Ignore unparseable pattern.
     }
   }
-  return lowerHost;
+  return h;
 }
 
 export interface RouteNavigationTarget {
@@ -119,6 +111,8 @@ export function bootstrapBundledSiteContentScript(
   return bootstrapSitePluginContentScript(resolveSitePluginFromModule(siteModule), options);
 }
 
+const NOOP_SESSION: PageWorkSession = { stopAndTeardown: () => undefined };
+
 /**
  * Shared content-script runtime host for both bundled plugins (`045a`) and declarative imported
  * site-document plugins (`082a`), ensuring identical inert start, bounded extraction (`BUDGET-04`),
@@ -129,15 +123,14 @@ export function bootstrapSitePluginContentScript(
   options: BundledSiteBootstrapOptions = {},
 ): BundledSiteRuntime | null {
   const doc = options.document ?? (typeof document !== "undefined" ? document : undefined);
-  const readLiveUrl = (): URL | undefined => {
-    if (options.getUrl !== undefined) return options.getUrl();
-    if (options.url !== undefined) return options.url;
-    return typeof window !== "undefined" && typeof window.location.href === "string"
+  const readLiveUrl = (): URL | undefined =>
+    options.getUrl?.() ??
+    options.url ??
+    (typeof window !== "undefined" && typeof window.location.href === "string"
       ? new URL(window.location.href)
-      : undefined;
-  };
+      : undefined);
   const initialUrl = readLiveUrl();
-  if (doc === undefined || initialUrl === undefined) return null;
+  if (!doc || !initialUrl) return null;
 
   let currentUrl = initialUrl;
   const api = options.api ?? getSafariExtensionApi();
@@ -148,64 +141,116 @@ export function bootstrapSitePluginContentScript(
   let activeContext: ActivePageContext | null = null;
   let activeSession: PageWorkSession | null = null;
   let lastObservedHref = currentUrl.href;
+  let localDegradedHref: string | null | undefined;
+  let awaitingFreshToken = false;
+  let staleTokenKey: string | null = null;
+  let disconnectGen = 0;
+  let controllerRef: PageActivationController | null = null;
+
+  const tokKey = (tok: ActivePageContext["activationToken"]): string | null =>
+    tok ? `${tok.instanceId}:${String(tok.counter)}` : null;
+  const acceptToken = (tok: ActivePageContext["activationToken"]): boolean => {
+    const k = tokKey(tok);
+    if (awaitingFreshToken && (!k || k === staleTokenKey)) return false;
+    awaitingFreshToken = false;
+    staleTokenKey = null;
+    return true;
+  };
+  const liveHref = (): string => (readLiveUrl() ?? currentUrl).href;
+  const clearSession = (): void => {
+    activeSession?.stopAndTeardown();
+    activeSession = null;
+  };
 
   const innerHost = createContentObservationHost({
+    ...options,
     plugin,
     document: doc,
     url: initialUrl,
-    getUrl: () => {
-      const live = readLiveUrl() ?? currentUrl;
-      currentUrl = live;
-      lastObservedHref = live.href;
-      return live;
-    },
+    getUrl: () => (currentUrl = readLiveUrl() ?? currentUrl),
     domain,
     api,
-    observerFactories: options.observerFactories,
-    sendItemBatch: options.sendItemBatch,
-    sendRuntimeMessage: options.sendRuntimeMessage,
+    isForeground: () => controllerRef?.isForegroundAuthorized() === true,
+    onUrlChanged: (nextUrl) => {
+      recheckRoute(nextUrl);
+    },
+    onChannelDisconnected: (permanent) => {
+      disconnectGen += 1;
+      if (permanent) awaitingFreshToken = false;
+      setRouteListeners(false);
+      activeSession = null;
+      activeContext = null;
+      controllerRef?.failOpenDisconnect(permanent);
+    },
+    onHealthReported: (health) => {
+      localDegradedHref = health.kind === "degraded" ? liveHref() : null;
+    },
   });
+
+  const startSession = (ctx: ActivePageContext): PageWorkSession | null => {
+    const startGen = disconnectGen;
+    clearSession();
+    if (!acceptToken(ctx.activationToken)) return NOOP_SESSION;
+    if (localDegradedHref === liveHref()) {
+      innerHost.reportDegraded?.(ctx);
+      return NOOP_SESSION;
+    }
+    const next = innerHost.startObservation(ctx);
+    if (disconnectGen !== startGen) {
+      next.stopAndTeardown();
+      return null;
+    }
+    return (activeSession = next);
+  };
 
   const recheckRoute = (nextUrl?: URL): void => {
     const resolved = nextUrl ?? readLiveUrl();
-    if (resolved === undefined) return;
+    if (!resolved) return;
     const prevHref = lastObservedHref;
-    const sessionInactive = innerHost.innerHost.getActiveSession()?.getStats().active !== true;
+    const href = resolved.href;
     currentUrl = resolved;
-    if (resolved.href === prevHref && !sessionInactive) return;
-    lastObservedHref = resolved.href;
-    if (activeContext === null) return;
-    activeSession?.stopAndTeardown();
-    activeSession = innerHost.startObservation(activeContext);
+    const leftDegraded = Boolean(localDegradedHref && href !== localDegradedHref);
+    const inactive = innerHost.innerHost.getActiveSession()?.getStats().active !== true;
+    if (href === prevHref && (!inactive || localDegradedHref === href || awaitingFreshToken)) {
+      return;
+    }
+    lastObservedHref = href;
+    if (leftDegraded || awaitingFreshToken || !activeContext) {
+      if (leftDegraded) {
+        localDegradedHref = null;
+        staleTokenKey = tokKey(activeContext?.activationToken ?? null);
+        awaitingFreshToken = true;
+        clearSession();
+      }
+      if (
+        leftDegraded ||
+        (href !== prevHref && (awaitingFreshToken || controllerRef?.isAwaitingRouteRecovery()))
+      ) {
+        void controllerRef?.refresh();
+      }
+      return;
+    }
+    startSession(activeContext);
   };
 
   const onRouteEvent = (): void => {
     recheckRoute();
   };
   const onPassiveClick = (): void => {
-    queueMicrotask(() => {
-      recheckRoute();
-    });
+    queueMicrotask(onRouteEvent);
   };
   const win: SiteRouteWindow | undefined =
     options.window ?? (typeof window !== "undefined" ? window : undefined);
   let routeListenersAttached = false;
 
-  const attachRouteListeners = (): void => {
-    if (routeListenersAttached || win === undefined) return;
-    routeListenersAttached = true;
-    win.addEventListener("popstate", onRouteEvent);
-    win.addEventListener("hashchange", onRouteEvent);
-    win.addEventListener("click", onPassiveClick);
-    win.navigation?.addEventListener("navigatesuccess", onRouteEvent);
-  };
-  const detachRouteListeners = (): void => {
-    if (!routeListenersAttached || win === undefined) return;
-    routeListenersAttached = false;
-    win.removeEventListener?.("popstate", onRouteEvent);
-    win.removeEventListener?.("hashchange", onRouteEvent);
-    win.removeEventListener?.("click", onPassiveClick);
-    win.navigation?.removeEventListener?.("navigatesuccess", onRouteEvent);
+  const setRouteListeners = (add: boolean): void => {
+    if (routeListenersAttached === add || !win) return;
+    routeListenersAttached = add;
+    const fn = add ? "addEventListener" : "removeEventListener";
+    win[fn]?.("popstate", onRouteEvent);
+    win[fn]?.("hashchange", onRouteEvent);
+    win[fn]?.("click", onPassiveClick);
+    win.navigation?.[fn]?.("navigatesuccess", onRouteEvent);
   };
 
   const routeAwareHost: ContentObservationHost = {
@@ -213,21 +258,32 @@ export function bootstrapSitePluginContentScript(
     startObservation(context: ActivePageContext): PageWorkSession {
       activeContext = context;
       const latest = readLiveUrl();
-      if (latest !== undefined) {
+      if (latest) {
         currentUrl = latest;
         lastObservedHref = latest.href;
       }
-      activeSession?.stopAndTeardown();
-      activeSession = innerHost.startObservation(context);
-      attachRouteListeners();
+      if (!startSession(context)) {
+        activeContext = null;
+        setRouteListeners(false);
+        return NOOP_SESSION;
+      }
+      setRouteListeners(true);
       return {
         stopAndTeardown: () => {
-          detachRouteListeners();
-          activeSession?.stopAndTeardown();
-          activeSession = null;
-          if (activeContext?.pageSessionId === context.pageSessionId) {
-            activeContext = null;
+          if (!controllerRef?.isAwaitingRouteRecovery() && !awaitingFreshToken) {
+            setRouteListeners(false);
           }
+          clearSession();
+          if (activeContext?.pageSessionId === context.pageSessionId) activeContext = null;
+        },
+        setForeground: (isForeground) => {
+          activeSession?.setForeground?.(isForeground);
+        },
+        updateActivationToken: (token) => {
+          if (!activeContext || !acceptToken(token)) return;
+          activeContext = { ...activeContext, activationToken: token };
+          if (activeSession) activeSession.updateActivationToken?.(token);
+          else if (localDegradedHref !== liveHref()) startSession(activeContext);
         },
       };
     },
@@ -241,7 +297,13 @@ export function bootstrapSitePluginContentScript(
     api,
     doc,
     win,
+    getHref: liveHref,
+    getDegradedHref: () => localDegradedHref,
+    onDispose: () => {
+      setRouteListeners(false);
+    },
   });
+  controllerRef = controller;
 
   if (options.autoStart !== false && api?.runtime?.sendMessage !== undefined) {
     void controller.start();

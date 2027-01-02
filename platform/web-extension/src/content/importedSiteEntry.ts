@@ -31,18 +31,19 @@ export interface ImportedSiteBootstrapOptions extends BundledSiteBootstrapOption
   readonly psl?: SiteDocumentPublicSuffixResolver | undefined;
 }
 
+const isStrArr = (v: unknown): v is readonly string[] =>
+  Array.isArray(v) && v.every((x) => typeof x === "string");
+
 function isImportedSiteDocumentReply(raw: unknown): raw is ImportedSiteDocumentReply {
   if (typeof raw !== "object" || raw === null) return false;
-  const rec = raw as Readonly<Record<string, unknown>>;
+  const r = raw as Readonly<Record<string, unknown>>;
   return (
-    rec["ok"] === true &&
-    typeof rec["siteId"] === "string" &&
-    rec["siteId"].length > 0 &&
-    typeof rec["documentJson"] === "string" &&
-    Array.isArray(rec["matches"]) &&
-    rec["matches"].every((m) => typeof m === "string") &&
-    Array.isArray(rec["domains"]) &&
-    rec["domains"].every((d) => typeof d === "string")
+    r["ok"] === true &&
+    typeof r["siteId"] === "string" &&
+    !!r["siteId"] &&
+    typeof r["documentJson"] === "string" &&
+    isStrArr(r["matches"]) &&
+    isStrArr(r["domains"])
   );
 }
 
