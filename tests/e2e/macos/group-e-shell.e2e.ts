@@ -133,42 +133,65 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await screen.getByTestId("unpolar.settings.advanced.root").waitFor({ timeout: 20_000 });
     await assertNoForbiddenR1Controls(screen);
 
-    for (const [controlTestId, infoTestId] of [
-      ["unpolar.settings.decisionWait.timeout.field", "unpolar.settings.decisionWait.timeout.info"],
+    for (const [controlTestId, infoTestId, expectedCopy, dismissWithKeyboard] of [
+      [
+        "unpolar.settings.decisionWait.timeout.field",
+        "unpolar.settings.decisionWait.timeout.info",
+        /1 to 60/i,
+        true,
+      ],
       [
         "unpolar.settings.decisionWait.lateAction.picker",
         "unpolar.settings.decisionWait.lateAction.info",
+        /Keep visible \(cache only\)/i,
+        false,
       ],
-      ["unpolar.settings.decisionWait.window.field", "unpolar.settings.decisionWait.window.info"],
+      [
+        "unpolar.settings.decisionWait.window.field",
+        "unpolar.settings.decisionWait.window.info",
+        /0 to 20 posts/i,
+        false,
+      ],
       [
         "unpolar.settings.decisionWait.lookahead.field",
         "unpolar.settings.decisionWait.lookahead.info",
+        /nearest posts below the viewport/i,
+        false,
       ],
       [
         "unpolar.settings.decisionWait.maxVisible.field",
         "unpolar.settings.decisionWait.maxVisible.info",
+        /1 to 16/i,
+        false,
       ],
-      ["unpolar.settings.decisionWait.cap.field", "unpolar.settings.decisionWait.cap.info"],
-      ["unpolar.settings.decisionWait.cache.field", "unpolar.settings.decisionWait.cache.info"],
+      [
+        "unpolar.settings.decisionWait.cap.field",
+        "unpolar.settings.decisionWait.cap.info",
+        /10 to 120/i,
+        false,
+      ],
+      [
+        "unpolar.settings.decisionWait.cache.field",
+        "unpolar.settings.decisionWait.cache.info",
+        /2\.0 MiB/i,
+        false,
+      ],
     ] as const) {
       await revealTarget(screen, controlTestId, "down");
       await expect(screen.getByTestId(controlTestId)).toBeVisible();
-      await expect(screen.getByTestId(infoTestId)).toBeVisible();
+      await revealTarget(screen, infoTestId, "down");
+      await screen.getByTestId(infoTestId).tap();
+      await expect(screen.getByTestId("unpolar.settings.info.body")).toContainText(expectedCopy);
+      if (dismissWithKeyboard) {
+        await screen.getByTestId("unpolar.settings.info.done").last().press("Escape");
+      } else {
+        await screen.getByTestId("unpolar.settings.info.done").last().tap();
+      }
+      await expect(screen.getByTestId("unpolar.settings.info.body")).toBeHidden();
     }
 
-    // Open distinct topic help sheets (cache + timeout) and confirm topic-specific copy and dismissal.
-    await revealTarget(screen, "unpolar.settings.decisionWait.cache.info", "down");
-    await screen.getByTestId("unpolar.settings.decisionWait.cache.info").tap();
-    await expect(screen.getByTestId("unpolar.settings.info.body")).toContainText(/2\.0 MiB/i);
-    await screen.getByTestId("unpolar.settings.info.done").last().tap();
-
-    await revealTarget(screen, "unpolar.settings.decisionWait.timeout.info", "up");
-    await screen.getByTestId("unpolar.settings.decisionWait.timeout.info").tap();
-    await expect(screen.getByTestId("unpolar.settings.info.body")).toContainText(/1 to 60/i);
-    await screen.getByTestId("unpolar.settings.info.done").last().tap();
-
     // Edit lateDecisionAction to "Dim when ready" and save Custom (rev 1).
-    await revealTarget(screen, "unpolar.settings.decisionWait.lateAction.picker", "down");
+    await revealTarget(screen, "unpolar.settings.decisionWait.lateAction.picker", "up");
     await selectMacosSegmentedOption(
       screen,
       "unpolar.settings.decisionWait.lateAction.picker",
