@@ -11,7 +11,13 @@ from pathlib import Path
 
 import yaml
 
-from tools.repo.e2e_runner import _cleanup_macos_sandbox_subdir, run_e2e_macos, select_e2e_platforms
+from tools.repo.e2e_macos import (
+    _cleanup_macos_sandbox_subdir,
+    _macos_gui_session_state,
+    _macos_spec_env,
+    _verify_macos_app_hardened_runtime,
+)
+from tools.repo.e2e_runner import run_e2e_macos, select_e2e_platforms
 from tools.repo.hooks_audit import check_hooks_and_ci
 from tools.repo.licenses import check_licenses
 from tools.repo.ownership import load_module_registry
@@ -39,6 +45,10 @@ class Task041cMacosE2eAndPrePushHookTests(unittest.TestCase):
             "Unpolar.xcodeproj/project.pbxproj",
             "Package.swift",
             "Package.resolved",
+            "package.json",
+            "pnpm-lock.yaml",
+            "Makefile",
+            ".githooks/pre-push",
         ):
             with self.subTest(macos_trigger=path):
                 sel, errs = select_e2e_platforms(REPO_ROOT, changed_files=[path])
@@ -52,10 +62,6 @@ class Task041cMacosE2eAndPrePushHookTests(unittest.TestCase):
             "tests/e2e/ios/group-e-shell.e2e.ts",
             "AGENTS.md",
             "README.md",
-            "Makefile",
-            "package.json",
-            "pnpm-lock.yaml",
-            ".githooks/pre-push",
             "licenses.yaml",
             "tools/repo/docs_check.py",
         ):
@@ -65,8 +71,75 @@ class Task041cMacosE2eAndPrePushHookTests(unittest.TestCase):
                 assert sel is not None
                 self.assertFalse(sel.run_macos, f"Expected macOS E2E skip for '{path}', got {sel.macos_reasons}")
 
-    def test_b3_missing_accessibility_or_locked_screen_fails_closed_with_actionable_diagnostics(self) -> None:
-        """@task-041c @entry-e2e-20270102-01 @REQ-INFORMED-CONSENT B3: failing npx e2e doctor (missing Accessibility AX) or locked macOS GUI session exits non-zero with actionable instructions and never executes specs."""
+    def test_b3_missing_ax_locked_unknown_gui_or_non_hardened_bundle_fails_closed(self) -> None:
+        """@task-041c @entry-e2e-20270102-01 @REQ-INFORMED-CONSENT B3: missing AX doctor, locked/unknown GUI session, non-hardened bundle, or failed sandbox cleanup exits non-zero with actionable instructions."""
+        import subprocess
+
+        # ioreg failure must return 'unknown' rather than 'unlocked'.
+        unknown_state = _macos_gui_session_state(
+            REPO_ROOT,
+            lambda *_a, **_kw: subprocess.CompletedProcess(["ioreg"], 1, stdout="", stderr="denied"),
+        )
+        self.assertEqual(unknown_state, "unknown")
+
+        # Missing runtime flag in codesign metadata must fail closed.
+        def _fake_non_hardened(cmd: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
+            if "--verify" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            return subprocess.CompletedProcess(
+                cmd,
+                0,
+                stdout="",
+                stderr="CodeDirectory v=20400 size=426 flags=0x2(adhoc) hashes=3+7\nSignature=adhoc\n",
+            )
+
+        qual, qual_err = _verify_macos_app_hardened_runtime(REPO_ROOT, Path("Unpolar.app"), _fake_non_hardened)
+        self.assertIsNone(qual)
+        assert qual_err is not None
+        self.assertIn("Hardened Runtime", qual_err)
+
+        def _fake_hardened(cmd: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
+            if "--verify" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            return subprocess.CompletedProcess(
+                cmd,
+                0,
+                stdout="",
+                stderr="CodeDirectory v=20500 size=426 flags=0x10002(adhoc,runtime) hashes=3+7\nSignature=adhoc\n",
+            )
+
+        ok_qual, ok_err = _verify_macos_app_hardened_runtime(REPO_ROOT, Path("Unpolar.app"), _fake_hardened)
+        self.assertIsNone(ok_err)
+        self.assertEqual(ok_qual, "signature=adhoc, hardened_runtime=yes")
+
+        def _fake_signed_hardened(cmd: list[str], **_kw: object) -> subprocess.CompletedProcess[str]:
+            if "--verify" in cmd:
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+            return subprocess.CompletedProcess(
+                cmd,
+                0,
+                stdout="",
+                stderr=(
+                    "CodeDirectory v=20500 size=445 flags=0x10000(runtime) hashes=3+7\n"
+                    "Signature size=4790\n"
+                    "Authority=Apple Development: Synthetic Fixture\n"
+                ),
+            )
+
+        signed_qual, signed_err = _verify_macos_app_hardened_runtime(
+            REPO_ROOT, Path("Unpolar.app"), _fake_signed_hardened
+        )
+        self.assertIsNone(signed_err)
+        self.assertEqual(signed_qual, "signature=signed, hardened_runtime=yes")
+
+        # _macos_spec_env pins English locale even when ambient env requests Polish.
+        shell_env = _macos_spec_env("tests/e2e/macos/group-e-shell.e2e.ts", {"UNPOLAR_E2E_MACOS_LANGUAGE": "pl"})
+        self.assertEqual(shell_env["UNPOLAR_E2E_MACOS_LANGUAGE"], "en")
+        self.assertEqual(shell_env["UNPOLAR_E2E_MACOS_SEED_TUNING_STATS"], "1")
+        live_env = _macos_spec_env("tests/e2e/macos/group-e-live-catalog.e2e.ts", {"UNPOLAR_E2E_MACOS_LANGUAGE": "pl"})
+        self.assertEqual(live_env["UNPOLAR_E2E_MACOS_LANGUAGE"], "en")
+        self.assertEqual(live_env["UNPOLAR_E2E_MACOS_SEED_TUNING_STATS"], "0")
+
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
             fake_app = tmp_path / "Unpolar.app"
@@ -89,7 +162,8 @@ class Task041cMacosE2eAndPrePushHookTests(unittest.TestCase):
                 REPO_ROOT,
                 app_path_override=str(fake_app),
                 e2e_cmd_override=[str(fake_e2e)],
-                screen_locked_check=lambda _root: False,
+                gui_session_state_check=lambda _root: "unlocked",
+                bundle_verify_check=lambda _r, _a: ("signature=adhoc, hardened_runtime=yes", None),
             )
             if sys.platform != "darwin":
                 self.assertNotEqual(code, 0)
@@ -100,20 +174,69 @@ class Task041cMacosE2eAndPrePushHookTests(unittest.TestCase):
                 self.assertIn("Accessibility", msg)
             self.assertFalse(marker.exists(), "e2e run must not execute when e2e doctor fails")
 
-            # Locked macOS GUI session must also fail closed before running specs.
-            locked_code, locked_msg = run_e2e_macos(
+            # Locked and unknown GUI sessions must both fail closed before running specs.
+            for state, expected_fragment in (("locked", "screen-locked"), ("unknown", "could not verify")):
+                with self.subTest(gui_state=state):
+                    s_code, s_msg = run_e2e_macos(
+                        REPO_ROOT,
+                        app_path_override=str(fake_app),
+                        e2e_cmd_override=[str(fake_e2e)],
+                        gui_session_state_check=lambda _root, st=state: st,
+                        bundle_verify_check=lambda _r, _a: ("signature=adhoc, hardened_runtime=yes", None),
+                    )
+                    if sys.platform != "darwin":
+                        self.assertNotEqual(s_code, 0)
+                    else:
+                        self.assertEqual(s_code, 2, s_msg)
+                        self.assertIn(expected_fragment, s_msg)
+            self.assertFalse(marker.exists(), "e2e run must not execute when GUI session is locked/unknown")
+
+            # Non-hardened bundle verification failure must fail closed before running doctor or specs.
+            nh_code, nh_msg = run_e2e_macos(
                 REPO_ROOT,
                 app_path_override=str(fake_app),
                 e2e_cmd_override=[str(fake_e2e)],
-                screen_locked_check=lambda _root: True,
+                gui_session_state_check=lambda _root: "unlocked",
+                bundle_verify_check=lambda _r, _a: (None, "SMK-02: lacks Hardened Runtime"),
             )
-            if sys.platform != "darwin":
-                self.assertNotEqual(locked_code, 0)
-            else:
-                self.assertEqual(locked_code, 2, locked_msg)
-                self.assertIn("screen-locked", locked_msg)
-                self.assertIn("Accessibility", locked_msg)
-            self.assertFalse(marker.exists(), "e2e run must not execute while Mac screen is locked")
+            if sys.platform == "darwin":
+                self.assertEqual(nh_code, 2, nh_msg)
+                self.assertIn("Hardened Runtime", nh_msg)
+
+            # Distinct per-spec --output directories and cleanup failure propagation.
+            invocations_log = tmp_path / "invocations.log"
+            ok_e2e = tmp_path / "ok-e2e.sh"
+            ok_e2e.write_text(
+                f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{invocations_log}"\nexit 0\n',
+                encoding="utf-8",
+            )
+            ok_e2e.chmod(ok_e2e.stat().st_mode | stat.S_IXUSR)
+
+            if sys.platform == "darwin":
+                ok_code, ok_msg = run_e2e_macos(
+                    REPO_ROOT,
+                    app_path_override=str(fake_app),
+                    e2e_cmd_override=[str(ok_e2e)],
+                    gui_session_state_check=lambda _root: "unlocked",
+                    bundle_verify_check=lambda _r, _a: ("signature=adhoc, hardened_runtime=yes", None),
+                    sandbox_cleanup_fn=lambda _sub: None,
+                )
+                self.assertEqual(ok_code, 0, ok_msg)
+                logged = invocations_log.read_text(encoding="utf-8")
+                self.assertIn("--output .e2e/macos/group-e-live-catalog", logged)
+                self.assertIn("--output .e2e/macos/group-e-shell", logged)
+
+                clean_code, clean_msg = run_e2e_macos(
+                    REPO_ROOT,
+                    app_path_override=str(fake_app),
+                    e2e_cmd_override=[str(ok_e2e)],
+                    spec_paths=["tests/e2e/macos/group-e-shell.e2e.ts"],
+                    gui_session_state_check=lambda _root: "unlocked",
+                    bundle_verify_check=lambda _r, _a: ("signature=adhoc, hardened_runtime=yes", None),
+                    sandbox_cleanup_fn=lambda _sub: "SMK-02: simulated cleanup failure",
+                )
+                self.assertEqual(clean_code, 1, clean_msg)
+                self.assertIn("simulated cleanup failure", clean_msg)
 
     def test_a1_ci_excludes_check_e2e_macos_and_dev_pin_stays_out_of_shipped_bundles(self) -> None:
         """@task-041c @entry-e2e-20270102-01 @REQ-CONFIG-SYNC @REQ-FREE @REQ-SENSITIVE-BY-DEFAULT A1: CI forbids make check-e2e-macos, @e2e-dev/desktop is Apache-2.0 dev-only, and platform-apple-macos stays purely Swift."""
@@ -152,15 +275,16 @@ class Task041cMacosE2eAndPrePushHookTests(unittest.TestCase):
         by_id = {m.id: m for m in reg.modules}
         self.assertEqual(by_id["platform-apple-macos"].languages, ("swift",))
 
-        # Verify macOS E2E sandbox cleanup removes only unpolar-e2e-macos-* subdirectories.
+        # Verify macOS E2E sandbox cleanup removes only unpolar-e2e-macos-* subdirectories and rejects invalid names.
         with tempfile.TemporaryDirectory() as tmp:
             fake_tmp = Path(tmp)
             e2e_dir = fake_tmp / "unpolar-e2e-macos-shell-12345678"
             keep_dir = fake_tmp / "unrelated-dir"
             e2e_dir.mkdir()
             keep_dir.mkdir()
-            _cleanup_macos_sandbox_subdir(e2e_dir.name, container_tmp=fake_tmp)
-            _cleanup_macos_sandbox_subdir(keep_dir.name, container_tmp=fake_tmp)
+            self.assertIsNone(_cleanup_macos_sandbox_subdir(e2e_dir.name, container_tmp=fake_tmp))
+            self.assertIsNone(_cleanup_macos_sandbox_subdir("unpolar-e2e-macos-absent", container_tmp=fake_tmp))
+            self.assertIsNotNone(_cleanup_macos_sandbox_subdir(keep_dir.name, container_tmp=fake_tmp))
             self.assertFalse(e2e_dir.exists())
             self.assertTrue(keep_dir.exists())
 

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { TWO_SITE_FIXTURE_CATALOG } from "./iosLaunch";
+import {
+  extractInteractiveControlLines,
+  findForbiddenTokens,
+  FORBIDDEN_R1_SCOPE_TOKENS,
+  TWO_SITE_FIXTURE_CATALOG,
+} from "./iosLaunch";
 import {
   buildMacosLaunchArgumentsFromEnv,
   MACOS_BUNDLE_ID,
@@ -17,12 +22,14 @@ describe("macosLaunch helpers (@task-041c @entry-e2e-20270102-01)", () => {
     const fixtureArgs = buildMacosLaunchArgumentsFromEnv({
       UNPOLAR_E2E_MACOS_SANDBOX_SUBDIR: "unpolar-e2e-macos-fixture-1",
       UNPOLAR_E2E_MACOS_CATALOG_MODE: "fixture",
+      UNPOLAR_E2E_MACOS_SEED_TUNING_STATS: "1",
       UNPOLAR_E2E_MACOS_LANGUAGE: "pl",
     });
     expect(fixtureArgs).toContain("-AppleLanguages");
     expect(fixtureArgs).toContain("(pl)");
     expect(fixtureArgs).toContain("--unpolar-fixture-mode");
     expect(fixtureArgs).toContain("--unpolar-app-group-sandbox-subdir=unpolar-e2e-macos-fixture-1");
+    expect(fixtureArgs).toContain("--unpolar-fixture-seed-tuning-stats");
     expect(fixtureArgs).not.toContain("--unpolar-fixture-accept-consent");
     const catalogArg = fixtureArgs.find((arg) =>
       arg.startsWith("--unpolar-fixture-catalog-base64="),
@@ -46,11 +53,41 @@ describe("macosLaunch helpers (@task-041c @entry-e2e-20270102-01)", () => {
     expect(liveArgs).toContain("--unpolar-fixture-safari-access=x:granted,instagram:granted");
     expect(liveArgs).toContain("--unpolar-fixture-accept-consent");
     expect(liveArgs).toContain("--unpolar-fixture-cleanup-on-done");
+    expect(liveArgs).not.toContain("--unpolar-fixture-seed-tuning-stats");
 
     // Config loading in e2e runner + worker must be deterministic when env vars are unset.
     expect(buildMacosLaunchArgumentsFromEnv({})).toEqual(buildMacosLaunchArgumentsFromEnv({}));
     expect(buildMacosLaunchArgumentsFromEnv({})).toContain(
       "--unpolar-app-group-sandbox-subdir=unpolar-e2e-macos-fixture",
     );
+  });
+
+  it("flags representative forbidden R1 scope controls including sync, export, training, model-import, and paid controls (@task-041c @entry-e2e-20270102-01 @REQ-FREE @REQ-SENSITIVE-BY-DEFAULT)", () => {
+    const sampleTree = [
+      '#1 button "Continue"',
+      '#2 switch "Filter X"',
+      '#3 button "Sync settings"',
+      '#4 button "Export samples"',
+      '#5 button "Fine-tune a model"',
+      '#6 button "iCloud Sync"',
+      '#7 button "Upgrade to Premium"',
+      '#8 button "Import model"',
+      '#9 button "Undo"',
+    ].join("\n");
+    const controls = extractInteractiveControlLines(sampleTree);
+    const hits = findForbiddenTokens(controls, FORBIDDEN_R1_SCOPE_TOKENS);
+    expect(hits.some((hit) => hit.includes("sync settings"))).toBe(true);
+    expect(hits.some((hit) => hit.includes("export samples"))).toBe(true);
+    expect(hits.some((hit) => hit.includes("fine-tune"))).toBe(true);
+    expect(hits.some((hit) => hit.includes("icloud"))).toBe(true);
+    expect(hits.some((hit) => hit.includes("premium"))).toBe(true);
+    expect(hits.some((hit) => hit.includes("import model"))).toBe(true);
+    expect(hits.some((hit) => hit.includes("undo"))).toBe(true);
+    expect(
+      findForbiddenTokens(
+        ['#1 button "Continue"', '#2 switch "Filter X"'],
+        FORBIDDEN_R1_SCOPE_TOKENS,
+      ),
+    ).toEqual([]);
   });
 });

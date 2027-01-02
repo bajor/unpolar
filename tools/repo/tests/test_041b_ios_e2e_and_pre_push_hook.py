@@ -66,6 +66,10 @@ class Task041bIosE2eAndPrePushHookTests(unittest.TestCase):
             "Unpolar.xcodeproj/project.pbxproj",
             "Package.swift",
             "Package.resolved",
+            "package.json",
+            "pnpm-lock.yaml",
+            "Makefile",
+            ".githooks/pre-push",
         ):
             with self.subTest(ios_trigger=path):
                 sel, errs = select_e2e_platforms(REPO_ROOT, changed_files=[path])
@@ -74,14 +78,10 @@ class Task041bIosE2eAndPrePushHookTests(unittest.TestCase):
                 self.assertTrue(sel.run_ios, f"Expected iOS E2E selection for '{path}'")
                 self.assertTrue(sel.ios_reasons)
 
-        # Docs-only, unrelated root_set, tooling/build-script, and macOS-only paths skip iOS cleanly.
+        # Docs-only, unrelated root_set, and macOS-only paths skip iOS cleanly.
         for path in (
             "AGENTS.md",
             "README.md",
-            "Makefile",
-            "package.json",
-            "pnpm-lock.yaml",
-            ".githooks/pre-push",
             "licenses.yaml",
             ".agents/skills/verify-unpolar/SKILL.md",
             "docs/agents-rules-catalog.yaml",

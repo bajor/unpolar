@@ -8,7 +8,6 @@ import os
 import shutil
 import subprocess
 import sys
-import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -17,13 +16,13 @@ from .affected import select_affected
 from .apple_verify import (
     PROJECT_SPEC_REL,
     XCODEPROJ_REL,
-    _macos_screen_is_locked,
     _select_ios_simulator_from_simctl,
     _select_ios_simulator_udid,
     check_xcodeproj_drift,
     resolve_apple_build_root,
 )
 from .bundled_models import prepare_bundled_models_for_apple
+from .e2e_macos import run_e2e_macos_impl
 from .git_ops import list_changed_files_strict, match_glob, normalize_rel_path, run_git
 from .ownership import classify_path, load_module_registry
 from .web_extension import build_and_check_web_extension
@@ -43,6 +42,10 @@ SHARED_APP_HARNESS_ROOT_FILES: frozenset[str] = frozenset(
         "project.yml",
         "Package.swift",
         "Package.resolved",
+        "package.json",
+        "pnpm-lock.yaml",
+        "Makefile",
+        ".githooks/pre-push",
     }
 )
 SHARED_APP_HARNESS_ROOT_GLOBS: tuple[str, ...] = ("*.xcodeproj/**",)
@@ -341,6 +344,7 @@ def _build_e2e_app(
     product_subdir: str,
     app_label: str,
     derived_data: Path | None = None,
+    extra_build_settings: tuple[str, ...] = (),
 ) -> tuple[Path | None, list[str]]:
     if (root / "package.json").is_file():
         web_res = build_and_check_web_extension(root)
@@ -365,6 +369,7 @@ def _build_e2e_app(
         destination,
         "-derivedDataPath",
         str(dd),
+        *extra_build_settings,
         "build",
     ]
     proc = _run_subprocess(cmd, cwd=root, env=dict(os.environ), timeout=XCODEBUILD_TIMEOUT_SECS)
@@ -583,89 +588,6 @@ def run_e2e_ios(
     return 0, f"SMK-02: iOS npx e2e suite OK (device={device_label}, specs={len(specs)})"
 
 
-def _build_macos_app(
-    root: Path,
-    *,
-    derived_data: Path | None = None,
-) -> tuple[Path | None, list[str]]:
-    return _build_e2e_app(
-        root,
-        scheme="UnpolarMacOS",
-        destination="platform=macOS,arch=arm64",
-        product_subdir="Debug",
-        app_label="UnpolarMacOS Unpolar.app",
-        derived_data=derived_data,
-    )
-
-
-def _resolve_macos_app(
-    root: Path,
-    *,
-    app_path_override: str | None,
-    skip_build: bool,
-    derived_data: Path | None,
-    allow_ambient_app_override: bool = True,
-) -> tuple[Path | None, list[str]]:
-    ambient_app = (os.environ.get("UNPOLAR_E2E_MACOS_APP_PATH") or "").strip()
-    if not allow_ambient_app_override and not (app_path_override or "").strip() and ambient_app:
-        return (
-            None,
-            [
-                "SMK-02: ambient UNPOLAR_E2E_MACOS_APP_PATH is rejected in pre-push auto mode so pre-push "
-                "always builds the current revision (unset UNPOLAR_E2E_MACOS_APP_PATH or run make check-e2e-macos)"
-            ],
-        )
-    explicit_app = (app_path_override or (ambient_app if allow_ambient_app_override else "")).strip()
-    if explicit_app:
-        resolved_app = Path(explicit_app) if Path(explicit_app).is_absolute() else (root / explicit_app)
-        if not resolved_app.exists():
-            return None, [f"SMK-02: UNPOLAR_E2E_MACOS_APP_PATH '{resolved_app}' does not exist"]
-        return resolved_app, []
-
-    if skip_build:
-        dd = derived_data or resolve_apple_build_root(root)
-        existing = dd / "Build" / "Products" / "Debug" / "Unpolar.app"
-        if not existing.is_dir():
-            return (
-                None,
-                [f"SMK-02: --skip-build set but built UnpolarMacOS Unpolar.app not found at '{existing}'"],
-            )
-        return existing, []
-
-    return _build_macos_app(root, derived_data=derived_data)
-
-
-MACOS_CONTAINER_TMP_REL = Path("Library/Containers/app.unpolar.macos/Data/tmp")
-MACOS_SANDBOX_PREFIX = "unpolar-e2e-macos-"
-
-
-def _cleanup_macos_sandbox_subdir(sandbox_subdir: str, *, container_tmp: Path | None = None) -> None:
-    if not sandbox_subdir.startswith(MACOS_SANDBOX_PREFIX) or "/" in sandbox_subdir or ".." in sandbox_subdir:
-        return
-    base_tmp = container_tmp if container_tmp is not None else (Path.home() / MACOS_CONTAINER_TMP_REL)
-    target = base_tmp / sandbox_subdir
-    if target.is_dir() and not target.is_symlink():
-        shutil.rmtree(target, ignore_errors=True)
-
-
-def _macos_spec_env(spec_rel: str, base_env: dict[str, str]) -> dict[str, str]:
-    env = dict(base_env)
-    suffix = uuid.uuid4().hex[:8]
-    if "live-catalog" in Path(spec_rel).name:
-        env["UNPOLAR_E2E_MACOS_CATALOG_MODE"] = "live"
-        env["UNPOLAR_E2E_MACOS_ACCEPT_CONSENT"] = "1"
-        env["UNPOLAR_E2E_MACOS_SAFARI_ACCESS"] = "x:granted,instagram:granted"
-        env["UNPOLAR_E2E_MACOS_CLEANUP_ON_DONE"] = "1"
-        env["UNPOLAR_E2E_MACOS_SANDBOX_SUBDIR"] = f"{MACOS_SANDBOX_PREFIX}live-{suffix}"
-    else:
-        env["UNPOLAR_E2E_MACOS_CATALOG_MODE"] = "fixture"
-        env["UNPOLAR_E2E_MACOS_ACCEPT_CONSENT"] = "0"
-        env.pop("UNPOLAR_E2E_MACOS_SAFARI_ACCESS", None)
-        env["UNPOLAR_E2E_MACOS_CLEANUP_ON_DONE"] = "0"
-        env["UNPOLAR_E2E_MACOS_SANDBOX_SUBDIR"] = f"{MACOS_SANDBOX_PREFIX}shell-{suffix}"
-    return env
-
-
 def run_e2e_macos(
     root: Path,
     *,
@@ -677,91 +599,28 @@ def run_e2e_macos(
     spec_paths: list[str] | None = None,
     e2e_cmd_override: list[str] | None = None,
     allow_ambient_app_override: bool = True,
-    screen_locked_check: Callable[[Path], bool] | None = None,
+    gui_session_state_check: Callable[[Path], str] | None = None,
+    bundle_verify_check: Callable[[Path, Path], tuple[str | None, str | None]] | None = None,
+    sandbox_cleanup_fn: Callable[[str], str | None] | None = None,
 ) -> tuple[int, str]:
-    """Run unlocked-GUI + Accessibility doctor preflight, build UnpolarMacOS, and execute tests/e2e/macos/*.e2e.ts."""
-    if sys.platform != "darwin":
-        return 1, "SMK-02: make check-e2e-macos requires macOS (Darwin) with Xcode and Accessibility permission"
-    if not (root / E2E_CONFIG_REL).is_file():
-        return 1, f"SMK-02: missing '{E2E_CONFIG_REL}' at repository root"
-
-    e2e_cmd = e2e_cmd_override
-    if e2e_cmd is None:
-        rex_offload = root / "tools" / "rex-offload"
-        if rex_offload.is_file():
-            preflight = _run_subprocess(
-                [sys.executable, str(rex_offload), "--mac-preflight"],
-                cwd=root,
-                env=dict(os.environ),
-                timeout=60,
-            )
-            if preflight.returncode != 0:
-                detail = "\n".join(part.strip() for part in (preflight.stdout, preflight.stderr) if part.strip())
-                return preflight.returncode, f"SMK-02: mac-preflight failed:\n{detail}"
-        e2e_cmd, bin_err = _resolve_e2e_cmd(root)
-        if bin_err is not None or e2e_cmd is None:
-            return 1, bin_err or "SMK-02: missing e2e CLI"
-
-    is_locked = screen_locked_check or _macos_screen_is_locked
-    if is_locked(root):
-        return (
-            2,
-            "SMK-02: macOS GUI session is screen-locked; @e2e-dev/desktop cannot read windows through "
-            "the macOS Accessibility API while locked.\n"
-            "Action: unlock the Mac display, confirm System Settings > Privacy & Security > Accessibility "
-            "allows the host app starting e2e, and re-run 'make check-e2e-macos'.",
-        )
-
-    specs = spec_paths or sorted(
-        p.relative_to(root).as_posix() for p in (root / "tests" / "e2e" / "macos").glob("*.e2e.ts")
-    )
-    if not specs:
-        return 1, "SMK-02: no macOS E2E specs found under tests/e2e/macos/*.e2e.ts"
-
-    app_path, prep_errs = _resolve_macos_app(
+    """Run unlocked-GUI + hardened-runtime + AX doctor preflight, build UnpolarMacOS, and execute macOS specs."""
+    return run_e2e_macos_impl(
         root,
+        build_app_fn=_build_e2e_app,
+        resolve_e2e_cmd_fn=_resolve_e2e_cmd,
+        run_subprocess_fn=_run_subprocess,
         app_path_override=app_path_override,
+        cache_dir=cache_dir,
         skip_build=skip_build,
+        doctor_only=doctor_only,
         derived_data=derived_data,
+        spec_paths=spec_paths,
+        e2e_cmd_override=e2e_cmd_override,
         allow_ambient_app_override=allow_ambient_app_override,
+        gui_session_state_check=gui_session_state_check,
+        bundle_verify_check=bundle_verify_check,
+        sandbox_cleanup_fn=sandbox_cleanup_fn,
     )
-    if prep_errs or app_path is None:
-        return 1, "\n".join(prep_errs or ["SMK-02: failed to prepare UnpolarMacOS target"])
-
-    effective_cache = (cache_dir or os.environ.get("E2E_CACHE_DIR") or DEFAULT_CACHE_DIR).strip() or DEFAULT_CACHE_DIR
-    env = dict(os.environ)
-    env["E2E_TELEMETRY_DISABLED"] = "1"
-    env["UNPOLAR_E2E_MACOS_APP_PATH"] = str(app_path)
-    env["E2E_CACHE_DIR"] = effective_cache
-
-    doctor_cmd = [*e2e_cmd, "doctor", "--target", "macos"]
-    doctor_proc = _run_subprocess(doctor_cmd, cwd=root, env=env, timeout=E2E_DOCTOR_TIMEOUT_SECS)
-    if doctor_proc.returncode != 0:
-        detail = "\n".join(part.strip() for part in (doctor_proc.stdout, doctor_proc.stderr) if part.strip())
-        return (
-            doctor_proc.returncode or 2,
-            f"SMK-02: npx e2e doctor preflight failed for macOS target (exit {doctor_proc.returncode}):\n{detail}\n"
-            "Action: unlock the Mac GUI session, allow the host app in System Settings > Privacy & Security > "
-            "Accessibility, run 'pnpm install --frozen-lockfile', and re-run 'make check-e2e-macos'.",
-        )
-    if doctor_only:
-        return 0, f"SMK-02: npx e2e doctor OK (target=macos, app={app_path.name})"
-
-    print(f"SMK-02: running macOS npx e2e suite ({len(specs)} spec file(s), cache={effective_cache})")
-    for spec in specs:
-        spec_env = _macos_spec_env(spec, env)
-        sandbox_subdir = spec_env["UNPOLAR_E2E_MACOS_SANDBOX_SUBDIR"]
-        run_cmd = [*e2e_cmd, "run", "--target", "macos", "--cache-dir", effective_cache, spec]
-        try:
-            run_proc = _run_subprocess(run_cmd, cwd=root, env=spec_env, timeout=E2E_RUN_TIMEOUT_SECS, stream=True)
-        finally:
-            _cleanup_macos_sandbox_subdir(sandbox_subdir)
-        if run_proc.returncode != 0:
-            return (
-                run_proc.returncode,
-                f"SMK-02: macOS npx e2e suite failed on '{spec}' (exit {run_proc.returncode})",
-            )
-    return 0, f"SMK-02: macOS npx e2e suite OK (app={app_path.name}, specs={len(specs)})"
 
 
 def configure_check_e2e_parser(parser: argparse.ArgumentParser) -> None:

@@ -73,15 +73,20 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await screen.getByTestId("unpolar.agreement.acceptButton").tap();
 
     // 2. macOS Safari extension setup during onboarding & Filters empty-state handoff.
+    const safariCompletedStateRe =
+      /unpolar Safari extension is (?:enabled|not enabled yet)\.|Could not read Safari extension status\./i;
     await screen.getByTestId("unpolar.onboarding.root").waitFor({ timeout: 20_000 });
     await assertNoForbiddenR1Controls(screen);
-    await revealTarget(screen, "unpolar.onboarding.safariSetup.macosState", "down");
-    await expect(screen.getByTestId("unpolar.onboarding.safariSetup.macosState")).toBeVisible();
     await revealTarget(screen, "unpolar.onboarding.safariSetup.openSafariButton", "down");
     await expect(
       screen.getByTestId("unpolar.onboarding.safariSetup.openSafariButton"),
     ).toBeVisible();
     await expect(screen.getByTestId("unpolar.onboarding.safariSetup.refreshButton")).toBeVisible();
+    await screen.getByTestId("unpolar.onboarding.safariSetup.refreshButton").tap();
+    await revealTarget(screen, "unpolar.onboarding.safariSetup.macosState", "up");
+    await expect(screen.getByTestId("unpolar.onboarding.safariSetup.macosState")).toContainText(
+      safariCompletedStateRe,
+    );
 
     await revealTarget(screen, "unpolar.onboarding.continueButton", "down");
     await screen.getByTestId("unpolar.onboarding.continueButton").tap();
@@ -91,7 +96,9 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
       /No filters yet/i,
     );
     await revealTarget(screen, "unpolar.shell.safariSetup.macosState", "down");
-    await expect(screen.getByTestId("unpolar.shell.safariSetup.macosState")).toBeVisible();
+    await expect(screen.getByTestId("unpolar.shell.safariSetup.macosState")).toContainText(
+      safariCompletedStateRe,
+    );
     await expect(screen.getByTestId("unpolar.shell.safariSetup.openSafariButton")).toBeVisible();
     await assertNoForbiddenR1Controls(screen);
 
@@ -142,7 +149,14 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
       /revision 1/i,
     );
 
-    await revealTarget(screen, "unpolar.settings.tuningStats.empty", "down");
+    // Verify synthetic non-empty Tuning Stats render, then exercise Reset stats so empty state persists across relaunch.
+    await revealTarget(screen, "unpolar.settings.tuningStats.speed", "down");
+    await expect(screen.getByTestId("unpolar.settings.tuningStats.speed")).toContainText(
+      /1 decoded/i,
+    );
+    await revealTarget(screen, "unpolar.settings.tuningStats.reset", "down");
+    await screen.getByTestId("unpolar.settings.tuningStats.reset").tap();
+    await revealTarget(screen, "unpolar.settings.tuningStats.empty", "up");
     await expect(screen.getByTestId("unpolar.settings.tuningStats.empty")).toContainText(
       /No on-device classifications recorded yet/i,
     );
@@ -164,7 +178,7 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await expectMacosSegmentedOptionSelected(screen, "Dim when ready");
     await revealTarget(screen, "unpolar.settings.decisionWait.revision", "down");
     await expect(screen.getByTestId("unpolar.settings.decisionWait.revision")).toContainText(
-      /revision 1/i,
+      /revision 2/i,
     );
 
     // Cancel Reset to defaults preserves custom values.
@@ -172,17 +186,17 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await screen.getByTestId("unpolar.settings.decisionWait.reset").tap();
     await screen.getByTestId("unpolar.settings.decisionWait.reset.cancel").first().tap();
     await expect(screen.getByTestId("unpolar.settings.decisionWait.revision")).toContainText(
-      /revision 1/i,
+      /revision 2/i,
     );
     await revealTarget(screen, "unpolar.settings.decisionWait.lateAction.picker", "up");
     await expectMacosSegmentedOptionSelected(screen, "Dim when ready");
 
-    // Confirm Reset to defaults restores defaults (rev 2) and keeps Tuning Stats empty.
+    // Confirm Reset to defaults restores defaults (rev 3) and keeps Tuning Stats empty.
     await revealTarget(screen, "unpolar.settings.decisionWait.reset", "down");
     await screen.getByTestId("unpolar.settings.decisionWait.reset").tap();
     await screen.getByTestId("unpolar.settings.decisionWait.reset.confirm").first().tap();
     await expect(screen.getByTestId("unpolar.settings.decisionWait.revision")).toContainText(
-      /revision 2/i,
+      /revision 3/i,
     );
     await revealTarget(screen, "unpolar.settings.decisionWait.lateAction.picker", "up");
     await expectMacosSegmentedOptionSelected(screen, "Keep visible (cache only)");
@@ -193,13 +207,22 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await screen.getByRole("button", "Back").first().tap();
     await screen.getByTestId("unpolar.settings.root").waitFor({ timeout: 20_000 });
 
-    // 5. Legal & About: agreement + version, consent summary, AI Notice, Acknowledgements, and review screen.
+    // 5. Legal & About: agreement + version, accepted consent summary matching active version, AI Notice, Acknowledgements, and review screen.
     await openMacosTab(screen, "Legal & About", "Informacje prawne", "unpolar.legalAbout.root");
     await assertNoForbiddenR1Controls(screen);
 
     await expect(screen.getByTestId("unpolar.legalAbout.agreementVersion")).toBeVisible();
+    const activeAgreementVersion =
+      (await screen.getByTestId("unpolar.legalAbout.agreementVersion").textContent())?.trim() ?? "";
+    expect(activeAgreementVersion.length).toBeGreaterThan(0);
     await revealTarget(screen, "unpolar.legalAbout.consentRecord.status", "down");
-    await expect(screen.getByTestId("unpolar.legalAbout.consentRecord.status")).toBeVisible();
+    await expect(screen.getByTestId("unpolar.legalAbout.consentRecord.status")).toContainText(
+      /Accepted on this device/i,
+    );
+    await revealTarget(screen, "unpolar.legalAbout.consentRecord.version", "down");
+    await expect(screen.getByTestId("unpolar.legalAbout.consentRecord.version")).toHaveText(
+      activeAgreementVersion,
+    );
     await revealTarget(screen, "unpolar.legalAbout.aiNotice.body", "down");
     await expect(screen.getByTestId("unpolar.legalAbout.aiNotice.body")).toContainText(
       /Maciej Bajor/i,
