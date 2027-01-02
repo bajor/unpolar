@@ -96,8 +96,7 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await assertNoForbiddenR1Controls(screen);
 
     // 3. Sites & Advanced DecisionSettings: toggle Alpha off, inspect 7 controls + info sheet, save Custom.
-    await openMacosTab(screen, "Sites & Settings", "Strony i ustawienia");
-    await screen.getByTestId("unpolar.settings.root").waitFor({ timeout: 20_000 });
+    await openMacosTab(screen, "Sites & Settings", "Strony i ustawienia", "unpolar.settings.root");
     await assertNoForbiddenR1Controls(screen);
     await expect(screen.getByTestId("unpolar.settings.globalFiltering.toggle")).toBeVisible();
 
@@ -152,8 +151,7 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await desktop.closeApp();
     await app.open();
     await screen.getByTestId("unpolar.shell.filters.root").waitFor({ timeout: 20_000 });
-    await openMacosTab(screen, "Sites & Settings", "Strony i ustawienia");
-    await screen.getByTestId("unpolar.settings.root").waitFor({ timeout: 20_000 });
+    await openMacosTab(screen, "Sites & Settings", "Strony i ustawienia", "unpolar.settings.root");
 
     await revealTarget(screen, "unpolar.sites.status.alpha", "down");
     await expect(screen.getByTestId("unpolar.sites.status.alpha")).toContainText(/Off/i);
@@ -196,8 +194,7 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await screen.getByTestId("unpolar.settings.root").waitFor({ timeout: 20_000 });
 
     // 5. Legal & About: agreement + version, consent summary, AI Notice, Acknowledgements, and review screen.
-    await openMacosTab(screen, "Legal & About", "Informacje prawne");
-    await screen.getByTestId("unpolar.legalAbout.root").waitFor({ timeout: 20_000 });
+    await openMacosTab(screen, "Legal & About", "Informacje prawne", "unpolar.legalAbout.root");
     await assertNoForbiddenR1Controls(screen);
 
     await expect(screen.getByTestId("unpolar.legalAbout.agreementVersion")).toBeVisible();
@@ -220,8 +217,7 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     );
 
     // 6. Withdraw agreement -> returns to locked Agreement screen while keeping local reset reachable.
-    await openMacosTab(screen, "Sites & Settings", "Strony i ustawienia");
-    await screen.getByTestId("unpolar.settings.root").waitFor({ timeout: 20_000 });
+    await openMacosTab(screen, "Sites & Settings", "Strony i ustawienia", "unpolar.settings.root");
     await revealTarget(screen, "unpolar.settings.agreement.withdrawButton", "down");
     await screen.getByTestId("unpolar.settings.agreement.withdrawButton").tap();
     await screen.getByTestId("unpolar.settings.agreement.withdrawConfirm").first().tap();
@@ -252,8 +248,7 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await screen.getByTestId("unpolar.onboarding.continueButton").tap();
 
     await screen.getByTestId("unpolar.shell.filters.root").waitFor({ timeout: 20_000 });
-    await openMacosTab(screen, "Sites & Settings", "Strony i ustawienia");
-    await screen.getByTestId("unpolar.settings.root").waitFor({ timeout: 20_000 });
+    await openMacosTab(screen, "Sites & Settings", "Strony i ustawienia", "unpolar.settings.root");
 
     await revealTarget(screen, "unpolar.sites.status.alpha", "down");
     await expect(screen.getByTestId("unpolar.sites.status.alpha")).toContainText(/On/i);
