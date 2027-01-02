@@ -141,7 +141,7 @@ public struct UnpolarAgreementView: View {
                             .fontWeight(.semibold)
                             .accessibilityIdentifier(
                                 "unpolar.agreement.doc.\(doc.descriptor.kind.rawValue).title")
-                        Text(doc.bodyMarkdown)
+                        Text(UnpolarLegalMarkdownRenderer.render(doc.bodyMarkdown))
                             .unpolarFont(.note)
                             .accessibilityIdentifier(
                                 "unpolar.agreement.doc.\(doc.descriptor.kind.rawValue).body")
@@ -170,7 +170,7 @@ public struct UnpolarAgreementView: View {
                         )
 
                         if isExpanded {
-                            Text(doc.bodyMarkdown)
+                            Text(UnpolarLegalMarkdownRenderer.render(doc.bodyMarkdown))
                                 .unpolarFont(.note)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.top, 4)
@@ -294,7 +294,7 @@ public struct UnpolarAgreementReviewView: View {
                         Text(UnpolarAgreementLocalization.documentTitle(for: doc.descriptor.kind))
                             .unpolarFont(.text)
                             .fontWeight(.semibold)
-                        Text(doc.bodyMarkdown)
+                        Text(UnpolarLegalMarkdownRenderer.render(doc.bodyMarkdown))
                             .unpolarFont(.note)
                             .accessibilityIdentifier(
                                 "unpolar.agreement.review.doc.\(doc.descriptor.kind.rawValue)")
@@ -312,17 +312,19 @@ public struct UnpolarAgreementReviewView: View {
 
 /// Read-only view displaying the packaged `ACKNOWLEDGEMENTS.md` notices (`31.5` item 7, `31.6`, `LIC-01`).
 public struct UnpolarAcknowledgementsView: View {
-    private let acknowledgementsText: String?
+    private let acknowledgementsBody: AttributedString?
 
     public init(bundle: Bundle = .main) {
-        self.acknowledgementsText = R1LegalBundle.loadAcknowledgementsText(bundle: bundle)
+        self.acknowledgementsBody = R1LegalBundle.loadAcknowledgementsText(bundle: bundle).map(
+            UnpolarLegalMarkdownRenderer.render
+        )
     }
 
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                if let acknowledgementsText {
-                    Text(acknowledgementsText)
+                if let acknowledgementsBody {
+                    Text(acknowledgementsBody)
                         .unpolarFont(.note)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("unpolar.acknowledgements.body")
@@ -337,6 +339,155 @@ public struct UnpolarAcknowledgementsView: View {
         }
         .navigationTitle(Text("agreement.acknowledgements.title"))
         .accessibilityIdentifier("unpolar.acknowledgements.root")
+    }
+}
+
+/// Pure, Dynamic-Type-safe Markdown-to-`AttributedString` renderer for packaged R1 legal documents
+/// and generated `ACKNOWLEDGEMENTS.md` notices (`041`, `041a`, `STYLE-01`).
+public enum UnpolarLegalMarkdownRenderer: Sendable {
+    private static let inlineOptions = AttributedString.MarkdownParsingOptions(
+        interpretedSyntax: .inlineOnlyPreservingWhitespace
+    )
+
+    public static func render(_ markdown: String) -> AttributedString {
+        renderLines(markdown, maxCharacters: nil)
+    }
+
+    public static func renderPreview(_ markdown: String, maxCharacters: Int = 240) -> AttributedString {
+        guard maxCharacters > 0 else { return AttributedString() }
+        return renderLines(markdown, maxCharacters: maxCharacters)
+    }
+
+    private static func renderLines(_ markdown: String, maxCharacters: Int?) -> AttributedString {
+        let normalized = markdown.replacingOccurrences(of: "\r\n", with: "\n")
+        var renderedBlocks: [AttributedString] = []
+        var totalCharacters = 0
+        var hasMoreContent = false
+        var pendingBlankLine = false
+        var nextIdentity = 1
+
+        for rawLine in normalized.components(separatedBy: "\n") {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty {
+                pendingBlankLine = !renderedBlocks.isEmpty
+                continue
+            }
+            if isHTMLCommentLine(trimmed) { continue }
+
+            if let limit = maxCharacters, totalCharacters >= limit {
+                hasMoreContent = true
+                break
+            }
+
+            if pendingBlankLine {
+                renderedBlocks.append(AttributedString())
+                totalCharacters += 1
+                pendingBlankLine = false
+            }
+
+            let line = formatLine(rawLine, trimmed: trimmed, identity: nextIdentity)
+            nextIdentity += 1
+            renderedBlocks.append(line)
+            totalCharacters += line.characters.count + (renderedBlocks.count > 1 ? 1 : 0)
+        }
+
+        let joined = joinLines(renderedBlocks)
+        guard let limit = maxCharacters, hasMoreContent || joined.characters.count > limit else {
+            return joined
+        }
+        return truncateWithEllipsis(joined, maxCharacters: limit, forceEllipsis: hasMoreContent)
+    }
+
+    private static func formatLine(
+        _ rawLine: String,
+        trimmed: String,
+        identity: Int
+    ) -> AttributedString {
+        if let heading = parseHeading(trimmed) {
+            return boldHeading(heading.text, level: heading.level, identity: identity)
+        }
+        if let bullet = parseBullet(trimmed) {
+            var line = AttributedString("• ")
+            line.append(parseInline(bullet))
+            return line
+        }
+        if let quote = parseBlockquote(trimmed) {
+            return AttributedString(quote.isEmpty ? "│" : "│ \(quote)")
+        }
+        return parseInline(rawLine)
+    }
+
+    private static func isHTMLCommentLine(_ trimmed: String) -> Bool {
+        trimmed.hasPrefix("<!--") && trimmed.hasSuffix("-->")
+    }
+
+    private static func parseHeading(_ trimmed: String) -> (level: Int, text: String)? {
+        let hashCount = trimmed.prefix(while: { $0 == "#" }).count
+        guard (1...6).contains(hashCount) else { return nil }
+        let afterHashes = trimmed.dropFirst(hashCount)
+        guard afterHashes.first == " " || afterHashes.first == "\t" else { return nil }
+        return (hashCount, afterHashes.trimmingCharacters(in: .whitespaces))
+    }
+
+    private static func parseBullet(_ trimmed: String) -> String? {
+        guard trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") else { return nil }
+        return String(trimmed.dropFirst(2))
+    }
+
+    private static func parseBlockquote(_ trimmed: String) -> String? {
+        guard trimmed.hasPrefix(">") else { return nil }
+        let afterMarker = trimmed.dropFirst()
+        if afterMarker.first == " " {
+            return String(afterMarker.dropFirst())
+        }
+        return String(afterMarker)
+    }
+
+    private static func parseInline(_ text: String) -> AttributedString {
+        (try? AttributedString(markdown: text, options: inlineOptions)) ?? AttributedString(text)
+    }
+
+    private static func boldHeading(_ text: String, level: Int, identity: Int) -> AttributedString {
+        var attributed = parseInline(text)
+        let headerIntent = PresentationIntent(.header(level: level), identity: identity)
+        for run in attributed.runs {
+            var intent = run.inlinePresentationIntent ?? []
+            intent.insert(.stronglyEmphasized)
+            attributed[run.range].inlinePresentationIntent = intent
+            attributed[run.range].presentationIntent = headerIntent
+        }
+        return attributed
+    }
+
+    private static func joinLines(_ lines: [AttributedString]) -> AttributedString {
+        var result = AttributedString()
+        for (index, line) in lines.enumerated() {
+            if index > 0 {
+                result.append(AttributedString("\n"))
+            }
+            result.append(line)
+        }
+        return result
+    }
+
+    private static func truncateWithEllipsis(
+        _ text: AttributedString,
+        maxCharacters: Int,
+        forceEllipsis: Bool
+    ) -> AttributedString {
+        let chars = text.characters
+        guard forceEllipsis || chars.count > maxCharacters else { return text }
+        let end =
+            chars.count > maxCharacters
+            ? chars.index(chars.startIndex, offsetBy: maxCharacters)
+            : chars.endIndex
+        var prefix = AttributedString(text[..<end])
+        while let last = prefix.characters.last, last.isWhitespace || last.isNewline {
+            let prev = prefix.characters.index(before: prefix.characters.endIndex)
+            prefix = AttributedString(prefix[..<prev])
+        }
+        prefix.append(AttributedString("…"))
+        return prefix
     }
 }
 

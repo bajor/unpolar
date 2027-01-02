@@ -153,6 +153,10 @@ extension AppShellJourneyRunner {
             aiNoticeText.contains("maciej bajor") && !aiNoticeText.contains("unavailable"),
             "B4: AI Notice must render real legal text, got '\(aiNoticeText)'"
         )
+        XCTAssertFalse(
+            aiNoticeText.contains("## ") || aiNoticeText.contains("**"),
+            "B4: AI Notice must render formatted Markdown without raw markers"
+        )
 
         let ackPreview = app.staticTexts["unpolar.legalAbout.acknowledgements.preview"].firstMatch
         scrollToElement(app, element: ackPreview)
@@ -161,6 +165,10 @@ extension AppShellJourneyRunner {
         XCTAssertTrue(
             ackText.contains("unpolar") && !ackText.contains("unavailable"),
             "B4: Acknowledgements must render generated notice text, got '\(ackText)'"
+        )
+        XCTAssertFalse(
+            ackText.contains("# ") || ackText.contains("## ") || ackText.contains("<!--"),
+            "B4: Acknowledgements preview must render formatted Markdown without raw markers"
         )
 
         let provenance = app.staticTexts["unpolar.legalAbout.modelProvenance"].firstMatch

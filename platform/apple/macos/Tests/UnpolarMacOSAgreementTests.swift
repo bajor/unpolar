@@ -128,6 +128,49 @@ struct UnpolarMacOSAgreementTests {
             #expect(doc.bodyMarkdown.lowercased().contains("icloud"))
         }
     }
+
+    /// @task-041 @REQ-INFORMED-CONSENT
+    /// @entry-platform-apple-20270102-01 @entry-platform-apple-macos-20270102-01
+    @Test("Rendered macOS EN/PL legal texts and Acknowledgements format headings bold without raw Markdown")
+    func macOSRenderedLegalTextsFormatHeadingsBoldWithoutRawMarkdown() throws {
+        let verified = try R1LegalBundle.loadVerifiedBundle()
+        for doc in verified.documents {
+            let rendered = UnpolarLegalMarkdownRenderer.render(doc.bodyMarkdown)
+            let plain = String(rendered.characters)
+            let lines = plain.components(separatedBy: "\n")
+            #expect(!plain.contains("**"), "Raw bold markers in \(doc.descriptor.documentId)")
+            #expect(!plain.contains("`"), "Raw code ticks in \(doc.descriptor.documentId)")
+            #expect(
+                !lines.contains { $0.hasPrefix("#") || $0.hasPrefix("- ") || $0.hasPrefix(">") },
+                "Raw block Markdown prefix in \(doc.descriptor.documentId)"
+            )
+            #expect(
+                lines.contains { $0.hasPrefix("• ") },
+                "Expected bullet item in \(doc.descriptor.documentId)"
+            )
+        }
+
+        let plPrivacy = try #require(verified.document(language: .polish, kind: .privacyPolicy))
+        let renderedPlPrivacy = UnpolarLegalMarkdownRenderer.render(plPrivacy.bodyMarkdown)
+        let headingRange = try #require(renderedPlPrivacy.range(of: "1. Twórca i brak zbierania danych"))
+        #expect(
+            renderedPlPrivacy[headingRange].inlinePresentationIntent?.contains(.stronglyEmphasized) == true
+        )
+        #expect(
+            renderedPlPrivacy[headingRange].presentationIntent?.components.first?.kind == .header(level: 2)
+        )
+
+        let ackRaw = try #require(R1LegalBundle.loadAcknowledgementsText())
+        let ackPreview = UnpolarLegalMarkdownRenderer.renderPreview(ackRaw, maxCharacters: 240)
+        let ackPreviewPlain = String(ackPreview.characters)
+        #expect(ackPreviewPlain.hasPrefix("Acknowledgements") && ackPreviewPlain.hasSuffix("…"))
+        #expect(ackPreviewPlain.contains("unpolar") && !ackPreviewPlain.contains("# "))
+        #expect(!ackPreviewPlain.contains("<!--"))
+        #expect(
+            String(UnpolarLegalMarkdownRenderer.renderPreview("abc\nnext", maxCharacters: 3).characters)
+                == "abc…"
+        )
+    }
 }
 
 extension UnpolarMacOSAgreementTests {
