@@ -230,7 +230,8 @@ extension AppSiteSettingsSnapshotBuilder {
         ) {
             guard arguments.contains("--unpolar-fixture-mode") else { return }
             seedSensitiveFiles(appGroupOverride: appGroupOverride, arguments: arguments)
-            if let filterStores, arguments.contains("--unpolar-fixture-seed-tuning-stats") {
+            let shouldSeedStats = arguments.contains("--unpolar-fixture-seed-tuning-stats")
+            if appGroupOverride != nil, let filterStores, shouldSeedStats {
                 seedTuningStatsIfInitialGenerationEmpty(in: filterStores)
             }
             guard arguments.contains("--unpolar-fixture-accept-consent") else { return }

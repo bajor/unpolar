@@ -16,6 +16,9 @@ from .perf_runner import _resolve_development_team
 
 MACOS_CONTAINER_TMP_REL = Path("Library/Containers/app.unpolar.macos/Data/tmp")
 MACOS_SANDBOX_PREFIX = "unpolar-e2e-macos-"
+MACOS_DEBUG_FIXTURE_MARKER_REL = Path(
+    "Contents/PlugIns/UnpolarSafariExtension.appex/Contents/Resources/fixture-canary.js"
+)
 E2E_CONFIG_REL = "e2e.config.ts"
 DEFAULT_CACHE_DIR = ".e2e/cache"
 E2E_DOCTOR_TIMEOUT_SECS = 120
@@ -38,14 +41,15 @@ def _macos_gui_session_state(
     if not isinstance(entries, list) or not entries:
         return "unknown"
     console_entries = [entry for entry in entries if isinstance(entry, dict)]
-    if not console_entries:
+    on_console = [entry for entry in console_entries if entry.get("kCGSSessionOnConsoleKey") is True]
+    if len(on_console) != 1:
         return "unknown"
-    if any(entry.get("CGSSessionScreenIsLocked") is True for entry in console_entries):
+    active = on_console[0]
+    if active.get("CGSSessionScreenIsLocked") is True:
         return "locked"
-    if any(
-        entry.get("kCGSSessionOnConsoleKey") is True or entry.get("CGSSessionScreenIsLocked") is False
-        for entry in console_entries
-    ):
+    if active.get("kCGSessionLoginDoneKey") is False:
+        return "locked"
+    if active.get("kCGSessionLoginDoneKey") is True or active.get("CGSSessionScreenIsLocked") is False:
         return "unlocked"
     return "unknown"
 
@@ -109,7 +113,15 @@ def _verify_macos_app_hardened_runtime(
         sig_label = "adhoc"
     else:
         return None, "SMK-02: UnpolarMacOS Debug bundle is missing a valid code signature"
-    return f"signature={sig_label}, hardened_runtime=yes", None
+    fixture_marker = app_path / MACOS_DEBUG_FIXTURE_MARKER_REL
+    if not fixture_marker.is_file():
+        return (
+            None,
+            "SMK-02: UnpolarMacOS bundle is not a fixture-isolated Debug build "
+            f"(missing sealed '{MACOS_DEBUG_FIXTURE_MARKER_REL}'); refusing to drive a Release or "
+            "non-fixture app that could read or mutate real user data.",
+        )
+    return f"signature={sig_label}, hardened_runtime=yes, fixture_debug=yes", None
 
 
 def _cleanup_macos_sandbox_subdir(sandbox_subdir: str, *, container_tmp: Path | None = None) -> str | None:
@@ -117,18 +129,18 @@ def _cleanup_macos_sandbox_subdir(sandbox_subdir: str, *, container_tmp: Path | 
         return f"SMK-02: refusing to clean invalid macOS sandbox subdir '{sandbox_subdir}'"
     base_tmp = container_tmp if container_tmp is not None else (Path.home() / MACOS_CONTAINER_TMP_REL)
     target = base_tmp / sandbox_subdir
-    if target.is_symlink():
-        return f"SMK-02: refusing to clean unexpected symlink sandbox subdir '{sandbox_subdir}'"
-    if not target.exists():
-        return None
     try:
+        if target.is_symlink():
+            return f"SMK-02: refusing to clean unexpected symlink sandbox subdir '{sandbox_subdir}'"
+        if not target.exists():
+            return None
         shutil.rmtree(target)
     except FileNotFoundError:
         return None
     except OSError as exc:
         return (
-            f"SMK-02: failed to remove macOS E2E fixture sandbox '{sandbox_subdir}' "
-            f"from app container tmp ({exc.strerror or exc}); fixture Sensitive/ files may remain"
+            f"SMK-02: failed to inspect or remove macOS E2E fixture sandbox '{sandbox_subdir}' "
+            f"in app container tmp ({exc.strerror or exc}); fixture Sensitive/ files may remain"
         )
     return None
 
@@ -143,6 +155,7 @@ def _macos_spec_env(spec_rel: str, base_env: dict[str, str]) -> dict[str, str]:
         env["UNPOLAR_E2E_MACOS_SAFARI_ACCESS"] = "x:granted,instagram:granted"
         env["UNPOLAR_E2E_MACOS_CLEANUP_ON_DONE"] = "1"
         env["UNPOLAR_E2E_MACOS_SEED_TUNING_STATS"] = "0"
+        env.pop("UNPOLAR_E2E_MACOS_SAFARI_STATES", None)
         env["UNPOLAR_E2E_MACOS_SANDBOX_SUBDIR"] = f"{MACOS_SANDBOX_PREFIX}live-{suffix}"
     else:
         env["UNPOLAR_E2E_MACOS_CATALOG_MODE"] = "fixture"
@@ -150,6 +163,7 @@ def _macos_spec_env(spec_rel: str, base_env: dict[str, str]) -> dict[str, str]:
         env.pop("UNPOLAR_E2E_MACOS_SAFARI_ACCESS", None)
         env["UNPOLAR_E2E_MACOS_CLEANUP_ON_DONE"] = "0"
         env["UNPOLAR_E2E_MACOS_SEED_TUNING_STATS"] = "1"
+        env["UNPOLAR_E2E_MACOS_SAFARI_STATES"] = "disabled,enabled"
         env["UNPOLAR_E2E_MACOS_SANDBOX_SUBDIR"] = f"{MACOS_SANDBOX_PREFIX}shell-{suffix}"
     return env
 

@@ -72,11 +72,13 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await revealTarget(screen, "unpolar.agreement.acceptButton", "down");
     await screen.getByTestId("unpolar.agreement.acceptButton").tap();
 
-    // 2. macOS Safari extension setup during onboarding & Filters empty-state handoff.
-    const safariCompletedStateRe =
-      /unpolar Safari extension is (?:enabled|not enabled yet)\.|Could not read Safari extension status\./i;
+    // 2. macOS Safari extension setup during onboarding: verify initial state, tap Refresh, and observe state transition.
     await screen.getByTestId("unpolar.onboarding.root").waitFor({ timeout: 20_000 });
     await assertNoForbiddenR1Controls(screen);
+    await revealTarget(screen, "unpolar.onboarding.safariSetup.macosState", "down");
+    await expect(screen.getByTestId("unpolar.onboarding.safariSetup.macosState")).toContainText(
+      /unpolar Safari extension is not enabled yet\./i,
+    );
     await revealTarget(screen, "unpolar.onboarding.safariSetup.openSafariButton", "down");
     await expect(
       screen.getByTestId("unpolar.onboarding.safariSetup.openSafariButton"),
@@ -85,7 +87,7 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await screen.getByTestId("unpolar.onboarding.safariSetup.refreshButton").tap();
     await revealTarget(screen, "unpolar.onboarding.safariSetup.macosState", "up");
     await expect(screen.getByTestId("unpolar.onboarding.safariSetup.macosState")).toContainText(
-      safariCompletedStateRe,
+      /unpolar Safari extension is enabled\./i,
     );
 
     await revealTarget(screen, "unpolar.onboarding.continueButton", "down");
@@ -97,19 +99,33 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     );
     await revealTarget(screen, "unpolar.shell.safariSetup.macosState", "down");
     await expect(screen.getByTestId("unpolar.shell.safariSetup.macosState")).toContainText(
-      safariCompletedStateRe,
+      /unpolar Safari extension is (?:enabled|not enabled yet)\./i,
     );
     await expect(screen.getByTestId("unpolar.shell.safariSetup.openSafariButton")).toBeVisible();
     await assertNoForbiddenR1Controls(screen);
 
-    // 3. Sites & Advanced DecisionSettings: toggle Alpha off, inspect 7 controls + info sheet, save Custom.
+    // 3. Sites & Advanced DecisionSettings: exercise global filtering switch, toggle Alpha off, inspect all 7 controls + info sheets, save Custom.
     await openMacosTab(screen, "Sites & Settings", "Strony i ustawienia", "unpolar.settings.root");
     await assertNoForbiddenR1Controls(screen);
-    await expect(screen.getByTestId("unpolar.settings.globalFiltering.toggle")).toBeVisible();
+    await expect(screen.getByTestId("unpolar.settings.globalFiltering.toggle")).toBeChecked();
+
+    await screen.getByTestId("unpolar.settings.globalFiltering.toggle").tap();
+    await revealTarget(screen, "unpolar.sites.status.alpha", "down");
+    await expect(screen.getByTestId("unpolar.sites.status.alpha")).toContainText(
+      /Paused: all filtering is off\./i,
+    );
+    await revealTarget(screen, "unpolar.settings.globalFiltering.toggle", "up");
+    await screen.getByTestId("unpolar.settings.globalFiltering.toggle").tap();
+    await revealTarget(screen, "unpolar.sites.status.alpha", "down");
+    await expect(screen.getByTestId("unpolar.sites.status.alpha")).toContainText(
+      /^On\. No active filters for this site/i,
+    );
 
     await revealTarget(screen, "unpolar.sites.toggle.alpha", "down");
     await screen.getByTestId("unpolar.sites.toggle.alpha").tap();
-    await expect(screen.getByTestId("unpolar.sites.status.alpha")).toContainText(/Off/i);
+    await expect(screen.getByTestId("unpolar.sites.status.alpha")).toContainText(
+      /^Off\. unpolar reads nothing here\./i,
+    );
 
     await revealTarget(screen, "unpolar.settings.advanced.link", "down");
     await expect(screen.getByTestId("unpolar.settings.advanced.link")).toHaveValue("Default");
@@ -117,20 +133,35 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await screen.getByTestId("unpolar.settings.advanced.root").waitFor({ timeout: 20_000 });
     await assertNoForbiddenR1Controls(screen);
 
-    for (const controlTestId of [
-      "unpolar.settings.decisionWait.timeout.field",
-      "unpolar.settings.decisionWait.lateAction.picker",
-      "unpolar.settings.decisionWait.window.field",
-      "unpolar.settings.decisionWait.lookahead.field",
-      "unpolar.settings.decisionWait.maxVisible.field",
-      "unpolar.settings.decisionWait.cap.field",
-      "unpolar.settings.decisionWait.cache.field",
-    ]) {
+    for (const [controlTestId, infoTestId] of [
+      ["unpolar.settings.decisionWait.timeout.field", "unpolar.settings.decisionWait.timeout.info"],
+      [
+        "unpolar.settings.decisionWait.lateAction.picker",
+        "unpolar.settings.decisionWait.lateAction.info",
+      ],
+      ["unpolar.settings.decisionWait.window.field", "unpolar.settings.decisionWait.window.info"],
+      [
+        "unpolar.settings.decisionWait.lookahead.field",
+        "unpolar.settings.decisionWait.lookahead.info",
+      ],
+      [
+        "unpolar.settings.decisionWait.maxVisible.field",
+        "unpolar.settings.decisionWait.maxVisible.info",
+      ],
+      ["unpolar.settings.decisionWait.cap.field", "unpolar.settings.decisionWait.cap.info"],
+      ["unpolar.settings.decisionWait.cache.field", "unpolar.settings.decisionWait.cache.info"],
+    ] as const) {
       await revealTarget(screen, controlTestId, "down");
       await expect(screen.getByTestId(controlTestId)).toBeVisible();
+      await expect(screen.getByTestId(infoTestId)).toBeVisible();
     }
 
-    // Open and close info sheet via keyboard/accessibility action.
+    // Open distinct topic help sheets (cache + timeout) and confirm topic-specific copy and dismissal.
+    await revealTarget(screen, "unpolar.settings.decisionWait.cache.info", "down");
+    await screen.getByTestId("unpolar.settings.decisionWait.cache.info").tap();
+    await expect(screen.getByTestId("unpolar.settings.info.body")).toContainText(/2\.0 MiB/i);
+    await screen.getByTestId("unpolar.settings.info.done").last().tap();
+
     await revealTarget(screen, "unpolar.settings.decisionWait.timeout.info", "up");
     await screen.getByTestId("unpolar.settings.decisionWait.timeout.info").tap();
     await expect(screen.getByTestId("unpolar.settings.info.body")).toContainText(/1 to 60/i);
@@ -225,7 +256,10 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     );
     await revealTarget(screen, "unpolar.legalAbout.aiNotice.body", "down");
     await expect(screen.getByTestId("unpolar.legalAbout.aiNotice.body")).toContainText(
-      /Maciej Bajor/i,
+      /running directly on your device/i,
+    );
+    await expect(screen.getByTestId("unpolar.legalAbout.aiNotice.body")).toContainText(
+      /No browsed text is sent to any external server/i,
     );
     await revealTarget(screen, "unpolar.legalAbout.acknowledgements.preview", "down");
     await expect(screen.getByTestId("unpolar.legalAbout.acknowledgements.preview")).toContainText(
@@ -274,10 +308,12 @@ describe("UnpolarMacOS Group E behavioral journeys (@task-041c)", { platforms: [
     await openMacosTab(screen, "Sites & Settings", "Strony i ustawienia", "unpolar.settings.root");
 
     await revealTarget(screen, "unpolar.sites.status.alpha", "down");
-    await expect(screen.getByTestId("unpolar.sites.status.alpha")).toContainText(/On/i);
+    await expect(screen.getByTestId("unpolar.sites.status.alpha")).toContainText(
+      /^On\. No active filters for this site/i,
+    );
     await revealTarget(screen, "unpolar.settings.preferencesRevision", "down");
     await expect(screen.getByTestId("unpolar.settings.preferencesRevision")).toContainText(
-      /Revision 2/i,
+      /Revision 4/i,
     );
   });
 });

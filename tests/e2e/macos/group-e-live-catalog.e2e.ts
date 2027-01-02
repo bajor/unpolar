@@ -43,8 +43,10 @@ describe("UnpolarMacOS live bundled catalog (@task-041c)", { platforms: ["macos"
     );
     for (const siteId of expectedSiteIds) {
       await revealTarget(screen, `unpolar.sites.status.${siteId}`, "down");
-      await expect(screen.getByTestId(`unpolar.sites.toggle.${siteId}`)).toBeVisible();
-      await expect(screen.getByTestId(`unpolar.sites.status.${siteId}`)).toContainText(/On/i);
+      await expect(screen.getByTestId(`unpolar.sites.toggle.${siteId}`)).toBeChecked();
+      await expect(screen.getByTestId(`unpolar.sites.status.${siteId}`)).toContainText(
+        /^On\. No active filters for this site/i,
+      );
     }
   });
 });
